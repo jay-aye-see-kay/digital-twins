@@ -6,7 +6,7 @@ A digital twin is an ambitious, high-fidelity behavioural clone of a service, ve
 
 ## Goal
 
-A single hermetic binary (shipped with the pinned `git` it shells out to) that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
+A single cgo-free binary (it shells out to `git` on `PATH` for the operations that need it) that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
 
 The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
 

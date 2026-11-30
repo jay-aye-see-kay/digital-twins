@@ -1,6 +1,6 @@
 # Git push groundwork
 
-What has to change before the twin takes pushes over HTTP or SSH. Card 022 serves clones from repositories written by `gitmodel` and `gitrepo`, which is enough for commits the twin makes itself. A real `git push` sends commits `gitmodel` can't represent, and the twin's git binary isn't pinned. See [git](../../docs/git.md#decisions).
+What has to change before the twin takes pushes over HTTP or SSH. Card 022 serves clones from repositories written by `gitmodel` and `gitrepo`, which is enough for commits the twin makes itself. A real `git push` sends commits `gitmodel` can't represent, and the git used in development and tests isn't pinned. See [git](../../docs/git.md#decisions).
 
 ## Commits gitmodel can't represent
 
@@ -30,6 +30,5 @@ Proposed:
 The twin needs `git` on `PATH` (`gitserve.New`) to serve clones, and pushes will lean on it more. It is a runtime dependency, not compiled in (no cgo; git isn't a library and libgit2 has no server side, see [git](../../docs/git.md#decisions)).
 
 - Pin git's version. `mise.toml` pins Go and the linters but not git, and git's version changes `http-backend`'s advertised capabilities, agent string and pack bytes, so "same seed, same bytes" doesn't hold across machines.
-- Ship the twin with its git: a container image holding the binary and the pinned git, which is what "a single hermetic binary" in AGENTS.md now means in practice.
-- Check git's version at startup and refuse one below the minimum, rather than answering 500 at the first clone.
+- Check git's version when serving a git request, and answer one below the minimum with an error that says so. The twin still starts without git, as now: only the operations that need it fail.
 - Fail, don't skip, the git oracle tests (`gitoracle_test.go`, `TestCloneAgreesWithAPIs`) under `mise run verify`, so a missing git can't quietly turn off the check that clones and APIs agree.
