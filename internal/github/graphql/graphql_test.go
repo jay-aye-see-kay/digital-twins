@@ -137,6 +137,69 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 	}
 }
 
+// overlappingFieldsHandler builds a handler with the real field list but
+// unimplemented resolvers, so these tests exercise validation only.
+func overlappingFieldsHandler(t *testing.T) http.Handler {
+	t.Helper()
+	h, err := newHandler(Unimplemented{}, implementedFields())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// GitHub accepts User.name (String) and Team.name (String!) under the same
+// response key on RequestedReviewer; gqlparser's default rule rejects it.
+// This is the fragment shape from gh's PullRequestByNumber (pr view).
+func TestOverlappingFieldsAllowNullabilityAcrossObjectTypes(t *testing.T) {
+	t.Parallel()
+	query := `{ repository(owner:"acme",name:"api"){ pullRequest(number:1){ reviewRequests(first:5){ nodes{ requestedReviewer{ __typename ...on User{login,name} ...on Bot{login} ...on Team{organization{login} name, slug} } } } } } }`
+	status, got := post(t, overlappingFieldsHandler(t), query)
+	if status != http.StatusOK {
+		t.Fatalf("status %d %s", status, got)
+	}
+	if strings.Contains(got, `Fields "name" conflict`) {
+		t.Fatalf("GitHub-compatible query failed overlapping-fields validation: %s", got)
+	}
+	// Validation passed; Query.repository is listed but the Unimplemented
+	// backstop answers NOT_IMPLEMENTED (no projection needed).
+	if !strings.Contains(got, "not implemented: Query.repository") {
+		t.Fatalf("expected execution after validation, got %s", got)
+	}
+}
+
+// Observed on GitHub 2026-11-30: aliased fields of different named types on
+// disjoint object parents are accepted too.
+func TestOverlappingFieldsAllowDifferentTypesAcrossObjectTypes(t *testing.T) {
+	t.Parallel()
+	query := `{ repository(owner:"acme",name:"api"){ pullRequest(number:1){ reviewRequests(first:5){ nodes{ requestedReviewer{ ...on User{x: name} ...on Bot{x: login} } } } } } }`
+	status, got := post(t, overlappingFieldsHandler(t), query)
+	if status != http.StatusOK || strings.Contains(got, `Fields "x" conflict`) ||
+		!strings.Contains(got, "not implemented: Query.repository") {
+		t.Fatalf("got %d %s", status, got)
+	}
+}
+
+// Same-parent conflicts still fail, as on GitHub: two different fields aliased
+// to the same response name under one object type.
+func TestOverlappingFieldsRejectSameParentConflict(t *testing.T) {
+	t.Parallel()
+	status, got := post(t, newTestHandler(t), `{ viewer { x: login x: name } }`)
+	var resp struct {
+		Data   *json.RawMessage `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(got), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusOK || resp.Data != nil || len(resp.Errors) != 1 ||
+		!strings.Contains(resp.Errors[0].Message, `Fields "x" conflict`) {
+		t.Errorf("got %d %s", status, got)
+	}
+}
+
 func TestImplementedFieldsMustBeInSchema(t *testing.T) {
 	t.Parallel()
 	_, err := newHandler(Unimplemented{}, map[string]bool{"Organization.login": true, "Organization.nope": true, "Actor.login": true})

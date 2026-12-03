@@ -88,6 +88,14 @@ func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) (http.
 	srv.SetValidationRulesFn(backstopRules)
 	srv.AddTransport(postTransport{schema: es.Schema()})
 	srv.Use(extension.Introspection{})
+	// Fresh rules per request: GitHub accepts nullability/type differences
+	// across distinct object-type fragments; gqlparser's default does not
+	// (overlapping_fields.go).
+	srv.SetValidationRulesFn(func() *rules.Rules {
+		r := rules.NewDefaultRules()
+		r.ReplaceRule("OverlappingFieldsCanBeMerged", overlappingFieldsGitHub)
+		return r
+	})
 	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}}.around)
 	return srv, nil
 }
