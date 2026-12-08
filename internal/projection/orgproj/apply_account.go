@@ -3,9 +3,12 @@ package orgproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // The apply functions record an event's direct effect. updated_at is not set
@@ -41,11 +44,11 @@ func applyOrgCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdo
 		null(p.Name), p.Description, null(p.Email), null(p.Location), ts(ev), ts(ev)); err != nil {
 		return err
 	}
-	s := orgdomain.DefaultSettings()
-	if err := exec(ctx, tx, `INSERT INTO orgs (actor_id, base_permission, two_factor_required, members_can_create_repos,
-			members_can_fork_private_repos, members_can_change_repo_visibility) VALUES (?, ?, ?, ?, ?, ?)`,
-		ev.Seq, string(s.BasePermission), b2i(s.TwoFactorRequired), b2i(s.MembersCanCreateRepos),
-		b2i(s.MembersCanForkPrivateRepos), b2i(s.MembersCanChangeRepoVisibility)); err != nil {
+	settings, err := json.Marshal(orgdomain.DefaultSettings())
+	if err != nil {
+		return fmt.Errorf("%w: settings: %w", projection.ErrDatabase, err)
+	}
+	if err := exec(ctx, tx, `INSERT INTO orgs (actor_id, settings) VALUES (?, ?)`, ev.Seq, string(settings)); err != nil {
 		return err
 	}
 	// The creator becomes the first owner; an organisation the harness
@@ -71,23 +74,32 @@ func applyOrgProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p
 }
 
 func applyOrgSettingChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgSettingChanged) error {
-	var base *string
-	if p.DefaultRepositoryPermission != nil {
-		base = new(string(*p.DefaultRepositoryPermission))
+	return changeJSON(ctx, tx, `orgs`, `actor_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Org), p.Change)
+}
+
+// changeJSON applies change to the settings JSON of the one row of table
+// where cond holds.
+func changeJSON[S any](ctx context.Context, tx *sql.Tx, table, cond string, arg any, change func(*S)) error {
+	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (string, error) {
+		var s string
+		return s, scanErr(r.Scan(&s))
+	}, `SELECT settings FROM `+table+` WHERE `+cond, arg)
+	if err != nil {
+		return err
 	}
-	setBase, baseV := opt(base)
-	setTwoFA, twoFA := optBool(p.TwoFactorRequired)
-	setCreate, create := optBool(p.MembersCanCreateRepositories)
-	setFork, fork := optBool(p.MembersCanForkPrivateRepos)
-	setVis, vis := optBool(p.MembersCanChangeRepoVisibility)
-	return execOne(ctx, tx, `UPDATE orgs SET
-			base_permission = CASE WHEN ? THEN ? ELSE base_permission END,
-			two_factor_required = CASE WHEN ? THEN ? ELSE two_factor_required END,
-			members_can_create_repos = CASE WHEN ? THEN ? ELSE members_can_create_repos END,
-			members_can_fork_private_repos = CASE WHEN ? THEN ? ELSE members_can_fork_private_repos END,
-			members_can_change_repo_visibility = CASE WHEN ? THEN ? ELSE members_can_change_repo_visibility END
-		WHERE actor_id = (SELECT id FROM actors WHERE login_key = ?)`,
-		setBase, baseV, setTwoFA, twoFA, setCreate, create, setFork, fork, setVis, vis, key(p.Org))
+	if len(rows) != 1 {
+		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrApply, len(rows))
+	}
+	var s S
+	if err := json.Unmarshal([]byte(rows[0]), &s); err != nil {
+		return fmt.Errorf("%w: %s settings: %w", projection.ErrDatabase, table, err)
+	}
+	change(&s)
+	out, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("%w: %s settings: %w", projection.ErrDatabase, table, err)
+	}
+	return execOne(ctx, tx, `UPDATE `+table+` SET settings = ? WHERE `+cond, string(out), arg)
 }
 
 func applyOrgPlanSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgPlanSet) error {

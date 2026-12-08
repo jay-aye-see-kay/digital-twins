@@ -18,11 +18,20 @@ import (
 // filled_seats counts members and pending invitations: the lab's 3 members
 // and charlie's pending invitation filled 4 (captured 2026-12-01). Whether an
 // outside collaborator takes one is open (docs/domain.md, plan).
+//
+// collaborators (card 066) counts the outside collaborators of its
+// repositories: users with a direct grant on one who aren't active members
+// (captured 2026-12-02, org-reads: 2, then 3 once charlie accepted an
+// invitation to private-collab; believed: a pending invitation doesn't
+// count, as no read fell between the invitation and its acceptance).
 func runOrgCounts(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
 	return exec(ctx, tx, `UPDATE orgs SET
 		public_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'public'),
 		private_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'private'),
-		filled_seats = (SELECT COUNT(*) FROM memberships WHERE org_id = orgs.actor_id AND state IN ('active', 'pending'))`)
+		filled_seats = (SELECT COUNT(*) FROM memberships WHERE org_id = orgs.actor_id AND state IN ('active', 'pending')),
+		collaborators = (SELECT COUNT(DISTINCT c.user_id) FROM collaborations c JOIN repos r ON r.id = c.repo_id
+			WHERE r.owner_id = orgs.actor_id AND NOT EXISTS (SELECT 1 FROM memberships m
+				WHERE m.org_id = orgs.actor_id AND m.user_id = c.user_id AND m.state = 'active'))`)
 }
 
 type (

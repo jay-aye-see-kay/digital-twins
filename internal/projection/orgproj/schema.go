@@ -71,11 +71,15 @@ func accountTables() []string {
 		// Organisation-only columns.
 		`CREATE TABLE orgs (
 		actor_id INTEGER PRIMARY KEY REFERENCES actors (id) ON DELETE NO ACTION,
-		base_permission TEXT NOT NULL CHECK (base_permission IN ('none', 'read', 'write', 'admin')),
-		two_factor_required INTEGER NOT NULL,
-		members_can_create_repos INTEGER NOT NULL,
-		members_can_fork_private_repos INTEGER NOT NULL,
-		members_can_change_repo_visibility INTEGER NOT NULL,
+		-- orgdomain.Settings as JSON, changed only through
+		-- OrgSettingChanged.Change, as the domain's index is (card 066).
+		settings TEXT NOT NULL CHECK (json_valid(settings)),
+		-- the setting the permission system reads in SQL
+		base_permission TEXT GENERATED ALWAYS AS (json_extract(settings, '$.base_permission')) VIRTUAL
+			CHECK (base_permission IN ('none', 'read', 'write', 'admin')),
+		-- outside collaborators of its repositories, derived by the
+		-- org_counts system
+		collaborators INTEGER NOT NULL DEFAULT 0,
 		plan_name TEXT,
 		plan_space INTEGER,
 		plan_private_repos INTEGER,
@@ -131,6 +135,9 @@ func repoTables() []string {
 		has_projects INTEGER NOT NULL DEFAULT 1,
 		has_discussions INTEGER NOT NULL DEFAULT 0,
 		has_pull_requests INTEGER NOT NULL DEFAULT 1,
+		-- orgdomain.RepoSettings as JSON, changed only through
+		-- RepoSettingsChanged.Change (card 066)
+		settings TEXT NOT NULL CHECK (json_valid(settings)),
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
 		pushed_at TEXT,

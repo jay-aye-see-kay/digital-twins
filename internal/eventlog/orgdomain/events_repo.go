@@ -33,7 +33,9 @@ type RepoCreated struct {
 	Name       string     `json:"name"`
 	Visibility Visibility `json:"visibility"`
 	AutoInit   bool       `json:"auto_init,omitempty"`
-	// DefaultBranch is the default branch's name; empty means DefaultBranchName.
+	// DefaultBranch is the default branch's name; empty means the
+	// organisation's default_repository_branch, or DefaultBranchName in a
+	// user's account (Domain.NewRepoBranch).
 	DefaultBranch string `json:"default_branch,omitempty"`
 	Description   string `json:"description,omitempty"`
 }
@@ -41,12 +43,19 @@ type RepoCreated struct {
 // EventType implements eventlog.Payload.
 func (RepoCreated) EventType() eventlog.Type { return TypeRepoCreated }
 
-// Branch is the default branch the repository starts with.
-func (p RepoCreated) Branch() string {
-	if p.DefaultBranch == "" {
-		return DefaultBranchName
+// NewRepoBranch is the default branch a repository the event creates starts
+// with: the one it names, else its organisation's default_repository_branch
+// (believed: GitHub's organisation setting, "main" by default), else
+// DefaultBranchName. The projection applies the same rule in SQL
+// (orgproj's applyRepoCreated); prproj reads the result.
+func (d *Domain) NewRepoBranch(p RepoCreated) string {
+	if p.DefaultBranch != "" {
+		return p.DefaultBranch
 	}
-	return p.DefaultBranch
+	if o := d.orgs[fold(p.Owner)]; o != nil {
+		return o.DefaultRepositoryBranch
+	}
+	return DefaultBranchName
 }
 
 func (p RepoCreated) check(d *Domain, ev eventlog.Event) error {
@@ -56,21 +65,24 @@ func (p RepoCreated) check(d *Domain, ev eventlog.Event) error {
 	if !p.Visibility.valid() {
 		return fmt.Errorf("%w: visibility %q (want public or private)", eventlog.ErrInvalid, p.Visibility)
 	}
-	return d.checkCanCreateIn(p.Owner, p.Name, ev)
+	return d.checkCanCreateIn(p.Owner, p.Name, p.Visibility, ev)
 }
 
 func (p RepoCreated) apply(d *Domain, ev eventlog.Event) {
+	branch := d.NewRepoBranch(p)
 	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
-	r.defaultBranch = p.Branch()
+	r.defaultBranch = branch
 	r.setUpAt = ev.At.Add(SetupTime)
 	if p.AutoInit {
-		r.origin = &Origin{Name: p.Name, Description: p.Description, Creator: ev.Actor, CreatedAt: ev.At, Branch: p.Branch()}
+		r.origin = &Origin{Name: p.Name, Description: p.Description, Creator: ev.Actor, CreatedAt: ev.At, Branch: branch}
 	}
 }
 
 // checkCanCreateIn checks that ev's actor may create a repository called name
-// in an account, and that the name is free.
-func (d *Domain) checkCanCreateIn(ownerLogin, name string, ev eventlog.Event) error {
+// with the visibility in an account, and that the name is free. In an
+// organisation a member needs the members_can_create_* flag for the
+// visibility.
+func (d *Domain) checkCanCreateIn(ownerLogin, name string, vis Visibility, ev eventlog.Event) error {
 	if err := d.requireUserActor(ev); err != nil {
 		return err
 	}
@@ -83,8 +95,8 @@ func (d *Domain) checkCanCreateIn(ownerLogin, name string, ev eventlog.Event) er
 		if err != nil {
 			return fmt.Errorf("owner of the repository: %w", err)
 		}
-		if !o.mayCreateRepos(ev.Actor) {
-			return fmt.Errorf("%w: %q can't create repositories in %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
+		if !o.mayCreateRepos(ev.Actor, vis) {
+			return fmt.Errorf("%w: %q can't create %s repositories in %s", eventlog.ErrNotAllowed, ev.Actor, vis, o.login)
 		}
 	}
 	if d.RepoExists(ownerLogin + "/" + name) {
@@ -100,7 +112,7 @@ func (d *Domain) addRepo(ownerLogin, name string, vis Visibility, id int64) *rep
 	} else if u := d.users[fold(ownerLogin)]; u != nil {
 		owner = u.login
 	}
-	r := &repo{id: id, owner: owner, ownerIsOrg: isOrg, name: name, visibility: vis, collaborators: map[string]Permission{}}
+	r := &repo{id: id, owner: owner, ownerIsOrg: isOrg, name: name, visibility: vis, collaborators: map[string]Permission{}, settings: DefaultRepoSettings()}
 	d.repos[fold(r.fullName())] = r
 	return r
 }
@@ -118,6 +130,18 @@ type RepoSettingsChanged struct {
 	HasDiscussions  *bool   `json:"has_discussions,omitempty"`
 	HasPullRequests *bool   `json:"has_pull_requests,omitempty"`
 	IsTemplate      *bool   `json:"is_template,omitempty"`
+
+	// The settings in RepoSettings (Change applies them).
+	AllowForking              *bool                      `json:"allow_forking,omitempty"`
+	WebCommitSignoffRequired  *bool                      `json:"web_commit_signoff_required,omitempty"`
+	PullRequestCreationPolicy *PullRequestCreationPolicy `json:"pull_request_creation_policy,omitempty"`
+	AllowAutoMerge            *bool                      `json:"allow_auto_merge,omitempty"`
+	DeleteBranchOnMerge       *bool                      `json:"delete_branch_on_merge,omitempty"`
+	AllowUpdateBranch         *bool                      `json:"allow_update_branch,omitempty"`
+	SquashMergeCommitTitle    *string                    `json:"squash_merge_commit_title,omitempty"`
+	SquashMergeCommitMessage  *string                    `json:"squash_merge_commit_message,omitempty"`
+	MergeCommitTitle          *string                    `json:"merge_commit_title,omitempty"`
+	MergeCommitMessage        *string                    `json:"merge_commit_message,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -131,21 +155,38 @@ func (p RepoSettingsChanged) check(d *Domain, ev eventlog.Event) error {
 	if r.archived {
 		return fmt.Errorf("%w: %s is archived", eventlog.ErrNotAllowed, r.fullName())
 	}
-	if p.Description == nil && p.Homepage == nil && p.DefaultBranch == nil && p.HasIssues == nil &&
-		p.HasWiki == nil && p.HasProjects == nil && p.HasDiscussions == nil &&
-		p.HasPullRequests == nil && p.IsTemplate == nil {
+	if !anySet(p) {
 		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 	}
 	if p.DefaultBranch != nil && *p.DefaultBranch == "" {
 		return fmt.Errorf("%w: empty default branch", eventlog.ErrInvalid)
 	}
-	return nil
+	s := r.settings
+	p.Change(&s)
+	return s.valid()
 }
 
 func (p RepoSettingsChanged) apply(d *Domain, _ eventlog.Event) {
+	r := d.repos[fold(p.Repo)]
 	if p.DefaultBranch != nil {
-		d.repos[fold(p.Repo)].defaultBranch = *p.DefaultBranch
+		r.defaultBranch = *p.DefaultBranch
 	}
+	p.Change(&r.settings)
+}
+
+// Change applies the event's RepoSettings fields to s: the domain's index and
+// the projection both apply them through here.
+func (p RepoSettingsChanged) Change(s *RepoSettings) {
+	setTo(&s.AllowForking, p.AllowForking)
+	setTo(&s.WebCommitSignoffRequired, p.WebCommitSignoffRequired)
+	setTo(&s.PullRequestCreationPolicy, p.PullRequestCreationPolicy)
+	setTo(&s.AllowAutoMerge, p.AllowAutoMerge)
+	setTo(&s.DeleteBranchOnMerge, p.DeleteBranchOnMerge)
+	setTo(&s.AllowUpdateBranch, p.AllowUpdateBranch)
+	setTo(&s.SquashMergeCommitTitle, p.SquashMergeCommitTitle)
+	setTo(&s.SquashMergeCommitMessage, p.SquashMergeCommitMessage)
+	setTo(&s.MergeCommitTitle, p.MergeCommitTitle)
+	setTo(&s.MergeCommitMessage, p.MergeCommitMessage)
 }
 
 // RepoVisibilityChanged is the repository going public or private. The actor
@@ -264,7 +305,7 @@ func (p RepoForked) check(d *Domain, ev eventlog.Event) error {
 		// Indistinguishable from a repository that doesn't exist.
 		return fmt.Errorf("%w: repository %q", eventlog.ErrReference, p.Source)
 	}
-	if err := d.checkCanCreateIn(p.Owner, p.Name, ev); err != nil {
+	if err := d.checkCanCreateIn(p.Owner, p.Name, d.repos[fold(p.Source)].visibility, ev); err != nil {
 		return err
 	}
 	if sourceOwner, _, _ := strings.Cut(p.Source, "/"); fold(sourceOwner) == fold(p.Owner) {
@@ -294,7 +335,8 @@ func (d *Domain) OnForked(f func(RepoForked)) { d.forked = append(d.forked, f) }
 // everything in it (its collaborators, pull requests, labels and commits),
 // and its name is free again. believed: GitHub lets repository admins delete
 // unless the organisation turns that off (its "members can delete
-// repositories" setting, on by default; not modelled). GitHub keeps a deleted
+// repositories" setting, Settings.MembersCanDeleteRepos, on by default), when
+// only an owner may. GitHub keeps a deleted
 // repository restorable for 90 days, which the twin doesn't model.
 //
 // A repository with forks can't be deleted yet: what becomes of the forks
@@ -312,6 +354,9 @@ func (p RepoDeleted) check(d *Domain, ev eventlog.Event) error {
 	r, err := d.requireRepoAdmin(p.Repo, ev)
 	if err != nil {
 		return err
+	}
+	if o := d.orgs[fold(r.owner)]; r.ownerIsOrg && !o.MembersCanDeleteRepos && !o.isOwner(ev.Actor) {
+		return fmt.Errorf("%w: only an owner of %s can delete its repositories", eventlog.ErrNotAllowed, o.login)
 	}
 	var forks []string
 	for _, other := range d.repos {

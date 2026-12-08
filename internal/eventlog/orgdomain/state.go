@@ -40,15 +40,85 @@ type org struct {
 	Settings
 }
 
-// Settings are an organisation's settings that affect reads and the rules.
-// The projection stores the same set, starting from DefaultSettings, so the
-// two can't disagree about a new organisation.
+// Settings are an organisation's settings: those the rules read, and those
+// only reads show (REST's organization-full, GraphQL's Organization). The
+// projection stores the same struct (as JSON), starting from DefaultSettings,
+// so the two can't disagree about a new organisation. OrgSettingChanged
+// changes them, through Change, which both apply.
 type Settings struct {
-	BasePermission                 Permission
-	TwoFactorRequired              bool
-	MembersCanCreateRepos          bool
-	MembersCanForkPrivateRepos     bool
-	MembersCanChangeRepoVisibility bool
+	BasePermission    Permission `json:"base_permission"`
+	TwoFactorRequired bool       `json:"two_factor_required"`
+	// Which repositories a member who isn't an owner may create (REST's
+	// members_can_create_*_repositories). members_can_create_repositories
+	// and members_allowed_repository_creation_type are derived from them.
+	MembersCanCreatePublicRepos   bool `json:"members_can_create_public_repositories"`
+	MembersCanCreatePrivateRepos  bool `json:"members_can_create_private_repositories"`
+	MembersCanCreateInternalRepos bool `json:"members_can_create_internal_repositories"`
+	MembersCanForkPrivateRepos    bool `json:"members_can_fork_private_repositories"`
+	// MembersCanChangeRepoVisibility lets a repository admin change its
+	// visibility; MembersCanDeleteRepos lets one delete it.
+	MembersCanChangeRepoVisibility bool `json:"members_can_change_repo_visibility"`
+	MembersCanDeleteRepos          bool `json:"members_can_delete_repositories"`
+	// WebCommitSignoffRequired makes every repository's
+	// web_commit_signoff_required true (Repo's).
+	WebCommitSignoffRequired bool `json:"web_commit_signoff_required"`
+	// DefaultRepositoryBranch is the default branch of a repository created
+	// in the organisation without one.
+	DefaultRepositoryBranch string `json:"default_repository_branch"`
+	// BillingEmail is empty until set (REST's null).
+	BillingEmail string `json:"billing_email,omitempty"`
+
+	// Settings no rule of the twin reads yet: reads show them as set.
+	HasOrganizationProjects                       bool   `json:"has_organization_projects"`
+	HasRepositoryProjects                         bool   `json:"has_repository_projects"`
+	MembersCanCreatePages                         bool   `json:"members_can_create_pages"`
+	MembersCanCreatePublicPages                   bool   `json:"members_can_create_public_pages"`
+	MembersCanCreatePrivatePages                  bool   `json:"members_can_create_private_pages"`
+	MembersCanInviteOutsideCollaborators          bool   `json:"members_can_invite_outside_collaborators"`
+	MembersCanDeleteIssues                        bool   `json:"members_can_delete_issues"`
+	MembersCanCreateTeams                         bool   `json:"members_can_create_teams"`
+	MembersCanViewDependencyInsights              bool   `json:"members_can_view_dependency_insights"`
+	ReadersCanCreateDiscussions                   bool   `json:"readers_can_create_discussions"`
+	DisplayCommenterFullName                      bool   `json:"display_commenter_full_name_setting_enabled"`
+	DeployKeysEnabled                             bool   `json:"deploy_keys_enabled_for_repositories"`
+	AdvancedSecurityForNewRepos                   bool   `json:"advanced_security_enabled_for_new_repositories"`
+	DependabotAlertsForNewRepos                   bool   `json:"dependabot_alerts_enabled_for_new_repositories"`
+	DependabotSecurityUpdatesForNewRepos          bool   `json:"dependabot_security_updates_enabled_for_new_repositories"`
+	DependencyGraphForNewRepos                    bool   `json:"dependency_graph_enabled_for_new_repositories"`
+	SecretScanningForNewRepos                     bool   `json:"secret_scanning_enabled_for_new_repositories"`
+	SecretScanningPushProtectionForNewRepos       bool   `json:"secret_scanning_push_protection_enabled_for_new_repositories"`
+	SecretScanningPushProtectionCustomLinkEnabled bool   `json:"secret_scanning_push_protection_custom_link_enabled"`
+	SecretScanningPushProtectionCustomLink        string `json:"secret_scanning_push_protection_custom_link,omitempty"`
+}
+
+// MembersCanCreateRepos is REST's members_can_create_repositories: whether a
+// member may create a repository of any visibility.
+func (s Settings) MembersCanCreateRepos() bool {
+	return s.MembersCanCreatePublicRepos || s.MembersCanCreatePrivateRepos || s.MembersCanCreateInternalRepos
+}
+
+// MembersCanCreate reports whether a member may create a repository with the
+// visibility.
+func (s Settings) MembersCanCreate(v Visibility) bool {
+	if v == Public {
+		return s.MembersCanCreatePublicRepos
+	}
+	return s.MembersCanCreatePrivateRepos
+}
+
+// RepoCreationType is REST's members_allowed_repository_creation_type, the
+// closing-down summary of the members_can_create_* flags: all, private or
+// none (observed: none with every flag off). believed: "all" whenever public
+// repositories are allowed, as GitHub's description has no value for public
+// only.
+func (s Settings) RepoCreationType() string {
+	switch {
+	case s.MembersCanCreatePublicRepos:
+		return "all"
+	case s.MembersCanCreatePrivateRepos:
+		return "private"
+	}
+	return "none"
 }
 
 // DefaultSettings are a new organisation's settings.
@@ -56,10 +126,23 @@ type Settings struct {
 // believed: the defaults GitHub gives a new organisation (base permission
 // read, members can create repositories, repository admins can't change
 // visibility, no 2FA requirement, members can't fork private repositories),
-// from GitHub's organisation settings docs; the test org turned member
-// repository creation off. Not recorded.
+// from GitHub's organisation settings docs. The rest are what the test org
+// showed for every setting it never changed (captured 2026-12-02 and
+// 2026-12-03, org-reads and org-users: an owner's GET /orgs/{org}); it
+// turned member repository creation off and required 2FA.
 func DefaultSettings() Settings {
-	return Settings{BasePermission: Read, MembersCanCreateRepos: true}
+	return Settings{
+		BasePermission:              Read,
+		MembersCanCreatePublicRepos: true, MembersCanCreatePrivateRepos: true, MembersCanCreateInternalRepos: true,
+		MembersCanDeleteRepos:   true,
+		DefaultRepositoryBranch: DefaultBranchName,
+		HasOrganizationProjects: true, HasRepositoryProjects: true,
+		MembersCanCreatePages: true, MembersCanCreatePublicPages: true, MembersCanCreatePrivatePages: true,
+		MembersCanInviteOutsideCollaborators: true,
+		MembersCanCreateTeams:                true,
+		MembersCanViewDependencyInsights:     true,
+		ReadersCanCreateDiscussions:          true,
+	}
 }
 
 type repo struct {
@@ -75,6 +158,7 @@ type repo struct {
 	defaultBranch string
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetupTime); zero for a fork
+	settings      RepoSettings
 }
 
 type app struct {
@@ -376,13 +460,14 @@ func (a Access) Permission() Permission {
 	return best
 }
 
-// mayCreateRepos reports whether login can create repositories in the org.
-func (o *org) mayCreateRepos(login string) bool {
+// mayCreateRepos reports whether login can create a repository with the
+// visibility in the org.
+func (o *org) mayCreateRepos(login string, vis Visibility) bool {
 	if o.isOwner(login) {
 		return true
 	}
 	m := o.members[fold(login)]
-	return o.MembersCanCreateRepos && m != nil && !m.pending
+	return o.MembersCanCreate(vis) && m != nil && !m.pending
 }
 
 // believed: invented, as the doc on Permission says.

@@ -2,6 +2,7 @@ package orgdomain
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -193,15 +194,45 @@ func (p OrgProfileChanged) check(d *Domain, ev eventlog.Event) error {
 
 func (OrgProfileChanged) apply(*Domain, eventlog.Event) {}
 
-// OrgSettingChanged is an owner changing settings that affect reads. Only set
-// fields change.
+// OrgSettingChanged is an owner changing the organisation's settings. Only
+// set fields change. members_can_create_repositories sets the public,
+// private and internal flags together, as GitHub's closing-down setting
+// does (believed: GitHub's description of PATCH /orgs/{org}); a flag set
+// alongside it wins.
 type OrgSettingChanged struct {
-	Org                            string      `json:"org"`
-	DefaultRepositoryPermission    *Permission `json:"default_repository_permission,omitempty"`
-	TwoFactorRequired              *bool       `json:"two_factor_required,omitempty"`
-	MembersCanCreateRepositories   *bool       `json:"members_can_create_repositories,omitempty"`
-	MembersCanForkPrivateRepos     *bool       `json:"members_can_fork_private_repositories,omitempty"`
-	MembersCanChangeRepoVisibility *bool       `json:"members_can_change_repo_visibility,omitempty"`
+	Org                                           string      `json:"org"`
+	DefaultRepositoryPermission                   *Permission `json:"default_repository_permission,omitempty"`
+	TwoFactorRequired                             *bool       `json:"two_factor_required,omitempty"`
+	MembersCanCreateRepositories                  *bool       `json:"members_can_create_repositories,omitempty"`
+	MembersCanCreatePublicRepositories            *bool       `json:"members_can_create_public_repositories,omitempty"`
+	MembersCanCreatePrivateRepositories           *bool       `json:"members_can_create_private_repositories,omitempty"`
+	MembersCanCreateInternalRepositories          *bool       `json:"members_can_create_internal_repositories,omitempty"`
+	MembersCanForkPrivateRepos                    *bool       `json:"members_can_fork_private_repositories,omitempty"`
+	MembersCanChangeRepoVisibility                *bool       `json:"members_can_change_repo_visibility,omitempty"`
+	MembersCanDeleteRepositories                  *bool       `json:"members_can_delete_repositories,omitempty"`
+	WebCommitSignoffRequired                      *bool       `json:"web_commit_signoff_required,omitempty"`
+	DefaultRepositoryBranch                       *string     `json:"default_repository_branch,omitempty"`
+	BillingEmail                                  *string     `json:"billing_email,omitempty"`
+	HasOrganizationProjects                       *bool       `json:"has_organization_projects,omitempty"`
+	HasRepositoryProjects                         *bool       `json:"has_repository_projects,omitempty"`
+	MembersCanCreatePages                         *bool       `json:"members_can_create_pages,omitempty"`
+	MembersCanCreatePublicPages                   *bool       `json:"members_can_create_public_pages,omitempty"`
+	MembersCanCreatePrivatePages                  *bool       `json:"members_can_create_private_pages,omitempty"`
+	MembersCanInviteOutsideCollaborators          *bool       `json:"members_can_invite_outside_collaborators,omitempty"`
+	MembersCanDeleteIssues                        *bool       `json:"members_can_delete_issues,omitempty"`
+	MembersCanCreateTeams                         *bool       `json:"members_can_create_teams,omitempty"`
+	MembersCanViewDependencyInsights              *bool       `json:"members_can_view_dependency_insights,omitempty"`
+	ReadersCanCreateDiscussions                   *bool       `json:"readers_can_create_discussions,omitempty"`
+	DisplayCommenterFullName                      *bool       `json:"display_commenter_full_name_setting_enabled,omitempty"`
+	DeployKeysEnabled                             *bool       `json:"deploy_keys_enabled_for_repositories,omitempty"`
+	AdvancedSecurityForNewRepos                   *bool       `json:"advanced_security_enabled_for_new_repositories,omitempty"`
+	DependabotAlertsForNewRepos                   *bool       `json:"dependabot_alerts_enabled_for_new_repositories,omitempty"`
+	DependabotSecurityUpdatesForNewRepos          *bool       `json:"dependabot_security_updates_enabled_for_new_repositories,omitempty"`
+	DependencyGraphForNewRepos                    *bool       `json:"dependency_graph_enabled_for_new_repositories,omitempty"`
+	SecretScanningForNewRepos                     *bool       `json:"secret_scanning_enabled_for_new_repositories,omitempty"`
+	SecretScanningPushProtectionForNewRepos       *bool       `json:"secret_scanning_push_protection_enabled_for_new_repositories,omitempty"`
+	SecretScanningPushProtectionCustomLinkEnabled *bool       `json:"secret_scanning_push_protection_custom_link_enabled,omitempty"`
+	SecretScanningPushProtectionCustomLink        *string     `json:"secret_scanning_push_protection_custom_link,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -211,34 +242,80 @@ func (p OrgSettingChanged) check(d *Domain, ev eventlog.Event) error {
 	if _, err := d.requireOwner(p.Org, ev); err != nil {
 		return err
 	}
-	if p.DefaultRepositoryPermission == nil && p.TwoFactorRequired == nil &&
-		p.MembersCanCreateRepositories == nil && p.MembersCanForkPrivateRepos == nil &&
-		p.MembersCanChangeRepoVisibility == nil {
+	if !anySet(p) {
 		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 	}
 	if bp := p.DefaultRepositoryPermission; bp != nil && !bp.validBase() {
 		return fmt.Errorf("%w: base permission %q (want none, read, write or admin)", eventlog.ErrInvalid, *bp)
 	}
+	if b := p.DefaultRepositoryBranch; b != nil && *b == "" {
+		return fmt.Errorf("%w: empty default repository branch", eventlog.ErrInvalid)
+	}
 	return nil
 }
 
 func (p OrgSettingChanged) apply(d *Domain, _ eventlog.Event) {
-	o := d.orgs[fold(p.Org)]
+	p.Change(&d.orgs[fold(p.Org)].Settings)
+}
+
+// Change applies the event to settings: the domain's index and the
+// projection both apply it through here.
+func (p OrgSettingChanged) Change(s *Settings) {
 	if p.DefaultRepositoryPermission != nil {
-		o.BasePermission = *p.DefaultRepositoryPermission
+		s.BasePermission = *p.DefaultRepositoryPermission
 	}
-	if p.MembersCanCreateRepositories != nil {
-		o.MembersCanCreateRepos = *p.MembersCanCreateRepositories
+	if c := p.MembersCanCreateRepositories; c != nil {
+		s.MembersCanCreatePublicRepos, s.MembersCanCreatePrivateRepos, s.MembersCanCreateInternalRepos = *c, *c, *c
 	}
-	if p.MembersCanChangeRepoVisibility != nil {
-		o.MembersCanChangeRepoVisibility = *p.MembersCanChangeRepoVisibility
+	setTo(&s.TwoFactorRequired, p.TwoFactorRequired)
+	setTo(&s.MembersCanCreatePublicRepos, p.MembersCanCreatePublicRepositories)
+	setTo(&s.MembersCanCreatePrivateRepos, p.MembersCanCreatePrivateRepositories)
+	setTo(&s.MembersCanCreateInternalRepos, p.MembersCanCreateInternalRepositories)
+	setTo(&s.MembersCanForkPrivateRepos, p.MembersCanForkPrivateRepos)
+	setTo(&s.MembersCanChangeRepoVisibility, p.MembersCanChangeRepoVisibility)
+	setTo(&s.MembersCanDeleteRepos, p.MembersCanDeleteRepositories)
+	setTo(&s.WebCommitSignoffRequired, p.WebCommitSignoffRequired)
+	setTo(&s.DefaultRepositoryBranch, p.DefaultRepositoryBranch)
+	setTo(&s.BillingEmail, p.BillingEmail)
+	setTo(&s.HasOrganizationProjects, p.HasOrganizationProjects)
+	setTo(&s.HasRepositoryProjects, p.HasRepositoryProjects)
+	setTo(&s.MembersCanCreatePages, p.MembersCanCreatePages)
+	setTo(&s.MembersCanCreatePublicPages, p.MembersCanCreatePublicPages)
+	setTo(&s.MembersCanCreatePrivatePages, p.MembersCanCreatePrivatePages)
+	setTo(&s.MembersCanInviteOutsideCollaborators, p.MembersCanInviteOutsideCollaborators)
+	setTo(&s.MembersCanDeleteIssues, p.MembersCanDeleteIssues)
+	setTo(&s.MembersCanCreateTeams, p.MembersCanCreateTeams)
+	setTo(&s.MembersCanViewDependencyInsights, p.MembersCanViewDependencyInsights)
+	setTo(&s.ReadersCanCreateDiscussions, p.ReadersCanCreateDiscussions)
+	setTo(&s.DisplayCommenterFullName, p.DisplayCommenterFullName)
+	setTo(&s.DeployKeysEnabled, p.DeployKeysEnabled)
+	setTo(&s.AdvancedSecurityForNewRepos, p.AdvancedSecurityForNewRepos)
+	setTo(&s.DependabotAlertsForNewRepos, p.DependabotAlertsForNewRepos)
+	setTo(&s.DependabotSecurityUpdatesForNewRepos, p.DependabotSecurityUpdatesForNewRepos)
+	setTo(&s.DependencyGraphForNewRepos, p.DependencyGraphForNewRepos)
+	setTo(&s.SecretScanningForNewRepos, p.SecretScanningForNewRepos)
+	setTo(&s.SecretScanningPushProtectionForNewRepos, p.SecretScanningPushProtectionForNewRepos)
+	setTo(&s.SecretScanningPushProtectionCustomLinkEnabled, p.SecretScanningPushProtectionCustomLinkEnabled)
+	setTo(&s.SecretScanningPushProtectionCustomLink, p.SecretScanningPushProtectionCustomLink)
+}
+
+// setTo sets *dst to *v when v is set.
+func setTo[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
 	}
-	if p.TwoFactorRequired != nil {
-		o.TwoFactorRequired = *p.TwoFactorRequired
+}
+
+// anySet reports whether a settings event sets any field: every pointer
+// field of the struct p.
+func anySet(p any) bool {
+	v := reflect.ValueOf(p)
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Pointer && !f.IsNil() {
+			return true
+		}
 	}
-	if p.MembersCanForkPrivateRepos != nil {
-		o.MembersCanForkPrivateRepos = *p.MembersCanForkPrivateRepos
-	}
+	return false
 }
 
 // OrgPlanSet is the harness setting an organisation's plan, which GitHub's
