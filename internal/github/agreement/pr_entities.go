@@ -147,7 +147,7 @@ var issueOnlyREST = []reasoned{
 	{"type", "documented constant: no issue types"},
 	{"issue_field_values", "documented constant: no issue fields"},
 	{"performed_via_github_app", "documented constant: no App opens pull requests"},
-	{"sub_issues_summary", "a plain issue's (card 089), left out with it (plainIssuesRESTOnly): a pull request has none"},
+	{"sub_issues_summary", "a plain issue's (card 089), compared with it by the repository plain issues entity (pullRequestsOfList): a pull request has none"},
 	{"issue_dependencies_summary", "a plain issue's, left out with it: a pull request has none"},
 	{"status", "a plain issue's, left out with it: a pull request has none"},
 	{"pinned_comment", "a plain issue's, left out with it: a pull request has none"},
@@ -320,26 +320,58 @@ var reviewRequestCols = []column{
 // and a body null on REST is "" on GraphQL.
 var issueDifferences = []difference{mergedIsClosed, bodyNullIsEmpty}
 
-// plainIssuesRESTOnly drops what REST's repository lists have of plain
-// issues (card 089): the issues themselves (an I_ node ID) and their
-// comments (a web URL under /issues/), which GraphQL's pullRequests, the
-// lists compared with, can't have. Cards 091 to 093 compare plain issues
-// against GraphQL's issues.
-var plainIssuesRESTOnly = difference{
-	reason: "REST's issue and issue comment lists have plain issues' too; GraphQL's pullRequests has only pull requests (plain issues on GraphQL: card 093).",
-	reconcile: func(_ situation, rest, _ *result) bool {
-		kept := rest.rows[:0:0]
-		for _, r := range rest.rows {
-			id, _ := r["node_id"].(string)
-			web, _ := r["html_url"].(string)
-			if strings.HasPrefix(id, "I_") || strings.Contains(web, "/issues/") {
-				continue
-			}
+// isPlainIssue says a REST issue list row is a plain issue's: its node ID
+// is an Issue's (I_), where a pull request's is a PullRequest's (PR_).
+func isPlainIssue(r fact) bool {
+	id, _ := r["node_id"].(string)
+	return strings.HasPrefix(id, "I_")
+}
+
+// keepRows keeps the REST rows keep says, and says whether it dropped any.
+func keepRows(rest *result, keep func(fact) bool) bool {
+	kept := rest.rows[:0:0]
+	for _, r := range rest.rows {
+		if keep(r) {
 			kept = append(kept, r)
 		}
-		dropped := len(kept) != len(rest.rows)
-		rest.rows = kept
-		return dropped
+	}
+	dropped := len(kept) != len(rest.rows)
+	rest.rows = kept
+	return dropped
+}
+
+// pullRequestsOfList and plainIssuesOfList split REST's repository issue
+// list by kind (card 093): it holds plain issues and pull requests together,
+// where GraphQL has a connection for each. Each kind is compared with its
+// own, so every row is compared once: "repository issues" its pull requests
+// against pullRequests, "repository plain issues" its plain issues against
+// issues.
+var (
+	pullRequestsOfList = difference{
+		reason: "REST's issue list holds plain issues and pull requests; its pull requests are compared with GraphQL's pullRequests here, its plain issues with GraphQL's issues by the repository plain issues entity.",
+		reconcile: func(_ situation, rest, _ *result) bool {
+			return keepRows(rest, func(r fact) bool { return !isPlainIssue(r) })
+		},
+	}
+	plainIssuesOfList = difference{
+		reason: "REST's issue list holds plain issues and pull requests; its plain issues are compared with GraphQL's issues here, its pull requests with GraphQL's pullRequests by the repository issues entity.",
+		reconcile: func(_ situation, rest, _ *result) bool {
+			return keepRows(rest, isPlainIssue)
+		},
+	}
+)
+
+// plainIssueCommentsRESTOnly drops a plain issue's comments (a web URL
+// under /issues/) from REST's repository comment list: GraphQL has them
+// only through Issue.comments, card 094's, and this entity reads them
+// through pullRequests.
+var plainIssueCommentsRESTOnly = difference{
+	reason: "REST's repository comment list has plain issues' comments too; GraphQL serves them through Issue.comments, which is card 094's, so only pull requests' are compared.",
+	reconcile: func(_ situation, rest, _ *result) bool {
+		return keepRows(rest, func(r fact) bool {
+			web, _ := r["html_url"].(string)
+			return !strings.Contains(web, "/issues/")
+		})
 	},
 }
 
@@ -669,7 +701,8 @@ func issueEntities() []entity {
 			name: "repository issues", ops: []string{"issues/list-for-repo"}, nodeType: "PullRequest",
 			columns: issueCols, restOnly: issueOnlyREST, subjects: repos,
 			// REST's default is open issues, newest first; its plain
-			// issues are left out (plainIssuesRESTOnly).
+			// issues are compared by "repository plain issues"
+			// (pullRequestsOfList).
 			variants: []variant{
 				{name: "REST's default (open, newest first)", rest: "", gql: "states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}"},
 				{name: "every state, oldest first", rest: "state=all&direction=asc"},
@@ -683,7 +716,7 @@ func issueEntities() []entity {
 			graphql: func(c *client, v world.Viewer, s string, vr variant) result {
 				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "pullRequests", args: vr.gql}, issueCols)
 			},
-			differences: append([]difference{plainIssuesRESTOnly}, issueDifferences...),
+			differences: append([]difference{pullRequestsOfList}, issueDifferences...),
 		},
 	}
 }
