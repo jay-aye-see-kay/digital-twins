@@ -327,7 +327,7 @@ func (s *service) issueComment(ctx context.Context, x *exchange, v auth.Viewer, 
 		set("created_at", timestamp(c.CreatedAt)).set("updated_at", timestamp(c.UpdatedAt)).
 		set("issue_url", x.issueAPI(c.IssueRef)).set("author_association", string(c.AuthorAssociation)).
 		set("performed_via_github_app", nil).set("reactions", reactions).
-		set("minimized", commentMinimized(c)), nil
+		set("minimized", commentMinimized(c)).set("pin", x.commentPin(c)), nil
 }
 
 // review is a pull-request-review. A pending one has no submitted_at at all,

@@ -10954,6 +10954,7 @@ type IssueComment struct {
 	AuthorAssociation     OptAuthorAssociation                `json:"author_association"`
 	PerformedViaGithubApp OptNilNullableIntegration           `json:"performed_via_github_app"`
 	Reactions             OptReactionRollup                   `json:"reactions"`
+	Pin                   OptNilNullablePinnedIssueComment    `json:"pin"`
 	Minimized             OptNilNullableIssueCommentMinimized `json:"minimized"`
 }
 
@@ -11015,6 +11016,11 @@ func (s *IssueComment) GetPerformedViaGithubApp() OptNilNullableIntegration {
 // GetReactions returns the value of Reactions.
 func (s *IssueComment) GetReactions() OptReactionRollup {
 	return s.Reactions
+}
+
+// GetPin returns the value of Pin.
+func (s *IssueComment) GetPin() OptNilNullablePinnedIssueComment {
+	return s.Pin
 }
 
 // GetMinimized returns the value of Minimized.
@@ -11082,12 +11088,47 @@ func (s *IssueComment) SetReactions(val OptReactionRollup) {
 	s.Reactions = val
 }
 
+// SetPin sets the value of Pin.
+func (s *IssueComment) SetPin(val OptNilNullablePinnedIssueComment) {
+	s.Pin = val
+}
+
 // SetMinimized sets the value of Minimized.
 func (s *IssueComment) SetMinimized(val OptNilNullableIssueCommentMinimized) {
 	s.Minimized = val
 }
 
-func (*IssueComment) issuesGetCommentRes() {}
+func (*IssueComment) issuesGetCommentRes()    {}
+func (*IssueComment) issuesPinCommentRes()    {}
+func (*IssueComment) issuesUpdateCommentRes() {}
+
+// IssueCommentHeaders wraps IssueComment with response headers.
+type IssueCommentHeaders struct {
+	Location OptString
+	Response IssueComment
+}
+
+// GetLocation returns the value of Location.
+func (s *IssueCommentHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *IssueCommentHeaders) GetResponse() IssueComment {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *IssueCommentHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *IssueCommentHeaders) SetResponse(val IssueComment) {
+	s.Response = val
+}
+
+func (*IssueCommentHeaders) issuesCreateCommentRes() {}
 
 // Ref: #/components/schemas/issue-dependencies-summary
 type IssueDependenciesSummary struct {
@@ -11958,6 +11999,33 @@ type IssuesCreateApplicationJSONBadRequest BasicError
 
 func (*IssuesCreateApplicationJSONBadRequest) issuesCreateRes() {}
 
+type IssuesCreateCommentForbidden BasicError
+
+func (*IssuesCreateCommentForbidden) issuesCreateCommentRes() {}
+
+type IssuesCreateCommentGone BasicError
+
+func (*IssuesCreateCommentGone) issuesCreateCommentRes() {}
+
+type IssuesCreateCommentNotFound BasicError
+
+func (*IssuesCreateCommentNotFound) issuesCreateCommentRes() {}
+
+type IssuesCreateCommentReq struct {
+	// The contents of the comment.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *IssuesCreateCommentReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *IssuesCreateCommentReq) SetBody(val string) {
+	s.Body = val
+}
+
 type IssuesCreateForbidden BasicError
 
 func (*IssuesCreateForbidden) issuesCreateRes() {}
@@ -12473,6 +12541,9 @@ func NewIntIssuesCreateReqTitle(v int) IssuesCreateReqTitle {
 	return s
 }
 
+// IssuesDeleteCommentNoContent is response for IssuesDeleteComment operation.
+type IssuesDeleteCommentNoContent struct{}
+
 type IssuesGetGone BasicError
 
 func (*IssuesGetGone) issuesGetRes() {}
@@ -12713,6 +12784,22 @@ func (s *IssuesLockReqLockReason) UnmarshalText(data []byte) error {
 	}
 }
 
+type IssuesPinCommentForbidden BasicError
+
+func (*IssuesPinCommentForbidden) issuesPinCommentRes() {}
+
+type IssuesPinCommentGone BasicError
+
+func (*IssuesPinCommentGone) issuesPinCommentRes() {}
+
+type IssuesPinCommentNotFound BasicError
+
+func (*IssuesPinCommentNotFound) issuesPinCommentRes() {}
+
+type IssuesPinCommentUnauthorized BasicError
+
+func (*IssuesPinCommentUnauthorized) issuesPinCommentRes() {}
+
 type IssuesUnlockForbidden BasicError
 
 func (*IssuesUnlockForbidden) issuesUnlockRes() {}
@@ -12725,6 +12812,42 @@ func (*IssuesUnlockNoContent) issuesUnlockRes() {}
 type IssuesUnlockNotFound BasicError
 
 func (*IssuesUnlockNotFound) issuesUnlockRes() {}
+
+type IssuesUnpinCommentForbidden BasicError
+
+func (*IssuesUnpinCommentForbidden) issuesUnpinCommentRes() {}
+
+type IssuesUnpinCommentGone BasicError
+
+func (*IssuesUnpinCommentGone) issuesUnpinCommentRes() {}
+
+// IssuesUnpinCommentNoContent is response for IssuesUnpinComment operation.
+type IssuesUnpinCommentNoContent struct{}
+
+func (*IssuesUnpinCommentNoContent) issuesUnpinCommentRes() {}
+
+type IssuesUnpinCommentNotFound BasicError
+
+func (*IssuesUnpinCommentNotFound) issuesUnpinCommentRes() {}
+
+type IssuesUnpinCommentUnauthorized BasicError
+
+func (*IssuesUnpinCommentUnauthorized) issuesUnpinCommentRes() {}
+
+type IssuesUpdateCommentReq struct {
+	// The contents of the comment.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *IssuesUpdateCommentReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *IssuesUpdateCommentReq) SetBody(val string) {
+	s.Body = val
+}
 
 type IssuesUpdateForbidden BasicError
 
@@ -18258,7 +18381,22 @@ func (s *NullableIntegration) SetName(val string) {
 // Ref: #/components/schemas/nullable-issue-comment
 type NullableIssueComment struct {
 	// Unique identifier of the issue comment.
-	ID int64 `json:"id"`
+	ID     int64  `json:"id"`
+	NodeID string `json:"node_id"`
+	// URL for the issue comment.
+	URL string `json:"url"`
+	// Contents of the issue comment.
+	Body                  OptString                           `json:"body"`
+	HTMLURL               string                              `json:"html_url"`
+	User                  NilNullableSimpleUser               `json:"user"`
+	CreatedAt             time.Time                           `json:"created_at"`
+	UpdatedAt             time.Time                           `json:"updated_at"`
+	IssueURL              string                              `json:"issue_url"`
+	AuthorAssociation     OptAuthorAssociation                `json:"author_association"`
+	PerformedViaGithubApp OptNilNullableIntegration           `json:"performed_via_github_app"`
+	Reactions             OptReactionRollup                   `json:"reactions"`
+	Pin                   OptNilNullablePinnedIssueComment    `json:"pin"`
+	Minimized             OptNilNullableIssueCommentMinimized `json:"minimized"`
 }
 
 // GetID returns the value of ID.
@@ -18266,9 +18404,139 @@ func (s *NullableIssueComment) GetID() int64 {
 	return s.ID
 }
 
+// GetNodeID returns the value of NodeID.
+func (s *NullableIssueComment) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetURL returns the value of URL.
+func (s *NullableIssueComment) GetURL() string {
+	return s.URL
+}
+
+// GetBody returns the value of Body.
+func (s *NullableIssueComment) GetBody() OptString {
+	return s.Body
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *NullableIssueComment) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetUser returns the value of User.
+func (s *NullableIssueComment) GetUser() NilNullableSimpleUser {
+	return s.User
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NullableIssueComment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *NullableIssueComment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetIssueURL returns the value of IssueURL.
+func (s *NullableIssueComment) GetIssueURL() string {
+	return s.IssueURL
+}
+
+// GetAuthorAssociation returns the value of AuthorAssociation.
+func (s *NullableIssueComment) GetAuthorAssociation() OptAuthorAssociation {
+	return s.AuthorAssociation
+}
+
+// GetPerformedViaGithubApp returns the value of PerformedViaGithubApp.
+func (s *NullableIssueComment) GetPerformedViaGithubApp() OptNilNullableIntegration {
+	return s.PerformedViaGithubApp
+}
+
+// GetReactions returns the value of Reactions.
+func (s *NullableIssueComment) GetReactions() OptReactionRollup {
+	return s.Reactions
+}
+
+// GetPin returns the value of Pin.
+func (s *NullableIssueComment) GetPin() OptNilNullablePinnedIssueComment {
+	return s.Pin
+}
+
+// GetMinimized returns the value of Minimized.
+func (s *NullableIssueComment) GetMinimized() OptNilNullableIssueCommentMinimized {
+	return s.Minimized
+}
+
 // SetID sets the value of ID.
 func (s *NullableIssueComment) SetID(val int64) {
 	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *NullableIssueComment) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetURL sets the value of URL.
+func (s *NullableIssueComment) SetURL(val string) {
+	s.URL = val
+}
+
+// SetBody sets the value of Body.
+func (s *NullableIssueComment) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *NullableIssueComment) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetUser sets the value of User.
+func (s *NullableIssueComment) SetUser(val NilNullableSimpleUser) {
+	s.User = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NullableIssueComment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *NullableIssueComment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetIssueURL sets the value of IssueURL.
+func (s *NullableIssueComment) SetIssueURL(val string) {
+	s.IssueURL = val
+}
+
+// SetAuthorAssociation sets the value of AuthorAssociation.
+func (s *NullableIssueComment) SetAuthorAssociation(val OptAuthorAssociation) {
+	s.AuthorAssociation = val
+}
+
+// SetPerformedViaGithubApp sets the value of PerformedViaGithubApp.
+func (s *NullableIssueComment) SetPerformedViaGithubApp(val OptNilNullableIntegration) {
+	s.PerformedViaGithubApp = val
+}
+
+// SetReactions sets the value of Reactions.
+func (s *NullableIssueComment) SetReactions(val OptReactionRollup) {
+	s.Reactions = val
+}
+
+// SetPin sets the value of Pin.
+func (s *NullableIssueComment) SetPin(val OptNilNullablePinnedIssueComment) {
+	s.Pin = val
+}
+
+// SetMinimized sets the value of Minimized.
+func (s *NullableIssueComment) SetMinimized(val OptNilNullableIssueCommentMinimized) {
+	s.Minimized = val
 }
 
 // Details about why an issue comment was minimized.
@@ -18572,6 +18840,33 @@ func (s *NullableMilestoneState) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// Context around who pinned an issue comment and when it was pinned.
+// Ref: #/components/schemas/nullable-pinned-issue-comment
+type NullablePinnedIssueComment struct {
+	PinnedAt time.Time             `json:"pinned_at"`
+	PinnedBy NilNullableSimpleUser `json:"pinned_by"`
+}
+
+// GetPinnedAt returns the value of PinnedAt.
+func (s *NullablePinnedIssueComment) GetPinnedAt() time.Time {
+	return s.PinnedAt
+}
+
+// GetPinnedBy returns the value of PinnedBy.
+func (s *NullablePinnedIssueComment) GetPinnedBy() NilNullableSimpleUser {
+	return s.PinnedBy
+}
+
+// SetPinnedAt sets the value of PinnedAt.
+func (s *NullablePinnedIssueComment) SetPinnedAt(val time.Time) {
+	s.PinnedAt = val
+}
+
+// SetPinnedBy sets the value of PinnedBy.
+func (s *NullablePinnedIssueComment) SetPinnedBy(val NilNullableSimpleUser) {
+	s.PinnedBy = val
 }
 
 // A GitHub user.
@@ -26982,6 +27277,74 @@ func (o OptNilNullableIssueCommentMinimized) Get() (v NullableIssueCommentMinimi
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilNullableIssueCommentMinimized) Or(d NullableIssueCommentMinimized) NullableIssueCommentMinimized {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilNullablePinnedIssueComment returns new OptNilNullablePinnedIssueComment with value set to v.
+func NewOptNilNullablePinnedIssueComment(v NullablePinnedIssueComment) OptNilNullablePinnedIssueComment {
+	return OptNilNullablePinnedIssueComment{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilNullablePinnedIssueComment is optional nullable NullablePinnedIssueComment.
+type OptNilNullablePinnedIssueComment struct {
+	Value NullablePinnedIssueComment
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilNullablePinnedIssueComment was set.
+func (o OptNilNullablePinnedIssueComment) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilNullablePinnedIssueComment) Reset() {
+	var v NullablePinnedIssueComment
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilNullablePinnedIssueComment) SetTo(v NullablePinnedIssueComment) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilNullablePinnedIssueComment) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilNullablePinnedIssueComment) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v NullablePinnedIssueComment
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilNullablePinnedIssueComment) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilNullablePinnedIssueComment) Get() (v NullablePinnedIssueComment, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilNullablePinnedIssueComment) Or(d NullablePinnedIssueComment) NullablePinnedIssueComment {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -44876,12 +45239,13 @@ func (s *ServiceUnavailable) SetDocumentationURL(val OptString) {
 	s.DocumentationURL = val
 }
 
-func (*ServiceUnavailable) issuesCreateRes()   {}
-func (*ServiceUnavailable) issuesUpdateRes()   {}
-func (*ServiceUnavailable) pullsGetRes()       {}
-func (*ServiceUnavailable) pullsListFilesRes() {}
-func (*ServiceUnavailable) searchReposRes()    {}
-func (*ServiceUnavailable) searchUsersRes()    {}
+func (*ServiceUnavailable) issuesCreateRes()       {}
+func (*ServiceUnavailable) issuesUnpinCommentRes() {}
+func (*ServiceUnavailable) issuesUpdateRes()       {}
+func (*ServiceUnavailable) pullsGetRes()           {}
+func (*ServiceUnavailable) pullsListFilesRes()     {}
+func (*ServiceUnavailable) searchReposRes()        {}
+func (*ServiceUnavailable) searchUsersRes()        {}
 
 // A GitHub user.
 // Ref: #/components/schemas/simple-user
@@ -49004,10 +49368,13 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
+func (*ValidationError) issuesCreateCommentRes()                                {}
 func (*ValidationError) issuesCreateRes()                                       {}
 func (*ValidationError) issuesListCommentsForRepoRes()                          {}
 func (*ValidationError) issuesListForRepoRes()                                  {}
 func (*ValidationError) issuesLockRes()                                         {}
+func (*ValidationError) issuesPinCommentRes()                                   {}
+func (*ValidationError) issuesUpdateCommentRes()                                {}
 func (*ValidationError) issuesUpdateRes()                                       {}
 func (*ValidationError) orgsBlockUserRes()                                      {}
 func (*ValidationError) orgsCancelInvitationRes()                               {}

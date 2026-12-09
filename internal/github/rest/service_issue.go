@@ -391,7 +391,26 @@ func (s *service) issueObj(ctx context.Context, x *exchange, v auth.Viewer, is p
 			set("merged_at", optTimestamp(p.MergedAt))).
 			set("draft", p.IsDraft), nil
 	}
+	pinned, err := s.pinnedComment(ctx, x, v, is)
+	if err != nil {
+		return nil, err
+	}
 	return o.set("sub_issues_summary", subIssuesSummary(is)).
 		set("issue_dependencies_summary", issueDependenciesSummary(is)).
-		set("status", issueStatus(is, len(users))).set("pinned_comment", pinnedComment(is)), nil
+		set("status", issueStatus(is, len(users))).set("pinned_comment", pinned), nil
+}
+
+// pinnedComment is a plain issue's pinned comment as issue-comment, or null
+// (card 094; captured null on every issue without one, issues-rest; the
+// comment when one is pinned is believed, from GitHub's description, as no
+// issue was read while its comment was pinned).
+func (s *service) pinnedComment(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue) (any, error) {
+	c, ok, err := s.pulls.PinnedComment(ctx, v, is.ID)
+	if err != nil {
+		return nil, fmt.Errorf("pinned comment: %w", err)
+	}
+	if !ok {
+		return nil, nil //nolint:nilnil // null: nothing is pinned
+	}
+	return s.issueComment(ctx, x, v, c)
 }

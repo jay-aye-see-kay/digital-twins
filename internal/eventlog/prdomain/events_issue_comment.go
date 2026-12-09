@@ -2,6 +2,7 @@ package prdomain
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -36,6 +37,15 @@ const (
 	MinimizeResolved   MinimizeReason = "RESOLVED"
 	MinimizeLowQuality MinimizeReason = "LOW_QUALITY"
 )
+
+// MinimizedReasonOf is how GitHub's reads spell a classifier: in lower case
+// with hyphens, "off-topic" for OFF_TOPIC (believed: GraphQL's
+// minimizedReason, "One of abuse, off-topic, outdated, resolved, duplicate
+// and spam", and REST's example "low-quality"; no capture minimised a
+// comment).
+func MinimizedReasonOf(r MinimizeReason) string {
+	return strings.ReplaceAll(strings.ToLower(string(r)), "_", "-")
+}
 
 func (r MinimizeReason) valid() bool {
 	switch r {

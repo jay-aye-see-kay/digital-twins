@@ -224,3 +224,10 @@ issues/create
 issues/update
 issues/lock
 issues/unlock
+# Issue comment writes (card 094): a comment posted, edited, deleted, pinned
+# and unpinned, on a plain issue or a pull request
+issues/create-comment
+issues/update-comment
+issues/delete-comment
+issues/pin-comment
+issues/unpin-comment

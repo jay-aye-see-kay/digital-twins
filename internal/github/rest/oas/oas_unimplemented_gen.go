@@ -366,6 +366,46 @@ func (UnimplementedHandler) IssuesCreate(ctx context.Context, req *IssuesCreateR
 	return r, ht.ErrNotImplemented
 }
 
+// IssuesCreateComment implements issues/create-comment operation.
+//
+// You can use the REST API to create comments on issues and pull requests. Every pull request is an
+// issue, but not every issue is a pull request.
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API]."
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// POST /repos/{owner}/{repo}/issues/{issue_number}/comments
+//
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) IssuesCreateComment(ctx context.Context, req *IssuesCreateCommentReq, params IssuesCreateCommentParams) (r IssuesCreateCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// IssuesDeleteComment implements issues/delete-comment operation.
+//
+// You can use the REST API to delete comments on issues and pull requests. Every pull request is an
+// issue, but not every issue is a pull request.
+//
+// DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}
+func (UnimplementedHandler) IssuesDeleteComment(ctx context.Context, params IssuesDeleteCommentParams) error {
+	return ht.ErrNotImplemented
+}
+
 // IssuesGet implements issues/get operation.
 //
 // The API returns a [301 Moved Permanently status] if the issue was [transferred] to another
@@ -538,12 +578,43 @@ func (UnimplementedHandler) IssuesLock(ctx context.Context, req OptNilIssuesLock
 	return r, ht.ErrNotImplemented
 }
 
+// IssuesPinComment implements issues/pin-comment operation.
+//
+// You can use the REST API to pin comments on issues.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) IssuesPinComment(ctx context.Context, params IssuesPinCommentParams) (r IssuesPinCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // IssuesUnlock implements issues/unlock operation.
 //
 // Users with push access can unlock an issue's conversation.
 //
 // DELETE /repos/{owner}/{repo}/issues/{issue_number}/lock
 func (UnimplementedHandler) IssuesUnlock(ctx context.Context, params IssuesUnlockParams) (r IssuesUnlockRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// IssuesUnpinComment implements issues/unpin-comment operation.
+//
+// You can use the REST API to unpin comments on issues.
+//
+// DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/pin
+func (UnimplementedHandler) IssuesUnpinComment(ctx context.Context, params IssuesUnpinCommentParams) (r IssuesUnpinCommentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -566,6 +637,29 @@ func (UnimplementedHandler) IssuesUnlock(ctx context.Context, params IssuesUnloc
 //
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 func (UnimplementedHandler) IssuesUpdate(ctx context.Context, req OptIssuesUpdateReq, params IssuesUpdateParams) (r IssuesUpdateRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// IssuesUpdateComment implements issues/update-comment operation.
+//
+// You can use the REST API to update comments on issues and pull requests. Every pull request is an
+// issue, but not every issue is a pull request.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) IssuesUpdateComment(ctx context.Context, req *IssuesUpdateCommentReq, params IssuesUpdateCommentParams) (r IssuesUpdateCommentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

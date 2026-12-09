@@ -285,6 +285,40 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/issues
 	IssuesCreate(ctx context.Context, req *IssuesCreateReq, params IssuesCreateParams) (IssuesCreateRes, error)
+	// IssuesCreateComment implements issues/create-comment operation.
+	//
+	// You can use the REST API to create comments on issues and pull requests. Every pull request is an
+	// issue, but not every issue is a pull request.
+	//
+	// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+	// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+	// "[Best practices for using the REST API]."
+	//
+	// This endpoint supports the following custom media types. For more information, see "[Media types]."
+	//
+	//  - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+	//    This is the default if you do not pass any specific media type.
+	//  - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+	//    Response will include `body_text`.
+	//  - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+	//    include `body_html`.
+	//  - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+	//    include `body`, `body_text`, and `body_html`.
+	//
+	// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+	// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+	// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+	// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+	//
+	// POST /repos/{owner}/{repo}/issues/{issue_number}/comments
+	IssuesCreateComment(ctx context.Context, req *IssuesCreateCommentReq, params IssuesCreateCommentParams) (IssuesCreateCommentRes, error)
+	// IssuesDeleteComment implements issues/delete-comment operation.
+	//
+	// You can use the REST API to delete comments on issues and pull requests. Every pull request is an
+	// issue, but not every issue is a pull request.
+	//
+	// DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}
+	IssuesDeleteComment(ctx context.Context, params IssuesDeleteCommentParams) error
 	// IssuesGet implements issues/get operation.
 	//
 	// The API returns a [301 Moved Permanently status] if the issue was [transferred] to another
@@ -431,12 +465,37 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/issues/{issue_number}/lock
 	IssuesLock(ctx context.Context, req OptNilIssuesLockReq, params IssuesLockParams) (IssuesLockRes, error)
+	// IssuesPinComment implements issues/pin-comment operation.
+	//
+	// You can use the REST API to pin comments on issues.
+	//
+	// This endpoint supports the following custom media types. For more information, see "[Media types]."
+	//
+	//  - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+	//    This is the default if you do not pass any specific media type.
+	//  - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+	//    Response will include `body_text`.
+	//  - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+	//    include `body_html`.
+	//  - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+	//    include `body`, `body_text`, and `body_html`.
+	//
+	// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+	//
+	// PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin
+	IssuesPinComment(ctx context.Context, params IssuesPinCommentParams) (IssuesPinCommentRes, error)
 	// IssuesUnlock implements issues/unlock operation.
 	//
 	// Users with push access can unlock an issue's conversation.
 	//
 	// DELETE /repos/{owner}/{repo}/issues/{issue_number}/lock
 	IssuesUnlock(ctx context.Context, params IssuesUnlockParams) (IssuesUnlockRes, error)
+	// IssuesUnpinComment implements issues/unpin-comment operation.
+	//
+	// You can use the REST API to unpin comments on issues.
+	//
+	// DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/pin
+	IssuesUnpinComment(ctx context.Context, params IssuesUnpinCommentParams) (IssuesUnpinCommentRes, error)
 	// IssuesUpdate implements issues/update operation.
 	//
 	// Issue owners and users with push access or Triage role can edit an issue.
@@ -456,6 +515,26 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/issues/{issue_number}
 	IssuesUpdate(ctx context.Context, req OptIssuesUpdateReq, params IssuesUpdateParams) (IssuesUpdateRes, error)
+	// IssuesUpdateComment implements issues/update-comment operation.
+	//
+	// You can use the REST API to update comments on issues and pull requests. Every pull request is an
+	// issue, but not every issue is a pull request.
+	//
+	// This endpoint supports the following custom media types. For more information, see "[Media types]."
+	//
+	//  - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+	//    This is the default if you do not pass any specific media type.
+	//  - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+	//    Response will include `body_text`.
+	//  - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+	//    include `body_html`.
+	//  - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+	//    include `body`, `body_text`, and `body_html`.
+	//
+	// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+	//
+	// PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}
+	IssuesUpdateComment(ctx context.Context, req *IssuesUpdateCommentReq, params IssuesUpdateCommentParams) (IssuesUpdateCommentRes, error)
 	// MetaGet implements meta/get operation.
 	//
 	// Returns meta information about GitHub, including a list of GitHub's IP addresses. For more

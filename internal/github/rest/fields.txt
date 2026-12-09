@@ -124,7 +124,7 @@ nullable-milestone: url html_url labels_url id node_id number state title descri
 # requires) so the generated types exist.
 auto-merge: enabled_by merge_method commit_title commit_message
 team-simple: id node_id url members_url name description permission html_url repositories_url slug
-unserved: private-user nullable-license-simple auto-merge team-simple team-repository nullable-integration issue-field-value nullable-issue-comment-minimized
+unserved: private-user nullable-license-simple auto-merge team-simple team-repository nullable-integration issue-field-value
 diff-entry: sha filename status additions deletions changes blob_url raw_url contents_url patch previous_filename
 commit: url sha node_id html_url comments_url commit author committer parents
 commit.commit: url author committer message comment_count tree verification
@@ -132,8 +132,11 @@ commit.commit.tree: sha url
 commit.parents: sha url html_url
 nullable-git-user: name email date
 verification: verified reason payload signature verified_at
-issue-comment: id node_id url body html_url user created_at updated_at issue_url author_association performed_via_github_app reactions minimized
-# An issue comment's `pin` isn't served: GitHub sends none (observed).
+issue-comment: id node_id url body html_url user created_at updated_at issue_url author_association performed_via_github_app reactions minimized pin
+# An issue comment's `pin` (card 094): who pinned it and when, null when it
+# isn't pinned (captured 2026-12-03, issues-rest 125 and 126). Not served:
+# body_html and body_text (their media types answer 501).
+nullable-pinned-issue-comment: pinned_at pinned_by
 # An issue (issues/get, issues/list-for-repo): a pull request read as one, or
 # a plain issue. Not served: `repository`, `parent_issue_url` and
 # body_html/body_text. A pull request's has `pull_request` and `draft` and
@@ -144,21 +147,20 @@ issue: id node_id url repository_url labels_url comments_url events_url html_url
 issue.labels: id node_id url name description color default archived_at archived_by
 issue.pull_request: merged_at diff_url html_url patch_url url
 label: id node_id url name description color default archived_at archived_by
-# Never produced: no App acts through the API yet, the twin has no issue
-# fields or minimised comments, so each of these
-# is null or empty (constants.go). Listed, cut to a few fields, so the
-# generated types exist.
+# Never produced: no App acts through the API yet and the twin has no issue
+# fields, so each of these is null or empty (constants.go). Listed, cut to a
+# few fields, so the generated types exist.
 nullable-integration: id node_id name
 issue-field-value: issue_field_id node_id data_type value
+# A minimised comment's classifier (card 094), null while it isn't.
 nullable-issue-comment-minimized: reason
-# A plain issue's (card 089): no sub-issues or dependencies, so zeros; the
-# organisation's default planning status; and no pinned comment, so
-# pinned_comment is null, its schema listed, cut to its id, so the generated
-# type exists (constants.go).
+# A plain issue's (card 089): no sub-issues or dependencies, so zeros; and
+# the organisation's default planning status (constants.go). Its
+# pinned_comment is the comment pinned to it, or null (card 094).
 sub-issues-summary: total completed percent_completed
 issue-dependencies-summary: blocked_by blocking total_blocked_by total_blocking
 issue.status: id name category
-nullable-issue-comment: id
+nullable-issue-comment: id node_id url body html_url user created_at updated_at issue_url author_association performed_via_github_app reactions minimized pin
 reaction-rollup: url total_count +1 -1 laugh confused heart hooray eyes rocket
 pull-request-review: id node_id user body state is_copilot_code_review copilot_code_review_effort html_url pull_request_url _links submitted_at commit_id author_association
 pull-request-review._links: html pull_request

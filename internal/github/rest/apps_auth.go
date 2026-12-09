@@ -210,6 +210,10 @@ func repoOfPath(template, path string) (string, string, bool) {
 //     and unlock accept pull_requests=write, and already answer a plain
 //     issue's write with that alone 403 (plainIssueWriteHidden, review
 //     fixes for 091).
+//   - An issue comment's (card 094): prdomain lets a bot comment (the base
+//     world's builder[bot]), but the comment GitHub answers with carries
+//     performed_via_github_app, which issueComment answers 501. Not
+//     implemented, with the permission, until that object is served.
 var botWrites = parseBotWrites(botWritesTxt) //nolint:gochecknoglobals // a constant table, parsed once
 
 // botWritesTxt is botWrites' table: each line an operation and how it
@@ -247,6 +251,11 @@ issues/create                                   unmodelled
 issues/update                                   unmodelled
 issues/lock                                     unmodelled
 issues/unlock                                   unmodelled
+issues/create-comment                           unmodelled
+issues/update-comment                           unmodelled
+issues/delete-comment                           unmodelled
+issues/pin-comment                              unmodelled
+issues/unpin-comment                            unmodelled
 repos/create-for-authenticated-user             refused
 repos/accept-invitation-for-authenticated-user  refused
 repos/decline-invitation-for-authenticated-user refused

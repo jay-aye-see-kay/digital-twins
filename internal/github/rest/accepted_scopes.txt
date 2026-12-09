@@ -246,3 +246,12 @@ issues/create                                  |                                
 issues/update                                  |                                          | repo
 issues/lock                                    | public_repo, repo                        | repo
 issues/unlock                                  | public_repo, repo                        | -
+# Issue comment writes (card 094), captured (issues-rest, both versions;
+# pr-bumps, ties, edges): every 201, 200, 204, 403 and 422 sends "", a 404
+# for no such issue or comment repo (109, 130). The update's, pin's and
+# unpin's 404s weren't captured.
+issues/create-comment                          |                                          | repo
+issues/update-comment                          |                                          | -
+issues/delete-comment                          |                                          | repo
+issues/pin-comment                             |                                          | -
+issues/unpin-comment                           |                                          | -

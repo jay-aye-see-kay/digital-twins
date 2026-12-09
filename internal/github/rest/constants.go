@@ -126,6 +126,9 @@ func prSafe() []string {
 		// a transfer changes both repositories' open_issues, which read
 		// the projection.
 		"issue_deleted", "issue_transferred",
+		// Card 094: a comment's pin and its minimising are the comment's
+		// and its issue's (pin, pinned_comment, minimized).
+		"issue_comment_pinned", "issue_comment_unpinned", "comment_minimized", "comment_unminimized",
 	}
 }
 
@@ -205,8 +208,7 @@ func verification(prproj.Commit) *obj {
 
 // The constants of an issue, a pull request's or a plain one (cards 026 and
 // 089, docs/domain-issues.md#rest), and of an issue comment. None of prSafe's
-// events sets an issue type, an issue field, a sub-issue, a dependency, a
-// pinned comment or a minimised comment.
+// events sets an issue field, a sub-issue or a dependency.
 
 // stateReason is the plain issue's state reason, null until it is first
 // closed (captured 2026-12-03: completed, not_planned or duplicate on close,
@@ -239,10 +241,6 @@ func issueDependenciesSummary(prproj.Issue) *obj {
 	return newObj().set("blocked_by", 0).set("blocking", 0).set("total_blocked_by", 0).set("total_blocking", 0)
 }
 
-// pinnedComment is null: nothing pins a comment yet (captured 2026-12-03 on
-// every issue without one).
-func pinnedComment(prproj.Issue) any { return nil }
-
 // issueStatus is a plain issue's planning status, the organisation's default
 // statuses as the lab's Free-plan organisation has them (captured 2026-12-03,
 // issues-rest and new-repos). Closed, it follows the state reason: Done,
@@ -266,5 +264,24 @@ func issueStatus(is prproj.Issue, assignees int) *obj {
 	return status(2, "Backlog", "backlog")
 }
 
-// commentMinimized is null: nothing minimises (hides) a comment.
-func commentMinimized(prproj.IssueComment) any { return nil }
+// commentMinimized is a minimised comment's classifier, null while it isn't
+// minimised (captured null, issues-rest; the reason's spelling, the
+// classifier in lower case with hyphens, "low-quality", is believed, from
+// GitHub's description's example and GraphQL's minimizedReason, "Note that
+// the case and formatting of these values differs from the inputs to the
+// MinimizeComment mutation").
+func commentMinimized(c prproj.IssueComment) any {
+	if c.Minimized == "" {
+		return nil
+	}
+	return newObj().set("reason", prdomain.MinimizedReasonOf(c.Minimized))
+}
+
+// commentPin is who pinned a comment and when, null when it isn't pinned
+// (captured: issues-rest 125 and 126).
+func (x *exchange) commentPin(c prproj.IssueComment) any {
+	if c.Pin == nil {
+		return nil
+	}
+	return newObj().set("pinned_at", timestamp(c.Pin.At)).set("pinned_by", x.simpleUser(c.Pin.By.Actor))
+}
