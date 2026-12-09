@@ -981,3 +981,17 @@ DeleteIssuePayload.repository
 Mutation.transferIssue
 TransferIssuePayload.clientMutationId
 TransferIssuePayload.issue
+
+# Issue lists (card 093): a repository's plain issues, a user's, and those
+# with a label, in a milestone or of a type.
+Repository.issues
+User.issues
+Label.issues
+Milestone.issues
+IssueType.issues
+IssueConnection.edges
+IssueConnection.nodes
+IssueConnection.pageInfo
+IssueConnection.totalCount
+IssueEdge.cursor
+IssueEdge.node

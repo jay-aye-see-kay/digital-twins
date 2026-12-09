@@ -17,9 +17,12 @@ import (
 //
 //   - filter is assigned (the default), created, mentioned (ever: an edit
 //     that took the mention out kept the issue listed, 331 and 657),
-//     subscribed (believed: its author, an assignee or a commenter, until
-//     card 101 models subscriptions), repos or all (GitHub's docs: the
-//     same, every issue the viewer can see); anything else is a 422 with
+//     repos or all (GitHub's docs: the same, every issue the viewer can
+//     see); subscribed isn't implemented: the twin models no subscriptions
+//     (card 101), and the one list of them recorded, GraphQL's
+//     viewerSubscribed as admin (issues-graphql 134), was empty though
+//     admin was subscribed to an issue (142), which no rule explains yet;
+//     anything else is a 422 with
 //     field filter and the docs URL https://docs.github.com/v3/issues/
 //     (333, 659);
 //   - state, labels, sort, direction, since and per_page as on the
@@ -58,7 +61,7 @@ func (x *exchange) issueFilter(filter string, v auth.Viewer, q *prproj.PullQuery
 	case "mentioned":
 		q.EverMentioned = login
 	case "subscribed":
-		q.Subscribed = login
+		return x.notImplemented("filter=subscribed (the twin models no subscriptions: card 101)")
 	case "repos", wordAll:
 	default:
 		return x.invalidParam("Issue", "filter", filter, issuesFilterDocs)

@@ -493,7 +493,7 @@ func submatches(s string, idx []int) []string {
 // among GitHub's is counted without them, so an extra item moves nothing.
 // The []int is where the twin had GitHub's item i among GitHub's items.
 func (c *comparison) untie(rec, twin []any) ([]any, []int, bool) {
-	if len(rec) > len(twin) || len(rec) < 2 {
+	if len(rec) > len(twin) || len(rec) == 0 {
 		return nil, nil, false
 	}
 	at := map[string]int{}

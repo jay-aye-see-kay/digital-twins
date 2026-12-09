@@ -68,6 +68,10 @@ func fieldPermissions(coord string) auth.Permissions {
 		return needIssues
 	case "Repository.issueOrPullRequest":
 		return needIssuesOrPulls
+	// Card 093: the issue connections, as REST's issues/list-for-repo
+	// (believed).
+	case "Repository.issues", "User.issues", "Label.issues", "Milestone.issues", "IssueType.issues":
+		return needIssues
 	}
 	return nil
 }
@@ -96,6 +100,9 @@ func typePermissions(typeName string) auth.Permissions {
 		return needAdministration
 	// Card 092: a plain issue issues=read, as REST's issues/get (believed).
 	case typeName == "Issue":
+		return needIssues
+	// Card 093: a list of plain issues, as an issue.
+	case typeName == "IssueConnection", typeName == "IssueEdge":
 		return needIssues
 	}
 	return nil

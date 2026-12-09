@@ -23,10 +23,6 @@ type IssueFilters struct {
 	// filterBy.mentioned; mentions.go), EverMentioned those that ever did
 	// (REST's filter=mentioned).
 	Mentioned, EverMentioned string
-	// Subscribed keeps the issues the login is subscribed to: believed, its
-	// author, an assignee or an issue commenter (subscriptions as a cause
-	// are card 101's).
-	Subscribed string
 	// Type is FilterNone, FilterAny or an issue type's name (the repository
 	// owner's). A pull request has no type.
 	Type string
@@ -48,12 +44,6 @@ func (f IssueFilters) conds() (conds []string, args []any) {
 	if f.EverMentioned != "" {
 		conds = append(conds, `EXISTS (SELECT 1 FROM issue_mentions im JOIN actors a ON a.id = im.user_id WHERE im.issue_id = i.id AND a.login_key = ?)`)
 		args = append(args, key(f.EverMentioned))
-	}
-	if f.Subscribed != "" {
-		conds = append(conds, `EXISTS (SELECT 1 FROM actors a WHERE a.login_key = ? AND (a.id = i.author_id
-			OR EXISTS (SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id AND ia.user_id = a.id)
-			OR EXISTS (SELECT 1 FROM issue_comments ic WHERE ic.issue_id = i.id AND ic.author_id = a.id)))`)
-		args = append(args, key(f.Subscribed))
 	}
 	switch f.Type {
 	case "":

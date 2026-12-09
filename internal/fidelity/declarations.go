@@ -63,6 +63,9 @@ func Declarations() []Declared {
 		// card 092: declarations_092_issues.go, before card 050's
 		// scenario-wide cause
 		issueGraphQLDeclarations(),
+		// card 093: declarations_093_lists.go, before card 050's
+		// scenario-wide cause
+		issueListDeclarations(),
 		// card 050: declarations_050_milestone2.go
 		milestone2Declarations(),
 		// card 051: declarations_051_milestone3.go
