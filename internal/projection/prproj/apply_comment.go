@@ -24,9 +24,12 @@ func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 		ev.Seq, issue, author, p.Body, ts(ev), ts(ev))
 }
 
-// applyIssueCommentEdited changes the body; the comment's updated_at is
-// bumpRules'.
+// applyIssueCommentEdited changes the body, keeping the edit in its history
+// (recordEdit, card 094); the comment's updated_at is bumpRules'.
 func applyIssueCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentEdited) error {
+	if err := recordEdit(ctx, tx, ev, "comment_id", "issue_comments", p.Comment, p.Body); err != nil {
+		return err
+	}
 	return execOne(ctx, tx, `UPDATE issue_comments SET body = ?, last_edited_at = ? WHERE id = ?`, p.Body, ts(ev), p.Comment)
 }
 

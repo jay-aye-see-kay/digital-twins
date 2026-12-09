@@ -64,7 +64,23 @@ func tellStory(step time.Duration) *story.World {
 	tryPR.By("alice").Label("bug").Comment("Hmm.")
 	tryPR.By("alice").RequestChanges("No.", story.Inline("t.txt", 1, "why?"))
 	scratch.Delete()
+	commentLife(api)
 	return w
+}
+
+// commentLife is card 094's: a plain issue whose comments are pinned,
+// unpinned, minimised, shown again and edited twice, and whose body is
+// edited, so it has an edit history.
+func commentLife(api *story.RepoRef) {
+	talk := api.OpenIssue("erin", "Let's talk").Body("First.")
+	talk.Number()
+	first := talk.By("erin").Comment("One.")
+	second := talk.By("bob").Comment("Two.")
+	first.By("alice").Pin().Unpin()
+	second.By("bob").Pin()
+	first.By("bob").Minimize(prdomain.MinimizeOffTopic).Unminimize().Minimize(prdomain.MinimizeOutdated)
+	first.By("erin").Edit("One, again.").Edit("One, at last.")
+	talk.By("erin").Edit(nil, new("Second."))
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

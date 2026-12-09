@@ -111,6 +111,11 @@ func applyIssueEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 	}
 	if p.Body != nil {
 		body = null(*p.Body)
+		// A body edit is kept in its history (card 094); a title's isn't
+		// (believed: userContentEdits are the body's).
+		if err := recordEdit(ctx, tx, ev, "issue_id", "issues", id, body); err != nil {
+			return err
+		}
 	}
 	if err := editIssue(ctx, tx, ev, `id = ?`, id, title, p.Body != nil, body); err != nil {
 		return err

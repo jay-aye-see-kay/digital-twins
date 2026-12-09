@@ -553,6 +553,34 @@ func (c *IssueComment) Edit(body string) *IssueComment {
 	return c
 }
 
+// Pin pins the comment to the top of its issue (card 094).
+func (c *IssueComment) Pin() *IssueComment {
+	c.w.settle()
+	c.w.emit(c.actor, prdomain.IssueCommentPinned{Repo: c.repo, Number: c.number, Comment: c.id})
+	return c
+}
+
+// Unpin unpins the comment.
+func (c *IssueComment) Unpin() *IssueComment {
+	c.w.settle()
+	c.w.emit(c.actor, prdomain.IssueCommentUnpinned{Repo: c.repo, Number: c.number, Comment: c.id})
+	return c
+}
+
+// Minimize hides the comment with a classifier.
+func (c *IssueComment) Minimize(reason prdomain.MinimizeReason) *IssueComment {
+	c.w.settle()
+	c.w.emit(c.actor, prdomain.CommentMinimized{Repo: c.repo, Number: c.number, Comment: c.id, Reason: reason})
+	return c
+}
+
+// Unminimize shows a minimised comment again.
+func (c *IssueComment) Unminimize() *IssueComment {
+	c.w.settle()
+	c.w.emit(c.actor, prdomain.CommentUnminimized{Repo: c.repo, Number: c.number, Comment: c.id})
+	return c
+}
+
 // Delete removes the comment.
 func (c *IssueComment) Delete() {
 	c.w.settle()

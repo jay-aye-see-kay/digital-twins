@@ -643,6 +643,19 @@ type IssueComment struct {
 	CreatedAt, UpdatedAt time.Time
 	// LastEditedAt is the last edit's time, nil if never edited.
 	LastEditedAt *time.Time
+	// Editor is who made the last edit, nil if never edited (card 094).
+	Editor *orgproj.Account
+	// Pin is who pinned it to its issue and when, nil if it isn't pinned,
+	// and Minimized the classifier it was minimised with, "" if it isn't
+	// (card 094).
+	Pin       *CommentPin
+	Minimized prdomain.MinimizeReason
+}
+
+// CommentPin is who pinned a comment to its issue, and when.
+type CommentPin struct {
+	By orgproj.Account
+	At time.Time
 }
 
 // NodeID is the comment's node ID.
@@ -714,14 +727,25 @@ func (e *env) issueCommentsIn(ctx context.Context, sc commentScope, ref func(iss
 		issue, author    int64
 		created, updated string
 		edited           sql.NullString
+		// card 094: the last editor, the pin and the minimised classifier,
+		// read by the comment's ID from rows the scope already reached.
+		editor, pinnedBy sql.NullInt64
+		pinnedAt         sql.NullString
+		minimized        sql.NullString
 	}
 	conds, args := q.where(sc)
 	spec := projection.Spec[row]{
-		Select: `c.id, c.issue_id, c.author_id, c.body, c.created_at, c.updated_at, c.last_edited_at`, From: `FROM issue_comments c`, Where: conds, Args: args,
+		Select: `c.id, c.issue_id, c.author_id, c.body, c.created_at, c.updated_at, c.last_edited_at,
+			(SELECT e.editor_id FROM content_edits e WHERE e.comment_id = c.id ORDER BY e.id DESC LIMIT 1),
+			pn.pinned_by_id, pn.pinned_at, mn.reason`,
+		From: `FROM issue_comments c LEFT JOIN issue_comment_pins pn ON pn.comment_id = c.id
+			LEFT JOIN issue_comment_minimized mn ON mn.comment_id = c.id`,
+		Where: conds, Args: args,
 		ID: `c.id`, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scanErr(scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited))
+			return x, scanErr(scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited,
+				&x.editor, &x.pinnedBy, &x.pinnedAt, &x.minimized))
 		},
 	}
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {
@@ -746,7 +770,29 @@ func (e *env) issueCommentsIn(ctx context.Context, sc commentScope, ref func(iss
 		}
 		c.AuthorAssociation = assoc[x.author]
 		c.CreatedAt, c.UpdatedAt, c.LastEditedAt, err = commentTimes(x.created, x.updated, x.edited, c.ID)
-		return c, err
+		if err != nil {
+			return IssueComment{}, err
+		}
+		c.Minimized = prdomain.MinimizeReason(x.minimized.String)
+		if x.editor.Valid {
+			ed, err := e.account(ctx, x.editor.Int64)
+			if err != nil {
+				return IssueComment{}, err
+			}
+			c.Editor = &ed
+		}
+		if x.pinnedBy.Valid {
+			by, err := e.account(ctx, x.pinnedBy.Int64)
+			if err != nil {
+				return IssueComment{}, err
+			}
+			at, err := parseTime(x.pinnedAt.String, "pinned_at", c.ID)
+			if err != nil {
+				return IssueComment{}, err
+			}
+			c.Pin = &CommentPin{By: by, At: at}
+		}
+		return c, nil
 	})
 }
 

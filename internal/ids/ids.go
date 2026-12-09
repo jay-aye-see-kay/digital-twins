@@ -63,6 +63,9 @@ const (
 	Reaction          Kind = "REA"
 	PullRequestCommit Kind = "PURC"
 	Commit            Kind = "C"
+	// UserContentEdit is a revision of an issue's or a comment's body (card
+	// 094): [0, repositoryID, ID], believed (no capture reads one).
+	UserContentEdit Kind = "UCE"
 )
 
 // ReactionSubject is the first element of a reaction's node ID: what the

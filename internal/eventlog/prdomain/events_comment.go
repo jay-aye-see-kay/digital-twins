@@ -26,9 +26,13 @@ const (
 )
 
 // IssueCommentPosted is someone who can see the repository commenting on a
-// pull request's conversation, even a closed or merged one (observed). On a
-// locked pull request only write can. The comment's database ID is the
-// event's sequence.
+// plain issue's or a pull request's conversation, even a closed or merged
+// one (observed). On a locked one only write can (captured 2026-12-03,
+// issues-rest 077 and 078). A user the repository's owner has blocked can't
+// (card 094, believed: GitHub's docs on blocking, "In repositories you own,
+// blocked users also cannot: ... Comment on issues or pull requests"),
+// refused as opening an issue is (blockedFromOpening). The comment's
+// database ID is the event's sequence.
 type IssueCommentPosted struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
@@ -49,7 +53,7 @@ func (p IssueCommentPosted) check(d *Domain, ev eventlog.Event) error {
 	if p.Body == "" {
 		return fmt.Errorf("%w: a comment with no body", eventlog.ErrInvalid)
 	}
-	return nil
+	return d.blockedFromOpening(a.info, ev.Actor)
 }
 
 func (p IssueCommentPosted) apply(d *Domain, ev eventlog.Event) {
@@ -76,7 +80,7 @@ func (p IssueCommentEdited) check(d *Domain, ev eventlog.Event) error {
 	if c == nil {
 		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
 	}
-	if fold(c.author) != fold(ev.Actor) && !a.perm.AtLeast(orgdomain.Admin) {
+	if !CanEditComment(a.perm, c.author, ev.Actor) {
 		return fmt.Errorf("%w: %q didn't write comment %d and isn't an admin", eventlog.ErrNotAllowed, ev.Actor, p.Comment)
 	}
 	if p.Body == "" {
@@ -107,14 +111,34 @@ func (p IssueCommentDeleted) check(d *Domain, ev eventlog.Event) error {
 	if c == nil {
 		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
 	}
-	if fold(c.author) != fold(ev.Actor) && !a.perm.AtLeast(orgdomain.Write) {
+	if !CanDeleteComment(a.perm, c.author, ev.Actor) {
 		return fmt.Errorf("%w: %q didn't write comment %d and doesn't have write", eventlog.ErrNotAllowed, ev.Actor, p.Comment)
 	}
 	return nil
 }
 
+// CanEditComment is the rule for editing an issue comment: its author, or an
+// admin (captured: charlie refused editing bravo's, 403 "Must have admin
+// rights to Repository.", issues-rest 105, FORBIDDEN, issues-graphql 061;
+// the author's edit, 103 and 060; admin's of another's believed). GraphQL's
+// viewerCanUpdate reads it.
+func CanEditComment(perm orgdomain.Permission, author, actor string) bool {
+	return fold(author) == fold(actor) || perm.AtLeast(orgdomain.Admin)
+}
+
+// CanDeleteComment is the rule for deleting an issue comment: its author, or
+// someone with write (captured: bravo, with write, deleted admin's,
+// issues-rest 129 and issues-graphql 068; charlie its own, 133 and 070, and
+// was refused bravo's, 132). GraphQL's viewerCanDelete reads it.
+func CanDeleteComment(perm orgdomain.Permission, author, actor string) bool {
+	return fold(author) == fold(actor) || perm.AtLeast(orgdomain.Write)
+}
+
 func (p IssueCommentDeleted) apply(d *Domain, _ eventlog.Event) {
 	is := d.state(p.Repo).issues[p.Number]
+	if is.pinned == p.Comment { // a deleted comment's pin goes with it
+		is.pinned = 0
+	}
 	delete(is.issueCmts, p.Comment)
 	for k := range is.reactions { // a comment's reactions go with it
 		if k.subject == OnIssueComment && k.id == p.Comment {
