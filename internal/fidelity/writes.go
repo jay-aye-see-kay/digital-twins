@@ -166,6 +166,12 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.updateIssueIssueType":   {prdomain.TypeIssueTypeChanged},
 	"Mutation.deleteIssue":            {prdomain.TypeIssueDeleted},
 	"Mutation.transferIssue":          {prdomain.TypeIssueTransferred},
+	// Card 094: issue comments, on plain issues and pull requests.
+	"issues/create-comment": {prdomain.TypeIssueCommentPosted},
+	"issues/update-comment": {prdomain.TypeIssueCommentEdited},
+	"issues/delete-comment": {prdomain.TypeIssueCommentDeleted},
+	"issues/pin-comment":    {prdomain.TypeIssueCommentPinned},
+	"issues/unpin-comment":  {prdomain.TypeIssueCommentUnpinned},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST
