@@ -75,6 +75,7 @@ var shards = []shard{
 		"repository milestones", "milestone", "labels of an issue, listed", // card 095
 		"assignable users", "issue assignees", "issue reactions", // card 096
 		"issue sub-issues", "issue blocked by", "issue blocking", // card 097
+		"issue timeline", // card 100
 	}},
 	{name: "pullparts", entities: []string{ // 7.1, 3.3
 		"repository review comments", "pull request commits", "pull request review requests", "pull request reactions",

@@ -170,6 +170,11 @@ models:
       issues: { resolver: true }
       # Card 095: the repository it is in.
       repository: { resolver: true }
+      # Card 100: a deleted label an event still names has these no more.
+      createdAt: { resolver: true }
+      updatedAt: { resolver: true }
+      description: { resolver: true }
+      isDefault: { resolver: true }
   Milestone:
     fields:
       issues: { resolver: true }
@@ -208,6 +213,13 @@ models:
       blocking: { resolver: true }
       issueDependenciesSummary: { resolver: true }
       isPinned: { resolver: true }
+      # Card 100: its timeline, which takes filters.
+      timelineItems: { resolver: true }
+  # Card 100: a comment's edge in its issue's timeline, not served for a
+  # pull request's.
+  AddCommentPayload:
+    fields:
+      timelineEdge: { resolver: true }
   # Card 096: the people behind a reaction group, paged.
   ReactionGroup:
     fields:

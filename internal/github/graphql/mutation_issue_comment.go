@@ -118,8 +118,9 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 // AddComment posts a comment on an issue or a pull request (captured: 49, 56
 // to 59, 71; the locked refusal, 48). The payload's commentEdge has the new
 // comment's cursor in the subject's comments, and its subject is the issue
-// or pull request, as it reads now. timelineEdge is not implemented (card
-// 100).
+// or pull request, as it reads now. timelineEdge is the comment's edge in
+// the issue's timeline (card 100); a pull request's timeline is milestone 4's,
+// so it is not implemented there.
 func (m mutationResolver) AddComment(ctx context.Context, input model.AddCommentInput) (*model.AddCommentPayload, error) {
 	const mutation = "AddComment"
 	if err := m.r.writeGate(ctx); err != nil {

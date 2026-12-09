@@ -10,10 +10,6 @@ package fidelity
 // comments, the label search, and their refusals.
 var searchRESTSteps = append(stepRange(340, 344), stepRange(666, 670)...) //nolint:gochecknoglobals // a constant list
 
-// searchGraphQLSteps are issues-graphql's search steps: the issue search of a
-// repository's issues, and of its open issues with a label.
-var searchGraphQLSteps = stepRange(155, 156) //nolint:gochecknoglobals // a constant list
-
 // The steps of each kind of search answer.
 var (
 	// searchHiddenSteps are the issue searches of the whole repository, which

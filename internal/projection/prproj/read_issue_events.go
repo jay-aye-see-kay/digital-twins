@@ -44,6 +44,11 @@ type IssueEvent struct {
 	Name, Color, Prev, Reason string
 	TypeID, ReviewID          int64
 	CommitSHA                 string
+	// RefID is what GraphQL's item points at that REST doesn't carry (card
+	// 100): the label of a labeled or unlabeled event, the issue a close as
+	// duplicate names, the comment a pin or unpin is of, the previous type
+	// of a type change. It may name something deleted since.
+	RefID int64
 }
 
 // nodeKinds are the node ID prefixes of the event kinds.
@@ -73,7 +78,7 @@ func (e IssueEvent) NodeID() string {
 
 // eventColumns is the issue_events row a read takes, with the issue's
 // reference, in scanEvent's order.
-const eventColumns = `e.id, e.seq, e.kind, e.actor_id, e.created_at, e.user_id, e.other_id, e.name, e.color, e.prev, e.type_id, e.state_reason, e.commit_sha, e.review_id,
+const eventColumns = `e.id, e.seq, e.kind, e.actor_id, e.created_at, e.user_id, e.other_id, e.name, e.color, e.prev, e.type_id, e.state_reason, e.commit_sha, e.review_id, e.ref_id,
 	i.id, i.repo_id, o.login || '/' || r.name, i.number, COALESCE(i.pull_id, 0)`
 
 // eventFrom joins an event to its issue and a viewer to the repositories they
@@ -82,14 +87,14 @@ const eventFrom = `FROM issue_events e JOIN issues i ON i.id = e.issue_id JOIN r
 
 type eventRow struct {
 	IssueEvent
-	actorID, userID, otherID, typeID, reviewID sql.NullInt64
-	at                                         string
-	name, color, prev, reason, sha             sql.NullString
+	actorID, userID, otherID, typeID, reviewID, refID sql.NullInt64
+	at                                                string
+	name, color, prev, reason, sha                    sql.NullString
 }
 
 func scanEvent(scan func(dest ...any) error) (eventRow, error) {
 	var x eventRow
-	err := scan(&x.ID, &x.Seq, &x.Kind, &x.actorID, &x.at, &x.userID, &x.otherID, &x.name, &x.color, &x.prev, &x.typeID, &x.reason, &x.sha, &x.reviewID,
+	err := scan(&x.ID, &x.Seq, &x.Kind, &x.actorID, &x.at, &x.userID, &x.otherID, &x.name, &x.color, &x.prev, &x.typeID, &x.reason, &x.sha, &x.reviewID, &x.refID,
 		&x.Issue.ID, &x.Issue.RepoID, &x.Issue.Repo, &x.Issue.Number, &x.Issue.PullID)
 	return x, scanErr(err)
 }
@@ -109,7 +114,7 @@ func (e *env) event(ctx context.Context, x eventRow) (IssueEvent, error) {
 		return IssueEvent{}, err
 	}
 	ev.Name, ev.Color, ev.Prev, ev.Reason, ev.CommitSHA = x.name.String, x.color.String, x.prev.String, x.reason.String, x.sha.String
-	ev.TypeID, ev.ReviewID, ev.OtherID = x.typeID.Int64, x.reviewID.Int64, x.otherID.Int64
+	ev.TypeID, ev.ReviewID, ev.OtherID, ev.RefID = x.typeID.Int64, x.reviewID.Int64, x.otherID.Int64, x.refID.Int64
 	if x.otherID.Valid {
 		others, err := e.visibleIssues(ctx, []int64{x.otherID.Int64})
 		if err != nil {

@@ -81,7 +81,7 @@ type issueEventRow struct {
 	issueID, actor, user, other int64
 	kind                        string
 	name, color, prev, reason   string
-	typeID, review              int64
+	typeID, review, ref         int64
 	sha                         string
 }
 
@@ -108,10 +108,10 @@ func (w *eventWriter) add(r issueEventRow) error {
 		r.actor = w.actor
 	}
 	w.n++
-	return exec(w.ctx, w.tx, `INSERT INTO issue_events (id, seq, issue_id, kind, actor_id, created_at, user_id, other_id, name, color, prev, type_id, state_reason, commit_sha, review_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	return exec(w.ctx, w.tx, `INSERT INTO issue_events (id, seq, issue_id, kind, actor_id, created_at, user_id, other_id, name, color, prev, type_id, state_reason, commit_sha, review_id, ref_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ids.EventID(w.ev.Seq, w.n), w.ev.Seq, r.issueID, r.kind, r.actor, ts(w.ev), nullID(r.user), nullID(r.other),
-		null(r.name), null(r.color), null(r.prev), nullID(r.typeID), null(r.reason), null(r.sha), nullID(r.review))
+		null(r.name), null(r.color), null(r.prev), nullID(r.typeID), null(r.reason), null(r.sha), nullID(r.review), nullID(r.ref))
 }
 
 func nullID(id int64) any {
@@ -264,18 +264,18 @@ func (r *eventRecorder) createdLabels(repo string, names []string) ([]string, er
 // labelEvent writes a labeled or unlabeled event naming the label of the
 // repository, with its colour now.
 func (r *eventRecorder) labelEvent(issueID int64, kind, repo, label string) error {
-	name, color, err := labelOf(r.ctx, r.tx, `r.full_name_key = ? AND l.name_key = ?`, key(repo), key(label))
+	id, name, color, err := labelOf(r.ctx, r.tx, `r.full_name_key = ? AND l.name_key = ?`, key(repo), key(label))
 	if err != nil {
 		return err
 	}
-	return r.add(issueEventRow{issueID: issueID, kind: kind, name: name, color: color})
+	return r.add(issueEventRow{issueID: issueID, kind: kind, name: name, color: color, ref: id})
 }
 
-func labelOf(ctx context.Context, tx *sql.Tx, cond string, args ...any) (name, color string, err error) {
-	if err := tx.QueryRowContext(ctx, `SELECT l.name, l.color FROM labels l JOIN repos r ON r.id = l.repo_id WHERE `+cond, args...).Scan(&name, &color); err != nil {
-		return "", "", fmt.Errorf("%w: find the label: %w", projection.ErrApply, err)
+func labelOf(ctx context.Context, tx *sql.Tx, cond string, args ...any) (id int64, name, color string, err error) {
+	if err := tx.QueryRowContext(ctx, `SELECT l.id, l.name, l.color FROM labels l JOIN repos r ON r.id = l.repo_id WHERE `+cond, args...).Scan(&id, &name, &color); err != nil {
+		return 0, "", "", fmt.Errorf("%w: find the label: %w", projection.ErrApply, err)
 	}
-	return name, color, nil
+	return id, name, color, nil
 }
 
 // typeEvent writes the event of an issue's type having changed from the one
@@ -306,7 +306,7 @@ func (r *eventRecorder) typeEvent(issueID, was int64) error {
 		if err != nil {
 			return err
 		}
-		row.prev = prev
+		row.prev, row.ref = prev, was
 	}
 	return r.add(row)
 }
@@ -370,9 +370,17 @@ func (r *eventRecorder) lifecycle() (bool, error) {
 	var rows []issueEventRow
 	switch p := r.ev.Payload.(type) {
 	case prdomain.IssueClosed:
-		rows = []issueEventRow{r.closed(closeReason(p.ReasonOrDefault()))}
+		row, err := r.closedAsDuplicate(closeReason(p.ReasonOrDefault()), p.Repo, p.DuplicateOf)
+		if err != nil {
+			return true, err
+		}
+		rows = []issueEventRow{row}
 	case prdomain.IssueReasonChanged:
-		rows = []issueEventRow{r.closed(closeReason(p.Reason))}
+		row, err := r.closedAsDuplicate(closeReason(p.Reason), p.Repo, p.DuplicateOf)
+		if err != nil {
+			return true, err
+		}
+		rows = []issueEventRow{row}
 	case prdomain.PRClosed:
 		rows = []issueEventRow{r.closed("")}
 	case prdomain.IssueReopened, prdomain.PRReopened:
@@ -393,6 +401,19 @@ func (r *eventRecorder) closed(reason string) issueEventRow {
 	row := r.own(evClosed)
 	row.reason = reason
 	return row
+}
+
+// closedAsDuplicate is a closed event that, for a close as a duplicate of
+// an issue (a number in the repository), keeps which one, for GraphQL's
+// ClosedEvent.duplicateOf (card 100).
+func (r *eventRecorder) closedAsDuplicate(reason, repo string, duplicateOf int) (issueEventRow, error) {
+	row := r.closed(reason)
+	if duplicateOf == 0 {
+		return row, nil
+	}
+	id, err := issueIDOf(r.ctx, r.tx, repo, duplicateOf)
+	row.ref = id
+	return row, err
 }
 
 func (r *eventRecorder) addAll(rows []issueEventRow) error {
@@ -447,20 +468,15 @@ func (r *eventRecorder) facets() (bool, error) {
 	case prdomain.IssueTypeChanged:
 		return true, r.typeEvent(r.pre.issueID, r.pre.typeID)
 	case prdomain.IssueCommentPinned:
-		return true, r.add(r.own(evCommentPinned))
+		row := r.own(evCommentPinned)
+		row.ref = p.Comment
+		return true, r.add(row)
 	case prdomain.IssueCommentUnpinned:
-		return true, r.add(r.own(evCommentUnpinned))
+		row := r.own(evCommentUnpinned)
+		row.ref = p.Comment
+		return true, r.add(row)
 	case prdomain.IssueCommentDeleted:
-		// Believed: only a comment someone else wrote leaves an event, as
-		// GitHub's page shows "deleted a comment from" for a moderator's
-		// removal and nothing for an author's own; captured: bravo's removal
-		// of admin's comment did (issues-rest 211), charlie's of its own
-		// (133) left none.
-		actor, err := actorIDOf(r.ctx, r.tx, r.ev.Actor)
-		if err != nil || actor == r.pre.commentAuthor {
-			return true, err
-		}
-		return true, r.add(r.own(evCommentDeleted))
+		return true, r.commentDeleted()
 	case prdomain.IssuePinned:
 		return true, r.add(r.own(evPinned))
 	case prdomain.IssueUnpinned:
@@ -469,6 +485,22 @@ func (r *eventRecorder) facets() (bool, error) {
 		return true, r.add(r.own(evTransferred))
 	}
 	return false, nil
+}
+
+// commentDeleted writes the event of a comment deleted. Believed: only a
+// comment someone else wrote leaves an event, as
+// GitHub's page shows "deleted a comment from" for a moderator's removal and
+// nothing for an author's own; captured: bravo's removal of admin's comment
+// did (issues-rest 211), charlie's of its own (133) left none. The comment's
+// author is the event's user, for GraphQL's deletedCommentAuthor.
+func (r *eventRecorder) commentDeleted() error {
+	actor, err := actorIDOf(r.ctx, r.tx, r.ev.Actor)
+	if err != nil || actor == r.pre.commentAuthor {
+		return err
+	}
+	row := r.own(evCommentDeleted)
+	row.user = r.pre.commentAuthor
+	return r.add(row)
 }
 
 // milestoned writes a demilestoned event for the milestone the issue leaves,
@@ -603,19 +635,19 @@ func (r *eventRecorder) repoWide() (bool, error) {
 	switch p := r.ev.Payload.(type) {
 	case prdomain.LabelDeleted:
 		type held struct {
-			issue       int64
-			name, color string
+			issue, label int64
+			name, color  string
 		}
 		rows, err := queryAll(r.ctx, r.tx, func(rows *sql.Rows) (held, error) {
 			var h held
-			return h, scanErr(rows.Scan(&h.issue, &h.name, &h.color))
-		}, `SELECT il.issue_id, l.name, l.color FROM issue_labels il JOIN labels l ON l.id = il.label_id JOIN repos r ON r.id = l.repo_id
+			return h, scanErr(rows.Scan(&h.issue, &h.label, &h.name, &h.color))
+		}, `SELECT il.issue_id, l.id, l.name, l.color FROM issue_labels il JOIN labels l ON l.id = il.label_id JOIN repos r ON r.id = l.repo_id
 			WHERE r.full_name_key = ? AND l.name_key = ? ORDER BY il.issue_id`, key(p.Repo), key(p.Label))
 		if err != nil {
 			return true, err
 		}
 		for _, h := range rows {
-			if err := r.add(issueEventRow{issueID: h.issue, kind: evUnlabeled, name: h.name, color: h.color}); err != nil {
+			if err := r.add(issueEventRow{issueID: h.issue, kind: evUnlabeled, name: h.name, color: h.color, ref: h.label}); err != nil {
 				return true, err
 			}
 		}

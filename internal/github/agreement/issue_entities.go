@@ -66,7 +66,7 @@ var plainIssueOnlyREST = []reasoned{
 	{"assignee", "the first assignee, 2022-11-28 only; compared through assignees"},
 	{"comments", "the comments entity lists them, and the count is the list's length"},
 	{"reactions", "compared as counts (rollupCols), and by the issue reactions entity"},
-	{"closed_by", "GraphQL has no closer on an Issue (its ClosedEvent, card 100, does)"},
+	{"closed_by", "GraphQL has no closer on an Issue (its ClosedEvent, compared by the issue timeline entity, does)"},
 	{"timeline_url", "an API URL"},
 	{"performed_via_github_app", "a documented constant: no App writes an issue (believed)"},
 	{"pinned_comment", "the issue comments entity compares each comment's pin"},

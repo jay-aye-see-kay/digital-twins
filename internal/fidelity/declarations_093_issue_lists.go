@@ -14,14 +14,6 @@ var issueListRESTSteps = slices.Concat( //nolint:gochecknoglobals // a constant 
 	stepRange(615, 643), []int{645}, stepRange(654, 664),
 )
 
-// issueListGraphQLSteps are issues-graphql's list steps: Repository.issues
-// as each viewer, in each order and with each filter and window, the errors,
-// viewer.issues, and a private repository's. The labels list (153), search
-// (155, 156) are other cards'.
-var issueListGraphQLSteps = slices.Concat( //nolint:gochecknoglobals // a constant list
-	stepRange(122, 141), []int{157, 161, 162},
-)
-
 // causeListHidden is GitHub's issue lists leaving out issues the twin lists,
 // with no cause the captures show: the repository's REST list in
 // issues-rest held only the issue bravo opened with labels, an assignee and

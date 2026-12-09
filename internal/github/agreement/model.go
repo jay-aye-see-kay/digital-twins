@@ -257,6 +257,8 @@ func restOutcome(t *testing.T, r response) outcome {
 		return forbidden
 	case http.StatusUnauthorized:
 		return unauthenticated
+	case http.StatusNotImplemented:
+		return notImplemented // equal only to GraphQL's, as a declared gap (card 100)
 	}
 	t.Fatalf("REST answered %d, which no agreement can be reached about: %s", r.status, r.raw)
 	return ""

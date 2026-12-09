@@ -16,13 +16,6 @@ var issueCommentRESTSteps = slices.Concat( //nolint:gochecknoglobals // a consta
 	stepRange(77, 78), stepRange(92, 134), stepRange(417, 418), stepRange(432, 474),
 )
 
-// issueCommentGraphQLSteps are issues-graphql's comment steps: addComment
-// (first the locked refusal, then as each viewer), updateIssueComment,
-// minimize, pin, delete, and the issue's comments connection as two viewers.
-var issueCommentGraphQLSteps = slices.Concat( //nolint:gochecknoglobals // a constant list
-	stepRange(48, 71), []int{148, 149},
-)
-
 const wherePin = "body[*].pin|body.pin"
 
 const (

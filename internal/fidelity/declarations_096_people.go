@@ -13,10 +13,6 @@ package fidelity
 var peopleRESTSteps = append(append(append( //nolint:gochecknoglobals // a constant list
 	stepRange(168, 183), stepRange(185, 205)...), stepRange(508, 523)...), stepRange(525, 543)...)
 
-// peopleGraphQLSteps are issues-graphql's: the three assignee mutations and
-// their refusals (85 to 89), and the reaction mutations (91 to 98).
-var peopleGraphQLSteps = append(stepRange(85, 89), stepRange(91, 98)...) //nolint:gochecknoglobals // a constant list
-
 // peopleRequests are the requests of card 096's operations, wherever a
 // scenario sends them: who can be assigned, an issue's assignees, and the
 // reactions on an issue and on a comment.

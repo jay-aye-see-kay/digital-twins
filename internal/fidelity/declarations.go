@@ -77,6 +77,9 @@ func Declarations() []Declared {
 		// card 098: declarations_098_search.go, before card 050's
 		// scenario-wide cause
 		issueSearchDeclarations(),
+		// card 100: declarations_100_timeline.go, before card 050's
+		// scenario-wide cause
+		timelineDeclarations(),
 		// card 099: declarations_099_events.go, before card 050's
 		// scenario-wide cause
 		eventDeclarations(),

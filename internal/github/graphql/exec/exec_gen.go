@@ -29,6 +29,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	AddCommentPayload() AddCommentPayloadResolver
 	Bot() BotResolver
 	Commit() CommitResolver
 	Issue() IssueResolver
@@ -9906,6 +9907,9 @@ type ComplexityRoot struct {
 
 // region    ************************** generated!.gotpl **************************
 
+type AddCommentPayloadResolver interface {
+	TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error)
+}
 type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
 }
@@ -9943,6 +9947,8 @@ type IssueResolver interface {
 	SubIssuesSummary(ctx context.Context, obj *model.Issue) (*model.SubIssuesSummary, error)
 	SuggestedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error)
 
+	TimelineItems(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, itemTypes []model.IssueTimelineItemsItemType, last *int, since *string, skip *int) (*model.IssueTimelineItemsConnection, error)
+
 	TitleHTML(ctx context.Context, obj *model.Issue) (string, error)
 
 	UserContentEdits(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error)
@@ -9973,9 +9979,15 @@ type IssueTypeResolver interface {
 	Issues(ctx context.Context, obj *model.IssueType, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, repositoryID string, states []model.IssueState) (*model.IssueConnection, error)
 }
 type LabelResolver interface {
+	CreatedAt(ctx context.Context, obj *model.Label) (*string, error)
+	Description(ctx context.Context, obj *model.Label) (*string, error)
+
+	IsDefault(ctx context.Context, obj *model.Label) (bool, error)
 	Issues(ctx context.Context, obj *model.Label, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
 
 	Repository(ctx context.Context, obj *model.Label) (*model.Repository, error)
+
+	UpdatedAt(ctx context.Context, obj *model.Label) (*string, error)
 }
 type MilestoneResolver interface {
 	DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error)
@@ -170333,7 +170345,7 @@ func (ec *executionContext) _AddCommentPayload_timelineEdge(ctx context.Context,
 			return ec.fieldContext_AddCommentPayload_timelineEdge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TimelineEdge, nil
+			return ec.Resolvers.AddCommentPayload().TimelineEdge(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueTimelineItemEdge) graphql.Marshaler {
@@ -170347,8 +170359,8 @@ func (ec *executionContext) fieldContext_AddCommentPayload_timelineEdge(_ contex
 	fc = &graphql.FieldContext{
 		Object:     "AddCommentPayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueTimelineItemEdge(ctx, field)
 		},
@@ -218080,7 +218092,8 @@ func (ec *executionContext) _Issue_timelineItems(ctx context.Context, field grap
 			return ec.fieldContext_Issue_timelineItems(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TimelineItems, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().TimelineItems(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["itemTypes"].([]model.IssueTimelineItemsItemType), fc.Args["last"].(*int), fc.Args["since"].(*string), fc.Args["skip"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueTimelineItemsConnection) graphql.Marshaler {
@@ -218094,8 +218107,8 @@ func (ec *executionContext) fieldContext_Issue_timelineItems(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueTimelineItemsConnection(ctx, field)
 		},
@@ -224705,7 +224718,7 @@ func (ec *executionContext) _Label_createdAt(ctx context.Context, field graphql.
 			return ec.fieldContext_Label_createdAt(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CreatedAt, nil
+			return ec.Resolvers.Label().CreatedAt(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -224716,7 +224729,7 @@ func (ec *executionContext) _Label_createdAt(ctx context.Context, field graphql.
 	)
 }
 func (ec *executionContext) fieldContext_Label_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Label", field, false, false, "DateTime")
+	return graphql.NewScalarFieldContext("Label", field, true, true, "DateTime")
 }
 
 func (ec *executionContext) _Label_description(ctx context.Context, field graphql.CollectedField, obj *model.Label) (ret graphql.Marshaler) {
@@ -224728,7 +224741,7 @@ func (ec *executionContext) _Label_description(ctx context.Context, field graphq
 			return ec.fieldContext_Label_description(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Description, nil
+			return ec.Resolvers.Label().Description(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -224739,7 +224752,7 @@ func (ec *executionContext) _Label_description(ctx context.Context, field graphq
 	)
 }
 func (ec *executionContext) fieldContext_Label_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Label", field, false, false, "String")
+	return graphql.NewScalarFieldContext("Label", field, true, true, "String")
 }
 
 func (ec *executionContext) _Label_id(ctx context.Context, field graphql.CollectedField, obj *model.Label) (ret graphql.Marshaler) {
@@ -224774,7 +224787,7 @@ func (ec *executionContext) _Label_isDefault(ctx context.Context, field graphql.
 			return ec.fieldContext_Label_isDefault(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsDefault, nil
+			return ec.Resolvers.Label().IsDefault(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -224785,7 +224798,7 @@ func (ec *executionContext) _Label_isDefault(ctx context.Context, field graphql.
 	)
 }
 func (ec *executionContext) fieldContext_Label_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Label", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Label", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Label_issues(ctx context.Context, field graphql.CollectedField, obj *model.Label) (ret graphql.Marshaler) {
@@ -224962,7 +224975,7 @@ func (ec *executionContext) _Label_updatedAt(ctx context.Context, field graphql.
 			return ec.fieldContext_Label_updatedAt(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.UpdatedAt, nil
+			return ec.Resolvers.Label().UpdatedAt(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -224973,7 +224986,7 @@ func (ec *executionContext) _Label_updatedAt(ctx context.Context, field graphql.
 	)
 }
 func (ec *executionContext) fieldContext_Label_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Label", field, false, false, "DateTime")
+	return graphql.NewScalarFieldContext("Label", field, true, true, "DateTime")
 }
 
 func (ec *executionContext) _Label_url(ctx context.Context, field graphql.CollectedField, obj *model.Label) (ret graphql.Marshaler) {
@@ -407682,23 +407695,24 @@ func (ec *executionContext) _AddCommentPayload(ctx context.Context, sel ast.Sele
 		case "clientMutationId":
 			out.Values[i] = ec._AddCommentPayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commentEdge":
 			out.Values[i] = ec._AddCommentPayload_commentEdge(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "subject":
 			out.Values[i] = ec._AddCommentPayload_subject(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "timelineEdge":
-			out.Values[i] = ec._AddCommentPayload_timelineEdge(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AddCommentPayload_timelineEdge(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -426582,10 +426596,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "timelineItems":
-			out.Values[i] = ec._Issue_timelineItems(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_timelineItems(ctx, field, obj)
+				})
 		case "title":
 			out.Values[i] = ec._Issue_title(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -429058,25 +429073,28 @@ func (ec *executionContext) _Label(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
-			out.Values[i] = ec._Label_createdAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_createdAt(ctx, field, obj)
+				})
 		case "description":
-			out.Values[i] = ec._Label_description(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_description(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._Label_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isDefault":
-			out.Values[i] = ec._Label_isDefault(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_isDefault(ctx, field, obj)
+				})
 		case "issues":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -429105,10 +429123,11 @@ func (ec *executionContext) _Label(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
-			out.Values[i] = ec._Label_updatedAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_updatedAt(ctx, field, obj)
+				})
 		case "url":
 			out.Values[i] = ec._Label_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

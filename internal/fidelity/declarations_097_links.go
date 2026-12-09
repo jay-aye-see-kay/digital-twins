@@ -11,10 +11,6 @@ package fidelity
 // removals.
 var linkRESTSteps = append(stepRange(222, 244), stepRange(558, 578)...) //nolint:gochecknoglobals // a constant list
 
-// linkGraphQLSteps are issues-graphql's: the sub-issue, dependency and pin
-// mutations and their refusals (100 to 112).
-var linkGraphQLSteps = stepRange(100, 112) //nolint:gochecknoglobals // a constant list
-
 // linkRequests are the requests of card 097's operations, wherever a
 // scenario sends them.
 const linkRequests = "* /repos/*/issues/*/sub_issue|* /repos/*/issues/*/sub_issues*|GET /repos/*/issues/*/parent|* /repos/*/issues/*/dependencies*"

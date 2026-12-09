@@ -18,8 +18,14 @@ func issueEventTables() []string {
 		// title of a rename or the dismissed review's message), prev the
 		// old title or the previous type, type_id an issue type's ID,
 		// state_reason a closed event's and the dismissed review's state,
-		// commit_sha a merge's and review_id a dismissal's. A label, a
-		// milestone or a type deleted later keeps its name here (believed).
+		// commit_sha a merge's and review_id a dismissal's. ref_id is what
+		// GraphQL's timeline item points at that REST doesn't carry, with no
+		// foreign key so that deleting it later leaves the event: the label
+		// of a labeled or unlabeled event, the issue a close as duplicate
+		// names, the comment a pin or unpin is of and the previous type of
+		// a type change (card 100). For a comment_deleted event user_id is
+		// the author of the comment deleted. A label, a milestone or a type
+		// deleted later keeps its name here (believed).
 		`CREATE TABLE issue_events (
 		id INTEGER PRIMARY KEY,
 		seq INTEGER NOT NULL,
@@ -35,7 +41,8 @@ func issueEventTables() []string {
 		type_id INTEGER,
 		state_reason TEXT,
 		commit_sha TEXT,
-		review_id INTEGER
+		review_id INTEGER,
+		ref_id INTEGER
 	) STRICT`,
 		`CREATE INDEX issue_events_by_issue ON issue_events (issue_id, id)`,
 	}

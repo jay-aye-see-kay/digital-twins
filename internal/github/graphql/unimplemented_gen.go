@@ -15,6 +15,14 @@ import (
 // backstop.
 type Unimplemented struct{}
 
+// AddCommentPayload returns exec.AddCommentPayloadResolver implementation.
+func (Unimplemented) AddCommentPayload() exec.AddCommentPayloadResolver {
+	return UnimplementedAddCommentPayload{}
+}
+
+// UnimplementedAddCommentPayload answers "not implemented" for every field of AddCommentPayload.
+type UnimplementedAddCommentPayload struct{}
+
 // Bot returns exec.BotResolver implementation.
 func (Unimplemented) Bot() exec.BotResolver { return UnimplementedBot{} }
 
@@ -157,6 +165,10 @@ func (Unimplemented) UserStatus() exec.UserStatusResolver { return Unimplemented
 // UnimplementedUserStatus answers "not implemented" for every field of UserStatus.
 type UnimplementedUserStatus struct{}
 
+func (UnimplementedAddCommentPayload) TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error) {
+	var zero *model.IssueTimelineItemEdge
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error) {
 	var zero string
 	return zero, notImplemented(ctx)
@@ -235,6 +247,10 @@ func (UnimplementedIssue) SubIssuesSummary(ctx context.Context, obj *model.Issue
 }
 func (UnimplementedIssue) SuggestedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error) {
 	var zero *model.AssigneeConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) TimelineItems(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, itemTypes []model.IssueTimelineItemsItemType, last *int, since *string, skip *int) (*model.IssueTimelineItemsConnection, error) {
+	var zero *model.IssueTimelineItemsConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) TitleHTML(ctx context.Context, obj *model.Issue) (string, error) {
@@ -317,12 +333,28 @@ func (UnimplementedIssueType) Issues(ctx context.Context, obj *model.IssueType, 
 	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedLabel) CreatedAt(ctx context.Context, obj *model.Label) (*string, error) {
+	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedLabel) Description(ctx context.Context, obj *model.Label) (*string, error) {
+	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedLabel) IsDefault(ctx context.Context, obj *model.Label) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedLabel) Issues(ctx context.Context, obj *model.Label, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
 	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedLabel) Repository(ctx context.Context, obj *model.Label) (*model.Repository, error) {
 	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedLabel) UpdatedAt(ctx context.Context, obj *model.Label) (*string, error) {
+	var zero *string
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedMilestone) DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error) {

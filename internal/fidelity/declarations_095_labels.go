@@ -24,11 +24,6 @@ const (
 
 const causeMilestoneLeftLate = "GitHub bumped the milestone an issue left a second after the issue's own bump"
 
-// labelGraphQLSteps are issues-graphql's steps for card 095: the label
-// mutations (73 to 83) and the read of a repository's labels, milestones, a
-// label and a milestone (153).
-var labelGraphQLSteps = append(stepRange(73, 83), 153) //nolint:gochecknoglobals // a constant list
-
 func labelDeclarations() []Declared {
 	const (
 		gqlNode = "a NOT_FOUND names the node, \"Could not resolve to a node with the global id of '<node ID>'.\", with the twin's own node ID; the normaliser replaces node IDs under id keys, not inside messages (backlog: normalise-ids-in-messages)"
