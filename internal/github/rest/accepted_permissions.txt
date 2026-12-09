@@ -208,3 +208,9 @@ issues/create                                  | issues=write
 issues/update                                  | issues=write; pull_requests=write
 issues/lock                                    | issues=write; pull_requests=write
 issues/unlock                                  | issues=write; pull_requests=write
+# Issue lists across repositories (card 093), believed as the repository's
+# list: issues=read. An installation token gets the integration 403 from the
+# operation itself either way (service_issue_lists.go).
+issues/list                                    | issues=read
+issues/list-for-authenticated-user             | issues=read
+issues/list-for-org                            | issues=read

@@ -7378,7 +7378,10 @@ func (*BasicError) appsGetInstallationRes()                         {}
 func (*BasicError) issuesGetCommentRes()                            {}
 func (*BasicError) issuesGetLabelRes()                              {}
 func (*BasicError) issuesListCommentsForRepoRes()                   {}
+func (*BasicError) issuesListForAuthenticatedUserRes()              {}
+func (*BasicError) issuesListForOrgRes()                            {}
 func (*BasicError) issuesListLabelsForRepoRes()                     {}
+func (*BasicError) issuesListRes()                                  {}
 func (*BasicError) metaGetAllVersionsRes()                          {}
 func (*BasicError) orgsCancelInvitationRes()                        {}
 func (*BasicError) orgsCheckBlockedUserRes()                        {}
@@ -10555,6 +10558,7 @@ type Issue struct {
 	ClosedBy                 OptNilNullableSimpleUser    `json:"closed_by"`
 	TimelineURL              OptString                   `json:"timeline_url"`
 	Type                     OptNilIssueType             `json:"type"`
+	Repository               OptRepository               `json:"repository"`
 	PerformedViaGithubApp    OptNilNullableIntegration   `json:"performed_via_github_app"`
 	AuthorAssociation        OptAuthorAssociation        `json:"author_association"`
 	Reactions                OptReactionRollup           `json:"reactions"`
@@ -10712,6 +10716,11 @@ func (s *Issue) GetTimelineURL() OptString {
 // GetType returns the value of Type.
 func (s *Issue) GetType() OptNilIssueType {
 	return s.Type
+}
+
+// GetRepository returns the value of Repository.
+func (s *Issue) GetRepository() OptRepository {
+	return s.Repository
 }
 
 // GetPerformedViaGithubApp returns the value of PerformedViaGithubApp.
@@ -10897,6 +10906,11 @@ func (s *Issue) SetTimelineURL(val OptString) {
 // SetType sets the value of Type.
 func (s *Issue) SetType(val OptNilIssueType) {
 	s.Type = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *Issue) SetRepository(val OptRepository) {
+	s.Repository = val
 }
 
 // SetPerformedViaGithubApp sets the value of PerformedViaGithubApp.
@@ -12549,6 +12563,62 @@ func (s *IssuesListCommentsOKHeaders) SetResponse(val []IssueComment) {
 
 func (*IssuesListCommentsOKHeaders) issuesListCommentsRes() {}
 
+// IssuesListForAuthenticatedUserOKHeaders wraps []Issue with response headers.
+type IssuesListForAuthenticatedUserOKHeaders struct {
+	Link     OptString
+	Response []Issue
+}
+
+// GetLink returns the value of Link.
+func (s *IssuesListForAuthenticatedUserOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *IssuesListForAuthenticatedUserOKHeaders) GetResponse() []Issue {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *IssuesListForAuthenticatedUserOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *IssuesListForAuthenticatedUserOKHeaders) SetResponse(val []Issue) {
+	s.Response = val
+}
+
+func (*IssuesListForAuthenticatedUserOKHeaders) issuesListForAuthenticatedUserRes() {}
+
+// IssuesListForOrgOKHeaders wraps []Issue with response headers.
+type IssuesListForOrgOKHeaders struct {
+	Link     OptString
+	Response []Issue
+}
+
+// GetLink returns the value of Link.
+func (s *IssuesListForOrgOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *IssuesListForOrgOKHeaders) GetResponse() []Issue {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *IssuesListForOrgOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *IssuesListForOrgOKHeaders) SetResponse(val []Issue) {
+	s.Response = val
+}
+
+func (*IssuesListForOrgOKHeaders) issuesListForOrgRes() {}
+
 type IssuesListForRepoMovedPermanently BasicError
 
 func (*IssuesListForRepoMovedPermanently) issuesListForRepoRes() {}
@@ -12612,6 +12682,34 @@ func (s *IssuesListLabelsForRepoOKHeaders) SetResponse(val []Label) {
 }
 
 func (*IssuesListLabelsForRepoOKHeaders) issuesListLabelsForRepoRes() {}
+
+// IssuesListOKHeaders wraps []Issue with response headers.
+type IssuesListOKHeaders struct {
+	Link     OptString
+	Response []Issue
+}
+
+// GetLink returns the value of Link.
+func (s *IssuesListOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *IssuesListOKHeaders) GetResponse() []Issue {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *IssuesListOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *IssuesListOKHeaders) SetResponse(val []Issue) {
+	s.Response = val
+}
+
+func (*IssuesListOKHeaders) issuesListRes() {}
 
 type IssuesLockForbidden BasicError
 
@@ -12785,6 +12883,7 @@ type IssuesUpdateOK struct {
 	ClosedBy                 OptNilNullableSimpleUser     `json:"closed_by"`
 	TimelineURL              OptString                    `json:"timeline_url"`
 	Type                     OptNilIssueType              `json:"type"`
+	Repository               OptRepository                `json:"repository"`
 	PerformedViaGithubApp    OptNilNullableIntegration    `json:"performed_via_github_app"`
 	AuthorAssociation        OptAuthorAssociation         `json:"author_association"`
 	Reactions                OptReactionRollup            `json:"reactions"`
@@ -12947,6 +13046,11 @@ func (s *IssuesUpdateOK) GetTimelineURL() OptString {
 // GetType returns the value of Type.
 func (s *IssuesUpdateOK) GetType() OptNilIssueType {
 	return s.Type
+}
+
+// GetRepository returns the value of Repository.
+func (s *IssuesUpdateOK) GetRepository() OptRepository {
+	return s.Repository
 }
 
 // GetPerformedViaGithubApp returns the value of PerformedViaGithubApp.
@@ -13137,6 +13241,11 @@ func (s *IssuesUpdateOK) SetTimelineURL(val OptString) {
 // SetType sets the value of Type.
 func (s *IssuesUpdateOK) SetType(val OptNilIssueType) {
 	s.Type = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *IssuesUpdateOK) SetRepository(val OptRepository) {
+	s.Repository = val
 }
 
 // SetPerformedViaGithubApp sets the value of PerformedViaGithubApp.
@@ -17837,6 +17946,8 @@ func (*NotModified) activityStarRepoForAuthenticatedUserRes()               {}
 func (*NotModified) activityUnstarRepoForAuthenticatedUserRes()             {}
 func (*NotModified) appsListReposAccessibleToInstallationRes()              {}
 func (*NotModified) issuesGetRes()                                          {}
+func (*NotModified) issuesListForAuthenticatedUserRes()                     {}
+func (*NotModified) issuesListRes()                                         {}
 func (*NotModified) metaGetRes()                                            {}
 func (*NotModified) orgsListForAuthenticatedUserRes()                       {}
 func (*NotModified) orgsListMembershipsForAuthenticatedUserRes()            {}
@@ -49007,6 +49118,7 @@ func (*ValidationError) appsCreateInstallationAccessTokenRes()                  
 func (*ValidationError) issuesCreateRes()                                       {}
 func (*ValidationError) issuesListCommentsForRepoRes()                          {}
 func (*ValidationError) issuesListForRepoRes()                                  {}
+func (*ValidationError) issuesListRes()                                         {}
 func (*ValidationError) issuesLockRes()                                         {}
 func (*ValidationError) issuesUpdateRes()                                       {}
 func (*ValidationError) orgsBlockUserRes()                                      {}

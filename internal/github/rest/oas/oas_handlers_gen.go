@@ -2709,6 +2709,157 @@ func (s *Server) handleIssuesGetLabelRequest(args [3]string, argsEscaped bool, w
 	}
 }
 
+// handleIssuesListRequest handles issues/list operation.
+//
+// List issues assigned to the authenticated user across all visible repositories including owned
+// repositories, member repositories, and organization repositories. You can use the `filter` query
+// parameter to fetch issues that are not necessarily assigned to you.
+//
+//	[!NOTE] GitHub's REST API considers every pull request an issue, but not every issue is a pull
+//	request. For this reason, "Issues" endpoints may return both issues and pull requests in the
+//	response. You can identify pull requests by the `pull_request` key. Be aware that the `id` of a
+//	pull request returned from "Issues" endpoints will be an issue id. To find out the pull request id,
+//	use the "[List pull requests]" endpoint.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// GET /issues
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [List pull requests]: https://docs.github.com/rest/pulls/pulls#list-pull-requests
+func (s *Server) handleIssuesListRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: IssuesListOperation,
+			ID:   "issues/list",
+		}
+	)
+	params, err := decodeIssuesListParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response IssuesListRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    IssuesListOperation,
+			OperationSummary: "List issues assigned to the authenticated user",
+			OperationID:      "issues/list",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "filter",
+					In:   "query",
+				}: params.Filter,
+				{
+					Name: "state",
+					In:   "query",
+				}: params.State,
+				{
+					Name: "labels",
+					In:   "query",
+				}: params.Labels,
+				{
+					Name: "sort",
+					In:   "query",
+				}: params.Sort,
+				{
+					Name: "direction",
+					In:   "query",
+				}: params.Direction,
+				{
+					Name: "since",
+					In:   "query",
+				}: params.Since,
+				{
+					Name: "collab",
+					In:   "query",
+				}: params.Collab,
+				{
+					Name: "orgs",
+					In:   "query",
+				}: params.Orgs,
+				{
+					Name: "owned",
+					In:   "query",
+				}: params.Owned,
+				{
+					Name: "pulls",
+					In:   "query",
+				}: params.Pulls,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = IssuesListParams
+			Response = IssuesListRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackIssuesListParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.IssuesList(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.IssuesList(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeIssuesListResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleIssuesListCommentsRequest handles issues/list-comments operation.
 //
 // You can use the REST API to list comments on issues and pull requests. Every pull request is an
@@ -2945,6 +3096,280 @@ func (s *Server) handleIssuesListCommentsForRepoRequest(args [2]string, argsEsca
 	}
 
 	if err := encodeIssuesListCommentsForRepoResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleIssuesListForAuthenticatedUserRequest handles issues/list-for-authenticated-user operation.
+//
+// List issues across owned and member repositories assigned to the authenticated user.
+//
+//	[!NOTE] GitHub's REST API considers every pull request an issue, but not every issue is a pull
+//	request. For this reason, "Issues" endpoints may return both issues and pull requests in the
+//	response. You can identify pull requests by the `pull_request` key. Be aware that the `id` of a
+//	pull request returned from "Issues" endpoints will be an issue id. To find out the pull request id,
+//	use the "[List pull requests]" endpoint.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// GET /user/issues
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [List pull requests]: https://docs.github.com/rest/pulls/pulls#list-pull-requests
+func (s *Server) handleIssuesListForAuthenticatedUserRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: IssuesListForAuthenticatedUserOperation,
+			ID:   "issues/list-for-authenticated-user",
+		}
+	)
+	params, err := decodeIssuesListForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response IssuesListForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    IssuesListForAuthenticatedUserOperation,
+			OperationSummary: "List user account issues assigned to the authenticated user",
+			OperationID:      "issues/list-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "filter",
+					In:   "query",
+				}: params.Filter,
+				{
+					Name: "state",
+					In:   "query",
+				}: params.State,
+				{
+					Name: "labels",
+					In:   "query",
+				}: params.Labels,
+				{
+					Name: "sort",
+					In:   "query",
+				}: params.Sort,
+				{
+					Name: "direction",
+					In:   "query",
+				}: params.Direction,
+				{
+					Name: "since",
+					In:   "query",
+				}: params.Since,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = IssuesListForAuthenticatedUserParams
+			Response = IssuesListForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackIssuesListForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.IssuesListForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.IssuesListForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeIssuesListForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleIssuesListForOrgRequest handles issues/list-for-org operation.
+//
+// List issues in an organization assigned to the authenticated user.
+//
+//	[!NOTE] GitHub's REST API considers every pull request an issue, but not every issue is a pull
+//	request. For this reason, "Issues" endpoints may return both issues and pull requests in the
+//	response. You can identify pull requests by the `pull_request` key. Be aware that the `id` of a
+//	pull request returned from "Issues" endpoints will be an issue id. To find out the pull request id,
+//	use the "[List pull requests]" endpoint.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw markdown body. Response will include `body`.
+//     This is the default if you do not pass any specific media type.
+//   - `application/vnd.github.text+json`: Returns a text only representation of the markdown body.
+//     Response will include `body_text`.
+//   - `application/vnd.github.html+json`: Returns HTML rendered from the body's markdown. Response will
+//     include `body_html`.
+//   - `application/vnd.github.full+json`: Returns raw, text, and HTML representations. Response will
+//     include `body`, `body_text`, and `body_html`.
+//
+// GET /orgs/{org}/issues
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [List pull requests]: https://docs.github.com/rest/pulls/pulls#list-pull-requests
+func (s *Server) handleIssuesListForOrgRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: IssuesListForOrgOperation,
+			ID:   "issues/list-for-org",
+		}
+	)
+	params, err := decodeIssuesListForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response IssuesListForOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    IssuesListForOrgOperation,
+			OperationSummary: "List organization issues assigned to the authenticated user",
+			OperationID:      "issues/list-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "filter",
+					In:   "query",
+				}: params.Filter,
+				{
+					Name: "state",
+					In:   "query",
+				}: params.State,
+				{
+					Name: "labels",
+					In:   "query",
+				}: params.Labels,
+				{
+					Name: "type",
+					In:   "query",
+				}: params.Type,
+				{
+					Name: "sort",
+					In:   "query",
+				}: params.Sort,
+				{
+					Name: "direction",
+					In:   "query",
+				}: params.Direction,
+				{
+					Name: "since",
+					In:   "query",
+				}: params.Since,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = IssuesListForOrgParams
+			Response = IssuesListForOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackIssuesListForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.IssuesListForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.IssuesListForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeIssuesListForOrgResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -94,23 +95,25 @@ func (s *service) IssuesGet(ctx context.Context, params oas.IssuesGetParams) (oa
 //   - pages are numbered, and the Link header carries keyset cursors
 //     (after and before) as well: see issueLink.
 //
-// mentioned, type and issue_field_values aren't implemented: the twin
-// models no mentions, issue types or issue fields.
+// Card 093: mentioned keeps the issues whose body or one of whose comments
+// mentions the login now (captured: none after an edit took the mention
+// out, issues-rest 309 and 638; prproj's mentions.go), and type a type's
+// name, none or * (believed: no list in the captures sends one).
+// issue_field_values isn't implemented: the twin models no issue fields.
 func (s *service) IssuesListForRepo(ctx context.Context, params oas.IssuesListForRepoParams) (oas.IssuesListForRepoRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
 	}
-	for name, set := range map[string]bool{"mentioned": params.Mentioned.Set, "type": params.Type.Set, "issue_field_values": params.IssueFieldValues.Set} {
-		if set {
-			return nil, x.notImplemented(name)
-		}
+	if params.IssueFieldValues.Set {
+		return nil, x.notImplemented("issue_field_values")
 	}
 	q, err := s.issueQuery(ctx, x, v, r.FullName(), params)
 	if err != nil {
 		return nil, err
 	}
+	q.Mentioned, q.Type = params.Mentioned.Value, params.Type.Value
 	pg, err := x.paginate(params.PerPage.Value, params.Page.Value)
 	if err != nil {
 		return nil, err
@@ -141,31 +144,9 @@ func (s *service) IssuesListForRepo(ctx context.Context, params oas.IssuesListFo
 
 // issueQuery reads the list's filters and order.
 func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, repo string, params oas.IssuesListForRepoParams) (prproj.PullQuery, error) {
-	var q prproj.PullQuery
-	switch params.State.Value {
-	case "", stateOpen:
-		q.States = []prdomain.State{prdomain.Open}
-	case stateClosed:
-		q.States = []prdomain.State{prdomain.Closed, prdomain.Merged}
-	case wordAll:
-	default:
-		return q, x.invalidParam("Issue", "state", params.State.Value, issuesValidationDocs)
-	}
-	switch params.Sort.Value {
-	case sortUpdated:
-		q.Sort = prproj.SortUpdated
-	case "comments":
-		q.Sort = prproj.SortComments
-	default:
-		q.Sort = prproj.SortCreated
-	}
-	q.Descending = desc(params.Direction.Value, true)
-	if since := params.Since.Value; since != "" {
-		var c prproj.CommentQuery
-		if err := x.since(since, &c); err != nil {
-			return q, x.failDocs(x.problem.status, errIssuesSince, issuesListDocs)
-		}
-		q.Since = c.Since
+	q, err := x.issueListQuery(issueListParams{state: params.State, sort: params.Sort, direction: params.Direction, since: params.Since, labels: params.Labels}, issuesValidationDocs)
+	if err != nil {
+		return q, err
 	}
 	q.Creator = params.Creator.Value
 	q.Assignee = params.Assignee.Value
@@ -186,8 +167,53 @@ func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, re
 	} else {
 		q.Milestone = m
 	}
-	if params.Labels.Set && params.Labels.Value != "" {
-		for l := range strings.SplitSeq(params.Labels.Value, ",") {
+	return q, nil
+}
+
+// issueListParams are the parameters every issue list takes.
+type issueListParams struct {
+	state, sort, direction, since, labels oas.OptString
+	// typ is the type filter, where the list takes one (issueListQuery
+	// leaves it to the caller).
+	typ string
+	// sinceDocs is the since 422's documentation URL: the repository
+	// list's (observed), or the operation's own (believed).
+	sinceDocs string
+}
+
+// issueListQuery reads the parameters every issue list takes: state, sort,
+// direction, since and labels (observed on the repository's list,
+// 2026-12-01; the lists across repositories are believed to read them the
+// same way). docs is the 422's documentation URL.
+func (x *exchange) issueListQuery(params issueListParams, docs string) (prproj.PullQuery, error) {
+	var q prproj.PullQuery
+	switch params.state.Value {
+	case "", stateOpen:
+		q.States = []prdomain.State{prdomain.Open}
+	case stateClosed:
+		q.States = []prdomain.State{prdomain.Closed, prdomain.Merged}
+	case wordAll:
+	default:
+		return q, x.invalidParam("Issue", "state", params.state.Value, docs)
+	}
+	switch params.sort.Value {
+	case sortUpdated:
+		q.Sort = prproj.SortUpdated
+	case "comments":
+		q.Sort = prproj.SortComments
+	default:
+		q.Sort = prproj.SortCreated
+	}
+	q.Descending = desc(params.direction.Value, true)
+	if since := params.since.Value; since != "" {
+		var c prproj.CommentQuery
+		if err := x.since(since, &c); err != nil {
+			return q, x.failDocs(x.problem.status, errIssuesSince, cmp.Or(params.sinceDocs, issuesListDocs))
+		}
+		q.Since = c.Since
+	}
+	if params.labels.Set && params.labels.Value != "" {
+		for l := range strings.SplitSeq(params.labels.Value, ",") {
 			if l = strings.TrimSpace(l); l != "" {
 				q.AllLabels = append(q.AllLabels, l)
 			}

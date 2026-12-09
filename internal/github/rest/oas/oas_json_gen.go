@@ -16206,6 +16206,12 @@ func (s *Issue) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Repository.Set {
+			e.FieldStart("repository")
+			s.Repository.Encode(e)
+		}
+	}
+	{
 		if s.PerformedViaGithubApp.Set {
 			e.FieldStart("performed_via_github_app")
 			s.PerformedViaGithubApp.Encode(e)
@@ -16253,7 +16259,7 @@ func (s *Issue) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIssue = [37]string{
+var jsonFieldsNameOfIssue = [38]string{
 	0:  "id",
 	1:  "node_id",
 	2:  "url",
@@ -16284,13 +16290,14 @@ var jsonFieldsNameOfIssue = [37]string{
 	27: "closed_by",
 	28: "timeline_url",
 	29: "type",
-	30: "performed_via_github_app",
-	31: "author_association",
-	32: "reactions",
-	33: "sub_issues_summary",
-	34: "pinned_comment",
-	35: "issue_dependencies_summary",
-	36: "issue_field_values",
+	30: "repository",
+	31: "performed_via_github_app",
+	32: "author_association",
+	33: "reactions",
+	34: "sub_issues_summary",
+	35: "pinned_comment",
+	36: "issue_dependencies_summary",
+	37: "issue_field_values",
 }
 
 // Decode decodes Issue from json.
@@ -16646,6 +16653,16 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "repository":
+			if err := func() error {
+				s.Repository.Reset()
+				if err := s.Repository.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"repository\"")
 			}
 		case "performed_via_github_app":
 			if err := func() error {
@@ -20231,6 +20248,12 @@ func (s *IssuesUpdateOK) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Repository.Set {
+			e.FieldStart("repository")
+			s.Repository.Encode(e)
+		}
+	}
+	{
 		if s.PerformedViaGithubApp.Set {
 			e.FieldStart("performed_via_github_app")
 			s.PerformedViaGithubApp.Encode(e)
@@ -20284,7 +20307,7 @@ func (s *IssuesUpdateOK) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIssuesUpdateOK = [38]string{
+var jsonFieldsNameOfIssuesUpdateOK = [39]string{
 	0:  "id",
 	1:  "node_id",
 	2:  "url",
@@ -20315,14 +20338,15 @@ var jsonFieldsNameOfIssuesUpdateOK = [38]string{
 	27: "closed_by",
 	28: "timeline_url",
 	29: "type",
-	30: "performed_via_github_app",
-	31: "author_association",
-	32: "reactions",
-	33: "sub_issues_summary",
-	34: "pinned_comment",
-	35: "issue_dependencies_summary",
-	36: "issue_field_values",
-	37: "suggestions",
+	30: "repository",
+	31: "performed_via_github_app",
+	32: "author_association",
+	33: "reactions",
+	34: "sub_issues_summary",
+	35: "pinned_comment",
+	36: "issue_dependencies_summary",
+	37: "issue_field_values",
+	38: "suggestions",
 }
 
 // Decode decodes IssuesUpdateOK from json.
@@ -20678,6 +20702,16 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "repository":
+			if err := func() error {
+				s.Repository.Reset()
+				if err := s.Repository.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"repository\"")
 			}
 		case "performed_via_github_app":
 			if err := func() error {

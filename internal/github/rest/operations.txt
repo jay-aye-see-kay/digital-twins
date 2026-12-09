@@ -224,3 +224,8 @@ issues/create
 issues/update
 issues/lock
 issues/unlock
+# Issue lists across repositories (card 093): the viewer's, the
+# authenticated user's and an organisation's
+issues/list
+issues/list-for-authenticated-user
+issues/list-for-org

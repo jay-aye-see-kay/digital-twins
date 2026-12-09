@@ -135,12 +135,12 @@ verification: verified reason payload signature verified_at
 issue-comment: id node_id url body html_url user created_at updated_at issue_url author_association performed_via_github_app reactions minimized
 # An issue comment's `pin` isn't served: GitHub sends none (observed).
 # An issue (issues/get, issues/list-for-repo): a pull request read as one, or
-# a plain issue. Not served: `repository`, `parent_issue_url` and
-# body_html/body_text. A pull request's has `pull_request` and `draft` and
+# a plain issue. `repository` is the lists across repositories' (card
+# 093). Not served: `parent_issue_url` and body_html/body_text. A pull request's has `pull_request` and `draft` and
 # none of `sub_issues_summary`, `issue_dependencies_summary`, `status` or
 # `pinned_comment` (observed); a plain issue's the reverse (captured
 # 2026-12-03, issues-rest).
-issue: id node_id url repository_url labels_url comments_url events_url html_url number state state_reason title body user labels assignee assignees milestone locked active_lock_reason comments pull_request closed_at created_at updated_at draft closed_by timeline_url type performed_via_github_app author_association reactions issue_field_values sub_issues_summary issue_dependencies_summary status pinned_comment
+issue: id node_id url repository repository_url labels_url comments_url events_url html_url number state state_reason title body user labels assignee assignees milestone locked active_lock_reason comments pull_request closed_at created_at updated_at draft closed_by timeline_url type performed_via_github_app author_association reactions issue_field_values sub_issues_summary issue_dependencies_summary status pinned_comment
 issue.labels: id node_id url name description color default archived_at archived_by
 issue.pull_request: merged_at diff_url html_url patch_url url
 label: id node_id url name description color default archived_at archived_by

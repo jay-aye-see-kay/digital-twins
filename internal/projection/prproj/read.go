@@ -242,6 +242,8 @@ type PullQuery struct {
 	Assignee, Milestone string
 	// Since keeps pull requests updated at or after it, if set.
 	Since *time.Time
+	// IssueFilters are the issue lists' own (card 093, read_issue_lists.go).
+	IssueFilters
 }
 
 // pullColumns is the pulls row a read takes, in scanPull's order, from a query
@@ -613,7 +615,8 @@ func (q PullQuery) issueFilters() (conds []string, args []any) {
 	if q.Since != nil {
 		conds, args = append(conds, pullUpdatedAt+` >= ?`), append(args, projection.FormatTime(*q.Since))
 	}
-	return conds, args
+	c, a := q.IssueFilters.conds()
+	return append(conds, c...), append(args, a...)
 }
 
 // placeholders is n SQL placeholders, comma-separated.

@@ -38,6 +38,24 @@ func (Unimplemented) IssueComment() exec.IssueCommentResolver { return Unimpleme
 // UnimplementedIssueComment answers "not implemented" for every field of IssueComment.
 type UnimplementedIssueComment struct{}
 
+// IssueType returns exec.IssueTypeResolver implementation.
+func (Unimplemented) IssueType() exec.IssueTypeResolver { return UnimplementedIssueType{} }
+
+// UnimplementedIssueType answers "not implemented" for every field of IssueType.
+type UnimplementedIssueType struct{}
+
+// Label returns exec.LabelResolver implementation.
+func (Unimplemented) Label() exec.LabelResolver { return UnimplementedLabel{} }
+
+// UnimplementedLabel answers "not implemented" for every field of Label.
+type UnimplementedLabel struct{}
+
+// Milestone returns exec.MilestoneResolver implementation.
+func (Unimplemented) Milestone() exec.MilestoneResolver { return UnimplementedMilestone{} }
+
+// UnimplementedMilestone answers "not implemented" for every field of Milestone.
+type UnimplementedMilestone struct{}
+
 // Mutation returns exec.MutationResolver implementation.
 func (Unimplemented) Mutation() exec.MutationResolver { return UnimplementedMutation{} }
 
@@ -174,6 +192,18 @@ func (UnimplementedIssueComment) Reactions(ctx context.Context, obj *model.Issue
 }
 func (UnimplementedIssueComment) ViewerDidAuthor(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssueType) Issues(ctx context.Context, obj *model.IssueType, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, repositoryID string, states []model.IssueState) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedLabel) Issues(ctx context.Context, obj *model.Label, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMilestone) Issues(ctx context.Context, obj *model.Milestone, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedMutation) AbortQueuedMigrations(ctx context.Context, input model.AbortQueuedMigrationsInput) (*model.AbortQueuedMigrationsPayload, error) {
@@ -1684,6 +1714,10 @@ func (UnimplementedRepository) IssueTypes(ctx context.Context, obj *model.Reposi
 	var zero *model.IssueTypeConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepository) Issues(ctx context.Context, obj *model.Repository, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) Labels(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder, query *string) (*model.LabelConnection, error) {
 	var zero *model.LabelConnection
 	return zero, notImplemented(ctx)
@@ -1862,6 +1896,10 @@ func (UnimplementedUser) IsSponsoredBy(ctx context.Context, obj *model.User, acc
 }
 func (UnimplementedUser) IsViewer(ctx context.Context, obj *model.User) (bool, error) {
 	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedUser) Issues(ctx context.Context, obj *model.User, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedUser) Organization(ctx context.Context, obj *model.User, login string) (*model.Organization, error) {

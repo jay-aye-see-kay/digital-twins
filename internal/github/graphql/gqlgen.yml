@@ -68,6 +68,8 @@ models:
       memberStatuses: { resolver: true }
   User:
     fields:
+      # Card 093: the user's plain issues, across repositories.
+      issues: { resolver: true }
       avatarUrl: { resolver: true }
       repositories: { resolver: true }
       organizations: { resolver: true }
@@ -148,6 +150,8 @@ models:
       # Card 092: an issue by number.
       issue: { resolver: true }
       issueOrPullRequest: { resolver: true }
+      # Card 093: the repository's plain issues.
+      issues: { resolver: true }
   # Card 092: a plain issue. Its labels take arguments; its type is the
   # owner's, and duplicateOf another issue, read when asked for.
   Issue:
@@ -225,3 +229,13 @@ models:
   RepositoryInvitation:
     fields:
       inviter: { resolver: true }
+  # Card 093: the plain issues with a label, in a milestone, or of a type.
+  Label:
+    fields:
+      issues: { resolver: true }
+  Milestone:
+    fields:
+      issues: { resolver: true }
+  IssueType:
+    fields:
+      issues: { resolver: true }

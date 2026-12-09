@@ -32,6 +32,9 @@ type ResolverRoot interface {
 	Commit() CommitResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
+	IssueType() IssueTypeResolver
+	Label() LabelResolver
+	Milestone() MilestoneResolver
 	Mutation() MutationResolver
 	Organization() OrganizationResolver
 	OrganizationInvitation() OrganizationInvitationResolver
@@ -9924,6 +9927,15 @@ type IssueCommentResolver interface {
 
 	ViewerDidAuthor(ctx context.Context, obj *model.IssueComment) (bool, error)
 }
+type IssueTypeResolver interface {
+	Issues(ctx context.Context, obj *model.IssueType, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, repositoryID string, states []model.IssueState) (*model.IssueConnection, error)
+}
+type LabelResolver interface {
+	Issues(ctx context.Context, obj *model.Label, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
+}
+type MilestoneResolver interface {
+	Issues(ctx context.Context, obj *model.Milestone, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
+}
 type MutationResolver interface {
 	AbortQueuedMigrations(ctx context.Context, input model.AbortQueuedMigrationsInput) (*model.AbortQueuedMigrationsPayload, error)
 	AbortRepositoryMigration(ctx context.Context, input model.AbortRepositoryMigrationInput) (*model.AbortRepositoryMigrationPayload, error)
@@ -10353,6 +10365,7 @@ type RepositoryResolver interface {
 
 	IssueType(ctx context.Context, obj *model.Repository, name string) (*model.IssueType, error)
 	IssueTypes(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.IssueTypeOrder) (*model.IssueTypeConnection, error)
+	Issues(ctx context.Context, obj *model.Repository, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
 
 	Labels(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder, query *string) (*model.LabelConnection, error)
 
@@ -10432,6 +10445,8 @@ type UserResolver interface {
 	IsSponsoredBy(ctx context.Context, obj *model.User, accountLogin string) (bool, error)
 
 	IsViewer(ctx context.Context, obj *model.User) (bool, error)
+
+	Issues(ctx context.Context, obj *model.User, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
 
 	Organization(ctx context.Context, obj *model.User, login string) (*model.Organization, error)
 	OrganizationVerifiedDomainEmails(ctx context.Context, obj *model.User, login string) ([]string, error)
@@ -223659,7 +223674,8 @@ func (ec *executionContext) _IssueType_issues(ctx context.Context, field graphql
 			return ec.fieldContext_IssueType_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Issues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.IssueType().Issues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.IssueFilters), fc.Args["first"].(*int), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["repositoryId"].(string), fc.Args["states"].([]model.IssueState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -223673,8 +223689,8 @@ func (ec *executionContext) fieldContext_IssueType_issues(ctx context.Context, f
 	fc = &graphql.FieldContext{
 		Object:     "IssueType",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -224711,7 +224727,8 @@ func (ec *executionContext) _Label_issues(ctx context.Context, field graphql.Col
 			return ec.fieldContext_Label_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Issues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Label().Issues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.IssueFilters), fc.Args["first"].(*int), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.IssueState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -224725,8 +224742,8 @@ func (ec *executionContext) fieldContext_Label_issues(ctx context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "Label",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -232685,7 +232702,8 @@ func (ec *executionContext) _Milestone_issues(ctx context.Context, field graphql
 			return ec.fieldContext_Milestone_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Issues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Milestone().Issues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.IssueFilters), fc.Args["first"].(*int), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.IssueState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -232699,8 +232717,8 @@ func (ec *executionContext) fieldContext_Milestone_issues(ctx context.Context, f
 	fc = &graphql.FieldContext{
 		Object:     "Milestone",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -317980,7 +317998,8 @@ func (ec *executionContext) _Repository_issues(ctx context.Context, field graphq
 			return ec.fieldContext_Repository_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Issues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Issues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.IssueFilters), fc.Args["first"].(*int), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.IssueState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -317994,8 +318013,8 @@ func (ec *executionContext) fieldContext_Repository_issues(ctx context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -353034,7 +353053,8 @@ func (ec *executionContext) _User_issues(ctx context.Context, field graphql.Coll
 			return ec.fieldContext_User_issues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Issues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.User().Issues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.IssueFilters), fc.Args["first"].(*int), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.IssueState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -353048,8 +353068,8 @@ func (ec *executionContext) fieldContext_User_issues(ctx context.Context, field 
 	fc = &graphql.FieldContext{
 		Object:     "User",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -428511,42 +428531,43 @@ func (ec *executionContext) _IssueType(ctx context.Context, sel ast.SelectionSet
 		case "color":
 			out.Values[i] = ec._IssueType_color(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._IssueType_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._IssueType_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isEnabled":
 			out.Values[i] = ec._IssueType_isEnabled(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isPrivate":
 			out.Values[i] = ec._IssueType_isPrivate(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issues":
-			out.Values[i] = ec._IssueType_issues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._IssueType_issues(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._IssueType_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pinnedFields":
 			out.Values[i] = ec._IssueType_pinnedFields(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -428930,62 +428951,63 @@ func (ec *executionContext) _Label(ctx context.Context, sel ast.SelectionSet, ob
 		case "color":
 			out.Values[i] = ec._Label_color(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._Label_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._Label_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Label_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isDefault":
 			out.Values[i] = ec._Label_isDefault(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issues":
-			out.Values[i] = ec._Label_issues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_issues(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._Label_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequests":
 			out.Values[i] = ec._Label_pullRequests(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
 			out.Values[i] = ec._Label_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._Label_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Label_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._Label_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -431763,112 +431785,113 @@ func (ec *executionContext) _Milestone(ctx context.Context, sel ast.SelectionSet
 		case "closed":
 			out.Values[i] = ec._Milestone_closed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "closedAt":
 			out.Values[i] = ec._Milestone_closedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "closedIssueCount":
 			out.Values[i] = ec._Milestone_closedIssueCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._Milestone_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "creator":
 			out.Values[i] = ec._Milestone_creator(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._Milestone_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "descriptionHTML":
 			out.Values[i] = ec._Milestone_descriptionHTML(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dueOn":
 			out.Values[i] = ec._Milestone_dueOn(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Milestone_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issues":
-			out.Values[i] = ec._Milestone_issues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Milestone_issues(ctx, field, obj)
+				})
 		case "number":
 			out.Values[i] = ec._Milestone_number(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "openIssueCount":
 			out.Values[i] = ec._Milestone_openIssueCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "progressPercentage":
 			out.Values[i] = ec._Milestone_progressPercentage(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequests":
 			out.Values[i] = ec._Milestone_pullRequests(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
 			out.Values[i] = ec._Milestone_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._Milestone_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._Milestone_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "title":
 			out.Values[i] = ec._Milestone_title(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Milestone_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._Milestone_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanClose":
 			out.Values[i] = ec._Milestone_viewerCanClose(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReopen":
 			out.Values[i] = ec._Milestone_viewerCanReopen(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -454694,10 +454717,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 					return ec._Repository_issueTypes(ctx, field, obj)
 				})
 		case "issues":
-			out.Values[i] = ec._Repository_issues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_issues(ctx, field, obj)
+				})
 		case "label":
 			out.Values[i] = ec._Repository_label(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -468733,10 +468757,11 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issues":
-			out.Values[i] = ec._User_issues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_issues(ctx, field, obj)
+				})
 		case "itemShowcase":
 			out.Values[i] = ec._User_itemShowcase(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

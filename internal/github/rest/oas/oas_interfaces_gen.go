@@ -81,12 +81,24 @@ type IssuesListCommentsRes interface {
 	issuesListCommentsRes()
 }
 
+type IssuesListForAuthenticatedUserRes interface {
+	issuesListForAuthenticatedUserRes()
+}
+
+type IssuesListForOrgRes interface {
+	issuesListForOrgRes()
+}
+
 type IssuesListForRepoRes interface {
 	issuesListForRepoRes()
 }
 
 type IssuesListLabelsForRepoRes interface {
 	issuesListLabelsForRepoRes()
+}
+
+type IssuesListRes interface {
+	issuesListRes()
 }
 
 type IssuesLockRes interface {

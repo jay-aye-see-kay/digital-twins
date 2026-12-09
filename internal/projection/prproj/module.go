@@ -89,6 +89,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  10. issue_types_cleared: an organisation's issue type deleted
 //     (orgdomain's issue_type_deleted) leaves the issues that had it with
 //     none (card 091).
+//  11. mentions: who an issue's body and comments mention, now and ever, after
+//     an event that changes them (mentions.go, card 093).
 func (m *Module) Systems() []projection.System {
 	own := func(ev eventlog.Event) bool { _, ok := m.handlers[ev.Type()]; return ok }
 	return []projection.System{
@@ -104,6 +106,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
 		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
 		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
+		{Name: "mentions", Run: ifOwn(own, runMentions)},
 	}
 }
 

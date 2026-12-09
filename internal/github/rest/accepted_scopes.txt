@@ -246,3 +246,9 @@ issues/create                                  |                                
 issues/update                                  |                                          | repo
 issues/lock                                    | public_repo, repo                        | repo
 issues/unlock                                  | public_repo, repo                        | -
+# Issue lists across repositories (card 093), captured (issues-rest, both
+# versions): "" on every 200 and 422, and on /orgs/{org}/issues' 404 for a
+# non-member.
+issues/list                                    |                                          | -
+issues/list-for-authenticated-user             |                                          | -
+issues/list-for-org                            |                                          | =
