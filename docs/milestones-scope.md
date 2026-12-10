@@ -15,7 +15,7 @@ Nothing here is typed by hand per operation. The scope is a set of rules over Gi
 | [`docs/scope/rest.txt`](scope/rest.txt) | Every REST operation of each milestone: status, viewer profile, operationId, method, path, reason. **The capture checklist** for cards 049 to 051 |
 | [`docs/scope/graphql.txt`](scope/graphql.txt) | Every GraphQL field and mutation of each milestone's types, with status and reason |
 
-`mise run gen` rewrites the two lists (`go run ./cmd/scope`); `go run ./cmd/scope summary` prints the counts below. A test fails if a list is stale, if a rule matches nothing, if an operation exists in one API version and not the other, or if a count in this page is wrong.
+`mise run gen` rewrites the two lists (`go run ./cmd/scope`); `go run ./cmd/scope summary` prints the counts below, and `go run ./cmd/scope queries 2` prints milestone 2's field-by-field GraphQL reads (one document a type, each tested to validate against GitHub's schema) for `scripts/capture/issues-fields.sh`. A test fails if a list is stale, if a rule matches nothing, if an operation exists in one API version and not the other, or if a count in this page is wrong.
 
 Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the same 1,281 operations**; they differ in schemas, not in routes. So one list serves both versions, and "covered" means recorded in each.
 

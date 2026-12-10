@@ -2,21 +2,24 @@
 //
 //	scope          write docs/scope/rest.txt and docs/scope/graphql.txt (mise run gen)
 //	scope summary  print the counts per milestone
+//	scope queries N  print milestone N's field-by-field reads as JSON lines (card 102)
 //
 // Run it from the repository root.
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
-var errUsage = errors.New("usage: scope [summary]")
+var errUsage = errors.New("usage: scope [summary | queries MILESTONE]")
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -51,6 +54,8 @@ func run(args []string, out io.Writer) error {
 	case len(args) == 1 && args[0] == "summary":
 		summary(out, ops, fields)
 		return nil
+	case len(args) == 2 && args[0] == "queries":
+		return queries(out, args[1])
 	}
 	return errUsage
 }
@@ -63,4 +68,28 @@ func summary(out io.Writer, ops []scope.Op, fields []scope.Field) {
 		_, _ = fmt.Fprintf(out, "%-3d %-26s %4d/%d/%-4d        %5d/%d/%-5d    %d/%d/%d\n", m, scope.Name(m),
 			rest[m].In, rest[m].Out, rest[m].Later, read[m].In, read[m].Out, read[m].Later, muts[m].In, muts[m].Out, muts[m].Later)
 	}
+}
+
+// queries prints a milestone's field-by-field reads, one JSON object a line,
+// for scripts/capture/issues-fields.sh; the types no read reaches go to
+// stderr.
+func queries(out io.Writer, milestone string) error {
+	m, err := strconv.Atoi(milestone)
+	if err != nil {
+		return errUsage
+	}
+	qs, unreached, err := scope.FieldQueries(".", m)
+	if err != nil {
+		return err //nolint:wrapcheck // already says what failed
+	}
+	enc := json.NewEncoder(out)
+	for _, q := range qs {
+		if err := enc.Encode(q); err != nil {
+			return fmt.Errorf("scope: %w", err)
+		}
+	}
+	for _, t := range unreached {
+		fmt.Fprintln(os.Stderr, "scope: no read reaches", t)
+	}
+	return nil
 }

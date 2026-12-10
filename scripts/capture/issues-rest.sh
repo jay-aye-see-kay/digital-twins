@@ -9,15 +9,25 @@
 # does for pull requests).
 #
 # Viewers: admin (the owner), bravo (a collaborator with write, an org member),
-# charlie (the flagged non-member, as an issue author and commenter), anon.
-# NOT alpha (an owner until the invitation limit clears), and no read-only
-# member, outside collaborator or App (docs/raw-captures.md#card-050-progress).
+# charlie (the flagged non-member, as an issue author and commenter), anon,
+# alpha (a plain org member with read, the read-only member's stand-in: only
+# if she is one when the script starts, which restore-org.sh makes her), and
+# the reader App's installation (reads, and the writes it is refused). No
+# outside collaborator or writer App (card 046's personas can't be made:
+# tasks/backlog/new-personas.md).
 #
 # A status the script did not expect is warned about and kept (it is GitHub's
 # answer, and a recording of it), not fatal, except a rate limit, which stops
-# the run. An EXIT trap deletes the repository. Writes are paced one a second
-# (the secondary limit is 80 content-creating requests a minute and 500 an
-# hour).
+# the run. An EXIT trap deletes the repository.
+#
+# Writes and the secondary limit (docs/test-org.md, "Budgeting the writes"):
+# every write waits WRITE_GAP seconds (default 6, so at most 10 a minute), the
+# script counts its writes and prints the count, and PASS=a or PASS=b runs one
+# REST API version only, so the two versions can be separate sittings an hour
+# or more apart (PASS=both, the default, is one sitting).
+#
+# Needs bash 4+ (docs/raw-captures.md). Reader App steps need 1Password
+# unlocked; READER_APP=0 leaves them out.
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
@@ -29,6 +39,15 @@ NAME=cap-iss-$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 R=$O/$NAME
 BAD=0
 CREATED=0
+WRITES=0
+PASS=${PASS:-both}
+WRITE_GAP=${WRITE_GAP:-6}
+READER_APP=${READER_APP:-1}
+case $PASS in a | b | both) ;; *)
+  echo "PASS is a, b or both, not $PASS" >&2
+  exit 2
+  ;;
+esac
 
 undo() {
   set +e
@@ -74,7 +93,8 @@ wr() { # <want> <persona> <method> <path> [body]
   spend_anon "$2" || return 0
   rest "${@:2}"
   want "$1"
-  sleep 1
+  WRITES=$((WRITES + 1))
+  sleep "$WRITE_GAP"
 }
 j() { jq -nc "$@"; }
 num() { last -r '.number // 0'; }
@@ -82,9 +102,11 @@ idof() { last -r '.id // 0'; }
 # link <persona> <rel>: follow the last response's Link of that rel.
 link() {
   local url
-  url=$(jq -r --arg rel "$2" '.response.headers[] | select(.[0] == "link") | .[1] | split(", ")[] | select(endswith("rel=\"" + $rel + "\"")) | capture("<(?<u>[^>]+)>").u' "$CAPTURE_FILE" 2>/dev/null | head -n1) || true
+  url=$(jq -r --arg rel "$2" '.response.headers[] | select(.[0] == "link") | .[1] | split(", ")[] | select(endswith("rel=\"" + $rel + "\"")) | capture("^<(?<u>.*)>; rel=").u' "$CAPTURE_FILE" 2>/dev/null | head -n1) || true
   [ -n "$url" ] || return 0
-  rd 200 "$1" GET "${url#"$API"}"
+  # the path and query, whatever the host (a dry run's saved headers say
+  # <client ip> where the twin's address was)
+  rd 200 "$1" GET "/${url#*://*/}"
 }
 show() { # <n>: the issue as admin, after a cause
   rd 200 admin GET "/repos/$R/issues/$1"
@@ -96,11 +118,19 @@ CREATED=1
 REPO_ID=$(last -r '.id // 0')
 wr 201,204 admin PUT "/repos/$R/collaborators/ghtwin-bravo" '{"permission":"push"}'
 rd 200 admin GET "/repos/$R/collaborators/ghtwin-bravo/permission"
+# alpha is the read-only member's stand-in, if she is a plain member now.
+rd 200 admin GET "/orgs/$O/memberships/ghtwin-alpha"
+ALPHA=0
+if [ "$(last -r '.role // ""')" = member ] && [ "$(last -r '.state // ""')" = active ]; then
+  ALPHA=1
+else
+  echo "alpha is not a plain active member (run restore-org.sh): her steps are left out" >&2
+fi
 
 pass() { # <version> <tag> <anon budget>
   API_VERSION=$1
   ANON_LEFT=$3
-  local tag=$2 m1 m2 n1 n2 n3 n4 n5 n6 n7 id1 id6 id7 c1 c2 c3 ev rx rx2 crx idT p
+  local tag=$2 na nx ca m1 m2 n1 n2 n3 n4 n5 n6 n7 id1 id6 id7 c1 c2 c3 ev rx rx2 crx idT p
   note "[$tag] ===== REST API $1 ====="
 
   note "[$tag] setup: labels and milestones"
@@ -132,6 +162,37 @@ pass() { # <version> <tag> <anon budget>
   show "$n1"
   show "$n2"
   show "$n4"
+  if [ "$ALPHA" = 1 ]; then
+    note "[$tag] alpha, a member with read: opens an issue, is refused the rest"
+    wr 201 alpha POST "/repos/$R/issues" "$(j --arg t "Alpha's issue ($tag)" '{title:$t, body:"Opened by a member with read.", labels:["bug"], assignees:["ghtwin-bravo"]}')"
+    na=$(num)
+    wr 200 alpha PATCH "/repos/$R/issues/$na" '{"title":"Alpha'"'"'s issue, retitled by its author"}'
+    wr 200,403,404 alpha PATCH "/repos/$R/issues/$n1" '{"title":"alpha edits bravo'"'"'s issue"}'
+    wr 200,403,404 alpha PATCH "/repos/$R/issues/$n1" '{"state":"closed"}'
+    wr 200 alpha PATCH "/repos/$R/issues/$na" '{"state":"closed"}'
+    wr 200 alpha PATCH "/repos/$R/issues/$na" '{"state":"open"}'
+    wr 204,403,404 alpha PUT "/repos/$R/issues/$n1/lock" '{}'
+    wr 200,403,404 alpha POST "/repos/$R/issues/$n1/labels" '{"labels":["bug"]}'
+    wr 201,403,404 alpha POST "/repos/$R/issues/$n1/assignees" '{"assignees":["ghtwin-alpha"]}'
+    wr 201,403,404 alpha POST "/repos/$R/labels" '{"name":"alpha-label"}'
+    wr 201,403,404 alpha POST "/repos/$R/milestones" '{"title":"alpha milestone"}'
+    wr 201 alpha POST "/repos/$R/issues/$n1/comments" '{"body":"A comment by a member with read."}'
+    ca=$(idof)
+    wr 200,403,404 alpha PATCH "/repos/$R/issues/comments/$ca" '{"body":"alpha edits her own comment"}'
+    wr 201 alpha POST "/repos/$R/issues/$n1/reactions" '{"content":"eyes"}'
+    rd 200 alpha GET "/repos/$R/issues"
+    rd 200 alpha GET "/repos/$R/issues/$n1"
+    rd 200 alpha GET "/repos/$R/issues/$n1/comments"
+    rd 200 alpha GET "/repos/$R/issues/$n1/events"
+    rd 200 alpha GET "/repos/$R/issues/$n1/timeline"
+    rd 200 alpha GET "/repos/$R/labels"
+    rd 200 alpha GET "/repos/$R/assignees"
+    rd 204,404 alpha GET "/repos/$R/assignees/ghtwin-alpha"
+    rd 200 alpha GET "/orgs/$O/issue-types"
+    rd 200 alpha GET "/orgs/$O/issues?filter=all&state=all&per_page=5"
+    rd 200 alpha GET "/user/issues?state=all&per_page=5"
+    wr 204 alpha DELETE "/repos/$R/issues/comments/$ca"
+  fi
 
   note "[$tag] create: refusals and validation"
   wr 422 bravo POST "/repos/$R/issues" '{}'
@@ -243,10 +304,10 @@ pass() { # <version> <tag> <anon budget>
   rd 200 admin GET "/repos/$R/issues/comments?since=2099-01-01T00:00:00Z"
   rd 200 bravo GET "/repos/$R/issues/comments"
   rd 200 anon GET "/repos/$R/issues/comments?per_page=2"
-  wr 204,201,404 admin PUT "/repos/$R/issues/comments/$c1/pin"
+  wr 200,204,201,404 admin PUT "/repos/$R/issues/comments/$c1/pin"
   rd 200 admin GET "/repos/$R/issues/comments/$c1"
-  wr 204,404 admin DELETE "/repos/$R/issues/comments/$c1/pin"
-  wr 204,403,404 charlie PUT "/repos/$R/issues/comments/$c1/pin"
+  wr 204,200,404 admin DELETE "/repos/$R/issues/comments/$c1/pin"
+  wr 200,204,403,404 charlie PUT "/repos/$R/issues/comments/$c1/pin"
   wr 204 bravo DELETE "/repos/$R/issues/comments/$c3"
   wr 404 bravo DELETE "/repos/$R/issues/comments/$c3"
   show "$n1"
@@ -333,6 +394,22 @@ pass() { # <version> <tag> <anon budget>
   rd 200 anon GET "/repos/$R/issues/comments/$c1"
   wr 204 bravo DELETE "/repos/$R/issues/comments/$c1/reactions/$crx"
 
+  note "[$tag] events other actors cause: a rename, mentions, cross-references, a commit that refers to an issue"
+  wr 200 admin PATCH "/repos/$R/issues/$n3" "$(j --arg t "Admin's bare issue, renamed ($tag)" '{title:$t}')"
+  wr 200 bravo PATCH "/repos/$R/issues/$n3" "$(j --arg t "Admin's bare issue, renamed by bravo ($tag)" '{title:$t}')"
+  wr 201 bravo POST "/repos/$R/issues/$n3/comments" "$(j --arg b "Mentions @ghtwin-admin, and refers to #$n1." '{body:$b}')"
+  wr 201 admin POST "/repos/$R/issues" "$(j --arg t "Cross reference ($tag)" --arg b "Refers to #$n1 and to $R#$n3." '{title:$t, body:$b}')"
+  nx=$(num)
+  wr 201 admin POST "/repos/$R/issues/$nx/comments" "$(j --arg b "A comment that refers to #$n1 and mentions @ghtwin-bravo." '{body:$b}')"
+  wr 200 bravo PATCH "/repos/$R/issues/$nx" "$(j --arg b "Refers to #$n1, edited by bravo, and mentions @ghtwin-admin." '{body:$b}')"
+  wr 201 admin PUT "/repos/$R/contents/cap-$tag.txt" "$(j --arg m "Fix #$n1 in a commit on the default branch" --arg c "$(printf 'capture %s\n' "$tag" | base64 | tr -d '\n')" '{message:$m, content:$c}')"
+  show "$n1"
+  rd 200 admin GET "/repos/$R/issues/$n1/events"
+  rd 200 admin GET "/repos/$R/issues/$n1/timeline"
+  rd 200 admin GET "/repos/$R/issues/$n3/events"
+  rd 200 bravo GET "/repos/$R/issues/$n3/timeline"
+  rd 200 charlie GET "/repos/$R/issues/$n3/events"
+
   note "[$tag] events and the timeline"
   rd 200 admin GET "/repos/$R/issues/events?per_page=5"
   ev=$(last -r '.[0].id // 0')
@@ -349,6 +426,42 @@ pass() { # <version> <tag> <anon budget>
   rd 200 admin GET "/repos/$R/issues/$n1/timeline?per_page=3&page=2"
   rd 200 admin GET "/repos/$R/issues/$n4/timeline"
   rd 404 admin GET "/repos/$R/issues/9999/timeline"
+  # since is no documented parameter of the events lists: what GitHub does with it
+  rd 200 admin GET "/repos/$R/issues/$n1/events?since=2099-01-01T00:00:00Z"
+  rd 200 admin GET "/repos/$R/issues/$n1/events?since=2000-01-01T00:00:00Z&per_page=2"
+  rd 200 admin GET "/repos/$R/issues/events?since=2099-01-01T00:00:00Z"
+  rd 200 admin GET "/repos/$R/issues/$n1/timeline?since=2099-01-01T00:00:00Z"
+  rd 200 anon GET "/repos/$R/issues/$n1/events?per_page=3"
+  rd 200 anon GET "/repos/$R/issues/events?per_page=3"
+  rd 200 bravo GET "/repos/$R/issues/$n3/events?per_page=2&page=2"
+
+  if [ "$READER_APP" = 1 ]; then
+    note "[$tag] the reader App's installation: reads, and the writes it is refused"
+    rd 200 reader-app GET "/repos/$R/issues?state=all&per_page=3"
+    rd 200 reader-app GET "/repos/$R/issues/$n1"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/comments"
+    rd 200 reader-app GET "/repos/$R/issues/comments/$c1"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/events"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/timeline"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/labels"
+    rd 200 reader-app GET "/repos/$R/labels"
+    rd 200 reader-app GET "/repos/$R/milestones"
+    rd 200 reader-app GET "/repos/$R/assignees"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/reactions"
+    rd 200 reader-app GET "/repos/$R/issues/$n3/dependencies/blocked_by"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/dependencies/blocking"
+    rd 200 reader-app GET "/repos/$R/issues/$n1/sub_issues"
+    rd 200 reader-app GET "/repos/$R/issues/$n6/parent"
+    rd 200,404 reader-app GET "/orgs/$O/issue-types"
+    rd 200,403,404 reader-app GET "/orgs/$O/issues?filter=all&state=all&per_page=3"
+    rd 200,403 reader-app GET "/search/issues?q=repo:$R+is:issue&per_page=3"
+    wr 403 reader-app POST "/repos/$R/issues" '{"title":"reader app"}'
+    wr 403 reader-app PATCH "/repos/$R/issues/$n1" '{"title":"reader app"}'
+    wr 403 reader-app POST "/repos/$R/issues/$n1/comments" '{"body":"reader app"}'
+    wr 403 reader-app POST "/repos/$R/labels" '{"name":"reader-app"}'
+    wr 403 reader-app POST "/repos/$R/issues/$n1/reactions" '{"content":"+1"}'
+    wr 403 reader-app PUT "/repos/$R/issues/$n1/lock" '{}'
+  fi
 
   note "[$tag] sub-issues and dependencies"
   wr 201 admin POST "/repos/$R/issues/$n1/sub_issues" "$(j --argjson s "$id6" '{sub_issue_id:$s}')"
@@ -368,6 +481,9 @@ pass() { # <version> <tag> <anon budget>
   wr 200 admin DELETE "/repos/$R/issues/$n1/sub_issue" "$(j --argjson s "$id7" '{sub_issue_id:$s}')"
   wr 201 admin POST "/repos/$R/issues/$n3/dependencies/blocked_by" "$(j --argjson s "$id1" '{issue_id:$s}')"
   rd 200 admin GET "/repos/$R/issues/$n3/dependencies/blocked_by"
+  rd 200 admin GET "/repos/$R/issues/$n1/dependencies/blocking"
+  rd 200 bravo GET "/repos/$R/issues/$n1/dependencies/blocking"
+  rd 200 charlie GET "/repos/$R/issues/$n1/dependencies/blocking"
   rd 200 anon GET "/repos/$R/issues/$n1/dependencies/blocking"
   show "$n3"
   wr 422 admin POST "/repos/$R/issues/$n3/dependencies/blocked_by" "$(j --argjson s "$id1" '{issue_id:$s}')"
@@ -476,7 +592,14 @@ pass() { # <version> <tag> <anon budget>
   rd 422 admin GET "/search/labels?q=bug"
 }
 
-pass 2022-11-28 a 26
-pass 2026-03-10 b 12
+# Anonymous callers get 60 requests an hour for the whole machine, and a pass
+# has about 36 anonymous steps: PASS=a then PASS=b an hour apart gives each its
+# own hour (ANON_BUDGET, default 36); both in one run splits one hour 36 and 24,
+# and what the second pass can't ask is skipped, not failed.
+if [ "$PASS" = both ]; then
+  echo "PASS=both: the passes share one hour's 60 anonymous requests, so the second skips some anonymous steps; PASS=a, then PASS=b an hour later, does not" >&2
+fi
+if [ "$PASS" != b ]; then pass 2022-11-28 a "${ANON_BUDGET:-36}"; fi
+if [ "$PASS" != a ]; then pass 2026-03-10 b "${ANON_BUDGET:-$([ "$PASS" = both ] && echo 24 || echo 36)}"; fi
 
-echo "captured $CAPTURE_DIR; $BAD unexpected statuses" >&2
+echo "captured $CAPTURE_DIR; $BAD unexpected statuses; $WRITES writes at one every ${WRITE_GAP}s (PASS=$PASS)" >&2

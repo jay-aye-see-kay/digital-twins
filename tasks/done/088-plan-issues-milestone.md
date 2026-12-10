@@ -63,7 +63,7 @@ At planning (2026-12-09), milestone 2's block in `mise run fidelity` read:
 | [099](../ready/099-issue-events-rest.md) | The issue events table and 4 REST operations | 090, 092, 094, 095, 096, 097 | for events other actors cause | 2k |
 | [100](../ready/100-issue-timeline-graphql.md) | `timelineItems` and its 38 item types | 099 | for field-by-field reads | 2k |
 | [101](../ready/101-remaining-issue-fields.md) | The remaining `Issue` fields: `viewerCan*`, subscriptions, participants | 093, 094, 095, 096, 097 | for field-by-field reads | 1–1.5k |
-| [102](../ready/102-milestone-two-capture-ready.md) | Card 050's remaining captures scripted and dry-run, a runbook | 099, 101 | no | under 1k |
+| [102](../done/102-milestone-two-capture-ready.md) | Card 050's remaining captures scripted and dry-run, a runbook | 099, 101 | no | under 1k |
 | [103](../ready/103-milestone-two-check.md) | Check MET; remove `causeM2`; update milestones.md | all, plus 046 and 050 | yes | small |
 
 **Running two at a time.** The pairs below touch separate files (each card's Shared files line says which), apart from the union-merged lists and `WriteEffects`, where each adds its own lines, and gqlgen's generated code, which either side regenerates (`mise run -f gen`):

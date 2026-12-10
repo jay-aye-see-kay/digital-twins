@@ -201,6 +201,52 @@ The sitting that records what milestone 1 still lacks (card 049; prepared by car
 
 **After.** Add each new capture to `Scenarios()` (`internal/fidelity/scenarios.go`, `Milestone` 1) with a lab chapter telling what it changed (card 049's next batch, [raw captures](raw-captures.md#card-049-progress)), then `mise run gen` (the recordings), `mise run fidelity` (the replay, and the milestone's counts: every in-scope operation recorded in both versions), and `go run ./cmd/fidelity coverage` (should list nothing). Then card [084](../tasks/ready/084-milestone-one-check.md) checks milestone 1 at 100%.
 
+## Runbook: milestone 2's captures
+
+The sittings that record what milestone 2 (issues) still lacks (card 050; prepared by card 102). Every script below has been dry-run against the twin ([raw captures](raw-captures.md#running)). On Jack's machine, with bash 4 or later, `jq`, `curl`, `openssl`, `go` (the field-by-field script builds its queries with `go run ./cmd/scope queries 2`) and the personas' gh logins. 1Password unlocked, for the reader App's steps (`READER_APP=0` leaves them out). The scripts need no invitation-type change, so this runbook is not tied to milestone 1's 24-hour window, but **run milestone 1's runbook first** (alpha is then a plain member, which the scripts check: they leave her steps out, saying so, if she is not).
+
+**What each script records**
+
+| Script | Records | Writes | Anonymous requests |
+| --- | --- | --- | --- |
+| `issues-rest.sh` `PASS=a` | every milestone 2 REST operation in `2022-11-28`, as admin, bravo, charlie, alpha, the reader App and anonymous, with the events other actors cause (rename, mentions, cross-references, a commit that refers to an issue), `since` on the events lists, anonymous lists of events, and `issues/list-dependencies-blocking` as admin, bravo and charlie | 173 | about 36 |
+| `issues-rest.sh` `PASS=b` | the same in `2026-03-10` (`issues/list-dependencies-blocking` as admin is the one operation milestone 2 lacked in both versions) | 173 | about 36 |
+| `issues-graphql.sh` | the mutations and reads of card 050's part 1, with its fixes (the duplicate, reopen and minimize steps on bravo's issue and comment, so their permitted cases are recorded; `createIssueType` after a check that admin's token has `admin:org`), and alpha and the reader App as viewers | 140 (135 mutations) | 2 |
+| `issues-fields.sh` | the field-by-field read: a fixture issue with every kind of timeline event, then one query for each of 78 types, each as admin, bravo and charlie (and alpha and the reader App for the types that depend on the viewer): 257 reads | 78 | 0 |
+
+The write counts are the dry run's (every non-GET request, refused ones too, and every mutation); GitHub's run can differ by a few where an answer differs.
+
+### Budgeting the writes
+
+GitHub's secondary limit on content creation stopped card 051 after about 330 writes in 13 minutes (25 a minute) and refused `org-writes.sh` on 2026-12-09 from 02:10:41Z after a burst; the documented limits are about 80 content-creating requests a minute and 500 an hour, and GitHub also refuses what looks like a burst below them ([card 051's progress](raw-captures.md#card-051-progress)). So:
+
+- **Pace.** Every write waits `WRITE_GAP` seconds, 6 by default: at most 10 a minute, an eighth of the documented rate and well under card 051's. Reads between writes are not paced beyond what each script does (a second for GraphQL).
+- **Count.** Each script counts its writes and prints the total when it ends; it stops on any rate-limit answer (`RATE LIMITED at ...: stopping`) and its EXIT trap deletes the repositories.
+- **Split.** No sitting makes more than about 180 writes (under 20 minutes at the pace), and the next starts an hour or more later, so the hourly count starts again. The REST script's two API versions are two sittings (`PASS=a`, `PASS=b`; each makes its own repository); the others one each, four hours in all with the waits.
+- **Anonymous requests** are 60 an hour for the whole machine (the GraphQL script's anonymous steps, too): `PASS=a` and `PASS=b` have 36 each (`ANON_BUDGET`), so run them an hour apart and with nothing else asking anonymously; `PASS=both` shares one hour and the second pass skips what it can't ask.
+- If a script is refused anyway, stop the sitting, wait a few hours (the refusal on 2026-12-09 still held after an hour), and run the rest. A repository a stopped run left behind is caught by `restore-org.sh` (it refuses to go on while a `cap-*` repository exists).
+
+**The sittings**
+
+1. **Before.** Milestone 1's runbook done (alpha a plain member; `scripts/capture/restore-org.sh` says the org is as described). No content creation as admin for several hours (the secondary limit looks back). Tokens as in milestone 1's table: `admin` needs `admin:org` (it has it; `issues-graphql.sh` checks, for `createIssueType`), `bravo` and `alpha` as there (no more scopes are needed), `charlie` the defaults.
+2. **Dry run** (no GitHub): `MILESTONE=2 scripts/capture/dry-run.sh scripts/capture/{restore-org,issues-rest,issues-graphql,issues-fields}.sh`. Every script should say `ok`; the coverage at the end (milestone 2) should list nothing `MISSING`. The twin warns about steps it can't take yet (see below), which are not failures.
+3. **Sitting 1:** `PASS=a scripts/capture/issues-rest.sh` (about 20 minutes).
+4. An hour or more later, **sitting 2:** `PASS=b scripts/capture/issues-rest.sh`.
+5. An hour or more later, **sitting 3:** `scripts/capture/issues-graphql.sh` (about 20 minutes).
+6. An hour or more later, **sitting 4:** `scripts/capture/issues-fields.sh` (about 10 minutes of writes, then 257 reads at a second each).
+7. **Restore:** `scripts/capture/restore-org.sh` should change nothing and say the org is as described.
+
+**What a dry run shows the twin can't do yet** (the script's warnings, not failures): `PUT /contents`, the git refs and the pull request writes (`connected` and `disconnected` events: milestones 3 and 4), anonymous lists of events and the reader App's lists across an organisation (their answers are what the capture is for), and, in the field-by-field read, `Issue.bodyText` and `bodyHTML` of a body the renderer doesn't know, `PinnedIssueComment`'s IDs, `UserContentEdit.id` and `diff`, `IssueTimelineItemsConnection.updatedAt`, `Issue.timeline`, `TransferredEvent`, `User.issueTypes` and `Organization.issueTypes` for a non-member.
+
+**Left out, and why**
+
+- The read-only member, the outside collaborator and the writer App as viewers: those accounts and the App can't be made ([card 046](../tasks/ready/046-test-org-personas.md), [new personas](../tasks/backlog/new-personas.md); the writer App can't be installed). alpha, a plain member with read, stands in for the read-only member in these scripts; no one stands in for the outside collaborator, or for a clean non-member (charlie is flagged, so GitHub hides his issues and comments from everyone else, and admin's too).
+- `UserBlockedEvent`: the organisation would have to block someone, a change to milestone 1's org.
+- Issue transfer over REST (no operation exists), and an App as an author, assignee or reactor (the writer App).
+- `updateSubscription` is not a milestone 2 mutation; `issues-fields.sh` makes it only to give the timeline subscription events.
+
+**After.** Add each new capture to `Scenarios()` (`internal/fidelity/scenarios.go`, `Milestone` 2) with a lab chapter telling what it did, as card 050's part 1 did (the old `issues-rest` and `issues-graphql` captures stay: they hold what an owner-alpha and a flagged charlie saw), then `mise run gen` (the recordings), `mise run fidelity` (the replay and milestone 2's counts) and `MILESTONE=2 go run ./cmd/fidelity coverage` (should list nothing). Then card [103](../tasks/ready/103-milestone-two-check.md) checks milestone 2 at 100%.
+
 ## Known gaps against Enterprise Cloud
 
 Many consumers target Enterprise Cloud orgs, but this Free org can't reproduce:

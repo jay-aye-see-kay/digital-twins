@@ -7,12 +7,25 @@
 # version header, so this runs once.
 #
 # Viewers: admin (the owner), bravo (a collaborator with write), charlie (the
-# flagged non-member), anon (refused outright). Not alpha (an owner until the
-# invitation limit clears), and no read-only member or App
-# (docs/raw-captures.md#card-050-progress).
+# flagged non-member), anon (refused outright), alpha (a plain org member with
+# read: the read-only member's stand-in, if she is one when the script starts)
+# and the reader App's installation (reads, and the mutations it is refused).
+# No outside collaborator or writer App (card 046's personas can't be made:
+# tasks/backlog/new-personas.md).
+#
+# The permitted cases card 050's part 1 could not record use bravo's issues and
+# comments, which the others can see (charlie's, and admin's, were hidden from
+# every other viewer): closeIssue as a duplicate, unmarkIssueAsDuplicate,
+# reopenIssue, minimizeComment and unminimizeComment. createIssueType needs
+# admin's token to carry admin:org (or write:org), which it checks first.
 #
 # An answer the script did not expect is warned about and kept, except a rate
 # limit, which stops the run. An EXIT trap deletes both repositories.
+#
+# Writes and the secondary limit (docs/test-org.md, "Budgeting the writes"):
+# every write waits WRITE_GAP seconds (default 6, so at most 10 a minute), the
+# script counts its writes and prints the count. READER_APP=0 leaves the reader
+# App out (it needs 1Password unlocked).
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
@@ -26,6 +39,9 @@ NAME2=cap-gqli2-$LOW
 R=$O/$NAME
 BAD=0
 CREATED=()
+WRITES=0
+WRITE_GAP=${WRITE_GAP:-6}
+READER_APP=${READER_APP:-1}
 
 gh_admin() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh "$@"; }
 undo() {
@@ -54,13 +70,14 @@ gq() {
     echo "WARN $has (wanted $2, status $CAPTURE_STATUS) in $CAPTURE_FILE: $(jq -c '.errors // .message // .' "$CAPTURE_LAST" 2>/dev/null | cut -c1-200)" >&2
     BAD=$((BAD + 1))
   fi
-  sleep 1
+  sleep "${GQ_GAP:-1}"
 }
 # gm <persona> <ok|err> <mutation> <selection> <input-json>: one mutation.
 gm() {
   local op
   op="$(printf '%s' "${3:0:1}" | tr 'a-z' 'A-Z')${3:1}"
-  gq "$1" "$2" "mutation $op(\$i: ${op}Input!) { $3(input: \$i) { $4 } }" "$(jq -nc --argjson i "$5" '{i: $i}')"
+  WRITES=$((WRITES + 1))
+  GQ_GAP=$WRITE_GAP gq "$1" "$2" "mutation $op(\$i: ${op}Input!) { $3(input: \$i) { $4 } }" "$(jq -nc --argjson i "$5" '{i: $i}')"
 }
 j() { jq -nc "$@"; }
 rid() { last -r "$1 // \"\""; }
@@ -73,22 +90,35 @@ ISSUE_Q='id databaseId number title body bodyText state stateReason closed close
   subIssuesSummary { total completed percentCompleted } parent { number } participants { totalCount } isPinned'
 
 note "setup: two public repositories, bravo with write, a label and a milestone"
-rest admin POST "/orgs/$O/repos" "$(j --arg n "$NAME" '{name:$n, private:false, auto_init:true, has_wiki:false, description:"Throwaway repository for the issues GraphQL capture"}')"
+# admin's token must carry admin:org or write:org for createIssueType.
+gh_admin api -i /user | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: //p' | tr -d ' ' | tr ',' '\n' | grep -qxE 'admin:org|write:org' || {
+  echo "admin's token lacks admin:org (or write:org), which createIssueType needs: GH_CONFIG_DIR=~/.config/gh-ghtwin/admin gh auth refresh -h github.com -s admin:org" >&2
+  exit 1
+}
+# alpha is the read-only member's stand-in, if she is a plain member now.
+ALPHA=0
+rest admin GET "/orgs/$O/memberships/ghtwin-alpha"
+if [ "$(last -r '.role // ""')" = member ] && [ "$(last -r '.state // ""')" = active ]; then
+  ALPHA=1
+else
+  echo "alpha is not a plain active member (run restore-org.sh): her steps are left out" >&2
+fi
+wrest() { # a REST write of the setup, paced and counted
+  rest "$@"
+  WRITES=$((WRITES + 1))
+  sleep "$WRITE_GAP"
+}
+wrest admin POST "/orgs/$O/repos" "$(j --arg n "$NAME" '{name:$n, private:false, auto_init:true, has_wiki:false, description:"Throwaway repository for the issues GraphQL capture"}')"
 CREATED+=("$NAME")
-sleep 1
-rest admin POST "/orgs/$O/repos" "$(j --arg n "$NAME2" '{name:$n, private:false, auto_init:true, has_wiki:false, description:"Throwaway repository to transfer to"}')"
+wrest admin POST "/orgs/$O/repos" "$(j --arg n "$NAME2" '{name:$n, private:false, auto_init:true, has_wiki:false, description:"Throwaway repository to transfer to"}')"
 CREATED+=("$NAME2")
 REPO2_NODE=$(last -r '.node_id')
-sleep 1
-rest admin PUT "/repos/$R/collaborators/ghtwin-bravo" '{"permission":"push"}'
-sleep 1
-rest admin PUT "/repos/$O/$NAME2/collaborators/ghtwin-bravo" '{"permission":"push"}'
-sleep 1
+wrest admin PUT "/repos/$R/collaborators/ghtwin-bravo" '{"permission":"push"}'
+wrest admin PUT "/repos/$O/$NAME2/collaborators/ghtwin-bravo" '{"permission":"push"}'
 rest admin GET "/repos/$R"
 REPO=$(last -r '.node_id')
-rest admin POST "/repos/$R/milestones" '{"title":"Milestone one","description":"First","due_on":"2027-01-31T00:00:00Z"}'
+wrest admin POST "/repos/$R/milestones" '{"title":"Milestone one","description":"First","due_on":"2027-01-31T00:00:00Z"}'
 MS=$(last -r '.node_id')
-sleep 1
 gq admin ok 'query Ids($o: String!, $n: String!) { organization(login: $o) { id issueTypes(first: 10) { nodes { id name } } } repository(owner: $o, name: $n) { labels(first: 100) { nodes { id name } } } bravo: user(login: "ghtwin-bravo") { id } admin: user(login: "ghtwin-admin") { id } }' "$(j --arg o "$O" --arg n "$NAME" '{o:$o, n:$n}')"
 ORG=$(rid .data.organization.id)
 BRAVO=$(rid .data.bravo.id)
@@ -110,6 +140,12 @@ gm charlie ok createIssue "$C $I" "$(j --arg r "$REPO" '{repositoryId:$r, title:
 I2=$(rid .data.createIssue.issue.id)
 gm admin ok createIssue "$C $I" "$(j --arg r "$REPO" --arg t "$TASK" '{repositoryId:$r, title:"Admin'"'"'s issue with a type", issueTypeId:$t}')"
 I3=$(rid .data.createIssue.issue.id)
+gm bravo ok createIssue "$C $I" "$(j --arg r "$REPO" '{repositoryId:$r, title:"Bravo'"'"'s second issue, to close as a duplicate", body:"A duplicate of the first."}')"
+IB=$(rid .data.createIssue.issue.id)
+if [ "$ALPHA" = 1 ]; then
+  gm alpha ok createIssue "$C $I" "$(j --arg r "$REPO" '{repositoryId:$r, title:"Alpha'"'"'s issue, opened by a member with read", body:"Opened by a member with read."}')"
+  IA=$(rid .data.createIssue.issue.id)
+fi
 for n in 4 5 6 7; do
   gm admin ok createIssue "$C $I" "$(j --arg r "$REPO" --arg t "Plain issue $n" '{repositoryId:$r, title:$t}')"
   if [ "$n" = 4 ]; then I4=$(rid .data.createIssue.issue.id); fi
@@ -137,8 +173,11 @@ gm admin ok closeIssue "$I" "$(j --arg i "$I3" '{issueId:$i}')"
 gm admin ok closeIssue "$I" "$(j --arg i "$I3" '{issueId:$i, stateReason:"NOT_PLANNED"}')"
 gm admin ok reopenIssue "$I" "$(j --arg i "$I3" '{issueId:$i}')"
 gm admin ok closeIssue "$I" "$(j --arg i "$I3" '{issueId:$i, stateReason:"COMPLETED"}')"
-gm admin ok closeIssue "$I" "$(j --arg i "$I2" --arg d "$I1" '{issueId:$i, stateReason:"DUPLICATE", duplicateIssueId:$d}')"
-gm admin ok unmarkIssueAsDuplicate "$C" "$(j --arg i "$I2" --arg d "$I1" '{duplicateId:$i, canonicalId:$d}')"
+gm admin ok closeIssue "$I" "$(j --arg i "$IB" --arg d "$I1" '{issueId:$i, stateReason:"DUPLICATE", duplicateIssueId:$d}')"
+gm admin ok unmarkIssueAsDuplicate "$C" "$(j --arg i "$IB" --arg d "$I1" '{duplicateId:$i, canonicalId:$d}')"
+gm admin ok reopenIssue "$I" "$(j --arg i "$IB" '{issueId:$i}')"
+gm admin ok closeIssue "$I" "$(j --arg i "$IB" --arg d "$I1" '{issueId:$i, stateReason:"DUPLICATE", duplicateIssueId:$d}')"
+gm bravo ok reopenIssue "$I" "$(j --arg i "$IB" '{issueId:$i}')"
 gm admin ok reopenIssue "$I" "$(j --arg i "$I2" '{issueId:$i}')"
 gm charlie err closeIssue "$C" "$(j --arg i "$I1" '{issueId:$i}')"
 gm charlie ok closeIssue "$I" "$(j --arg i "$I2" '{issueId:$i}')"
@@ -166,6 +205,10 @@ K3=$(rid .data.addComment.commentEdge.node.id)
 gm admin err addComment "$C" "$(j --arg i "$I1" '{subjectId:$i, body:""}')"
 gm bravo ok updateIssueComment "issueComment { id body lastEditedAt updatedAt }" "$(j --arg i "$K1" '{id:$i, body:"An edited comment."}')"
 gm charlie err updateIssueComment "$C" "$(j --arg i "$K1" '{id:$i, body:"charlie edits bravo"}')"
+gm admin ok minimizeComment "minimizedComment { isMinimized minimizedReason }" "$(j --arg i "$K1" '{subjectId:$i, classifier:"SPAM"}')"
+gm admin ok unminimizeComment "unminimizedComment { isMinimized }" "$(j --arg i "$K1" '{subjectId:$i}')"
+gm admin ok minimizeComment "minimizedComment { isMinimized minimizedReason }" "$(j --arg i "$K1" '{subjectId:$i, classifier:"OFF_TOPIC"}')"
+gm admin ok unminimizeComment "unminimizedComment { isMinimized }" "$(j --arg i "$K1" '{subjectId:$i}')"
 gm admin ok minimizeComment "minimizedComment { isMinimized minimizedReason }" "$(j --arg i "$K2" '{subjectId:$i, classifier:"SPAM"}')"
 gm admin ok unminimizeComment "unminimizedComment { isMinimized }" "$(j --arg i "$K2" '{subjectId:$i}')"
 gm charlie err minimizeComment "$C" "$(j --arg i "$K1" '{subjectId:$i, classifier:"SPAM"}')"
@@ -235,6 +278,38 @@ gm admin ok updateIssueIssueType "issue { number issueType { name } }" "$(j --ar
 gm admin ok deleteIssueType "$C" "$(j --arg i "$IT" '{issueTypeId:$i}')"
 gm admin err deleteIssueType "$C" "$(j --arg i "$IT" '{issueTypeId:$i}')"
 
+if [ "$ALPHA" = 1 ]; then
+  note "alpha, a member with read: what she may do, and what she is refused"
+  gm alpha ok updateIssue "$I" "$(j --arg i "$IA" '{id:$i, title:"Alpha'"'"'s issue, retitled by its author"}')"
+  gm alpha err updateIssue "$I" "$(j --arg i "$I1" '{id:$i, title:"alpha edits bravo'"'"'s issue"}')"
+  gm alpha err closeIssue "$C" "$(j --arg i "$I1" '{issueId:$i}')"
+  gm alpha ok closeIssue "$I" "$(j --arg i "$IA" '{issueId:$i}')"
+  gm alpha ok reopenIssue "$I" "$(j --arg i "$IA" '{issueId:$i}')"
+  gm alpha err lockLockable "$C" "$(j --arg i "$I1" '{lockableId:$i}')"
+  gm alpha err addLabelsToLabelable "$C" "$(j --arg i "$I1" --arg b "$BUG" '{labelableId:$i, labelIds:[$b]}')"
+  gm alpha err createLabel "$C" "$(j --arg r "$REPO" '{repositoryId:$r, name:"alpha", color:"fbca04"}')"
+  gm alpha err pinIssue "$C" "$(j --arg i "$I1" '{issueId:$i}')"
+  gm alpha err minimizeComment "$C" "$(j --arg i "$K1" '{subjectId:$i, classifier:"SPAM"}')"
+  gm alpha ok addComment "$C $COMMENT" "$(j --arg i "$I1" '{subjectId:$i, body:"A comment by a member with read."}')"
+  KA=$(rid .data.addComment.commentEdge.node.id)
+  gm alpha ok updateIssueComment "issueComment { id body }" "$(j --arg i "$KA" '{id:$i, body:"Edited by its author."}')"
+  gm alpha err updateIssueComment "$C" "$(j --arg i "$K1" '{id:$i, body:"alpha edits bravo"}')"
+  gm alpha ok addReaction "$RX" "$(j --arg i "$I1" '{subjectId:$i, content:"EYES"}')"
+  gm alpha ok removeReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"EYES"}')"
+  gm alpha ok deleteIssueComment "$C" "$(j --arg i "$KA" '{id:$i}')"
+  gq alpha ok "query Issue { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 1) { $ISSUE_Q } } }"
+  gq alpha ok "query Issues { repository(owner: \"$O\", name: \"$NAME\") { issues(first: 100, states: [OPEN, CLOSED]) { totalCount edges { cursor node { number title state } } } } }"
+fi
+if [ "$READER_APP" = 1 ]; then
+  note "the reader App's installation: reads, and the mutations it is refused"
+  gq reader-app ok "query Issue { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 1) { $ISSUE_Q } } }"
+  gq reader-app ok "query Issues { repository(owner: \"$O\", name: \"$NAME\") { issues(first: 100, states: [OPEN, CLOSED]) { totalCount edges { cursor node { number title state } } } } }"
+  gm reader-app err createIssue "$C" "$(j --arg r "$REPO" '{repositoryId:$r, title:"reader app"}')"
+  gm reader-app err updateIssue "$C" "$(j --arg i "$I1" '{id:$i, title:"reader app"}')"
+  gm reader-app err addComment "$C" "$(j --arg i "$I1" '{subjectId:$i, body:"reader app"}')"
+  gm reader-app err addReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"HEART"}')"
+fi
+
 note "reads: Repository.issues and what hangs off it, as each viewer"
 LIST='totalCount pageInfo { hasNextPage hasPreviousPage startCursor endCursor } edges { cursor node { number title state stateReason updatedAt } }'
 for p in admin bravo charlie; do
@@ -290,4 +365,4 @@ gm admin ok deleteIssue "$C repository { name }" "$(j --arg i "$I3" '{issueId:$i
 gq admin err "query Deleted { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 3) { number } } }"
 gm admin err deleteIssue "$C" "$(j --arg i "$I3" '{issueId:$i}')"
 
-echo "captured $CAPTURE_DIR; $BAD unexpected answers" >&2
+echo "captured $CAPTURE_DIR; $BAD unexpected answers; $WRITES writes at one every ${WRITE_GAP}s" >&2
