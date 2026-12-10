@@ -100,6 +100,21 @@ var gitPath = sync.OnceValue(func() string { //nolint:gochecknoglobals // one lo
 	return git
 })
 
+// Found describes the git binary clones will be served with, for the startup
+// log: "git version 2.56.1 at /path/git", or why there is none. A missing git
+// only fails the requests that need it (ErrNoGit); the rest of the twin works.
+func Found(ctx context.Context) string {
+	path := gitPath()
+	if path == "" {
+		return "no git on PATH: clones will answer 500 (the rest of the twin works)"
+	}
+	out, err := exec.CommandContext(ctx, path, "--version").Output() //nolint:gosec // G204: the git binary found on PATH, asked its version
+	if err != nil {
+		return fmt.Sprintf("git at %s, but --version failed (%v): clones may fail", path, err)
+	}
+	return strings.TrimSpace(string(out)) + " at " + path
+}
+
 // Request is a git request's parts, from its path.
 type Request struct {
 	// Repo is "owner/name" as the path spells it, without ".git".

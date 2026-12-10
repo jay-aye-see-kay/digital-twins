@@ -18,7 +18,7 @@ import (
 )
 
 // ghQuery is one query gh sent, from testdata/gh-queries.json
-// (scripts/gh-queries.sh, gh 2.105.0).
+// (scripts/gh-queries.sh, gh 2.106.1).
 type ghQuery struct {
 	Commands  []string       `json:"commands"`
 	Query     string         `json:"query"`

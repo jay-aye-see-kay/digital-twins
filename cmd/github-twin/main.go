@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -246,6 +247,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
 	s := t.Status()
 	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
 		ln.Addr(), s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)

@@ -2,6 +2,8 @@
 
 Nov 28, 2026 · @Jack
 
+> Update 2026-12-10: where this says the twin is a single hermetic binary shipped with its own `git`, it no longer does. The twin is a single binary that uses the `git` it finds and degrades without it, and tools come from a Nix flake: see [tools and shipping](tools-and-shipping.md).
+
 ## Premise, naming and prior art
 
 We are building a domain-specific digital twin of GitHub: very accurate for the surface our dev-tooling data platform uses, not a general clone. A general GitHub clone is not practical; the serious efforts so far all scope to what their consumers call.

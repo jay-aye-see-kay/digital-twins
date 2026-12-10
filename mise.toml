@@ -1,12 +1,6 @@
-[tools]
-go = "1.27.4"
-golangci-lint = "2.15.0"
-# oxfmt formats the Markdown docs. mise installs it from npm, which needs Node.
-node = "24.22.3"
-"npm:oxfmt" = "0.80.0"
-# The gh CLI, a consumer the twin is checked against (cmd/github-twin/gh_test.go,
-# card 041). Its queries are in internal/github/graphql/testdata/gh-queries.json.
-gh = "2.105.0"
+# mise is only the task runner. Every tool (go, golangci-lint, oxfmt, gh, git,
+# jq, curl, openssl, shellcheck) comes from the Nix flake's dev shell, so run
+# mise inside `nix develop` or with direnv (flake.nix, docs/tools.md).
 
 # Lint leaves out gqlgen's output (internal/github/graphql/exec and model). Its
 # issues are ignored as generated code anyway, but analysing the 490k-line exec
@@ -14,9 +8,7 @@ gh = "2.105.0"
 
 # Report only: fails on any problem, changes nothing. Use while working.
 # TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) fail,
-# not skip, without the pinned gh. They run TWIN_GH if set, else
-# `mise which gh` (so a gh earlier on PATH, such as Nix's, can't shadow the
-# pin), else the first gh on PATH, and check its version against the pin.
+# not skip, when gh isn't the version ghPin names (the flake's gh).
 [tasks.check]
 env = { TWIN_GH_REQUIRED = "1" }
 run = [

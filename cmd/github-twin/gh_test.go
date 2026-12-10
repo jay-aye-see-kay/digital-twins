@@ -18,16 +18,16 @@ import (
 )
 
 // The gh CLI as a consumer (card 041; docs/server.md "Pointing gh at the
-// twin"): the pinned gh runs its everyday read commands against this binary,
+// twin"): the flake's gh runs its everyday read commands against this binary,
 // serving the base world, as each viewer, and each command either works, and
 // agrees with the twin's REST API, or fails with the twin's "not implemented"
 // naming a field the table below expects. Any other failure fails the test.
 //
-// gh is pinned in mise.toml, and the test runs that gh (ghPath: TWIN_GH,
-// else `mise which gh`, else PATH), never just the first on PATH. A missing
-// gh or another version skips the test (another gh sends other queries);
-// `mise run check` and `verify` set TWIN_GH_REQUIRED, so there it fails
-// instead.
+// gh comes from the Nix flake's dev shell (flake.nix, docs/tools-and-shipping.md) and the
+// test checks its version against ghPin, because another gh sends other
+// queries. It runs TWIN_GH if set, else the first gh on PATH. A missing gh or
+// another version skips the test; `mise run check` and `verify` set
+// TWIN_GH_REQUIRED, so there it fails instead.
 //
 // It never reaches GitHub: every gh and git runs with an environment built
 // from scratch (no GITHUB_TOKEN, GH_ENTERPRISE_TOKEN or the user's config,
@@ -42,21 +42,15 @@ const ghHost = "github.localhost"
 // closedProxy is where HTTPS goes: nothing listens on the discard port.
 const closedProxy = "http://127.0.0.1:9"
 
-// ghPin is gh's version in mise.toml.
-func ghPin(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile("../../mise.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?m)^gh = "([^"]+)"`).FindSubmatch(b)
-	if m == nil {
-		t.Fatal(`mise.toml pins no gh (a line gh = "<version>")`)
-	}
-	return string(m[1])
-}
+// ghPin is the gh version the flake gives (nixpkgs' gh, locked in flake.lock).
+// After `nix flake update`, if the tests say it differs: run
+// `gh --version` in `nix develop`, set ghPin to it, run
+// scripts/gh-queries.sh (offline; its header says how) to regenerate
+// internal/github/graphql/testdata/gh-queries.json, and fix what the new gh
+// changed (docs/tools-and-shipping.md).
+const ghPin = "2.106.1"
 
-// ghTools finds the pinned gh and git, or skips (fails under mise).
+// ghTools finds the flake's gh (at ghPin) and git, or skips (fails under TWIN_GH_REQUIRED).
 func ghTools(t *testing.T) (gh, git string) {
 	t.Helper()
 	unavailable := func(format string, args ...any) {
@@ -66,17 +60,17 @@ func ghTools(t *testing.T) (gh, git string) {
 		}
 		t.Skipf(format+" (set TWIN_GH_REQUIRED to fail instead)", args...)
 	}
-	pin := ghPin(t)
-	gh, from := ghPath(t)
+	gh, from := ghPath()
 	if gh == "" {
-		unavailable("gh %s is not installed: run under mise (mise install, mise run check), or set TWIN_GH to its path", pin)
+		unavailable("gh %s is not on PATH: run inside `nix develop` (docs/tools-and-shipping.md), or set TWIN_GH to its path", ghPin)
 	}
 	out, err := exec.CommandContext(t.Context(), gh, "--version").Output()
 	if err != nil {
 		t.Fatalf("%s --version (%s): %v", gh, from, err)
 	}
-	if !strings.HasPrefix(string(out), "gh version "+pin+" ") {
-		unavailable("gh from %s (%s) is %q, not the pinned %s", from, gh, strings.SplitN(string(out), "\n", 2)[0], pin)
+	if !strings.HasPrefix(string(out), "gh version "+ghPin+" ") {
+		unavailable("gh from %s (%s) is %q, but ghPin is %s: after `nix flake update`, re-pin ghPin in cmd/github-twin/gh_test.go to `gh --version`, regenerate gh-queries.json with scripts/gh-queries.sh and fix what changed (docs/tools-and-shipping.md)",
+			from, gh, strings.SplitN(string(out), "\n", 2)[0], ghPin)
 	}
 	if git, err = exec.LookPath("git"); err != nil {
 		unavailable("git is not on PATH")
@@ -85,19 +79,10 @@ func ghTools(t *testing.T) (gh, git string) {
 }
 
 // ghPath is the gh to run and where it came from: TWIN_GH if set, else the
-// gh mise resolves for this repository (`mise which gh`: the pin, even where
-// another gh is earlier on PATH, as Nix's can be inside `mise run`), else
-// the first gh on PATH; "" if there is none.
-func ghPath(t *testing.T) (path, from string) {
-	t.Helper()
+// first gh on PATH; "" if there is none.
+func ghPath() (path, from string) {
 	if p := os.Getenv("TWIN_GH"); p != "" {
 		return p, "TWIN_GH"
-	}
-	if mise, err := exec.LookPath("mise"); err == nil {
-		out, err := exec.CommandContext(t.Context(), mise, "which", "gh").Output() //nolint:gosec // G204: mise, asked for the repository's pinned gh
-		if p := strings.TrimSpace(string(out)); err == nil && p != "" {
-			return p, "mise which gh"
-		}
 	}
 	if p, err := exec.LookPath("gh"); err == nil {
 		return p, "PATH"
@@ -260,8 +245,8 @@ type ghCase struct {
 }
 
 var (
-	gqlNotImplemented  = regexp.MustCompile(`not implemented: ([A-Za-z]+\.[A-Za-z]+)`)
-	restNotImplemented = regexp.MustCompile(`HTTP 501: not implemented \(http://api\.github\.localhost(/[^?)\s]*)`)
+	gqlNotImplemented  = regexp.MustCompile(`not implemented: ([A-Za-z]+\.[A-Za-z]+|search\(type: ISSUE_ADVANCED\))`)
+	restNotImplemented = regexp.MustCompile(`HTTP 501: not implemented(?:: advanced_search)? \(http://api\.github\.localhost(/[^?)\s]*)`)
 )
 
 // namedNotImplemented are the fields (GraphQL coordinates) and REST paths a
@@ -334,6 +319,9 @@ const (
 
 // checksField is what reads a commit's checks: they aren't a domain yet
 // (backlog: checks-domain).
+// advancedSearch is what the twin names for gh 2.106's ISSUE_ADVANCED search.
+const advancedSearch = "search(type: ISSUE_ADVANCED)"
+
 const checksField = "Commit.statusCheckRollup"
 
 // nameList is gh's --json nameWithOwner list, sorted.
@@ -507,15 +495,18 @@ func checkPullList(g *ghViewer, out string) {
 	}
 }
 
-// notImplementedCases stay not implemented: checks, search and issues aren't
-// domains yet. gh pr status reads search and the checks, and a base branch's
-// protection rule (PullRequest.baseRef).
+// notImplementedCases stay not implemented: checks and advanced search aren't
+// built. gh 2.106 lists and searches with advanced issue search
+// (search(type: ISSUE_ADVANCED), advanced_search=true), which the twin doesn't
+// implement; gh issue list reads Repository.issues, which milestone 2 does.
+// gh pr status reads the checks, a base branch's protection rule
+// (PullRequest.baseRef) and the review-requested: qualifier.
 func notImplementedCases() []ghCase {
 	return []ghCase{
-		{args: []string{"pr", "list", "-R", "acme/api", "--author", "alice"}, notImplemented: []string{"Query.search"}},
+		{args: []string{"pr", "list", "-R", "acme/api", "--author", "alice"}, notImplemented: []string{advancedSearch}},
 		{args: []string{"pr", "checks", "1", "-R", "acme/api"}, notImplemented: []string{checksField}},
-		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Query.search", "Commit.statusCheckRollup", "PullRequest.baseRef"}},
-		{args: []string{"issue", "list", "-R", "acme/api"}, notImplemented: []string{"Repository.issues"}},
+		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Commit.statusCheckRollup", "PullRequest.baseRef"}},
+		{args: []string{"issue", "list", "-R", "acme/api"}},
 		{args: []string{"search", "prs", "health"}, notImplemented: []string{"/search/issues"}},
 	}
 }

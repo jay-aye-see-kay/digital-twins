@@ -6,7 +6,7 @@ A digital twin is an ambitious, high-fidelity behavioural clone of a service, ve
 
 ## Goal
 
-A single hermetic binary (shipped with the pinned `git` it shells out to) that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
+A single binary (run however people like, for example in Docker; [how it ships](docs/tools-and-shipping.md)) that finds its runtime dependencies, such as `git`, on the machine and degrades without them, that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
 
 The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
 
@@ -128,7 +128,7 @@ The work is heading through the domain milestones in [tasks/milestones.md](tasks
     mise run fidelity # the replay against real GitHub's recordings: fidelity per area, divergences by root cause
     mise run mutants  # the agreement suite's mutation gate: minutes per mutant, so in neither check nor verify
 
-Tools come from [mise](https://mise.jdx.dev) via `mise.toml` (`mise install`), pinned. For a narrow loop: `mise exec -- go test ./...`. There is no CI yet.
+Tools come from the Nix flake's dev shell (`nix develop`, or direnv with `.envrc`), pinned by `flake.lock`; [mise](https://mise.jdx.dev) is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`. There is no CI yet.
 
 A card that changes what the agreement suite selects, samples or skips runs `mise run mutants` and records its table in the Outcome: `check` must keep killing every mutant `verify` kills ([agreement meters](docs/mutation.md)).
 
@@ -145,6 +145,7 @@ Errors are sentinels (`var ErrX = errors.New(...)`), wrapped with `%w` and check
 ## Docs
 
 - [Initial brief](docs/initial-brief.md): the original design brief, from a conversation before any code. It records the original intent and reasoning (options considered, open questions), but some details are already superseded: it describes holdout scenarios, and a v1 scoped to what one pipeline reads rather than to GitHub domains. Where it disagrees with this file or later decisions, they win.
+- [Tools and shipping](docs/tools-and-shipping.md): the 2026-12-10 decision: tools from a Nix flake (mise only runs tasks), and the twin as a single binary that uses the `git` it finds and degrades without it.
 - [Test org setup](docs/test-org-setup.md): the handover for setting up the GitHub test org, personas and App by hand.
 - [Test org](docs/test-org.md): what exists in the `ghtwin-lab` test org, how each actor authenticates, and what we learned setting it up.
 - [Writes now](docs/writes-now.md): the 2026-12-03 decision that the twin takes writes, why, the milestone order, and what stays out.

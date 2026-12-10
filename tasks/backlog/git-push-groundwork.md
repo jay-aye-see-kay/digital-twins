@@ -29,7 +29,7 @@ Proposed:
 
 The twin needs `git` on `PATH` (`gitserve.New`) to serve clones, and pushes will lean on it more. It is a runtime dependency, not compiled in (no cgo; git isn't a library and libgit2 has no server side, see [git](../../docs/git.md#decisions)).
 
-- Pin git's version. `mise.toml` pins Go and the linters but not git, and git's version changes `http-backend`'s advertised capabilities, agent string and pack bytes, so "same seed, same bytes" doesn't hold across machines.
-- Ship the twin with its git: a container image holding the binary and the pinned git, which is what "a single hermetic binary" in AGENTS.md now means in practice.
-- Check git's version at startup and refuse one below the minimum, rather than answering 500 at the first clone.
+- Decide whether git's version needs holding. The flake's `flake.lock` pins the dev shell's git, but the twin doesn't pin or bundle one (the twin ships as in [tools and shipping](../../docs/tools-and-shipping.md)), and git's version changes `http-backend`'s advertised capabilities, agent string and pack bytes, so "same seed, same bytes" doesn't hold across machines.
+- Bundling a git with the twin (a container image, or a Nix package) is an option for whoever ships it, not a plan ([tools and shipping](../../docs/tools-and-shipping.md)); the twin uses the git it finds.
+- Check git's version at startup against a minimum and fail only the git features with a clear error for one below it (a missing git already does; startup logs the version found, card 104).
 - Fail, don't skip, the git oracle tests (`gitoracle_test.go`, `TestCloneAgreesWithAPIs`) under `mise run verify`, so a missing git can't quietly turn off the check that clones and APIs agree.

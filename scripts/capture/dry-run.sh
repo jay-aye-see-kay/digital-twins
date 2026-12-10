@@ -41,7 +41,7 @@ TWIN_PID=
 stop() { [ -z "$TWIN_PID" ] || kill "$TWIN_PID" 2>/dev/null || true; }
 trap stop EXIT
 
-GH_BIN=${CAPTURE_GH:-$(cd "$root" && mise which gh 2>/dev/null || command -v gh)}
+GH_BIN=${CAPTURE_GH:-$(command -v gh)}
 (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin && go build -o "$WORK/app-key" ./cmd/app-key)
 (cd "$root" && go run ./cmd/fidelity lab-seed "$WORK/lab.jsonl")
 

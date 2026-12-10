@@ -6,7 +6,7 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 ## Running the GitHub twin
 
-    mise exec -- go run ./cmd/github-twin -seed-file world.jsonl
+    go run ./cmd/github-twin -seed-file world.jsonl
 
 It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. GraphQL and REST both serve the organisation domain ([docs/graphql-organisation.md](docs/graphql-organisation.md), [docs/rest-organisation.md](docs/rest-organisation.md)); every other GraphQL field and REST operation answers "not implemented". Authentication, the clock and the event log work too:
 
@@ -42,7 +42,7 @@ Flags (each also an environment variable) choose the listen address, the seed fi
 
 ## Developing
 
-[mise](https://mise.jdx.dev) installs the tools (`mise install`).
+The tools come from a Nix flake: `nix develop` (or direnv, `.envrc`), then [mise](https://mise.jdx.dev) runs the tasks ([tools and shipping](docs/tools-and-shipping.md)).
 
     mise run check    # report-only
     mise run verify   # may auto-fix

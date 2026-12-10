@@ -22,8 +22,8 @@ import (
 // normalising what GitHub and the twin may differ in without a divergence:
 // timestamps (by format), commit SHAs, node IDs and the numeric part of a
 // noreply email. A command either agrees or has a declared difference below,
-// with its root cause. Like TestGhCLI it needs the pinned gh (skips outside
-// mise; fails under TWIN_GH_REQUIRED) and never reaches GitHub.
+// with its root cause. Like TestGhCLI it needs the flake's gh (skips outside
+// `nix develop`; fails under TWIN_GH_REQUIRED) and never reaches GitHub.
 
 // declaredGhDiffs are the commands that don't agree, by name (the recording's
 // number is dropped; a PR number is the same on both sides). Each says what
@@ -35,7 +35,7 @@ var declaredGhDiffs = []struct { //nolint:gochecknoglobals // a table of declara
 	cause    string
 }{
 	{regexp.MustCompile(`^repo-view-default$`), "not implemented", "", "repos/get-readme (REST) is not implemented: backlog repository-contents-api"},
-	{regexp.MustCompile(`^pr-status$`), "Query.search", "", "gh's PullRequestStatus query always reads search and statusCheckRollup, and baseRef { branchProtectionRule }: search and checks are not domains yet (backlog checks-domain)"},
+	{regexp.MustCompile(`^pr-status$`), "PullRequest.baseRef", "", "gh's PullRequestStatus query reads statusCheckRollup, baseRef { branchProtectionRule } and search(query: \"review-requested:...\"): checks and branch protection are not domains yet (backlog checks-domain), nor is the review-requested: qualifier. Recorded with gh 2.105.0, before card 098 implemented Query.search (the old declaration named it), and not re-recorded under gh 2.106.1 (card 104); the failure is the twin's, not a gh change. Re-record with the test org"},
 	{regexp.MustCompile(`^pr-view-\d+-(default|comments)$`), "Commit.statusCheckRollup", "", "gh's default and --comments views read statusCheckRollup: checks are not a domain yet (backlog checks-domain)"},
 	{regexp.MustCompile(`^pr-checks-\d+$`), "Commit.statusCheckRollup", "no checks reported", "checks are not a domain yet (backlog checks-domain); GitHub answers 'no checks reported' with exit 1, the twin 'not implemented' with exit 1"},
 }
