@@ -55,6 +55,7 @@ func tellStory(step time.Duration) *story.World {
 	movedIssues(api)
 	deletedMilestone(api)
 	linkedIssues(api, ops)
+	threadSubscriptions(api)
 
 	// A repository with a pull request, reviewed and labelled, deleted.
 	acme.Repo("scratch").AutoInit().Collaborator("bob", orgdomain.Write)
@@ -92,6 +93,15 @@ func plainIssues(api *story.RepoRef) {
 	idea.Number()
 	idea.By("erin").Close(prdomain.NotPlanned)
 	idea.By("erin").ChangeReason(prdomain.Completed)
+}
+
+// threadSubscriptions are card 101's: one user watches an issue's thread,
+// ignores it and leaves it; another's comment subscribes them.
+func threadSubscriptions(api *story.RepoRef) {
+	watched := api.OpenIssue("erin", "Watched")
+	watched.Number()
+	watched.By("carol").Subscribe().Ignore().Unsubscribe()
+	watched.By("dave").Comment("Following.")
 }
 
 // movedIssues are card 092's: an issue opened with a type, given another,

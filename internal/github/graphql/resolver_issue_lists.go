@@ -85,8 +85,9 @@ func issueStatesOf(in []model.IssueState) []prdomain.State {
 // see below).
 //
 // Not implemented: filterBy.issueFieldValues (the twin has no issue fields),
-// viewerSubscribed (no subscriptions are modelled, and issues-graphql 134
-// listed none for admin though admin wrote three of the issues), and a
+// viewerSubscribed (card 101 models the thread subscriptions, but
+// issues-graphql 134 listed none for admin though admin wrote four of the
+// issues and reads #1 as SUBSCRIBED, 142: no root cause explains it), and a
 // milestoneNumber that isn't a whole number or *.
 func (a issueListArgs) issueQuery(coord string) (q prproj.PullQuery, comments bool, err error) {
 	q = prproj.PullQuery{PlainOnly: true, Labels: a.labels, Sort: prproj.SortCreated}
@@ -118,7 +119,7 @@ func (a issueListArgs) filterQuery(coord string, q *prproj.PullQuery) error {
 		return notImplementedArg(coord + "(filterBy: {issueFieldValues})")
 	}
 	if f.ViewerSubscribed != nil && *f.ViewerSubscribed {
-		return notImplementedArg(coord + "(filterBy: {viewerSubscribed}) (the twin models no subscriptions)")
+		return notImplementedArg(coord + "(filterBy: {viewerSubscribed}) (the one capture contradicts the thread subscriptions the twin models: docs/domain-issues.md#what-the-viewer-can-do)")
 	}
 	q.AllLabels = f.Labels
 	if f.Assignee != nil {

@@ -298,7 +298,7 @@ var (
 )
 
 func bumpCases() []bumpCase {
-	return slices.Concat(pullCases(), issueCases(), issueLinkCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
+	return slices.Concat(pullCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -416,6 +416,18 @@ func issueLinkCases() []bumpCase {
 		{name: "blocked by removed", typ: "blocked_by_removed", event: fixed(`{"actor":"alice","type":"blocked_by_removed","payload":{` + p19 + `,"blocker_repo":"acme/api","blocker_number":17}}`), want: nothing},
 		{name: "issue pinned", typ: "issue_pinned", event: fixed(`{"actor":"alice","type":"issue_pinned","payload":{` + p17 + `}}`), want: nothing},
 		{name: "issue unpinned", typ: "issue_unpinned", event: fixed(`{"actor":"alice","type":"issue_unpinned","payload":{` + p17 + `}}`), want: nothing},
+	}
+}
+
+// subscriptionBumpCases are card 101's: a thread subscription, set through
+// updateSubscription, bumps nothing (believed, as a repository's watch
+// bumps nothing).
+func subscriptionBumpCases() []bumpCase {
+	return []bumpCase{
+		{name: "issue thread subscribed", typ: "issue_subscription_set", watch: []string{"issue acme/api#19"},
+			event: fixed(`{"actor":"alice","type":"issue_subscription_set","payload":{"repo":"acme/api","number":19,"state":"subscribed"}}`), want: nothing},
+		{name: "issue thread unsubscribed", typ: "issue_subscription_set",
+			event: fixed(`{"actor":"alice","type":"issue_subscription_set","payload":{"repo":"acme/api","number":19,"state":"removed"}}`), want: nothing},
 	}
 }
 

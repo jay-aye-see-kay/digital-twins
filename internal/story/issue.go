@@ -3,6 +3,7 @@ package story
 import (
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -199,6 +200,21 @@ func (i *Issue) Lock(reason prdomain.LockReason) *Issue {
 // Unlock unlocks the conversation.
 func (i *Issue) Unlock() *Issue {
 	return i.do(func() prdomain.IssueEvent { return prdomain.IssueUnlocked{Repo: i.repo, Number: i.number} })
+}
+
+// Subscribe makes the acting user watch the conversation (card 101).
+func (i *Issue) Subscribe() *Issue { return i.subscription(orgdomain.Subscribed) }
+
+// Ignore makes the acting user ignore the conversation.
+func (i *Issue) Ignore() *Issue { return i.subscription(orgdomain.Ignored) }
+
+// Unsubscribe removes the acting user's subscription to the conversation.
+func (i *Issue) Unsubscribe() *Issue { return i.subscription(orgdomain.Unsubscribed) }
+
+func (i *Issue) subscription(state orgdomain.Subscription) *Issue {
+	return i.do(func() prdomain.IssueEvent {
+		return prdomain.IssueSubscriptionSet{Repo: i.repo, Number: i.number, State: state}
+	})
 }
 
 // Comment posts a comment in the conversation.

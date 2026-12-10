@@ -58,11 +58,12 @@ func (x *exchange) issueFilterQuery(filter string, p crossIssueParams, viewer au
 		q.Mentioned = string(viewer)
 	case wordAll, filterRepos:
 	case filterSubscribed:
-		// No card models subscriptions yet (card 101), and the one capture
-		// of the viewer's subscriptions (issues-graphql 134) lists none for
-		// admin, who wrote three of the repository's issues, so the believed
-		// rule that an author is subscribed would contradict it.
-		return q, x.notImplemented("filter=subscribed (the twin models no subscriptions)")
+		// The twin models thread subscriptions (card 101), but the one
+		// capture of the filter (issues-graphql 134) lists none for admin,
+		// who is subscribed to six of the repository's issues by every rule
+		// (its own read of #1 says SUBSCRIBED, 142), and no root cause
+		// explains it, so the filter isn't served on a guess.
+		return q, x.notImplemented("filter=subscribed (the one capture contradicts the thread subscriptions the twin models: docs/domain-issues.md#what-the-viewer-can-do)")
 	default:
 		return q, x.invalidParam("Issue", "filter", filter, issuesFilterDocs)
 	}

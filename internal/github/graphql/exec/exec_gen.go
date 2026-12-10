@@ -36,6 +36,7 @@ type ResolverRoot interface {
 	IssueComment() IssueCommentResolver
 	IssueType() IssueTypeResolver
 	Label() LabelResolver
+	LockLockablePayload() LockLockablePayloadResolver
 	Milestone() MilestoneResolver
 	Mutation() MutationResolver
 	Organization() OrganizationResolver
@@ -50,6 +51,8 @@ type ResolverRoot interface {
 	RepositoryInvitation() RepositoryInvitationResolver
 	Team() TeamResolver
 	Topic() TopicResolver
+	UnlockLockablePayload() UnlockLockablePayloadResolver
+	UpdateIssuePayload() UpdateIssuePayloadResolver
 	User() UserResolver
 	UserStatus() UserStatusResolver
 }
@@ -9925,23 +9928,29 @@ type IssueResolver interface {
 	BlockedBy(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueDependencyOrder) (*model.IssueConnection, error)
 	Blocking(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueDependencyOrder) (*model.IssueConnection, error)
 
+	BodyHTML(ctx context.Context, obj *model.Issue) (string, error)
+
+	BodyText(ctx context.Context, obj *model.Issue) (string, error)
+
 	Comments(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error)
 
 	DuplicateOf(ctx context.Context, obj *model.Issue) (*model.Issue, error)
 
 	IsPinned(ctx context.Context, obj *model.Issue) (*bool, error)
-
+	IsReadByViewer(ctx context.Context, obj *model.Issue) (*bool, error)
 	IssueDependenciesSummary(ctx context.Context, obj *model.Issue) (*model.IssueDependenciesSummary, error)
 
 	IssueType(ctx context.Context, obj *model.Issue) (*model.IssueType, error)
 	Labels(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder) (*model.LabelConnection, error)
 
 	Parent(ctx context.Context, obj *model.Issue) (*model.Issue, error)
+	Participants(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.UserConnection, error)
 
 	PinnedIssueComment(ctx context.Context, obj *model.Issue) (*model.PinnedIssueComment, error)
 
 	ReactionGroups(ctx context.Context, obj *model.Issue) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.Issue, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
+	RelatesTo(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueRelatesToOrder) (*model.IssueConnection, error)
 
 	SubIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error)
 	SubIssuesSummary(ctx context.Context, obj *model.Issue) (*model.SubIssuesSummary, error)
@@ -9950,8 +9959,29 @@ type IssueResolver interface {
 	TimelineItems(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, itemTypes []model.IssueTimelineItemsItemType, last *int, since *string, skip *int) (*model.IssueTimelineItemsConnection, error)
 
 	TitleHTML(ctx context.Context, obj *model.Issue) (string, error)
+	TrackedInIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error)
+	TrackedIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error)
+	TrackedIssuesCount(ctx context.Context, obj *model.Issue, states []*model.TrackedIssueStates) (int, error)
 
 	UserContentEdits(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error)
+	ViewerCanAssign(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanClose(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanDelete(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanLabel(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanReact(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanReopen(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanSetFields(ctx context.Context, obj *model.Issue) (*bool, error)
+	ViewerCanSetMilestone(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanSetStatus(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanSubscribe(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanType(ctx context.Context, obj *model.Issue) (*bool, error)
+	ViewerCanUpdate(ctx context.Context, obj *model.Issue) (bool, error)
+	ViewerCanUpdateMetadata(ctx context.Context, obj *model.Issue) (*bool, error)
+	ViewerCannotUpdateReasons(ctx context.Context, obj *model.Issue) ([]model.CommentCannotUpdateReason, error)
+
+	ViewerSubscription(ctx context.Context, obj *model.Issue) (*model.SubscriptionState, error)
+	ViewerThreadSubscriptionFormAction(ctx context.Context, obj *model.Issue) (*model.ThreadSubscriptionFormAction, error)
+	ViewerThreadSubscriptionStatus(ctx context.Context, obj *model.Issue) (*model.ThreadSubscriptionState, error)
 }
 type IssueCommentResolver interface {
 	BodyHTML(ctx context.Context, obj *model.IssueComment) (string, error)
@@ -9988,6 +10018,9 @@ type LabelResolver interface {
 	Repository(ctx context.Context, obj *model.Label) (*model.Repository, error)
 
 	UpdatedAt(ctx context.Context, obj *model.Label) (*string, error)
+}
+type LockLockablePayloadResolver interface {
+	Actor(ctx context.Context, obj *model.LockLockablePayload) (model.Actor, error)
 }
 type MilestoneResolver interface {
 	DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error)
@@ -10495,6 +10528,12 @@ type TopicResolver interface {
 	Repositories(ctx context.Context, obj *model.Topic, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, sponsorableOnly *bool, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
 
 	Stargazers(ctx context.Context, obj *model.Topic, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error)
+}
+type UnlockLockablePayloadResolver interface {
+	Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error)
+}
+type UpdateIssuePayloadResolver interface {
+	Actor(ctx context.Context, obj *model.UpdateIssuePayload) (model.Actor, error)
 }
 type UserResolver interface {
 	AnyPinnableItems(ctx context.Context, obj *model.User, typeArg *model.PinnableItemType) (bool, error)
@@ -216521,7 +216560,7 @@ func (ec *executionContext) _Issue_bodyHTML(ctx context.Context, field graphql.C
 			return ec.fieldContext_Issue_bodyHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyHTML, nil
+			return ec.Resolvers.Issue().BodyHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -216532,7 +216571,7 @@ func (ec *executionContext) _Issue_bodyHTML(ctx context.Context, field graphql.C
 	)
 }
 func (ec *executionContext) fieldContext_Issue_bodyHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "HTML")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "HTML")
 }
 
 func (ec *executionContext) _Issue_bodyResourcePath(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -216567,7 +216606,7 @@ func (ec *executionContext) _Issue_bodyText(ctx context.Context, field graphql.C
 			return ec.fieldContext_Issue_bodyText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyText, nil
+			return ec.Resolvers.Issue().BodyText(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -216578,7 +216617,7 @@ func (ec *executionContext) _Issue_bodyText(ctx context.Context, field graphql.C
 	)
 }
 func (ec *executionContext) fieldContext_Issue_bodyText(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "String")
 }
 
 func (ec *executionContext) _Issue_bodyUrl(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -217014,7 +217053,7 @@ func (ec *executionContext) _Issue_isReadByViewer(ctx context.Context, field gra
 			return ec.fieldContext_Issue_isReadByViewer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsReadByViewer, nil
+			return ec.Resolvers.Issue().IsReadByViewer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
@@ -217025,7 +217064,7 @@ func (ec *executionContext) _Issue_isReadByViewer(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_Issue_isReadByViewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_issueDependenciesSummary(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -217364,7 +217403,8 @@ func (ec *executionContext) _Issue_participants(ctx context.Context, field graph
 			return ec.fieldContext_Issue_participants(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Participants, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().Participants(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserConnection) graphql.Marshaler {
@@ -217378,8 +217418,8 @@ func (ec *executionContext) fieldContext_Issue_participants(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserConnection(ctx, field)
 		},
@@ -217733,7 +217773,8 @@ func (ec *executionContext) _Issue_relatesTo(ctx context.Context, field graphql.
 			return ec.fieldContext_Issue_relatesTo(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RelatesTo, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().RelatesTo(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueRelatesToOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -217747,8 +217788,8 @@ func (ec *executionContext) fieldContext_Issue_relatesTo(ctx context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -218182,7 +218223,8 @@ func (ec *executionContext) _Issue_trackedInIssues(ctx context.Context, field gr
 			return ec.fieldContext_Issue_trackedInIssues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TrackedInIssues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().TrackedInIssues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -218196,8 +218238,8 @@ func (ec *executionContext) fieldContext_Issue_trackedInIssues(ctx context.Conte
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -218225,7 +218267,8 @@ func (ec *executionContext) _Issue_trackedIssues(ctx context.Context, field grap
 			return ec.fieldContext_Issue_trackedIssues(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TrackedIssues, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().TrackedIssues(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -218239,8 +218282,8 @@ func (ec *executionContext) fieldContext_Issue_trackedIssues(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -218268,7 +218311,8 @@ func (ec *executionContext) _Issue_trackedIssuesCount(ctx context.Context, field
 			return ec.fieldContext_Issue_trackedIssuesCount(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TrackedIssuesCount, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().TrackedIssuesCount(ctx, obj, fc.Args["states"].([]*model.TrackedIssueStates))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -218282,8 +218326,8 @@ func (ec *executionContext) fieldContext_Issue_trackedIssuesCount(ctx context.Co
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
 		},
@@ -218401,7 +218445,7 @@ func (ec *executionContext) _Issue_viewerCanAssign(ctx context.Context, field gr
 			return ec.fieldContext_Issue_viewerCanAssign(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanAssign, nil
+			return ec.Resolvers.Issue().ViewerCanAssign(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218412,7 +218456,7 @@ func (ec *executionContext) _Issue_viewerCanAssign(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanAssign(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanClose(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218424,7 +218468,7 @@ func (ec *executionContext) _Issue_viewerCanClose(ctx context.Context, field gra
 			return ec.fieldContext_Issue_viewerCanClose(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanClose, nil
+			return ec.Resolvers.Issue().ViewerCanClose(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218435,7 +218479,7 @@ func (ec *executionContext) _Issue_viewerCanClose(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanClose(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanDelete(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218447,7 +218491,7 @@ func (ec *executionContext) _Issue_viewerCanDelete(ctx context.Context, field gr
 			return ec.fieldContext_Issue_viewerCanDelete(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanDelete, nil
+			return ec.Resolvers.Issue().ViewerCanDelete(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218458,7 +218502,7 @@ func (ec *executionContext) _Issue_viewerCanDelete(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanDelete(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanLabel(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218470,7 +218514,7 @@ func (ec *executionContext) _Issue_viewerCanLabel(ctx context.Context, field gra
 			return ec.fieldContext_Issue_viewerCanLabel(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanLabel, nil
+			return ec.Resolvers.Issue().ViewerCanLabel(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218481,7 +218525,7 @@ func (ec *executionContext) _Issue_viewerCanLabel(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanLabel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanReact(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218493,7 +218537,7 @@ func (ec *executionContext) _Issue_viewerCanReact(ctx context.Context, field gra
 			return ec.fieldContext_Issue_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.Issue().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218504,7 +218548,7 @@ func (ec *executionContext) _Issue_viewerCanReact(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanReopen(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218516,7 +218560,7 @@ func (ec *executionContext) _Issue_viewerCanReopen(ctx context.Context, field gr
 			return ec.fieldContext_Issue_viewerCanReopen(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReopen, nil
+			return ec.Resolvers.Issue().ViewerCanReopen(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218527,7 +218571,7 @@ func (ec *executionContext) _Issue_viewerCanReopen(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanReopen(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanSetFields(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218539,7 +218583,7 @@ func (ec *executionContext) _Issue_viewerCanSetFields(ctx context.Context, field
 			return ec.fieldContext_Issue_viewerCanSetFields(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanSetFields, nil
+			return ec.Resolvers.Issue().ViewerCanSetFields(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
@@ -218550,7 +218594,7 @@ func (ec *executionContext) _Issue_viewerCanSetFields(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanSetFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanSetMilestone(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218562,7 +218606,7 @@ func (ec *executionContext) _Issue_viewerCanSetMilestone(ctx context.Context, fi
 			return ec.fieldContext_Issue_viewerCanSetMilestone(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanSetMilestone, nil
+			return ec.Resolvers.Issue().ViewerCanSetMilestone(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218573,7 +218617,7 @@ func (ec *executionContext) _Issue_viewerCanSetMilestone(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanSetMilestone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanSetStatus(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218585,7 +218629,7 @@ func (ec *executionContext) _Issue_viewerCanSetStatus(ctx context.Context, field
 			return ec.fieldContext_Issue_viewerCanSetStatus(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanSetStatus, nil
+			return ec.Resolvers.Issue().ViewerCanSetStatus(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218596,7 +218640,7 @@ func (ec *executionContext) _Issue_viewerCanSetStatus(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanSetStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanSubscribe(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218608,7 +218652,7 @@ func (ec *executionContext) _Issue_viewerCanSubscribe(ctx context.Context, field
 			return ec.fieldContext_Issue_viewerCanSubscribe(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanSubscribe, nil
+			return ec.Resolvers.Issue().ViewerCanSubscribe(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218619,7 +218663,7 @@ func (ec *executionContext) _Issue_viewerCanSubscribe(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanSubscribe(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanType(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218631,7 +218675,7 @@ func (ec *executionContext) _Issue_viewerCanType(ctx context.Context, field grap
 			return ec.fieldContext_Issue_viewerCanType(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanType, nil
+			return ec.Resolvers.Issue().ViewerCanType(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
@@ -218642,7 +218686,7 @@ func (ec *executionContext) _Issue_viewerCanType(ctx context.Context, field grap
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanUpdate(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218654,7 +218698,7 @@ func (ec *executionContext) _Issue_viewerCanUpdate(ctx context.Context, field gr
 			return ec.fieldContext_Issue_viewerCanUpdate(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdate, nil
+			return ec.Resolvers.Issue().ViewerCanUpdate(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -218665,7 +218709,7 @@ func (ec *executionContext) _Issue_viewerCanUpdate(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanUpdate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCanUpdateMetadata(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218677,7 +218721,7 @@ func (ec *executionContext) _Issue_viewerCanUpdateMetadata(ctx context.Context, 
 			return ec.fieldContext_Issue_viewerCanUpdateMetadata(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdateMetadata, nil
+			return ec.Resolvers.Issue().ViewerCanUpdateMetadata(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
@@ -218688,7 +218732,7 @@ func (ec *executionContext) _Issue_viewerCanUpdateMetadata(ctx context.Context, 
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCanUpdateMetadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Issue_viewerCannotUpdateReasons(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218700,7 +218744,7 @@ func (ec *executionContext) _Issue_viewerCannotUpdateReasons(ctx context.Context
 			return ec.fieldContext_Issue_viewerCannotUpdateReasons(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCannotUpdateReasons, nil
+			return ec.Resolvers.Issue().ViewerCannotUpdateReasons(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []model.CommentCannotUpdateReason) graphql.Marshaler {
@@ -218711,7 +218755,7 @@ func (ec *executionContext) _Issue_viewerCannotUpdateReasons(ctx context.Context
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerCannotUpdateReasons(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "CommentCannotUpdateReason")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "CommentCannotUpdateReason")
 }
 
 func (ec *executionContext) _Issue_viewerDidAuthor(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218746,7 +218790,7 @@ func (ec *executionContext) _Issue_viewerSubscription(ctx context.Context, field
 			return ec.fieldContext_Issue_viewerSubscription(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerSubscription, nil
+			return ec.Resolvers.Issue().ViewerSubscription(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SubscriptionState) graphql.Marshaler {
@@ -218757,7 +218801,7 @@ func (ec *executionContext) _Issue_viewerSubscription(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerSubscription(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "SubscriptionState")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "SubscriptionState")
 }
 
 func (ec *executionContext) _Issue_viewerThreadSubscriptionFormAction(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218769,7 +218813,7 @@ func (ec *executionContext) _Issue_viewerThreadSubscriptionFormAction(ctx contex
 			return ec.fieldContext_Issue_viewerThreadSubscriptionFormAction(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerThreadSubscriptionFormAction, nil
+			return ec.Resolvers.Issue().ViewerThreadSubscriptionFormAction(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ThreadSubscriptionFormAction) graphql.Marshaler {
@@ -218780,7 +218824,7 @@ func (ec *executionContext) _Issue_viewerThreadSubscriptionFormAction(ctx contex
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerThreadSubscriptionFormAction(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "ThreadSubscriptionFormAction")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "ThreadSubscriptionFormAction")
 }
 
 func (ec *executionContext) _Issue_viewerThreadSubscriptionStatus(ctx context.Context, field graphql.CollectedField, obj *model.Issue) (ret graphql.Marshaler) {
@@ -218792,7 +218836,7 @@ func (ec *executionContext) _Issue_viewerThreadSubscriptionStatus(ctx context.Co
 			return ec.fieldContext_Issue_viewerThreadSubscriptionStatus(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerThreadSubscriptionStatus, nil
+			return ec.Resolvers.Issue().ViewerThreadSubscriptionStatus(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ThreadSubscriptionState) graphql.Marshaler {
@@ -218803,7 +218847,7 @@ func (ec *executionContext) _Issue_viewerThreadSubscriptionStatus(ctx context.Co
 	)
 }
 func (ec *executionContext) fieldContext_Issue_viewerThreadSubscriptionStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Issue", field, false, false, "ThreadSubscriptionState")
+	return graphql.NewScalarFieldContext("Issue", field, true, true, "ThreadSubscriptionState")
 }
 
 func (ec *executionContext) _IssueComment_author(ctx context.Context, field graphql.CollectedField, obj *model.IssueComment) (ret graphql.Marshaler) {
@@ -226525,7 +226569,7 @@ func (ec *executionContext) _LockLockablePayload_actor(ctx context.Context, fiel
 			return ec.fieldContext_LockLockablePayload_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.LockLockablePayload().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.Actor) graphql.Marshaler {
@@ -226539,8 +226583,8 @@ func (ec *executionContext) fieldContext_LockLockablePayload_actor(_ context.Con
 	fc = &graphql.FieldContext{
 		Object:     "LockLockablePayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -346347,7 +346391,7 @@ func (ec *executionContext) _UnlockLockablePayload_actor(ctx context.Context, fi
 			return ec.fieldContext_UnlockLockablePayload_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.UnlockLockablePayload().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.Actor) graphql.Marshaler {
@@ -346361,8 +346405,8 @@ func (ec *executionContext) fieldContext_UnlockLockablePayload_actor(_ context.C
 	fc = &graphql.FieldContext{
 		Object:     "UnlockLockablePayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -349494,7 +349538,7 @@ func (ec *executionContext) _UpdateIssuePayload_actor(ctx context.Context, field
 			return ec.fieldContext_UpdateIssuePayload_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.UpdateIssuePayload().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.Actor) graphql.Marshaler {
@@ -349508,8 +349552,8 @@ func (ec *executionContext) fieldContext_UpdateIssuePayload_actor(_ context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "UpdateIssuePayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -426338,20 +426382,22 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyHTML":
-			out.Values[i] = ec._Issue_bodyHTML(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_bodyHTML(ctx, field, obj)
+				})
 		case "bodyResourcePath":
 			out.Values[i] = ec._Issue_bodyResourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyText":
-			out.Values[i] = ec._Issue_bodyText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_bodyText(ctx, field, obj)
+				})
 		case "bodyUrl":
 			out.Values[i] = ec._Issue_bodyUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -426431,10 +426477,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 					return ec._Issue_isPinned(ctx, field, obj)
 				})
 		case "isReadByViewer":
-			out.Values[i] = ec._Issue_isReadByViewer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_isReadByViewer(ctx, field, obj)
+				})
 		case "issueDependenciesSummary":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -426490,10 +426537,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 					return ec._Issue_parent(ctx, field, obj)
 				})
 		case "participants":
-			out.Values[i] = ec._Issue_participants(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_participants(ctx, field, obj)
+				})
 		case "pendingSuggestions":
 			out.Values[i] = ec._Issue_pendingSuggestions(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -426543,10 +426591,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 					return ec._Issue_reactions(ctx, field, obj)
 				})
 		case "relatesTo":
-			out.Values[i] = ec._Issue_relatesTo(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_relatesTo(ctx, field, obj)
+				})
 		case "repository":
 			out.Values[i] = ec._Issue_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -426613,20 +426662,23 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 					return ec._Issue_titleHTML(ctx, field, obj)
 				})
 		case "trackedInIssues":
-			out.Values[i] = ec._Issue_trackedInIssues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_trackedInIssues(ctx, field, obj)
+				})
 		case "trackedIssues":
-			out.Values[i] = ec._Issue_trackedIssues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_trackedIssues(ctx, field, obj)
+				})
 		case "trackedIssuesCount":
-			out.Values[i] = ec._Issue_trackedIssuesCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_trackedIssuesCount(ctx, field, obj)
+				})
 		case "updatedAt":
 			out.Values[i] = ec._Issue_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -426644,95 +426696,112 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 					return ec._Issue_userContentEdits(ctx, field, obj)
 				})
 		case "viewerCanAssign":
-			out.Values[i] = ec._Issue_viewerCanAssign(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanAssign(ctx, field, obj)
+				})
 		case "viewerCanClose":
-			out.Values[i] = ec._Issue_viewerCanClose(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanClose(ctx, field, obj)
+				})
 		case "viewerCanDelete":
-			out.Values[i] = ec._Issue_viewerCanDelete(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanDelete(ctx, field, obj)
+				})
 		case "viewerCanLabel":
-			out.Values[i] = ec._Issue_viewerCanLabel(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanLabel(ctx, field, obj)
+				})
 		case "viewerCanReact":
-			out.Values[i] = ec._Issue_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanReopen":
-			out.Values[i] = ec._Issue_viewerCanReopen(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanReopen(ctx, field, obj)
+				})
 		case "viewerCanSetFields":
-			out.Values[i] = ec._Issue_viewerCanSetFields(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanSetFields(ctx, field, obj)
+				})
 		case "viewerCanSetMilestone":
-			out.Values[i] = ec._Issue_viewerCanSetMilestone(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanSetMilestone(ctx, field, obj)
+				})
 		case "viewerCanSetStatus":
-			out.Values[i] = ec._Issue_viewerCanSetStatus(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanSetStatus(ctx, field, obj)
+				})
 		case "viewerCanSubscribe":
-			out.Values[i] = ec._Issue_viewerCanSubscribe(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanSubscribe(ctx, field, obj)
+				})
 		case "viewerCanType":
-			out.Values[i] = ec._Issue_viewerCanType(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanType(ctx, field, obj)
+				})
 		case "viewerCanUpdate":
-			out.Values[i] = ec._Issue_viewerCanUpdate(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanUpdate(ctx, field, obj)
+				})
 		case "viewerCanUpdateMetadata":
-			out.Values[i] = ec._Issue_viewerCanUpdateMetadata(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCanUpdateMetadata(ctx, field, obj)
+				})
 		case "viewerCannotUpdateReasons":
-			out.Values[i] = ec._Issue_viewerCannotUpdateReasons(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerCannotUpdateReasons(ctx, field, obj)
+				})
 		case "viewerDidAuthor":
 			out.Values[i] = ec._Issue_viewerDidAuthor(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerSubscription":
-			out.Values[i] = ec._Issue_viewerSubscription(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerSubscription(ctx, field, obj)
+				})
 		case "viewerThreadSubscriptionFormAction":
-			out.Values[i] = ec._Issue_viewerThreadSubscriptionFormAction(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerThreadSubscriptionFormAction(ctx, field, obj)
+				})
 		case "viewerThreadSubscriptionStatus":
-			out.Values[i] = ec._Issue_viewerThreadSubscriptionStatus(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_viewerThreadSubscriptionStatus(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -429834,19 +429903,20 @@ func (ec *executionContext) _LockLockablePayload(ctx context.Context, sel ast.Se
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("LockLockablePayload")
 		case "actor":
-			out.Values[i] = ec._LockLockablePayload_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._LockLockablePayload_actor(ctx, field, obj)
+				})
 		case "clientMutationId":
 			out.Values[i] = ec._LockLockablePayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lockedRecord":
 			out.Values[i] = ec._LockLockablePayload_lockedRecord(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -465235,19 +465305,20 @@ func (ec *executionContext) _UnlockLockablePayload(ctx context.Context, sel ast.
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("UnlockLockablePayload")
 		case "actor":
-			out.Values[i] = ec._UnlockLockablePayload_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._UnlockLockablePayload_actor(ctx, field, obj)
+				})
 		case "clientMutationId":
 			out.Values[i] = ec._UnlockLockablePayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "unlockedRecord":
 			out.Values[i] = ec._UnlockLockablePayload_unlockedRecord(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -467123,19 +467194,20 @@ func (ec *executionContext) _UpdateIssuePayload(ctx context.Context, sel ast.Sel
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("UpdateIssuePayload")
 		case "actor":
-			out.Values[i] = ec._UpdateIssuePayload_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._UpdateIssuePayload_actor(ctx, field, obj)
+				})
 		case "clientMutationId":
 			out.Values[i] = ec._UpdateIssuePayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issue":
 			out.Values[i] = ec._UpdateIssuePayload_issue(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

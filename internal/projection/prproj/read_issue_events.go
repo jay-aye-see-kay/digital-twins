@@ -56,7 +56,7 @@ var nodeKinds = map[string]ids.Kind{ //nolint:gochecknoglobals // a constant tab
 	evClosed: ids.EventClosed, evReopened: ids.EventReopened, evLabeled: ids.EventLabeled, evUnlabeled: ids.EventUnlabeled,
 	evMilestoned: ids.EventMilestoned, evDemilestoned: ids.EventDemilestoned, evAssigned: ids.EventAssigned, evUnassigned: ids.EventUnassigned,
 	evLocked: ids.EventLocked, evUnlocked: ids.EventUnlocked, evRenamed: ids.EventRenamed, evMentioned: ids.EventMentioned,
-	evSubscribed: ids.EventSubscribed, evCommentDeleted: ids.EventCommentDeleted, evCommentPinned: ids.EventCommentPinned,
+	evSubscribed: ids.EventSubscribed, evUnsubscribed: ids.EventUnsubscribed, evCommentDeleted: ids.EventCommentDeleted, evCommentPinned: ids.EventCommentPinned,
 	evCommentUnpinned: ids.EventCommentUnpinned, evTypeAdded: ids.EventTypeAdded, evTypeChanged: ids.EventTypeChanged,
 	evTypeRemoved: ids.EventTypeRemoved, evBlockedByAdded: ids.EventBlockedByAdded, evBlockedByRemoved: ids.EventBlockedByRemoved,
 	evBlockingAdded: ids.EventBlockingAdded, evBlockingRemoved: ids.EventBlockingRemoved, evSubIssueAdded: ids.EventSubIssueAdded,

@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
@@ -45,7 +46,10 @@ func applyPROpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 		ev.Seq, repoID, number, b2i(p.Draft), p.Base, p.Head, headRepoID, headRepoID, b2i(p.MaintainerCanModify)); err != nil {
 		return err
 	}
-	return insertIssue(ctx, tx, ev, repoID, number, ev.Seq, author, p.Title, p.Body)
+	if err := insertIssue(ctx, tx, ev, repoID, number, ev.Seq, author, p.Title, p.Body); err != nil {
+		return err
+	}
+	return subscribeCause(ctx, tx, ev, ids.Child(ev.Seq, 1), author)
 }
 
 // pullOfIssue is the condition that an issues row is pull request id's

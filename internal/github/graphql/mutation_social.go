@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -23,9 +24,10 @@ import (
 // write that changes nothing (a second star, a follow twice, the state a
 // subscription has) is the payload with nothing appended, as REST's 204; a
 // block refuses as FORBIDDEN (msgBlockedSocial); following yourself is
-// UNPROCESSABLE. Only a repository is starred or subscribed to: a topic's
-// star (card 074's topics have no stars), and an issue's, a pull request's,
-// a commit's or a team's subscription are NOT_IMPLEMENTED.
+// UNPROCESSABLE. A repository is starred and watched, and an issue's
+// thread subscribed to (card 101); a topic's star (card 074's topics have no
+// stars) and a pull request's, a commit's or a team's subscription are
+// NOT_IMPLEMENTED.
 
 // msgBlockedSocial is GitHub's refusal of a star, a watch or a follow a
 // block forbids (believed: GitHub's wording for a blocked user's action on
@@ -132,20 +134,63 @@ var subscriptionStates = map[model.SubscriptionState]orgdomain.Subscription{ //n
 	model.SubscriptionStateUnsubscribed: orgdomain.Unsubscribed,
 }
 
-// UpdateSubscription watches, ignores or stops watching a repository.
+// UpdateSubscription watches, ignores or stops watching a repository, or
+// subscribes to or ignores an issue's thread, or removes that subscription
+// (card 101). A write that changes nothing (the state the viewer's
+// subscription already is) answers the payload and appends nothing.
 func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.UpdateSubscriptionInput) (*model.UpdateSubscriptionPayload, error) {
-	repo, err := m.r.socialRepo(ctx, input.SubscribableID, unsubscribable)
-	if err != nil {
-		return nil, err
-	}
 	state, ok := subscriptionStates[input.State]
 	if !ok {
 		return nil, notImplementedArg("UpdateSubscriptionInput.state " + string(input.State))
+	}
+	if kind, _, _, err := ids.ParseRepoNode(input.SubscribableID); err == nil && kind == ids.Issue {
+		return m.updateIssueSubscription(ctx, input, state)
+	}
+	repo, err := m.r.socialRepo(ctx, input.SubscribableID, unsubscribable)
+	if err != nil {
+		return nil, err
 	}
 	// The domain's only ErrInvalid for a state from the table is "already
 	// so".
 	out, err := m.r.writeRepoRelation(ctx, "Mutation.updateSubscription", repo, orgdomain.RepoSubscriptionSet{Repo: repo.FullName(), State: state},
 		refusals{invalid: done, blocked: blockedSocial})
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateSubscriptionPayload{ClientMutationID: input.ClientMutationID, Subscribable: out}, nil
+}
+
+// updateIssueSubscription is updateSubscription on an issue's thread (card
+// 101): anyone who can read the issue may subscribe, ignore or unsubscribe.
+// Believed, none recorded (org-writes' block would cover a repository's):
+// the refusals as the issue mutations' (FORBIDDEN for who may not, which
+// none is, NOT_FOUND for an issue the viewer can't see, and nothing
+// appended for a subscription that changes nothing).
+func (m mutationResolver) updateIssueSubscription(ctx context.Context, input model.UpdateSubscriptionInput, state orgdomain.Subscription) (*model.UpdateSubscriptionPayload, error) {
+	const mutation = "UpdateSubscription"
+	if err := m.r.writeGate(ctx); err != nil {
+		return nil, err
+	}
+	is, err := m.r.issueOfNode(ctx, input.SubscribableID)
+	if err != nil {
+		return nil, err
+	}
+	// The domain keeps no subscriptions (a mention may have made one), so the
+	// projection says whether this changes anything.
+	cur := orgdomain.Unsubscribed
+	if sub, err := m.r.pulls.IssueSubscription(ctx, viewerOf(ctx), is.ID); err != nil {
+		return nil, fail(err, "Could not resolve to a node with the global id of '"+input.SubscribableID+"'.")
+	} else if sub != nil {
+		cur = sub.State
+	}
+	if cur != state {
+		if err := m.r.command(ctx, "Mutation.updateSubscription",
+			prdomain.IssueSubscriptionSet{Repo: is.Repo, Number: is.Number, State: state},
+			refusals{notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) }, reference: done, invalid: done}); err != nil {
+			return nil, err
+		}
+	}
+	out, err := m.r.issueRead(ctx, is.ID)
 	if err != nil {
 		return nil, err
 	}

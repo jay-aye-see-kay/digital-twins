@@ -135,6 +135,9 @@ func prSafe() []string {
 		// repository doesn't read (and none bumps an issue).
 		"sub_issue_added", "sub_issue_removed", "sub_issue_reprioritized", "blocked_by_added", "blocked_by_removed",
 		"issue_pinned", "issue_unpinned",
+		// Card 101: a thread subscription is a row of its own, which no
+		// repository or account body reads.
+		"issue_subscription_set",
 	}
 }
 

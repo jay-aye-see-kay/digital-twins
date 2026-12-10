@@ -25,9 +25,9 @@ import (
 // transferred event (as REST's: where GitHub puts it is not recorded), the
 // intent fields, and the item types for projects and issue fields, which the
 // twin doesn't model. ReferencedEvent, ConnectedEvent, DisconnectedEvent,
-// CrossReferencedEvent, MarkedAsDuplicateEvent, UnmarkedAsDuplicateEvent,
-// UnsubscribedEvent and UserBlockedEvent have no cause yet, so they never
-// appear.
+// CrossReferencedEvent, MarkedAsDuplicateEvent and UnmarkedAsDuplicateEvent
+// have every field implemented and no cause, so they never appear; card 101
+// gave UnsubscribedEvent its cause (an explicit unsubscribe).
 
 // The event kinds the timeline names, as REST does.
 const (
@@ -60,6 +60,7 @@ const (
 	evSubIssueAdded    = "sub_issue_added"
 	evSubIssueRemoved  = "sub_issue_removed"
 	evSubscribed       = "subscribed"
+	evUnsubscribed     = "unsubscribed"
 	evTransferred      = "transferred"
 )
 
@@ -90,7 +91,8 @@ var timelineKinds = map[model.IssueTimelineItemsItemType][]string{ //nolint:goch
 	model.IssueTimelineItemsItemTypeConnectedEvent: nil, model.IssueTimelineItemsItemTypeDisconnectedEvent: nil,
 	model.IssueTimelineItemsItemTypeCrossReferencedEvent: nil, model.IssueTimelineItemsItemTypeReferencedEvent: nil,
 	model.IssueTimelineItemsItemTypeMarkedAsDuplicateEvent: nil, model.IssueTimelineItemsItemTypeUnmarkedAsDuplicateEvent: nil,
-	model.IssueTimelineItemsItemTypeUnsubscribedEvent: nil, model.IssueTimelineItemsItemTypeUserBlockedEvent: nil,
+	model.IssueTimelineItemsItemTypeUnsubscribedEvent: {evUnsubscribed},
+	model.IssueTimelineItemsItemTypeUserBlockedEvent:  nil,
 }
 
 // timelineQuery reads the arguments as a query of the projection.
@@ -229,7 +231,7 @@ func (c *timelineConverter) event(ev prproj.IssueEvent) (model.IssueTimelineItem
 		return &model.UnlabeledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Label: label, Labelable: c.issue}, nil
 	case evMilestoned, evDemilestoned, evRenamed, evLocked, evUnlocked, evPinned, evUnpinned, evAssigned, evUnassigned:
 		return c.facetEvent(ev, h)
-	case evMentioned, evSubscribed, evCommentDeleted, evCommentPinned, evCommentUnpinned:
+	case evMentioned, evSubscribed, evUnsubscribed, evCommentDeleted, evCommentPinned, evCommentUnpinned:
 		return c.discussionEvent(ev, h)
 	case evTypeAdded, evTypeChanged, evTypeRemoved:
 		return c.typeEvent(ev, h.id, h.at, h.actor)
@@ -305,6 +307,8 @@ func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (
 		return &model.MentionedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, DatabaseID: intp(ev.ID)}, nil
 	case evSubscribed:
 		return &model.SubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.issue}, nil
+	case evUnsubscribed:
+		return &model.UnsubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.issue}, nil
 	case evCommentDeleted:
 		out := &model.CommentDeletedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, DatabaseID: intp(ev.ID)}
 		if ev.User != nil {

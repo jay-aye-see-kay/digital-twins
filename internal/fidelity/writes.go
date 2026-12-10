@@ -62,11 +62,13 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"users/unfollow":                              {orgdomain.TypeUserUnfollowed},
 	"Mutation.addStar":                            {orgdomain.TypeRepoStarred},
 	"Mutation.removeStar":                         {orgdomain.TypeRepoUnstarred},
-	"Mutation.updateSubscription":                 {orgdomain.TypeRepoSubscriptionSet},
-	"Mutation.followUser":                         {orgdomain.TypeUserFollowed},
-	"Mutation.unfollowUser":                       {orgdomain.TypeUserUnfollowed},
-	"Mutation.followOrganization":                 {orgdomain.TypeUserFollowed},
-	"Mutation.unfollowOrganization":               {orgdomain.TypeUserUnfollowed},
+	// Card 101: updateSubscription watches a repository or an issue's
+	// thread, whichever its ID names.
+	"Mutation.updateSubscription":   {orgdomain.TypeRepoSubscriptionSet, prdomain.TypeIssueSubscriptionSet},
+	"Mutation.followUser":           {orgdomain.TypeUserFollowed},
+	"Mutation.unfollowUser":         {orgdomain.TypeUserUnfollowed},
+	"Mutation.followOrganization":   {orgdomain.TypeUserFollowed},
+	"Mutation.unfollowOrganization": {orgdomain.TypeUserUnfollowed},
 
 	// Card 081: an App's installation tokens, made with its JWT and revoked
 	// by themselves.

@@ -100,6 +100,10 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     after the updated_at system has bumped the issues in it (card 095).
 //  12. mentions: the users an issue's, pull request's or comment's text
 //     names, recorded for the issue lists' mentioned filters (card 093).
+//
+// The subscriptions a cause makes (an issue's author, commenters, assignees
+// and mentioned users) are written with the event itself
+// (apply_issue_subscription.go), as its issue events are.
 func (m *Module) Systems() []projection.System {
 	own := func(ev eventlog.Event) bool { _, ok := m.handlers[ev.Type()]; return ok }
 	return []projection.System{
@@ -192,6 +196,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
 	}
 	maps.Copy(h, linkHandlers())
+	maps.Copy(h, subscriptionHandlers())
 	return h
 }
 

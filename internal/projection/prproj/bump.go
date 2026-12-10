@@ -108,6 +108,7 @@ func bumpRules() map[eventlog.Type]rule {
 	maps.Copy(rules, commentBumpRules())
 	maps.Copy(rules, issueMoveBumpRules())
 	maps.Copy(rules, linkBumpRules())
+	maps.Copy(rules, subscriptionBumpRules())
 	return rules
 }
 

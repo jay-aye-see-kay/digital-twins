@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -36,6 +37,7 @@ const (
 	evRenamed              = "renamed"
 	evMentioned            = "mentioned"
 	evSubscribed           = "subscribed"
+	evUnsubscribed         = "unsubscribed"
 	evCommentDeleted       = "comment_deleted"
 	evCommentPinned        = "issue_comment_pinned"
 	evCommentUnpinned      = "issue_comment_unpinned"
@@ -157,13 +159,33 @@ func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPr
 // recordIssueEvents writes the events the cause made, after it is applied.
 func recordIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre eventPre) error {
 	r := &eventRecorder{eventWriter: &eventWriter{ctx: ctx, tx: tx, ev: ev}, pre: pre}
-	for _, step := range []func() (bool, error){r.opening, r.lifecycle, r.facets, r.people, r.links, r.pullEvents, r.repoWide} {
+	if err := r.stateChanger(); err != nil {
+		return err
+	}
+	for _, step := range []func() (bool, error){r.opening, r.lifecycle, r.facets, r.people, r.subscriptions, r.links, r.pullEvents, r.repoWide} {
 		done, err := step()
 		if err != nil || done {
 			return err
 		}
 	}
 	return nil
+}
+
+// stateChanger subscribes the user who closed, reopened or merged to the
+// thread, as GitHub's notification reason "you changed the thread state"
+// does (docs; captured: bravo closing admin's issue read SUBSCRIBED, and the
+// issue's participants counted bravo, issues-graphql 31). An ignore is kept.
+func (r *eventRecorder) stateChanger() error {
+	switch r.ev.Payload.(type) {
+	case prdomain.IssueClosed, prdomain.IssueReopened, prdomain.PRClosed, prdomain.PRReopened, prdomain.PRMerged:
+	default:
+		return nil
+	}
+	user, err := actorIDOf(r.ctx, r.tx, r.ev.Actor)
+	if err != nil {
+		return err
+	}
+	return subscribeIssue(r.ctx, r.tx, r.pre.issueID, user, r.ev)
 }
 
 // eventRecorder writes the events of one cause: each method handles the
@@ -351,6 +373,9 @@ func (r *eventRecorder) mentions(issueID, author int64, text string) error {
 		if err := r.add(issueEventRow{issueID: issueID, actor: user, kind: evSubscribed}); err != nil {
 			return err
 		}
+		if err := subscribeIssue(r.ctx, r.tx, issueID, user, r.ev); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -485,6 +510,21 @@ func (r *eventRecorder) facets() (bool, error) {
 		return true, r.add(r.own(evTransferred))
 	}
 	return false, nil
+}
+
+// subscriptions writes the event of a thread subscription (card 101): only
+// an unsubscribe has one (believed: the captured kinds are the mentioned
+// user's subscribed and admin's unsubscribed, and no capture shows what an
+// explicit watch writes, so the twin writes nothing for one).
+func (r *eventRecorder) subscriptions() (bool, error) {
+	p, ok := r.ev.Payload.(prdomain.IssueSubscriptionSet)
+	if !ok {
+		return false, nil
+	}
+	if p.State != orgdomain.Unsubscribed {
+		return true, nil
+	}
+	return true, r.add(r.own(evUnsubscribed))
 }
 
 // commentDeleted writes the event of a comment deleted. Believed: only a

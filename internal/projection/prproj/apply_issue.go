@@ -80,6 +80,9 @@ func applyIssueOpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 		return err
 	}
 	id := ids.Child(ev.Seq, 1)
+	if err := subscribeCause(ctx, tx, ev, id, author); err != nil {
+		return err
+	}
 	for _, l := range p.Labels {
 		label, err := labelIDOf(ctx, tx, p.Repo, l)
 		if err != nil {
@@ -97,6 +100,9 @@ func applyIssueOpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 		if err := execOne(ctx, tx, `INSERT INTO issue_assignees (issue_id, user_id, seq, pos) VALUES (?, ?, ?, ?)`, id, user, ev.Seq, i); err != nil {
 			return err
 		}
+		if err := subscribeCause(ctx, tx, ev, id, user); err != nil {
+			return err
+		}
 	}
 	if p.Type != "" {
 		if err := setIssueType(ctx, tx, id, p.Type); err != nil {
@@ -107,6 +113,14 @@ func applyIssueOpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 		return setMilestone(ctx, tx, ev, id, p.Milestone)
 	}
 	return nil
+}
+
+// subscribeCause writes the thread subscriptions a cause makes (card 101):
+// the issue's author on an open, a commenter, an assignee or a user a body
+// mentions (believed, from GitHub's docs; the mentioned user's subscribed
+// event is captured, issues-rest 211). None of them overrides an ignore.
+func subscribeCause(ctx context.Context, tx *sql.Tx, ev eventlog.Event, issueID, user int64) error {
+	return subscribeIssue(ctx, tx, issueID, user, ev)
 }
 
 func applyIssueEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueEdited) error {
@@ -236,7 +250,10 @@ func applyIssueAssigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO issue_assignees (issue_id, user_id, seq) VALUES (?, ?, ?)`, id, user, ev.Seq)
+	if err := execOne(ctx, tx, `INSERT INTO issue_assignees (issue_id, user_id, seq) VALUES (?, ?, ?)`, id, user, ev.Seq); err != nil {
+		return err
+	}
+	return subscribeCause(ctx, tx, ev, id, user)
 }
 
 func applyIssueUnassigned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueUnassigned) error {

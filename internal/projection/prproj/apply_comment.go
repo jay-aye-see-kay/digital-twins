@@ -20,8 +20,11 @@ func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO issue_comments (id, issue_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		ev.Seq, issue, author, p.Body, ts(ev), ts(ev))
+	if err := execOne(ctx, tx, `INSERT INTO issue_comments (id, issue_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		ev.Seq, issue, author, p.Body, ts(ev), ts(ev)); err != nil {
+		return err
+	}
+	return subscribeCause(ctx, tx, ev, issue, author)
 }
 
 // applyIssueCommentEdited changes the body; the comment's updated_at is

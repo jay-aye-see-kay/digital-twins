@@ -1221,6 +1221,43 @@ SearchResultItemConnection.pageInfo
 SearchResultItemEdge.cursor
 SearchResultItemEdge.node
 
+# Card 101: the remaining Issue fields: what the viewer can do, the thread
+# subscription and its forms, the participants, the rendered body, the
+# constants (isReadByViewer null: no notifications; tracked issues empty and
+# 0: task lists are retired; relatesTo empty: no cause makes a link), and
+# the actor of a lock, an unlock or an issue update (the viewer). Not
+# implemented, each for a reason in docs/domain-issues.md: PinnedIssueComment
+# and UserContentEdit IDs (no capture shows their formats), TransferredEvent
+# and the timeline connection's updatedAt (card 100), and User.issueTypes.
+Issue.bodyHTML
+Issue.bodyText
+Issue.isReadByViewer
+Issue.participants
+Issue.relatesTo
+Issue.trackedInIssues
+Issue.trackedIssues
+Issue.trackedIssuesCount
+Issue.viewerCanAssign
+Issue.viewerCanClose
+Issue.viewerCanDelete
+Issue.viewerCanLabel
+Issue.viewerCannotUpdateReasons
+Issue.viewerCanReact
+Issue.viewerCanReopen
+Issue.viewerCanSetFields
+Issue.viewerCanSetMilestone
+Issue.viewerCanSetStatus
+Issue.viewerCanSubscribe
+Issue.viewerCanType
+Issue.viewerCanUpdate
+Issue.viewerCanUpdateMetadata
+Issue.viewerSubscription
+Issue.viewerThreadSubscriptionFormAction
+Issue.viewerThreadSubscriptionStatus
+LockLockablePayload.actor
+UnlockLockablePayload.actor
+UpdateIssuePayload.actor
+
 # Card 100: Issue.timelineItems and every item type of a plain issue's
 # timeline (docs/domain-issues.md#events-and-the-timeline). Not served: a
 # TransferredEvent (where GitHub puts it is not recorded), the connection's

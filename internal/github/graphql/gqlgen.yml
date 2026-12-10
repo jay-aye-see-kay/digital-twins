@@ -215,6 +215,43 @@ models:
       isPinned: { resolver: true }
       # Card 100: its timeline, which takes filters.
       timelineItems: { resolver: true }
+      # Card 101: what the viewer can do, the thread subscription, the
+      # participants, and the rendered and constant fields.
+      bodyHTML: { resolver: true }
+      bodyText: { resolver: true }
+      isReadByViewer: { resolver: true }
+      participants: { resolver: true }
+      relatesTo: { resolver: true }
+      trackedIssues: { resolver: true }
+      trackedInIssues: { resolver: true }
+      trackedIssuesCount: { resolver: true }
+      viewerCanAssign: { resolver: true }
+      viewerCanClose: { resolver: true }
+      viewerCanDelete: { resolver: true }
+      viewerCanLabel: { resolver: true }
+      viewerCannotUpdateReasons: { resolver: true }
+      viewerCanReact: { resolver: true }
+      viewerCanReopen: { resolver: true }
+      viewerCanSetFields: { resolver: true }
+      viewerCanSetMilestone: { resolver: true }
+      viewerCanSetStatus: { resolver: true }
+      viewerCanSubscribe: { resolver: true }
+      viewerCanType: { resolver: true }
+      viewerCanUpdate: { resolver: true }
+      viewerCanUpdateMetadata: { resolver: true }
+      viewerSubscription: { resolver: true }
+      viewerThreadSubscriptionFormAction: { resolver: true }
+      viewerThreadSubscriptionStatus: { resolver: true }
+  # Card 101: the actor of a lock, an unlock or an update is the viewer.
+  LockLockablePayload:
+    fields:
+      actor: { resolver: true }
+  UnlockLockablePayload:
+    fields:
+      actor: { resolver: true }
+  UpdateIssuePayload:
+    fields:
+      actor: { resolver: true }
   # Card 100: a comment's edge in its issue's timeline, not served for a
   # pull request's.
   AddCommentPayload:

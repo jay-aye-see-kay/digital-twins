@@ -59,6 +59,14 @@ func (Unimplemented) Label() exec.LabelResolver { return UnimplementedLabel{} }
 // UnimplementedLabel answers "not implemented" for every field of Label.
 type UnimplementedLabel struct{}
 
+// LockLockablePayload returns exec.LockLockablePayloadResolver implementation.
+func (Unimplemented) LockLockablePayload() exec.LockLockablePayloadResolver {
+	return UnimplementedLockLockablePayload{}
+}
+
+// UnimplementedLockLockablePayload answers "not implemented" for every field of LockLockablePayload.
+type UnimplementedLockLockablePayload struct{}
+
 // Milestone returns exec.MilestoneResolver implementation.
 func (Unimplemented) Milestone() exec.MilestoneResolver { return UnimplementedMilestone{} }
 
@@ -153,6 +161,22 @@ func (Unimplemented) Topic() exec.TopicResolver { return UnimplementedTopic{} }
 // UnimplementedTopic answers "not implemented" for every field of Topic.
 type UnimplementedTopic struct{}
 
+// UnlockLockablePayload returns exec.UnlockLockablePayloadResolver implementation.
+func (Unimplemented) UnlockLockablePayload() exec.UnlockLockablePayloadResolver {
+	return UnimplementedUnlockLockablePayload{}
+}
+
+// UnimplementedUnlockLockablePayload answers "not implemented" for every field of UnlockLockablePayload.
+type UnimplementedUnlockLockablePayload struct{}
+
+// UpdateIssuePayload returns exec.UpdateIssuePayloadResolver implementation.
+func (Unimplemented) UpdateIssuePayload() exec.UpdateIssuePayloadResolver {
+	return UnimplementedUpdateIssuePayload{}
+}
+
+// UnimplementedUpdateIssuePayload answers "not implemented" for every field of UpdateIssuePayload.
+type UnimplementedUpdateIssuePayload struct{}
+
 // User returns exec.UserResolver implementation.
 func (Unimplemented) User() exec.UserResolver { return UnimplementedUser{} }
 
@@ -197,6 +221,14 @@ func (UnimplementedIssue) Blocking(ctx context.Context, obj *model.Issue, after 
 	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedIssue) BodyHTML(ctx context.Context, obj *model.Issue) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) BodyText(ctx context.Context, obj *model.Issue) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedIssue) Comments(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error) {
 	var zero *model.IssueCommentConnection
 	return zero, notImplemented(ctx)
@@ -206,6 +238,10 @@ func (UnimplementedIssue) DuplicateOf(ctx context.Context, obj *model.Issue) (*m
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) IsPinned(ctx context.Context, obj *model.Issue) (*bool, error) {
+	var zero *bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) IsReadByViewer(ctx context.Context, obj *model.Issue) (*bool, error) {
 	var zero *bool
 	return zero, notImplemented(ctx)
 }
@@ -225,6 +261,10 @@ func (UnimplementedIssue) Parent(ctx context.Context, obj *model.Issue) (*model.
 	var zero *model.Issue
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedIssue) Participants(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.UserConnection, error) {
+	var zero *model.UserConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedIssue) PinnedIssueComment(ctx context.Context, obj *model.Issue) (*model.PinnedIssueComment, error) {
 	var zero *model.PinnedIssueComment
 	return zero, notImplemented(ctx)
@@ -235,6 +275,10 @@ func (UnimplementedIssue) ReactionGroups(ctx context.Context, obj *model.Issue) 
 }
 func (UnimplementedIssue) Reactions(ctx context.Context, obj *model.Issue, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
 	var zero *model.ReactionConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) RelatesTo(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueRelatesToOrder) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) SubIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error) {
@@ -257,8 +301,88 @@ func (UnimplementedIssue) TitleHTML(ctx context.Context, obj *model.Issue) (stri
 	var zero string
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedIssue) TrackedInIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) TrackedIssues(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) TrackedIssuesCount(ctx context.Context, obj *model.Issue, states []*model.TrackedIssueStates) (int, error) {
+	var zero int
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedIssue) UserContentEdits(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error) {
 	var zero *model.UserContentEditConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanAssign(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanClose(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanDelete(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanLabel(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanReact(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanReopen(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanSetFields(ctx context.Context, obj *model.Issue) (*bool, error) {
+	var zero *bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanSetMilestone(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanSetStatus(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanSubscribe(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanType(ctx context.Context, obj *model.Issue) (*bool, error) {
+	var zero *bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanUpdate(ctx context.Context, obj *model.Issue) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCanUpdateMetadata(ctx context.Context, obj *model.Issue) (*bool, error) {
+	var zero *bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerCannotUpdateReasons(ctx context.Context, obj *model.Issue) ([]model.CommentCannotUpdateReason, error) {
+	var zero []model.CommentCannotUpdateReason
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerSubscription(ctx context.Context, obj *model.Issue) (*model.SubscriptionState, error) {
+	var zero *model.SubscriptionState
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerThreadSubscriptionFormAction(ctx context.Context, obj *model.Issue) (*model.ThreadSubscriptionFormAction, error) {
+	var zero *model.ThreadSubscriptionFormAction
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ViewerThreadSubscriptionStatus(ctx context.Context, obj *model.Issue) (*model.ThreadSubscriptionState, error) {
+	var zero *model.ThreadSubscriptionState
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssueComment) BodyHTML(ctx context.Context, obj *model.IssueComment) (string, error) {
@@ -355,6 +479,10 @@ func (UnimplementedLabel) Repository(ctx context.Context, obj *model.Label) (*mo
 }
 func (UnimplementedLabel) UpdatedAt(ctx context.Context, obj *model.Label) (*string, error) {
 	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedLockLockablePayload) Actor(ctx context.Context, obj *model.LockLockablePayload) (model.Actor, error) {
+	var zero model.Actor
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedMilestone) DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error) {
@@ -2039,6 +2167,14 @@ func (UnimplementedTopic) Repositories(ctx context.Context, obj *model.Topic, af
 }
 func (UnimplementedTopic) Stargazers(ctx context.Context, obj *model.Topic, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error) {
 	var zero *model.StargazerConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedUnlockLockablePayload) Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error) {
+	var zero model.Actor
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedUpdateIssuePayload) Actor(ctx context.Context, obj *model.UpdateIssuePayload) (model.Actor, error) {
+	var zero model.Actor
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedUser) AnyPinnableItems(ctx context.Context, obj *model.User, typeArg *model.PinnableItemType) (bool, error) {

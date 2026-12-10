@@ -273,7 +273,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{}, CommitsPushed{},
 		IssueOpened{}, IssueEdited{}, IssueClosed{}, IssueReopened{}, IssueReasonChanged{}, IssueTypeChanged{},
 		IssueLabeled{}, IssueUnlabeled{}, IssueMilestoned{}, IssueDemilestoned{}, IssueAssigned{}, IssueUnassigned{},
-		IssueLocked{}, IssueUnlocked{}, IssueDeleted{}, IssueTransferred{},
+		IssueLocked{}, IssueUnlocked{}, IssueDeleted{}, IssueTransferred{}, IssueSubscriptionSet{},
 		PROpened{}, PREdited{}, PRClosed{}, PRReopened{}, PRMerged{}, PRReadyForReview{}, PRConvertedToDraft{},
 		PRReviewRequested{}, PRReviewRequestRemoved{}, HeadRefDeleted{},
 		IssueCommentPosted{}, IssueCommentEdited{}, IssueCommentDeleted{},
@@ -453,7 +453,7 @@ func (is *issue) isAuthor(login string) bool { return fold(is.author) == fold(lo
 // authorOrWrite is the common rule for changing a pull request: its author,
 // or someone with write (docs/domain-pull-requests.md, believed).
 func (a access) authorOrWrite(is *issue, ev eventlog.Event, what string) error {
-	if is.isAuthor(ev.Actor) || a.perm.AtLeast(orgdomain.Write) {
+	if a.standing(is, ev).Edit() {
 		return nil
 	}
 	return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
@@ -463,7 +463,7 @@ func (a access) authorOrWrite(is *issue, ev eventlog.Event, what string) error {
 // someone with triage (believed: GitHub's docs on triage, "close, reopen
 // and assign all issues").
 func (a access) authorOrTriage(is *issue, ev eventlog.Event, what string) error {
-	if is.isAuthor(ev.Actor) || a.perm.AtLeast(orgdomain.Triage) {
+	if a.standing(is, ev).ChangeState() {
 		return nil
 	}
 	return fmt.Errorf("%w: %q is neither the author of #%d nor has triage, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
@@ -473,10 +473,17 @@ func (a access) authorOrTriage(is *issue, ev eventlog.Event, what string) error 
 // issue or pull request takes comments only from write (believed: the doc's
 // rule for comments, applied to reviews and their comments too).
 func (a access) canComment(is *issue, ev eventlog.Event) error {
-	if is.locked && !a.perm.AtLeast(orgdomain.Write) {
+	if !a.standing(is, ev).Comment() {
 		return fmt.Errorf("%w: #%d is locked and %q doesn't have write", eventlog.ErrNotAllowed, is.number, ev.Actor)
 	}
 	return nil
+}
+
+// standing is the acting user's standing for a cause's check: the domain's
+// events are all by a signed-in actor (its logs have no anonymous one) on a
+// repository repoAccess has already checked isn't archived.
+func (a access) standing(is *issue, ev eventlog.Event) Standing {
+	return Standing{Perm: a.perm, Author: is.isAuthor(ev.Actor), SignedIn: true, Archived: false, Locked: is.locked}
 }
 
 // span returns the head and merge base of a pull request now. A head in a
