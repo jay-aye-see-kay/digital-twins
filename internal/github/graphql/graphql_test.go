@@ -187,7 +187,11 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 // unimplemented resolvers, so these tests exercise validation only.
 func overlappingFieldsHandler(t *testing.T) http.Handler {
 	t.Helper()
-	h, err := newHandler(Unimplemented{}, implementedFields())
+	fields, err := implementedFields()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := newHandler(Unimplemented{}, fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +245,7 @@ func TestOverlappingFieldsRejectSameParentConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	if status != http.StatusOK || resp.Data != nil || len(resp.Errors) != 1 ||
-		!strings.Contains(resp.Errors[0].Message, `Fields "x" conflict`) {
+		!strings.Contains(resp.Errors[0].Message, `Field 'x' has a field conflict`) {
 		t.Errorf("got %d %s", status, got)
 	}
 }
