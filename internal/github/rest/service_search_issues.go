@@ -71,6 +71,9 @@ func (s *service) SearchIssuesAndPullRequests(ctx context.Context, params oas.Se
 	if err != nil {
 		return nil, err
 	}
+	if err := x.refuseMedia(); err != nil {
+		return nil, err
+	}
 	all, err := s.pulls.SearchableIssues(ctx, v)
 	if err != nil {
 		return nil, fmt.Errorf("search issues: %w", err)
@@ -120,6 +123,9 @@ func (s *service) SearchLabels(ctx context.Context, params oas.SearchLabelsParam
 	}
 	p, err := x.searchWindow(params.PerPage.Value, params.Page.Value)
 	if err != nil {
+		return nil, err
+	}
+	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
 	all, err := s.pulls.SearchableLabels(ctx, v, repoID)

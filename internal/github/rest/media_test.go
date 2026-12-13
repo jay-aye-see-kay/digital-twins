@@ -54,18 +54,15 @@ func TestNegotiate(t *testing.T) {
 		// Not acceptable: a 415.
 		{name: "HTML", op: opPullsGet, accept: []string{"text/html"}, header: unknown, notAcceptable: true},
 		// Not implemented.
-		{name: "raw", op: opPullsGet, accept: []string{"application/vnd.github.raw+json"}, unsupported: "application/vnd.github.raw+json"},
-		{name: "full of an issue", op: "issues/get", accept: []string{"application/vnd.github.v3.full+json"}, unsupported: "application/vnd.github.v3.full+json"},
-		{name: "a commit's sha", op: "repos/get-commit", accept: []string{"application/vnd.github.sha"}, unsupported: "application/vnd.github.sha"},
+		{name: "raw", op: opPullsGet, accept: []string{"application/vnd.github.raw+json"}, unsupported: "application/vnd.github.raw+json", header: "github.v3; param=raw; format=json"},
+		{name: "full of an issue", op: "issues/get", accept: []string{"application/vnd.github.v3.full+json"}, unsupported: "application/vnd.github.v3.full+json", header: "github.v3; param=full; format=json"},
+		{name: "a commit's sha", op: "repos/get-commit", accept: []string{"application/vnd.github.sha"}, unsupported: "application/vnd.github.sha", header: "github.v3; param=sha"},
 		{name: "too many parts", op: opPullsGet, accept: []string{"application/vnd.github.v3.diff.patch"}, unsupported: "application/vnd.github.v3.diff.patch"},
 		{name: "not quite GitHub's", op: "repos/get", accept: []string{"application/vnd.githubx"}, unsupported: "application/vnd.githubx"},
 	} {
 		c := negotiate(tc.accept, tc.op)
 		got := mediaChoice{param: c.param, unsupported: c.unsupported, header: c.header, notAcceptable: c.notAcceptable}
 		want := mediaChoice{param: tc.param, unsupported: tc.unsupported, header: tc.header, notAcceptable: tc.notAcceptable}
-		if tc.unsupported != "" {
-			want.header = ""
-		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v; want %+v", tc.name, got, want)
 		}

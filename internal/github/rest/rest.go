@@ -275,7 +275,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		})
 		return
 	}
-	if choice.unsupported != "" {
+	if choice.unsupported != "" && !searchOp(op.id) {
 		writeMediaNotImplemented(w, op, choice.unsupported)
 		return
 	}
@@ -415,7 +415,7 @@ func plainOp(id string) bool { return id == zenOp || id == octocatOp }
 // w to answer in it: X-GitHub-Media-Type, or the edge's untyped marker for
 // a headerless operation, and the omitted fields of a JSON answer.
 func (x *exchange) mediaChosen(w http.ResponseWriter, choice mediaChoice) http.ResponseWriter {
-	x.media, x.mediaType, x.bodies = choice.param, choice.contentType, choice.bodies
+	x.media, x.mediaType, x.bodies, x.unsupportedMedia = choice.param, choice.contentType, choice.bodies, choice.unsupported
 	switch {
 	case !headerlessOp(x.op.id):
 		w = &mediaWriter{ResponseWriter: w, header: choice.header}

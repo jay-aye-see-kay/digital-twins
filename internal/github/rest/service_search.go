@@ -41,6 +41,17 @@ func searchOp(id string) bool {
 	return id == opSearchUsers || id == opSearchRepos || id == opSearchIssues || id == opSearchLabels
 }
 
+// refuseMedia is a search's 501 for a media type the twin doesn't serve
+// (text-match): after the query is validated, not before, as GitHub refused
+// a flagged viewer's text-match search as flagged with the text-match media
+// type header (captured: search 057; believed for the other refusals).
+func (x *exchange) refuseMedia() error {
+	if x.unsupportedMedia == "" {
+		return nil
+	}
+	return x.notImplemented("media type " + x.unsupportedMedia)
+}
+
 // searchCap is how many results a search gives at most, however many match
 // (GitHub's docs: "up to 1,000 results for each search"). total_count
 // still counts every match (believed).
@@ -140,6 +151,9 @@ func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams)
 	if err != nil {
 		return nil, err
 	}
+	if err := x.refuseMedia(); err != nil {
+		return nil, err
+	}
 	all, err := s.reader.SearchableAccounts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("search users: %w", err)
@@ -197,6 +211,9 @@ func (s *service) SearchRepos(ctx context.Context, params oas.SearchReposParams)
 	}
 	p, err := x.searchWindow(params.PerPage.Value, params.Page.Value)
 	if err != nil {
+		return nil, err
+	}
+	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
 	all, err := s.reader.SearchableRepos(ctx, v)

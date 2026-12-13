@@ -136,24 +136,7 @@ func negotiate(accept []string, opID string) mediaChoice {
 		c.notAcceptable, c.header = true, "unknown"
 		return c
 	}
-	for _, p := range a.tokens {
-		switch {
-		case strings.HasSuffix(p, "-preview"):
-		case p == mediaDiff || p == mediaPatch:
-			if opID == opPullsGet && c.param == "" {
-				c.param = p
-			}
-		case p == mediaSHA && opID == opPullsGet:
-		case p == mediaStar && servesStar(opID):
-			if c.param == "" {
-				c.param = p
-			}
-		case (p == mediaRaw || p == mediaText || p == mediaHTML || p == mediaFull) && servesBodies(opID):
-			c.bodies = append(c.bodies, p)
-		default:
-			return mediaChoice{unsupported: a.owner[p]}
-		}
-	}
+	c.readParams(a, opID)
 	version, format := a.version, a.format
 	if version == "" {
 		version = "v3"
@@ -170,6 +153,34 @@ func negotiate(accept []string, opID string) mediaChoice {
 	}
 	c.contentType = strings.Join(a.ranges, ",")
 	return c
+}
+
+// readParams reads the params of all the ranges for an operation: the text
+// representation it serves, the body params, or the first param it doesn't
+// serve (unsupported, while the header is still built).
+func (c *mediaChoice) readParams(a acceptRanges, opID string) {
+	for _, p := range a.tokens {
+		switch {
+		case strings.HasSuffix(p, "-preview"):
+		case p == mediaDiff || p == mediaPatch:
+			if opID == opPullsGet && c.param == "" {
+				c.param = p
+			}
+		case p == mediaSHA && opID == opPullsGet:
+		case p == mediaStar && servesStar(opID):
+			if c.param == "" {
+				c.param = p
+			}
+		case (p == mediaRaw || p == mediaText || p == mediaHTML || p == mediaFull) && servesBodies(opID):
+			c.bodies = append(c.bodies, p)
+		default:
+			// The header is still built: a search refuses the media type
+			// only after its query (refuseMedia).
+			if c.unsupported == "" {
+				c.unsupported = a.owner[p]
+			}
+		}
+	}
 }
 
 // acceptRanges is what the media ranges of an Accept said, together.

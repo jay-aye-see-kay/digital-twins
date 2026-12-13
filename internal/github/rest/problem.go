@@ -32,8 +32,12 @@ var ErrRepresentation = errors.New("representation does not fit GitHub's schema"
 // Link headers), the query as sent, and the error response an operation has
 // asked for.
 type exchange struct {
-	op      operation
-	version Version
+	op operation
+	// unsupportedMedia is a media type a search was asked for that the
+	// twin doesn't serve (text-match), which it refuses after the query
+	// (refuseMedia).
+	unsupportedMedia string
+	version          Version
 	// api is the origin the twin was reached on, such as http://127.0.0.1:8080:
 	// GitHub puts api.github.com in its URLs, and a consumer that follows a
 	// Link or a url must come back to the twin.

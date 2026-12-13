@@ -336,6 +336,20 @@ func TestSearchFlagged(t *testing.T) {
 	if got := searchRepos(t, f, erin, "org:acme"); len(got) == 0 {
 		t.Error("another viewer's repository search is refused")
 	}
+	// text-match is refused after the query (captured: search 057), so a
+	// flagged viewer is refused as flagged, and the header names it.
+	const textMatch = "application/vnd.github.text-match+json"
+	r := f.get(alice, "/search/repositories?q=org:acme", "Accept", textMatch)
+	if r.Status != 422 || !strings.Contains(r.Raw, msgFlagged) {
+		t.Errorf("text-match as flagged alice: %d %s", r.Status, r.Raw)
+	}
+	if h := r.Header.Get("X-Github-Media-Type"); h != "github.v3; param=text-match; format=json" {
+		t.Errorf("text-match as flagged alice: X-GitHub-Media-Type %q", h)
+	}
+	r = f.get(erin, "/search/repositories?q=org:acme", "Accept", textMatch)
+	if r.Status != 501 || !strings.Contains(r.Raw, "not implemented: media type "+textMatch) {
+		t.Errorf("text-match as erin: %d %s", r.Status, r.Raw)
+	}
 }
 
 // TestSearchStarsDelay: with search_delay set, the index's star count, which
