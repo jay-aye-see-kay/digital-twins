@@ -28,7 +28,7 @@ func TestOrgRepositoriesOrder(t *testing.T) {
 		"?sort=":                            {api, ops, billing}, // an empty sort is none
 		"?sort=created":                     {billing, ops, api}, // a sort: descending by default
 		"?sort=created&direction=asc":       {api, ops, billing},
-		"?sort=updated":                     {billing, ops, api},
+		"?sort=updated":                     {billing, api, ops}, // the last watch bumps: bob's of api after alice's of ops
 		"?sort=pushed":                      {ops, billing, api}, // by the last push: api (a merge on 05-19), billing (05-20), ops (05-28)
 		"?sort=pushed&direction=asc":        {api, billing, ops},
 		"?sort=full_name":                   {api, billing, ops}, // ... except full_name, ascending

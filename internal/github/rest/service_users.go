@@ -23,22 +23,51 @@ import (
 // publicUserOf is the public-user of an account, with its profile and public
 // repository count read.
 func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (oas.PublicUser, error) {
+	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
+	if err != nil {
+		return oas.PublicUser{}, err
+	}
+	var u oas.PublicUser
+	if err := decodeInto(o, &u); err != nil {
+		return oas.PublicUser{}, err
+	}
+	return u, nil
+}
+
+// publicUserObj is publicUserOf's body before it is typed.
+func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (*obj, error) {
 	n, err := s.reader.PublicRepoCount(ctx, a.Login)
 	if err != nil {
-		return oas.PublicUser{}, fmt.Errorf("public repos: %w", err)
+		return nil, fmt.Errorf("public repos: %w", err)
 	}
 	p, err := s.reader.Profile(ctx, a.ID)
 	if err != nil {
-		return oas.PublicUser{}, fmt.Errorf("profile: %w", err)
+		return nil, fmt.Errorf("profile: %w", err)
 	}
 	f, err := s.follows(ctx, a.ID)
 	if err != nil {
-		return oas.PublicUser{}, err
+		return nil, err
 	}
 	x.lastModified = a.UpdatedAt // captured: its updated_at
-	var u oas.PublicUser
-	if err := decodeInto(x.publicUser(a, p, n, f, withNotificationEmail), &u); err != nil {
-		return oas.PublicUser{}, err
+	return x.publicUser(a, p, n, f, withNotificationEmail), nil
+}
+
+// privateUserOf is the private-user of the viewer's own account a, which
+// GET /user (withNotificationEmail) and PATCH /user (without it) answer a
+// token with the user scope (captured: org-writes profile-1 002, 003, 006).
+func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (oas.PrivateUser, error) {
+	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
+	if err != nil {
+		return oas.PrivateUser{}, err
+	}
+	p, err := s.reader.UserPrivate(ctx, a.ID)
+	if err != nil {
+		return oas.PrivateUser{}, fmt.Errorf("user private: %w", err)
+	}
+	x.privateUser(o, p)
+	var u oas.PrivateUser
+	if err := decodeInto(o, &u); err != nil {
+		return oas.PrivateUser{}, err
 	}
 	return u, nil
 }

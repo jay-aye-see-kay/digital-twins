@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "REST 2026-03-10: a member can't create a repository; the owner can (the repository the later pieces share); a duplicate, invalid names and no credentials are refused",
+  "captured_at": "2026-12-13T13:15:27Z"
+}

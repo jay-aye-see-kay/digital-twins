@@ -159,7 +159,7 @@ func TestRepositoryFields(t *testing.T) {
 		"name":"api","nameWithOwner":"acme/api","visibility":"PUBLIC","isPrivate":false,"description":"The public API","homepageUrl":null,
 		"isFork":false,"isArchived":false,"isDisabled":false,"isEmpty":false,"isTemplate":false,"defaultBranchRef":{"name":"main"},
 		"hasIssuesEnabled":true,"hasWikiEnabled":true,"hasProjectsEnabled":true,"hasDiscussionsEnabled":false,"hasPullRequestsEnabled":true,
-		"createdAt":"2025-04-08T09:00:00Z","updatedAt":"2025-06-03T10:30:54Z","pushedAt":"2025-05-19T09:40:01Z",
+		"createdAt":"2025-04-08T09:00:00Z","updatedAt":"2025-06-03T10:31:01Z","pushedAt":"2025-05-19T09:40:01Z",
 		"url":"https://github.com/acme/api","resourcePath":"/acme/api","sshUrl":"git@github.com:acme/api.git",
 		"viewerPermission":"ADMIN","viewerCanAdminister":true,"owner":{"__typename":"Organization","login":"acme"},"parent":null}}`)
 	// A repository with no commit has no default branch ref, and its pushedAt

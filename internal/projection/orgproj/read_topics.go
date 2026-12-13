@@ -24,7 +24,7 @@ type RepoTopic struct {
 	Topic Topic
 }
 
-// TopicNames are the repository's topic names, in order: REST's topics.
+// TopicNames are the repository's topic names, in name order: REST's topics.
 func (r Repo) TopicNames() []string {
 	out := make([]string, len(r.Topics))
 	for i, t := range r.Topics {
@@ -34,12 +34,15 @@ func (r Repo) TopicNames() []string {
 }
 
 // repoTopicsColumn is the last of repoColumns: a repository's topics as a JSON
-// array of [repo topic ID, topic ID, name], in position order, which
-// scanTopics reads. Every repository read carries them, since every REST
-// body has topics.
+// array of [repo topic ID, topic ID, name], in name order, which
+// scanTopics reads: GitHub sorts them, whatever order they were sent in
+// (captured: org-writes repo-1 019 and repo-2 017, ["ghtwin","capture"]
+// answered and read back as ["capture","ghtwin"]; believed for GraphQL's
+// repositoryTopics too). Every repository read carries them, since every
+// REST body has topics.
 const repoTopicsColumn = `(SELECT json_group_array(json_array(x.id, x.topic_id, x.name)) FROM
 		(SELECT rt.id, rt.topic_id, t.name FROM repo_topics rt JOIN topics t ON t.id = rt.topic_id
-			WHERE rt.repo_id = r.id ORDER BY rt.position) x)`
+			WHERE rt.repo_id = r.id ORDER BY t.name) x)`
 
 // scanTopics sets r's Topics from repoTopicsColumn's value.
 func scanTopics(column string, r *Repo) error {

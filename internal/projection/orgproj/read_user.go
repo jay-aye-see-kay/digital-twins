@@ -95,9 +95,9 @@ func Noreply(a Actor) string {
 }
 
 // Emails lists a user's email addresses: the primary first, then the others
-// in the order they were told, then the noreply address, which is verified,
-// never primary and has no visibility (believed: no capture lists
-// addresses, as every persona's token lacks the user:email scope).
+// in the order they were told. The noreply address isn't one of them
+// (captured: PATCH /user/email/visibility lists only alpha's own address,
+// public or private, org-writes-profile-1 008 and 009).
 func (r *Reader) Emails(ctx context.Context, a Account) ([]Email, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
@@ -118,7 +118,7 @@ func (r *Reader) Emails(ctx context.Context, a Account) ([]Email, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list emails: %w", err)
 	}
-	return append(rows, Email{Email: Noreply(a.Actor), Verified: true}), nil
+	return rows, nil
 }
 
 // PublicEmails is the user's primary address if its visibility is public,
@@ -162,6 +162,56 @@ func (r *Reader) UserOrg(ctx context.Context, v Viewer, user, login string) (Org
 	}
 	if len(rows) == 0 {
 		return Org{}, fmt.Errorf("%w: organization %q of user %q", ErrNotFound, login, user)
+	}
+	return rows[0], nil
+}
+
+// UserPrivate is what GitHub shows a user of their own account beyond the
+// profile, on GET /user and PATCH /user to a token with the user scope
+// (captured: org-writes profile-1, alpha).
+type UserPrivate struct {
+	// PrivateRepos counts the private repositories the user owns: REST's
+	// total_private_repos and owned_private_repos (believed equal: no
+	// capture tells them apart).
+	PrivateRepos int
+	// Collaborators counts the distinct users with a direct grant on any of
+	// the user's private repositories (believed, as an organisation's).
+	Collaborators int
+	// DiskUsage is the sum of the user's repositories' sizes, in KB (as an
+	// organisation's).
+	DiskUsage int
+	// TwoFactor is whether the user has two-factor authentication on.
+	TwoFactor bool
+}
+
+// UserPrivate reads the user id's private counts.
+func (r *Reader) UserPrivate(ctx context.Context, id int64) (UserPrivate, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return UserPrivate{}, fmt.Errorf("read user private: %w", err)
+	}
+	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (UserPrivate, error) {
+		var (
+			u  UserPrivate
+			tf string
+		)
+		if err := rows.Scan(&u.PrivateRepos, &u.Collaborators, &u.DiskUsage, &tf); err != nil {
+			return UserPrivate{}, scanErr(err)
+		}
+		u.TwoFactor = tf != string(orgdomain.TwoFactorOff)
+		return u, nil
+	}, `SELECT
+			(SELECT COUNT(*) FROM repos WHERE owner_id = a.id AND visibility = 'private'),
+			(SELECT COUNT(DISTINCT c.user_id) FROM collaborations c JOIN repos r ON r.id = c.repo_id
+				WHERE r.owner_id = a.id AND r.visibility = 'private' AND c.user_id != a.id),
+			(SELECT COALESCE(SUM(size), 0) FROM repos WHERE owner_id = a.id),
+			`+twoFactorOf+`
+		FROM actors a WHERE a.id = ?`, id)
+	if err != nil {
+		return UserPrivate{}, fmt.Errorf("read user private: %w", err)
+	}
+	if len(rows) != 1 {
+		return UserPrivate{}, fmt.Errorf("user private %d: %w", id, ErrNotFound)
 	}
 	return rows[0], nil
 }

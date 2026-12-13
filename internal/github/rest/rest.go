@@ -203,10 +203,10 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	}
 	// An App's JWT has no rate-limit headers, on a success or a refusal
 	// (captured: org-apps 002 to 008 and 018).
-	if !anonymousPatchOrPut401(r, op.id, m, status) && cred.App == "" {
+	if !anonymousPatchOrPut401(r, m, status) && cred.App == "" {
 		ratelimit.SetHeaders(c.header, b)
 	}
-	if !plainOp(op.id) {
+	if !headerlessOp(op.id) {
 		h.setScopeHeaders(c.header, op.id, status, cred)
 		if x.acceptedScopes != nil && cred.OAuth {
 			c.header.Set("X-Accepted-OAuth-Scopes", *x.acceptedScopes) //nolint:canonicalheader // GitHub's spelling
@@ -217,16 +217,14 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 }
 
 // anonymousPatchOrPut401 reports whether the answer is an anonymous
-// caller's 401 to issues/update (a PATCH) or issues/lock (a PUT), which
-// carries no X-RateLimit-* where a POST's and a GET's do (captured:
-// issues-rest 048, 089, 388 and 429 against 027, 029 and the reads; card
-// 091). It is scoped to those two (review fixes for 091): no recording has
-// an anonymous PATCH's or PUT's 401 to any other operation, so whether
-// theirs drop the headers too is unknown (believed: they keep them, as every
-// other 401 does). An anonymous DELETE's 401 wasn't captured either.
-func anonymousPatchOrPut401(r *http.Request, opID string, m *budget.Meter, status int) bool {
+// caller's 401 to a PATCH or a PUT, which carries no X-RateLimit-* where a
+// POST's and a GET's do (captured: issues-rest 048, 089, 388 and 429
+// against 027, 029 and the reads, card 091; and org-writes's PATCH of the
+// org and of /user, and PUT of a block, a subscription and a star). An
+// anonymous DELETE's 401 wasn't captured (believed: it keeps them).
+func anonymousPatchOrPut401(r *http.Request, m *budget.Meter, status int) bool {
 	return status == http.StatusUnauthorized && m.Anonymous() &&
-		(r.Method == http.MethodPatch && opID == opIssuesUpdate || r.Method == http.MethodPut && opID == opIssuesLock)
+		(r.Method == http.MethodPatch || r.Method == http.MethodPut)
 }
 
 // versionError answers a version header the twin can't serve: a 400, or a
@@ -280,15 +278,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		writeMediaNotImplemented(w, op, choice.unsupported)
 		return
 	}
-	media := choice.param
-	x.media, x.mediaType, x.bodies = media, choice.contentType, choice.bodies
-	if !plainOp(op.id) {
-		w = &mediaWriter{ResponseWriter: w, header: choice.header}
-	}
-	if media == "" {
-		// A text representation has no fields to leave out.
-		w = &omittedWriter{ResponseWriter: w, fields: omittedFieldsTable[x.version][op.id]}
-	}
+	w = x.mediaChosen(w, choice)
 	x.needs = h.permissions[op.id].sets
 	ctx := context.WithValue(auth.WithCredential(r.Context(), x.cred), exchangeKey{}, x)
 	if h.installationGate(w, r.WithContext(ctx), x, path) {
@@ -296,6 +286,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	}
 	req := r.WithContext(ctx)
 	jsonBody(req)
+	castBodyRule(x, req)
 	if issueBodyRule(x, req) || reactionBodyRule(x, req) {
 		x.problem.write(w, x)
 		return
@@ -412,6 +403,30 @@ func anonymousVersion(op operation, v Version, m *budget.Meter) Version {
 // no OAuth headers and no caching headers (captured: org-users, as each
 // persona and anonymous).
 func plainOp(id string) bool { return id == zenOp || id == octocatOp }
+
+// mediaChosen records the media type negotiated on the exchange and wraps
+// w to answer in it: X-GitHub-Media-Type, or the edge's untyped marker for
+// a headerless operation, and the omitted fields of a JSON answer.
+func (x *exchange) mediaChosen(w http.ResponseWriter, choice mediaChoice) http.ResponseWriter {
+	x.media, x.mediaType, x.bodies = choice.param, choice.contentType, choice.bodies
+	switch {
+	case !headerlessOp(x.op.id):
+		w = &mediaWriter{ResponseWriter: w, header: choice.header}
+	case !plainOp(x.op.id):
+		edge.MarkUntyped(w.Header())
+	}
+	if choice.param == "" {
+		// A text representation has no fields to leave out.
+		w = &omittedWriter{ResponseWriter: w, fields: omittedFieldsTable[x.version][x.op.id]}
+	}
+	return w
+}
+
+// headerlessOp reports whether an operation's answers have no OAuth headers
+// and no X-GitHub-Media-Type, though they are the API's own otherwise: the
+// plain ones, and DELETE /repos/{owner}/{repo}/subscription's 204 (captured:
+// org-writes repo-1 and repo-2 078, alpha; its 401 and 404 weren't seen).
+func headerlessOp(id string) bool { return plainOp(id) || id == opDeleteRepoSubscription }
 
 // unspent is the core budget as GET /octocat reports it: nothing used, and a
 // window starting now, whatever the caller has spent; the request spends

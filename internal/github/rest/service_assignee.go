@@ -34,9 +34,6 @@ const (
 	// msgNoAssignee is the 404 of the check of a user against an issue
 	// (captured: issues-rest 174 and 175).
 	msgNoAssignee = "User cannot be assigned to this issue."
-	// opIssuesRemoveAssignees is the operation whose 200 is cached as a
-	// write's answer is.
-	opIssuesRemoveAssignees = "issues/remove-assignees"
 )
 
 // canBeAssigned says whether login is in the repository's assignable users

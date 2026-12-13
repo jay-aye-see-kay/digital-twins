@@ -1,0 +1,289 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-10T03:20:24Z",
+  "persona": "admin",
+  "request": {
+    "method": "POST",
+    "url": "https://api.github.com/user/repos",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "body": {
+      "name": "cap-u-20261210t031502z-1",
+      "private": true,
+      "description": "Capture repository.",
+      "auto_init": true
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": [
+      [
+        "date",
+        "Thu, 10 Dec 2026 03:20:29 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "6330"
+      ],
+      [
+        "cache-control",
+        "private, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "\"32b313b6a2a6528187162f5f8f30369b45ab20cc742738ffe5330f1e5b574258\""
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "public_repo, repo"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "location",
+        "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "deprecation",
+        "Tue, 10 Mar 2026 00:00:00 GMT"
+      ],
+      [
+        "sunset",
+        "Fri, 10 Mar 2028 00:00:00 GMT"
+      ],
+      [
+        "link",
+        "<https://docs.github.com/en/rest/about-the-rest-api/api-versions>; rel=\"deprecation\"; type=\"text/html\""
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4965"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1796876102"
+      ],
+      [
+        "x-ratelimit-used",
+        "35"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-github-request-id",
+        "CE8B:31F65A:438EA9:672DE1:6B1A1A78"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "id": 1490741312,
+      "node_id": "R_kgDOWNroQA",
+      "name": "cap-u-20261210t031502z-1",
+      "full_name": "ghtwin-admin/cap-u-20261210t031502z-1",
+      "private": true,
+      "owner": {
+        "login": "ghtwin-admin",
+        "id": 362305765,
+        "node_id": "U_kgDOFZhY5Q",
+        "avatar_url": "https://avatars.githubusercontent.com/u/362305765?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ghtwin-admin",
+        "html_url": "https://github.com/ghtwin-admin",
+        "followers_url": "https://api.github.com/users/ghtwin-admin/followers",
+        "following_url": "https://api.github.com/users/ghtwin-admin/following{/other_user}",
+        "gists_url": "https://api.github.com/users/ghtwin-admin/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/ghtwin-admin/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/ghtwin-admin/subscriptions",
+        "organizations_url": "https://api.github.com/users/ghtwin-admin/orgs",
+        "repos_url": "https://api.github.com/users/ghtwin-admin/repos",
+        "events_url": "https://api.github.com/users/ghtwin-admin/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/ghtwin-admin/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/ghtwin-admin/cap-u-20261210t031502z-1",
+      "description": "Capture repository.",
+      "fork": false,
+      "url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1",
+      "forks_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/forks",
+      "keys_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/teams",
+      "hooks_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/hooks",
+      "issue_events_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/events",
+      "assignees_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/tags",
+      "blobs_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/languages",
+      "stargazers_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/stargazers",
+      "contributors_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/contributors",
+      "subscribers_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/subscribers",
+      "subscription_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/subscription",
+      "commits_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/merges",
+      "archive_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/downloads",
+      "issues_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/labels{/name}",
+      "releases_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/ghtwin-admin/cap-u-20261210t031502z-1/deployments",
+      "created_at": "2026-12-10T03:20:25Z",
+      "updated_at": "2026-12-10T03:20:28Z",
+      "pushed_at": "2026-12-10T03:20:28Z",
+      "git_url": "git://github.com/ghtwin-admin/cap-u-20261210t031502z-1.git",
+      "ssh_url": "git@github.com:ghtwin-admin/cap-u-20261210t031502z-1.git",
+      "clone_url": "https://github.com/ghtwin-admin/cap-u-20261210t031502z-1.git",
+      "svn_url": "https://github.com/ghtwin-admin/cap-u-20261210t031502z-1",
+      "homepage": null,
+      "size": 0,
+      "stargazers_count": 0,
+      "watchers_count": 0,
+      "language": null,
+      "has_issues": true,
+      "has_projects": true,
+      "has_downloads": false,
+      "has_wiki": false,
+      "has_pages": false,
+      "has_discussions": false,
+      "forks_count": 0,
+      "mirror_url": null,
+      "archived": false,
+      "disabled": false,
+      "open_issues_count": 0,
+      "license": null,
+      "allow_forking": true,
+      "is_template": false,
+      "web_commit_signoff_required": false,
+      "has_pull_requests": true,
+      "pull_request_creation_policy": "all",
+      "topics": [],
+      "visibility": "private",
+      "forks": 0,
+      "open_issues": 0,
+      "watchers": 0,
+      "default_branch": "main",
+      "permissions": {
+        "admin": true,
+        "maintain": true,
+        "push": true,
+        "triage": true,
+        "pull": true
+      },
+      "allow_squash_merge": true,
+      "allow_merge_commit": true,
+      "allow_rebase_merge": true,
+      "allow_auto_merge": false,
+      "delete_branch_on_merge": false,
+      "allow_update_branch": false,
+      "use_squash_pr_title_as_default": false,
+      "squash_merge_commit_message": "COMMIT_MESSAGES",
+      "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+      "merge_commit_message": "PR_TITLE",
+      "merge_commit_title": "MERGE_MESSAGE",
+      "network_count": 0,
+      "subscribers_count": 0
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T13:22:41Z",
+  "persona": "anon",
+  "request": {
+    "method": "PUT",
+    "url": "https://api.github.com/user/starred/ghtwin-lab/cap-writes",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "headers": [
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, X-GitHub-Edge-Region, Deprecation, Sunset"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "vary",
+        "Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "date",
+        "Sun, 13 Dec 2026 13:22:41 GMT"
+      ],
+      [
+        "x-github-request-id",
+        "E07E:9F352:1F71E4E:310D8AD:6B1E9C21"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "message": "Requires authentication",
+      "documentation_url": "https://docs.github.com/rest",
+      "status": "401"
+    }
+  }
+}

@@ -153,17 +153,19 @@ func orgBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-// starBumpRules are card 069's. believed: the stargazer count is the
-// repository's own, so a star moves its updated_at (often reported of
-// GitHub, not captured: the lab has starred nothing yet, card 079). A
-// subscription isn't.
+// starBumpRules are card 069's. A star moves the repository's updated_at,
+// and so does watching it (captured: org-writes repo-2, cap-writes'
+// updated_at a second after alpha starred it, 080 to 083, and a second
+// after alpha watched it, 073 to 076). Believed: unstarring and every other
+// subscription change do too, as the counts are the repository's own.
 func starBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
-		orgdomain.TypeRepoStarred: on("the repository", "domain.md Stars and watching (believed)",
+		orgdomain.TypeRepoStarred: on("the repository", "org-writes repo-2 080 to 083",
 			func(p orgdomain.RepoStarred) bump { return repoBump(p.Repo) }),
 		orgdomain.TypeRepoUnstarred: on("the repository", "domain.md Stars and watching (believed)",
 			func(p orgdomain.RepoUnstarred) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeRepoSubscriptionSet: none("the viewer's notifications, not the repository (believed)"),
+		orgdomain.TypeRepoSubscriptionSet: on("the repository", "org-writes repo-2 073 to 076",
+			func(p orgdomain.RepoSubscriptionSet) bump { return repoBump(p.Repo) }),
 	}
 }
 

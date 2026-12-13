@@ -92,9 +92,10 @@ func viewerCanUpdateTopics(r orgproj.Repo, viewer orgproj.Viewer) bool {
 	return viewer != "" && !r.Archived && r.Permission.AtLeast(orgdomain.Maintain)
 }
 
-// RepositoryTopics are the repository's topics in the order they were
-// given. Believed: the cursors are positions, as for a pull request's labels
-// (the list is replaced whole, and at most 20 long).
+// RepositoryTopics are the repository's topics in name order, as REST
+// gives them (believed here: captured over REST). Believed: the cursors are
+// positions, as for a pull request's labels (the list is replaced whole, and
+// at most 20 long).
 func (rr repositoryResolver) RepositoryTopics(ctx context.Context, obj *model.Repository, after, before *string, first, last *int) (*model.RepositoryTopicConnection, error) {
 	v := viewerOf(ctx)
 	repo, err := rr.r.reader.Repo(ctx, v, obj.NameWithOwner)

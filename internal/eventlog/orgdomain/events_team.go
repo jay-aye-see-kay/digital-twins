@@ -1,6 +1,7 @@
 package orgdomain
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -580,6 +581,13 @@ func (TeamRepoRemoved) EventType() eventlog.Type { return TypeTeamRepoRemoved }
 
 func (p TeamRepoRemoved) check(d *Domain, ev eventlog.Event) error {
 	o, t, err := d.requireTeamAdmin(p.Org, p.Team, ev)
+	if errors.Is(err, eventlog.ErrNotAllowed) {
+		// A member who administers the repository may take it from a
+		// team they can see too (captured: org-writes teams-1 and -2,
+		// alpha, a plain member of the team that gave her admin, 204;
+		// GitHub's description of the operation says the same).
+		o, t, err = d.teamRepoAdmin(p, ev, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -608,4 +616,29 @@ func (d *Domain) teamRepo(o *org, fullName string) (*repo, error) {
 		return nil, fmt.Errorf("%w: %s isn't a repository of %s", eventlog.ErrInvalid, r.fullName(), o.login)
 	}
 	return r, nil
+}
+
+// teamRepoAdmin returns the organisation and the team of p if ev's actor, an
+// active member, can see the team (closed, or theirs) and administers p's
+// repository; otherwise refused, the refusal requireTeamAdmin gave.
+func (d *Domain) teamRepoAdmin(p TeamRepoRemoved, ev eventlog.Event, refused error) (*org, *team, error) {
+	o, err := d.org(p.Org)
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := d.team(p.Org, p.Team)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := o.activeMember(ev.Actor); err != nil {
+		return nil, nil, refused
+	}
+	if _, member := t.members[fold(ev.Actor)]; t.privacy == TeamSecret && !member {
+		return nil, nil, refused
+	}
+	r, err := d.teamRepo(o, p.Repo)
+	if err != nil || d.effective(ev.Actor, ev.Installation, r) != Admin {
+		return nil, nil, refused
+	}
+	return o, t, nil
 }

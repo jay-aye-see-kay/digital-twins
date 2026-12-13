@@ -125,6 +125,14 @@ var userOnlyREST = []reasoned{
 	{"public_repos", "REST counts; GraphQL gives the list, compared by the user repositories entity"},
 	{"public_gists", "documented constant"},
 	{"notification_email", "REST-only"},
+	// The private-user's, which GET /user answers a token with the user scope.
+	{"private_gists", "REST-only: the viewer's own account, private-user"},
+	{"total_private_repos", "REST-only: the viewer's own account, private-user"},
+	{"owned_private_repos", "REST-only: the viewer's own account, private-user"},
+	{"disk_usage", "REST-only: the viewer's own account, private-user"},
+	{"collaborators", "REST-only: the viewer's own account, private-user"},
+	{"two_factor_authentication", "REST-only: the viewer's own account, private-user"},
+	{"plan", "REST-only: the viewer's own account, private-user"},
 }
 
 // orgCols are an organisation's profile, with its count of public repositories.

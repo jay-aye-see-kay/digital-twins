@@ -6,7 +6,7 @@
 //	                  per-area scores and divergences by root cause
 //	                  (mise run fidelity); exits 1 on unexplained divergences
 //	                  or stale declarations
-//	fidelity diff SCENARIO [STEP]
+//	fidelity diff SCENARIO|all [STEP]
 //	                  print every divergence in a scenario, or one step
 //	fidelity trees SCENARIO DIR
 //	                  write a diff capture's two trees (diffs, diff-lines) to
@@ -38,7 +38,7 @@ import (
 )
 
 var (
-	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...]")
+	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...]")
 	errFailed = errors.New("unexplained divergences or stale declarations")
 	errGaps   = errors.New("operations neither recorded nor planned in a version")
 )
@@ -164,7 +164,7 @@ func diff(ctx context.Context, args []string, out io.Writer) error {
 		return err //nolint:wrapcheck // already says what failed
 	}
 	for _, sc := range rep.Scenarios {
-		if sc.Scenario.Name != args[0] {
+		if args[0] != "all" && sc.Scenario.Name != args[0] {
 			continue
 		}
 		for _, st := range sc.Steps {
@@ -175,7 +175,12 @@ func diff(ctx context.Context, args []string, out io.Writer) error {
 				_, _ = fmt.Fprintf(out, "twin: %s\n", st.Twin)
 			}
 			for _, d := range st.Divergences {
-				line := d.String()
+				// "!" marks a divergence that fails the run, so
+				// grep '^!' lists them.
+				line := "  " + d.String()
+				if !d.Explained() {
+					line = "! " + d.String()
+				}
 				if d.Cause != "" {
 					line += " {" + d.Cause + "}"
 				}

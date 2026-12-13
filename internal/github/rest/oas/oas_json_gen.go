@@ -43457,6 +43457,39 @@ func (s *OptOrgsUpdateReqMembersAllowedRepositoryCreationType) UnmarshalJSON(dat
 	return s.Decode(d)
 }
 
+// Encode encodes PrivateUserPlan as json.
+func (o OptPrivateUserPlan) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PrivateUserPlan from json.
+func (o *OptPrivateUserPlan) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPrivateUserPlan to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPrivateUserPlan) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPrivateUserPlan) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes PullRequestReviewCommentSide as json.
 func (o OptPullRequestReviewCommentSide) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -50451,9 +50484,39 @@ func (s *PrivateUser) encodeFields(e *jx.Encoder) {
 		e.FieldStart("updated_at")
 		json.EncodeDateTime(e, s.UpdatedAt)
 	}
+	{
+		e.FieldStart("private_gists")
+		e.Int(s.PrivateGists)
+	}
+	{
+		e.FieldStart("total_private_repos")
+		e.Int(s.TotalPrivateRepos)
+	}
+	{
+		e.FieldStart("owned_private_repos")
+		e.Int(s.OwnedPrivateRepos)
+	}
+	{
+		e.FieldStart("disk_usage")
+		e.Int(s.DiskUsage)
+	}
+	{
+		e.FieldStart("collaborators")
+		e.Int(s.Collaborators)
+	}
+	{
+		e.FieldStart("two_factor_authentication")
+		e.Bool(s.TwoFactorAuthentication)
+	}
+	{
+		if s.Plan.Set {
+			e.FieldStart("plan")
+			s.Plan.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPrivateUser = [34]string{
+var jsonFieldsNameOfPrivateUser = [41]string{
 	0:  "login",
 	1:  "id",
 	2:  "user_view_type",
@@ -50488,6 +50551,13 @@ var jsonFieldsNameOfPrivateUser = [34]string{
 	31: "following",
 	32: "created_at",
 	33: "updated_at",
+	34: "private_gists",
+	35: "total_private_repos",
+	36: "owned_private_repos",
+	37: "disk_usage",
+	38: "collaborators",
+	39: "two_factor_authentication",
+	40: "plan",
 }
 
 // Decode decodes PrivateUser from json.
@@ -50495,7 +50565,7 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PrivateUser to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [6]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -50885,6 +50955,88 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
+		case "private_gists":
+			requiredBitSet[4] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.PrivateGists = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"private_gists\"")
+			}
+		case "total_private_repos":
+			requiredBitSet[4] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.TotalPrivateRepos = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"total_private_repos\"")
+			}
+		case "owned_private_repos":
+			requiredBitSet[4] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.OwnedPrivateRepos = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"owned_private_repos\"")
+			}
+		case "disk_usage":
+			requiredBitSet[4] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.DiskUsage = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"disk_usage\"")
+			}
+		case "collaborators":
+			requiredBitSet[4] |= 1 << 6
+			if err := func() error {
+				v, err := d.Int()
+				s.Collaborators = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"collaborators\"")
+			}
+		case "two_factor_authentication":
+			requiredBitSet[4] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.TwoFactorAuthentication = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"two_factor_authentication\"")
+			}
+		case "plan":
+			if err := func() error {
+				s.Plan.Reset()
+				if err := s.Plan.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -50894,12 +51046,13 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [6]uint8{
 		0b11111011,
 		0b11111111,
 		0b11111111,
 		0b11110110,
-		0b00000011,
+		0b11111111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -50941,6 +51094,153 @@ func (s *PrivateUser) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PrivateUser) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PrivateUserPlan) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PrivateUserPlan) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("collaborators")
+		e.Int(s.Collaborators)
+	}
+	{
+		e.FieldStart("name")
+		e.Str(s.Name)
+	}
+	{
+		e.FieldStart("space")
+		e.Int(s.Space)
+	}
+	{
+		e.FieldStart("private_repos")
+		e.Int(s.PrivateRepos)
+	}
+}
+
+var jsonFieldsNameOfPrivateUserPlan = [4]string{
+	0: "collaborators",
+	1: "name",
+	2: "space",
+	3: "private_repos",
+}
+
+// Decode decodes PrivateUserPlan from json.
+func (s *PrivateUserPlan) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PrivateUserPlan to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "collaborators":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.Collaborators = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"collaborators\"")
+			}
+		case "name":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "space":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.Space = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"space\"")
+			}
+		case "private_repos":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.PrivateRepos = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"private_repos\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PrivateUserPlan")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPrivateUserPlan) {
+					name = jsonFieldsNameOfPrivateUserPlan[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PrivateUserPlan) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PrivateUserPlan) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -68585,7 +68885,7 @@ func (s *SSHSigningKey) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 }
 
@@ -68644,8 +68944,8 @@ func (s *SSHSigningKey) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -77332,6 +77632,36 @@ func (s UsersGetAuthenticatedOK) encodeFields(e *jx.Encoder) {
 				e.FieldStart("updated_at")
 				json.EncodeDateTime(e, s.UpdatedAt)
 			}
+			{
+				e.FieldStart("private_gists")
+				e.Int(s.PrivateGists)
+			}
+			{
+				e.FieldStart("total_private_repos")
+				e.Int(s.TotalPrivateRepos)
+			}
+			{
+				e.FieldStart("owned_private_repos")
+				e.Int(s.OwnedPrivateRepos)
+			}
+			{
+				e.FieldStart("disk_usage")
+				e.Int(s.DiskUsage)
+			}
+			{
+				e.FieldStart("collaborators")
+				e.Int(s.Collaborators)
+			}
+			{
+				e.FieldStart("two_factor_authentication")
+				e.Bool(s.TwoFactorAuthentication)
+			}
+			{
+				if s.Plan.Set {
+					e.FieldStart("plan")
+					s.Plan.Encode(e)
+				}
+			}
 		}
 	case PublicUserUsersGetAuthenticatedOK:
 		e.FieldStart("user_view_type")
@@ -77736,6 +78066,36 @@ func (s UsersGetByIDOK) encodeFields(e *jx.Encoder) {
 				e.FieldStart("updated_at")
 				json.EncodeDateTime(e, s.UpdatedAt)
 			}
+			{
+				e.FieldStart("private_gists")
+				e.Int(s.PrivateGists)
+			}
+			{
+				e.FieldStart("total_private_repos")
+				e.Int(s.TotalPrivateRepos)
+			}
+			{
+				e.FieldStart("owned_private_repos")
+				e.Int(s.OwnedPrivateRepos)
+			}
+			{
+				e.FieldStart("disk_usage")
+				e.Int(s.DiskUsage)
+			}
+			{
+				e.FieldStart("collaborators")
+				e.Int(s.Collaborators)
+			}
+			{
+				e.FieldStart("two_factor_authentication")
+				e.Bool(s.TwoFactorAuthentication)
+			}
+			{
+				if s.Plan.Set {
+					e.FieldStart("plan")
+					s.Plan.Encode(e)
+				}
+			}
 		}
 	case PublicUserUsersGetByIDOK:
 		e.FieldStart("user_view_type")
@@ -78101,6 +78461,36 @@ func (s UsersGetByUsernameOK) encodeFields(e *jx.Encoder) {
 			{
 				e.FieldStart("updated_at")
 				json.EncodeDateTime(e, s.UpdatedAt)
+			}
+			{
+				e.FieldStart("private_gists")
+				e.Int(s.PrivateGists)
+			}
+			{
+				e.FieldStart("total_private_repos")
+				e.Int(s.TotalPrivateRepos)
+			}
+			{
+				e.FieldStart("owned_private_repos")
+				e.Int(s.OwnedPrivateRepos)
+			}
+			{
+				e.FieldStart("disk_usage")
+				e.Int(s.DiskUsage)
+			}
+			{
+				e.FieldStart("collaborators")
+				e.Int(s.Collaborators)
+			}
+			{
+				e.FieldStart("two_factor_authentication")
+				e.Bool(s.TwoFactorAuthentication)
+			}
+			{
+				if s.Plan.Set {
+					e.FieldStart("plan")
+					s.Plan.Encode(e)
+				}
 			}
 		}
 	case PublicUserUsersGetByUsernameOK:

@@ -149,11 +149,15 @@ func versionErrorText(requested string, now time.Time, retired bool) string {
 // its delete doesn't (070), and the rest of the team writes are believed not
 // to, as no other capture of them exists. Creating and updating an issue
 // send them (captured: issues-rest, 2022-11-28's 201, 200, 403, 404 and
-// 422); locking and unlocking don't (card 091).
+// 422); locking and unlocking don't (card 091). Updating the organisation
+// and setting a member's role send them on every status but the 401; the
+// other organisation, repository, team and profile writes of org-writes
+// don't (captured: org-writes, 2026-12-10 and 13).
 func deprecatedOps() map[string]bool {
 	return map[string]bool{
 		opCreateInOrg: true, opCreateForUser: true, opAcceptRepoInvitation: true, opTeamsCreate: true,
 		opIssuesCreate: true, opIssuesUpdate: true, opOrgsRemoveMember: true,
+		opOrgsUpdate: true, opOrgsSetMembership: true,
 	}
 }
 
@@ -164,6 +168,21 @@ const (
 	opAcceptRepoInvitation = "repos/accept-invitation-for-authenticated-user"
 	opTeamsCreate          = "teams/create"
 	opOrgsRemoveMember     = "orgs/remove-member"
+	opOrgsUpdate           = "orgs/update"
+	opOrgsSetMembership    = "orgs/set-membership-for-user"
+)
+
+// Operations the body rules and the headers name.
+const (
+	opReposUpdate            = "repos/update"
+	opUsersUpdateSelf        = "users/update-authenticated"
+	opUpdateOwnMembership    = "orgs/update-membership-for-authenticated-user"
+	opSetEmailVisibility     = "users/set-primary-email-visibility-for-authenticated-user"
+	opCreateInvitation       = "orgs/create-invitation"
+	opDeleteRepoSubscription = "activity/delete-repo-subscription"
+	opUpdateRepoInvitation   = "repos/update-invitation"
+	// codeUnprocessable is a 422 error's code for a value GitHub refuses.
+	codeUnprocessable = "unprocessable"
 )
 
 // setVersionHeaders says which version answered and, for a deprecated

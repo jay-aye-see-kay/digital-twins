@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -248,6 +249,13 @@ func (s *service) ActivityCheckRepoIsStarredByAuthenticatedUser(ctx context.Cont
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
 		return nil, err
 	}
+	// A private repository's check accepts repo alone, its 204 and its 404
+	// (captured: org-writes repo-1 and repo-2 081 and 088, cap-writes); a
+	// public one's is the table's.
+	if r, err := s.reader.Repo(ctx, v, params.Owner+"/"+params.Repo); err == nil && r.Private() {
+		repo := string(scopeRepo)
+		x.acceptedScopes = &repo
+	}
 	starred, err := s.reader.HasStarred(ctx, v, params.Owner+"/"+params.Repo)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound):
@@ -262,12 +270,19 @@ func (s *service) ActivityCheckRepoIsStarredByAuthenticatedUser(ctx context.Cont
 
 // ActivityListWatchersForRepo is GET /repos/{owner}/{repo}/subscribers: the
 // users watching it (subscribed; ignoring isn't watching), in the order
-// they subscribed (believed), to anyone who can read it.
+// they subscribed (believed), to anyone who can read it, unless private.
 func (s *service) ActivityListWatchersForRepo(ctx context.Context, params oas.ActivityListWatchersForRepoParams) (*oas.ActivityListWatchersForRepoOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
+	}
+	// A private repository's watchers are hidden from a viewer who can only
+	// read it: 404 (captured: org-writes repo-1 and repo-2 075, alpha with
+	// read on cap-writes, where alpha with push on private-sandbox got them,
+	// org-users). Believed: write is the line; triage wasn't seen apart.
+	if r.Private() && !r.Permission.AtLeast(orgdomain.Write) {
+		return nil, x.notFound()
 	}
 	p, err := x.paginate(params.PerPage.Value, params.Page.Value)
 	if err != nil {

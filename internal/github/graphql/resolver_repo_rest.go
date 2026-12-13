@@ -238,8 +238,10 @@ func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *mod
 	return !blocked, nil
 }
 
-// viewerEmails are the viewer's addresses (card 067's), or nil for a bot,
-// which has none.
+// viewerEmails are the viewer's addresses (card 067's), then the noreply
+// address, verified and never primary, or nil for a bot, which has none.
+// REST's lists leave the noreply address out (captured: org-writes
+// profile-1 008 and 009), but a commit may use it.
 func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgproj.Email, error) {
 	v := viewerOf(ctx)
 	if v == "" || isBot(v) {
@@ -253,7 +255,7 @@ func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgproj.Email,
 	if err != nil {
 		return nil, fmt.Errorf("viewer's addresses: %w", err)
 	}
-	return all, nil
+	return append(all, orgproj.Email{Email: orgproj.Noreply(a.Actor), Verified: true}), nil
 }
 
 // ViewerPossibleCommitEmails are the addresses the viewer may commit with:

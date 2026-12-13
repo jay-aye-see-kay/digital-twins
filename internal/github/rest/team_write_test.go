@@ -132,7 +132,7 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 		login, path, body string
 		status            int
 	}{
-		"a member who isn't a maintainer": {world.Bob, "/orgs/acme/teams/eng", `{"description":"No."}`, http.StatusForbidden},
+		"a member who isn't a maintainer": {world.Bob, "/orgs/acme/teams/eng", `{"description":"No."}`, http.StatusNotFound}, // captured: org-writes teams
 		"a team she can't see":            {world.Alice, "/orgs/acme/teams/security", `{"description":"No."}`, http.StatusNotFound},
 		"a name taken":                    {world.Owner, "/orgs/acme/teams/eng", `{"name":"Security"}`, http.StatusUnprocessableEntity},
 		"a secret team nested":            {world.Owner, "/orgs/acme/teams/platform", `{"parent_team_slug":"eng"}`, http.StatusUnprocessableEntity},
@@ -145,7 +145,7 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 
 func TestTeamDelete(t *testing.T) { // DELETE /orgs/{org}/teams/{team_slug}
 	f := newBase(t)
-	f.refused(t, http.MethodDelete, world.Bob, "/orgs/acme/teams/engineering", "", http.StatusForbidden)
+	f.refused(t, http.MethodDelete, world.Bob, "/orgs/acme/teams/engineering", "", http.StatusNotFound) // captured: org-writes teams
 	f.refused(t, http.MethodDelete, world.Owner, "/orgs/acme/teams/nope", "", http.StatusNotFound)
 	// Alice maintains engineering, but only an owner deletes its child
 	// teams with it (believed: TeamDeleted).

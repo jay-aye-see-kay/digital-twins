@@ -177,6 +177,23 @@ func (r *Reader) team(ctx context.Context, v Viewer, what, cond string, args ...
 	return rows[0], nil
 }
 
+// TeamExists says whether the organisation has a team with the slug,
+// whoever asks: GitHub's 404 for a team says it, in the scopes it accepts
+// (captured: org-users' missing team's "repo", org-writes teams-1 011's
+// hidden one's five), so the REST layer needs it past the viewer's sight.
+func (r *Reader) TeamExists(ctx context.Context, org, slug string) (bool, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read team: %w", err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM teams t WHERE t.org_id = `+orgByLogin+` AND t.slug_key = ?`,
+		key(org), key(slug)).Scan(&n); err != nil {
+		return false, fmt.Errorf("team exists: %w", err)
+	}
+	return n > 0, nil
+}
+
 // TeamQuery is one page of an organisation's teams, and its filters
 // (GraphQL's Organization.teams arguments).
 type TeamQuery struct {
@@ -198,8 +215,8 @@ type TeamQuery struct {
 	Page               projection.PageArgs
 }
 
-// Teams lists an organisation's teams the viewer may see, ordered by ID
-// (believed: creation order; no capture lists more than none) or by name. An
+// Teams lists an organisation's teams the viewer may see, ordered by ID or
+// by name (REST's order: see rest's OrgsListTeams). An
 // unknown organisation is ErrNotFound; a viewer who sees none of its teams,
 // not being a member, is ErrForbidden (captured: org-users 124, a pending
 // invitee's 403 "Must have admin rights to Repository.").

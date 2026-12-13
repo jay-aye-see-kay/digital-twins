@@ -36,6 +36,17 @@ func (s *service) team(ctx context.Context, x *exchange, v auth.Viewer, org, slu
 	}
 	t, err := s.reader.Team(ctx, v, org, slug)
 	if errors.Is(err, orgproj.ErrNotFound) {
+		// A team that exists, hidden or not, is refused with the operation's
+		// scopes; one that doesn't, with repo alone (captured: org-writes
+		// teams-1 011 and 038 against org-users' no-such-team).
+		exists, err := s.reader.TeamExists(ctx, org, slug)
+		if err != nil {
+			return orgproj.Team{}, fmt.Errorf("team: %w", err)
+		}
+		if !exists {
+			repo := string(scopeRepo)
+			x.acceptedScopes = &repo
+		}
 		return orgproj.Team{}, x.notFound()
 	}
 	if err != nil {
@@ -113,7 +124,10 @@ func (s *service) TeamsList(ctx context.Context, params oas.TeamsListParams) (oa
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.reader.Teams(ctx, v, params.Org, orgproj.TeamQuery{Page: p.args()})
+	// By name (org-writes teams-1 and teams-2 006 and 008: a child created
+	// last, named first, came first; newest first would fit too, so the
+	// name is believed from GitHub's own team pages, which sort by name).
+	page, err := s.reader.Teams(ctx, v, params.Org, orgproj.TeamQuery{ByName: true, Page: p.args()})
 	switch {
 	case errors.Is(err, orgproj.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, teamsNeedMember)
@@ -283,6 +297,10 @@ func (s *service) TeamsListReposInOrg(ctx context.Context, params oas.TeamsListR
 		if err != nil {
 			return nil, err
 		}
+		// A team's repositories leave out the newer settings the
+		// organisation's list has (captured: org-writes teams-1 and teams-2
+		// 024).
+		o.without("has_discussions", "has_pull_requests", "is_template", "pull_request_creation_policy", "web_commit_signoff_required")
 		objs[i] = o.set("permissions", permissions(r.TeamPermission)).set("role_name", roleName(r.TeamPermission))
 	}
 	items, err := decodeAll[oas.MinimalRepository](objs)

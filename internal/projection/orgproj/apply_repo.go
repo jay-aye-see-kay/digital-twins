@@ -27,8 +27,8 @@ const (
 // start as orgdomain.DefaultRepoSettings with the event's asked-for changes
 // (card 073), and it is the root of its own fork network.
 //
-// The features start as asked, GitHub's defaults where nothing was. has_wiki
-// is what was asked: what reads show is derived (repoColumns' wikiShown).
+// The features start as asked, GitHub's defaults where nothing was, except
+// that a repository that can't have a wiki (noWiki) starts without one.
 func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
 	setUp := projection.FormatTime(ev.At.Add(orgdomain.SetupTime))
 	st := orgdomain.DefaultRepoSettings()
@@ -49,6 +49,9 @@ func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 		b2i(!p.AutoInit), b2i(p.IsTemplate), b2i(boolOr(p.HasIssues, true)), b2i(boolOr(p.HasProjects, true)),
 		b2i(boolOr(p.HasDiscussions, false)), b2i(boolOr(p.HasWiki, true)),
 		settings, ev.Seq, ts(ev), setUp, setUp); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
 		return err
 	}
 	return grantCreator(ctx, tx, ev, p)
@@ -84,7 +87,9 @@ func settingsJSON(settings any) (string, error) {
 
 func applyRepoSettingsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoSettingsChanged) error {
 	setDesc, desc := optStr(p.Description)
-	setHome, home := optStr(p.Homepage)
+	// A homepage sent as "" is kept as "", not cleared to null (captured:
+	// org-writes repo-2 098, cap-writes' PATCH answered "").
+	setHome, home := opt(p.Homepage)
 	setBranch, branch := opt(p.DefaultBranch)
 	setIssues, issues := optBool(p.HasIssues)
 	setWiki, wiki := optBool(p.HasWiki)

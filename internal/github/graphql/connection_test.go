@@ -174,7 +174,7 @@ func TestCursorsAreGitHubsFormat(t *testing.T) {
 	}
 	// Each cursor resumes its own ordering.
 	for o, rest := range map[string]string{
-		"CREATED_AT": `[{"name":"ops"},{"name":"billing"}]`, "UPDATED_AT": `[{"name":"ops"},{"name":"billing"}]`,
+		"CREATED_AT": `[{"name":"ops"},{"name":"billing"}]`, "UPDATED_AT": `[{"name":"api"},{"name":"billing"}]`, // after ops, its watch the base world's earliest
 		"PUSHED_AT": `[{"name":"billing"},{"name":"ops"}]`, // by when each was last pushed to: api, billing, ops "NAME": `[{"name":"billing"},{"name":"ops"}]`,
 	} {
 		r := f.ask("owen", fmt.Sprintf(`{ organization(login: "acme") { repositories(first: 1, orderBy: {field: %s, direction: ASC}) { edges { cursor } } } }`, o))
@@ -386,7 +386,9 @@ func TestPagingWhileARepositoryIsUpdated(t *testing.T) {
 		p := newRepoPager(t, f, "owen", `orderBy: {field: UPDATED_AT, direction: ASC}`)
 		p.size = 2
 		got := p.next()
-		if !slices.Equal(got, []string{"api", "ops"}) {
+		// The base world's watches bump last: alice's of ops, bob's of api,
+		// dave's of billing.
+		if !slices.Equal(got, []string{"ops", "api"}) {
 			t.Fatalf("page 1: %v", got)
 		}
 		f.append(touch(touched))
@@ -396,11 +398,11 @@ func TestPagingWhileARepositoryIsUpdated(t *testing.T) {
 		return got
 	}
 	// billing was not read yet: it moves to the end, and is read once.
-	if got := run(t, "billing"); !slices.Equal(got, []string{"api", "ops", "billing"}) {
+	if got := run(t, "billing"); !slices.Equal(got, []string{"ops", "api", "billing"}) {
 		t.Errorf("an unread repository touched: %v", got)
 	}
-	// api was already read: it comes round again.
-	if got := run(t, "api"); !slices.Equal(got, []string{"api", "ops", "billing", "api"}) {
+	// ops was already read: it comes round again.
+	if got := run(t, "ops"); !slices.Equal(got, []string{"ops", "api", "billing", "ops"}) {
 		t.Errorf("a read repository touched: %v", got)
 	}
 }

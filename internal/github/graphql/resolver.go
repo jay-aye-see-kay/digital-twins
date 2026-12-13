@@ -90,7 +90,14 @@ func (q queryResolver) Viewer(ctx context.Context) (*model.User, error) {
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a User with the login of '"+string(v)+"'.")
 	}
-	return userModel(a), nil
+	u := userModel(a)
+	if c := auth.CredentialFrom(ctx); c.OAuth && orgdomain.Grants(c.Scopes, scopeUser) {
+		// The viewer sees their own account in private, as REST's GET /user
+		// does for the same token (captured there: org-writes profile-1;
+		// believed here).
+		u.UserViewType = model.UserViewTypePrivate
+	}
+	return u, nil
 }
 
 func (q queryResolver) Organization(ctx context.Context, login string) (*model.Organization, error) {

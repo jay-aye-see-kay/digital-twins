@@ -587,11 +587,11 @@ func orgCases() []bumpCase {
 		{name: "repository made private", typ: "repo_visibility_changed", event: fixed(`{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"private"}}`), want: subjects("repo acme/web")},
 		{name: "repository archived", typ: "repo_archived", event: fixed(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/web"}}`), want: subjects("repo acme/web")},
 		{name: "repository unarchived", typ: "repo_unarchived", event: fixed(`{"actor":"owen","type":"repo_unarchived","payload":{"repo":"acme/web"}}`), want: subjects("repo acme/web")},
-		// A star moves the repository's updated_at (believed, docs/domain.md
-		// "Stars and watching"); a watch moves nothing.
+		// A star and a watch move the repository's updated_at (captured:
+		// org-writes repo-2 073 to 083; unstarring believed).
 		{name: "repository starred", typ: "repo_starred", event: fixed(`{"actor":"owen","type":"repo_starred","payload":{"repo":"acme/api"}}`), want: subjects("repo acme/api")},
 		{name: "repository unstarred", typ: "repo_unstarred", event: fixed(`{"actor":"owen","type":"repo_unstarred","payload":{"repo":"acme/api"}}`), want: subjects("repo acme/api")},
-		{name: "repository watched", typ: "repo_subscription_set", event: fixed(`{"actor":"owen","type":"repo_subscription_set","payload":{"repo":"acme/api","state":"subscribed"}}`), want: nothing},
+		{name: "repository watched", typ: "repo_subscription_set", event: fixed(`{"actor":"owen","type":"repo_subscription_set","payload":{"repo":"acme/api","state":"subscribed"}}`), want: subjects("repo acme/api")},
 		{name: "collaborator added", typ: "collaborator_added", event: fixed(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"frank","permission":"write"}}`), want: nothing},
 		{name: "collaborator's permission changed", typ: "collaborator_permission_changed", event: fixed(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"frank","permission":"read"}}`), want: nothing},
 		{name: "collaborator removed", typ: "collaborator_removed", event: fixed(`{"actor":"owen","type":"collaborator_removed","payload":{"repo":"acme/api","user":"frank"}}`), want: nothing},

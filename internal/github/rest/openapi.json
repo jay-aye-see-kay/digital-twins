@@ -19717,6 +19717,53 @@
             "type": "string",
             "format": "date-time",
             "example": "2008-01-14T04:33:35Z"
+          },
+          "private_gists": {
+            "type": "integer",
+            "example": 81
+          },
+          "total_private_repos": {
+            "type": "integer",
+            "example": 100
+          },
+          "owned_private_repos": {
+            "type": "integer",
+            "example": 100
+          },
+          "disk_usage": {
+            "type": "integer",
+            "example": 10000
+          },
+          "collaborators": {
+            "type": "integer",
+            "example": 8
+          },
+          "two_factor_authentication": {
+            "type": "boolean",
+            "example": true
+          },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "collaborators": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "space": {
+                "type": "integer"
+              },
+              "private_repos": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "collaborators",
+              "name",
+              "space",
+              "private_repos"
+            ]
           }
         },
         "required": [
@@ -19750,7 +19797,13 @@
           "public_gists",
           "public_repos",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "collaborators",
+          "disk_usage",
+          "owned_private_repos",
+          "private_gists",
+          "total_private_repos",
+          "two_factor_authentication"
         ]
       },
       "public-user": {
@@ -22767,8 +22820,7 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [

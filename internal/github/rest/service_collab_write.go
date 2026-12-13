@@ -56,11 +56,18 @@ func addPermission(name string) (orgdomain.Permission, bool) {
 	return "", false
 }
 
-// repoAdmin finds the repository a collaborator write names: its 404 for a
+// repoAdmin finds the repository an invitation write names: its 404 for a
 // viewer who can't see it, and GitHub's 403 for one who sees it but isn't an
-// admin (believed: the message the invitation list gives a member with read,
-// captured in org-reads, and the delete's).
+// admin (captured: org-writes repo-2 049, alpha cancelling an invitation with
+// read, and the invitation list's in org-reads).
 func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+	return s.repoAdminOr(ctx, x, v, owner, name, func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) })
+}
+
+// repoAdminOr is repoAdmin with refuse for a viewer who sees the repository
+// but isn't an admin: a collaborator write's is the 404 (captured: org-writes
+// repo-2 025, alpha with read adding a collaborator).
+func (s *service) repoAdminOr(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, refuse func() error) (orgproj.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
 		return orgproj.Repo{}, err
 	}
@@ -69,7 +76,7 @@ func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, own
 		return orgproj.Repo{}, err
 	}
 	if !r.Permission.AtLeast(orgdomain.Admin) {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgNeedRepoAdmin)
+		return orgproj.Repo{}, refuse()
 	}
 	return r, nil
 }
@@ -106,7 +113,7 @@ func (s *service) targetUser(ctx context.Context, x *exchange, login string) (or
 // write there whatever was sent (believed).
 func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddCollaboratorReq, params oas.ReposAddCollaboratorParams) (oas.ReposAddCollaboratorRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.repoAdmin(ctx, x, v, params.Owner, params.Repo)
+	r, err := s.repoAdminOr(ctx, x, v, params.Owner, params.Repo, x.notFound)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +130,7 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 		return nil, fmt.Errorf("standing: %w", err)
 	}
 	ref := refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) },
+		notAllowed: x.notFound,
 		invalid:    func() error { return x.validationFailed(msgOwnerNotCollaborator) },
 		blocked:    func() error { return x.validationFailed(msgBlockedCollaborator) },
 	}
@@ -223,7 +230,7 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 // /repos/{owner}/{repo}/collaborators/{username} (captured: org-reads 079,
 // admin removing charlie, 204). An admin may remove anyone, and a
 // collaborator themselves (GitHub's description); anyone else who sees the
-// repository gets the 403 (believed). Removing a user who isn't a
+// repository gets the 404 (captured: org-writes repo-2 032, alpha with read). Removing a user who isn't a
 // collaborator is 204 with nothing changed (believed: org-writes.sh asks it);
 // one with a pending invitation instead isn't modelled, because whether
 // GitHub cancels it wasn't captured.
@@ -236,7 +243,7 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 	if err != nil {
 		return nil, err
 	}
-	needAdmin := func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) }
+	needAdmin := x.notFound
 	u, err := s.targetUser(ctx, x, params.Username)
 	if err != nil {
 		return nil, err

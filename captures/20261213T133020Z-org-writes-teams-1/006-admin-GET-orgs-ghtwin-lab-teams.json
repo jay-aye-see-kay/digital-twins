@@ -1,0 +1,209 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T13:31:17Z",
+  "persona": "admin",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/orgs/ghtwin-lab/teams",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sun, 13 Dec 2026 13:31:17 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "2517"
+      ],
+      [
+        "cache-control",
+        "private, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "\"00a5298cdfb788912a3c135e99ba2c0b18d36089eb1e4d97aadceb42de1cf8a5\""
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "admin:org, read:org, repo, user, write:org"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4856"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797170928"
+      ],
+      [
+        "x-ratelimit-used",
+        "144"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-github-request-id",
+        "E122:0C64:A85D49:1058A71:6B1E9E25"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "name": "cap-child-20261213t133020z-1",
+        "id": 21153021,
+        "node_id": "T_kwDOFZhgG84BQsT9",
+        "slug": "cap-child-20261213t133020z-1",
+        "description": null,
+        "privacy": "closed",
+        "notification_setting": "notifications_enabled",
+        "url": "https://api.github.com/organizations/362307611/team/21153021",
+        "html_url": "https://github.com/orgs/ghtwin-lab/teams/cap-child-20261213t133020z-1",
+        "members_url": "https://api.github.com/organizations/362307611/team/21153021/members{/member}",
+        "repositories_url": "https://api.github.com/organizations/362307611/team/21153021/repos",
+        "type": "organization",
+        "organization_id": 362307611,
+        "permission": "pull",
+        "parent": {
+          "name": "cap-team-20261213t133020z-1",
+          "id": 21153020,
+          "node_id": "T_kwDOFZhgG84BQsT8",
+          "slug": "cap-team-20261213t133020z-1",
+          "description": "Capture team.",
+          "privacy": "closed",
+          "notification_setting": "notifications_enabled",
+          "url": "https://api.github.com/organizations/362307611/team/21153020",
+          "html_url": "https://github.com/orgs/ghtwin-lab/teams/cap-team-20261213t133020z-1",
+          "members_url": "https://api.github.com/organizations/362307611/team/21153020/members{/member}",
+          "repositories_url": "https://api.github.com/organizations/362307611/team/21153020/repos",
+          "type": "organization",
+          "organization_id": 362307611,
+          "permission": "pull"
+        }
+      },
+      {
+        "name": "cap-team-20261213t133020z-1",
+        "id": 21153020,
+        "node_id": "T_kwDOFZhgG84BQsT8",
+        "slug": "cap-team-20261213t133020z-1",
+        "description": "Capture team.",
+        "privacy": "closed",
+        "notification_setting": "notifications_enabled",
+        "url": "https://api.github.com/organizations/362307611/team/21153020",
+        "html_url": "https://github.com/orgs/ghtwin-lab/teams/cap-team-20261213t133020z-1",
+        "members_url": "https://api.github.com/organizations/362307611/team/21153020/members{/member}",
+        "repositories_url": "https://api.github.com/organizations/362307611/team/21153020/repos",
+        "type": "organization",
+        "organization_id": 362307611,
+        "permission": "pull",
+        "parent": null
+      },
+      {
+        "name": "cap-team-20261213t133020z-1-alpha",
+        "id": 21153018,
+        "node_id": "T_kwDOFZhgG84BQsT6",
+        "slug": "cap-team-20261213t133020z-1-alpha",
+        "description": null,
+        "privacy": "secret",
+        "notification_setting": "notifications_enabled",
+        "url": "https://api.github.com/organizations/362307611/team/21153018",
+        "html_url": "https://github.com/orgs/ghtwin-lab/teams/cap-team-20261213t133020z-1-alpha",
+        "members_url": "https://api.github.com/organizations/362307611/team/21153018/members{/member}",
+        "repositories_url": "https://api.github.com/organizations/362307611/team/21153018/repos",
+        "type": "organization",
+        "organization_id": 362307611,
+        "permission": "pull",
+        "parent": null
+      }
+    ]
+  }
+}

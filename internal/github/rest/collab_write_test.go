@@ -136,8 +136,10 @@ func TestAddCollaboratorRefusals(t *testing.T) {
 	}{
 		{"anonymous", "", "acme/api", "erin", "", http.StatusUnauthorized, "Requires authentication"},
 		{"the App's bot", world.AppBot, "acme/api", "erin", "", http.StatusForbidden, "Resource not accessible by integration"},
-		{"a writer", "alice", "acme/ops", "erin", "", http.StatusForbidden, msgNeedRepoAdmin},
-		{"a maintainer", "mia", "acme/api", "erin", "", http.StatusForbidden, msgNeedRepoAdmin},
+		// A 404, as for a repository they can't see (captured: org-writes
+		// repo pieces 025).
+		{"a writer", "alice", "acme/ops", "erin", "", http.StatusNotFound, "Not Found"},
+		{"a maintainer", "mia", "acme/api", "erin", "", http.StatusNotFound, "Not Found"},
 		{"one the viewer can't see", "erin", "acme/ops", "erin", "", http.StatusNotFound, "Not Found"},
 		{"no such user", world.Owner, "acme/api", "nobody", "", http.StatusNotFound, "Not Found"},
 		{"an organisation", world.Owner, "acme/api", "acme", "", http.StatusNotFound, "Not Found"},
@@ -182,7 +184,8 @@ func TestRemoveCollaborator(t *testing.T) {
 		name, login, repo, user string
 		status                  int
 	}{
-		{"a writer removing another", "bob", "acme/ops", "tom", http.StatusForbidden},
+		// Captured: org-writes repo pieces 032.
+		{"a writer removing another", "bob", "acme/ops", "tom", http.StatusNotFound},
 		{"one the viewer can't see", "erin", "acme/ops", "bob", http.StatusNotFound},
 		{"no such user", world.Owner, "acme/ops", "nobody", http.StatusNotFound},
 		{"anonymous", "", "acme/api", "bob", http.StatusUnauthorized},

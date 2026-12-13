@@ -38,7 +38,15 @@ func applySSHKeyAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 }
 
 func applySSHKeyRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.SSHKeyRemoved) error {
-	return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE id = ? AND user_id = `+userByLogin, p.ID, key(p.Login))
+	if p.ID != 0 {
+		return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE id = ? AND user_id = `+userByLogin, p.ID, key(p.Login))
+	}
+	k, err := orgdomain.ParseSSHKey(p.Key)
+	if err != nil {
+		return fmt.Errorf("ssh key: %w", err) // checked when the log took it
+	}
+	return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE use = ? AND key = ? AND user_id = `+userByLogin,
+		string(p.Use), string(k), key(p.Login))
 }
 
 func applySocialAccountAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.SocialAccountAdded) error {

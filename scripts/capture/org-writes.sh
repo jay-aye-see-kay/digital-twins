@@ -1,63 +1,124 @@
 #!/usr/bin/env bash
 # Capture: milestone 1's writes (card 049, part 1), with a permitted and a
-# denied viewer for each and a read after each, run once per REST API version
-# (the second pass restores what the first changed) and then through GraphQL:
+# denied viewer for each and a read after each, in each REST API version
+# (1 is 2022-11-28, 2 is 2026-03-10) and then through GraphQL. It runs in
+# pieces, one sitting each, each its own capture (captures/<run>-org-writes-
+# <piece>), so a refusal from GitHub loses one piece, not the run:
 #
-#   - organisation membership: a member's role changed and restored, public
-#     membership set and removed, and the refusals of invitations and member
-#     removals (the invitation lifecycle is org-lifecycle.sh's: GitHub allows
-#     50 invitation-type changes per org per 24 hours, role changes included,
-#     and it ran out on 2026-12-03);
-#   - the organisation's description and location edited, then restored;
-#   - a repository of its own (cap-w-<run>-<n>): created, read as each viewer,
-#     updated (settings, archived, visibility), topics, collaborators and
-#     invitations (bravo added directly, charlie invited and declining,
-#     invited and cancelled, invited and accepting, then removed as an
-#     outside collaborator), watched, starred, then deleted; and one in
-#     admin's own account (cap-u-<run>-<n>), created and deleted;
-#   - a team and a child team, with a member and a repository, then deleted;
-#   - alpha following bravo; blocks; alpha's profile, keys and social account.
+#   PIECES="members-2" scripts/capture/org-writes.sh   # one piece
+#   PIECES="blocks-1 blocks-2" scripts/capture/org-writes.sh
 #
-# 4 invitation-type changes (alpha made an owner and back, per pass), 6 if
-# removing charlie as an outside collaborator cancels his org invitation (he
-# is then invited again). Tokens: docs/test-org.md "Runbook" (alpha needs
-# admin:public_key, admin:ssh_signing_key, user and write:org; bravo user).
-# Dry-run it first: scripts/capture/dry-run.sh (card 087).
+# The pieces, in the order they must run (unset PIECES runs them all, for a
+# dry run):
+#
+#   members-N  organisation membership: a member's role changed and restored,
+#              public membership set and removed, the refusals of invitations
+#              and member removals (the invitation lifecycle is
+#              org-lifecycle.sh's: GitHub allows 50 invitation-type changes
+#              per org per 24 hours, role changes included); the org's
+#              description and location edited, then restored.
+#   create     in 2026-03-10: creating a repository refused (a member, no
+#              credentials, a duplicate, invalid names), and the one the
+#              later pieces share (cap-writes) created and read as each
+#              viewer; in admin's own account, the refusals only.
+#   repo-N     the shared repository updated (settings, archived,
+#              visibility), topics, collaborators and invitations (bravo
+#              added directly, charlie invited and declining, invited and
+#              cancelled, invited and accepting, then removed as an outside
+#              collaborator), watched, starred; alpha following bravo; the
+#              settings put back for the next piece.
+#   teams-N    a team and a child team, with a member and the shared
+#              repository, then deleted.
+#   blocks-N   blocks. profile-N: alpha's profile, keys and social account.
+#   graphql    the same writes as mutations, on a repository createRepository
+#              makes (deleted at the end), and changeUserStatus.
+#   delete     in 2026-03-10: the shared repository deleted.
+#
+# members-1 and the 2022-11-28 creations (in the org and in admin's account)
+# were recorded on 2026-12-10 (captures/20261210T031502Z-org-writes, stopped
+# by GitHub's content-creation limit at the next creation), so those aren't
+# run again. Only two repositories are created (create's and graphql's),
+# each in its own sitting: GitHub's secondary limit refused admin's third
+# repository in a short time on 2026-12-09 and 2026-12-10, slow or fast.
+# Run it with CAPTURE_WRITE_GAP=8 (lib.sh).
+#
+# 2 invitation-type changes per members piece (alpha made an owner and
+# back), and one per repo piece if removing charlie as an outside
+# collaborator cancels his org invitation (he is then invited again).
+# Tokens: docs/test-org.md "Runbook" (alpha needs admin:public_key,
+# admin:ssh_signing_key, user and write:org; bravo user). Dry-run it first:
+# scripts/capture/dry-run.sh (card 087).
 #
 # Only the owner and members of ghtwin-lab are touched; nothing that exists
-# before the run is deleted. An EXIT trap undoes anything left (it uses gh
-# directly, so it saves nothing). NOT YET RUN: the 2026-12-03 attempts hit the
-# invitation limit, and alpha was an owner for the rest of that run, so no
-# capture of it was kept (docs/raw-captures.md#card-049-progress). It runs only
-# when alpha is a plain member and charlie has a pending invitation.
+# before the run is deleted. An EXIT trap undoes what the failing piece left
+# (it uses gh directly, so it saves nothing), except the shared repository,
+# which only the delete piece deletes. Each piece checks the org first: alpha
+# a plain member, charlie a pending invitee, and the shared repository there
+# (or, for create, not yet).
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
 
-RUN=$(date -u +%Y%m%dT%H%M%SZ)
-capture_start "$RUN-org-writes"
+ALL_PIECES="members-1 members-2 create repo-1 repo-2 teams-1 teams-2 blocks-1 blocks-2 profile-1 profile-2 graphql delete"
+PIECES=${PIECES:-$ALL_PIECES}
+for piece in $PIECES; do
+  [[ " $ALL_PIECES " == *" $piece "* ]] || { echo "no piece $piece: the pieces are $ALL_PIECES" >&2; exit 1; }
+done
 O=ghtwin-lab
+S=cap-writes # the repository the pieces share, from create to delete
 CHARLIE_ID=$(lab_id charlie 362330955)
 ALPHA_ID=$(lab_id alpha 362317378)
-THROWAWAY=()      # repositories to delete on the way out
-USER_THROWAWAY=() # owner/name of repositories made in a user's account
-TEAMS=()          # team slugs to delete on the way out
+THROWAWAY=() # repositories to delete on the way out
+TEAMS=()     # team slugs to delete on the way out
+PIECE=       # the piece running, for the undo
 
 gh_as() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/$1" gh "${@:2}"; }
 
+# reset_shared: the shared repository as create left it, after a repo piece
+# fails partway (the pass itself puts its settings back as it ends).
+reset_shared() {
+  local inv
+  gh_as admin api -X PATCH "/repos/$O/$S" -F archived=false >/dev/null 2>&1
+  gh_as admin api -X PATCH "/repos/$O/$S" --input - >/dev/null 2>&1 <<<'{"visibility":"private","description":"Capture repository.","homepage":"","has_issues":true,"has_projects":true}'
+  gh_as admin api -X PUT "/repos/$O/$S/topics" --input - >/dev/null 2>&1 <<<'{"names":[]}'
+  gh_as admin api -X DELETE "/repos/$O/$S/collaborators/ghtwin-bravo" >/dev/null 2>&1
+  for inv in $(gh_as admin api "/repos/$O/$S/invitations" --jq '.[].id' 2>/dev/null); do
+    gh_as admin api -X DELETE "/repos/$O/$S/invitations/$inv" >/dev/null 2>&1
+  done
+  if gh_as admin api "/orgs/$O/outside_collaborators" --jq '.[].login' 2>/dev/null | grep -qx ghtwin-charlie; then
+    gh_as admin api -X DELETE "/orgs/$O/outside_collaborators/ghtwin-charlie" >/dev/null 2>&1
+  fi
+  gh_as alpha api -X DELETE "/repos/$O/$S/subscription" >/dev/null 2>&1
+  gh_as alpha api -X DELETE "/user/starred/$O/$S" >/dev/null 2>&1
+}
+
+# undo: what the failing piece may have left; only its own kind of change,
+# so a quiet piece makes no write on the way out.
 undo() {
   set +e
-  local r t id
+  local r t
   for r in ${THROWAWAY[@]+"${THROWAWAY[@]}"}; do gh_as admin api -X DELETE "/repos/$O/$r" >/dev/null 2>&1; done
-  for r in ${USER_THROWAWAY[@]+"${USER_THROWAWAY[@]}"}; do gh_as "${r%%:*}" api -X DELETE "/repos/${r#*:}" >/dev/null 2>&1; done
   for t in ${TEAMS[@]+"${TEAMS[@]}"}; do gh_as admin api -X DELETE "/orgs/$O/teams/$t" >/dev/null 2>&1; done
-  [ -z "${ORG_PROFILE:-}" ] || gh_as admin api -X PATCH "/orgs/$O" --input - <<<"$ORG_PROFILE" >/dev/null 2>&1
-  gh_as admin api -X PUT "/orgs/$O/memberships/ghtwin-alpha" -f role=member >/dev/null 2>&1
-  gh_as alpha api -X DELETE "/orgs/$O/public_members/ghtwin-alpha" >/dev/null 2>&1
-  gh_as alpha api -X DELETE "/user/following/ghtwin-bravo" >/dev/null 2>&1
-  gh_as bravo api -X DELETE "/user/blocks/ghtwin-charlie" >/dev/null 2>&1
-  [ -z "${BLOCK_TARGET:-}" ] || gh_as admin api -X DELETE "/orgs/$O/blocks/$BLOCK_TARGET" >/dev/null 2>&1
-  [ -z "${ALPHA_PROFILE:-}" ] || restore_profile # card 080
+  case $PIECE in
+  members-*)
+    [ -z "${ORG_PROFILE:-}" ] || gh_as admin api -X PATCH "/orgs/$O" --input - <<<"$ORG_PROFILE" >/dev/null 2>&1
+    [ "$(gh_as admin api "/orgs/$O/memberships/ghtwin-alpha" --jq .role 2>/dev/null)" = member ] ||
+      gh_as admin api -X PUT "/orgs/$O/memberships/ghtwin-alpha" -f role=member >/dev/null 2>&1
+    gh_as alpha api -X DELETE "/orgs/$O/public_members/ghtwin-alpha" >/dev/null 2>&1
+    ;;
+  repo-*)
+    reset_shared
+    gh_as alpha api -X DELETE "/user/following/ghtwin-bravo" >/dev/null 2>&1
+    ;;
+  blocks-*)
+    gh_as bravo api -X DELETE "/user/blocks/ghtwin-charlie" >/dev/null 2>&1
+    [ -z "${BLOCK_TARGET:-}" ] || gh_as admin api -X DELETE "/orgs/$O/blocks/$BLOCK_TARGET" >/dev/null 2>&1
+    ;;
+  profile-* | graphql)
+    restore_profile # card 080
+    gh_as alpha api -X DELETE "/user/following/ghtwin-bravo" >/dev/null 2>&1
+    ;;
+  esac
   # charlie must end as a pending direct member (and never an active one)
   if gh_as admin api "/orgs/$O/members" --jq '.[].login' 2>/dev/null | grep -qx ghtwin-charlie; then
     gh_as admin api -X DELETE "/orgs/$O/memberships/ghtwin-charlie" >/dev/null 2>&1
@@ -67,18 +128,24 @@ undo() {
   fi
   _capture_cleanup
 }
-trap undo EXIT
 
 ANON_GETS=0
 # The org must be as docs/test-org.md describes before anything changes: GitHub
 # allows 50 invitation-type changes (invitations and role changes) per org per
 # 24 hours, and a run that dies after a role change can't undo it once the limit
 # is spent (2026-12-03: alpha stayed an owner and charlie lost his invitation).
-precondition() {
+# The shared repository must be there for the pieces after create, and not
+# before it.
+precondition() { # <piece>
   [ "$(gh_as admin api "/orgs/$O/memberships/ghtwin-alpha" --jq .role)" = member ] || { echo "alpha is not a plain member: restore it first" >&2; exit 1; }
   gh_as admin api "/orgs/$O/invitations" --jq '.[].login' | grep -qx ghtwin-charlie || { echo "charlie has no pending invitation: restore it first" >&2; exit 1; }
+  local there=no
+  gh_as admin api "/repos/$O/$S" >/dev/null 2>&1 && there=yes
+  case $1 in
+  create) [ $there = no ] || { echo "$O/$S is already there: create ran (delete it by hand only if create's capture was thrown away)" >&2; exit 1; } ;;
+  repo-* | teams-* | delete) [ $there = yes ] || { echo "$O/$S isn't there: run the create piece first" >&2; exit 1; } ;;
+  esac
 }
-precondition
 # The org's profile, restored after orgs/update (by the pass and the undo).
 # GitHub's PATCH takes "" for a field to clear; believed to read back as
 # null, as it was (a recording will say).
@@ -118,38 +185,35 @@ expect() {
   echo "note: status $CAPTURE_STATUS, not $* ($CAPTURE_FILE)" >&2
 }
 
-repo_pass() { # <n>: a repository's life
-  local n=$1 R="cap-w-${RUN,,}-$1"
-  THROWAWAY+=("$R")
-  note "REST $API_VERSION: a member can't create a repository; the owner can; a duplicate, an invalid name and no credentials are refused"
-  THROWAWAY+=("$R-alpha") # GitHub let a member create one (2026-12-03)
-  pause; rest alpha POST "/orgs/$O/repos" "$(jq -nc --arg n "$R-alpha" '{name: $n, private: true}')"; expect 403 404
-  pause; arest POST "/orgs/$O/repos" "$(jq -nc --arg n "$R" '{name: $n, private: true}')"; expect 401
-  create_pause; rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$R" '{name: $n, private: true, description: "Capture repository.", has_wiki: true, auto_init: true}')"; must 201
-  pause; rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$R" '{name: $n, private: true}')"; expect 422
+# create (2026-03-10 only: 2022-11-28's creations were recorded on 2026-12-10,
+# with every viewer's read of the new repository): the one creation of a
+# repository in REST, the shared repository.
+create_piece() {
+  note "REST $API_VERSION: a member can't create a repository; the owner can (the repository the later pieces share); a duplicate, invalid names and no credentials are refused"
+  THROWAWAY+=("$S-alpha") # GitHub let a member create one (2026-12-03)
+  pause; rest alpha POST "/orgs/$O/repos" "$(jq -nc --arg n "$S-alpha" '{name: $n, private: true}')"; expect 403 404
+  pause; arest POST "/orgs/$O/repos" "$(jq -nc --arg n "$S" '{name: $n, private: true}')"; expect 401
+  create_pause; rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$S" '{name: $n, private: true, description: "Capture repository.", has_wiki: true, auto_init: true}')"; must 201
+  pause; rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$S" '{name: $n, private: true}')"; expect 422
   rest admin POST "/orgs/$O/repos" '{"name":"","private":true}'; expect 422
   rest admin POST "/orgs/$O/repos" '{"private":true}'; expect 422
-  THROWAWAY+=("$R-v") # in case GitHub ignores the visibility
-  rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$R-v" '{name: $n, visibility: "nope"}')"; expect 422
   sleep 3
   for p in admin alpha bravo charlie anon; do
-    vrest $p GET "/repos/$O/$R"
-    vrest $p GET "/repos/$O/$R/collaborators"
+    vrest $p GET "/repos/$O/$S"
+    vrest $p GET "/repos/$O/$S/collaborators"
   done
   rest admin GET "/orgs/$O/repos?type=private&per_page=100"
   rest alpha GET "/users/ghtwin-admin/repos"
-  note "REST $API_VERSION: a repository in the owner's own account: created, read, a duplicate and no credentials refused, deleted"
-  local U="cap-u-${RUN,,}-$1"
-  USER_THROWAWAY+=("admin:ghtwin-admin/$U")
-  arest POST /user/repos "$(jq -nc --arg n "$U" '{name: $n}')"; expect 401
-  create_pause; rest admin POST /user/repos "$(jq -nc --arg n "$U" '{name: $n, private: true, description: "Capture repository.", auto_init: true}')"; must 201
-  pause; rest admin POST /user/repos "$(jq -nc --arg n "$U" '{name: $n}')"; expect 422
-  rest admin POST /user/repos '{"name":""}'; expect 422
-  sleep 3
-  rest admin GET "/repos/ghtwin-admin/$U"
-  rest alpha GET "/repos/ghtwin-admin/$U"
-  pause; rest admin DELETE "/repos/ghtwin-admin/$U"; expect 204
+  note "REST $API_VERSION: a repository in the owner's own account: no credentials and an empty name are refused (the creation was recorded in 2022-11-28; each one counts toward GitHub's content-creation limit)"
+  arest POST /user/repos '{"name":"cap-u-never"}'; expect 401
+  pause; rest admin POST /user/repos '{"name":""}'; expect 422
+}
 
+# repo-N: the shared repository's settings, topics, collaborators,
+# invitations, watching and starring, and alpha following bravo, put back as
+# create left them at the end.
+repo_pass() { # <n>
+  local R=$S
   note "REST $API_VERSION: update settings: a read member is refused, the owner changes the description, homepage and features"
   pause; rest alpha PATCH "/repos/$O/$R" '{"description":"Not allowed."}'; expect 403 404
   pause; rest admin PATCH "/repos/$O/$R" '{"description":"Capture repository, edited.","homepage":"https://example.com/capture","has_issues":false,"has_projects":false}'; expect 200
@@ -265,25 +329,31 @@ repo_pass() { # <n>: a repository's life
   pause; rest alpha DELETE "/user/following/ghtwin-bravo"; expect 204
   rest alpha GET "/user/following"
 
-  note "REST $API_VERSION: delete: a read member is refused, the owner deletes it, then it and a second delete are 404"
-  pause; rest alpha DELETE "/repos/$O/$R"; expect 403 404
-  pause; rest admin DELETE "/repos/$O/$R"; expect 204
-  for p in admin alpha anon; do vrest $p GET "/repos/$O/$R"; done
-  rest admin DELETE "/repos/$O/$R"; expect 404
+  note "REST $API_VERSION: the settings put back as create left them, for the next piece"
+  pause; rest admin PATCH "/repos/$O/$R" '{"description":"Capture repository.","homepage":"","has_issues":true,"has_projects":true}'; expect 200
+}
+
+# delete (2026-03-10; 2022-11-28's delete is graphql's): the shared repository.
+delete_piece() {
+  note "REST $API_VERSION: delete: a read member is refused, the owner deletes the shared repository, then it and a second delete are 404"
+  pause; rest alpha DELETE "/repos/$O/$S"; expect 403 404
+  pause; rest admin DELETE "/repos/$O/$S"; expect 204
+  for p in admin alpha anon; do vrest $p GET "/repos/$O/$S"; done
+  rest admin DELETE "/repos/$O/$S"; expect 404
   rest admin GET "/orgs/$O/repos?type=private&per_page=100"
 }
 
 team_pass() { # <n>
-  local n=$1 T="cap-team-${RUN,,}-$1" C="cap-child-${RUN,,}-$1" R="cap-w-${RUN,,}-t$1"
-  THROWAWAY+=("$R"); TEAMS+=("$C" "$T")
-  note "REST $API_VERSION: teams: create (a member is refused), a child team, a member and a repository"
+  local n=$1 T="cap-team-${RUN,,}-$1" C="cap-child-${RUN,,}-$1" R=$S
+  TEAMS+=("$C" "$T")
+  note "REST $API_VERSION: teams: create (a member is refused), a child team, a member and the shared repository"
   TEAMS+=("$T-alpha") # GitHub let a member create one (2026-12-03)
   pause; rest alpha POST "/orgs/$O/teams" "$(jq -nc --arg n "$T-alpha" '{name: $n}')"; expect 201 403 404
+  local alpha_team=; [ "$CAPTURE_STATUS" != 201 ] || alpha_team=$(last -r .slug) # GitHub let her (2026-12-13)
   create_pause; rest admin POST "/orgs/$O/teams" "$(jq -nc --arg n "$T" '{name: $n, description: "Capture team.", privacy: "closed"}')"; must 201
   local tid; tid=$(last -r .id)
   rest admin POST "/orgs/$O/teams" "$(jq -nc --arg n "$T" '{name: $n}')"; expect 422
   create_pause; rest admin POST "/orgs/$O/teams" "$(jq -nc --arg n "$C" --argjson p "$tid" '{name: $n, privacy: "closed", parent_team_id: $p}')"; must 201
-  create_pause; rest admin POST "/orgs/$O/repos" "$(jq -nc --arg n "$R" '{name: $n, private: true, auto_init: true}')"; must 201
   sleep 3
   for p in admin alpha charlie; do
     vrest $p GET "/orgs/$O/teams"
@@ -323,8 +393,12 @@ team_pass() { # <n>
   pause; rest admin DELETE "/orgs/$O/teams/$C"; expect 204
   pause; rest admin DELETE "/orgs/$O/teams/$T"; expect 204
   rest admin GET "/orgs/$O/teams/$T"
+  if [ -n "$alpha_team" ]; then
+    note "REST $API_VERSION: teams: alpha deletes the team she made (its maintainer)"
+    pause; rest alpha DELETE "/orgs/$O/teams/$alpha_team"; expect 204 403 404
+    [ "$CAPTURE_STATUS" = 204 ] || { pause; rest admin DELETE "/orgs/$O/teams/$alpha_team"; expect 204; }
+  fi
   rest admin GET "/orgs/$O/teams"
-  rest admin DELETE "/repos/$O/$R"; expect 204
 }
 
 member_pass() { # <n>
@@ -473,72 +547,90 @@ profile_pass() { # <n>
   restore_profile
 }
 
-for N in 1 2; do
-  if [ "$N" = 1 ]; then API_VERSION=2022-11-28; else API_VERSION=2026-03-10; fi
-  member_pass "$N"
-  repo_pass "$N"
-  team_pass "$N"
-  block_pass "$N"
-  profile_pass "$N"
+# graphql: the same writes as mutations, on a repository of its own (the one
+# createRepository makes), deleted over REST in 2022-11-28.
+graphql_piece() {
+  G="cap-gq-${RUN,,}"
+  THROWAWAY+=("$G")
+  gql admin "query Ids { organization(login: \"$O\") { id } alpha: user(login: \"ghtwin-alpha\") { id } bravo: user(login: \"ghtwin-bravo\") { id } charlie: user(login: \"ghtwin-charlie\") { id } }"
+  ORG_ID=$(last -r .data.organization.id)
+  ALPHA=$(last -r .data.alpha.id)
+  BRAVO=$(last -r .data.bravo.id)
+  note "GraphQL: createRepository: a member is refused, the owner creates a repository, a duplicate and a bad visibility are errors"
+  THROWAWAY+=("$G-alpha")
+  pause; gql alpha "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id name } } }" "$(jq -nc --arg n "$G-alpha" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture."}}')"
+  create_pause; gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { clientMutationId repository { id databaseId name nameWithOwner visibility description isPrivate createdAt updatedAt } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture.", clientMutationId: "cap"}}')"
+  GID=$(last -r .data.createRepository.repository.id)
+  [ "$GID" != null ] || { echo "createRepository failed" >&2; exit 1; }
+  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE"}}')"
+  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {name: "x", ownerId: $o, visibility: "NOPE"}}')"
+  sleep 3
+  RQ="repository(owner: \"$O\", name: \"$G\") { id name description homepageUrl visibility isArchived hasIssuesEnabled hasWikiEnabled updatedAt viewerPermission viewerHasStarred stargazerCount viewerSubscription repositoryTopics(first: 5) { nodes { topic { name } } } collaborators(first: 5) { totalCount edges { permission node { login } } } }"
+  for p in admin alpha charlie; do gql $p "query Repo { $RQ }"; done
+  note "GraphQL: updateRepository, archive, unarchive, updateTopics"
+  pause; gql alpha "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id description } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, description: "No."}}')"
+  pause; gql admin "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id description homepageUrl hasIssuesEnabled hasWikiEnabled updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, description: "Capture, edited.", homepageUrl: "https://example.com/g", hasIssuesEnabled: false, hasWikiEnabled: false}}')"
+  gql admin "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
+  gql admin "query Repo { $RQ }"
+  pause; gql alpha "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
+  pause; gql admin "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
+  gql admin "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
+  pause; gql admin "mutation Unarch(\$i: UnarchiveRepositoryInput!) { unarchiveRepository(input: \$i) { repository { id isArchived updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
+  pause; gql alpha "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { invalidTopicNames repository { id repositoryTopics(first: 5) { nodes { topic { name } } } } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: ["capture"]}}')"
+  pause; gql admin "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { invalidTopicNames repository { id repositoryTopics(first: 5) { nodes { topic { name } } } } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: ["ghtwin", "Bad Topic"]}}')"
+  gql admin "query Repo { $RQ }"
+  gql alpha "query Topic { a: topic(name: \"ghtwin\") { id name } b: topic(name: \"GhTwin\") { name } c: topic(name: \"ghtwin-never-a-topic-7d1\") { name } }"
+  # card 085: a lab topic's related topics, stars and repositories
+  gql alpha "query TopicFields { topic(name: \"ghtwin\") { relatedTopics { name } stargazerCount viewerHasStarred stargazers(first: 5) { totalCount } repositories(first: 5) { totalCount nodes { nameWithOwner } } } }"
+  pause; gql admin "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { repository { id } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: []}}')"
+  note "GraphQL: stars, subscription and follows"
+  pause; gql alpha "mutation Star(\$i: AddStarInput!) { addStar(input: \$i) { starrable { __typename ... on Repository { stargazerCount viewerHasStarred } } } }" "$(jq -nc --arg r "$GID" '{i: {starrableId: $r}}')"
+  gql alpha "query Repo { $RQ }"
+  pause; gql alpha "mutation Unstar(\$i: RemoveStarInput!) { removeStar(input: \$i) { starrable { __typename ... on Repository { stargazerCount viewerHasStarred } } } }" "$(jq -nc --arg r "$GID" '{i: {starrableId: $r}}')"
+  pause; gql alpha "mutation Sub(\$i: UpdateSubscriptionInput!) { updateSubscription(input: \$i) { subscribable { __typename viewerSubscription } } }" "$(jq -nc --arg r "$GID" '{i: {subscribableId: $r, state: "SUBSCRIBED"}}')"
+  pause; gql alpha "mutation Sub(\$i: UpdateSubscriptionInput!) { updateSubscription(input: \$i) { subscribable { viewerSubscription } } }" "$(jq -nc --arg r "$GID" '{i: {subscribableId: $r, state: "UNSUBSCRIBED"}}')"
+  pause; gql alpha "mutation Follow(\$i: FollowUserInput!) { followUser(input: \$i) { user { login viewerIsFollowing } } }" "$(jq -nc --arg u "$BRAVO" '{i: {userId: $u}}')"
+  pause; gql alpha "mutation Unfollow(\$i: UnfollowUserInput!) { unfollowUser(input: \$i) { user { login viewerIsFollowing } } }" "$(jq -nc --arg u "$BRAVO" '{i: {userId: $u}}')"
+  note "GraphQL: removeOutsideCollaborator, for a user who isn't one"
+  pause; gql alpha "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
+  pause; gql admin "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
+  note "delete the repository (REST: GraphQL's deleteRepository is out of scope), then read it"
+  pause; rest admin DELETE "/repos/$O/$G"; expect 204
+  gql admin "query Repo { $RQ }"
+
+  # card 080: changeUserStatus as alpha, limited to the org (charlie's read is
+  # FLAGGED, see profile_pass), then cleared.
+  note "GraphQL: changeUserStatus: alpha sets a status limited to the org, read by bravo and charlie, a long message refused, then cleared"
+  SQ="user(login: \"ghtwin-alpha\") { status { id emoji emojiHTML message indicatesLimitedAvailability expiresAt createdAt updatedAt organization { login } } }"
+  pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { clientMutationId status { id emoji message indicatesLimitedAvailability expiresAt organization { login } user { login } } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {emoji: ":books:", message: "Capturing", limitedAvailability: true, expiresAt: "2030-01-01T00:00:00Z", organizationId: $o, clientMutationId: "cap"}}')"
+  for p in alpha bravo charlie; do gql $p "query Status { $SQ }"; done
+  gql admin "query Statuses { organization(login: \"$O\") { memberStatuses(first: 10) { totalCount nodes { message user { login } } } } }"
+  pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" "$(jq -nc '{i: {message: ("x" * 81)}}')"
+  pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" '{"i":{}}'
+  gql bravo "query Status { $SQ }"
+}
+
+for piece in $PIECES; do
+  PIECE=$piece
+  RUN=$(date -u +%Y%m%dT%H%M%SZ)
+  N=${piece##*-}
+  case $N in 1) API_VERSION=2022-11-28 ;; *) N=2 API_VERSION=2026-03-10 ;; esac
+  [ "$piece" != graphql ] || { N=1; API_VERSION=2022-11-28; }
+  precondition "$piece"
+  capture_start "$RUN-org-writes-$piece"
+  trap undo EXIT # capture_start's trap is the undo's last step
+  echo "== $piece ($API_VERSION): captures/$RUN-org-writes-$piece" >&2
+  case $piece in
+  members-*) member_pass "$N" ;;
+  create) create_piece ;;
+  repo-*) repo_pass "$N" ;;
+  teams-*) team_pass "$N" ;;
+  blocks-*) block_pass "$N" ;;
+  profile-*) profile_pass "$N" ;;
+  graphql) graphql_piece ;;
+  delete) delete_piece ;;
+  esac
+  echo "== $piece done: $CAPTURE_WRITES writes so far" >&2
+  PIECE= THROWAWAY=() TEAMS=() # the piece cleaned up after itself
+  _capture_cleanup
 done
-API_VERSION=2022-11-28
-
-# GraphQL: the same writes as mutations.
-G="cap-gq-${RUN,,}"
-THROWAWAY+=("$G")
-gql admin "query Ids { organization(login: \"$O\") { id } alpha: user(login: \"ghtwin-alpha\") { id } bravo: user(login: \"ghtwin-bravo\") { id } charlie: user(login: \"ghtwin-charlie\") { id } }"
-ORG_ID=$(last -r .data.organization.id)
-ALPHA=$(last -r .data.alpha.id)
-BRAVO=$(last -r .data.bravo.id)
-note "GraphQL: createRepository: a member is refused, the owner creates a repository, a duplicate and a bad visibility are errors"
-THROWAWAY+=("$G-alpha")
-pause; gql alpha "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id name } } }" "$(jq -nc --arg n "$G-alpha" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture."}}')"
-create_pause; gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { clientMutationId repository { id databaseId name nameWithOwner visibility description isPrivate createdAt updatedAt } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture.", clientMutationId: "cap"}}')"
-GID=$(last -r .data.createRepository.repository.id)
-[ "$GID" != null ] || { echo "createRepository failed" >&2; exit 1; }
-gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE"}}')"
-gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {name: "x", ownerId: $o, visibility: "NOPE"}}')"
-sleep 3
-RQ="repository(owner: \"$O\", name: \"$G\") { id name description homepageUrl visibility isArchived hasIssuesEnabled hasWikiEnabled updatedAt viewerPermission viewerHasStarred stargazerCount viewerSubscription repositoryTopics(first: 5) { nodes { topic { name } } } collaborators(first: 5) { totalCount edges { permission node { login } } } }"
-for p in admin alpha charlie; do gql $p "query Repo { $RQ }"; done
-note "GraphQL: updateRepository, archive, unarchive, updateTopics"
-pause; gql alpha "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id description } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, description: "No."}}')"
-pause; gql admin "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id description homepageUrl hasIssuesEnabled hasWikiEnabled updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, description: "Capture, edited.", homepageUrl: "https://example.com/g", hasIssuesEnabled: false, hasWikiEnabled: false}}')"
-gql admin "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
-gql admin "query Repo { $RQ }"
-pause; gql alpha "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
-pause; gql admin "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
-gql admin "mutation Arch(\$i: ArchiveRepositoryInput!) { archiveRepository(input: \$i) { repository { id isArchived } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
-pause; gql admin "mutation Unarch(\$i: UnarchiveRepositoryInput!) { unarchiveRepository(input: \$i) { repository { id isArchived updatedAt } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r}}')"
-pause; gql alpha "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { invalidTopicNames repository { id repositoryTopics(first: 5) { nodes { topic { name } } } } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: ["capture"]}}')"
-pause; gql admin "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { invalidTopicNames repository { id repositoryTopics(first: 5) { nodes { topic { name } } } } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: ["ghtwin", "Bad Topic"]}}')"
-gql admin "query Repo { $RQ }"
-gql alpha "query Topic { a: topic(name: \"ghtwin\") { id name } b: topic(name: \"GhTwin\") { name } c: topic(name: \"ghtwin-never-a-topic-7d1\") { name } }"
-# card 085: a lab topic's related topics, stars and repositories
-gql alpha "query TopicFields { topic(name: \"ghtwin\") { relatedTopics { name } stargazerCount viewerHasStarred stargazers(first: 5) { totalCount } repositories(first: 5) { totalCount nodes { nameWithOwner } } } }"
-pause; gql admin "mutation Topics(\$i: UpdateTopicsInput!) { updateTopics(input: \$i) { repository { id } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, topicNames: []}}')"
-note "GraphQL: stars, subscription and follows"
-pause; gql alpha "mutation Star(\$i: AddStarInput!) { addStar(input: \$i) { starrable { __typename ... on Repository { stargazerCount viewerHasStarred } } } }" "$(jq -nc --arg r "$GID" '{i: {starrableId: $r}}')"
-gql alpha "query Repo { $RQ }"
-pause; gql alpha "mutation Unstar(\$i: RemoveStarInput!) { removeStar(input: \$i) { starrable { __typename ... on Repository { stargazerCount viewerHasStarred } } } }" "$(jq -nc --arg r "$GID" '{i: {starrableId: $r}}')"
-pause; gql alpha "mutation Sub(\$i: UpdateSubscriptionInput!) { updateSubscription(input: \$i) { subscribable { __typename viewerSubscription } } }" "$(jq -nc --arg r "$GID" '{i: {subscribableId: $r, state: "SUBSCRIBED"}}')"
-pause; gql alpha "mutation Sub(\$i: UpdateSubscriptionInput!) { updateSubscription(input: \$i) { subscribable { viewerSubscription } } }" "$(jq -nc --arg r "$GID" '{i: {subscribableId: $r, state: "UNSUBSCRIBED"}}')"
-pause; gql alpha "mutation Follow(\$i: FollowUserInput!) { followUser(input: \$i) { user { login viewerIsFollowing } } }" "$(jq -nc --arg u "$BRAVO" '{i: {userId: $u}}')"
-pause; gql alpha "mutation Unfollow(\$i: UnfollowUserInput!) { unfollowUser(input: \$i) { user { login viewerIsFollowing } } }" "$(jq -nc --arg u "$BRAVO" '{i: {userId: $u}}')"
-note "GraphQL: removeOutsideCollaborator, for a user who isn't one"
-pause; gql alpha "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
-pause; gql admin "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
-note "delete the repository (REST: GraphQL's deleteRepository is out of scope), then read it"
-pause; rest admin DELETE "/repos/$O/$G"; expect 204
-gql admin "query Repo { $RQ }"
-
-# card 080: changeUserStatus as alpha, limited to the org (charlie's read is
-# FLAGGED, see profile_pass), then cleared.
-note "GraphQL: changeUserStatus: alpha sets a status limited to the org, read by bravo and charlie, a long message refused, then cleared"
-SQ="user(login: \"ghtwin-alpha\") { status { id emoji emojiHTML message indicatesLimitedAvailability expiresAt createdAt updatedAt organization { login } } }"
-pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { clientMutationId status { id emoji message indicatesLimitedAvailability expiresAt organization { login } user { login } } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {emoji: ":books:", message: "Capturing", limitedAvailability: true, expiresAt: "2030-01-01T00:00:00Z", organizationId: $o, clientMutationId: "cap"}}')"
-for p in alpha bravo charlie; do gql $p "query Status { $SQ }"; done
-gql admin "query Statuses { organization(login: \"$O\") { memberStatuses(first: 10) { totalCount nodes { message user { login } } } } }"
-pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" "$(jq -nc '{i: {message: ("x" * 81)}}')"
-pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" '{"i":{}}'
-gql bravo "query Status { $SQ }"

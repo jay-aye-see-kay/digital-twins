@@ -245,7 +245,7 @@ func (s *service) createRepo(ctx context.Context, x *exchange, v auth.Viewer, c 
 	}); err != nil {
 		return nil, err
 	}
-	body, err := s.writtenRepo(ctx, x, v, c.owner+"/"+p.Name)
+	body, err := s.writtenRepo(ctx, x, v, c.owner+"/"+p.Name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -254,15 +254,15 @@ func (s *service) createRepo(ctx context.Context, x *exchange, v auth.Viewer, c 
 
 // checkRepoName answers for a name the twin won't create as asked
 // (orgdomain.CheckNewRepoName, the rule GraphQL's createRepository shares):
-// an empty one is GitHub's 422, and one GitHub would rewrite is "not
-// implemented".
+// an empty one is GitHub's 422 (blankRepoName), and one GitHub would rewrite
+// is "not implemented".
 func (x *exchange) checkRepoName(name string) error {
 	err := orgdomain.CheckNewRepoName(name)
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, orgdomain.ErrNameTooShort):
-		return x.validationFailed(msgCreateFailed, nameError(orgdomain.NameTooShort))
+		return x.validationFailed(msgNameBlank, blankRepoName()...)
 	default:
 		return x.notImplemented("a repository name GitHub would rewrite")
 	}
@@ -317,8 +317,19 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	return &oas.ReposDeleteNoContent{}, nil
 }
 
+// msgNameBlank is GitHub's 422 for a repository created with an empty
+// name or none (captured: org-writes 056 and 057, and create's /user/repos).
+const msgNameBlank = "New repository name must not be blank"
+
+// blankRepoName is that 422's errors: the field missing, and too short.
+func blankRepoName() []fieldError {
+	return []fieldError{
+		{Resource: resourceRepository, Code: "missing_field", Field: fieldName},
+		nameError(orgdomain.NameTooShort),
+	}
+}
+
 // nameError is the 422's error for a repository's name.
 func nameError(message string) fieldError {
-	const name = "name"
-	return fieldError{Resource: resourceRepository, Code: codeCustom, Field: name, Message: message}
+	return fieldError{Resource: resourceRepository, Code: codeCustom, Field: fieldName, Message: message}
 }

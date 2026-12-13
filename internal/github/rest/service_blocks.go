@@ -28,14 +28,12 @@ const (
 	scopeUser     orgdomain.Scope = "user"
 )
 
-// GitHub's 422 messages for a block it refuses. Believed (GitHub's
-// description says only "If the organization cannot block the given user a
-// 422 is returned"; no capture blocked anyone): org-writes.sh's block
-// chapter would confirm each.
+// GitHub's 422 messages for a block it refuses (captured: org-writes
+// blocks-1 003, 010 and 011, and blocks-2).
 const (
 	msgAlreadyBlocked = "Blocked user has already been blocked"
-	msgBlockSelf      = "You can't block yourself"
-	msgBlockMember    = "Organization members cannot be blocked"
+	msgBlockSelf      = "Blocked user cannot be the blocking user"
+	msgBlockMember    = "Blocked user is an organization member"
 )
 
 // orgBlocker is the organisation the viewer, an owner with a token that
@@ -143,7 +141,7 @@ func (s *service) OrgsCheckBlockedUser(ctx context.Context, params oas.OrgsCheck
 }
 
 // OrgsBlockUser is PUT /orgs/{org}/blocks/{username}: an owner blocking a
-// user who isn't a member (believed throughout; not captured).
+// user who isn't a member (captured: org-writes blocks-1 and blocks-2).
 func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserParams) (oas.OrgsBlockUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -166,8 +164,9 @@ func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserPar
 	return &oas.OrgsBlockUserNoContent{}, nil
 }
 
-// OrgsUnblockUser is DELETE /orgs/{org}/blocks/{username}: 204, or 404 if
-// the user isn't blocked (believed).
+// OrgsUnblockUser is DELETE /orgs/{org}/blocks/{username}: 204, and 204
+// with nothing changed if the user isn't blocked (captured: org-writes
+// blocks-1 005, a member never blocked).
 func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUserParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -181,7 +180,21 @@ func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUse
 	if err != nil {
 		return err
 	}
-	return s.command(x, v, orgdomain.UserUnblocked{Blocker: o.Login, User: u.Login}, refusals{reference: x.notFound})
+	return s.unblock(ctx, x, v, o.ID, o.Login, u.Login)
+}
+
+// unblock appends the unblocking of user by blocker, if it is blocked:
+// unblocking a user who isn't is a 204 that changes nothing (captured:
+// org-writes blocks-1 005 and 013).
+func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, blockerID int64, blocker, user string) error {
+	blocked, err := s.reader.IsBlocked(ctx, blockerID, user)
+	if err != nil {
+		return fmt.Errorf("block: %w", err)
+	}
+	if !blocked {
+		return nil
+	}
+	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{reference: x.notFound})
 }
 
 // UsersListBlockedByAuthenticatedUser is GET /user/blocks.
@@ -212,8 +225,8 @@ func (s *service) UsersCheckBlocked(ctx context.Context, params oas.UsersCheckBl
 	return &oas.UsersCheckBlockedNoContent{}, nil
 }
 
-// UsersBlock is PUT /user/blocks/{username} (believed throughout; not
-// captured).
+// UsersBlock is PUT /user/blocks/{username} (captured: org-writes
+// blocks-1 and blocks-2).
 func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (oas.UsersBlockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -236,8 +249,9 @@ func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (
 	return &oas.UsersBlockNoContent{}, nil
 }
 
-// UsersUnblock is DELETE /user/blocks/{username}: 204, or 404 if the user
-// isn't blocked (believed).
+// UsersUnblock is DELETE /user/blocks/{username}: 204, and 204 with
+// nothing changed if the user isn't blocked (captured: org-writes blocks-1
+// 013, a second unblock).
 func (s *service) UsersUnblock(ctx context.Context, params oas.UsersUnblockParams) (oas.UsersUnblockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -251,7 +265,7 @@ func (s *service) UsersUnblock(ctx context.Context, params oas.UsersUnblockParam
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.UserUnblocked{Blocker: a.Login, User: u.Login}, refusals{reference: x.notFound}); err != nil {
+	if err := s.unblock(ctx, x, v, a.ID, a.Login, u.Login); err != nil {
 		return nil, err
 	}
 	return &oas.UsersUnblockNoContent{}, nil

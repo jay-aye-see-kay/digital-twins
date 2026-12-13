@@ -136,7 +136,11 @@ func TestRepresentationFields(t *testing.T) {
 	}
 	check("simple-user", f.get(owen, "/orgs/acme/members").list(t)[0], simpleUser)
 	check("public-user", f.get(anon, "/users/alice").object(t), publicUser)
-	check("GET /user", f.get(alice, "/user").object(t), append(slices.Clone(publicUser), "notification_email"))
+	// GET /user is the private-user: the public-user's fields, the
+	// notification address and the account's own (captured: org-writes
+	// profile-1 003).
+	check("GET /user", f.get(alice, "/user").object(t), slices.Concat(publicUser,
+		words("notification_email private_gists total_private_repos owned_private_repos disk_usage collaborators two_factor_authentication plan")))
 	check("organization-simple", f.get(alice, "/user/orgs").list(t)[0], orgSimple)
 	check("organization-full, anonymous", f.get(anon, "/orgs/acme").object(t), orgPublic)
 	check("organization-full, non-member", f.get(erin, "/orgs/acme").object(t), orgPublic)

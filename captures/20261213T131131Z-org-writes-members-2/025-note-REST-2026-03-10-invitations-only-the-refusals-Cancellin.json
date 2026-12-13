@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "REST 2026-03-10: invitations: only the refusals. Cancelling and re-making charlie's invitation hit GitHub's 'Over invitation rate limit' on 2026-12-03, so the lifecycle waits for the delta and outsider personas",
+  "captured_at": "2026-12-13T13:13:04Z"
+}

@@ -19,7 +19,7 @@ import (
 // invalid topic refused): the topic rule after each name GitHub refuses, and
 // more than orgdomain.MaxTopics.
 const (
-	msgTopicRule     = " is not a valid topic. Topics must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens."
+	msgTopicRule     = "must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens."
 	msgTooManyTopics = "A repository cannot have more than 20 topics."
 )
 
@@ -38,11 +38,11 @@ func (s *service) ReposGetAllTopics(ctx context.Context, params oas.ReposGetAllT
 
 // ReposReplaceAllTopics is PUT /repos/{owner}/{repo}/topics: the topics
 // become the names sent, lowercased and each once (orgdomain.TopicNames), and
-// the answer is the list as a GET would give it. Believed throughout (not
-// captured; org-writes.sh has it): maintain is needed (orgdomain's
-// RepoTopicsReplaced), a viewer below it is refused as for the other
-// repository writes, a token needs repo (public_repo for a public
-// repository), and an invalid name or too many is GitHub's 422.
+// the answer is the list as a GET would give it, in name order. Maintain is
+// needed (orgdomain's RepoTopicsReplaced), a viewer below it who sees the
+// repository gets 404, and an invalid name or too many is a 422 whose errors
+// are plain strings (captured: org-writes repo-2 016 to 020). A token needs
+// repo, or public_repo for a public repository (believed, as for a create).
 func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposReplaceAllTopicsReq, params oas.ReposReplaceAllTopicsParams) (oas.ReposReplaceAllTopicsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -52,7 +52,9 @@ func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposRepla
 	if err != nil {
 		return nil, err
 	}
-	needMaintain := func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) }
+	// A viewer below maintain who sees it gets the 404 (captured:
+	// org-writes repo-2 016, alpha with read).
+	needMaintain := x.notFound
 	if !r.Permission.AtLeast(orgdomain.Maintain) {
 		return nil, needMaintain()
 	}
@@ -88,21 +90,15 @@ func repoScopes(r orgproj.Repo) []orgdomain.Scope {
 	return []orgdomain.Scope{scopeRepo}
 }
 
-// topicsInvalid is the 422 for names the domain refused: one error for each
-// name that isn't a topic, else the count.
+// topicsInvalid is the 422 for names the domain refused, its errors plain
+// strings (captured: org-writes repo-2 019 and 020): the rule, once however
+// many names break it (believed: the capture sent one), else the count.
 func (x *exchange) topicsInvalid(names []string) error {
-	bad := orgdomain.InvalidTopicNames(names)
-	if len(bad) == 0 {
-		return x.validationFailed(msgValidationFailed, topicsError(msgTooManyTopics))
+	msg := msgTooManyTopics
+	if len(orgdomain.InvalidTopicNames(names)) > 0 {
+		msg = msgTopicRule
 	}
-	errs := make([]fieldError, len(bad))
-	for i, n := range bad {
-		errs[i] = topicsError(fmt.Sprintf("%q", n) + msgTopicRule)
-	}
-	return x.validationFailed(msgValidationFailed, errs...)
-}
-
-// topicsError is the 422's error for the topics.
-func topicsError(message string) fieldError {
-	return fieldError{Resource: resourceRepository, Code: codeInvalid, Field: "names", Message: message}
+	err := x.validationFailed(msgValidationFailed)
+	x.problem.errorTexts = []string{msg}
+	return err
 }

@@ -41,18 +41,6 @@ import (
 // captured 422s (a cycle, a limit, an issue blocking itself) isn't answered
 // (GitHub's wording isn't known).
 
-// The two operations whose 200 is cached as a write's answer is.
-const (
-	opIssuesRemoveSubIssue  = "issues/remove-sub-issue"
-	opIssuesRemoveBlockedBy = "issues/remove-dependency-blocked-by"
-)
-
-// linkRemoveOp says whether the operation takes a sub-issue or a dependency
-// off.
-func linkRemoveOp(id string) bool {
-	return id == opIssuesRemoveSubIssue || id == opIssuesRemoveBlockedBy
-}
-
 const (
 	msgSubIssueAdd   = "An error occurred while adding the sub-issue to the parent issue. "
 	msgSubIssueDup   = msgSubIssueAdd + "Issue may not contain duplicate sub-issues and Sub issue may only have one parent"

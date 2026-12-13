@@ -31394,6 +31394,52 @@ func (o OptOrgsUpdateReqMembersAllowedRepositoryCreationType) Or(d OrgsUpdateReq
 	return d
 }
 
+// NewOptPrivateUserPlan returns new OptPrivateUserPlan with value set to v.
+func NewOptPrivateUserPlan(v PrivateUserPlan) OptPrivateUserPlan {
+	return OptPrivateUserPlan{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPrivateUserPlan is optional PrivateUserPlan.
+type OptPrivateUserPlan struct {
+	Value PrivateUserPlan
+	Set   bool
+}
+
+// IsSet returns true if OptPrivateUserPlan was set.
+func (o OptPrivateUserPlan) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPrivateUserPlan) Reset() {
+	var v PrivateUserPlan
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPrivateUserPlan) SetTo(v PrivateUserPlan) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPrivateUserPlan) Get() (v PrivateUserPlan, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPrivateUserPlan) Or(d PrivateUserPlan) PrivateUserPlan {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullRequestReviewCommentSide returns new OptPullRequestReviewCommentSide with value set to v.
 func NewOptPullRequestReviewCommentSide(v PullRequestReviewCommentSide) OptPullRequestReviewCommentSide {
 	return OptPullRequestReviewCommentSide{
@@ -37469,40 +37515,47 @@ func (s *OrgsUpdateReqMembersAllowedRepositoryCreationType) UnmarshalText(data [
 // Private User.
 // Ref: #/components/schemas/private-user
 type PrivateUser struct {
-	Login             string       `json:"login"`
-	ID                int64        `json:"id"`
-	UserViewType      OptString    `json:"user_view_type"`
-	NodeID            string       `json:"node_id"`
-	AvatarURL         string       `json:"avatar_url"`
-	GravatarID        NilString    `json:"gravatar_id"`
-	URL               string       `json:"url"`
-	HTMLURL           string       `json:"html_url"`
-	FollowersURL      string       `json:"followers_url"`
-	FollowingURL      string       `json:"following_url"`
-	GistsURL          string       `json:"gists_url"`
-	StarredURL        string       `json:"starred_url"`
-	SubscriptionsURL  string       `json:"subscriptions_url"`
-	OrganizationsURL  string       `json:"organizations_url"`
-	ReposURL          string       `json:"repos_url"`
-	EventsURL         string       `json:"events_url"`
-	ReceivedEventsURL string       `json:"received_events_url"`
-	Type              string       `json:"type"`
-	SiteAdmin         bool         `json:"site_admin"`
-	Name              NilString    `json:"name"`
-	Company           NilString    `json:"company"`
-	Blog              NilString    `json:"blog"`
-	Location          NilString    `json:"location"`
-	Email             NilString    `json:"email"`
-	NotificationEmail OptNilString `json:"notification_email"`
-	Hireable          NilBool      `json:"hireable"`
-	Bio               NilString    `json:"bio"`
-	TwitterUsername   OptNilString `json:"twitter_username"`
-	PublicRepos       int          `json:"public_repos"`
-	PublicGists       int          `json:"public_gists"`
-	Followers         int          `json:"followers"`
-	Following         int          `json:"following"`
-	CreatedAt         time.Time    `json:"created_at"`
-	UpdatedAt         time.Time    `json:"updated_at"`
+	Login                   string             `json:"login"`
+	ID                      int64              `json:"id"`
+	UserViewType            OptString          `json:"user_view_type"`
+	NodeID                  string             `json:"node_id"`
+	AvatarURL               string             `json:"avatar_url"`
+	GravatarID              NilString          `json:"gravatar_id"`
+	URL                     string             `json:"url"`
+	HTMLURL                 string             `json:"html_url"`
+	FollowersURL            string             `json:"followers_url"`
+	FollowingURL            string             `json:"following_url"`
+	GistsURL                string             `json:"gists_url"`
+	StarredURL              string             `json:"starred_url"`
+	SubscriptionsURL        string             `json:"subscriptions_url"`
+	OrganizationsURL        string             `json:"organizations_url"`
+	ReposURL                string             `json:"repos_url"`
+	EventsURL               string             `json:"events_url"`
+	ReceivedEventsURL       string             `json:"received_events_url"`
+	Type                    string             `json:"type"`
+	SiteAdmin               bool               `json:"site_admin"`
+	Name                    NilString          `json:"name"`
+	Company                 NilString          `json:"company"`
+	Blog                    NilString          `json:"blog"`
+	Location                NilString          `json:"location"`
+	Email                   NilString          `json:"email"`
+	NotificationEmail       OptNilString       `json:"notification_email"`
+	Hireable                NilBool            `json:"hireable"`
+	Bio                     NilString          `json:"bio"`
+	TwitterUsername         OptNilString       `json:"twitter_username"`
+	PublicRepos             int                `json:"public_repos"`
+	PublicGists             int                `json:"public_gists"`
+	Followers               int                `json:"followers"`
+	Following               int                `json:"following"`
+	CreatedAt               time.Time          `json:"created_at"`
+	UpdatedAt               time.Time          `json:"updated_at"`
+	PrivateGists            int                `json:"private_gists"`
+	TotalPrivateRepos       int                `json:"total_private_repos"`
+	OwnedPrivateRepos       int                `json:"owned_private_repos"`
+	DiskUsage               int                `json:"disk_usage"`
+	Collaborators           int                `json:"collaborators"`
+	TwoFactorAuthentication bool               `json:"two_factor_authentication"`
+	Plan                    OptPrivateUserPlan `json:"plan"`
 }
 
 // GetLogin returns the value of Login.
@@ -37675,6 +37728,41 @@ func (s *PrivateUser) GetUpdatedAt() time.Time {
 	return s.UpdatedAt
 }
 
+// GetPrivateGists returns the value of PrivateGists.
+func (s *PrivateUser) GetPrivateGists() int {
+	return s.PrivateGists
+}
+
+// GetTotalPrivateRepos returns the value of TotalPrivateRepos.
+func (s *PrivateUser) GetTotalPrivateRepos() int {
+	return s.TotalPrivateRepos
+}
+
+// GetOwnedPrivateRepos returns the value of OwnedPrivateRepos.
+func (s *PrivateUser) GetOwnedPrivateRepos() int {
+	return s.OwnedPrivateRepos
+}
+
+// GetDiskUsage returns the value of DiskUsage.
+func (s *PrivateUser) GetDiskUsage() int {
+	return s.DiskUsage
+}
+
+// GetCollaborators returns the value of Collaborators.
+func (s *PrivateUser) GetCollaborators() int {
+	return s.Collaborators
+}
+
+// GetTwoFactorAuthentication returns the value of TwoFactorAuthentication.
+func (s *PrivateUser) GetTwoFactorAuthentication() bool {
+	return s.TwoFactorAuthentication
+}
+
+// GetPlan returns the value of Plan.
+func (s *PrivateUser) GetPlan() OptPrivateUserPlan {
+	return s.Plan
+}
+
 // SetLogin sets the value of Login.
 func (s *PrivateUser) SetLogin(val string) {
 	s.Login = val
@@ -37845,7 +37933,89 @@ func (s *PrivateUser) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
 }
 
+// SetPrivateGists sets the value of PrivateGists.
+func (s *PrivateUser) SetPrivateGists(val int) {
+	s.PrivateGists = val
+}
+
+// SetTotalPrivateRepos sets the value of TotalPrivateRepos.
+func (s *PrivateUser) SetTotalPrivateRepos(val int) {
+	s.TotalPrivateRepos = val
+}
+
+// SetOwnedPrivateRepos sets the value of OwnedPrivateRepos.
+func (s *PrivateUser) SetOwnedPrivateRepos(val int) {
+	s.OwnedPrivateRepos = val
+}
+
+// SetDiskUsage sets the value of DiskUsage.
+func (s *PrivateUser) SetDiskUsage(val int) {
+	s.DiskUsage = val
+}
+
+// SetCollaborators sets the value of Collaborators.
+func (s *PrivateUser) SetCollaborators(val int) {
+	s.Collaborators = val
+}
+
+// SetTwoFactorAuthentication sets the value of TwoFactorAuthentication.
+func (s *PrivateUser) SetTwoFactorAuthentication(val bool) {
+	s.TwoFactorAuthentication = val
+}
+
+// SetPlan sets the value of Plan.
+func (s *PrivateUser) SetPlan(val OptPrivateUserPlan) {
+	s.Plan = val
+}
+
 func (*PrivateUser) usersUpdateAuthenticatedRes() {}
+
+type PrivateUserPlan struct {
+	Collaborators int    `json:"collaborators"`
+	Name          string `json:"name"`
+	Space         int    `json:"space"`
+	PrivateRepos  int    `json:"private_repos"`
+}
+
+// GetCollaborators returns the value of Collaborators.
+func (s *PrivateUserPlan) GetCollaborators() int {
+	return s.Collaborators
+}
+
+// GetName returns the value of Name.
+func (s *PrivateUserPlan) GetName() string {
+	return s.Name
+}
+
+// GetSpace returns the value of Space.
+func (s *PrivateUserPlan) GetSpace() int {
+	return s.Space
+}
+
+// GetPrivateRepos returns the value of PrivateRepos.
+func (s *PrivateUserPlan) GetPrivateRepos() int {
+	return s.PrivateRepos
+}
+
+// SetCollaborators sets the value of Collaborators.
+func (s *PrivateUserPlan) SetCollaborators(val int) {
+	s.Collaborators = val
+}
+
+// SetName sets the value of Name.
+func (s *PrivateUserPlan) SetName(val string) {
+	s.Name = val
+}
+
+// SetSpace sets the value of Space.
+func (s *PrivateUserPlan) SetSpace(val int) {
+	s.Space = val
+}
+
+// SetPrivateRepos sets the value of PrivateRepos.
+func (s *PrivateUserPlan) SetPrivateRepos(val int) {
+	s.PrivateRepos = val
+}
 
 // Public User.
 // Ref: #/components/schemas/public-user
@@ -47840,10 +48010,10 @@ func (s *Root) SetUserSearchURL(val string) {
 // A public SSH key used to sign Git commits.
 // Ref: #/components/schemas/ssh-signing-key
 type SSHSigningKey struct {
-	Key       string    `json:"key"`
-	ID        int       `json:"id"`
-	Title     string    `json:"title"`
-	CreatedAt time.Time `json:"created_at"`
+	Key       string `json:"key"`
+	ID        int    `json:"id"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"created_at"`
 }
 
 // GetKey returns the value of Key.
@@ -47862,7 +48032,7 @@ func (s *SSHSigningKey) GetTitle() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *SSHSigningKey) GetCreatedAt() time.Time {
+func (s *SSHSigningKey) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -47882,7 +48052,7 @@ func (s *SSHSigningKey) SetTitle(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *SSHSigningKey) SetCreatedAt(val time.Time) {
+func (s *SSHSigningKey) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 

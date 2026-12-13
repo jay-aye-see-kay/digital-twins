@@ -165,6 +165,37 @@ func (x *exchange) publicUser(a orgproj.Account, p orgproj.Profile, publicRepos 
 	return o.setIf(withNotificationEmail, "notification_email", nil)
 }
 
+// privateView is whether the viewer's own account is shown to them in
+// private: to a classic token with the user scope (captured: org-writes
+// profile-1, alpha's GET /user with it; every other capture's GET /user,
+// without it, is public).
+func (x *exchange) privateView() bool {
+	return x.cred.OAuth && orgdomain.Grants(x.cred.Scopes, scopeUser)
+}
+
+// User's plan as GitHub shows it to the user: GitHub Free's (captured:
+// alpha, org-writes profile-1). The twin doesn't model a user's plan, and
+// every persona is on Free.
+const (
+	userPlanName          = "free"
+	userPlanSpace         = 976562499
+	userPlanCollaborators = 0
+	userPlanPrivateRepos  = 10000
+)
+
+// privateUser adds what a user sees of their own account to its
+// public-user o: user_view_type "private", the private counts, two-factor
+// authentication and the plan (captured: org-writes profile-1).
+func (x *exchange) privateUser(o *obj, p orgproj.UserPrivate) {
+	o.set("user_view_type", "private").
+		set("private_gists", 0). // nothing makes a gist
+		set("total_private_repos", p.PrivateRepos).set("owned_private_repos", p.PrivateRepos).
+		set(keyDiskUsage, p.DiskUsage).set(keyCollaborators, p.Collaborators).
+		set("two_factor_authentication", p.TwoFactor).
+		set("plan", newObj().set("collaborators", userPlanCollaborators).set("name", userPlanName).
+			set("space", userPlanSpace).set("private_repos", userPlanPrivateRepos))
+}
+
 // orgSimple is organization-simple: an organisation in a list or inside a
 // membership.
 func (x *exchange) orgSimple(a orgproj.Account) *obj {

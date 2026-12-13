@@ -83,6 +83,7 @@ func watchEntities() []entity {
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
 				return gqlMany(c, v, connection{gqlRepoRoot(s), "watchers", ""}, simpleUserCols)
 			},
+			differences: []difference{privateWatchersNeedPush},
 		},
 		viewerCheck("viewer's subscription", "activity/get-repo-subscription", "viewerSubscription", "",
 			func(status int, body map[string]any) any {
@@ -156,4 +157,20 @@ func viewerCheck(name, op, field, prefix string, state func(status int, body map
 			return gqlOne(c, v, gqlRepoRoot(s), cols)
 		},
 	}
+}
+
+// privateWatchersNeedPush: REST lists a private repository's watchers only
+// to a viewer with write (captured: org-writes, the list as alpha with
+// read); GraphQL's Repository.watchers is believed to show them to anyone
+// who sees the repository (not captured).
+var privateWatchersNeedPush = difference{
+	reason: "REST's activity/list-watchers-for-repo is 404 on a private repository to a viewer below push (captured); GraphQL's watchers are believed to show to any reader. Only for a private repository the viewer sees below push.",
+	reconcile: func(x situation, rest, gql *result) bool {
+		a := x.access(x.subject)
+		if !a.private || a.level == "NONE" || !belowPush(a.level) || rest.outcome != notFound || gql.outcome != answered {
+			return false
+		}
+		*gql = result{outcome: notFound, detail: gql.detail}
+		return true
+	},
 }

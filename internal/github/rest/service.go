@@ -95,6 +95,14 @@ func (s *service) UsersGetAuthenticated(ctx context.Context) (oas.UsersGetAuthen
 	if err != nil {
 		return nil, err
 	}
+	if x.privateView() {
+		u, err := s.privateUserOf(ctx, x, a, true)
+		if err != nil {
+			return nil, err
+		}
+		out := oas.NewPrivateUserUsersGetAuthenticatedOK(u)
+		return &out, nil
+	}
 	u, err := s.publicUserOf(ctx, x, a, true)
 	if err != nil {
 		return nil, err

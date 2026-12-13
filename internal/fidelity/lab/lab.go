@@ -166,6 +166,18 @@ func chapters() []struct {
 		{"issues-rest", issuesREST()},
 		{"git-rest", gitREST()},
 		{"org-users", orgUsers()},
+		{"org-lifecycle", orgLifecycle()},
+		{"org-writes", orgWritesPartial()},
+		{"org-writes-members-2", orgWritesMembers2()},
+		{"org-writes-create", orgWritesCreate()},
+		{"org-writes-repo-1", orgWritesRepo1()},
+		{"org-writes-repo-2", orgWritesRepo2()},
+		{"org-writes-teams-1", orgWritesTeams1()},
+		{"org-writes-blocks-1", orgWritesBlocks1()},
+		{"org-writes-blocks-2", orgWritesBlocks2()},
+		{"org-writes-profile-1", orgWritesProfile1()},
+		{"org-writes-profile-2", orgWritesProfile2()},
+		{"org-writes-teams-2", orgWritesTeams2()},
 	}
 }
 
@@ -364,6 +376,12 @@ func setup() []act {
 		{on(28, 11, 50, 19), registerReader},
 		{on(28, 11, 55, 1), installReader},
 		{on(28, 12, 5, 57), user(Alpha)},
+		// Her primary address, verified at signup, private as
+		// org-writes.sh read it before its profile pieces (2026-12-13):
+		// what PATCH /user/email/visibility answered (profile-1 008, 009).
+		{on(28, 12, 5, 57), func(w *story.World) {
+			w.Do(Alpha, orgdomain.UserEmailSet{Login: Alpha, Email: alphaEmail, Primary: true, Verified: true, Visibility: orgdomain.EmailPrivate})
+		}},
 		{on(28, 12, 8, 31), bio(Alpha)},
 		{on(28, 12, 26, 9), func(w *story.World) {
 			w.Do(Admin, orgdomain.OrgProfileChanged{Org: Org, Description: new(orgDescription)})
@@ -431,6 +449,13 @@ func restored() []act {
 			w.Do(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: ReaderAppToken, Login: ReaderApp + orgdomain.BotSuffix, ExpiresAt: &exp})
 		}},
 		{time.Date(2026, time.December, 9, 2, 5, 21, 0, time.UTC), invite(Charlie)},
+		// The second stopped org-writes.sh run of 2026-12-09 (03:15Z) was
+		// refused before it changed anything, but its EXIT trap restored
+		// the org's description and location all the same: the org's
+		// updated_at, 03:15:07Z, as org-writes 007 read it next day.
+		{time.Date(2026, time.December, 9, 3, 15, 7, 0, time.UTC), func(w *story.World) {
+			w.Do(Admin, orgdomain.OrgProfileChanged{Org: Org, Description: new(orgDescription), Location: new("")})
+		}},
 	}
 }
 
@@ -455,6 +480,9 @@ func Minted() map[string]bool { return map[string]bool{"reader-app-made": true} 
 // billing email when creating it, as an owner's GET /orgs/{org} shows it
 // (captured: org-reads, org-users).
 const billingEmail = "user+ghtwin-admin@jackrose.co.nz"
+
+// alphaEmail is alpha's primary address (captured: org-writes profile-1).
+const alphaEmail = "user+ghtwin-alpha@jackrose.co.nz"
 
 // createOrg is the organisation as admin created and configured it.
 func createOrg(w *story.World) {

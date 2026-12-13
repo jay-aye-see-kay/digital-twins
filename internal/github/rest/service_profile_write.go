@@ -3,7 +3,7 @@ package rest
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -39,7 +39,7 @@ const (
 const (
 	msgKeyInUse           = "key is already in use"
 	msgKeyInvalid         = "key is invalid. You must supply a key in OpenSSH public key format"
-	msgEmailNotVerified   = "email must be one of your verified email addresses"
+	msgEmailNotVerified   = "profile_email must be one of the user's verified email addresses"
 	msgNoPrimaryEmail     = "You must have a primary email address"
 	msgSocialInvalid      = "account_urls must be http or https URLs, each named once"
 	msgSocialTaken        = "account_urls already has one of these social accounts"
@@ -73,7 +73,7 @@ func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer, sc
 // field (GitHub's shape for the writes' refusals).
 func (x *exchange) invalidField(resource, field, message string) func() error {
 	return func() error {
-		return x.validationFailed("Validation Failed", fieldError{Resource: resource, Code: codeCustom, Field: field, Message: message})
+		return x.validationFailed(msgValidationFailed, fieldError{Resource: resource, Code: codeCustom, Field: field, Message: message})
 	}
 }
 
@@ -82,11 +82,11 @@ func (x *exchange) invalidField(resource, field, message string) func() error {
 // profile now appends (the PATCH rule: nothing sent, or nothing new, appends
 // nothing); an empty string clears a field, and so does a null
 // twitter_username. A public email must be one of the viewer's verified
-// addresses, else 422 (believed: GitHub's settings offer only those).
+// addresses, else 422 (captured: org-writes profile-1 005).
 //
-// GitHub answers the private-user, with the plan, disk usage and private
-// counts a user-scoped token sees; the twin models none of them, so the
-// answer is GET /user's shape (fields.txt's private-user).
+// It answers the private-user, as GET /user does a token with the user
+// scope, which this needs, but without notification_email (captured:
+// org-writes profile-1 002 and 006).
 func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsersUpdateAuthenticatedReq) (oas.UsersUpdateAuthenticatedRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	a, err := s.selfWriter(ctx, x, v, scopeUser)
@@ -123,12 +123,8 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 			return nil, fmt.Errorf("the user just written: %w", err)
 		}
 	}
-	u, err := s.publicUserOf(ctx, x, a, true)
+	out, err := s.privateUserOf(ctx, x, a, false)
 	if err != nil {
-		return nil, err
-	}
-	var out oas.PrivateUser
-	if err := decodeInto(u, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -146,7 +142,11 @@ func (s *service) verifiedEmail(ctx context.Context, x *exchange, a orgproj.Acco
 			return nil
 		}
 	}
-	return x.invalidField(resourceUser, "email", msgEmailNotVerified)()
+	err = x.invalidField(resourceUser, "profile_email", msgEmailNotVerified)()
+	// GitHub links its old reference page here (captured: org-writes
+	// profile-1 005).
+	x.problem.docs = "https://docs.github.com/rest/reference/users#update-the-authenticated-user"
+	return err
 }
 
 // UsersSetPrimaryEmailVisibilityForAuthenticatedUser is PATCH
@@ -193,15 +193,19 @@ func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context
 // have answered first, gen strips it), and one in use for the same thing on
 // any account is 422 "key is already in use" (orgdomain.SSHKeyAdded).
 func (s *service) addKey(x *exchange, v auth.Viewer, a orgproj.Account, use orgdomain.SSHKeyUse, title oas.OptString, key, resource string) (int64, error) {
-	if t, ok := title.Get(); !ok || t == "" {
-		return 0, x.notImplemented("a key without a title (what GitHub names it wasn't seen)")
-	}
 	if _, err := orgdomain.ParseSSHKey(key); err != nil {
 		return 0, x.invalidField(resource, fieldKey, msgKeyInvalid)()
 	}
+	invalid := x.invalidField(resource, fieldKey, msgKeyInvalid)
+	if t, ok := title.Get(); !ok || t == "" {
+		// The domain refuses a key in use before one without a title, as
+		// GitHub does (captured: org-writes-profile-1 014), and the key is
+		// checked above, so its ErrInvalid is the title.
+		invalid = func() error { return x.notImplemented("a key without a title (what GitHub names it wasn't seen)") }
+	}
 	ev, err := s.commandEvent(x, v, orgdomain.SSHKeyAdded{Login: a.Login, Use: use, Title: title.Value, Key: key}, refusals{
 		exists:  x.invalidField(resource, fieldKey, msgKeyInUse),
-		invalid: x.invalidField(resource, fieldKey, msgKeyInvalid),
+		invalid: invalid,
 	})
 	if err != nil {
 		return 0, err
@@ -254,8 +258,8 @@ func (s *service) removeKey(ctx context.Context, id int64, use orgdomain.SSHKeyU
 }
 
 // UsersCreateSSHSigningKeyForAuthenticatedUser is POST
-// /user/ssh_signing_keys: 201 with the signing key, and its URL in Location
-// (believed). A key may sign as well as authenticate (GitHub's docs: the
+// /user/ssh_signing_keys: 201 with the signing key, and no Location, as a
+// public key has (captured: org-writes profile-1 018 against 011). A key may sign as well as authenticate (GitHub's docs: the
 // same key may be added for both).
 func (s *service) UsersCreateSSHSigningKeyForAuthenticatedUser(ctx context.Context, req *oas.UsersCreateSSHSigningKeyForAuthenticatedUserReq) (oas.UsersCreateSSHSigningKeyForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -271,8 +275,10 @@ func (s *service) UsersCreateSSHSigningKeyForAuthenticatedUser(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	out := signingKey(k)
-	x.location = x.api + "/user/ssh_signing_keys/" + strconv.FormatInt(id, 10)
+	out, err := signingKey(k)
+	if err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -297,8 +303,9 @@ func (x *exchange) socialRefusals() refusals {
 // UsersAddSocialAccountForAuthenticatedUser is POST /user/social_accounts:
 // the viewer links each URL, in one event, and gets the accounts added back
 // with their providers, 201 (believed: the description's example answers
-// the two it was sent). A URL that isn't http or https, one already linked,
-// one named twice, none at all, or more than the profile holds is 422.
+// the two it was sent). One already linked is skipped, and still answered.
+// A URL that isn't http or https, one named twice, none at all, or more than
+// the profile holds is 422.
 func (s *service) UsersAddSocialAccountForAuthenticatedUser(ctx context.Context, req *oas.UsersAddSocialAccountForAuthenticatedUserReq) (oas.UsersAddSocialAccountForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	a, err := s.selfWriter(ctx, x, v, scopeUser)
@@ -312,8 +319,16 @@ func (s *service) UsersAddSocialAccountForAuthenticatedUser(ctx context.Context,
 		}
 		return x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialInvalid)()
 	}
-	if err := s.command(x, v, orgdomain.SocialAccountAdded{Login: a.Login, URLs: req.AccountUrls}, rf); err != nil {
+	linked, err := s.linkedSocial(ctx, a)
+	if err != nil {
 		return nil, err
+	}
+	// A URL already linked is no change: a list of only those is 201 with
+	// nothing appended (captured: org-writes profile-1 022).
+	if fresh := slices.DeleteFunc(slices.Clone(req.AccountUrls), func(u string) bool { return linked[strings.ToLower(u)] }); len(fresh) > 0 || len(req.AccountUrls) == 0 {
+		if err := s.command(x, v, orgdomain.SocialAccountAdded{Login: a.Login, URLs: fresh}, rf); err != nil {
+			return nil, err
+		}
 	}
 	out := make(oas.UsersAddSocialAccountForAuthenticatedUserCreatedApplicationJSON, len(req.AccountUrls))
 	for i, u := range req.AccountUrls {
@@ -331,15 +346,37 @@ func (s *service) tooManySocial(ctx context.Context, a orgproj.Account, n int) b
 
 // UsersDeleteSocialAccountForAuthenticatedUser is DELETE
 // /user/social_accounts: the viewer unlinks each URL (matched without
-// regard to case), 204; one that isn't linked is 422 and unlinks none.
+// regard to case), 204; one that isn't linked is skipped.
 func (s *service) UsersDeleteSocialAccountForAuthenticatedUser(ctx context.Context, req *oas.UsersDeleteSocialAccountForAuthenticatedUserReq) (oas.UsersDeleteSocialAccountForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	a, err := s.selfWriter(ctx, x, v, scopeUser)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.SocialAccountRemoved{Login: a.Login, URLs: req.AccountUrls}, x.socialRefusals()); err != nil {
+	linked, err := s.linkedSocial(ctx, a)
+	if err != nil {
 		return nil, err
 	}
+	// A URL that isn't linked is no change: a list of only those is 204 with
+	// nothing appended (captured: org-writes profile-1 024).
+	if gone := slices.DeleteFunc(slices.Clone(req.AccountUrls), func(u string) bool { return !linked[strings.ToLower(u)] }); len(gone) > 0 || len(req.AccountUrls) == 0 {
+		if err := s.command(x, v, orgdomain.SocialAccountRemoved{Login: a.Login, URLs: gone}, x.socialRefusals()); err != nil {
+			return nil, err
+		}
+	}
 	return &oas.UsersDeleteSocialAccountForAuthenticatedUserNoContent{}, nil
+}
+
+// linkedSocial is the viewer's linked social account URLs, lower-cased, as
+// the domain matches them.
+func (s *service) linkedSocial(ctx context.Context, a orgproj.Account) (map[string]bool, error) {
+	have, err := s.reader.SocialAccounts(ctx, a.Login, projection.PageArgs{Size: orgdomain.MaxSocialAccounts})
+	if err != nil {
+		return nil, fmt.Errorf("social accounts: %w", err)
+	}
+	out := make(map[string]bool, len(have.Items))
+	for _, h := range have.Items {
+		out[strings.ToLower(h.URL)] = true
+	}
+	return out, nil
 }

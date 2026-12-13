@@ -1,0 +1,197 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T13:31:55Z",
+  "persona": "admin",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/orgs/ghtwin-lab/teams/cap-team-20261213t133020z-1",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sun, 13 Dec 2026 13:31:55 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "1806"
+      ],
+      [
+        "cache-control",
+        "private, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "\"442565437bda0d3357fa019eaff571b7325e9618014e2fc6de19495b149a661c\""
+      ],
+      [
+        "last-modified",
+        "Sun, 13 Dec 2026 13:30:45 GMT"
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "admin:org, read:org, repo, user, write:org"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4841"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797170928"
+      ],
+      [
+        "x-ratelimit-used",
+        "159"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-github-request-id",
+        "E13D:2C2947:1E8402D:302FEFD:6B1E9E4B"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "name": "cap-team-20261213t133020z-1",
+      "id": 21153020,
+      "node_id": "T_kwDOFZhgG84BQsT8",
+      "slug": "cap-team-20261213t133020z-1",
+      "description": "Capture team.",
+      "privacy": "closed",
+      "notification_setting": "notifications_enabled",
+      "url": "https://api.github.com/organizations/362307611/team/21153020",
+      "html_url": "https://github.com/orgs/ghtwin-lab/teams/cap-team-20261213t133020z-1",
+      "members_url": "https://api.github.com/organizations/362307611/team/21153020/members{/member}",
+      "repositories_url": "https://api.github.com/organizations/362307611/team/21153020/repos",
+      "type": "organization",
+      "organization_id": 362307611,
+      "permission": "pull",
+      "created_at": "2026-12-13T13:30:45Z",
+      "updated_at": "2026-12-13T13:30:45Z",
+      "members_count": 2,
+      "repos_count": 1,
+      "organization": {
+        "login": "ghtwin-lab",
+        "id": 362307611,
+        "node_id": "O_kgDOFZhgGw",
+        "url": "https://api.github.com/orgs/ghtwin-lab",
+        "repos_url": "https://api.github.com/orgs/ghtwin-lab/repos",
+        "events_url": "https://api.github.com/orgs/ghtwin-lab/events",
+        "hooks_url": "https://api.github.com/orgs/ghtwin-lab/hooks",
+        "issues_url": "https://api.github.com/orgs/ghtwin-lab/issues",
+        "members_url": "https://api.github.com/orgs/ghtwin-lab/members{/member}",
+        "public_members_url": "https://api.github.com/orgs/ghtwin-lab/public_members{/member}",
+        "avatar_url": "https://avatars.githubusercontent.com/u/362307611?v=4",
+        "description": "Test org for jay-aye-see-kay/digital-twins. Test data only, automation only.",
+        "company": null,
+        "blog": null,
+        "location": null,
+        "email": null,
+        "twitter_username": null,
+        "is_verified": false,
+        "has_organization_projects": true,
+        "has_repository_projects": true,
+        "public_repos": 2,
+        "public_gists": 0,
+        "followers": 0,
+        "following": 0,
+        "html_url": "https://github.com/ghtwin-lab",
+        "created_at": "2026-11-28T11:31:45Z",
+        "updated_at": "2026-12-13T13:15:13Z",
+        "archived_at": null,
+        "type": "Organization"
+      },
+      "parent": null
+    }
+  }
+}

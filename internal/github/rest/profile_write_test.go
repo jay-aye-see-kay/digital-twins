@@ -17,6 +17,10 @@ import (
 // private half was thrown away. It is on no base-world account.
 const newKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHr4c8775h63S26ILKeS2LfRK4aD4U3n3fVnOPjOU0Xf erin@new"
 
+// spareKey is another, never added: the domain refuses a key in use before
+// one without a title, so the title's refusal needs a fresh key.
+const spareKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP9JaE0L35Ch4As+bO7JGsRIhVBIGQsulBRP5nJGBm37 erin@spare"
+
 // TestProfileUpdate: PATCH /user appends what differs and answers the
 // profile as GET /user shows it (card 080).
 func TestProfileUpdate(t *testing.T) {
@@ -32,9 +36,15 @@ func TestProfileUpdate(t *testing.T) {
 	if body["name"] != "Alice A." || body["bio"] != nil || body["hireable"] != false || body["twitter_username"] != nil || body["email"] != "alice@home.test" {
 		t.Errorf("the profile as written: %s", r.Raw)
 	}
-	// The private-user's keys, in its order (user_view_type after id), with
-	// GET /user's values.
-	if got := f.get(world.Alice, "/user"); !reflect.DeepEqual(got.object(t), body) || !strings.HasPrefix(r.Raw, `{"login":"alice","id":4,"user_view_type"`) {
+	// GET /user's private-user but notification_email, which only the read
+	// has (captured: org-writes profile-1 002 and 003).
+	got := f.get(world.Alice, "/user")
+	read := got.object(t)
+	if _, ok := read["notification_email"]; !ok {
+		t.Errorf("GET /user has no notification_email: %s", got.Raw)
+	}
+	delete(read, "notification_email")
+	if !reflect.DeepEqual(read, body) || body["user_view_type"] != "private" {
 		t.Errorf("GET /user after the write:\n%s\nPATCH answered:\n%s", got.Raw, r.Raw)
 	}
 	// The same again, or nothing, appends nothing.
@@ -70,7 +80,8 @@ func TestEmailVisibilityWrite(t *testing.T) {
 	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Bob, "/user/email/visibility", `{"visibility":"public"}`) },
 		twintest.Want{Actor: world.Bob, Payload: orgdomain.UserEmailVisibilitySet{Login: world.Bob, Visibility: orgdomain.EmailPublic}})
 	wantStatus(t, r, http.StatusOK, "")
-	if got := r.list(t); len(got) != 2 || got[0]["email"] != "bob@acme.test" || got[0]["visibility"] != "public" || got[1]["visibility"] != nil {
+	// No noreply address is listed (captured: org-writes profile-1).
+	if got := r.list(t); len(got) != 1 || got[0]["email"] != "bob@acme.test" || got[0]["visibility"] != "public" {
 		t.Errorf("the addresses: %s", r.Raw)
 	}
 	if got := f.get(world.Bob, "/user/emails"); got.Raw != r.Raw {
@@ -123,7 +134,7 @@ func TestKeyWrites(t *testing.T) {
 		{"a key on another account", "token:erin-write", http.MethodPost, "/user/keys", `{"title":"t","key":"` + aliceLaptop + `"}`, http.StatusUnprocessableEntity, "Validation Failed"},
 		{"not a key", "token:erin-write", http.MethodPost, "/user/keys", `{"title":"t","key":"hello"}`, http.StatusUnprocessableEntity, "Validation Failed"},
 		{"a DSA key", "token:erin-write", http.MethodPost, "/user/ssh_signing_keys", `{"title":"t","key":"ssh-dss AAAAB3NzaC1kc3MAAACBAP"}`, http.StatusUnprocessableEntity, "Validation Failed"},
-		{"no title", "token:erin-write", http.MethodPost, "/user/keys", `{"key":"` + newKey + `"}`, http.StatusNotImplemented, ""},
+		{"no title", "token:erin-write", http.MethodPost, "/user/keys", `{"key":"` + spareKey + `"}`, http.StatusNotImplemented, ""},
 		{"deleting needs the admin scope", "token:erin-write", http.MethodDelete, "/user/keys/" + id, "", http.StatusNotFound, "Not Found"},
 		{"deleting another's key", "token:erin-keys", http.MethodDelete, "/user/keys/1", "", http.StatusNotFound, "Not Found"},
 		{"a signing key isn't an authentication key", "token:erin-keys", http.MethodDelete, "/user/keys/" + signing, "", http.StatusNotFound, "Not Found"},
@@ -152,8 +163,10 @@ func TestKeyWrites(t *testing.T) {
 }
 
 // TestSocialAccountWrites: several added at once, in order, with their
-// providers, and removed at once; the limit, a duplicate and an unlinked
-// one are refused (card 080).
+// providers, and removed at once; the limit and a duplicate are refused,
+// and adding only linked ones or removing only unlinked ones changes
+// nothing but is answered (card 080; captured: org-writes profile-1 022 and
+// 024).
 func TestSocialAccountWrites(t *testing.T) {
 	f := newBase(t)
 	var r reply
@@ -171,20 +184,29 @@ func TestSocialAccountWrites(t *testing.T) {
 	for _, c := range []struct {
 		name, method, body string
 	}{
-		{"one linked already", http.MethodPost, `{"account_urls":["https://X.com/erin"]}`},
 		{"one twice", http.MethodPost, `{"account_urls":["https://bsky.app/profile/erin","https://bsky.app/profile/erin"]}`},
 		{"too many", http.MethodPost, `{"account_urls":["https://bsky.app/profile/erin","https://twitch.tv/erin","https://reddit.com/u/erin"]}`},
 		{"not a web URL", http.MethodPost, `{"account_urls":["erin"]}`},
 		{"none", http.MethodPost, `{"account_urls":[]}`},
-		{"removing one not linked", http.MethodDelete, `{"account_urls":["https://x.com/erin","https://twitch.tv/erin"]}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, "erin", "/user/social_accounts", c.body) })
 			wantStatus(t, r, http.StatusUnprocessableEntity, "Validation Failed")
 		})
 	}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		r = f.send(http.MethodPost, "erin", "/user/social_accounts", `{"account_urls":["https://X.com/erin"]}`)
+	})
+	wantStatus(t, r, http.StatusCreated, "")
+	if r.Raw != `[{"provider":"twitter","url":"https://X.com/erin"}]` {
+		t.Errorf("one linked already is answered as sent: %s", r.Raw)
+	}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		r = f.send(http.MethodDelete, "erin", "/user/social_accounts", `{"account_urls":["https://twitch.tv/erin"]}`)
+	})
+	wantStatus(t, r, http.StatusNoContent, "")
 	twintest.WantAppended(t, f.tw, func() {
-		r = f.send(http.MethodDelete, "erin", "/user/social_accounts", `{"account_urls":["https://X.com/erin"]}`)
+		r = f.send(http.MethodDelete, "erin", "/user/social_accounts", `{"account_urls":["https://X.com/erin","https://twitch.tv/erin"]}`)
 	}, twintest.Want{Actor: "erin", Payload: orgdomain.SocialAccountRemoved{Login: "erin", URLs: []string{"https://X.com/erin"}}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if got := f.get("", "/users/erin/social_accounts"); got.Raw != `[{"provider":"generic","url":"https://erin.example"}]` {

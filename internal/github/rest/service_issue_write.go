@@ -195,7 +195,7 @@ func issueError(message string, value any, withValue bool, field, code string) *
 
 // issueInvalid is the 422 "Validation Failed" with entries.
 func (x *exchange) issueInvalid(entries ...*obj) error {
-	x.problem = &problem{status: http.StatusUnprocessableEntity, message: "Validation Failed", docs: x.op.docs, entries: entries}
+	x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs, entries: entries}
 	return ErrProblem
 }
 

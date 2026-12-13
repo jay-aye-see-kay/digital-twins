@@ -43,7 +43,7 @@ func milestone1Declarations() []Declared {
 		// The hovercard of the flagged account, to the others (card 067).
 		{Cause: causeFlagged, Reason: flagged, Scenario: o, Steps: []int{165, 221, 277, 766, 822, 878}},
 		{Cause: causeFlagged, Reason: flagged, Scenario: o, Steps: []int{429, 1030}, Where: whereUpdated, Kind: DivOrder},
-		{Cause: causeFlagged, Reason: flagged, Scenario: o, Steps: []int{1205}, Where: "body.data.organization.pendingMembers.*"},
+		{Cause: causeFlagged, Reason: flagged, Scenario: o, Steps: []int{1205}, Where: wherePendingMembers},
 		{Cause: causeFlagged, Reason: flagged, Scenario: o, Steps: []int{355, 956}, Where: strings.Join(limits, "|"), Kind: DivValue},
 		{Cause: causeFlagged, Reason: hidden, Scenario: o, Steps: []int{553, 555, 1154, 1156}},
 		{Cause: causeBudgets, Reason: budgets, Scenario: o, Steps: []int{187, 243, 299, 355, 788, 844, 900, 956}, Where: whereBudgets},

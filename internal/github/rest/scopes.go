@@ -26,6 +26,9 @@ var operationsTxt string
 // accepted is an operation's X-Accepted-OAuth-Scopes (accepted_scopes.txt).
 type accepted struct {
 	ok string
+	// none says the operation sends no X-Accepted-OAuth-Scopes at all
+	// ("(none)" in the table), on any status.
+	none bool
 	// notFound is the value on a 404, if one was captured; nil means no 404
 	// was, and the twin sends no header rather than guess.
 	notFound *string
@@ -58,6 +61,10 @@ func parseAcceptedScopes(table, implementedTxt string) (map[string]accepted, err
 			return nil, fmt.Errorf("%w: %s listed twice", ErrAcceptedScopes, op)
 		}
 		a := accepted{ok: ok}
+		if ok == "(none)" {
+			a = accepted{none: true}
+			nf = "-"
+		}
 		switch nf {
 		case "-":
 		case "=":
@@ -94,7 +101,7 @@ func (h *Handler) setScopeHeaders(hd http.Header, op string, status int, c auth.
 		return
 	}
 	hd.Set("X-OAuth-Scopes", strings.Join(c.Scopes, ", ")) //nolint:canonicalheader // GitHub's spelling, as it sends it
-	if a, ok := h.accepted[op]; ok {
+	if a, ok := h.accepted[op]; ok && !a.none {
 		switch {
 		case status != http.StatusNotFound:
 			hd.Set("X-Accepted-OAuth-Scopes", a.ok) //nolint:canonicalheader // GitHub's spelling

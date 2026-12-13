@@ -44,3 +44,20 @@ func Take(h http.Header) Front {
 	h.Del(Header)
 	return f
 }
+
+// UntypedHeader marks an API answer GitHub sends without
+// X-GitHub-Media-Type, though it is no text (DELETE
+// /repos/{owner}/{repo}/subscription's 204), for the server's headers to
+// leave the media type off.
+const UntypedHeader = "X-Twin-Untyped"
+
+// MarkUntyped marks an answer as having no media type.
+func MarkUntyped(h http.Header) { h.Set(UntypedHeader, "1") }
+
+// TakeUntyped says whether an answer was marked untyped, and removes the
+// mark.
+func TakeUntyped(h http.Header) bool {
+	u := h.Get(UntypedHeader) != ""
+	h.Del(UntypedHeader)
+	return u
+}

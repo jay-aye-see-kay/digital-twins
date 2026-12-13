@@ -7,6 +7,8 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ogen-go/ogen/ogenerrors"
@@ -15,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
 
 // A write operation is a command handler (docs/event-log.md#writes, card
@@ -245,11 +248,53 @@ func jsonBody(r *http.Request) {
 	r.Header.Set("Content-Type", "application/json")
 }
 
+// Body fields the refusals below name.
+const (
+	fieldName        = "name"
+	fieldPermissions = "permissions"
+	fieldRole        = "role"
+)
+
 // The answers to a body the generated decoder can't take.
 const (
 	problemsParsingJSON = "Problems parsing JSON" // believed: GitHub's 400 for a body that isn't JSON
 	invalidRequest      = "Invalid request.\n\n"  // believed: GitHub's 422 for a body that fails its schema
 )
+
+// enumRefusal is GitHub's answer, by operation and field, to a value
+// outside the field's enum: its own words, with no "Invalid request."
+// before them; "" for none.
+func enumRefusal(op, field string) string {
+	return map[[2]string]string{
+		// captured: org-writes 012, {"role":"owner"}
+		{opOrgsSetMembership, fieldRole}: "User must have a valid role.",
+		// captured: org-writes 026, {"state":"bogus"}
+		{opUpdateOwnMembership, "state"}: "You can only update an organization membership's state to 'active'.",
+		// captured: org-writes 058, {"visibility":"nope"}
+		{opCreateInOrg, "visibility"}: "Invalid visibility. Valid visibilities are: public, private, internal",
+	}[[2]string{op, field}]
+}
+
+// enumMembers are, by operation and field, the enums whose refusal GitHub
+// words as its schema check does, listing the members in the spec's order;
+// nil for the others.
+func enumMembers(op, field string) []string {
+	return map[string]map[string][]string{
+		opOrgsUpdate: {"default_repository_permission": members(oas.OrgsUpdateReqDefaultRepositoryPermission("").AllValues())},
+		// captured: org-writes-profile-1 010, {"visibility":"bogus"}
+		opSetEmailVisibility: {
+			"visibility": members(oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserReqVisibility("").AllValues()),
+		},
+	}[op][field]
+}
+
+func members[T ~string](values []T) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = string(v)
+	}
+	return out
+}
 
 // badBody describes, on the exchange, GitHub's answer to a write's body that
 // the generated decoder refused, and reports whether err was that:
@@ -262,7 +307,8 @@ const (
 //   - anything else (a value of the wrong type, one outside an enum): 501,
 //     because GitHub's wording for those wasn't captured.
 //
-// All believed: no capture sent a bad body to a write.
+// All believed, but for the bodies captured, which are answered as GitHub
+// answered them.
 func (x *exchange) badBody(err error) bool {
 	var dre *ogenerrors.DecodeRequestError
 	if !errors.As(err, &dre) {
@@ -272,6 +318,39 @@ func (x *exchange) badBody(err error) bool {
 	var invalid *validate.Error
 	var badTime *time.ParseError
 	switch {
+	case x.op.id == opCreateInvitation && errors.As(err, &invalid) && len(invalid.Fields) > 0 && invalid.Fields[0].Name == fieldRole:
+		// captured: org-writes 033, {"role":"bogus"}: GraphQL's wording
+		// shows through.
+		x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs, fields: []fieldError{{
+			Resource: "OrganizationInvitation", Code: codeUnprocessable, Field: fieldRole,
+			Message: "Variable $role of type OrganizationInvitationRole was provided invalid value",
+		}}}
+	case errors.As(err, &invalid) && len(invalid.Fields) > 0 && enumMembers(x.op.id, invalid.Fields[0].Name) != nil:
+		// GitHub's schema check's wording (captured: org-writes 046,
+		// {"default_repository_permission":"bogus"}).
+		f := invalid.Fields[0]
+		quoted := make([]string, 0, 8)
+		for _, m := range enumMembers(x.op.id, f.Name) {
+			quoted = append(quoted, strconv.Quote(m))
+		}
+		value := strings.TrimPrefix(f.Error.Error(), "invalid value: ")
+		if x.op.id == opOrgsUpdate {
+			repo := string(scopeRepo) // captured: org-writes 046's 422 named repo alone
+			x.acceptedScopes = &repo
+		}
+		x.problem = &problem{
+			status:  http.StatusUnprocessableEntity,
+			message: invalidRequest + value + " is not a member of [" + strings.Join(quoted, ", ") + "].",
+			docs:    x.op.docs,
+		}
+	case errors.As(err, &invalid) && len(invalid.Fields) > 0 && x.op.id == opUpdateRepoInvitation && invalid.Fields[0].Name == fieldPermissions:
+		// captured: org-writes-repo-1 050, {"permissions":"bogus"}
+		x.problem = &problem{
+			status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs,
+			errorText: "Invalid permission " + strings.TrimPrefix(invalid.Fields[0].Error.Error(), "invalid value: "),
+		}
+	case errors.As(err, &invalid) && len(invalid.Fields) > 0 && enumRefusal(x.op.id, invalid.Fields[0].Name) != "":
+		x.problem = &problem{status: http.StatusUnprocessableEntity, message: enumRefusal(x.op.id, invalid.Fields[0].Name), docs: x.op.docs}
 	case errors.As(err, &badTime):
 		// A date that isn't one (captured: issues-rest 274, a milestone's
 		// due_on of "bogus"), in GitHub's schema check's wording.
@@ -279,6 +358,11 @@ func (x *exchange) badBody(err error) bool {
 	case errors.Is(err, validate.ErrBodyRequired),
 		errors.As(err, &body) && !json.Valid(body.Body):
 		x.problem = &problem{status: http.StatusBadRequest, message: problemsParsingJSON, docs: x.op.docs}
+	case errors.As(err, &invalid) && len(invalid.Fields) > 0 && errors.Is(invalid.Fields[0].Error, validate.ErrFieldRequired) &&
+		invalid.Fields[0].Name == fieldName && (x.op.id == opCreateInOrg || x.op.id == opCreateForUser):
+		// A repository with no name is one with an empty name (captured:
+		// org-writes 057).
+		x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgNameBlank, docs: x.op.docs, fields: blankRepoName()}
 	case errors.As(err, &invalid) && len(invalid.Fields) > 0 && errors.Is(invalid.Fields[0].Error, validate.ErrFieldRequired):
 		msg := fmt.Sprintf("%q wasn't supplied.", invalid.Fields[0].Name)
 		if issueTypeBodyOp(x.op.id) { // card 090: GitHub's schema wording

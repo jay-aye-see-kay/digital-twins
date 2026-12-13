@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -163,12 +162,10 @@ func TestEmails(t *testing.T) { // GET /user/emails and /user/public_emails
 	f := newBase(t)
 	r := f.get(alice, "/user/emails")
 	got := r.list(t)
-	aliceID := jsonNumber(f.get(anon, "/users/alice").object(t)["id"])
 	want := []map[string]any{
 		{"email": "alice@acme.test", "primary": true, "verified": true, "visibility": "public"},
 		{"email": "alice@home.test", "primary": false, "verified": true, "visibility": nil},
-		{"email": aliceID + "+alice@users.noreply.github.com", "primary": false, "verified": true, "visibility": nil},
-	}
+	} // no noreply address (captured: org-writes profile-1 008 and 009)
 	if r.Status != 200 || !reflect.DeepEqual(got, want) {
 		t.Errorf("alice's emails: %d %v", r.Status, got)
 	}
@@ -176,17 +173,17 @@ func TestEmails(t *testing.T) { // GET /user/emails and /user/public_emails
 		t.Errorf("accepted scopes: %q", got)
 	}
 	page := f.get(alice, "/user/emails?per_page=1&page=2")
-	if l := page.list(t); len(l) != 1 || l[0]["email"] != "alice@home.test" || !strings.Contains(page.Header.Get("Link"), `rel="next"`) {
+	if l := page.list(t); len(l) != 1 || l[0]["email"] != "alice@home.test" || !strings.Contains(page.Header.Get("Link"), `rel="prev"`) {
 		t.Errorf("page 2: %v %s", l, page.Header.Get("Link"))
 	}
 	if l := f.get(alice, "/user/public_emails").list(t); len(l) != 1 || l[0]["email"] != "alice@acme.test" {
 		t.Errorf("alice's public emails: %v", l)
 	}
-	// Bob's primary is private; dana has only the noreply address.
+	// Bob's primary is private; dana has no address the twin tells.
 	if l := f.get("bob", "/user/public_emails").list(t); len(l) != 0 {
 		t.Errorf("bob's public emails: %v", l)
 	}
-	if l := f.get(dana, "/user/emails").list(t); len(l) != 1 || !strings.HasSuffix(fmt.Sprint(l[0]["email"]), "+dana@users.noreply.github.com") {
+	if l := f.get(dana, "/user/emails").list(t); len(l) != 0 {
 		t.Errorf("dana's emails: %v", l)
 	}
 	// Without user or user:email, a 404 (captured: every persona); the

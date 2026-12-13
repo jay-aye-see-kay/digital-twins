@@ -28,11 +28,12 @@ nullable-simple-user: login id node_id avatar_url gravatar_id url html_url follo
 collaborator: login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin user_view_type permissions role_name
 nullable-collaborator: login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin user_view_type permissions role_name
 public-user: login id user_view_type node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin name company blog location email notification_email hireable bio twitter_username public_repos public_gists followers following created_at updated_at
-# Never produced: the twin has no scopes, so GET /user is the public shape
-# (observed for a token without the user scope). Listed so the generated sum
-# type exists, and named under `unserved` so X-Twin-Omitted-Fields leaves its
-# extra fields out.
-private-user: login id user_view_type node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin name company blog location email notification_email hireable bio twitter_username public_repos public_gists followers following created_at updated_at
+# GET /user and PATCH /user to a token with the user scope (captured:
+# org-writes profile-1, alpha); GET /user is public-user without it. The
+# plan is GitHub Free's, which every persona is on (the twin doesn't model a
+# user's plan).
+private-user: login id user_view_type node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin name company blog location email notification_email hireable bio twitter_username public_repos public_gists followers following created_at updated_at private_gists total_private_repos owned_private_repos disk_usage collaborators two_factor_authentication plan
+private-user.plan: collaborators name space private_repos
 
 hovercard: contexts
 hovercard.contexts: message octicon
@@ -137,7 +138,7 @@ milestone: url html_url labels_url id node_id number state title description cre
 # requires) so the generated types exist.
 auto-merge: enabled_by merge_method commit_title commit_message
 team-simple: id node_id url members_url name description permission html_url repositories_url slug
-unserved: private-user nullable-license-simple auto-merge team-simple team-repository nullable-integration issue-field-value
+unserved: nullable-license-simple auto-merge team-simple team-repository nullable-integration issue-field-value
 diff-entry: sha filename status additions deletions changes blob_url raw_url contents_url patch previous_filename
 commit: url sha node_id html_url comments_url commit author committer parents
 commit.commit: url author committer message comment_count tree verification

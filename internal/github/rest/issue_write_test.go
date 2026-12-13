@@ -252,9 +252,9 @@ func TestIssueTypeDeletedClearsIssues(t *testing.T) {
 	}
 }
 
-// An anonymous 401 to issues/update or issues/lock has no X-RateLimit-*
-// (captured: issues-rest 048, 089); another PATCH's or PUT's keeps them
-// (review fixes for 091: believed, no capture has one).
+// An anonymous 401 to a PATCH or a PUT has no X-RateLimit-* (captured:
+// issues-rest 048, 089, and org-writes's PATCH of a repository and PUT of a
+// star); a POST's keeps them (issues-rest 027).
 func TestAnonymousWrite401RateLimitHeaders(t *testing.T) {
 	f := newBase(t)
 	for _, c := range []struct {
@@ -263,8 +263,8 @@ func TestAnonymousWrite401RateLimitHeaders(t *testing.T) {
 	}{
 		{http.MethodPatch, "/repos/acme/api/issues/14", false},
 		{http.MethodPut, "/repos/acme/api/issues/14/lock", false},
-		{http.MethodPatch, "/repos/acme/api", true},
-		{http.MethodPut, "/user/starred/acme/api", true},
+		{http.MethodPatch, "/repos/acme/api", false},
+		{http.MethodPut, "/user/starred/acme/api", false},
 		{http.MethodPost, "/repos/acme/api/issues", true},
 	} {
 		r := f.send(c.method, "", c.path, `{"title":"x"}`)

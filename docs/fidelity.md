@@ -19,7 +19,8 @@ flowchart LR
 ## Running it
 
     mise run fidelity                         # the report; fails on anything unexplained or stale
-    go run ./cmd/fidelity diff SCENARIO       # every divergence of a scenario, explained or not
+    go run ./cmd/fidelity diff SCENARIO       # every divergence of a scenario, explained or not ("!" if not)
+    go run ./cmd/fidelity diff all            # every scenario's, in one replay
     go run ./cmd/fidelity diff SCENARIO STEP  # one step's, with the twin's body
     go run ./cmd/fidelity coverage [DIR...]   # milestone 1's operations not recorded in both versions, and which the captures in DIR call
     go run ./cmd/fidelity record              # rewrite the recordings that changed (part of mise run gen)

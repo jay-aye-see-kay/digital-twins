@@ -42,11 +42,11 @@ const (
 
 // blankCommentOnCreate and blankCommentOnUpdate are those 422s.
 func (x *exchange) blankCommentOnCreate() error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: resourceIssueComment, Code: "unprocessable", Field: "data", Message: "Body cannot be blank"})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceIssueComment, Code: codeUnprocessable, Field: "data", Message: "Body cannot be blank"})
 }
 
 func (x *exchange) blankCommentOnUpdate() error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: resourceIssueComment, Code: codeCustom, Field: "body", Message: "body cannot be blank"})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceIssueComment, Code: codeCustom, Field: "body", Message: "body cannot be blank"})
 }
 
 // commentRead is a comment as the viewer sees it, with its issue's

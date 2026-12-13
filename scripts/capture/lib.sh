@@ -231,11 +231,38 @@ note() { # <text>
 }
 
 # _send <persona> <method> <url> <label> [body]: one exchange, saved.
+# CAPTURE_WRITE_GAP=<seconds> (opt-in; 0 by default): a write (any method but
+# GET and HEAD, and a GraphQL mutation) waits until that long after the last
+# write, and any answer naming a rate limit (403 or 429) stops the script, so
+# its EXIT trap cleans up. The milestone 2 scripts pace themselves (WRITE_GAP)
+# and leave it unset.
+CAPTURE_WRITE_GAP=${CAPTURE_WRITE_GAP:-0}
+_CAPTURE_LAST_WRITE=0
+CAPTURE_WRITES=0
+
+_pace_write() { # <method> <url> [body]
+  case $1 in GET | HEAD) return 0 ;; esac
+  if [[ $2 == */graphql ]] && [[ ${3:-} != '{"query":"mutation'* ]]; then return 0; fi
+  CAPTURE_WRITES=$((CAPTURE_WRITES + 1))
+  [ "$CAPTURE_WRITE_GAP" -gt 0 ] || return 0
+  local now wait
+  now=$(date +%s)
+  wait=$((_CAPTURE_LAST_WRITE + CAPTURE_WRITE_GAP - now))
+  [ "$wait" -le 0 ] || sleep "$wait"
+  _CAPTURE_LAST_WRITE=$(date +%s)
+}
+
 _send() {
   _next "$4"
+  _pace_write "$2" "$3" "${5:-}"
   _exchange "$CAPTURE_FILE" "$@"
   CAPTURE_LAST="$CAPTURE_TMP/$(basename "$CAPTURE_FILE").body"
   CAPTURE_STATUS=$(jq .response.status "$CAPTURE_FILE")
+  if [ "$CAPTURE_WRITE_GAP" -gt 0 ] && { [ "$CAPTURE_STATUS" = 403 ] || [ "$CAPTURE_STATUS" = 429 ] || [ "$CAPTURE_STATUS" = 200 ]; } &&
+    jq -e '((.message // "") + ([.errors[]?.type // empty] | join(" "))) | test("rate limit|RATE_LIMITED"; "i")' "$CAPTURE_LAST" >/dev/null 2>&1; then
+    echo "RATE LIMITED at $CAPTURE_FILE after $CAPTURE_WRITES writes: stopping" >&2
+    exit 1
+  fi
 }
 
 # _exchange <file> <persona> <method> <url> <label> [body]: send one request

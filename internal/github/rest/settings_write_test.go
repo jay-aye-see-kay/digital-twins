@@ -88,8 +88,9 @@ func TestRepoUpdateRefusals(t *testing.T) {
 	}{
 		{"anonymous", "", "/repos/acme/api", `{"description":"x"}`, http.StatusUnauthorized, "Requires authentication"},
 		{"the App's bot", world.AppBot, "/repos/acme/api", `{"description":"x"}`, http.StatusForbidden, "Resource not accessible by integration"},
-		{"a writer", "alice", "/repos/acme/api", `{"description":"x"}`, http.StatusForbidden, msgNeedRepoAdmin},
-		{"a maintainer", "mia", "/repos/acme/api", `{"description":"x"}`, http.StatusForbidden, msgNeedRepoAdmin},
+		// A non-admin who can see the repository gets 404 (captured: org-writes).
+		{"a writer", "alice", "/repos/acme/api", `{"description":"x"}`, http.StatusNotFound, "Not Found"},
+		{"a maintainer", "mia", "/repos/acme/api", `{"description":"x"}`, http.StatusNotFound, "Not Found"},
 		{"a private repository a non-member can't see", "erin", "/repos/acme/ops", `{"description":"x"}`, http.StatusNotFound, "Not Found"},
 		{"a token without repo", "token:owen-gist", "/repos/acme/api", `{"description":"x"}`, http.StatusNotFound, "Not Found"},
 		{"a default branch that isn't there", world.Owner, "/repos/acme/api", `{"default_branch":"nope"}`, http.StatusUnprocessableEntity, msgValidationFailed},
@@ -110,7 +111,7 @@ func TestRepoUpdateRefusals(t *testing.T) {
 		})
 	}
 	r := f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"default_branch":"nope"}`)
-	if !strings.Contains(r.Raw, `"errors":[{"resource":"Repository","code":"invalid","field":"default_branch"}]`) {
+	if !strings.Contains(r.Raw, `"errors":[{"resource":"Repository","code":"invalid","field":"default_branch","message":"The branch nope was not found. Please push that ref first or create it via the Git Data API."}]`) {
 		t.Errorf("422 body: %s", r.Raw)
 	}
 }

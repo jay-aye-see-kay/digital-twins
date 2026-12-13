@@ -496,10 +496,12 @@ func cutSchema(schema *object, f fieldSet, later []*object) error {
 
 // localTimes are date-time properties GitHub renders with milliseconds and
 // a local offset ("2026-11-28T14:57:57.000+11:00"; captured: org-users 023
-// for an installation), which ogen's time.Time would re-render: plain
-// strings here, so the twin sends what it means to (localTimestamp).
+// for an installation, org-writes profile-1 018 for a signing key), which
+// ogen's time.Time would re-render: plain strings here, so the twin sends
+// what it means to (localTimestamp).
 var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
-	"installation": {"created_at", "updated_at"},
+	"installation":    {"created_at", "updated_at"},
+	"ssh-signing-key": {"created_at"},
 }
 
 // markNullable lets a property be null. A scalar says so itself; a $ref to a

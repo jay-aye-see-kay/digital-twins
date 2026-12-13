@@ -3,7 +3,6 @@ package orgproj_test
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -49,22 +48,20 @@ func TestEmails(t *testing.T) {
 	w := newWorld(t, time.Second).base()
 	rd := orgproj.NewReader(w.proj)
 	bob, _ := rd.User(ctx, "bob")
-	noreply := strconv.FormatInt(bob.ID, 10) + "+bob@users.noreply.github.com"
-	if got, err := rd.Emails(ctx, bob); err != nil || len(got) != 1 || got[0].Email != noreply || !got[0].Verified ||
-		got[0].Primary || got[0].Visibility != nil {
-		t.Errorf("with no address told, only the noreply one: %+v, %v", got, err)
+	if got, err := rd.Emails(ctx, bob); err != nil || len(got) != 0 {
+		t.Errorf("with no address told, none (not the noreply one): %+v, %v", got, err)
 	}
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "old@bob.test", Verified: true})
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "bob@acme.test", Primary: true, Verified: true, Visibility: orgdomain.EmailPublic})
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "new@bob.test"})
 	got, err := rd.Emails(ctx, bob)
-	want := []string{"bob@acme.test", "old@bob.test", "new@bob.test", noreply}
+	want := []string{"bob@acme.test", "old@bob.test", "new@bob.test"}
 	if err != nil || len(got) != len(want) {
 		t.Fatalf("Emails = %+v, %v", got, err)
 	}
 	for i, e := range got {
 		if e.Email != want[i] {
-			t.Errorf("address %d = %q, want %q (the primary first, then as told, then noreply)", i, e.Email, want[i])
+			t.Errorf("address %d = %q, want %q (the primary first, then as told)", i, e.Email, want[i])
 		}
 	}
 	if !got[0].Primary || *got[0].Visibility != "public" || got[2].Verified || got[1].Visibility != nil {

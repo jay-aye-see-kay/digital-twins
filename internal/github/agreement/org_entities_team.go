@@ -129,7 +129,9 @@ func orgTeams() entity {
 			return restMany(c, v, "/orgs/"+s+"/teams", teamCols)
 		},
 		graphql: func(c *client, v world.Viewer, s string, _ variant) result {
-			return gqlMany(c, v, connection{gqlOrg(s), "teams", ""}, teamCols)
+			// REST lists teams by name (believed from org-writes teams-1 and
+			// teams-2), GraphQL by ID unless asked: compared by name.
+			return gqlMany(c, v, connection{gqlOrg(s), "teams", "orderBy: {field: NAME, direction: ASC}"}, teamCols)
 		},
 		differences: []difference{nonMembersSeeNoTeams},
 	}
@@ -170,9 +172,16 @@ func teamMembers() entity {
 }
 
 // teamRepoCols are a team's repository: the repository, and the team's
-// permission on it, from REST's role_name and permissions flags.
+// permission on it, from REST's role_name and permissions flags. REST's list
+// leaves out has_discussions, has_pull_requests, is_template,
+// pull_request_creation_policy and web_commit_signoff_required (captured:
+// org-writes teams-1 027), which the repository entities compare.
 var teamRepoCols = append(slices.DeleteFunc(append([]column{}, repoCols...), func(c column) bool {
-	return c.name == "permission" || c.name == "can_administer"
+	switch c.name {
+	case "permission", "can_administer", "has_discussions", "has_pull_requests", "is_template", "pull_request_creation_policy", "web_commit_signoff_required":
+		return true
+	}
+	return false
 }),
 	column{name: "permission", rest: "role_name", gql: "edge.permission", restMap: upper},
 	column{name: "permission_flags", rest: "permissions", gql: "edge.permission", restMap: level},

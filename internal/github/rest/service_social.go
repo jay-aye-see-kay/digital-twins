@@ -256,8 +256,28 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 	return &oas.UsersListPublicKeysForUserOKHeaders{Link: link, Response: out}, nil
 }
 
-func signingKey(k orgproj.SSHKey) oas.SSHSigningKey {
-	return oas.SSHSigningKey{Key: string(k.Key), ID: int(k.ID), Title: k.Title, CreatedAt: k.CreatedAt}
+// signingKey is a signing key as REST shows it, its created_at in local
+// time with milliseconds (captured: org-writes profile-1 018), as GitHub
+// renders an invitation's.
+func signingKey(k orgproj.SSHKey) (oas.SSHSigningKey, error) {
+	created, err := localTimestamp(k.CreatedAt)
+	if err != nil {
+		return oas.SSHSigningKey{}, err
+	}
+	return oas.SSHSigningKey{Key: string(k.Key), ID: int(k.ID), Title: k.Title, CreatedAt: created}, nil
+}
+
+// signingKeys is signingKey for each key (believed: a list renders
+// created_at as one key does; the captured lists were empty).
+func signingKeys(keys []orgproj.SSHKey) ([]oas.SSHSigningKey, error) {
+	out := make([]oas.SSHSigningKey, len(keys))
+	for i, k := range keys {
+		var err error
+		if out[i], err = signingKey(k); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // UsersListSSHSigningKeysForAuthenticatedUser is GET /user/ssh_signing_keys:
@@ -272,9 +292,9 @@ func (s *service) UsersListSSHSigningKeysForAuthenticatedUser(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	out := make([]oas.SSHSigningKey, len(keys))
-	for i, k := range keys {
-		out[i] = signingKey(k)
+	out, err := signingKeys(keys)
+	if err != nil {
+		return nil, err
 	}
 	return &oas.UsersListSSHSigningKeysForAuthenticatedUserOKHeaders{Link: link, Response: out}, nil
 }
@@ -293,7 +313,10 @@ func (s *service) UsersGetSSHSigningKeyForAuthenticatedUser(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	out := signingKey(k)
+	out, err := signingKey(k)
+	if err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -305,9 +328,9 @@ func (s *service) UsersListSSHSigningKeysForUser(ctx context.Context, params oas
 	if err != nil {
 		return nil, err
 	}
-	out := make([]oas.SSHSigningKey, len(keys))
-	for i, k := range keys {
-		out[i] = signingKey(k)
+	out, err := signingKeys(keys)
+	if err != nil {
+		return nil, err
 	}
 	return &oas.UsersListSSHSigningKeysForUserOKHeaders{Link: link, Response: out}, nil
 }

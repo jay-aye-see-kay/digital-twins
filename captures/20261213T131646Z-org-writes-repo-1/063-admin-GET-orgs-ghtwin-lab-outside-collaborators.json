@@ -1,0 +1,164 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T13:21:07Z",
+  "persona": "admin",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/orgs/ghtwin-lab/outside_collaborators",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sun, 13 Dec 2026 13:21:07 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "1001"
+      ],
+      [
+        "cache-control",
+        "private, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "\"7bb96ac0fa92ae7164da40a804bc379c66a9353349c0f372abc9d4cbdb99b69c\""
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "admin:org, read:org, repo, write:org"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4919"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797170928"
+      ],
+      [
+        "x-ratelimit-used",
+        "81"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-github-request-id",
+        "E05F:0C80:FD5F8D:18CB33A:6B1E9BC3"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "login": "ghtwin-charlie",
+        "id": 362330955,
+        "node_id": "U_kgDOFZi7Sw",
+        "avatar_url": "https://avatars.githubusercontent.com/u/362330955?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ghtwin-charlie",
+        "html_url": "https://github.com/ghtwin-charlie",
+        "followers_url": "https://api.github.com/users/ghtwin-charlie/followers",
+        "following_url": "https://api.github.com/users/ghtwin-charlie/following{/other_user}",
+        "gists_url": "https://api.github.com/users/ghtwin-charlie/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/ghtwin-charlie/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/ghtwin-charlie/subscriptions",
+        "organizations_url": "https://api.github.com/users/ghtwin-charlie/orgs",
+        "repos_url": "https://api.github.com/users/ghtwin-charlie/repos",
+        "events_url": "https://api.github.com/users/ghtwin-charlie/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/ghtwin-charlie/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      }
+    ]
+  }
+}

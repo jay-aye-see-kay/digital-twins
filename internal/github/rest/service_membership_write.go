@@ -36,9 +36,10 @@ const (
 	// captured: org-lifecycle 030, alpha removing bravo
 	msgRemoveOutsideNeedsOwner = "You must be an owner of this organization to remove outside collaborators."
 	msgLastOwner               = "Cannot remove or demote the last owner of an organization."
-	msgOwnMembershipOnly       = "You can only change the visibility of your own membership."
-	msgNotAMember              = "User is not a member of the organization."
-	msgAlreadyMember           = "Invitee is already a part of this organization"
+	// captured: org-writes 015, admin publicising alpha's membership
+	msgOwnMembershipOnly = "Only the user can publicize their membership"
+	msgNotAMember        = "User is not a member of the organization."
+	msgAlreadyMember     = "Invitee is already a part of this organization"
 	// msgOutsideIsMember is GitHub's own, from remove-outside-collaborator's
 	// description.
 	msgOutsideIsMember = "You cannot specify an organization member to remove as an outside collaborator."
@@ -160,7 +161,7 @@ const invitationData = "data"
 // invitationInvalid is an invitation's 422 "Validation Failed" with one
 // error on the field (believed: the shape of GitHub's other 422s).
 func (x *exchange) invitationInvalid(code, field, message string) error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: "OrganizationInvitation", Code: code, Field: field, Message: message})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: "OrganizationInvitation", Code: code, Field: field, Message: message})
 }
 
 // invitationRefusals are an invitation's: a block's 422 (believed: card
@@ -170,7 +171,8 @@ func (x *exchange) invitationRefusals() refusals {
 	return refusals{
 		blocked: func() error { return x.validationFailed(msgBlockedCollaborator) },
 		exists: func() error {
-			return x.invitationInvalid("custom", invitationData, msgAlreadyMember)
+			// captured: org-writes 031
+			return x.invitationInvalid(codeUnprocessable, invitationData, msgAlreadyMember)
 		},
 		invalid: func() error {
 			return x.invitationInvalid("invalid", invitationData, "")
@@ -188,8 +190,21 @@ func (x *exchange) invitationRefusals() refusals {
 // docs/raw-captures.md#card-049-progress); asking again at another role or
 // with teams isn't modelled. An organisation that has spent its invitation
 // rate limit gets the captured 422 "Over invitation rate limit". The rest is
-// believed: an active member's 422, an unknown user's or team's 422, one
-// with neither or both of invitee_id and email 422.
+// believed, but an active member's 422 and one with neither invitee_id nor
+// email (captured: org-writes 031, 032): an unknown user's or team's 422,
+// one with both 422.
+// underInvitationLimit refuses an invitation past the organisation's limit.
+func (s *service) underInvitationLimit(ctx context.Context, x *exchange, o orgproj.Org) error {
+	over, _, err := s.overInvitationLimit(ctx, o)
+	if err != nil {
+		return err
+	}
+	if over {
+		return x.fail(http.StatusUnprocessableEntity, msgOverInvitationLimit)
+	}
+	return nil
+}
+
 func (s *service) OrgsCreateInvitation(ctx context.Context, req oas.OptOrgsCreateInvitationReq, params oas.OrgsCreateInvitationParams) (oas.OrgsCreateInvitationRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	o, err := s.orgOwner(ctx, x, v, params.Org, msgCreateInvitationNeedsOwner)
@@ -197,7 +212,11 @@ func (s *service) OrgsCreateInvitation(ctx context.Context, req oas.OptOrgsCreat
 		return nil, err
 	}
 	body := req.Or(oas.OrgsCreateInvitationReq{})
-	if body.InviteeID.Set == body.Email.Set {
+	switch {
+	case !body.InviteeID.Set && !body.Email.Set:
+		// captured: org-writes 032, {}
+		return nil, x.invitationInvalid(codeUnprocessable, invitationData, "Invite requires either user or email")
+	case body.InviteeID.Set && body.Email.Set:
 		return nil, x.invitationInvalid("missing_field", "invitee_id", "")
 	}
 	role, err := x.inviteRole(body)
@@ -226,12 +245,8 @@ func (s *service) OrgsCreateInvitation(ctx context.Context, req oas.OptOrgsCreat
 		}
 		return s.orgInvitationBody(ctx, x, o, existing.ID)
 	}
-	over, _, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
+	if err := s.underInvitationLimit(ctx, x, o); err != nil {
 		return nil, err
-	}
-	if over {
-		return nil, x.fail(http.StatusUnprocessableEntity, msgOverInvitationLimit)
 	}
 	if err := s.command(x, v, p, x.invitationRefusals()); err != nil {
 		return nil, err
@@ -517,9 +532,9 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 
 // publicMember is the viewer's active membership that a public membership
 // write names: only their own (GitHub's description: "A user cannot
-// publicize the membership for another user"), 403 otherwise, as for a
-// user who isn't an active member (believed).
-func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, org, username string) (orgproj.Membership, error) {
+// publicize the membership for another user"), and another's is answered
+// by other; a user who isn't an active member is 403 (believed).
+func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, org, username string, other func() error) (orgproj.Membership, error) {
 	if err := s.writeGate(x, v); err != nil {
 		return orgproj.Membership{}, err
 	}
@@ -531,7 +546,7 @@ func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, 
 		return orgproj.Membership{}, err
 	}
 	if orgdomain.Fold(username) != orgdomain.Fold(a.Login) {
-		return orgproj.Membership{}, x.fail(http.StatusForbidden, msgOwnMembershipOnly)
+		return orgproj.Membership{}, other()
 	}
 	if err := x.requireScope(x.notFound, scopeWriteOrg); err != nil {
 		return orgproj.Membership{}, err
@@ -552,7 +567,9 @@ func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, 
 // membership, 204; already public changes nothing (believed).
 func (s *service) OrgsSetPublicMembershipForAuthenticatedUser(ctx context.Context, params oas.OrgsSetPublicMembershipForAuthenticatedUserParams) (oas.OrgsSetPublicMembershipForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	m, err := s.publicMember(ctx, x, v, params.Org, params.Username)
+	m, err := s.publicMember(ctx, x, v, params.Org, params.Username, func() error {
+		return x.fail(http.StatusForbidden, msgOwnMembershipOnly)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -566,13 +583,15 @@ func (s *service) OrgsSetPublicMembershipForAuthenticatedUser(ctx context.Contex
 
 // OrgsRemovePublicMembershipForAuthenticatedUser is DELETE
 // /orgs/{org}/public_members/{username}: the member concealing their own
-// membership, 204; already concealed changes nothing (believed). GitHub's
-// description gives it only a 204; the twin answers another's membership
-// with the PUT's 403 (believed: org-writes.sh asks it).
+// membership, 204; already concealed changes nothing (believed). Another's
+// membership is a 204 too, with nothing changed: the owner's DELETE of
+// alpha's left her public (captured: org-writes 021 and 022; believed for
+// a member who isn't an owner).
 func (s *service) OrgsRemovePublicMembershipForAuthenticatedUser(ctx context.Context, params oas.OrgsRemovePublicMembershipForAuthenticatedUserParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	m, err := s.publicMember(ctx, x, v, params.Org, params.Username)
-	if err != nil {
+	other := false
+	m, err := s.publicMember(ctx, x, v, params.Org, params.Username, func() error { other = true; return nil })
+	if err != nil || other {
 		return err
 	}
 	if m.Public {

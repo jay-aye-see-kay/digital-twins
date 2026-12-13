@@ -236,7 +236,9 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 	if err != nil {
 		return nil, err
 	}
-	needAdmin := func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) }
+	// One who sees it but isn't an admin gets the 404 (captured: org-writes
+	// repo-2 002, alpha with read).
+	needAdmin := x.notFound
 	if !r.Permission.AtLeast(orgdomain.Admin) {
 		return nil, needAdmin()
 	}
@@ -266,22 +268,26 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			invalid: func() error {
 				return x.validationFailed(msgValidationFailed, commitFieldError(u.settings.RepoSettingsChange))
 			},
-			// believed: GitHub's 422 for a default branch that doesn't exist.
+			// GitHub's 422 for a default branch that doesn't exist (captured:
+			// org-writes repo-2 006).
 			reference: func() error {
-				return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceRepository, Code: codeInvalid, Field: "default_branch"})
+				msg := "The branch " + req.Value.DefaultBranch.Value + " was not found. Please push that ref first or create it via the Git Data API."
+				return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceRepository, Code: codeInvalid, Field: "default_branch", Message: msg})
 			},
 		}); err != nil {
 			return nil, err
 		}
 	}
-	return s.writtenRepo(ctx, x, v, r.FullName())
+	return s.writtenRepo(ctx, x, v, r.FullName(), true)
 }
 
 // writtenRepo is a repository write's answer: the repository as a read
-// shows it a moment later, less the two fields GitHub adds only on a later
-// GET (captured for a create's 201: new-repos 002 and 015; believed the same
-// for an update's 200).
-func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, fullName string) (*oas.FullRepository, error) {
+// shows it a moment later, less temp_clone_token, which GitHub adds only on
+// a later GET (captured: a create's 201, new-repos 002 and 015, and every
+// update's 200 in org-writes). An update's answer has security_and_analysis
+// even for a private repository, which a GET never shows; a create's has it
+// for neither (captured: org-writes repo-2's updates, new-repos' creates).
+func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, fullName string, update bool) (*oas.FullRepository, error) {
 	r, err := s.reader.Repo(ctx, v, fullName)
 	if err != nil {
 		return nil, fmt.Errorf("the repository just written: %w", err)
@@ -290,7 +296,13 @@ func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, f
 	if err != nil {
 		return nil, err
 	}
-	o.without("temp_clone_token", "security_and_analysis")
+	o.without("temp_clone_token")
+	switch {
+	case !update:
+		o.without("security_and_analysis")
+	case r.Security != nil:
+		o.set("security_and_analysis", securityAndAnalysis(*r.Security))
+	}
 	var body oas.FullRepository
 	if err := decodeInto(o, &body); err != nil {
 		return nil, err

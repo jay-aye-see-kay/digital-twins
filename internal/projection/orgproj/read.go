@@ -88,7 +88,7 @@ type Repo struct {
 	NetworkCount int
 	// Security is nil unless the viewer is an admin (SecurityAndAnalysis).
 	Security *SecurityAndAnalysis
-	// Topics are its topics, in the order they were given (card 074).
+	// Topics are its topics, in name order (repoTopicsColumn).
 	Topics []RepoTopic
 
 	// ArchivedAt is when it was archived, nil while it isn't (card 082).
@@ -290,14 +290,23 @@ const inOrganization = `(o.kind = 'Organization' OR (r.fork = 1 AND r.visibility
 			SELECT 1 FROM repos pr JOIN actors po ON po.id = pr.owner_id
 			WHERE pr.id = r.parent_id AND po.kind = 'Organization')))`
 
-// wikiShown is whether a repository r shows a wiki: as asked (has_wiki),
-// except that a private repository of an organisation on GitHub Free has
-// none (captured: new-repos 015, private-sandbox and private-collab).
-// Derived at read time, so a visibility change or a plan change shows it
-// (believed: GitHub keeps the setting and gates it on the plan; backlog
-// plan-derived-features has the rest of what follows the plan).
-const wikiShown = `CASE WHEN r.visibility = 'private'
-			AND (SELECT plan_name FROM orgs WHERE actor_id = r.owner_id) = 'free' THEN 0 ELSE r.has_wiki END`
+// noWiki is whether a repository r can't have a wiki: a private repository
+// of an organisation on GitHub Free (captured: new-repos 015,
+// private-sandbox and private-collab), or of a user (captured: org-writes
+// 073, admin's, asked for none). The twin doesn't model a user's plan: a
+// user is taken to be on GitHub Free, as every persona is.
+const noWiki = `r.visibility = 'private' AND (
+			(SELECT plan_name FROM orgs WHERE actor_id = r.owner_id) = 'free'
+			OR (SELECT kind FROM actors WHERE id = r.owner_id) = 'User')`
+
+// wikiShown is whether a repository r shows a wiki: has_wiki, unless it
+// can't have one (noWiki). A repository created where it can't is stored
+// without one (applyRepoCreated), so it has none once public either
+// (captured: org-writes repo-2 012, cap-writes made public); one made
+// private later is hidden at read time (believed: GitHub keeps the setting
+// and gates it on the plan; backlog plan-derived-features has the rest of
+// what follows the plan).
+const wikiShown = `CASE WHEN ` + noWiki + ` THEN 0 ELSE r.has_wiki END`
 
 // ViewerJoin joins the viewer's permission row (rp) to a query on a repository
 // r, and RepoVisible keeps the rows the viewer may see: public, or with a row.

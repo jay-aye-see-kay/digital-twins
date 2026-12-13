@@ -56,7 +56,10 @@ func (s Score) with(r StepResult) Score {
 
 // explained says whether a divergence is accounted for: declared, or under
 // something the twin said it hasn't implemented (honest, if not faithful).
-func explained(d Divergence) bool { return d.Cause != "" || d.NotImplemented != "" }
+func explained(d Divergence) bool { return d.Explained() }
+
+// Explained says whether the divergence is accounted for (explained).
+func (d Divergence) Explained() bool { return d.Cause != "" || d.NotImplemented != "" }
 
 // causeOf is the root cause a divergence is grouped under.
 func causeOf(d Divergence) string {

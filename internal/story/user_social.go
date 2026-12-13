@@ -42,6 +42,15 @@ func (u *User) RemoveSSHKey(id int64) *User {
 	return u
 }
 
+// RemoveSSHKeyText has the user delete their key in the given use, named by
+// its text rather than its ID: for a story whose IDs may move under a
+// fidelity replay (orgdomain.SSHKeyRemoved).
+func (u *User) RemoveSSHKeyText(use orgdomain.SSHKeyUse, key string) *User {
+	u.w.settle()
+	u.w.emit(u.login, orgdomain.SSHKeyRemoved{Login: u.login, Use: use, Key: key})
+	return u
+}
+
 // SocialAccount has the user add a social account to their profile.
 func (u *User) SocialAccount(url string) *User {
 	u.w.settle()

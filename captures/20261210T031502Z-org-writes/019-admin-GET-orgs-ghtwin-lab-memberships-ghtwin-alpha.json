@@ -1,0 +1,184 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-10T03:15:57Z",
+  "persona": "admin",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/orgs/ghtwin-lab/memberships/ghtwin-alpha",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Thu, 10 Dec 2026 03:15:57 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "1911"
+      ],
+      [
+        "cache-control",
+        "private, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "\"9f2dc32decd22e7ff734594cbf1fd9e5adaa03013b2a160e92cd3964d84323ba\""
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "admin:org, read:org, repo, user, write:org"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4987"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1796876102"
+      ],
+      [
+        "x-ratelimit-used",
+        "13"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-github-request-id",
+        "CE4C:3BDE39:4147B5:63FD2D:6B1A196D"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "url": "https://api.github.com/orgs/ghtwin-lab/memberships/ghtwin-alpha",
+      "state": "active",
+      "role": "member",
+      "organization_url": "https://api.github.com/orgs/ghtwin-lab",
+      "user": {
+        "login": "ghtwin-alpha",
+        "id": 362317378,
+        "node_id": "U_kgDOFZiGQg",
+        "avatar_url": "https://avatars.githubusercontent.com/u/362317378?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/ghtwin-alpha",
+        "html_url": "https://github.com/ghtwin-alpha",
+        "followers_url": "https://api.github.com/users/ghtwin-alpha/followers",
+        "following_url": "https://api.github.com/users/ghtwin-alpha/following{/other_user}",
+        "gists_url": "https://api.github.com/users/ghtwin-alpha/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/ghtwin-alpha/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/ghtwin-alpha/subscriptions",
+        "organizations_url": "https://api.github.com/users/ghtwin-alpha/orgs",
+        "repos_url": "https://api.github.com/users/ghtwin-alpha/repos",
+        "events_url": "https://api.github.com/users/ghtwin-alpha/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/ghtwin-alpha/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "direct_membership": true,
+      "enterprise_teams_providing_indirect_membership": [],
+      "organization": {
+        "login": "ghtwin-lab",
+        "id": 362307611,
+        "node_id": "O_kgDOFZhgGw",
+        "url": "https://api.github.com/orgs/ghtwin-lab",
+        "repos_url": "https://api.github.com/orgs/ghtwin-lab/repos",
+        "events_url": "https://api.github.com/orgs/ghtwin-lab/events",
+        "hooks_url": "https://api.github.com/orgs/ghtwin-lab/hooks",
+        "issues_url": "https://api.github.com/orgs/ghtwin-lab/issues",
+        "members_url": "https://api.github.com/orgs/ghtwin-lab/members{/member}",
+        "public_members_url": "https://api.github.com/orgs/ghtwin-lab/public_members{/member}",
+        "avatar_url": "https://avatars.githubusercontent.com/u/362307611?v=4",
+        "description": "Test org for jay-aye-see-kay/digital-twins. Test data only, automation only."
+      }
+    }
+  }
+}

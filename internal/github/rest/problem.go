@@ -93,6 +93,11 @@ type problem struct {
 	// entries are an issue write's errors, each in GitHub's own key order
 	// (service_issue_write.go).
 	entries []*obj
+	// errorText is errors given as one string, as some of GitHub's
+	// controllers answer (captured: org-writes-repo-1 050), and errorTexts
+	// errors as a list of strings (captured: org-writes repo-2 019, topics).
+	errorText  string
+	errorTexts []string
 	// edge says GitHub's edge answers it, not the API (internal/github/edge).
 	edge bool
 	// unversioned says the API answers it without selecting a version.
@@ -152,7 +157,7 @@ type invalidField struct {
 // documentation URL for the case.
 func (x *exchange) invalidParam(resource, field, value, docs string) error { //nolint:unparam // every list so far is an issue list; another would name its own resource
 	x.problem = &problem{
-		status: http.StatusUnprocessableEntity, message: "Validation Failed", docs: docs,
+		status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: docs,
 		invalid: []invalidField{{Value: value, Resource: resource, Field: field, Code: codeInvalid}},
 	}
 	return ErrProblem
@@ -217,6 +222,10 @@ func (p *problem) write(w http.ResponseWriter, x *exchange) {
 		body.Errors = p.unresolved
 	case len(p.entries) > 0:
 		body.Errors = p.entries
+	case p.errorText != "":
+		body.Errors = p.errorText
+	case len(p.errorTexts) > 0:
+		body.Errors = p.errorTexts
 	}
 	if p.status == http.StatusNotImplemented {
 		// The twin's own: say which operation, as the route table's does.

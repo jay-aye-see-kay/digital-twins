@@ -86,7 +86,8 @@ func TestOrgBlockRefusals(t *testing.T) {
 		{"a member blocked", http.MethodPut, world.Owner, "/orgs/acme/blocks/bob", http.StatusUnprocessableEntity, msgBlockMember},
 		{"the owner blocking themselves", http.MethodPut, world.Owner, "/orgs/acme/blocks/owen", http.StatusUnprocessableEntity, msgBlockMember},
 		{"already blocked", http.MethodPut, world.Owner, "/orgs/acme/blocks/erin", http.StatusUnprocessableEntity, msgAlreadyBlocked},
-		{"unblocking someone not blocked", http.MethodDelete, world.Owner, "/orgs/acme/blocks/dave", http.StatusNotFound, "Not Found"},
+		// A 204 that changes nothing (captured: org-writes blocks).
+		{"unblocking someone not blocked", http.MethodDelete, world.Owner, "/orgs/acme/blocks/dave", http.StatusNoContent, ""},
 		{"a member unblocking", http.MethodDelete, "alice", "/orgs/acme/blocks/erin", http.StatusNotFound, "Not Found"},
 	}
 	for _, c := range cases {
@@ -142,7 +143,7 @@ func TestUserBlocks(t *testing.T) {
 		{"themselves", http.MethodPut, "frank", "/user/blocks/frank", http.StatusUnprocessableEntity, msgBlockSelf},
 		{"twice", http.MethodPut, "frank", "/user/blocks/alice", http.StatusUnprocessableEntity, msgAlreadyBlocked},
 		{"no such user", http.MethodPut, "frank", "/user/blocks/nobody", http.StatusNotFound, "Not Found"},
-		{"unblocking someone not blocked", http.MethodDelete, "frank", "/user/blocks/bob", http.StatusNotFound, "Not Found"},
+		{"unblocking someone not blocked", http.MethodDelete, "frank", "/user/blocks/bob", http.StatusNoContent, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

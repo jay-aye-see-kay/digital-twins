@@ -106,8 +106,10 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 	// and a reaction's 200 for one that exists and the 200 of the assignees
 	// taken off (captured: issues-rest 186 and 178; card 096), and the 200 of
 	// a sub-issue or a dependency taken off (captured: issues-rest 234, 243;
-	// card 097).
-	if c.status == http.StatusCreated || (c.status == http.StatusOK && (r.Method == http.MethodPatch || issueTypeBodyOp(x.op.id) || x.op.id == opIssuesPinComment || labelListWriteOp(x.op.id) || reactionCreateOp(x.op.id) || x.op.id == opIssuesRemoveAssignees || linkRemoveOp(x.op.id))) {
+	// card 097): every write's 200, as every capture of one has it (the PUTs
+	// of a member's role, a team membership, a subscription and topics too:
+	// org-writes, 2026-12-10 and 13).
+	if c.status == http.StatusCreated || (c.status == http.StatusOK && r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		c.created(r, x)
 		return false
 	}

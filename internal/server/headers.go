@@ -96,6 +96,7 @@ func githubHeaders(h http.Header, r *http.Request, status int, graphQL bool, n i
 			h.Set(name, value)
 		}
 	}
+	untyped := edge.TakeUntyped(h)
 	f, marked := frontOf(edge.Take(h))
 	if marked {
 		// Nor a version's deprecation (captured: no 401 has it, an issue
@@ -134,6 +135,8 @@ func githubHeaders(h http.Header, r *http.Request, status int, graphQL bool, n i
 		// A redirect (a non-member's 302 to public_members) is an empty
 		// text/html body with no media type (captured).
 		set("Content-Type", "text/html;charset=utf-8")
+	case untyped:
+		// An API answer GitHub sends untyped (edge.MarkUntyped).
 	case notAPIText(h.Get("Content-Type")):
 		// GET /zen's and GET /octocat's text, which the API sends without a
 		// media type (captured: org-users); a diff or patch has its own.

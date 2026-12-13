@@ -52,6 +52,8 @@ func Declarations() []Declared {
 		rootDeclarations(),
 		// card 049: declarations_049_milestone1.go
 		milestone1Declarations(),
+		// card 049: declarations_049_org_writes.go
+		orgWritesDeclarations(),
 		// card 090: declarations_090_issue_types.go, before card 050's
 		// scenario-wide cause
 		issueTypeDeclarations(),
@@ -133,7 +135,7 @@ func repoDeclarations() []Declared {
 	// and base repo, and an organisation's disk_usage, are never anything
 	// else.
 	const (
-		repoLists  = "GET /orgs/*/repos*|GET /user/repos*|GET /users/*/repos*|GET /repos/*/forks*"
+		repoLists  = "GET /orgs/*/repos*|GET /user/repos*|GET /users/*/repos*|GET /repos/*/forks*|GET /user/subscriptions*|GET /user/starred*|GET /users/*/subscriptions*|GET /users/*/starred*"
 		repoItself = "GET /repos/*|PATCH /repos/*|POST /orgs/*/repos*|POST /user/repos*|POST /repos/*/forks*"
 		repoBelow  = "GET /repos/*/*/*|PATCH /repos/*/*/*"
 		// installationRepos are the App's lists of repositories.
@@ -251,3 +253,7 @@ func scopesDeclarations() []Declared {
 		{Cause: causeLegacyNode, Reason: legacy, Scenario: scScopes, Steps: []int{31, 77, 123}, Where: "body[*].node_id", Kind: DivFormat},
 	}
 }
+
+// wherePendingMembers is GraphQL's pending members, which GitHub's flagging
+// of an account changes.
+const wherePendingMembers = "body.data.organization.pendingMembers.*"

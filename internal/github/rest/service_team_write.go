@@ -23,15 +23,26 @@ import (
 // and docs/rest-organisation.md#team-writes otherwise; org-writes.sh's
 // team_pass records it.
 
-// The refusals' wording. Believed: no refusal was captured.
+// The refusals' wording. Captured where it says; the rest believed.
 const (
 	msgTeamCreateNotAllowed = "You must be an organization owner, or a member while members may create teams, to create a team."
 	msgTeamNeedsAdmin       = "You must be an organization owner or team maintainer to perform this action."
-	msgTeamInviteNeedsOwner = "Only organization owners can add someone who is not an organization member to a team."
-	msgTeamMemberIsOrg      = "Cannot add an organization as a member."
-	msgTeamNameTaken        = "Name must be unique for this org"
-	msgTeamSecretNested     = "A secret team cannot have a parent team or child teams."
+	// Captured: org-writes teams-1 and teams-2 013, alpha adding itself to a
+	// team it isn't in.
+	msgTeamMembershipNeedsAdmin = "You must be an organization owner or team maintainer to add a team membership."
+	msgTeamInviteNeedsOwner     = "Only organization owners can add someone who is not an organization member to a team."
+	msgTeamMemberIsOrg          = "Cannot add an organization as a member."
+	msgTeamNameTaken            = "Name must be unique for this org"
+	msgTeamSecretNested         = "A secret team cannot have a parent team or child teams."
+	// Captured: org-writes teams-1 and teams-2 032, a parent team's PATCH to
+	// secret.
+	msgTeamSecretParent = "Visibility can't be secret for a parent team"
 )
+
+// docsTeamUpdateLegacy is the documentation_url of the edit's refusal of a
+// secret parent team: GitHub's older path, not the operation's (captured:
+// teams-1 and teams-2 032).
+const docsTeamUpdateLegacy = "https://docs.github.com/rest/reference/teams#update-a-team"
 
 // The scopes the team writes accept. Captured: create and delete's
 // X-Accepted-OAuth-Scopes, "admin:org, repo" (graphql-shape 002 and 070),
@@ -50,36 +61,48 @@ const teamNameField = "name"
 // teamInvalid is a team write's 422 "Validation Failed" with one error on
 // the field (believed: the shape of GitHub's other 422s).
 func (x *exchange) teamInvalid(code, field, message string) error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: "Team", Code: code, Field: field, Message: message})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: "Team", Code: code, Field: field, Message: message})
+}
+
+// teamUnprocessable is the 422 GitHub's team model refuses a write with:
+// code unprocessable on the field data, whatever the field (captured:
+// org-writes teams-1 and teams-2, 004's name taken and 032's secret
+// parent).
+func (x *exchange) teamUnprocessable(message string) error {
+	return x.teamInvalid(codeUnprocessable, "data", message)
 }
 
 // teamRefusals are a team edit's: not allowed is the 403, a name taken
-// GitHub's 422 (believed: "Name must be unique for this org"), and anything
-// else invalid a 422 on field.
+// GitHub's 422 (captured on the create: teams-1 004), and anything else
+// invalid a 422 on field.
 func (x *exchange) teamRefusals(field string) refusals {
 	invalid := func() error { return x.teamInvalid("invalid", field, "") }
 	return refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgTeamNeedsAdmin) },
-		exists:     func() error { return x.teamInvalid("custom", teamNameField, msgTeamNameTaken) },
+		notAllowed: x.teamNeedsAdmin,
+		exists:     func() error { return x.teamUnprocessable(msgTeamNameTaken) },
 		invalid:    invalid,
 		reference:  invalid,
 	}
 }
 
 // teamAdmin is the team a write to it names, after the write gate: its 404
-// if the viewer can't see it, 403 unless the viewer is an owner or one of
-// its maintainers (believed, from GitHub's docs on team maintainers), and
-// the 404 for a token with none of scopes.
-func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scopes []orgdomain.Scope) (orgproj.Team, error) {
+// if the viewer can't see it, refuse's answer unless the viewer is an owner
+// or one of its maintainers, and the 404 for a token with none of scopes.
+func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scopes []orgdomain.Scope, refuse func() error) (orgproj.Team, error) {
 	t, err := s.gatedTeam(ctx, x, v, org, slug, scopes)
 	if err != nil {
 		return orgproj.Team{}, err
 	}
 	if !t.CanAdminister() {
-		return orgproj.Team{}, x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
+		return orgproj.Team{}, refuse()
 	}
 	return t, nil
 }
+
+// teamNeedsAdmin is the 403 a team write that isn't the edit, the delete or
+// a membership answers someone who may not make it (believed, from GitHub's
+// docs on team maintainers).
+func (x *exchange) teamNeedsAdmin() error { return x.fail(http.StatusForbidden, msgTeamNeedsAdmin) }
 
 // gatedTeam is the team a write names past the write gate and the token's
 // scope, whatever the viewer's role in it: teamAdmin without the 403, for a
@@ -293,7 +316,7 @@ func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, 
 // parent under the team itself, and a name taken are 422 (believed).
 func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateInOrgReq, params oas.TeamsUpdateInOrgParams) (oas.TeamsUpdateInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes)
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes, x.notFound) // captured: teams-1 034, a member's 404
 	if err != nil {
 		return nil, err
 	}
@@ -361,6 +384,17 @@ func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t 
 	if privacy == orgdomain.TeamSecret && nested {
 		return nil, "", x.teamInvalid("custom", "privacy", msgTeamSecretNested)
 	}
+	if p.Privacy != nil && privacy == orgdomain.TeamSecret {
+		children, err := s.reader.ChildTeams(ctx, v, t, false, projection.PageArgs{})
+		if err != nil {
+			return nil, "", fmt.Errorf("child teams: %w", err)
+		}
+		if children.Total > 0 {
+			err := x.teamUnprocessable(msgTeamSecretParent)
+			x.problem.docs = docsTeamUpdateLegacy
+			return nil, "", err
+		}
+	}
 	return &p, field, nil
 }
 
@@ -394,7 +428,7 @@ func (s *service) newParent(ctx context.Context, x *exchange, v auth.Viewer, t o
 // teams (believed, the conservative reading: TeamDeleted).
 func (s *service) TeamsDeleteInOrg(ctx context.Context, params oas.TeamsDeleteInOrgParams) (oas.TeamsDeleteInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes)
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes, x.notFound) // captured: teams-1 042, a non-member's 404
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +462,9 @@ func (x *exchange) teamMembershipBody(t orgproj.Team, login string, role orgdoma
 // not implemented (the invitation would need changing).
 func (s *service) TeamsAddOrUpdateMembershipForUserInOrg(ctx context.Context, req oas.OptTeamsAddOrUpdateMembershipForUserInOrgReq, params oas.TeamsAddOrUpdateMembershipForUserInOrgParams) (oas.TeamsAddOrUpdateMembershipForUserInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes, func() error {
+		return x.fail(http.StatusForbidden, msgTeamMembershipNeedsAdmin) // captured: teams-1 013
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +530,7 @@ func (s *service) addTeamMember(ctx context.Context, x *exchange, v auth.Viewer,
 		return nil, err
 	}
 	if own != role {
-		if err := s.command(x, v, orgdomain.TeamMemberAdded{Org: t.Org.Login, Team: t.Slug, Member: u.Login, Role: role}, x.teamRefusals("role")); err != nil {
+		if err := s.command(x, v, orgdomain.TeamMemberAdded{Org: t.Org.Login, Team: t.Slug, Member: u.Login, Role: role}, x.teamRefusals(fieldRole)); err != nil {
 			return nil, err
 		}
 	}
@@ -604,7 +640,7 @@ func (x *exchange) teamGrant(sent oas.OptString) (orgdomain.Permission, error) {
 // account's is 422 (believed).
 func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req oas.OptTeamsAddOrUpdateRepoPermissionsInOrgReq, params oas.TeamsAddOrUpdateRepoPermissionsInOrgParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes, x.teamNeedsAdmin)
 	if err != nil {
 		return err
 	}
@@ -634,19 +670,24 @@ func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req 
 
 // TeamsRemoveRepoInOrg is DELETE
 // /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}: an owner or the
-// team's maintainer taking the repository from the team, 204 ("This does not
-// delete the repository, it just removes it from the team", the
-// description). A repository the team hasn't itself is 204 with nothing
-// changed, and one the viewer can't see 404 (believed).
+// team's maintainer taking the repository from the team, or a member who
+// can see the team and administers the repository (captured: org-writes
+// teams-1 and -2, alpha 204), 204 ("This does not delete the repository, it
+// just removes it from the team", the description). A repository the team
+// hasn't itself is 204 with nothing changed, and one the viewer can't see
+// 404 (believed).
 func (s *service) TeamsRemoveRepoInOrg(ctx context.Context, params oas.TeamsRemoveRepoInOrgParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
+	t, err := s.gatedTeam(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
 	if err != nil {
 		return err
 	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return err
+	}
+	if !t.CanAdminister() && !r.CanAdminister() {
+		return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 	}
 	own, err := s.reader.TeamGrant(ctx, t, r.ID)
 	if err != nil {

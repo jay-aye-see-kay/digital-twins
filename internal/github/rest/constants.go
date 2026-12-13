@@ -146,8 +146,7 @@ const (
 	// personas and the test organisation): GitHub stopped setting it.
 	gravatarID = ""
 	// userViewType is "public", as observed for every account, the viewer's
-	// own included (a token without the user scope, which is every token
-	// the twin has: it models no scopes).
+	// own to a token without the user scope (privateUser has the other).
 	userViewType = "public"
 	// userBlog is the blog of a user, and of an organisation read through
 	// /users/{user}: "" (observed 2026-11-29). An organisation read through

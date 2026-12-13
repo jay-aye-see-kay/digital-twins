@@ -172,17 +172,20 @@ func (p SSHKeyAdded) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: an SSH key is for authentication or signing, not %q", eventlog.ErrInvalid, p.Use)
 	case p.Use == SSHSigning && p.ReadOnly:
 		return fmt.Errorf("%w: only an authentication key is read-only or not", eventlog.ErrInvalid)
-	case p.Title == "":
-		// GitHub's API takes a key without a title; what it then shows wasn't
-		// seen, so the model doesn't take one (card 080 may).
-		return fmt.Errorf("%w: a key has a title", eventlog.ErrInvalid)
 	}
 	k, err := ParseSSHKey(p.Key)
 	if err != nil {
 		return err
 	}
+	// A key in use is refused before a missing title is (captured:
+	// org-writes-profile-1 014).
 	if d.socialIndex().inUse[keyUse(p.Use, k)] {
 		return fmt.Errorf("%w: the %s key is already in use", eventlog.ErrExists, p.Use)
+	}
+	if p.Title == "" {
+		// GitHub's API takes a key without a title; what it then shows wasn't
+		// seen, so the model doesn't take one (card 080 may).
+		return fmt.Errorf("%w: a key has a title", eventlog.ErrInvalid)
 	}
 	return nil
 }
@@ -194,14 +197,45 @@ func (p SSHKeyAdded) apply(d *Domain, ev eventlog.Event) {
 	s.inUse[keyUse(p.Use, k)] = true
 }
 
-// SSHKeyRemoved is a user deleting one of their SSH keys, by its database ID.
+// SSHKeyRemoved is a user deleting one of their SSH keys: by its database
+// ID, as the API names it, or by its use and key, as a story may (an ID is
+// the sequence number of the event that added the key, and a fidelity
+// replay that lands writes elsewhere in the order moves it; the key's text
+// doesn't move). Exactly one of the two is given.
 type SSHKeyRemoved struct {
-	Login string `json:"login"`
-	ID    int64  `json:"id"`
+	Login string    `json:"login"`
+	ID    int64     `json:"id,omitempty"`
+	Use   SSHKeyUse `json:"use,omitempty"`
+	Key   string    `json:"key,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
 func (SSHKeyRemoved) EventType() eventlog.Type { return TypeSSHKeyRemoved }
+
+// keyID is the database ID of the key the event names, if the user has it.
+func (p SSHKeyRemoved) keyID(d *Domain) (int64, error) {
+	s := d.socialIndex()
+	switch {
+	case (p.ID != 0) == (p.Key != ""):
+		return 0, fmt.Errorf("%w: a key is removed by its ID or by its use and key, one of them", eventlog.ErrInvalid)
+	case p.ID != 0:
+		if k, ok := s.keys[p.ID]; ok && k.owner == fold(p.Login) {
+			return p.ID, nil
+		}
+		return 0, fmt.Errorf("%w: %q has no SSH key %d", eventlog.ErrReference, p.Login, p.ID)
+	}
+	k, err := ParseSSHKey(p.Key)
+	if err != nil {
+		return 0, err
+	}
+	use := keyUse(p.Use, k)
+	for id, key := range s.keys {
+		if key.use == use && key.owner == fold(p.Login) {
+			return id, nil // a key is in one use once, so at most one matches
+		}
+	}
+	return 0, fmt.Errorf("%w: %q has no %s key %s", eventlog.ErrReference, p.Login, p.Use, p.Key)
+}
 
 func (p SSHKeyRemoved) check(d *Domain, ev eventlog.Event) error {
 	if _, err := d.user(p.Login); err != nil {
@@ -210,16 +244,15 @@ func (p SSHKeyRemoved) check(d *Domain, ev eventlog.Event) error {
 	if fold(ev.Actor) != fold(p.Login) {
 		return fmt.Errorf("%w: only %q can delete their keys, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
 	}
-	if k, ok := d.socialIndex().keys[p.ID]; !ok || k.owner != fold(p.Login) {
-		return fmt.Errorf("%w: %q has no SSH key %d", eventlog.ErrReference, p.Login, p.ID)
-	}
-	return nil
+	_, err := p.keyID(d)
+	return err
 }
 
 func (p SSHKeyRemoved) apply(d *Domain, _ eventlog.Event) {
+	id, _ := p.keyID(d) // checked
 	s := d.socialIndex()
-	delete(s.inUse, s.keys[p.ID].use)
-	delete(s.keys, p.ID)
+	delete(s.inUse, s.keys[id].use)
+	delete(s.keys, id)
 }
 
 // SocialAccountAdded is a user adding links to social accounts to their

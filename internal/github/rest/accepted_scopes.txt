@@ -77,22 +77,25 @@ repos/check-collaborator                       |                                
 repos/list-invitations                         |                                          | =
 repos/list-invitations-for-authenticated-user  | public_repo, repo, repo:invite           | -
 # Card 070: captured in org-users for teams/list, the viewer's and a
-# repository's teams and an invitation's teams. The lab had no team, so a
-# team's own routes were captured only as 404s ("repo"); their value on a 2xx
-# is believed to be teams/list's (org-writes.sh records one).
+# repository's teams and an invitation's teams, and a missing team's routes
+# as 404s ("repo"). org-writes teams (2026-12-13) captured a team's own: a
+# 404 for a team that exists, hidden or not, sends the operation's own, and
+# for one that doesn't repo, which the handler sends (service_team.go's team).
 teams/list                                     | admin:org, read:org, repo, user, write:org| -
 teams/list-for-authenticated-user              | admin:org, read:org, repo, user, write:org| -
 repos/list-teams                               |                                          | =
-orgs/list-invitation-teams                     | admin:org                                | -
-teams/get-by-name                              | admin:org, read:org, repo, user, write:org| repo
-teams/list-members-in-org                      | admin:org, read:org, repo, user, write:org| repo
-teams/get-membership-for-user-in-org           | admin:org, read:org, repo, user, write:org| repo
-teams/list-pending-invitations-in-org          | admin:org, read:org, repo, user, write:org| repo
-teams/list-repos-in-org                        | admin:org, read:org, repo, user, write:org| repo
-teams/check-permissions-for-repo-in-org        | admin:org, read:org, repo, user, write:org| repo
-teams/list-child-in-org                        | admin:org, read:org, repo, user, write:org| repo
-# Card 069: captured in org-users. The starred check was only captured as a
-# 404 (nothing is starred in the lab); its 204 is believed to send the same.
+# an unknown invitation: org-writes 036 (2026-12-10 and 13)
+orgs/list-invitation-teams                     | admin:org                                | repo
+teams/get-by-name                              | admin:org, read:org, repo, user, write:org| =
+teams/list-members-in-org                      | admin:org, read:org, repo, user, write:org| =
+teams/get-membership-for-user-in-org           | admin:org, read:org, repo, write:org     | =
+teams/list-pending-invitations-in-org          | admin:org, repo                          | =
+teams/list-repos-in-org                        | admin:org, read:org, repo, write:org     | =
+teams/check-permissions-for-repo-in-org        | admin:org, read:org, repo, user, write:org| =
+teams/list-child-in-org                        | admin:org, read:org, repo, user, write:org| =
+# Card 069: captured in org-users. The starred check's line is a public
+# repository's; a private one's sends repo alone, 204 or 404 (org-writes
+# repo pieces, service_star.go).
 activity/list-stargazers-for-repo              |                                          | =
 activity/get-stargazer-count-for-repo          | repo                                     | =
 activity/get-stargazer-history-for-repo        |                                          | =
@@ -127,8 +130,8 @@ reactions/list-for-issue-comment               |                                
 reactions/list-for-pull-request-review-comment |                                          | -
 rate-limit/get                                 |                                          | -
 # The repository writes (card 072): create-in-org and delete captured
-# (new-repos, forks); create-for-authenticated-user believed to be
-# create-in-org's. No 404 was captured. A private repository's delete
+# (new-repos, forks), and create-for-authenticated-user the same (org-writes
+# create). No 404 was captured. A private repository's delete
 # sends none instead (ReposDelete; believed from new-repos 078).
 repos/create-in-org                            | public_repo, repo                        | -
 repos/create-for-authenticated-user            | public_repo, repo                        | -
@@ -137,34 +140,38 @@ repos/delete                                   | delete_repo                    
 # add-collaborator's 201 and 204 (and the issue and git captures' 204s) and
 # remove-collaborator's 204 send it empty; delete-invitation was captured only
 # as a 404, empty, and its other answers and update-invitation's are believed
-# the same. The invitee's accept is captured (066); decline is believed to be
-# accept's.
-repos/add-collaborator                         |                                          | -
-repos/remove-collaborator                      |                                          | -
+# the same. The invitee's accept is captured (066), and org-writes repo
+# (2026-12-13) captured the rest: every collaborator and invitation answer
+# empty, the 404s too, and the invitee's accept and decline alike, with repo
+# alone on their 404s.
+repos/add-collaborator                         |                                          | =
+repos/remove-collaborator                      |                                          | =
 repos/update-invitation                        |                                          | =
 repos/delete-invitation                        |                                          | =
-repos/accept-invitation-for-authenticated-user | public_repo, repo, repo:invite           | -
-repos/decline-invitation-for-authenticated-user | public_repo, repo, repo:invite          | -
+repos/accept-invitation-for-authenticated-user | public_repo, repo, repo:invite           | repo
+repos/decline-invitation-for-authenticated-user | public_repo, repo, repo:invite           | repo
 # Blocks (card 078): the reads captured (org-users, both versions: the
-# owner's 200 and every 404 send the same); the writes believed, the
-# organisation's admin:org and the viewer's user, as GitHub's docs say.
+# owner's 200 and every 404 send the same); the writes too (org-writes
+# blocks, 2026-12-13: the organisation's as its reads, on the 404s too, and
+# the viewer's user).
 orgs/list-blocked-users                        | admin:org, repo                          | =
 orgs/check-blocked-user                        | admin:org, repo                          | =
-orgs/block-user                                | admin:org                                | -
-orgs/unblock-user                              | admin:org                                | -
+orgs/block-user                                | admin:org, repo                          | =
+orgs/unblock-user                              | admin:org, repo                          | =
 users/list-blocked-by-authenticated-user       | user                                     | =
 users/check-blocked                            | user                                     | =
 users/block                                    | user                                     | -
 users/unblock                                  | user                                     | -
-# The settings writes (card 073), believed: not captured. repos/update as a
-# create, orgs/update the organisation's admin scope.
-repos/update                                   | public_repo, repo                        | -
-orgs/update                                    | admin:org                                | -
+# The settings writes (card 073), captured (org-writes, 2026-12-10 and 13):
+# repos/update sends "" on every status, orgs/update admin:org and repo
+# (its 404 too; its 422 for a value outside an enum sends repo alone, which
+# write.go sets).
+repos/update                                   |                                          | =
+orgs/update                                    | admin:org, repo                          | =
 # Topics (card 074): get-all-topics captured (org-users: repo on the 200s
-# and the 404s); replace-all-topics believed to be the creates' (org-writes.sh
-# records it).
+# and the 404s), and replace-all-topics (org-writes repo, 200, 404 and 422).
 repos/get-all-topics                           | repo                                     | =
-repos/replace-all-topics                       | public_repo, repo                        | -
+repos/replace-all-topics                       | repo                                     | =
 # Apps (card 081): GET /orgs/{org}/installations is captured (org-users 023,
 # 055, 624 and 656: the owner's 200 and the members' 404 alike). GET
 # /apps/{slug} sends "" on its 200 and its 404 (captured: org-apps 027 and
@@ -192,47 +199,49 @@ search/labels                                  | repo                           
 # a member) their 404 too; the outside collaborator writes admin:org and
 # repo, on the convert's 404 too; accepting an invitation is not what
 # reading one's membership is: no read:org (its 202 and a flagged account's
-# 422). set-membership-for-user is believed (org-writes.sh records it).
+# 422). org-writes (2026-12-10 and 13) captured the rest: setting a role
+# admin:org (repo on an unknown user's 404), the public membership writes
+# every org scope and repo, and the cancel's 404.
 orgs/create-invitation                         | admin:org                                | -
-orgs/cancel-invitation                         | admin:org                                | -
-orgs/set-membership-for-user                   | admin:org, write:org                     | -
+orgs/cancel-invitation                         | admin:org                                | =
+orgs/set-membership-for-user                   | admin:org                                | repo
 orgs/remove-membership-for-user                | admin:org                                | -
 orgs/remove-member                             | admin:org                                | =
 orgs/remove-outside-collaborator               | admin:org, repo                          | -
 orgs/convert-member-to-outside-collaborator    | admin:org, repo                          | =
 orgs/update-membership-for-authenticated-user  | admin:org, repo, user, write:org         | -
-orgs/set-public-membership-for-authenticated-user | admin:org, write:org                  | -
-orgs/remove-public-membership-for-authenticated-user | admin:org, write:org               | -
+orgs/set-public-membership-for-authenticated-user | admin:org, repo, user, write:org         | -
+orgs/remove-public-membership-for-authenticated-user | admin:org, repo, user, write:org         | -
 # Team writes (card 077): create and delete captured (graphql-shape 002 and
 # 070, the owner's 201 and 204), and the repository permission (003, its
-# 204). The edit is believed to be the delete's (the same path), and the
-# memberships and the repository removal the repository permission's (paths
-# under the team); no 404 was captured.
+# 204). org-writes teams (2026-12-13) captured the rest: the edit's and the
+# delete's 404s as their 2xx, and the memberships and the repository's
+# removal admin:org and repo, unlike the permission.
 teams/create                                   | admin:org, repo                          | -
-teams/update-in-org                            | admin:org, repo                          | -
-teams/delete-in-org                            | admin:org, repo                          | -
-teams/add-or-update-membership-for-user-in-org | admin:org, read:org, repo, user, write:org | -
-teams/remove-membership-for-user-in-org        | admin:org, read:org, repo, user, write:org | -
+teams/update-in-org                            | admin:org, repo                          | =
+teams/delete-in-org                            | admin:org, repo                          | =
+teams/add-or-update-membership-for-user-in-org | admin:org, repo                          | -
+teams/remove-membership-for-user-in-org        | admin:org, repo                          | -
 teams/add-or-update-repo-permissions-in-org    | admin:org, read:org, repo, user, write:org | -
-teams/remove-repo-in-org                       | admin:org, read:org, repo, user, write:org | -
-# Stars, watching and follows writes (card 079), believed (not captured):
-# a star as the starred check (captured, org-users), a subscription as its
-# read (captured), and a follow user:follow, as GitHub's docs say, with
-# user, which includes it.
-activity/star-repo-for-authenticated-user      | public_repo, repo                        | -
-activity/unstar-repo-for-authenticated-user    | public_repo, repo                        | -
+teams/remove-repo-in-org                       | admin:org, repo                          | -
+# Stars, watching and follows writes (card 079), captured (org-writes repo,
+# 2026-12-13): a star repo; a subscription's set notifications and repo,
+# and its delete no header at all; a follow user and user:follow, with repo
+# on an unknown user's 404.
+activity/star-repo-for-authenticated-user      | repo                                     | -
+activity/unstar-repo-for-authenticated-user    | repo                                     | -
 activity/set-repo-subscription                 | notifications, repo                      | -
-activity/delete-repo-subscription              | notifications, repo                      | -
-users/follow                                   | user, user:follow                        | -
+activity/delete-repo-subscription              | (none)                                   | -
+users/follow                                   | user, user:follow                        | repo
 users/unfollow                                 | user, user:follow                        | -
-# Profile writes (card 080), believed from GitHub's docs (no capture writes
-# a profile): the profile, email visibility and social accounts need user;
-# adding a key write:public_key or write:ssh_signing_key, deleting one the
-# admin scope; each listed with the scopes that include it.
+# Profile writes (card 080), captured (org-writes profile, 2026-12-13): the
+# profile, email visibility and social accounts user; adding a key
+# write:public_key or write:ssh_signing_key with its admin scope, deleting
+# one the admin scope, on a 404 too.
 users/update-authenticated                     | user                                     | -
 users/set-primary-email-visibility-for-authenticated-user | user                          | -
 users/create-public-ssh-key-for-authenticated-user | admin:public_key, write:public_key   | -
-users/delete-public-ssh-key-for-authenticated-user | admin:public_key                     | -
+users/delete-public-ssh-key-for-authenticated-user | admin:public_key                         | =
 users/create-ssh-signing-key-for-authenticated-user | admin:ssh_signing_key, write:ssh_signing_key | -
 users/delete-ssh-signing-key-for-authenticated-user | admin:ssh_signing_key               | -
 users/add-social-account-for-authenticated-user | user                                    | -

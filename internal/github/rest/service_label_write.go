@@ -27,10 +27,6 @@ import (
 
 const (
 	resourceLabel = "Label"
-	// The label operations that answer the issue's labels.
-	opIssuesAddLabels   = "issues/add-labels"
-	opIssuesSetLabels   = "issues/set-labels"
-	opIssuesRemoveLabel = "issues/remove-label"
 	// codeAlreadyExists is the 422 error code for a name that is taken.
 	codeAlreadyExists = "already_exists"
 	// msgNoSuchLabel is the 404 for taking a label off an issue that
@@ -39,16 +35,10 @@ const (
 	msgNoSuchLabel = "Label does not exist"
 )
 
-// labelListWriteOp says whether an operation answers its 200 with the issue's
-// labels, cached as a create's answer is.
-func labelListWriteOp(id string) bool {
-	return id == opIssuesAddLabels || id == opIssuesSetLabels || id == opIssuesRemoveLabel
-}
-
 // labelInvalid is GitHub's 422 for a label's field (captured: a colour that
 // isn't hex, and a name that is taken).
 func (x *exchange) labelInvalid(code, field string) error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: resourceLabel, Code: code, Field: field})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceLabel, Code: code, Field: field})
 }
 
 // labelRepo is the repository a label or milestone write is on, for a viewer
@@ -460,8 +450,8 @@ func (s *service) IssuesListLabelsOnIssue(ctx context.Context, params oas.Issues
 		return nil, err
 	}
 	if v == "" {
-		return nil, x.validationFailed("Validation Failed", fieldError{
-			Resource: resourceIssue, Code: "unprocessable", Field: invitationData,
+		return nil, x.validationFailed(msgValidationFailed, fieldError{
+			Resource: resourceIssue, Code: codeUnprocessable, Field: invitationData,
 			Message: fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", is.NodeID()),
 		})
 	}

@@ -269,13 +269,15 @@ func TestCreateRefusals(t *testing.T) {
 		{"no such organisation", world.Owner, "/orgs/nope/repos", `{"name":"x"}`, http.StatusNotFound, "Not Found"},
 		{"a token without repo", "token:alice-gist", "/user/repos", `{"name":"x"}`, http.StatusNotFound, "Not Found"},
 		{"public_repo, for a private one", "token:owen-public", "/orgs/acme/repos", `{"name":"x","private":true}`, http.StatusNotFound, "Not Found"},
-		{"no name", world.Owner, "/orgs/acme/repos", `{"private":true}`, http.StatusUnprocessableEntity, invalidRequest + `"name" wasn't supplied.`},
-		{"an empty name", world.Owner, "/orgs/acme/repos", `{"name":""}`, http.StatusUnprocessableEntity, msgCreateFailed},
+		// No name and an empty one are the same 422 (captured: org-writes 056 and 057).
+		{"no name", world.Owner, "/orgs/acme/repos", `{"private":true}`, http.StatusUnprocessableEntity, msgNameBlank},
+		{"an empty name", world.Owner, "/orgs/acme/repos", `{"name":""}`, http.StatusUnprocessableEntity, msgNameBlank},
 		{"not JSON", world.Owner, "/orgs/acme/repos", `{"name":`, http.StatusBadRequest, problemsParsingJSON},
 		{"a name GitHub rewrites", world.Owner, "/orgs/acme/repos", `{"name":"my repo"}`, http.StatusNotImplemented, ""},
 		{"a template", world.Owner, "/orgs/acme/repos", `{"name":"x","license_template":"mit"}`, http.StatusNotImplemented, ""},
 		{"a merge setting off its default", world.Owner, "/orgs/acme/repos", `{"name":"x","allow_merge_commit":false}`, http.StatusNotImplemented, ""},
-		{"internal visibility", world.Owner, "/orgs/acme/repos", `{"name":"x","visibility":"internal"}`, http.StatusNotImplemented, ""},
+		// An organisation outside an enterprise has no internal repositories (captured: org-writes).
+		{"internal visibility", world.Owner, "/orgs/acme/repos", `{"name":"x","visibility":"internal"}`, http.StatusUnprocessableEntity, "Invalid visibility. Valid visibilities are: public, private, internal"},
 		{"the owner's name taken in the user's account", "frank", "/user/repos", `{"name":"dotfiles"}`, http.StatusUnprocessableEntity, msgCreateFailed},
 	}
 	for _, c := range cases {
@@ -431,8 +433,9 @@ func TestDeleteRefusals(t *testing.T) {
 }
 
 // TestWikiFollowsPlanAndVisibility: a private repository of an organisation
-// on GitHub Free shows no wiki, whatever was asked, but what was asked is
-// kept: making it public, or the plan an upgrade, shows the wiki again.
+// on GitHub Free shows no wiki, and one created there starts without one, so
+// making it public shows none until it is asked for (orgproj's noWiki); one
+// asked for while public is kept but hidden while private on Free.
 func TestWikiFollowsPlanAndVisibility(t *testing.T) {
 	f := newBase(t)
 	wiki := func() any { return f.get(world.Owner, "/repos/acme/web").object(t)["has_wiki"] }
@@ -441,8 +444,12 @@ func TestWikiFollowsPlanAndVisibility(t *testing.T) {
 		t.Errorf("private on Free: has_wiki %v", got)
 	}
 	f.append(`{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"public"}}`)
-	if got := wiki(); got != true {
+	if got := wiki(); got != false {
 		t.Errorf("made public: has_wiki %v", got)
+	}
+	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/web","has_wiki":true}}`)
+	if got := wiki(); got != true {
+		t.Errorf("asked for once public: has_wiki %v", got)
 	}
 	f.append(`{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"private"}}`)
 	if got := wiki(); got != false {

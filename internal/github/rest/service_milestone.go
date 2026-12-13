@@ -179,7 +179,7 @@ func createdDue(t time.Time) time.Time {
 // milestoneTaken is GitHub's 422 for a title the repository has (captured:
 // 273).
 func (x *exchange) milestoneTaken() error {
-	return x.validationFailed("Validation Failed", fieldError{Resource: resourceMilestone, Code: codeAlreadyExists, Field: "title"})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceMilestone, Code: codeAlreadyExists, Field: "title"})
 }
 
 // IssuesCreateMilestone is POST /repos/{owner}/{repo}/milestones: someone

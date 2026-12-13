@@ -25,8 +25,8 @@ import (
 func isProgramMember(orgproj.Account) bool { return false }
 
 // userViewType is PUBLIC, as REST's user_view_type is "public" for every
-// account, the viewer's own included (observed for tokens without the user
-// scope; believed for the rest: REST's constant, constants.go).
+// account but the viewer's own to a token with the user scope, which
+// Query.viewer answers PRIVATE.
 func userViewType(orgproj.Account) model.UserViewType { return model.UserViewTypePublic }
 
 // profile reads the user's profile beyond the account (orgproj.Profile).
