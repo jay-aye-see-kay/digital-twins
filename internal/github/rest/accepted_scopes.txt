@@ -347,3 +347,9 @@ issues/list-events                             | repo                           
 issues/get-event                               | repo                                     | =
 issues/list-events-for-repo                    | repo                                     | -
 issues/list-events-for-timeline                | repo                                     | =
+# Git refs (card 107): captured, git-rest (a reader's 404s send the same).
+git/get-ref                                    | repo                                     | =
+git/list-matching-refs                         | repo                                     | =
+git/create-ref                                 | repo                                     | -
+git/update-ref                                 | repo                                     | =
+git/delete-ref                                 | repo                                     | =

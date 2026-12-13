@@ -259,6 +259,68 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// GitCreateRef implements git/create-ref operation.
+	//
+	// Creates a reference for your repository. You are unable to create new references for empty
+	// repositories, even if the commit SHA-1 hash used exists. Empty repositories are repositories without
+	// branches.
+	//
+	// POST /repos/{owner}/{repo}/git/refs
+	GitCreateRef(ctx context.Context, req *GitCreateRefReq, params GitCreateRefParams) (GitCreateRefRes, error)
+	// GitDeleteRef implements git/delete-ref operation.
+	//
+	// Deletes the provided reference.
+	//
+	// DELETE /repos/{owner}/{repo}/git/refs/{ref}
+	GitDeleteRef(ctx context.Context, params GitDeleteRefParams) (GitDeleteRefRes, error)
+	// GitGetRef implements git/get-ref operation.
+	//
+	// Returns a single reference from your Git database. The `:ref` in the URL must be formatted as
+	// `heads/<branch name>` for branches and `tags/<tag name>` for tags. If the `:ref` doesn't match an
+	// existing ref, a `404` is returned.
+	//
+	// 	[!NOTE] You need to explicitly [request a pull request] to trigger a test merge commit, which
+	// 	checks the mergeability of pull requests. For more information, see
+	// 	"[Checking mergeability of pull requests]".
+	//
+	// [request a pull request]: https://docs.github.com/rest/pulls/pulls#get-a-pull-request
+	// [Checking mergeability of pull requests]: https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests
+	//
+	// GET /repos/{owner}/{repo}/git/ref/{ref}
+	GitGetRef(ctx context.Context, params GitGetRefParams) (GitGetRefRes, error)
+	// GitListMatchingRefs implements git/list-matching-refs operation.
+	//
+	// Returns an array of references from your Git database that match the supplied name. The `:ref` in
+	// the URL must be formatted as `heads/<branch name>` for branches and `tags/<tag name>` for tags. If
+	// the `:ref` doesn't exist in the repository, but existing refs start with `:ref`, they will be
+	// returned as an array.
+	//
+	// When you use this endpoint without providing a `:ref`, it will return an array of all the references
+	// from your Git database, including notes and stashes if they exist on the server. Anything in the
+	// namespace is returned, not just `heads` and `tags`.
+	//
+	// 	[!NOTE] You need to explicitly [request a pull request] to trigger a test merge commit, which
+	// 	checks the mergeability of pull requests. For more information, see
+	// 	"[Checking mergeability of pull requests]".
+	//
+	// If you request matching references for a branch named `feature` but the branch `feature` doesn't
+	// exist, the response can still include other matching head refs that start with the word `feature`,
+	// such as `featureA` and `featureB`.
+	//
+	// [request a pull request]: https://docs.github.com/rest/pulls/pulls#get-a-pull-request
+	// [Checking mergeability of pull requests]: https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests
+	//
+	// GET /repos/{owner}/{repo}/git/matching-refs/{ref}
+	GitListMatchingRefs(ctx context.Context, params GitListMatchingRefsParams) (GitListMatchingRefsRes, error)
+	// GitUpdateRef implements git/update-ref operation.
+	//
+	// Updates the provided reference to point to a new SHA. For more information, see "[Git References]"
+	// in the Git documentation.
+	//
+	// [Git References]: https://git-scm.com/book/en/v2/Git-Internals-Git-References
+	//
+	// PATCH /repos/{owner}/{repo}/git/refs/{ref}
+	GitUpdateRef(ctx context.Context, req *GitUpdateRefReq, params GitUpdateRefParams) (GitUpdateRefRes, error)
 	// IssuesAddAssignees implements issues/add-assignees operation.
 	//
 	// Adds up to 10 assignees to an issue. Users already assigned to an issue are not replaced.

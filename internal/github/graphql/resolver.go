@@ -295,6 +295,10 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 		}
 		return found, true, nil
 	}
+	if strings.HasPrefix(id, string(ids.Ref)+"_") { // card 107
+		found, err = r.refNode(ctx, id)
+		return found, true, err
+	}
 	if found, ok, err := r.invitationNode(ctx, id); ok { // card 085
 		return found, true, err
 	}

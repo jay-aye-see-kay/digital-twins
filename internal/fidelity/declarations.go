@@ -173,16 +173,21 @@ func pullDeclarations() []Declared {
 	)
 }
 
-// gitDataDeclarations are the diff captures' setup: they build each commit
-// through the Git Data API, reading the parent commit by a SHA that came from
-// git/get-ref. The twin doesn't implement those reads, so it never gave the
-// SHA the request sends. Only these steps, so an unbound request elsewhere
-// still fails.
+// gitDataDeclarations are the captures' setup through the Git Data API: they
+// build each commit with git/trees and git/commits, from a tree SHA that
+// git/commits/{sha} answered, and point a ref at the commit made. The twin
+// doesn't implement those (card 108), so it never gave the SHA the next
+// request sends. Only these steps, so an unbound request elsewhere still
+// fails.
 func gitDataDeclarations() []Declared {
-	const reason = "the diff captures read git/commits/{sha} with the SHA git/get-ref answered; the twin implements neither (both answer not implemented), so it has no value to bind (backlog: repository-contents-api)"
+	const reason = "the diff captures read git/commits/{sha} for its tree; the twin doesn't implement it (card 108), so it has no value to bind"
+	const ref = "the ref is made or moved to a commit git/commits made, which the twin doesn't implement (card 108), so it has no SHA to bind; the lab pushes the commit to the branch instead"
 	return []Declared{
 		{Cause: causeGitData, Reason: reason, Scenario: scDiffs, Steps: []int{17, 47}, Where: WhereRequest, Kind: DivUnbound},
 		{Cause: causeGitData, Reason: reason, Scenario: scDiffLines, Steps: []int{8, 30}, Where: WhereRequest, Kind: DivUnbound},
+		{Cause: causeGitData, Reason: ref, Scenario: scDiffs, Steps: []int{20, 50}, Where: WhereRequest, Kind: DivUnbound},
+		{Cause: causeGitData, Reason: ref, Scenario: scDiffLines, Steps: []int{11, 33}, Where: WhereRequest, Kind: DivUnbound},
+		{Cause: causeGitData, Reason: ref, Scenario: scPRBumps, Steps: []int{166, 175}, Where: WhereRequest, Kind: DivUnbound},
 	}
 }
 

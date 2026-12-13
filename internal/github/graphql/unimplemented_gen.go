@@ -135,6 +135,12 @@ func (Unimplemented) ReactionGroup() exec.ReactionGroupResolver { return Unimple
 // UnimplementedReactionGroup answers "not implemented" for every field of ReactionGroup.
 type UnimplementedReactionGroup struct{}
 
+// Ref returns exec.RefResolver implementation.
+func (Unimplemented) Ref() exec.RefResolver { return UnimplementedRef{} }
+
+// UnimplementedRef answers "not implemented" for every field of Ref.
+type UnimplementedRef struct{}
+
 // Repository returns exec.RepositoryResolver implementation.
 func (Unimplemented) Repository() exec.RepositoryResolver { return UnimplementedRepository{} }
 
@@ -1965,6 +1971,14 @@ func (UnimplementedReactionGroup) Reactors(ctx context.Context, obj *model.React
 	var zero *model.ReactorConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRef) Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRef) Target(ctx context.Context, obj *model.Ref) (model.GitObject, error) {
+	var zero model.GitObject
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
 	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
@@ -2059,6 +2073,14 @@ func (UnimplementedRepository) PullRequest(ctx context.Context, obj *model.Repos
 }
 func (UnimplementedRepository) PullRequests(ctx context.Context, obj *model.Repository, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
 	var zero *model.PullRequestConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Ref(ctx context.Context, obj *model.Repository, qualifiedName string) (*model.Ref, error) {
+	var zero *model.Ref
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Refs(ctx context.Context, obj *model.Repository, after *string, before *string, direction *model.OrderDirection, first *int, last *int, orderBy *model.RefOrder, query *string, refPrefix string) (*model.RefConnection, error) {
+	var zero *model.RefConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) RepositoryTopics(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.RepositoryTopicConnection, error) {

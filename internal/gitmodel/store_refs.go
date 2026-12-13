@@ -1,0 +1,94 @@
+package gitmodel
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// A repository's refs are its branches (refs/heads/*, kept by short name, as
+// every pull request and push names them) and every other ref by its full
+// name: tags, notes and any refs/* a client makes (card 107). A ref points
+// at any object the store has; a branch at a commit.
+
+// HeadsPrefix is where a branch's ref lives.
+const HeadsPrefix = "refs/heads/"
+
+// ErrRefName is wrapped by CheckRefName's refusal.
+var ErrRefName = errors.New("not a valid ref name")
+
+// CheckRefName is git check-ref-format's rule for a ref name (git help
+// check-ref-format): at least two components, none empty, starting with "."
+// or ending ".lock", no "..", no control character, space, ~, ^, :, ?, *, [
+// or \, no "@{", and not ending ".". That it is under refs/ is the caller's
+// rule (GitHub words it apart).
+func CheckRefName(full string) error {
+	if !strings.Contains(full, "/") || strings.HasSuffix(full, ".") ||
+		strings.Contains(full, "..") || strings.Contains(full, "@{") ||
+		strings.ContainsFunc(full, func(r rune) bool { return r < 0x20 || r == 0x7f || strings.ContainsRune(" ~^:?*[\\", r) }) {
+		return fmt.Errorf("%w: %q", ErrRefName, full)
+	}
+	for c := range strings.SplitSeq(full, "/") {
+		if c == "" || strings.HasPrefix(c, ".") || strings.HasSuffix(c, ".lock") {
+			return fmt.Errorf("%w: %q", ErrRefName, full)
+		}
+	}
+	return nil
+}
+
+// SetRef points a ref at an object, creating it if need be: a branch's
+// through SetBranch.
+func (s *Store) SetRef(full, sha string) {
+	if b, ok := strings.CutPrefix(full, HeadsPrefix); ok {
+		s.SetBranch(b, sha)
+		return
+	}
+	if s.refs == nil {
+		s.refs = map[string]string{}
+	}
+	s.refs[full] = sha
+}
+
+// DeleteRef removes a ref; what it pointed at stays.
+func (s *Store) DeleteRef(full string) {
+	if b, ok := strings.CutPrefix(full, HeadsPrefix); ok {
+		s.DeleteBranch(b)
+		return
+	}
+	delete(s.refs, full)
+}
+
+// Ref is the SHA a ref points at.
+func (s *Store) Ref(full string) (string, bool) {
+	if b, ok := strings.CutPrefix(full, HeadsPrefix); ok {
+		sha, ok := s.branches[b]
+		return sha, ok
+	}
+	sha, ok := s.refs[full]
+	return sha, ok
+}
+
+// Refs lists every ref's full name, sorted as git sorts them (by bytes).
+func (s *Store) Refs() []string {
+	out := make([]string, 0, len(s.branches)+len(s.refs))
+	for b := range s.branches {
+		out = append(out, HeadsPrefix+b)
+	}
+	out = append(out, slices.Collect(maps.Keys(s.refs))...)
+	slices.Sort(out)
+	return out
+}
+
+// RefConflict is a ref that full can't sit beside, as a file can't be a
+// directory: one named by a prefix of full's components, or one under full
+// (git's D/F conflict). The second result is false for none.
+func (s *Store) RefConflict(full string) (string, bool) {
+	for _, r := range s.Refs() {
+		if r != full && (strings.HasPrefix(full, r+"/") || strings.HasPrefix(r, full+"/")) {
+			return r, true
+		}
+	}
+	return "", false
+}

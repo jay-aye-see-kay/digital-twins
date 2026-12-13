@@ -478,7 +478,10 @@ func (n *normaliser) request(r CaptureRequest) (StepRequest, error) {
 // whole string values, and quoted literals inside a GraphQL query. A number
 // under an ID's key (create-invitation's invitee_id) becomes the ID's
 // placeholder if an earlier answer gave it, as a number in a path does
-// (recording version 10).
+// (recording version 10). A SHA an earlier answer gave becomes its
+// placeholder too, as one in a path does, so the replay sends the twin's
+// own commit (recording version 12: a ref made at the main branch's tip,
+// card 107); a SHA no answer gave (one the client worked out) stays.
 func (n *normaliser) sent(key string, v any) any {
 	switch v := v.(type) {
 	case map[string]any:
@@ -507,6 +510,9 @@ func (n *normaliser) sent(key string, v any) any {
 		}
 		if k, ok := n.nodes[v]; ok {
 			return placeholder{class: clsNode, key: k, tag: nodeTag(v)}.String()
+		}
+		if k, ok := n.shas[v]; ok && shaRE.MatchString(v) {
+			return placeholder{class: clsSHA, key: k}.String()
 		}
 	}
 	return v

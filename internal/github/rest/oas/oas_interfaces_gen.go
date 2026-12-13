@@ -57,6 +57,26 @@ type AppsListReposAccessibleToInstallationRes interface {
 	appsListReposAccessibleToInstallationRes()
 }
 
+type GitCreateRefRes interface {
+	gitCreateRefRes()
+}
+
+type GitDeleteRefRes interface {
+	gitDeleteRefRes()
+}
+
+type GitGetRefRes interface {
+	gitGetRefRes()
+}
+
+type GitListMatchingRefsRes interface {
+	gitListMatchingRefsRes()
+}
+
+type GitUpdateRefRes interface {
+	gitUpdateRefRes()
+}
+
 type IssuesAddBlockedByDependencyRes interface {
 	issuesAddBlockedByDependencyRes()
 }

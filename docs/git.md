@@ -36,7 +36,7 @@ The binary writes the repositories to `-git-dir` (default a temporary directory 
 
 - **Objects** are loose, zlib-compressed, exactly the bytes `gitmodel` hashed (`Commit.Objects`). Only missing ones are written, and a commit after its tree, so a commit on disk means a complete one. Nothing is ever removed: a force push's old commits stay, as on GitHub until its gc.
 - **Refs** are rewritten whole into `packed-refs` each time, so moved and deleted branches follow the twin. `HEAD` names the default branch, which needn't exist: an empty repository clones as empty, as on GitHub.
-- **Which refs**: `refs/heads/<branch>` for every branch, and `refs/pull/<n>/head` for every pull request: the head branch's tip while it is open, else the head it was frozen at (closed, merged, or its branch deleted). GitHub advertises `refs/pull/<n>/head` for every pull request (observed 2026-11-30 on `octocat/Hello-World`, 2,281 of them). It also advertises `refs/pull/<n>/merge` for some, its test merges; the twin makes them (card 031) but doesn't serve them in a clone yet ([backlog](../tasks/backlog/test-merge-refs.md)). There are no tags: no event makes one.
+- **Which refs**: `refs/heads/<branch>` for every branch, and `refs/pull/<n>/head` for every pull request: the head branch's tip while it is open, else the head it was frozen at (closed, merged, or its branch deleted). GitHub advertises `refs/pull/<n>/head` for every pull request (observed 2026-11-30 on `octocat/Hello-World`, 2,281 of them). It also advertises `refs/pull/<n>/merge` for some, its test merges; the twin makes them (card 031) but doesn't serve them in a clone yet ([backlog](../tasks/backlog/test-merge-refs.md)). Every other ref, tags too, as the refs API made it (card 107, [refs](domain-git.md#refs)).
 - **Config** makes git advertise what GitHub does where git can: `allow-tip-sha1-in-want`, `allow-reachable-sha1-in-want` and `filter` (v0), `ls-refs=unborn` and `fetch=shallow wait-for-done filter` (v2), all observed. Git's own agent string differs (`git/2.x` where GitHub sends `git/github-…`). `pack.threads = 1` makes a pack's bytes depend only on its objects.
 - **One directory per repository ID** (`<git-dir>/<id>.git`), so a name doesn't matter, and nothing in it depends on the clock or map order: two twins from one seed write the same bytes (`TestSameSeedSameRepositories`).
 
@@ -69,6 +69,6 @@ Git sends no credentials until a 401 asks, so a public repository is always serv
 
 - Pushes through `git-receive-pack`, and the hook that turns them into events ([writes now](writes-now.md), milestone 3); what has to change first is in [git push groundwork](../tasks/backlog/git-push-groundwork.md).
 - A minimum git version checked at startup, and oracle tests that fail rather than skip without git ([git push groundwork](../tasks/backlog/git-push-groundwork.md)).
-- `refs/pull/<n>/merge` ([test-merge-refs](../tasks/backlog/test-merge-refs.md)), tags, and SSH.
+- `refs/pull/<n>/merge` ([test-merge-refs](../tasks/backlog/test-merge-refs.md)), and SSH.
 - Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.

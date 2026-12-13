@@ -52,6 +52,12 @@ type exchange struct {
 	// lastModified is the Last-Modified of a single resource, set by its
 	// operation: when it was last updated (conditional.go).
 	lastModified time.Time
+	// pollInterval says the answer carries X-Poll-Interval: 300, whatever
+	// its status (the git refs reads: refRead).
+	pollInterval bool
+	// everyRef says matching-refs was asked with an empty prefix, which
+	// ogen's router can't route (everyRefStandIn).
+	everyRef bool
 	// media is the param Accept asked for, "" for the default JSON
 	// (media.go), and text the representation an operation answers it with.
 	media     string

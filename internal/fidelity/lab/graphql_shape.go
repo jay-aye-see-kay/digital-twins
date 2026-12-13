@@ -24,11 +24,17 @@ func dec3(minute, second int) time.Time {
 // declared.
 func graphqlShape() []act {
 	var acts []act
-	run := func(stamp string, number int, push, opened, closed time.Time, requested time.Time) {
+	run := func(stamp string, number int, made, push, opened, closed time.Time, requested time.Time) {
 		branch := "capture/graphql-shape-" + stamp
 		file := branch + ".txt"
+		from := "main"
+		if !made.IsZero() {
+			// The last run is the one recorded: its create-ref is
+			// replayed (card 107).
+			acts, from = append(acts, branchMade(SandboxA, Alpha, branch, made)), ""
+		}
 		acts = append(acts, act{push.Add(time.Second), func(w *story.World) {
-			contentsPush(w, SandboxA, Alpha, branch, "main", "Add the file", file, "shape\n", push)
+			contentsPush(w, SandboxA, Alpha, branch, from, "Add the file", file, "shape\n", push)
 		}})
 		acts = append(acts, openPR(SandboxA, Alpha, "Capture: graphql shape", branch, number, opened)...)
 		if !requested.IsZero() {
@@ -39,9 +45,9 @@ func graphqlShape() []act {
 			act{closed.Add(time.Second), func(w *story.World) { w.Repo(SandboxA).PR(number).By(Alpha).DeleteHeadBranch() }},
 		)
 	}
-	run("20261203T120759Z", 12, dec3(8, 4), dec3(8, 6), dec3(8, 23), time.Time{})
-	run("20261203T120844Z", 13, dec3(8, 49), dec3(8, 51), dec3(9, 11), time.Time{})
-	run("20261203T120950Z", 14, dec3(9, 55), dec3(9, 57), dec3(10, 17), time.Time{})
-	run("20261203T121125Z", 15, dec3(11, 30), dec3(11, 31), dec3(11, 54), dec3(11, 34))
+	run("20261203T120759Z", 12, time.Time{}, dec3(8, 4), dec3(8, 6), dec3(8, 23), time.Time{})
+	run("20261203T120844Z", 13, time.Time{}, dec3(8, 49), dec3(8, 51), dec3(9, 11), time.Time{})
+	run("20261203T120950Z", 14, time.Time{}, dec3(9, 55), dec3(9, 57), dec3(10, 17), time.Time{})
+	run("20261203T121125Z", 15, dec3(11, 29), dec3(11, 30), dec3(11, 31), dec3(11, 54), dec3(11, 34))
 	return acts
 }

@@ -752,6 +752,38 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	}
 }
 
+// TestCloneAdvertisesEveryRef (card 107): a tag, a custom ref and a branch
+// made with the refs API are in a clone, at the commit they name, and gone
+// from it once deleted.
+func TestCloneAdvertisesEveryRef(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	owner := world.Token(world.Owner)
+	before := refs(t, g.mirror("acme/api", owner))
+	main := before["refs/heads/main"]
+	made := []string{"refs/tags/v9", "refs/custom/thing", "refs/heads/made"}
+	for _, ref := range made {
+		body := []byte(`{"ref":"` + ref + `","sha":"` + main + `"}`)
+		if status, v := g.do(http.MethodPost, "/repos/acme/api/git/refs", owner, body); status != http.StatusCreated {
+			t.Fatalf("create %s: %d %v", ref, status, v)
+		}
+	}
+	after := refs(t, g.mirror("acme/api", owner))
+	for _, ref := range made {
+		if after[ref] != main {
+			t.Errorf("the clone's %s is %q, want main's %s", ref, after[ref], main)
+		}
+	}
+	for _, ref := range made {
+		if status, v := g.do(http.MethodDelete, "/repos/acme/api/git/"+ref, owner, nil); status != http.StatusNoContent {
+			t.Fatalf("delete %s: %d %v", ref, status, v)
+		}
+	}
+	if gone := refs(t, g.mirror("acme/api", owner)); !maps.Equal(gone, before) {
+		t.Errorf("after the deletes the clone's refs are %v, want %v", gone, before)
+	}
+}
+
 // TestSameSeedSameRepositories checks that two twins from one seed write the
 // same bytes: the repositories depend on nothing but the log.
 func TestSameSeedSameRepositories(t *testing.T) {

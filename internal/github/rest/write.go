@@ -60,6 +60,28 @@ type refusals struct {
 	// flagged is orgdomain.ErrFlagged, a refusal because the account is
 	// flagged; nil leaves it to notAllowed, which it is wrapped beside.
 	flagged func() error
+	// cases are answers to particular refusals, by sentinel, ahead of the
+	// kinds above: the first whose error the refusal wraps answers it (card
+	// 107: a ref's "Update is not a fast forward" and "Object is not a
+	// commit" are both a domain's ErrInvalid or ErrNotAllowed).
+	cases []refusalCase
+}
+
+// refusalCase answers a refusal that wraps err.
+type refusalCase struct {
+	err    error
+	answer func() error
+}
+
+// answerTo is the operation's answer to the refusal err, of kind k: a case
+// it wraps, else the kind's.
+func (r refusals) answerTo(err error, k orgdomain.Refusal) func() error {
+	for _, c := range r.cases {
+		if errors.Is(err, c.err) {
+			return c.answer
+		}
+	}
+	return r.answer(k)
 }
 
 // answer is the operation's answer to a refusal of kind k, or nil if it
@@ -148,7 +170,7 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("write: %w", err)
 	}
-	if answer := r.answer(k); answer != nil {
+	if answer := r.answerTo(err, k); answer != nil {
 		return eventlog.Event{}, answer()
 	}
 	return eventlog.Event{}, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
@@ -193,7 +215,7 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]even
 	if k == orgdomain.NotRefused || failed < 0 || failed >= len(causes) {
 		return nil, fmt.Errorf("write: %w", err)
 	}
-	if answer := causes[failed].refusals.answer(k); answer != nil {
+	if answer := causes[failed].refusals.answerTo(err, k); answer != nil {
 		return nil, answer()
 	}
 	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)

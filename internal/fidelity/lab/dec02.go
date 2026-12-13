@@ -3,6 +3,7 @@ package lab
 import (
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -27,6 +28,14 @@ func contentsPush(w *story.World, repo, who, branch, from, message, path, conten
 		b = b.From(from)
 	}
 	b.Push(story.Commit(message).File(path, content).AuthoredAt(at))
+}
+
+// branchMade is a branch made at main's tip with create-ref (POST git/refs),
+// at the response's Date. The replay sends that write, so the twin makes the
+// branch itself and the lab leaves the act out (card 107); the push that
+// follows builds on it.
+func branchMade(repo, who, branch string, at time.Time) act {
+	return act{at, func(w *story.World) { w.Repo(repo).By(who).CreateRef(gitmodel.HeadsPrefix+branch, "main") }}
 }
 
 // openPR is a pull request opened at its created_at. Its mergeability is the

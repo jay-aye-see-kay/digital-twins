@@ -25,8 +25,9 @@ func mergeGate() []act {
 	pr := func(w *story.World, who string) *story.PR { return w.Repo(SandboxB).PR(2).By(who) }
 	acts := []act{
 		{dec2(4, 1, 22), func(w *story.World) { b(w).By(Admin).RequireReviews("main", 1, false) }},
+		branchMade(SandboxB, Alpha, mergeGateBranch, dec2(4, 1, 24)),
 		{dec2(4, 1, 25), func(w *story.World) {
-			contentsPush(w, SandboxB, Alpha, mergeGateBranch, "main", "Add the merge file", mergeGateFile, "one\ntwo\nthree\n", dec2(4, 1, 25))
+			contentsPush(w, SandboxB, Alpha, mergeGateBranch, "", "Add the merge file", mergeGateFile, "one\ntwo\nthree\n", dec2(4, 1, 25))
 		}},
 	}
 	acts = append(acts, openPR(SandboxB, Alpha, "Capture: merge gate", mergeGateBranch, 2, dec2(4, 1, 26))...)

@@ -259,8 +259,11 @@ func gitScope(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (scope, bool, 
 	var number int
 	var branch string
 	switch p := ev.Payload.(type) {
-	case prdomain.CommitsPushed:
-		repo, branch = p.Repo, p.Branch
+	case prdomain.BranchMove:
+		var ok bool
+		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
+			return scope{}, false, nil
+		}
 	case prdomain.PROpened:
 		repo, number = p.Repo, -1 // the new pull request is the repository's latest
 	case prdomain.PRReopened:
@@ -375,8 +378,12 @@ const totalComments = `total_comment_count = (SELECT COUNT(*) FROM issue_comment
 // not seen either way (an edit, a merge) don't recount.
 func runTotalComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
-	case prdomain.CommitsPushed:
-		return exec(ctx, tx, `UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, p.Branch, key(p.Repo))
+	case prdomain.BranchMove:
+		repo, branch, ok := prdomain.MovedBranchOf(p)
+		if !ok {
+			return nil
+		}
+		return exec(ctx, tx, `UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, branch, key(repo))
 	case prdomain.ReviewSubmitted:
 		n := len(p.Comments)
 		if p.Review != 0 {

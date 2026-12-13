@@ -66,6 +66,7 @@ var shards = []shard{
 	{name: "comments", entities: []string{ // 7.0, 3.0: GET /issues/{n}/comments, /repos/{o}/{r}/labels
 		"pull request comments", "issue comments by ID", "issue comment reactions", "repository issue comments",
 		"repository labels", "repository label by name",
+		"repository refs", "ref", // card 107
 	}},
 	{name: "issues", entities: []string{ // 6.2, 3.3
 		"repository issues", "pull request as an issue", "pull request files",

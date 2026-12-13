@@ -115,7 +115,7 @@ func bumpRules() map[eventlog.Type]rule {
 // repoBumpRules are the rules for the repository's labels, milestones, rules
 // and pushes.
 func repoBumpRules() map[eventlog.Type]rule {
-	return map[eventlog.Type]rule{
+	rules := map[eventlog.Type]rule{
 		prdomain.TypeLabelCreated: none(projection.Believed, "creation sets it"),
 		prdomain.TypeLabelChanged: {
 			Bumps: "the label, not the pull requests that carry it", Status: projection.Captured,
@@ -170,6 +170,27 @@ func repoBumpRules() map[eventlog.Type]rule {
 			Source: "domain-pull-requests.md updatedAt: commits_pushed and a force push; a push to the base is believed not to bump",
 			rows:   rowsOf(func(p prdomain.CommitsPushed) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 		},
+	}
+	maps.Copy(rules, refBumpRules())
+	return rules
+}
+
+// refBumpRules are the rules for refs written directly (card 107): a
+// branch's ref moved is a push without new commits.
+func refBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeRefCreated: none(projection.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet"),
+		prdomain.TypeRefUpdated: {
+			Bumps: "the open pull requests whose head is the branch, as commits_pushed", Status: projection.Believed,
+			Source: "domain-git.md refs: a branch's ref moved is a push",
+			rows: rowsOf(func(p prdomain.RefUpdated) []bump {
+				if repo, branch, ok := prdomain.MovedBranchOf(p); ok {
+					return []bump{pushedPullsBump(repo, branch)}
+				}
+				return nil
+			}),
+		},
+		prdomain.TypeRefDeleted: none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
 	}
 }
 

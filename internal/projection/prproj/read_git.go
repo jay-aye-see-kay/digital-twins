@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -21,6 +22,9 @@ type GitSnapshot struct {
 	// advertises refs/pull/N/head for every pull request (observed
 	// 2026-11-30 on github.com).
 	PullHeads map[int]string
+	// Refs maps every other ref made directly (tags, notes, any refs/*;
+	// card 107), in full, to what it points at.
+	Refs map[string]string
 	// Commits are every commit the repository holds, sorted by SHA.
 	Commits []*gitmodel.Commit
 }
@@ -40,10 +44,15 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if err != nil {
 		return GitSnapshot{}, err
 	}
-	snap := GitSnapshot{Repo: repo, Branches: map[string]string{}, PullHeads: map[int]string{}}
+	snap := GitSnapshot{Repo: repo, Branches: map[string]string{}, PullHeads: map[int]string{}, Refs: map[string]string{}}
 	for _, b := range store.Branches() {
 		tip, _ := store.Tip(b)
 		snap.Branches[b] = tip.SHA
+	}
+	for _, name := range store.Refs() {
+		if !strings.HasPrefix(name, gitmodel.HeadsPrefix) {
+			snap.Refs[name], _ = store.Ref(name)
+		}
 	}
 	for _, sha := range store.Commits() {
 		c, _ := store.Commit(sha)

@@ -36,8 +36,9 @@ func edges() []act {
 	pr := func(w *story.World) *story.PR { return a(w).PR(6).By(Bravo) }
 	comments := map[int]*story.IssueComment{}
 	acts := []act{
+		branchMade(SandboxA, Alpha, edgesBranch, at29(13, 52, 15)),
 		{at29(13, 52, 15), func(w *story.World) {
-			a(w).By(Alpha).Branch(edgesBranch).From("main").
+			a(w).By(Alpha).Branch(edgesBranch).
 				Push(story.Commit("Edges file").File(edgesBranch+".txt", "edges").AuthoredAt(at29(13, 52, 15)))
 		}},
 		{at29(13, 52, 17), func(w *story.World) { a(w).OpenPR(Alpha, "Capture: page edges").Head(edgesBranch).Number() }},

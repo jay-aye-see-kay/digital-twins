@@ -23,6 +23,16 @@ const (
 // are replied to, resolved and outdated, a file-level one, reactions, and a
 // force push. step is how far the
 // clock moves per event, 0 for same-second ties.
+// tellRefs makes, moves and deletes refs directly (card 107): a tag, a note
+// and a branch, the branch moved twice (the second time forced back).
+func tellRefs(w *story.World) {
+	api := w.Repo("acme/api").By("alice").Tag("v1", "main")
+	api.CreateRef("refs/notes/n", "main").CreateRef("refs/heads/cut", "main")
+	api.Branch("cut").Push(story.Commit("Release notes").File("RELEASE.md", "1.0\n"))
+	api.MoveRef("refs/tags/v1", "cut", true).MoveRef("refs/heads/cut", "main", true)
+	api.DeleteRef("refs/notes/n")
+}
+
 func tellStory(step time.Duration) *story.World {
 	w := story.New(start(), story.WithStep(step))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
@@ -66,6 +76,7 @@ func tellStory(step time.Duration) *story.World {
 	tryPR.Number()
 	tryPR.By("alice").Label("bug").Comment("Hmm.")
 	tryPR.By("alice").RequestChanges("No.", story.Inline("t.txt", 1, "why?"))
+	tellRefs(w)
 	scratch.Delete()
 	return w
 }

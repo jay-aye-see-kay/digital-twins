@@ -298,10 +298,12 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		faults.Write(w, rule, faults.Request{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
 		return
 	}
-	if path != r.URL.EscapedPath() {
-		// Served as the named route the by-ID URL stands for.
+	path = x.everyRefPath(path)
+	if spanned := spanEscaped(op.path, path); spanned != r.URL.EscapedPath() {
+		// Served as the named route the by-ID URL stands for, or with a
+		// final parameter's slashes escaped for ogen's router.
 		u := *r.URL
-		u.Path, u.RawPath = unescapedPath(path), path
+		u.Path, u.RawPath = unescapedPath(path), spanned
 		req.URL = &u
 	}
 	h.api.ServeHTTP(w, req)

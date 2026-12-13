@@ -28,8 +28,8 @@ const (
 func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	var repo, branch string
 	switch p := ev.Payload.(type) {
-	case prdomain.CommitsPushed:
-		repo, branch = p.Repo, p.Branch
+	case prdomain.BranchMove: // a push, or a branch's ref moved
+		repo, branch, _ = prdomain.MovedBranchOf(p)
 	case prdomain.PRMerged: // the base it moves may be another pull request's head
 		base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
 		if err != nil {

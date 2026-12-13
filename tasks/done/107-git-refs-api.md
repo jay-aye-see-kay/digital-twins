@@ -35,7 +35,19 @@ A repository holds refs, not only branches: `refs/heads/*`, `refs/tags/*` and an
 
 ## Done when
 
-- [ ] The refs steps of `git-rest` replay with their divergences fixed or declared with a root cause, and `causeM3` is narrowed to leave them out.
-- [ ] The agreement suite compares refs between REST and GraphQL.
-- [ ] A clone advertises the twin's refs.
-- [ ] `mise run verify` passes.
+- [x] The refs steps of `git-rest` replay with their divergences fixed or declared with a root cause, and `causeM3` is narrowed to leave them out. (Those that read or name a Data API object stay under `causeM3` for card 108: see the Outcome.)
+- [x] The agreement suite compares refs between REST and GraphQL.
+- [x] A clone advertises the twin's refs.
+- [x] `mise run verify` passes.
+
+## Outcome
+
+Done 2026-12-14. [Domain-git's refs](../../docs/domain-git.md#refs) describes the model; what was built:
+
+- **Events** `ref_created`, `ref_updated` (`force`) and `ref_deleted` in `prdomain` (`events_ref.go`), with GitHub's refusals in its order. A branch is still a `git_branches` row, so a ref write to one is a push without commits (the open pull requests from it move; `pushed_at` moves, believed); any other ref is a `git_refs` row. Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` (`Reader.RefDeletion`), found when the `ties` teardown deleted a closed pull request's head. The bump rules: a ref update to a pull request's head bumps it as a push (believed), the rest bump nothing (`TestBumpRulesThroughTheAPIs` has a case each).
+- **REST**: the five operations and `GET /git/refs`. An empty prefix (`matching-refs/` and the alias) lists every ref: ogen's router needs the parameter, so it gets a stand-in (`everyRefPath`). A read sends `X-Poll-Interval: 300` and the repository's `Last-Modified` (captured). `git/list-matching-refs`'s 404 sends its accepted scopes (captured).
+- **GraphQL**: `Ref`, `Repository.ref` and `refs`, and the four mutations, believed from the schema and the REST answers.
+- **Story builder**: `CreateRef`, `Tag`, `MoveRef`, `DeleteRef`. **Clones** advertise every ref (`TestCloneAdvertisesEveryRef`). **Agreement**: `ref_entities.go` (shard `comments`) and `writes_ref_test.go`.
+- **Fidelity**: recording version 12 binds a SHA an earlier answer gave in a request body, so a ref made at GitHub's main is made at the twin's. The lab's setup branches are now `branchMade` acts (create-ref), which the replay's own writes take the place of (`WriteEffects`). Six divergences in `diffs`, `diff-lines` and `pr-bumps` are declared under `causeGitData` (the ref's create answer names objects those scenarios don't model). `causeM3` now leaves out 70 of `git-rest`'s 629 steps (`gitRESTDone`): the setup, the ref reads and writes on commits the lab world has, the lists of every ref, and the 404s and 422s that name no object. The rest of the refs sections (162 to 208, 232 to 249 and the b-version's) make or read refs at Data API commits, trees, blobs and tag objects, so they stay under `causeM3` until card 108, which should narrow it again.
+
+Not modelled, each answering not implemented: `refs/pull/<n>/merge` in a list or a read, deleting the default branch or a pull request's base or open head, a SHA-256 name, and `refs(query:)`, `direction` and ordering by tag commit date.

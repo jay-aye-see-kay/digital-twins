@@ -97,6 +97,9 @@ func (c *captured) created(r *http.Request, x *exchange) {
 
 func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 	h := c.header
+	if x.pollInterval {
+		h.Set("X-Poll-Interval", "300")
+	}
 	// A create's 201, and an update's 200 (captured: pr-bumps 021, PATCH of
 	// a pull request; card 073's PATCH writes are believed the same), and
 	// an issue type's create and update, both 200s (captured: issues-rest,

@@ -209,6 +209,10 @@ func gateBody(op operation) string {
 		return `{"sub_issue_id":1,"before_id":2}`
 	case op.id == "issues/add-blocked-by-dependency": // card 097
 		return `{"issue_id":1}`
+	case op.id == "git/create-ref": // card 107
+		return `{"ref":"refs/heads/x","sha":"` + strings.Repeat("a", 40) + `"}`
+	case op.id == "git/update-ref": // card 107
+		return `{"sha":"` + strings.Repeat("a", 40) + `"}`
 	case op.method == http.MethodDelete:
 		return ""
 	}

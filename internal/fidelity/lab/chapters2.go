@@ -41,33 +41,30 @@ func reviewDecision() []act {
 	rule := func(approvals int, dismiss bool) func(w *story.World) {
 		return func(w *story.World) { b(w).By(Admin).RequireReviews("main", approvals, dismiss) }
 	}
-	push := func(message, content string, at time.Time, first bool) func(w *story.World) {
+	push := func(message, content string, at time.Time) func(w *story.World) {
 		return func(w *story.World) {
-			br := b(w).By(Alpha).Branch(reviewBranch)
-			if first {
-				br = br.From("main")
-			}
-			br.Push(story.Commit(message).File(reviewFile, content).AuthoredAt(at))
+			b(w).By(Alpha).Branch(reviewBranch).Push(story.Commit(message).File(reviewFile, content).AuthoredAt(at))
 		}
 	}
 	var again *story.Review
 	opened := at29(3, 51, 33)
 	return []act{
 		{at29(3, 51, 27), rule(1, true)},
-		{at29(3, 51, 30), push("Add the review file", "a\n", at29(3, 51, 30), true)},
+		branchMade(SandboxB, Alpha, reviewBranch, at29(3, 51, 29)),
+		{at29(3, 51, 30), push("Add the review file", "a\n", at29(3, 51, 30))},
 		{opened, func(w *story.World) { b(w).OpenPR(Alpha, "Capture: review decision").Head(reviewBranch).Number() }},
 		{at29(3, 51, 46), func(w *story.World) { pr(w, Bravo).Review(prdomain.Commented, "Only a comment.") }},
 		{at29(3, 51, 53), func(w *story.World) { pr(w, Bravo).Approve("") }},
 		{at29(3, 52, 0), func(w *story.World) { pr(w, Admin).RequestChanges("Changes, please.") }},
 		{at29(3, 52, 7), func(w *story.World) { pr(w, Admin).Review(prdomain.Commented, "Still a comment.") }},
 		{at29(3, 52, 14), func(w *story.World) { pr(w, Admin).Approve("") }},
-		{at29(3, 52, 21), push("Push", "a\nb\n", at29(3, 52, 21), false)},
+		{at29(3, 52, 21), push("Push", "a\nb\n", at29(3, 52, 21))},
 		{at29(3, 52, 33), func(w *story.World) { again = pr(w, Bravo).Approve("") }},
 		{at29(3, 52, 40), rule(2, true)},
 		{at29(3, 52, 48), func(w *story.World) { pr(w, Admin).Approve("") }},
 		{at29(3, 52, 55), func(w *story.World) { again.By(Admin).Dismiss(dismissal) }},
 		{at29(3, 53, 2), rule(1, false)},
-		{at29(3, 53, 9), push("Push", "a\nb\nc\n", at29(3, 53, 9), false)},
+		{at29(3, 53, 9), push("Push", "a\nb\nc\n", at29(3, 53, 9))},
 		{at29(3, 53, 21), func(w *story.World) { pr(w, Bravo).RequestChanges("Changes from bravo.") }},
 		{at29(3, 53, 28), func(w *story.World) { pr(w, Bravo).Approve("") }},
 		{at29(3, 53, 35), func(w *story.World) { pr(w, Alpha).Close() }},
@@ -125,11 +122,12 @@ func bumpTiming() []act {
 // sequence) sort the same way.
 func ties() []act {
 	a := func(w *story.World) *story.RepoRef { return w.Repo(SandboxA) }
-	open := func(i int, committed, pushed, opened time.Time) []act {
+	open := func(i int, made, committed, pushed, opened time.Time) []act {
 		branch := fmt.Sprintf("%s%d", tiesBranch, i)
 		return []act{
+			branchMade(SandboxA, Alpha, branch, made),
 			{pushed, func(w *story.World) {
-				a(w).By(Alpha).Branch(branch).From("main").
+				a(w).By(Alpha).Branch(branch).
 					Push(story.Commit("Tie file").File(branch+".txt", fmt.Sprintf("tie %d", i)).AuthoredAt(committed))
 			}},
 			{opened, func(w *story.World) { a(w).OpenPR(Alpha, fmt.Sprintf("Capture: tie %d", i)).Head(branch).Number() }},
@@ -145,9 +143,9 @@ func ties() []act {
 		}
 	}
 	var acts []act
-	acts = append(acts, open(1, at29(4, 1, 25), at29(4, 1, 26), at29(4, 1, 26))...)
-	acts = append(acts, open(2, at29(4, 1, 29), at29(4, 1, 30), at29(4, 1, 30))...)
-	acts = append(acts, open(3, at29(4, 1, 33), at29(4, 1, 33), at29(4, 1, 34))...)
+	acts = append(acts, open(1, at29(4, 1, 24), at29(4, 1, 25), at29(4, 1, 26), at29(4, 1, 26))...)
+	acts = append(acts, open(2, at29(4, 1, 28), at29(4, 1, 29), at29(4, 1, 30), at29(4, 1, 30))...)
+	acts = append(acts, open(3, at29(4, 1, 32), at29(4, 1, 33), at29(4, 1, 33), at29(4, 1, 34))...)
 	bump, same := at29(4, 1, 39), at29(4, 1, 49)
 	for _, n := range []int{4, 3, 5} { // GitHub's IDs: #4's comment first
 		acts = append(acts, act{bump, comment(n, "Same-second bump.")})

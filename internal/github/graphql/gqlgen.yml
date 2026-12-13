@@ -164,6 +164,14 @@ models:
       milestones: { resolver: true }
       # Card 097: the pinned issues.
       pinnedIssues: { resolver: true }
+      # Card 107: a ref by name and the refs under a prefix.
+      ref: { resolver: true }
+      refs: { resolver: true }
+  # Card 107: a ref's commit and repository, read from its node ID.
+  Ref:
+    fields:
+      target: { resolver: true }
+      repository: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:

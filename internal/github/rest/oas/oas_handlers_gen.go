@@ -2267,6 +2267,524 @@ func (s *Server) handleAppsRevokeInstallationAccessTokenRequest(args [0]string, 
 	}
 }
 
+// handleGitCreateRefRequest handles git/create-ref operation.
+//
+// Creates a reference for your repository. You are unable to create new references for empty
+// repositories, even if the commit SHA-1 hash used exists. Empty repositories are repositories without
+// branches.
+//
+// POST /repos/{owner}/{repo}/git/refs
+func (s *Server) handleGitCreateRefRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitCreateRefOperation,
+			ID:   "git/create-ref",
+		}
+	)
+	params, err := decodeGitCreateRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitCreateRefRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitCreateRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitCreateRefOperation,
+			OperationSummary: "Create a reference",
+			OperationID:      "git/create-ref",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitCreateRefReq
+			Params   = GitCreateRefParams
+			Response = GitCreateRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitCreateRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitCreateRef(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitCreateRef(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitCreateRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitDeleteRefRequest handles git/delete-ref operation.
+//
+// Deletes the provided reference.
+//
+// DELETE /repos/{owner}/{repo}/git/refs/{ref}
+func (s *Server) handleGitDeleteRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitDeleteRefOperation,
+			ID:   "git/delete-ref",
+		}
+	)
+	params, err := decodeGitDeleteRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitDeleteRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitDeleteRefOperation,
+			OperationSummary: "Delete a reference",
+			OperationID:      "git/delete-ref",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitDeleteRefParams
+			Response = GitDeleteRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitDeleteRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitDeleteRef(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitDeleteRef(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitDeleteRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitGetRefRequest handles git/get-ref operation.
+//
+// Returns a single reference from your Git database. The `:ref` in the URL must be formatted as
+// `heads/<branch name>` for branches and `tags/<tag name>` for tags. If the `:ref` doesn't match an
+// existing ref, a `404` is returned.
+//
+//	[!NOTE] You need to explicitly [request a pull request] to trigger a test merge commit, which
+//	checks the mergeability of pull requests. For more information, see
+//	"[Checking mergeability of pull requests]".
+//
+// GET /repos/{owner}/{repo}/git/ref/{ref}
+//
+// [request a pull request]: https://docs.github.com/rest/pulls/pulls#get-a-pull-request
+// [Checking mergeability of pull requests]: https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests
+func (s *Server) handleGitGetRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitGetRefOperation,
+			ID:   "git/get-ref",
+		}
+	)
+	params, err := decodeGitGetRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitGetRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitGetRefOperation,
+			OperationSummary: "Get a reference",
+			OperationID:      "git/get-ref",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitGetRefParams
+			Response = GitGetRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitGetRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitGetRef(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitGetRef(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitGetRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitListMatchingRefsRequest handles git/list-matching-refs operation.
+//
+// Returns an array of references from your Git database that match the supplied name. The `:ref` in
+// the URL must be formatted as `heads/<branch name>` for branches and `tags/<tag name>` for tags. If
+// the `:ref` doesn't exist in the repository, but existing refs start with `:ref`, they will be
+// returned as an array.
+//
+// When you use this endpoint without providing a `:ref`, it will return an array of all the references
+// from your Git database, including notes and stashes if they exist on the server. Anything in the
+// namespace is returned, not just `heads` and `tags`.
+//
+//	[!NOTE] You need to explicitly [request a pull request] to trigger a test merge commit, which
+//	checks the mergeability of pull requests. For more information, see
+//	"[Checking mergeability of pull requests]".
+//
+// If you request matching references for a branch named `feature` but the branch `feature` doesn't
+// exist, the response can still include other matching head refs that start with the word `feature`,
+// such as `featureA` and `featureB`.
+//
+// GET /repos/{owner}/{repo}/git/matching-refs/{ref}
+//
+// [request a pull request]: https://docs.github.com/rest/pulls/pulls#get-a-pull-request
+// [Checking mergeability of pull requests]: https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests
+func (s *Server) handleGitListMatchingRefsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitListMatchingRefsOperation,
+			ID:   "git/list-matching-refs",
+		}
+	)
+	params, err := decodeGitListMatchingRefsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitListMatchingRefsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitListMatchingRefsOperation,
+			OperationSummary: "List matching references",
+			OperationID:      "git/list-matching-refs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitListMatchingRefsParams
+			Response = GitListMatchingRefsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitListMatchingRefsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitListMatchingRefs(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitListMatchingRefs(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitListMatchingRefsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitUpdateRefRequest handles git/update-ref operation.
+//
+// Updates the provided reference to point to a new SHA. For more information, see "[Git References]"
+// in the Git documentation.
+//
+// PATCH /repos/{owner}/{repo}/git/refs/{ref}
+//
+// [Git References]: https://git-scm.com/book/en/v2/Git-Internals-Git-References
+func (s *Server) handleGitUpdateRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitUpdateRefOperation,
+			ID:   "git/update-ref",
+		}
+	)
+	params, err := decodeGitUpdateRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitUpdateRefRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitUpdateRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitUpdateRefOperation,
+			OperationSummary: "Update a reference",
+			OperationID:      "git/update-ref",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitUpdateRefReq
+			Params   = GitUpdateRefParams
+			Response = GitUpdateRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitUpdateRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitUpdateRef(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitUpdateRef(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitUpdateRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleIssuesAddAssigneesRequest handles issues/add-assignees operation.
 //
 // Adds up to 10 assignees to an issue. Users already assigned to an issue are not replaced.

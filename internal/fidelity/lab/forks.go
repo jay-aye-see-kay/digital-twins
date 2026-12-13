@@ -24,7 +24,8 @@ func forks() []act {
 		{dec2(4, 12, 28), func(w *story.World) {
 			w.Do(Admin, orgdomain.RepoForked{Source: SandboxA, Owner: Admin, Name: "sandbox-a", DefaultBranchOnly: true})
 		}},
-		{dec2(4, 12, 42), func(w *story.World) { push(w, "main", "From the fork", "from a fork\n", [3]int{4, 12, 42}) }},
+		branchMade(Fork, Admin, forkBranch, dec2(4, 12, 41)),
+		{dec2(4, 12, 42), func(w *story.World) { push(w, "", "From the fork", "from a fork\n", [3]int{4, 12, 42}) }},
 		{dec2(4, 12, 43), func(w *story.World) {
 			w.Repo(SandboxA).OpenPR(Admin, "Capture: from a fork").Head(forkBranch).HeadIn(Fork).MaintainerCanModify().Number()
 		}},

@@ -56,6 +56,9 @@ func nodeMissing(id string) error {
 	if _, _, _, err := ids.ParseRepoNode(id); err == nil {
 		return notFound("Could not resolve to a node with the global id of '%s'.", id)
 	}
+	if _, _, err := ids.ParseRefNode(id); err == nil {
+		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+	}
 	return notFound("Could not resolve to a node with the global id of '%s'", id)
 }
 

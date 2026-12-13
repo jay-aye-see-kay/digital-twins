@@ -47,6 +47,7 @@ type ResolverRoot interface {
 	PullRequestReviewThread() PullRequestReviewThreadResolver
 	Query() QueryResolver
 	ReactionGroup() ReactionGroupResolver
+	Ref() RefResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
 	Team() TeamResolver
@@ -10439,6 +10440,11 @@ type QueryResolver interface {
 type ReactionGroupResolver interface {
 	Reactors(ctx context.Context, obj *model.ReactionGroup, after *string, before *string, first *int, last *int) (*model.ReactorConnection, error)
 }
+type RefResolver interface {
+	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
+
+	Target(ctx context.Context, obj *model.Ref) (model.GitObject, error)
+}
 type RepositoryResolver interface {
 	AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
 
@@ -10482,6 +10488,9 @@ type RepositoryResolver interface {
 	PullRequest(ctx context.Context, obj *model.Repository, number int) (*model.PullRequest, error)
 
 	PullRequests(ctx context.Context, obj *model.Repository, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
+
+	Ref(ctx context.Context, obj *model.Repository, qualifiedName string) (*model.Ref, error)
+	Refs(ctx context.Context, obj *model.Repository, after *string, before *string, direction *model.OrderDirection, first *int, last *int, orderBy *model.RefOrder, query *string, refPrefix string) (*model.RefConnection, error)
 
 	RepositoryTopics(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.RepositoryTopicConnection, error)
 
@@ -300775,7 +300784,7 @@ func (ec *executionContext) _Ref_repository(ctx context.Context, field graphql.C
 			return ec.fieldContext_Ref_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.Ref().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -300789,8 +300798,8 @@ func (ec *executionContext) fieldContext_Ref_repository(_ context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -300850,7 +300859,7 @@ func (ec *executionContext) _Ref_target(ctx context.Context, field graphql.Colle
 			return ec.fieldContext_Ref_target(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Target, nil
+			return ec.Resolvers.Ref().Target(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.GitObject) graphql.Marshaler {
@@ -300864,8 +300873,8 @@ func (ec *executionContext) fieldContext_Ref_target(_ context.Context, field gra
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -319638,7 +319647,8 @@ func (ec *executionContext) _Repository_ref(ctx context.Context, field graphql.C
 			return ec.fieldContext_Repository_ref(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Ref, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Ref(ctx, obj, fc.Args["qualifiedName"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -319652,8 +319662,8 @@ func (ec *executionContext) fieldContext_Repository_ref(ctx context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -319681,7 +319691,8 @@ func (ec *executionContext) _Repository_refs(ctx context.Context, field graphql.
 			return ec.fieldContext_Repository_refs(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Refs, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Refs(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["direction"].(*model.OrderDirection), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.RefOrder), fc.Args["query"].(*string), fc.Args["refPrefix"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RefConnection) graphql.Marshaler {
@@ -319695,8 +319706,8 @@ func (ec *executionContext) fieldContext_Repository_refs(ctx context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RefConnection(ctx, field)
 		},
@@ -449781,53 +449792,55 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 		case "associatedPullRequests":
 			out.Values[i] = ec._Ref_associatedPullRequests(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "branchProtectionRule":
 			out.Values[i] = ec._Ref_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "compare":
 			out.Values[i] = ec._Ref_compare(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Ref_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Ref_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "prefix":
 			out.Values[i] = ec._Ref_prefix(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "refUpdateRule":
 			out.Values[i] = ec._Ref_refUpdateRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._Ref_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_repository(ctx, field, obj)
+				})
 		case "rules":
 			out.Values[i] = ec._Ref_rules(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "target":
-			out.Values[i] = ec._Ref_target(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_target(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -455144,15 +455157,17 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ref":
-			out.Values[i] = ec._Repository_ref(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_ref(ctx, field, obj)
+				})
 		case "refs":
-			out.Values[i] = ec._Repository_refs(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_refs(ctx, field, obj)
+				})
 		case "release":
 			out.Values[i] = ec._Repository_release(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {

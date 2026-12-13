@@ -19,8 +19,8 @@ const (
 func reviewExtras() []act {
 	pr := func(w *story.World, who string) *story.PR { return w.Repo(SandboxA).PR(10).By(who) }
 	var pending, adminPending, rc *story.Review
-	acts := []act{{dec2(4, 8, 39), func(w *story.World) {
-		contentsPush(w, SandboxA, Alpha, reviewExtrasBranch, "main", "Add the file", reviewExtrasFile, "1\n2\n3\n4\n5\n6\n7\n8\n", dec2(4, 8, 38))
+	acts := []act{branchMade(SandboxA, Alpha, reviewExtrasBranch, dec2(4, 8, 38)), {dec2(4, 8, 39), func(w *story.World) {
+		contentsPush(w, SandboxA, Alpha, reviewExtrasBranch, "", "Add the file", reviewExtrasFile, "1\n2\n3\n4\n5\n6\n7\n8\n", dec2(4, 8, 38))
 	}}}
 	acts = append(acts, openPR(SandboxA, Alpha, "Capture: review extras", reviewExtrasBranch, 10, dec2(4, 8, 40))...)
 	return append(acts,

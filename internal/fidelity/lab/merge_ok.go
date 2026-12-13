@@ -19,26 +19,26 @@ const mergeOKBranch = "capture/merge-ok-20261202T040527Z-"
 // nothing stands for it (prdomain.ErrAlreadyMerged).
 func mergeOK() []act {
 	b := func(w *story.World) *story.RepoRef { return w.Repo(SandboxB) }
-	one := func(n int, name string, committed, pushed, opened time.Time) []act {
+	one := func(n int, name string, made, committed, pushed, opened time.Time) []act {
 		branch := mergeOKBranch + name
-		acts := make([]act, 0, 3)
-		acts = append(acts, act{pushed, func(w *story.World) {
-			contentsPush(w, SandboxB, Alpha, branch, "main", "Add a file", branch+".txt", name+"\n", committed)
+		acts := make([]act, 0, 4)
+		acts = append(acts, branchMade(SandboxB, Alpha, branch, made), act{pushed, func(w *story.World) {
+			contentsPush(w, SandboxB, Alpha, branch, "", "Add a file", branch+".txt", name+"\n", committed)
 		}})
 		return append(acts, openPR(SandboxB, Alpha, "Capture: merge "+name, branch, n, opened)...)
 	}
 	pr := func(w *story.World, n int, who string) *story.PR { return w.Repo(SandboxB).PR(n).By(who) }
 	acts := []act{{dec2(4, 5, 28), func(w *story.World) { b(w).By(Admin).RequireReviews("main", 1, false) }}}
-	acts = append(acts, one(3, "one", dec2(4, 5, 30), dec2(4, 5, 30), dec2(4, 5, 32))...)
+	acts = append(acts, one(3, "one", dec2(4, 5, 29), dec2(4, 5, 30), dec2(4, 5, 30), dec2(4, 5, 32))...)
 	acts = append(acts,
 		act{dec2(4, 5, 44), func(w *story.World) { pr(w, 3, Bravo).Approve("") }},
 		act{dec2(4, 5, 55), func(w *story.World) {
 			pr(w, 3, Bravo).MergeAs(prdomain.PRMerged{Method: gitmodel.MergeCommit, CommitTitle: "Capture merge one"})
 		}},
 	)
-	acts = append(acts, one(4, "two", dec2(4, 6, 6), dec2(4, 6, 6), dec2(4, 6, 7))...)
+	acts = append(acts, one(4, "two", dec2(4, 6, 5), dec2(4, 6, 6), dec2(4, 6, 6), dec2(4, 6, 7))...)
 	acts = append(acts, act{dec2(4, 6, 20), func(w *story.World) { pr(w, 4, Admin).Merge(gitmodel.Squash) }})
-	acts = append(acts, one(5, "three", dec2(4, 6, 31), dec2(4, 6, 32), dec2(4, 6, 33))...)
+	acts = append(acts, one(5, "three", dec2(4, 6, 31), dec2(4, 6, 31), dec2(4, 6, 32), dec2(4, 6, 33))...)
 	return append(acts,
 		act{dec2(4, 6, 41), func(w *story.World) { pr(w, 5, Bravo).Approve("") }},
 		act{dec2(4, 6, 47), func(w *story.World) { pr(w, 5, Bravo).Merge(gitmodel.Rebase) }},

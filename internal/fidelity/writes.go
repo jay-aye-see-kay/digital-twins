@@ -242,6 +242,16 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.removeBlockedBy":            {prdomain.TypeBlockedByRemoved},
 	"Mutation.pinIssue":                   {prdomain.TypeIssuePinned},
 	"Mutation.unpinIssue":                 {prdomain.TypeIssueUnpinned},
+
+	// Card 107: refs made, moved and deleted directly.
+	"git/create-ref": {prdomain.TypeRefCreated},
+	"git/update-ref": {prdomain.TypeRefUpdated},
+	// A branch that heads only closed pull requests is a head_ref_deleted.
+	"git/delete-ref":      {prdomain.TypeRefDeleted, prdomain.TypeHeadRefDeleted},
+	"Mutation.createRef":  {prdomain.TypeRefCreated},
+	"Mutation.updateRef":  {prdomain.TypeRefUpdated},
+	"Mutation.updateRefs": {prdomain.TypeRefCreated, prdomain.TypeRefUpdated, prdomain.TypeRefDeleted},
+	"Mutation.deleteRef":  {prdomain.TypeRefDeleted, prdomain.TypeHeadRefDeleted},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

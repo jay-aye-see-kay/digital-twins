@@ -299,24 +299,31 @@ func ParseRepoNode(id string) (kind Kind, repoID, entityID int64, err error) {
 // ParseCommitNode is the inverse of NodeCommit: the repository's ID and the
 // SHA of a "C_" node ID.
 func ParseCommitNode(id string) (repoID int64, sha string, err error) {
+	return parseRepoString(id, Commit, "commit", "sha", "SHA")
+}
+
+// parseRepoString parses a node ID of kind whose body is the MessagePack
+// array [0, repositoryID, "<what>"]: a commit's SHA, a ref's name. noun
+// and label name the ID and the string in its errors.
+func parseRepoString(id string, kind Kind, noun, what, label string) (int64, string, error) {
 	prefix, body, ok := strings.Cut(id, "_")
-	if !ok || prefix != string(Commit) {
-		return 0, "", fmt.Errorf("%w: %q is not a commit ID", ErrNodeID, id)
+	if !ok || prefix != string(kind) {
+		return 0, "", fmt.Errorf("%w: %q is not a %s ID", ErrNodeID, id, noun)
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
 		return 0, "", fmt.Errorf("%w: %q: %w", ErrNodeID, id, err)
 	}
 	if len(raw) < 3 || raw[0] != msgpack.Array3 || raw[1] != 0x00 {
-		return 0, "", fmt.Errorf("%w: %w: %q is not a [0, repository, sha] MessagePack array", ErrNodeID, ErrNodeTemplate, id)
+		return 0, "", fmt.Errorf("%w: %w: %q is not a [0, repository, %s] MessagePack array", ErrNodeID, ErrNodeTemplate, id, what)
 	}
 	repo, rest, err := msgpack.ReadUint(raw[2:])
 	if err != nil || repo > math.MaxInt64 {
 		return 0, "", fmt.Errorf("%w: %w: %q has a malformed integer", ErrNodeID, ErrNodeTemplate, id)
 	}
-	sha, rest, err = msgpack.ReadString(rest)
+	str, rest, err := msgpack.ReadString(rest)
 	if err != nil || len(rest) != 0 {
-		return 0, "", fmt.Errorf("%w: %w: %q has a malformed SHA", ErrNodeID, ErrNodeTemplate, id)
+		return 0, "", fmt.Errorf("%w: %w: %q has a malformed %s", ErrNodeID, ErrNodeTemplate, id, label)
 	}
-	return int64(repo), sha, nil
+	return int64(repo), str, nil
 }

@@ -14,7 +14,7 @@ var ErrRecording = errors.New("bad recording")
 
 // RecordingVersion is the recording format's version. Bump it when the
 // normaliser changes what it writes; `mise run gen` rewrites every recording.
-const RecordingVersion = 11
+const RecordingVersion = 12
 
 // A Recording is a capture normalised for replay: GitHub's exchanges in
 // order, with the values GitHub chose replaced by placeholders, and the cause

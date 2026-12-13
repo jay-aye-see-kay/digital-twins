@@ -253,7 +253,7 @@ func repoModel(r orgproj.Repo, viewer orgproj.Viewer) (*model.Repository, error)
 		m.PushedAt = new(timestamp(*r.PushedAt))
 	}
 	if !r.IsEmpty {
-		m.DefaultBranchRef = &model.Ref{Name: r.DefaultBranch}
+		m.DefaultBranchRef = defaultBranchModel(r.ID, r.DefaultBranch)
 	}
 	if !isBot(viewer) {
 		p, err := permissionOf(r.Permission)

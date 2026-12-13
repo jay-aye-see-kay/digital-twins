@@ -47,7 +47,8 @@ func prBumps() []act {
 		reactOnComment, unreactPR = prdomain.ThumbsUp, prdomain.Rocket
 	)
 	return []act{
-		{at29(3, 47, 41), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).From("main").Push(five) }},
+		branchMade(SandboxA, Alpha, bumpsBranch, at29(3, 47, 40)),
+		{at29(3, 47, 41), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Push(five) }},
 		{at29(3, 47, 42), func(w *story.World) { a(w).By(Admin).Milestone("capture 20261129T034738Z") }},
 		{at29(3, 47, 42), func(w *story.World) { a(w).By(Admin).Label(bumpsLabel, "ededed", "") }},
 		{at29(3, 47, 45), func(w *story.World) {

@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 )
@@ -61,7 +62,10 @@ func (r *router) add(op operation) {
 		}
 		if i == len(segs)-1 && spanning(s) {
 			n.tail[op.method] = op
-			if s == "{path}" {
+			if s == "{path}" || op.id == opListMatchingRefs {
+				// A file path may be empty (the root), and so may the
+				// prefix of matching-refs/ (every ref: captured,
+				// git-rest).
 				n.root[op.method] = op
 			}
 		}
@@ -100,10 +104,12 @@ func (n *routeNode) match(method string, segs []string) (operation, bool) {
 			return op, true
 		}
 	}
-	if slices.Contains(segs, "") {
-		return operation{}, false // nor does a spanning one span one
-	}
 	op, ok := n.tail[method]
+	if last := len(segs) - 1; slices.Contains(segs[:last], "") || segs[last] == "" && op.id != opListMatchingRefs {
+		// Nor does a spanning one span an empty segment, but for a
+		// matching-refs prefix that ends in a slash (heads/feature/).
+		return operation{}, false
+	}
 	return op, ok
 }
 
@@ -125,6 +131,49 @@ func spanning(param string) bool {
 		return true
 	}
 	return false
+}
+
+// spanEscaped is an escaped request path with the segments a spanning final
+// parameter took joined by %2F, as one segment: ogen's router matches a
+// parameter to one segment, and unescapes it to the name with its slashes
+// (heads/feature/x). Any other path is returned as it is.
+func spanEscaped(template, path string) string {
+	tsegs, psegs := segments(template), segments(path)
+	if len(tsegs) == 0 || !spanning(tsegs[len(tsegs)-1]) || len(psegs) <= len(tsegs) {
+		return path
+	}
+	n := len(tsegs) - 1
+	return "/" + strings.Join(psegs[:n], "/") + "/" + strings.Join(psegs[n:], "%2F")
+}
+
+// opListMatchingRefs is git/list-matching-refs, whose prefix may be empty.
+const opListMatchingRefs = "git/list-matching-refs"
+
+// everyRefStandIn is the prefix ogen is given for an empty one: the handler
+// reads exchange.everyRef instead.
+const everyRefStandIn = "-"
+
+// everyRefPath is the path to give ogen: matching-refs/ with an empty
+// prefix lists every ref (captured: git-rest 051, and GET /git/refs, its
+// alias), but ogen's router needs the parameter, so it gets a stand-in and
+// the exchange says so.
+func (x *exchange) everyRefPath(path string) string {
+	if x.op.id != opListMatchingRefs || !strings.HasSuffix(path, "/matching-refs/") {
+		return path
+	}
+	x.everyRef = true
+	return path + everyRefStandIn
+}
+
+// refsListAlias is GET /repos/{owner}/{repo}/git/refs, which isn't in
+// GitHub's description but lists every ref, as matching-refs/ does
+// (captured: git-rest 056 and 387, 200 with the list).
+func refsListAlias(method, path string) (string, bool) {
+	segs := segments(path)
+	if method != http.MethodGet || len(segs) != 5 || segs[0] != "repos" || segs[3] != "git" || segs[4] != "refs" {
+		return "", false
+	}
+	return "/repos/" + segs[1] + "/" + segs[2] + "/git/matching-refs/", true
 }
 
 func isParam(seg string) bool {

@@ -290,3 +290,9 @@ issues/list-events
 issues/get-event
 issues/list-events-for-repo
 issues/list-events-for-timeline
+# Git refs (card 107): a repository's refs read, made, moved and deleted
+git/get-ref
+git/list-matching-refs
+git/create-ref
+git/update-ref
+git/delete-ref

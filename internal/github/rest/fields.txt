@@ -227,3 +227,5 @@ app-permissions: actions actions_variables administration agent_secrets agent_ta
 # An organisation's issue type (card 090; captured: issues-rest, both
 # versions), as the issue-types operations and an issue's type serve it.
 issue-type: id node_id name description color created_at updated_at is_enabled
+git-ref: ref node_id url object
+git-ref.object: type sha url

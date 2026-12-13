@@ -37,6 +37,9 @@ import (
 // Writer is the one append function as a mutation reaches it (twin.Writer).
 type Writer interface {
 	Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error)
+	// AppendAll appends several, all or nothing, at the same second, and
+	// says which payload a refusal was of (card 091; updateRefs, card 107).
+	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error)
 }
 
 // typeUnprocessable is GitHub's error type for a mutation whose input the
@@ -68,6 +71,25 @@ type refusals struct {
 	// blocked is orgdomain.ErrBlocked; nil leaves it to invalid, which it
 	// is wrapped beside.
 	blocked func() error
+	// cases answer particular refusals (matched with errors.Is) ahead of
+	// the kinds: a domain sentinel wrapped beside a kind's.
+	cases []refusalCase
+}
+
+// refusalCase is a mutation's answer to one sentinel the domain refuses with.
+type refusalCase struct {
+	err    error
+	answer func() error
+}
+
+// answerTo is the answer to err, of kind k: a case first, then the kind's.
+func (rf refusals) answerTo(err error, k orgdomain.Refusal) func() error {
+	for _, c := range rf.cases {
+		if errors.Is(err, c.err) {
+			return c.answer
+		}
+	}
+	return rf.answer(k)
 }
 
 // answer is the mutation's answer to a refusal of kind k, or nil if it maps
@@ -176,7 +198,13 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"unpinIssueComment":  {auth.BotUnmodelled, issuesWrite},
 	// Card 095: the label mutations, as REST's botWrites for the label
 	// writes (a pull request's labels need pull_requests=write too).
-	"createLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
+	"createLabel": {auth.BotUnmodelled, issuesOrPullsWrite},
+	// Card 107: refs, contents=write as REST's (believed); a bot's ref
+	// write isn't modelled.
+	"createRef":                 {auth.BotUnmodelled, contentsWrite},
+	"updateRef":                 {auth.BotUnmodelled, contentsWrite},
+	"updateRefs":                {auth.BotUnmodelled, contentsWrite},
+	"deleteRef":                 {auth.BotUnmodelled, contentsWrite},
 	"updateLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"deleteLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"addLabelsToLabelable":      {auth.BotUnmodelled, issuesOrPullsWrite},
@@ -201,6 +229,7 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 }
 
 var (
+	contentsWrite = auth.Permissions{{"contents": levelWrite}}                    //nolint:gochecknoglobals // a constant set
 	adminWrite    = auth.Permissions{{"administration": levelWrite}}              //nolint:gochecknoglobals // a constant set
 	orgAdminWrite = auth.Permissions{{"organization_administration": levelWrite}} //nolint:gochecknoglobals // a constant set
 	membersWrite  = auth.Permissions{{permMembers: levelWrite}}                   //nolint:gochecknoglobals // a constant set
@@ -233,7 +262,7 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("twin: %w", err)
 	}
-	if answer := rf.answer(k); answer != nil {
+	if answer := rf.answerTo(err, k); answer != nil {
 		return eventlog.Event{}, answer()
 	}
 	return eventlog.Event{}, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)

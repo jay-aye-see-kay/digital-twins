@@ -298,8 +298,30 @@ Mutation.removeOutsideCollaborator
 RemoveOutsideCollaboratorPayload.clientMutationId
 RemoveOutsideCollaboratorPayload.removedUser
 
-# Ref (a repository's default branch, by name only)
+# Ref (card 107: a repository's refs, and the default branch)
+Ref.id
 Ref.name
+Ref.prefix
+Ref.repository
+Ref.target
+Repository.ref
+Repository.refs
+RefConnection.edges
+RefConnection.nodes
+RefConnection.pageInfo
+RefConnection.totalCount
+RefEdge.cursor
+RefEdge.node
+Mutation.createRef
+CreateRefPayload.clientMutationId
+CreateRefPayload.ref
+Mutation.updateRef
+UpdateRefPayload.clientMutationId
+UpdateRefPayload.ref
+Mutation.updateRefs
+UpdateRefsPayload.clientMutationId
+Mutation.deleteRef
+DeleteRefPayload.clientMutationId
 
 # Connections, edges and page info
 PageInfo.hasNextPage

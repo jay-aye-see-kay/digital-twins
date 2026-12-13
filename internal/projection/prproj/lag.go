@@ -65,10 +65,11 @@ func lagTables() []string {
 }
 
 // pushLag is how long the event takes to reach the pull requests it moves: the
-// push visibility delay for a push, 0 for everything else (a merge moves its
+// push visibility delay for a push or a branch's ref moved (believed: as a
+// push), 0 for everything else (a merge moves its
 // branches at once: no capture shows otherwise).
 func pushLag(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (time.Duration, error) {
-	if _, ok := ev.Payload.(prdomain.CommitsPushed); !ok {
+	if _, _, ok := prdomain.MovedBranchOf(ev.Payload); !ok {
 		return 0, nil
 	}
 	s, err := consistproj.Load(ctx, tx)

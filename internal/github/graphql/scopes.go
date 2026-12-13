@@ -156,6 +156,11 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.replaceActorsForAssignable":    repoScopes,
 		"Mutation.addReaction":                   repoScopes,
 		"Mutation.removeReaction":                repoScopes,
+		// Card 107: the ref mutations, repo as REST's ref writes (believed).
+		"Mutation.createRef":  repoScopes,
+		"Mutation.updateRef":  repoScopes,
+		"Mutation.updateRefs": repoScopes,
+		"Mutation.deleteRef":  repoScopes,
 	}
 	maps.Copy(m, issueLinkScopes())
 	return m

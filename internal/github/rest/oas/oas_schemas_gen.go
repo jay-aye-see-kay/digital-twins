@@ -7375,6 +7375,10 @@ func (s *BasicError) SetStatus(val OptString) {
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) appsGetInstallationRes()                         {}
+func (*BasicError) gitCreateRefRes()                                {}
+func (*BasicError) gitDeleteRefRes()                                {}
+func (*BasicError) gitListMatchingRefsRes()                         {}
+func (*BasicError) gitUpdateRefRes()                                {}
 func (*BasicError) issuesCheckUserCanBeAssignedRes()                {}
 func (*BasicError) issuesCheckUserCanBeAssignedToIssueRes()         {}
 func (*BasicError) issuesCreateLabelRes()                           {}
@@ -9852,6 +9856,225 @@ func (s *FullRepositorySquashMergeCommitTitle) UnmarshalText(data []byte) error 
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type GitCreateRefReq struct {
+	// The name of the fully qualified reference (ie: `refs/heads/master`). If it doesn't start with 'refs'
+	// and have at least two slashes, it will be rejected.
+	Ref string `json:"ref"`
+	// The SHA1 value for this reference.
+	Sha string `json:"sha"`
+}
+
+// GetRef returns the value of Ref.
+func (s *GitCreateRefReq) GetRef() string {
+	return s.Ref
+}
+
+// GetSha returns the value of Sha.
+func (s *GitCreateRefReq) GetSha() string {
+	return s.Sha
+}
+
+// SetRef sets the value of Ref.
+func (s *GitCreateRefReq) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetSha sets the value of Sha.
+func (s *GitCreateRefReq) SetSha(val string) {
+	s.Sha = val
+}
+
+// GitDeleteRefNoContent is response for GitDeleteRef operation.
+type GitDeleteRefNoContent struct{}
+
+func (*GitDeleteRefNoContent) gitDeleteRefRes() {}
+
+// GitDeleteRefUnprocessableEntity is response for GitDeleteRef operation.
+type GitDeleteRefUnprocessableEntity struct{}
+
+func (*GitDeleteRefUnprocessableEntity) gitDeleteRefRes() {}
+
+type GitGetRefConflict BasicError
+
+func (*GitGetRefConflict) gitGetRefRes() {}
+
+type GitGetRefNotFound BasicError
+
+func (*GitGetRefNotFound) gitGetRefRes() {}
+
+// GitListMatchingRefsOKHeaders wraps []GitRef with response headers.
+type GitListMatchingRefsOKHeaders struct {
+	Link     OptString
+	Response []GitRef
+}
+
+// GetLink returns the value of Link.
+func (s *GitListMatchingRefsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *GitListMatchingRefsOKHeaders) GetResponse() []GitRef {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *GitListMatchingRefsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GitListMatchingRefsOKHeaders) SetResponse(val []GitRef) {
+	s.Response = val
+}
+
+func (*GitListMatchingRefsOKHeaders) gitListMatchingRefsRes() {}
+
+// Git references within a repository.
+// Ref: #/components/schemas/git-ref
+type GitRef struct {
+	Ref    string       `json:"ref"`
+	NodeID string       `json:"node_id"`
+	URL    string       `json:"url"`
+	Object GitRefObject `json:"object"`
+}
+
+// GetRef returns the value of Ref.
+func (s *GitRef) GetRef() string {
+	return s.Ref
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *GitRef) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetURL returns the value of URL.
+func (s *GitRef) GetURL() string {
+	return s.URL
+}
+
+// GetObject returns the value of Object.
+func (s *GitRef) GetObject() GitRefObject {
+	return s.Object
+}
+
+// SetRef sets the value of Ref.
+func (s *GitRef) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *GitRef) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitRef) SetURL(val string) {
+	s.URL = val
+}
+
+// SetObject sets the value of Object.
+func (s *GitRef) SetObject(val GitRefObject) {
+	s.Object = val
+}
+
+func (*GitRef) gitGetRefRes()    {}
+func (*GitRef) gitUpdateRefRes() {}
+
+// GitRefHeaders wraps GitRef with response headers.
+type GitRefHeaders struct {
+	Location OptString
+	Response GitRef
+}
+
+// GetLocation returns the value of Location.
+func (s *GitRefHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *GitRefHeaders) GetResponse() GitRef {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *GitRefHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GitRefHeaders) SetResponse(val GitRef) {
+	s.Response = val
+}
+
+func (*GitRefHeaders) gitCreateRefRes() {}
+
+type GitRefObject struct {
+	Type string `json:"type"`
+	// SHA for the reference.
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetType returns the value of Type.
+func (s *GitRefObject) GetType() string {
+	return s.Type
+}
+
+// GetSha returns the value of Sha.
+func (s *GitRefObject) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *GitRefObject) GetURL() string {
+	return s.URL
+}
+
+// SetType sets the value of Type.
+func (s *GitRefObject) SetType(val string) {
+	s.Type = val
+}
+
+// SetSha sets the value of Sha.
+func (s *GitRefObject) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitRefObject) SetURL(val string) {
+	s.URL = val
+}
+
+type GitUpdateRefReq struct {
+	// The SHA1 value to set this reference to.
+	Sha string `json:"sha"`
+	// Indicates whether to force the update or to make sure the update is a fast-forward update. Leaving
+	// this out or setting it to `false` will make sure you're not overwriting work.
+	Force OptBool `json:"force"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitUpdateRefReq) GetSha() string {
+	return s.Sha
+}
+
+// GetForce returns the value of Force.
+func (s *GitUpdateRefReq) GetForce() OptBool {
+	return s.Force
+}
+
+// SetSha sets the value of Sha.
+func (s *GitUpdateRefReq) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetForce sets the value of Force.
+func (s *GitUpdateRefReq) SetForce(val OptBool) {
+	s.Force = val
 }
 
 // Hovercard.
@@ -53219,6 +53442,8 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
+func (*ValidationError) gitCreateRefRes()                                       {}
+func (*ValidationError) gitUpdateRefRes()                                       {}
 func (*ValidationError) issuesAddBlockedByDependencyRes()                       {}
 func (*ValidationError) issuesAddLabelsRes()                                    {}
 func (*ValidationError) issuesAddSubIssueRes()                                  {}

@@ -263,6 +263,9 @@ issues/delete-comment                           unmodelled
 issues/pin-comment                              unmodelled
 issues/unpin-comment                            unmodelled
 issues/create-label                             unmodelled
+git/create-ref                                  unmodelled
+git/update-ref                                  unmodelled
+git/delete-ref                                  unmodelled
 issues/update-label                             unmodelled
 issues/delete-label                             unmodelled
 issues/add-labels                               unmodelled

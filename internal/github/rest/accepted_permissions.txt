@@ -276,3 +276,9 @@ issues/list-events                             | issues=read; pull_requests=read
 issues/get-event                               | issues=read; pull_requests=read
 issues/list-events-for-repo                    | issues=read; pull_requests=read
 issues/list-events-for-timeline                | issues=read; pull_requests=read
+# Git refs (card 107): GitHub's App permissions page, contents.
+git/get-ref                                    | contents=read
+git/list-matching-refs                         | contents=read
+git/create-ref                                 | contents=write
+git/update-ref                                 | contents=write
+git/delete-ref                                 | contents=write

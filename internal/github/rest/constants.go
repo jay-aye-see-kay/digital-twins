@@ -131,6 +131,9 @@ func prSafe() []string {
 		"issue_comment_pinned", "issue_comment_unpinned", "comment_minimized", "comment_unminimized",
 		// Card 095: a milestone deleted is a row of the projection.
 		"milestone_deleted",
+		// Card 107: refs are the projection's git rows; a branch's moves
+		// are the repository's pushed_at and size, which read it too.
+		"ref_created", "ref_updated", "ref_deleted",
 		// Card 097: links and pins are rows between issues, which a
 		// repository doesn't read (and none bumps an issue).
 		"sub_issue_added", "sub_issue_removed", "sub_issue_reprioritized", "blocked_by_added", "blocked_by_removed",

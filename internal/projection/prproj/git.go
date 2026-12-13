@@ -26,7 +26,7 @@ func actorIDOf(ctx context.Context, tx *sql.Tx, login string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT id FROM actors WHERE login_key = ?`, key(login))
 }
 
-// loadStore reads a repository's commits and branches into the git model, the
+// loadStore reads a repository's commits, branches and other refs into the git model, the
 // same type the domain's index uses, so a push or merge is planned by one
 // implementation.
 func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmodel.Store, error) {
@@ -51,6 +51,16 @@ func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmo
 	}
 	for _, b := range branches {
 		store.SetBranch(b[0], b[1])
+	}
+	refs, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
+		var x [2]string
+		return x, scanErr(r.Scan(&x[0], &x[1]))
+	}, `SELECT name, sha FROM git_refs WHERE repo_id = ?`, repoID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range refs {
+		store.SetRef(r[0], r[1])
 	}
 	return store, nil
 }

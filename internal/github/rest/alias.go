@@ -24,6 +24,9 @@ import (
 // escaped path to route, and done is true if it has already answered (a bad
 // credential).
 func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, done bool) {
+	if p, ok := refsListAlias(r.Method, r.URL.EscapedPath()); ok {
+		return p, false
+	}
 	kind, rest, ok := aliasParts(r.URL.EscapedPath())
 	if !ok {
 		return r.URL.EscapedPath(), false

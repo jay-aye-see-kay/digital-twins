@@ -14,6 +14,8 @@ import (
 type Store struct {
 	commits  map[string]*Commit
 	branches map[string]string
+	// refs are every ref outside refs/heads/, by full name (store_refs.go).
+	refs map[string]string
 	// anc memoises ancestors: a commit's parents never change, so its
 	// ancestors don't, until a commit is added that one was waiting for.
 	anc map[string]map[string]bool

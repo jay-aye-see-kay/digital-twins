@@ -271,6 +271,7 @@ type payload interface {
 func (*Domain) Payloads() []eventlog.Payload {
 	return []eventlog.Payload{
 		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{}, CommitsPushed{},
+		RefCreated{}, RefUpdated{}, RefDeleted{},
 		IssueOpened{}, IssueEdited{}, IssueClosed{}, IssueReopened{}, IssueReasonChanged{}, IssueTypeChanged{},
 		IssueLabeled{}, IssueUnlabeled{}, IssueMilestoned{}, IssueDemilestoned{}, IssueAssigned{}, IssueUnassigned{},
 		IssueLocked{}, IssueUnlocked{}, IssueDeleted{}, IssueTransferred{}, IssueSubscriptionSet{},

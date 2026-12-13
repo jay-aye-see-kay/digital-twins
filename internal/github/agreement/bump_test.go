@@ -346,7 +346,33 @@ func pullCases() []bumpCase {
 			setup: `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stack b","base":"stack-a","head":"stack-b"}}`,
 			event: fixed(`{"actor":"alice","type":"pr_merged","payload":{"repo":"acme/api","number":16,"method":"merge"}}`), want: subjects("acme/api#16", "acme/api#15")},
 		{name: "head branch deleted", typ: "head_ref_deleted", event: fixed(`{"actor":"alice","type":"head_ref_deleted","payload":{"repo":"acme/api","number":16}}`), want: subjects("acme/api#16")},
+
+		// Refs written directly (card 107): a tag made, moved and deleted
+		// bumps nothing; a pull request's head moved by a ref update is a
+		// push to it (believed: docs/domain-git.md).
+		{name: "a tag made", typ: "ref_created", event: func(b *bumpRun) string {
+			return `{"actor":"alice","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/bump","sha":"` + b.refSHA("acme/api", "heads/main") + `"}}`
+		}, want: nothing},
+		{name: "a pull request's head moved by a ref update", typ: "ref_updated",
+			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-ahead","from":"rework-config","commits":[{"message":"Ahead","files":[{"path":"ahead.txt","content":"ahead\n"}]}]}}`,
+			event: func(b *bumpRun) string {
+				if head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["ref"]); head != "rework-config" {
+					b.t.Fatalf("api#3's head is %q, not the rework-config the setup pushed ahead of", head)
+				}
+				return `{"actor":"alice","type":"ref_updated","payload":{"repo":"acme/api","ref":"refs/heads/rework-config","sha":"` + b.refSHA("acme/api", "heads/bump-ahead") + `"}}`
+			}, want: pr3},
+		{name: "a tag deleted", typ: "ref_deleted", event: fixed(`{"actor":"alice","type":"ref_deleted","payload":{"repo":"acme/api","ref":"refs/tags/bump"}}`), want: nothing},
 	}
+}
+
+// refSHA is the commit a ref of repo names, read over REST.
+func (b *bumpRun) refSHA(repo, ref string) string {
+	b.t.Helper()
+	sha := str(obj(obj(b.cl.get(b.owner, "/repos/"+repo+"/git/ref/"+ref).body)["object"])["sha"])
+	if sha == "" {
+		b.t.Fatalf("no ref %s in %s", ref, repo)
+	}
+	return sha
 }
 
 // issueCases are what is done to a plain issue, after pullCases: the

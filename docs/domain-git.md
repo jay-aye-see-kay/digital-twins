@@ -2,7 +2,7 @@
 
 > The git domain's model: a repository's data is git's objects (blobs, trees with modes, commits with exact bytes, annotated tags), reached two ways (a story's commit specs, and objects a client sends), hashed as git hashes them; what is built so far, and what milestone 3's later cards add.
 
-Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)).
+Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)) and refs (card 107).
 
 ## Objects
 
@@ -50,7 +50,27 @@ GitHub's answer for these hasn't been observed: REST's file `status` for a mode 
 
 A merge (a pull request's merge, squash or rebase, and its test merge) takes each path's content from git's three-way merge (`MergeTrees`), and its mode from the side that changed it against the merge base, else the base's. Both sides changing a mode differently is a conflict in git; the twin doesn't model it yet.
 
+## Refs
+
+A repository holds refs, not only branches (card [107](../tasks/done/107-git-refs-api.md)): `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` is the pull request's, and `refs/pull/<n>/merge` isn't made: a read that would list it is not implemented.
+
+| Event | Cause | Refused (in GitHub's order) |
+| --- | --- | --- |
+| `ref_created` | a ref made at an object | a ref that exists; a name git refuses; a ref beside one it can't sit beside (`refs/heads/a` and `refs/heads/a/b`); an object the repository hasn't got; a branch at a blob or a tree ("Reference update failed") |
+| `ref_updated` (`force`) | a ref moved | a ref that doesn't exist; without `force`, a commit that doesn't have the old one in its history ("Update is not a fast forward"); a branch at an object that isn't a commit |
+| `ref_deleted` | a ref deleted; what it pointed at stays | a ref that doesn't exist; the default branch, an open pull request's head or any pull request's base (not modelled) |
+
+Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref names a commit until card 108 brings tag objects.
+
+Served over:
+
+- **REST** (`service_git_ref.go`): `git/get-ref`, `git/list-matching-refs` (and `GET /git/refs`, its alias, and an empty prefix, both every ref), `git/create-ref`, `git/update-ref`, `git/delete-ref`, with GitHub's bodies, 404s and 422s (captured, `git-rest` 042 to 060 and 162 to 249). A read sends `X-Poll-Interval: 300` and `Last-Modified` the repository's `updated_at` (captured); a list is one page whatever `per_page` says (captured). `matching-refs/refs/heads/main` is `[]`, and `ref/heads` a 404 (captured).
+- **GraphQL** (`resolver_ref.go`, `mutation_ref.go`): `Ref` (`id`, `name`, `prefix`, `target`, `repository`), `Repository.ref(qualifiedName:)` (a full name, or a short one tried under `refs/heads/` then `refs/tags/`; null if none) and `refs(refPrefix:)` (alphabetical; `query`, `direction` and ordering by tag commit date are not implemented), and `createRef`, `updateRef`, `updateRefs` (all or none) and `deleteRef`. Believed from the schema and the REST answers until card 051's `git-graphql` recording.
+- **Clones**: `gitrepo` writes every ref, so a clone advertises tags and other refs (`TestCloneAdvertisesEveryRef`).
+
+A ref's node ID is `REF_` and the msgpack of the repository's ID and the full name (`ids.NodeRef`). The agreement suite compares refs over both APIs (`ref_entities.go`, `writes_ref_test.go`).
+
 ## Not built yet
 
 - **Events and tables.** No event makes an object directly yet, so the projection still stores commits as files (`git_commits`, `git_parents`, `git_files` with each path's `mode`, `git_blobs`), and refuses to store a commit made from an object rather than store a different one. Card 108's Git Data API events add a `git_objects` table (repository, SHA, kind, body) for objects that aren't a spec's, and the bytes travel base64 in events, as a pushed file's binary content does now (`content_base64`).
-- **Tags and refs.** Annotated tags and `refs/tags/*` come with card 107's refs.
+- **Tag objects.** Annotated tags come with card 108; a tag's ref names a commit until then.

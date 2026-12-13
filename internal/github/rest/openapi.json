@@ -4530,6 +4530,299 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/git/matching-refs/{ref}": {
+      "get": {
+        "summary": "List matching references",
+        "description": "Returns an array of references from your Git database that match the supplied name. The `:ref` in the URL must be formatted as `heads/<branch name>` for branches and `tags/<tag name>` for tags. If the `:ref` doesn't exist in the repository, but existing refs start with `:ref`, they will be returned as an array.\n\nWhen you use this endpoint without providing a `:ref`, it will return an array of all the references from your Git database, including notes and stashes if they exist on the server. Anything in the namespace is returned, not just `heads` and `tags`.\n\n> [!NOTE]\n> You need to explicitly [request a pull request](https://docs.github.com/rest/pulls/pulls#get-a-pull-request) to trigger a test merge commit, which checks the mergeability of pull requests. For more information, see \"[Checking mergeability of pull requests](https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests)\".\n\nIf you request matching references for a branch named `feature` but the branch `feature` doesn't exist, the response can still include other matching head refs that start with the word `feature`, such as `featureA` and `featureB`.",
+        "tags": [
+          "git"
+        ],
+        "operationId": "git/list-matching-refs",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/git/refs#list-matching-references"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/git-ref-only"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/git-ref"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "git",
+          "subcategory": "refs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/git/ref/{ref}": {
+      "get": {
+        "summary": "Get a reference",
+        "description": "Returns a single reference from your Git database. The `:ref` in the URL must be formatted as `heads/<branch name>` for branches and `tags/<tag name>` for tags. If the `:ref` doesn't match an existing ref, a `404` is returned.\n\n> [!NOTE]\n> You need to explicitly [request a pull request](https://docs.github.com/rest/pulls/pulls#get-a-pull-request) to trigger a test merge commit, which checks the mergeability of pull requests. For more information, see \"[Checking mergeability of pull requests](https://docs.github.com/rest/guides/getting-started-with-the-git-database-api#checking-mergeability-of-pull-requests)\".",
+        "tags": [
+          "git"
+        ],
+        "operationId": "git/get-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/git/refs#get-a-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/git-ref-only"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git-ref"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "git",
+          "subcategory": "refs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/git/refs": {
+      "post": {
+        "summary": "Create a reference",
+        "description": "Creates a reference for your repository. You are unable to create new references for empty repositories, even if the commit SHA-1 hash used exists. Empty repositories are repositories without branches.",
+        "tags": [
+          "git"
+        ],
+        "operationId": "git/create-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/git/refs#create-a-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "description": "The name of the fully qualified reference (ie: `refs/heads/master`). If it doesn't start with 'refs' and have at least two slashes, it will be rejected."
+                  },
+                  "sha": {
+                    "type": "string",
+                    "description": "The SHA1 value for this reference."
+                  }
+                },
+                "required": [
+                  "ref",
+                  "sha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git-ref"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "example": "https://api.github.com/repos/octocat/Hello-World/git/refs/heads/featureA",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "git",
+          "subcategory": "refs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/git/refs/{ref}": {
+      "patch": {
+        "summary": "Update a reference",
+        "description": "Updates the provided reference to point to a new SHA. For more information, see \"[Git References](https://git-scm.com/book/en/v2/Git-Internals-Git-References)\" in the Git documentation.",
+        "tags": [
+          "git"
+        ],
+        "operationId": "git/update-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/git/refs#update-a-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/git-ref-only"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sha": {
+                    "type": "string",
+                    "description": "The SHA1 value to set this reference to"
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "description": "Indicates whether to force the update or to make sure the update is a fast-forward update. Leaving this out or setting it to `false` will make sure you're not overwriting work."
+                  }
+                },
+                "required": [
+                  "sha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/git-ref"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "git",
+          "subcategory": "refs"
+        }
+      },
+      "delete": {
+        "summary": "Delete a reference",
+        "description": "Deletes the provided reference.",
+        "tags": [
+          "git"
+        ],
+        "operationId": "git/delete-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/git/refs#delete-a-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/git-ref-only"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "422": {
+            "description": "Validation failed, an attempt was made to delete the default branch, or the endpoint has been spammed."
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "git",
+          "subcategory": "refs"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/installation": {
       "get": {
         "summary": "Get a repository installation for the authenticated app",
@@ -14066,6 +14359,17 @@
           "type": "string"
         }
       },
+      "git-ref-only": {
+        "name": "ref",
+        "description": "The Git reference. For more information, see \"[Git References](https://git-scm.com/book/en/v2/Git-Internals-Git-References)\" in the Git documentation.",
+        "in": "path",
+        "required": true,
+        "example": "heads/feature-a",
+        "schema": {
+          "type": "string"
+        },
+        "x-multi-segment": true
+      },
       "installation-id": {
         "name": "installation_id",
         "description": "The unique identifier of the installation.",
@@ -16496,6 +16800,51 @@
           "updated_at",
           "network_count",
           "subscribers_count"
+        ]
+      },
+      "git-ref": {
+        "title": "Git Reference",
+        "description": "Git references within a repository",
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "object": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "sha": {
+                "description": "SHA for the reference",
+                "example": "7638417db6d59f3c431d3e1f261cc637155684cd",
+                "type": "string",
+                "minLength": 40,
+                "maxLength": 40
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "sha",
+              "url"
+            ]
+          }
+        },
+        "required": [
+          "ref",
+          "node_id",
+          "url",
+          "object"
         ]
       },
       "hovercard": {
