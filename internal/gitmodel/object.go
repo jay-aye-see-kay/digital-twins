@@ -92,6 +92,26 @@ type Commit struct {
 	// Message has no trailing newline.
 	Message string
 	Files   map[string]string
+	// Modes is the mode of each path in Files that isn't a regular file
+	// (ModeFile); nil when all are. A submodule's (ModeGitlink) content in
+	// Files is the SHA of the commit it pins, which has no blob.
+	Modes map[string]Mode
+	// raw is the commit object's exact bytes for a commit made from an
+	// object (Store.CommitFromObject), whose message, headers and tree the
+	// fields above don't capture byte for byte; nil for a commit built from
+	// a spec, whose bytes body computes.
+	raw []byte
+	// rawObjects are the trees and blobs a commit from an object names, as
+	// they were stored (a tree may hold an empty subtree, which Files can't).
+	rawObjects []Object
+}
+
+// ModeOf is the mode of a path in the commit's tree.
+func (c *Commit) ModeOf(path string) Mode {
+	if m, ok := c.Modes[path]; ok {
+		return m
+	}
+	return ModeFile
 }
 
 // Change is a file written or deleted by a commit, relative to its first
@@ -100,6 +120,10 @@ type Change struct {
 	Path    string
 	Content string
 	Delete  bool
+	// Mode is the file's mode; empty keeps the parent's mode for a path it
+	// has, and is a regular file for a new path. A submodule's Content is
+	// the SHA of the commit it pins.
+	Mode Mode
 }
 
 // CommitSpec is what a push says about one commit: its message, who and when,
@@ -127,7 +151,7 @@ func ValidPath(p string) bool {
 
 // newCommit builds a commit on parents (the first parent's tree is
 // parentFiles) with the changes applied, and hashes it.
-func newCommit(parents []string, parentFiles map[string]string, spec CommitSpec) (*Commit, error) {
+func newCommit(parents []string, parentFiles map[string]string, parentModes map[string]Mode, spec CommitSpec) (*Commit, error) {
 	if err := spec.Author.Valid(); err != nil {
 		return nil, err
 	}
@@ -136,6 +160,7 @@ func newCommit(parents []string, parentFiles map[string]string, spec CommitSpec)
 	}
 	files := make(map[string]string, len(parentFiles)+len(spec.Changes))
 	maps.Copy(files, parentFiles)
+	modes := maps.Clone(parentModes)
 	touched := map[string]bool{}
 	for _, ch := range spec.Changes {
 		if !ValidPath(ch.Path) {
@@ -150,18 +175,35 @@ func newCommit(parents []string, parentFiles map[string]string, spec CommitSpec)
 				return nil, fmt.Errorf("%w: %q is deleted but the commit's parent has no such file", ErrChange, ch.Path)
 			}
 			delete(files, ch.Path)
+			delete(modes, ch.Path)
 			continue
+		}
+		if ch.Mode != "" {
+			if ch.Mode.Kind() == "" || ch.Mode == ModeTree || (ch.Mode == ModeGitlink && !ValidSHA(ch.Content)) {
+				return nil, fmt.Errorf("%w: %q with mode %q", ErrChange, ch.Path, ch.Mode)
+			}
+			if modes == nil {
+				modes = map[string]Mode{}
+			}
+			if ch.Mode == ModeFile {
+				delete(modes, ch.Path)
+			} else {
+				modes[ch.Path] = ch.Mode
+			}
 		}
 		files[ch.Path] = ch.Content
 	}
-	return finish(parents, files, spec.Author, spec.Committer, spec.Message), nil
+	return finish(parents, files, modes, spec.Author, spec.Committer, spec.Message), nil
 }
 
 // finish hashes a commit whose tree is already computed.
-func finish(parents []string, files map[string]string, author, committer Signature, message string) *Commit {
+func finish(parents []string, files map[string]string, modes map[string]Mode, author, committer Signature, message string) *Commit {
+	if len(modes) == 0 {
+		modes = nil
+	}
 	c := &Commit{
-		Tree: TreeSHA(files), Parents: append([]string(nil), parents...),
-		Author: author, Committer: committer, Message: strings.TrimRight(message, "\n"), Files: files,
+		Tree: buildTree(files, modes, "", nil), Parents: append([]string(nil), parents...),
+		Author: author, Committer: committer, Message: strings.TrimRight(message, "\n"), Files: files, Modes: modes,
 	}
 	c.SHA = c.hash()
 	return c
@@ -171,6 +213,9 @@ func (c *Commit) hash() string { return objectSHA("commit", c.body()) }
 
 // body is the commit object's bytes.
 func (c *Commit) body() []byte {
+	if c.raw != nil {
+		return c.raw
+	}
 	var b strings.Builder
 	b.WriteString("tree " + c.Tree + "\n")
 	for _, p := range c.Parents {
@@ -191,7 +236,7 @@ func RootCommit(name, description string, who Signature) *Commit {
 	if description != "" {
 		readme += "\n" + description + "\n"
 	}
-	return finish(nil, map[string]string{"README.md": readme}, who, who, "Initial commit")
+	return finish(nil, map[string]string{"README.md": readme}, nil, who, who, "Initial commit")
 }
 
 func objectSHA(kind string, body []byte) string {
@@ -207,7 +252,7 @@ func BlobSHA(content string) string { return objectSHA("blob", []byte(content)) 
 // TreeSHA is the git object ID of the root tree holding files (path to
 // content), with directories as nested trees. The empty tree is git's.
 func TreeSHA(files map[string]string) string {
-	return buildTree(files, "", nil)
+	return buildTree(files, nil, "", nil)
 }
 
 // Object is a git object as git stores it: its kind ("blob", "tree" or
@@ -231,18 +276,42 @@ func (c *Commit) Objects(yield func(Object) bool) {
 			stopped = true
 		}
 	}
-	buildTree(c.Files, "", emit)
+	if c.raw != nil {
+		for _, o := range c.rawObjects {
+			emit(o)
+		}
+	} else {
+		buildTree(c.Files, c.Modes, "", emit)
+	}
 	if !stopped {
 		yield(Object{Kind: "commit", SHA: c.SHA, Body: c.body()})
 	}
 }
 
+// leaf is a file's mode (regular if none was given) and the ID its tree
+// entry names: its blob, passed to emit if emit isn't nil, or for a
+// submodule the commit it pins, which is its content.
+func leaf(content string, mode Mode, emit func(Object)) (Mode, string) {
+	if mode == "" {
+		mode = ModeFile
+	}
+	if mode == ModeGitlink {
+		return mode, content
+	}
+	sha := BlobSHA(content)
+	if emit != nil {
+		emit(Object{Kind: "blob", SHA: sha, Body: []byte(content)})
+	}
+	return mode, sha
+}
+
 // buildTree hashes the tree for the paths under prefix (which ends in "/" or
 // is empty), passing each blob and tree it makes to emit if emit isn't nil.
-func buildTree(files map[string]string, prefix string, emit func(Object)) string {
+func buildTree(files map[string]string, modes map[string]Mode, prefix string, emit func(Object)) string {
 	type entry struct {
 		name string
 		dir  bool
+		mode Mode
 		sha  string
 	}
 	var entries []entry
@@ -259,10 +328,8 @@ func buildTree(files map[string]string, prefix string, emit func(Object)) string
 			}
 			continue
 		}
-		entries = append(entries, entry{name: rest, sha: BlobSHA(content)})
-		if emit != nil {
-			emit(Object{Kind: "blob", SHA: BlobSHA(content), Body: []byte(content)})
-		}
+		mode, sha := leaf(content, modes[p], emit)
+		entries = append(entries, entry{name: rest, mode: mode, sha: sha})
 	}
 	key := func(e entry) string {
 		if e.dir {
@@ -273,10 +340,10 @@ func buildTree(files map[string]string, prefix string, emit func(Object)) string
 	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(key(a), key(b)) })
 	var body []byte
 	for _, e := range entries {
-		mode := "100644"
+		mode := string(e.mode)
 		if e.dir {
-			mode = "40000"
-			e.sha = buildTree(files, prefix+e.name+"/", emit)
+			mode = string(ModeTree)
+			e.sha = buildTree(files, modes, prefix+e.name+"/", emit)
 		}
 		raw, err := hex.DecodeString(e.sha)
 		if err != nil {

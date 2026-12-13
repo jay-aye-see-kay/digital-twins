@@ -17,6 +17,10 @@ type Store struct {
 	// anc memoises ancestors: a commit's parents never change, so its
 	// ancestors don't, until a commit is added that one was waiting for.
 	anc map[string]map[string]bool
+	// loose are the objects PutObject recorded; derived indexes the trees
+	// and blobs of the commits by SHA, built when Object first needs it.
+	loose   map[string]Object
+	derived map[string]Object
 }
 
 // NewStore returns an empty store.
@@ -28,6 +32,7 @@ func NewStore() *Store {
 func (s *Store) Add(c *Commit) {
 	s.commits[c.SHA] = c
 	clear(s.anc)
+	s.derived = nil
 }
 
 // SetBranch points a branch at a commit, creating it if need be.
@@ -128,17 +133,18 @@ func (s *Store) PlanPush(branch, from string, force bool, specs []CommitSpec) ([
 	}
 	var parents []string
 	var files map[string]string
+	var modes map[string]Mode
 	if parent != nil { // nil: the first commit of a repository with no history
-		parents, files = []string{parent.SHA}, parent.Files
+		parents, files, modes = []string{parent.SHA}, parent.Files, parent.Modes
 	}
 	out := make([]*Commit, 0, len(specs))
 	for i, spec := range specs {
-		c, err := newCommit(parents, files, spec)
+		c, err := newCommit(parents, files, modes, spec)
 		if err != nil {
 			return nil, fmt.Errorf("commit %d: %w", i+1, err)
 		}
 		out = append(out, c)
-		parents, files = []string{c.SHA}, c.Files
+		parents, files, modes = []string{c.SHA}, c.Files, c.Modes
 	}
 	return out, nil
 }
@@ -368,7 +374,7 @@ func (s *Store) PlanMerge(spec MergeSpec) ([]*Commit, error) {
 	if spec.Method == MergeCommit {
 		parents = append(parents, spec.Head)
 	}
-	return []*Commit{finish(parents, files, author, committer, spec.Message)}, nil
+	return []*Commit{finish(parents, files, s.mergeModes(spec.Base, spec.Head, base, files), author, committer, spec.Message)}, nil
 }
 
 func (s *Store) planRebase(spec MergeSpec, base *Commit) ([]*Commit, error) {
@@ -378,16 +384,17 @@ func (s *Store) planRebase(spec MergeSpec, base *Commit) ([]*Commit, error) {
 	for _, sha := range between {
 		c := s.commits[sha]
 		var parentFiles map[string]string
+		var parent *Commit
 		if len(c.Parents) > 0 {
 			if p, ok := s.commits[c.Parents[0]]; ok {
-				parentFiles = p.Files
+				parentFiles, parent = p.Files, p
 			}
 		}
 		files, conflicts := MergeTrees(parentFiles, tip.Files, c.Files)
 		if len(conflicts) > 0 {
 			return nil, fmt.Errorf("%w: rebasing %s: %s", ErrConflict, sha, strings.Join(conflicts, ", "))
 		}
-		next := finish([]string{tip.SHA}, files, c.Author, spec.Merger, c.Message)
+		next := finish([]string{tip.SHA}, files, threeWayModes(parent, tip, c, files), c.Author, spec.Merger, c.Message)
 		out = append(out, next)
 		tip = next
 	}

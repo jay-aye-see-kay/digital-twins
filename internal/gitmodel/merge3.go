@@ -199,5 +199,49 @@ func (s *Store) TestMergeCommit(base, head string, author, committer Identity, w
 		return nil, conflicts, nil
 	}
 	msg := "Merge " + head + " into " + base
-	return finish([]string{base, head}, files, Signature{Identity: author, When: when}, Signature{Identity: committer, When: when}, msg), nil, nil
+	return finish([]string{base, head}, files, s.mergeModes(base, head, s.commits[base], files), Signature{Identity: author, When: when}, Signature{Identity: committer, When: when}, msg), nil, nil
+}
+
+// mergeModes is the modes of a merge of head into base whose tree is files:
+// each path takes the side that changed its mode from the merge base, else
+// base's, as git's merge does when only one side changed it (both changing
+// it differently is a conflict git reports and the twin doesn't model yet).
+func (s *Store) mergeModes(base, head string, b *Commit, files map[string]string) map[string]Mode {
+	var mb *Commit
+	if sha, ok := s.MergeBase(base, head); ok {
+		mb = s.commits[sha]
+	}
+	return threeWayModes(mb, b, s.commits[head], files)
+}
+
+// threeWayModes picks each path's mode in a three-way merge of ours and
+// theirs against from (nil for no common history).
+func threeWayModes(from, ours, theirs *Commit, files map[string]string) map[string]Mode {
+	if modeless(from) && modeless(ours) && modeless(theirs) {
+		return nil
+	}
+	modes := map[string]Mode{}
+	for p := range files {
+		m := modeIn(ours, p)
+		if t := modeIn(theirs, p); t != "" && t != modeIn(from, p) {
+			m = t
+		}
+		if m != "" && m != ModeFile {
+			modes[p] = m
+		}
+	}
+	return modes
+}
+
+func modeless(c *Commit) bool { return c == nil || len(c.Modes) == 0 }
+
+// modeIn is a path's mode in c, or "" if c doesn't have the path.
+func modeIn(c *Commit, p string) Mode {
+	if c == nil {
+		return ""
+	}
+	if _, ok := c.Files[p]; !ok {
+		return ""
+	}
+	return c.ModeOf(p)
 }
