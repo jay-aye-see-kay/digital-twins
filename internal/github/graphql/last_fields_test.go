@@ -89,8 +89,8 @@ func TestTopicStarsAreNone(t *testing.T) {
 	}
 }
 
-// TestStatusEmojiHTML: null without an emoji; with one, GitHub's rendering
-// isn't modelled.
+// TestStatusEmojiHTML: null without an emoji; with one, its Unicode emoji
+// in a div (captured: org-writes-graphql 036); a custom one, not modelled.
 func TestStatusEmojiHTML(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -98,8 +98,10 @@ func TestStatusEmojiHTML(t *testing.T) {
 	f.ask(world.Bob, `mutation { changeUserStatus(input: {message: "Plain"}) { clientMutationId } }`)
 	f.ask(world.Bob, q).want(t, `{"viewer":{"status":{"emojiHTML":null}}}`)
 	f.ask(world.Bob, `mutation { changeUserStatus(input: {emoji: ":books:", message: "Reading"}) { clientMutationId } }`)
+	f.ask(world.Bob, q).want(t, `{"viewer":{"status":{"emojiHTML":"<div>📚</div>"}}}`)
+	f.ask(world.Bob, `mutation { changeUserStatus(input: {emoji: ":octocat:", message: "Reading"}) { clientMutationId } }`)
 	if r := f.ask(world.Bob, q); len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented {
-		t.Errorf("an emoji's HTML: %s", r.Raw)
+		t.Errorf("a custom emoji's HTML: %s", r.Raw)
 	}
 }
 

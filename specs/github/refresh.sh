@@ -13,6 +13,13 @@ cd "$(dirname "$0")"
 REST_VERSIONS="2022-11-28 2026-03-10"
 GRAPHQL_FILE=schema.docs.graphql
 GRAPHQL_URL=https://docs.github.com/public/fpt/schema.docs.graphql
+GEMOJI_FILE=../../internal/emoji/gemoji.json
+
+gemoji() { # commit: gemoji's table cut down to each emoji and its aliases
+  curl -fsSL "https://raw.githubusercontent.com/github/gemoji/$1/db/emoji.json" |
+    jq -c '[.[] | {emoji, aliases}]' >"$GEMOJI_FILE.tmp"
+  mv "$GEMOJI_FILE.tmp" "$GEMOJI_FILE"
+}
 
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
@@ -47,7 +54,8 @@ fetch)
     check "$f" "$want"
   done
   check "$GRAPHQL_FILE" "$GRAPHQL_SHA256"
-  echo "ok: REST ($REST_VERSIONS) at $REST_COMMIT, GraphQL schema verified"
+  check "$GEMOJI_FILE" "$GEMOJI_SHA256"
+  echo "ok: REST ($REST_VERSIONS) at $REST_COMMIT, GraphQL schema and gemoji ($GEMOJI_COMMIT) verified"
   ;;
 update)
   commit=$(curl -fsSL "https://api.github.com/repos/github/rest-api-description/commits?per_page=1" |
@@ -63,6 +71,13 @@ update)
     edits+=(-e "s/^$(pin_var "$v")=.*/$(pin_var "$v")=$(sha "$f")/")
   done
   fetch "$GRAPHQL_URL" "$GRAPHQL_FILE"
+  gemoji_commit=$(git ls-remote https://github.com/github/gemoji refs/heads/master | cut -f1)
+  [ -n "$gemoji_commit" ] || {
+    echo "could not read gemoji's latest commit" >&2
+    exit 1
+  }
+  gemoji "$gemoji_commit"
+  edits+=(-e "s/^GEMOJI_COMMIT=.*/GEMOJI_COMMIT=$gemoji_commit/" -e "s/^GEMOJI_SHA256=.*/GEMOJI_SHA256=$(sha "$GEMOJI_FILE")/")
   today=$(date -u +%F)
   sed -i.bak "${edits[@]}" \
     -e "s/^GRAPHQL_SHA256=.*/GRAPHQL_SHA256=$(sha "$GRAPHQL_FILE")/" \

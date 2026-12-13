@@ -741,8 +741,7 @@ Mutation.unfollowOrganization
 UnfollowOrganizationPayload.clientMutationId
 UnfollowOrganizationPayload.organization
 # Card 080: the user's status, changeUserStatus, and an organisation's
-# members' statuses. UserStatus.emojiHTML is not served (GitHub's emoji
-# rendering isn't modelled).
+# members' statuses. UserStatus.emojiHTML is served by card 085.
 Mutation.changeUserStatus
 ChangeUserStatusPayload.clientMutationId
 ChangeUserStatusPayload.status

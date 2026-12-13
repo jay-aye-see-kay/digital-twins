@@ -112,7 +112,7 @@ models:
   UserStatus:
     fields:
       organization: { resolver: true }
-      # Card 085: GitHub's emoji rendering, not implemented but for none.
+      # Card 085: gemoji's Unicode emoji in a div (internal/emoji).
       emojiHTML: { resolver: true }
   Bot:
     fields:

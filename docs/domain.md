@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | GraphQL public schema (fpt, github.com) | Checksum in `pins.env`. docs.github.com serves it at an unversioned URL, so the committed copy is the pin | `schema.docs.graphql`, committed (1.6 MB, 76,600 lines) |
 | REST OpenAPI descriptions, one per [API version](#rest-api-versions) (`api.github.com.2022-11-28.json` and `api.github.com.2026-03-10.json`, v1.1.4) | `github/rest-api-description` at commit `d560905` (2026-11-26), a checksum for each in `pins.env` | Not committed (14 MB each, and they change daily). `./specs/github/refresh.sh` fetches them and verifies the checksums; `refresh.sh update` moves the pins. The unversioned `api.github.com.json` matches neither version, so it isn't used |
+| gemoji's emoji table (`github/gemoji`, `db/emoji.json`), the shortcodes GitHub renders emoji from (`UserStatus.emojiHTML`) | `github/gemoji` at commit `fadaeaf` (2026-12-14), a checksum in `pins.env` | Committed cut down to each emoji and its aliases, as `internal/emoji/gemoji.json` (80 KB). `refresh.sh` verifies it and `refresh.sh update` remakes it |
 
 Both are public, unauthenticated downloads.
 

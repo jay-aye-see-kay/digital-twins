@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/emoji"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -18,8 +19,8 @@ import (
 // to an organisation is its members' to see (and the user's), one past its
 // expiresAt is no one's, and memberStatuses holds the public statuses and
 // this organisation's of the members the viewer sees, newest first.
-// emojiHTML is null without an emoji and not implemented with one (card
-// 085): GitHub's emoji rendering isn't modelled.
+// emojiHTML is null without an emoji, and the emoji in a div with one
+// (EmojiHTML).
 
 // UserStatus implements exec.ResolverRoot.
 func (r *Resolver) UserStatus() exec.UserStatusResolver { return userStatusResolver{r: r} }
@@ -100,14 +101,21 @@ func statusConnection(page projection.Paged[orgproj.UserStatus]) *model.UserStat
 	return &model.UserStatusConnection{Edges: edges, Nodes: nodes, PageInfo: pageInfo(page), TotalCount: page.Total}
 }
 
-// EmojiHTML is the status's emoji as GitHub renders it, null without one
-// (card 085). GitHub's rendering of an emoji (its g-emoji element, from its
-// emoji table) isn't modelled, so a status with an emoji is not implemented.
+// EmojiHTML is the status's emoji as GitHub renders it, null without one:
+// the Unicode emoji its shortcode stands for in gemoji, in a div (captured:
+// org-writes-graphql 036, ":books:" was "<div>📚</div>"). One gemoji doesn't
+// have (GitHub's custom emoji, which it renders as images) is not
+// implemented.
 func (userStatusResolver) EmojiHTML(_ context.Context, obj *model.UserStatus) (*string, error) {
 	if obj.Emoji == nil {
 		return nil, nil //nolint:nilnil // no emoji: null, without an error
 	}
-	return nil, notImplementedArg("UserStatus.emojiHTML (a status with an emoji: GitHub's emoji rendering)")
+	u, ok := emoji.Unicode(*obj.Emoji)
+	if !ok {
+		return nil, notImplementedArg("UserStatus.emojiHTML of an emoji gemoji doesn't have (" + *obj.Emoji + ": GitHub's custom emoji are images)")
+	}
+	html := "<div>" + u + "</div>"
+	return &html, nil
 }
 
 // statusNode is node(id:) of a status the viewer may see.
