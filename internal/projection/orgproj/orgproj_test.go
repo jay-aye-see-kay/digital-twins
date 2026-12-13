@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -48,7 +49,7 @@ func newWorld(t *testing.T, step time.Duration) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := projection.New(orgproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +268,7 @@ func (w *world) dump() string {
 // rebuilt returns the dump of a fresh projection built from the log's events.
 func (w *world) rebuilt() string {
 	w.t.Helper()
-	p, err := projection.New(orgproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -897,7 +898,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		orgdomain.AppUninstalled{App: "builder", Org: "acme"},
 		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
 	} {
-		proj, err := projection.New(orgproj.New())
+		proj, err := projection.New(orgproj.New(), consistproj.New())
 		if err != nil {
 			t.Fatal(err)
 		}

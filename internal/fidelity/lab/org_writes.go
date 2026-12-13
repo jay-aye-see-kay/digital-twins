@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -395,12 +396,23 @@ func orgWritesDelete() []act {
 // start of the run, the latest it can have happened; the twin's flag only
 // refuses an invitation, which nothing here asks. Then alpha's star of
 // sandbox-a and its undoing, for the search lag.
+// searchDelay is the lab's search_delay from the search chapter on: the
+// index had alpha's star 6 s after it and not in the same second, and still
+// had it in the second of the unstar (search 082 to 088), so the lag is 1 to
+// 6 s. Earlier chapters keep 0: no capture before it shows search lagging
+// (docs/consistency.md#search).
+const searchDelay = 5
+
 func search() []act {
 	one := func(actor string, p eventlog.Payload) func(w *story.World) {
 		return func(w *story.World) { w.Do(actor, p) }
 	}
 	return []act{
-		{dec13(18, 7, 23), one(orgdomain.HarnessActor, orgdomain.UserFlagged{Login: Admin})},
+		{dec13(18, 7, 23), func(w *story.World) {
+			w.Do(orgdomain.HarnessActor, orgdomain.UserFlagged{Login: Admin})
+			delay := searchDelay
+			w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{SearchDelay: &delay})
+		}},
 		{dec13(18, 12, 5), one(Alpha, orgdomain.RepoStarred{Repo: SandboxA})},
 		{dec13(18, 12, 43), one(Alpha, orgdomain.RepoUnstarred{Repo: SandboxA})},
 	}

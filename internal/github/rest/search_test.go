@@ -1,10 +1,13 @@
 package rest
 
 import (
+	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // searchNames is a search's item names: full_name for repositories, login
@@ -332,5 +335,45 @@ func TestSearchFlagged(t *testing.T) {
 	}
 	if got := searchRepos(t, f, erin, "org:acme"); len(got) == 0 {
 		t.Error("another viewer's repository search is refused")
+	}
+}
+
+// TestSearchStarsDelay: with search_delay set, the index's star count, which
+// stars: matches, trails a star and an unstar by that many seconds, while an
+// item's stargazers_count is live (captured: search 082 to 088).
+func TestSearchStarsDelay(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	before := num(t, f.get("bob", "/repos/acme/ops").object(t), "stargazers_count")
+	find := func() []string {
+		return searchRepos(t, f, "bob", fmt.Sprintf("repo:acme/ops stars:>%d", before))
+	}
+	advance := func() {
+		t.Helper()
+		if _, _, err := f.tw.AdvanceClock(31 * time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":30}}`)
+	wantStatus(t, f.send(http.MethodPut, "bob", "/user/starred/acme/ops", ""), http.StatusNoContent, "")
+	if got := find(); len(got) != 0 {
+		t.Fatalf("the star is indexed at once: %v", got)
+	}
+	advance()
+	if got := find(); !slices.Equal(got, []string{"acme/ops"}) {
+		t.Fatalf("after the delay: %v", got)
+	}
+	wantStatus(t, f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", ""), http.StatusNoContent, "")
+	r := f.get("bob", "/search/repositories?q="+url.QueryEscape(fmt.Sprintf("repo:acme/ops stars:>%d", before)))
+	items := subs(t, r.object(t), "items")
+	if len(items) != 1 {
+		t.Fatalf("the unstar is indexed at once: %s", r.Raw)
+	}
+	if m, _ := items[0].(map[string]any); num(t, m, "stargazers_count") != before {
+		t.Errorf("the item's stargazers_count isn't live: %s", r.Raw)
+	}
+	advance()
+	if got := find(); len(got) != 0 {
+		t.Errorf("after the unstar's delay: %v", got)
 	}
 }

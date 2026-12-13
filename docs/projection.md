@@ -43,7 +43,7 @@ The `tokens` table (orgproj) holds each bearer token and the user or bot it acts
 
 ## Search
 
-Search (card 071) has no index: `Reader.SearchableRepos` reads every repository the viewer can see (the same visibility rule as every listing) with its star and fork counts, and `SearchableAccounts` every user and organisation with its follower and public repository counts. `internal/github/search` parses the query and filters, sorts and pages them in Go, which the twin's small worlds afford ([REST organisation: search](rest-organisation.md#search)). Card 098's issue search reads the same way: `prproj.Reader.SearchableIssues` returns each issue and pull request the viewer can read with its label names, assignee and mention logins, comment texts and type name, leaving out the rows whose `search_visible_at` the clock hasn't reached ([consistency: search](consistency.md#search)), and `SearchableLabels` a visible repository's labels ([issues: search](domain-issues.md#search)).
+Search (card 071) has no index: `Reader.SearchableRepos` reads every repository the viewer can see (the same visibility rule as every listing) with its star count as the index has it (`star_index`) and its fork count, and `SearchableAccounts` every user and organisation with its follower and public repository counts. `internal/github/search` parses the query and filters, sorts and pages them in Go, which the twin's small worlds afford ([REST organisation: search](rest-organisation.md#search)). Card 098's issue search reads the same way: `prproj.Reader.SearchableIssues` returns each issue and pull request the viewer can read with its label names, assignee and mention logins, comment texts and type name, leaving out the rows whose `search_visible_at` the clock hasn't reached ([consistency: search](consistency.md#search)), and `SearchableLabels` a visible repository's labels ([issues: search](domain-issues.md#search)).
 
 ## Pull requests
 
@@ -51,7 +51,7 @@ The pull request module (`prproj`, [pull request events](pull-request-events.md)
 
 ## Consistency
 
-The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems read it with `consistproj.Load` in the tick of the event they delay.
+The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay.
 
 ## Faults
 
@@ -90,6 +90,7 @@ Both APIs read these rows; REST's `snake_case` and GraphQL's `camelCase` fields 
 | `revoked_tokens` | `token_revoked` (card 081) | A revoked token is never a credential again |
 | `blocks` | The blocks in force, by an organisation or a user (card 078) | `seq` orders the lists. Applying `user_blocked` also deletes the grants and invitations the block takes ([domain](domain.md#blocks)) |
 | `stars`, `subscriptions` | A user's star on a repository, and their watch or ignore (card 069, `apply_star.go`) | The ID is the event's sequence (a subscription's moves with each change); counts are counted at read time, never stored (`read_star.go`: `StarCounts`, `Stargazers`, `StarredRepos`, `HasStarred`, `ViewerSubscription`, `Watchers`, `WatchedRepos`). Both cascade with the repository |
+| `star_index` | The search index's star count of each repository: a row each time the live count changes, with `indexed_at`, the change's time plus `search_delay` (the `star_index` system) | Only search's `stars:` and `sort=stars` read it (`IndexedStars`); every other read counts `stars` |
 
 - **IDs.** The database ID is the sequence of the creating event. Node IDs are never stored: `Repo.NodeID` and `Actor.NodeID` derive them from the kind and ID (`internal/ids`). A node ID lookup parses to a kind and ID and queries by ID.
 - **Viewer-dependent reads.** A repository is visible to a viewer if it is public or the viewer has a `repo_permissions` row. A read made as the caller with an installation token binds the token's key instead of its bot's login (`orgproj.AccessKey`, from the credential `auth.WithCredential` puts in the context), so every list and lookup holds only what the token reaches: its installation's organisation, narrowed as it was (security review of card 081). An anonymous or unknown viewer has no rows and sees only public repositories. Hidden and missing give the same `ErrNotFound`, which REST turns into 404 and GraphQL into `NOT_FOUND`.
@@ -112,6 +113,7 @@ Systems run after the event is applied, in module order and then the order a mod
 1. `org_counts`: public and private repository counts and filled seats (believed: active members only), brute force over all orgs.
 2. `permissions`: deletes and rebuilds `repo_permissions` from the tables, for every organisation-domain event, so no event type can forget to update it. O(users x repositories) per tick, fine at test scale ([backlog](../tasks/backlog/incremental-permissions.md)). Team grants (card 070) come from one recursive query over `teams`, `team_members` and `team_repos` (`system_team.go`): each member of a team or of any of its descendants gets the team's grant, inside the active-member condition of `orgdomain.Access.Permission`.
 3. `updated_at`: sets `updated_at` to the event's time on the rows `bumpRules` names ([below](#updatedat-bump-rules)).
+4. `star_index`: gives `star_index` a row for every repository whose star count no longer matches the index's last one, readable `search_delay` seconds later, so a star that goes any way (an unstar, a block, lost access) reaches search the same way ([consistency: search](consistency.md#search)).
 
 ### updatedAt bump rules
 

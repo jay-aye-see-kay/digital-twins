@@ -56,7 +56,9 @@ type Settings struct {
 	// GraphQL's search(type: ISSUE) don't find it (card 098). Fixed in the
 	// tick that opens it, like the other delays. 0 indexes it at once. An
 	// edit is searchable at once whatever the delay: the twin keeps no
-	// earlier version of an issue to show instead.
+	// earlier version of an issue to show instead. A change to a
+	// repository's star count reaches repository search's stars: and
+	// sort=stars after the same delay (orgproj's star_index).
 	SearchDelay int `json:"search_delay"`
 	// IssueListsExcludePulls leaves pull requests out of REST's issue lists
 	// (issues/list-for-repo, issues/list, issues/list-for-authenticated-user

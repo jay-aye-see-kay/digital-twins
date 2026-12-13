@@ -66,6 +66,7 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  1. org_counts: repository and seat counts, from the rows just written.
 //  2. permissions: every actor's effective permission on every repository.
 //  3. updated_at: bumps, by the table in bump.go (one rule per event type).
+//  4. star_index: the search index's star counts (apply_star.go).
 //
 // The pull request module has its own bump table and systems. See
 // docs/projection.md.
@@ -75,6 +76,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "org_counts", Run: ifOwn(own, runOrgCounts)},
 		{Name: "permissions", Run: ifOwn(own, runPermissions)},
 		{Name: "updated_at", Run: runBumps(m.bumps)},
+		{Name: "star_index", Run: ifOwn(own, runStarIndex)},
 	}
 }
 

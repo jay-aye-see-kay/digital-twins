@@ -3,9 +3,13 @@ package orgproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 )
 
 // Stars and subscriptions (card 069). The counts REST and GraphQL serve
@@ -27,6 +31,20 @@ func starTables() []string {
 		UNIQUE (repo_id, user_id)
 	) STRICT`,
 		`CREATE INDEX stars_by_user ON stars (user_id, id)`,
+
+		// The search index's star counts: a repository's count as the
+		// index has it, a row each time the live count changes (the
+		// event's sequence), readable from indexed_at, the change's time
+		// plus the consistency setting search_delay then (runStarIndex).
+		// Search's stars: and sort=stars read the newest row the clock
+		// has reached (IndexedStars); every other read counts stars.
+		`CREATE TABLE star_index (
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		seq INTEGER NOT NULL,
+		stars INTEGER NOT NULL,
+		indexed_at TEXT NOT NULL,
+		PRIMARY KEY (repo_id, seq)
+	) STRICT`,
 
 		// One user's subscription to one repository, watching or ignoring
 		// it: the latest repo_subscription_set's sequence and time (GitHub's
@@ -70,4 +88,26 @@ func applyRepoSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 		VALUES (?, `+repoIDOf+`, `+userIDOf+`, ?, ?)
 		ON CONFLICT (repo_id, user_id) DO UPDATE SET id = excluded.id, state = excluded.state, created_at = excluded.created_at`,
 		ev.Seq, key(p.Repo), key(ev.Actor), string(p.State), ts(ev))
+}
+
+// runStarIndex gives every repository whose star count no longer matches the
+// search index's last count a new one, which the index has search_delay
+// seconds after this event (captured: search 082 to 088, a search in the
+// second of a star didn't find the repository by stars:>=1 and one 6 s
+// later did; one in the second of the unstar still found it, with
+// stargazers_count already 0, and one 31 s later didn't). Brute force over
+// every repository, so a star that goes any way (an unstar, a block, lost
+// access, a deleted repository) reaches the index the same way.
+func runStarIndex(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	settings, err := consistproj.Load(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("star index: %w", err)
+	}
+	indexed := projection.FormatTime(ev.At.Add(time.Duration(settings.SearchDelay) * time.Second))
+	return exec(ctx, tx, `INSERT INTO star_index (repo_id, seq, stars, indexed_at)
+		SELECT id, ?, live, ? FROM (SELECT r.id AS id,
+			(SELECT count(*) FROM stars s WHERE s.repo_id = r.id) AS live,
+			COALESCE((SELECT i.stars FROM star_index i WHERE i.repo_id = r.id ORDER BY i.seq DESC LIMIT 1), 0) AS last
+			FROM repos r)
+		WHERE live != last`, ev.Seq, indexed)
 }

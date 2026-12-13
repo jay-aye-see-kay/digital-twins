@@ -18,7 +18,9 @@ const everything = 1 << 30
 
 // SearchRepo is a repository as search sees it: what the viewer can read of
 // it, with its star and fork counts (stars: and forks:, sort=stars and
-// sort=forks).
+// sort=forks). Stars is the index's count, which trails a star by the
+// consistency setting search_delay (IndexedStars); an item's
+// stargazers_count is read live.
 type SearchRepo struct {
 	Repo
 	Stars, Forks int
@@ -34,7 +36,7 @@ func (r *Reader) SearchableRepos(ctx context.Context, v Viewer) ([]SearchRepo, e
 	}
 	out := make([]SearchRepo, len(page.Items))
 	for i, repo := range page.Items {
-		stars, _, err := r.StarCounts(ctx, repo.ID)
+		stars, err := r.IndexedStars(ctx, repo.ID)
 		if err != nil {
 			return nil, err
 		}

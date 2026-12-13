@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -81,7 +82,7 @@ func TestReadsNeedTheLog(t *testing.T) {
 
 	ctx := context.Background()
 	w := newWorld(t, time.Second).base()
-	unbound, err := projection.New(orgproj.New())
+	unbound, err := projection.New(orgproj.New(), consistproj.New())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -95,6 +95,25 @@ func (r *Reader) StarCounts(ctx context.Context, repoID int64) (stars, subscribe
 	return rows[0].stars, rows[0].subscribers, nil
 }
 
+// IndexedStars is the repository's star count as the search index has it at
+// the clock's now (runStarIndex): the count search's stars: qualifier and
+// sort=stars read, which trails a star by search_delay.
+func (r *Reader) IndexedStars(ctx context.Context, repoID int64) (int, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read indexed stars: %w", err)
+	}
+	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
+		var n int
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+projection.ReadNow+`
+		ORDER BY seq DESC LIMIT 1), 0)`, repoID)
+	if err != nil {
+		return 0, err
+	}
+	return rows[0], nil
+}
+
 // StarDates is when each of a repository's stars was made, oldest first.
 func (r *Reader) StarDates(ctx context.Context, repoID int64) ([]time.Time, error) {
 	db, err := r.p.Read(ctx)
