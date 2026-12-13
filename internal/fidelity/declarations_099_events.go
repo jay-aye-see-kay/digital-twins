@@ -4,11 +4,6 @@ package fidelity
 // events over REST: their steps in issues-rest are left out of card 050's
 // scenario-wide cause and compared. What is left of them is declared below.
 
-// eventRESTSteps are issues-rest's reads of events and timelines, in both
-// versions: the repository's list, a single event, each issue's list and its
-// timeline, and their 404s.
-var eventRESTSteps = append(stepRange(207, 220), stepRange(545, 556)...) //nolint:gochecknoglobals // a constant list
-
 // The causes of what is left of card 099's steps.
 const (
 	causeEventsOff    = "GitHub's events lists hold events the twin's causes don't make, and lack one: an extra assignment and close from bravo's refused writes, and admin's unsubscribed with no request that caused it"

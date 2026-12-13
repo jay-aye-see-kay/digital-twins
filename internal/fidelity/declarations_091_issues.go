@@ -7,20 +7,6 @@ import "slices"
 // scenario-wide cause and compared, and what is left of them is declared
 // here.
 
-// issueWriteSteps are issues-rest's steps card 091 answers, in both
-// versions: the creates and their reads, the edits, the state changes, the
-// locks, the type's set and clear, and the issue's reads by each viewer.
-// The comments among them (77, 78 and the b-version's) stay card 050's, and
-// so do the viewers' reads that find the issue (320 to 323, 647 to 649):
-// the later sections, whose writes the twin doesn't make yet, commented on
-// it, labelled it and reacted to it before.
-var issueWriteSteps = slices.Concat( //nolint:gochecknoglobals // a constant list
-	stepRange(12, 21), stepRange(23, 30), stepRange(32, 52), stepRange(54, 73), []int{75, 76}, stepRange(79, 90),
-	[]int{259, 260, 263}, stepRange(324, 326),
-	stepRange(352, 361), stepRange(363, 370), stepRange(372, 392), stepRange(394, 413), []int{415, 416}, stepRange(419, 430),
-	stepRange(650, 652),
-)
-
 // stepRange is the steps from first to last.
 func stepRange(first, last int) []int {
 	out := make([]int, 0, last-first+1)

@@ -11,10 +11,6 @@ package fidelity
 // removals.
 var linkRESTSteps = append(stepRange(222, 244), stepRange(558, 578)...) //nolint:gochecknoglobals // a constant list
 
-// linkRequests are the requests of card 097's operations, wherever a
-// scenario sends them.
-const linkRequests = "* /repos/*/issues/*/sub_issue|* /repos/*/issues/*/sub_issues*|GET /repos/*/issues/*/parent|* /repos/*/issues/*/dependencies*"
-
 // causeRepoUpdated is the one move of the lab repository's updated_at that no
 // write explains.
 const causeRepoUpdated = "GitHub moved the lab repository's updated_at once, with no write that bumps it (issues-rest 569)"

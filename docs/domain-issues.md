@@ -341,7 +341,7 @@ Milestone 2's cards run side by side on this shape. So that two cards in flight 
 - REST handlers in `internal/github/rest/service_issue_<thing>.go`.
 - GraphQL mutations in `internal/github/graphql/mutation_issue_<thing>.go`, resolvers in `resolver_issue_<thing>.go`.
 - Agreement tests in `internal/github/agreement/writes_issue_<thing>_test.go`.
-- Replay declarations in `internal/fidelity/declarations_NNN_<thing>.go`, the function listed in `Declarations()` before `milestone2Declarations()`: the first match wins, and `causeM2` stays the blanket until card 103 removes it.
+- Replay declarations in `internal/fidelity/declarations_NNN_<thing>.go`, the function listed in `Declarations()`: the first match wins. Card 050's blanket `causeM2` is gone (card 103): every divergence in milestone 2's scenarios has a cause of its own.
 - Lines in the union-merged lists (`operations.txt`, both `fields.txt`, `accepted_scopes.txt`, `accepted_permissions.txt`) as a block of their own with a comment naming the card, and the same for the tables in code (`botWrites`, `mutationWrites`, `fieldScopes`, `fieldPermissions` and `typePermissions`, `gqlUnmatched` and `restUnmatched`, `WriteEffects`).
 - Events in `prdomain/events_issue_<thing>.go`, tables in `prproj/schema_<thing>.go`, applies in `prproj/apply_issue_<thing>.go`.
 - Every write follows [the pieces every write uses](event-log.md#the-pieces-every-write-uses), and every new read binds `orgproj.AccessKey`.

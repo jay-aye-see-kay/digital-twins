@@ -7,17 +7,6 @@ package fidelity
 // which the lab no longer tells (WriteEffects). What is left of them is
 // declared below.
 
-// peopleRESTSteps are issues-rest's assignee and reaction steps, in both
-// versions: the lists and checks of who can be assigned, the adds and
-// removes, the reactions on an issue and on a comment, and the reads of both.
-var peopleRESTSteps = append(append(append( //nolint:gochecknoglobals // a constant list
-	stepRange(168, 183), stepRange(185, 205)...), stepRange(508, 523)...), stepRange(525, 543)...)
-
-// peopleRequests are the requests of card 096's operations, wherever a
-// scenario sends them: who can be assigned, an issue's assignees, and the
-// reactions on an issue and on a comment.
-const peopleRequests = "* /repos/*/assignees*|* /repos/*/issues/*/assignees*|* /repos/*/issues/*/reactions*|* /repos/*/issues/comments/*/reactions*"
-
 // causeHiddenReactions is GitHub hiding flagged accounts' reactions.
 // causeStampSkew is the second between a comment's created_at and its
 // issue's updated_at, which the replay's stamping loses.
@@ -41,7 +30,7 @@ func peopleDeclarations() []Declared {
 		{Cause: causeHiddenReactions, Reason: hidden, Scenario: scIssuesGraphQL, Steps: []int{93, 96}, Where: "body.data.addReaction*|body.data.removeReaction*"},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{174, 514}},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{192, 532}, Where: whereAssignee},
-		{Cause: causeHiddenAccounts, Reason: count, Scenario: scIssuesREST, Steps: []int{176, 177, 178, 179, 183, 516, 517, 518, 519, 523}, Where: "body.comments", Kind: DivValue},
+		{Cause: causeHiddenAccounts, Reason: count, Scenario: scIssuesREST, Steps: []int{176, 177, 178, 179, 183, 516, 517, 518, 519, 523}, Where: whereComments, Kind: DivValue},
 		{Cause: causeHiddenAssignee, Reason: assigned, Scenario: scIssuesGraphQL, Steps: []int{143, 144}, Where: "body.data.repository.issue.assignees*"},
 		{Cause: causeStampSkew, Reason: stamp, Scenario: scIssuesREST, Steps: []int{532}, Where: "body.updated_at", Kind: DivOrder},
 		{Cause: causeNodeMessage, Reason: "a NOT_FOUND names the node, with the twin's own node ID (088: admin adding the flagged charlie), and a refused variable echoes the value it was given, subject ID included (095); the normaliser replaces node IDs under id keys, not inside messages or an error's value (backlog: normalise-ids-in-messages)", Scenario: scIssuesGraphQL, Steps: []int{88}, Where: whereFirstMessage, Kind: DivValue},

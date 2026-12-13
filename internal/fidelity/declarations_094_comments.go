@@ -1,22 +1,15 @@
 package fidelity
 
-import "slices"
-
 // Card 094 implemented issue comments: posted, edited, deleted, pinned and
 // minimized, over REST and GraphQL. Their steps in issues-rest and
 // issues-graphql are left out of card 050's scenario-wide cause and
 // compared, as are the comment creates, edits and deletes of ties, pr-bumps
 // and edges, which the lab no longer tells (WriteEffects).
 
-// issueCommentRESTSteps are issues-rest's comment steps, in both versions:
-// the creates (on a locked issue as a collaborator and a non-collaborator),
-// the reads, edits, pins and deletes, the lists, and the issue reads that
-// count them. Reactions on a comment (201 to 205, 540 to 543) are card 096's.
-var issueCommentRESTSteps = slices.Concat( //nolint:gochecknoglobals // a constant list
-	stepRange(77, 78), stepRange(92, 134), stepRange(417, 418), stepRange(432, 474),
-)
-
 const wherePin = "body[*].pin|body.pin"
+
+// whereComments is an issue's comments count.
+const whereComments = "body.comments"
 
 const (
 	// causePinRollout is GitHub starting to send pin on issue comment reads
@@ -53,7 +46,7 @@ func issueCommentDeclarations() []Declared {
 		{Cause: causePinRollout, Reason: pin, Scenario: scScopes, Where: wherePin, Kind: DivExtra},
 		{Cause: causePinRollout, Reason: pin, Scenario: scMediaTypes, Where: wherePin, Kind: DivExtra},
 		{Cause: causeHiddenAccounts, Reason: hidden, Scenario: scIssuesREST, Steps: hiddenLists, Where: WhereItems + "|header link|header etag"},
-		{Cause: causeHiddenAccounts, Reason: hidden, Scenario: scIssuesREST, Steps: issueReads, Where: "body.comments", Kind: DivValue},
+		{Cause: causeHiddenAccounts, Reason: hidden, Scenario: scIssuesREST, Steps: issueReads, Where: whereComments, Kind: DivValue},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{97, 437}},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{98, 438}, Where: whereUpdated, Kind: DivOrder},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{93, 104, 131, 433, 444, 471}, Where: whereAssignee},

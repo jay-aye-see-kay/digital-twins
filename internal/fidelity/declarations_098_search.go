@@ -5,11 +5,6 @@ package fidelity
 // out of card 050's scenario-wide cause and compared. What is left of them is
 // declared below.
 
-// searchRESTSteps are issues-rest's search steps, in both versions: the issue
-// search of a repository's issues, of its open issues with a label by
-// comments, the label search, and their refusals.
-var searchRESTSteps = append(stepRange(340, 344), stepRange(666, 670)...) //nolint:gochecknoglobals // a constant list
-
 // The steps of each kind of search answer.
 var (
 	// searchHiddenSteps are the issue searches of the whole repository, which

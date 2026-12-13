@@ -5,13 +5,8 @@ package fidelity
 // scenario-wide cause and compared. Their divergences, if any, are declared
 // below, each with its cause.
 
-// labelRequests are the requests of card 095's operations, in issues-rest:
-// a repository's labels and milestones, an issue's labels, a milestone's
-// labels, and the repository's labels by its ID (a list's next pages).
 // whereFirstMessage is the first error's message, in a response with errors.
 const whereFirstMessage = "body.errors[0].message"
-
-const labelRequests = "* /repos/*/labels*|* /repos/*/milestones*|GET /repositories/*/labels*|GET /repositories/*/milestones*"
 
 // causeMilestoneLeftLate is GitHub bumping the milestone an issue left a
 // moment after the issue's own bump.

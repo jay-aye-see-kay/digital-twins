@@ -87,8 +87,8 @@ func Declarations() []Declared {
 		eventDeclarations(),
 		// card 101: declarations_101_fields.go
 		fieldDeclarations(),
-		// card 050: declarations_050_milestone2.go
-		milestone2Declarations(),
+		// card 103: declarations_103_milestone2.go
+		milestone2CheckDeclarations(),
 		// card 051: declarations_051_milestone3.go
 		milestone3Declarations(),
 		// card 071: declarations_071_search.go
