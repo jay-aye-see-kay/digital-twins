@@ -225,11 +225,13 @@ teams/remove-membership-for-user-in-org        | admin:org, repo                
 teams/add-or-update-repo-permissions-in-org    | admin:org, read:org, repo, user, write:org | -
 teams/remove-repo-in-org                       | admin:org, repo                          | -
 # Stars, watching and follows writes (card 079), captured (org-writes repo,
-# 2026-12-13): a star repo; a subscription's set notifications and repo,
+# 2026-12-13): a star public_repo and repo on a public repository (search
+# 082 and 086) and repo alone on a private one (service_social_write.go,
+# as the starred check); a subscription's set notifications and repo,
 # and its delete no header at all; a follow user and user:follow, with repo
 # on an unknown user's 404.
-activity/star-repo-for-authenticated-user      | repo                                     | -
-activity/unstar-repo-for-authenticated-user    | repo                                     | -
+activity/star-repo-for-authenticated-user      | public_repo, repo                        | -
+activity/unstar-repo-for-authenticated-user    | public_repo, repo                        | -
 activity/set-repo-subscription                 | notifications, repo                      | -
 activity/delete-repo-subscription              | (none)                                   | -
 users/follow                                   | user, user:follow                        | repo

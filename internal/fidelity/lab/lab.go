@@ -180,6 +180,7 @@ func chapters() []struct {
 		{"org-writes-teams-2", orgWritesTeams2()},
 		{"org-writes-graphql", orgWritesGraphQL()},
 		{"org-writes-delete", orgWritesDelete()},
+		{"search", search()},
 	}
 }
 

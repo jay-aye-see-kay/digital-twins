@@ -66,6 +66,7 @@ const (
 	scOrgWrites    = "org-writes"
 	scOrgApps      = "org-apps"
 	scOrgLifecycle = "org-lifecycle"
+	scSearch       = "search"
 
 	// Card 050 (milestone 2 captures).
 	scIssuesGraphQL = "issues-graphql"
@@ -120,6 +121,7 @@ func Scenarios() []Scenario {
 		{Name: scOrgWrites + "-teams-2", Capture: "20261213T134125Z-org-writes-teams-2", Milestone: 1},
 		{Name: scOrgWrites + "-graphql", Capture: "20261213T170131Z-org-writes-graphql", Milestone: 1},
 		{Name: scOrgWrites + "-delete", Capture: "20261213T170509Z-org-writes-delete", Milestone: 1},
+		{Name: scSearch, Capture: "20261213T180723Z-search", Milestone: 1},
 		{Name: scIssuesGraphQL, Capture: "20261203T150556Z-issues-graphql", Milestone: 2},
 		{Name: scIssuesREST, Capture: "20261203T151350Z-issues-rest", Milestone: 2},
 		{Name: scGitREST, Capture: "20261203T153415Z-git-rest", Milestone: 3},

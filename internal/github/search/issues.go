@@ -140,7 +140,7 @@ func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
 			return closedIssue, nil
 		}
 		return nil, badValue(t)
-	case "type":
+	case qualType:
 		switch v := strings.ToLower(t.value); v {
 		case kindIssue:
 			return func(d prproj.SearchIssue) bool { return d.Pull == nil }, nil

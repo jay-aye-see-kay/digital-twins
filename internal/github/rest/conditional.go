@@ -114,7 +114,7 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		return false
 	}
 	if searchOp(x.op.id) {
-		searchHeaders(h, m)
+		searchHeaders(h, m, c.status)
 		return false
 	}
 	if r.Method != http.MethodGet || c.status != http.StatusOK {
@@ -194,13 +194,16 @@ func untagged(h http.Header, x *exchange, m *budget.Meter) bool {
 }
 
 // searchHeaders are a search's caching headers, on its 200 and its 422
-// alike: not cached (no-cache, no ETag), with a read's Vary, and anonymous
-// Accept-Ranges (captured: org-users, every persona and anonymously).
-func searchHeaders(h http.Header, m *budget.Meter) {
+// alike: not cached (no-cache, no ETag), with a read's Vary, and
+// Accept-Ranges on an anonymous 200 only (captured: org-users, every persona
+// and anonymously; search 046, an anonymous 422, has none).
+func searchHeaders(h http.Header, m *budget.Meter, status int) {
 	h.Set("Cache-Control", cacheNone)
 	if m.Anonymous() {
 		h.Set("Vary", varyAnonymous)
-		h.Set("Accept-Ranges", "bytes")
+		if status == http.StatusOK {
+			h.Set("Accept-Ranges", "bytes")
+		}
 		return
 	}
 	h.Set("Vary", varyViewer)

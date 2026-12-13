@@ -153,6 +153,13 @@ These were observed during setup. They aren't recordings yet, so they count as "
   - Still hidden on 2026-11-29, about 24 hours later: same 404s, and the invite still pending.
   - The next step is to appeal to GitHub Support from charlie's account.
   - Lesson: leave hours between signups, not minutes.
+- **`ghtwin-admin`, the org's owner, was flagged on 2026-12-13**, found by `search.sh` at 18:07Z (`captures/20261213T180723Z-search`).
+  - Every repository search as admin is a 422 "User flagged as spammy.", the answer charlie's searches get.
+  - User search as alpha no longer finds admin: `ghtwin type:user` finds alpha and bravo only.
+  - An anonymous `GET /users/ghtwin-admin` is a 404.
+  - The likely trigger is that day's traffic as admin: several repository creations and deletions (the content-creation limit refused some), on top of invitation changes, in the `org-writes` pieces.
+  - Until the flag is lifted, nothing more runs as admin. That blocks `restore-org.sh`, the `org-lifecycle.sh` recapture and card 051's pushes, and captures from before the flag stay as they are.
+  - Lesson: as for signups, spread content creation by an account over days, not hours.
 - **A pending invitee is a non-member** (bravo, 2026-11-28, as bravo):
   - `user/memberships/orgs/{org}` returns 200 with `state: pending` and `direct_membership: false`, which becomes `true` on accepting. It also has an `enterprise_teams_providing_indirect_membership` field.
   - `user/orgs` is empty, and GraphQL `viewerIsAMember` is false.

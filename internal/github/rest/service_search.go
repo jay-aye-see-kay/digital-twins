@@ -53,6 +53,7 @@ const (
 	resourceSearch  = "Search"
 	codeMissing     = "missing"
 	msgTooLong      = "The search is longer than 256 characters."
+	msgFlagged      = "User flagged as spammy."
 	msgCannotSearch = "The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them."
 	msgSearchCap    = "Only the first 1000 search results are available"
 )
@@ -128,8 +129,7 @@ func (x *exchange) searchResult(path string, p pagination, total int, items []*o
 }
 
 // SearchUsers is GET /search/users: users and organisations (never bots),
-// to anyone. The flagged account GitHub hides (the lab's charlie) is
-// declared: the twin doesn't model flagging.
+// to anyone, never a flagged account (orgproj.SearchableAccounts).
 func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams) (oas.SearchUsersRes, error) {
 	x := exchangeFrom(ctx)
 	q, err := search.ParseUsers(params.Q.Value)
@@ -159,12 +159,36 @@ func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams)
 	return nil, x.searchResult("/search/users", p, len(found), items, &oas.SearchUsersOK{})
 }
 
+// flaggedSearch is GitHub's refusal of a flagged viewer's repository search,
+// before anything but a missing q (captured: org-users, charlie; search,
+// admin: a query too long or naming what it can't search is refused as
+// flagged, an empty one as missing).
+func (s *service) flaggedSearch(ctx context.Context, x *exchange, v auth.Viewer) error {
+	if v == "" {
+		return nil
+	}
+	flagged, err := s.reader.Flagged(ctx, string(v))
+	if err != nil {
+		return fmt.Errorf("search: %w", err)
+	}
+	if !flagged {
+		return nil
+	}
+	return x.searchFailed(searchDocsSlash, fieldError{Resource: resourceSearch, Field: "q", Code: codeInvalid, Message: msgFlagged})
+}
+
 // SearchRepos is GET /search/repositories: the repositories the viewer can
 // read, each as the organisation's list shows it (minimal-repository's
 // fields, with permissions for a token's viewer) and its score.
 func (s *service) SearchRepos(ctx context.Context, params oas.SearchReposParams) (oas.SearchReposRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	q, err := search.ParseRepos(params.Q.Value)
+	if errors.Is(err, search.ErrMissing) {
+		return nil, x.queryError(err)
+	}
+	if ferr := s.flaggedSearch(ctx, x, v); ferr != nil {
+		return nil, ferr
+	}
 	if err != nil {
 		return nil, x.queryError(err)
 	}

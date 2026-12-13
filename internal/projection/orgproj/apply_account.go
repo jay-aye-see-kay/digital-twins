@@ -44,10 +44,13 @@ func applyUserTwoFactorSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p 
 		ON CONFLICT (user_id) DO UPDATE SET method = excluded.method`, string(p.Method), key(p.Login))
 }
 
-// applyUserFlagged changes no table: the flag's one modelled effect is the
-// domain's refusal of the flagged user's acceptance (orgdomain.UserFlagged).
-func applyUserFlagged(context.Context, *sql.Tx, eventlog.Event, orgdomain.UserFlagged) error {
-	return nil
+// applyUserFlagged records the flag for search, which hides a flagged
+// account and refuses its repository searches; the domain refuses its
+// acceptance of an invitation (orgdomain.UserFlagged).
+func applyUserFlagged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserFlagged) error {
+	return exec(ctx, tx, `INSERT INTO flagged (user_id)
+		SELECT id FROM actors WHERE login_key = ? AND kind = 'User'
+		ON CONFLICT (user_id) DO NOTHING`, key(p.Login))
 }
 
 func applyOrgCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.OrgCreated) error {

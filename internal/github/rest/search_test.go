@@ -187,6 +187,14 @@ func TestSearchQueryErrors(t *testing.T) {
 			t.Errorf("%s: accepted scopes %q", path, got)
 		}
 	}
+	// Accept-Ranges on an anonymous 200, never its 422 (captured: search
+	// 046 and 047).
+	if r := f.get(anon, "/search/repositories?q=api"); r.Header.Get("Accept-Ranges") != "bytes" {
+		t.Errorf("an anonymous search: Accept-Ranges %q", r.Header.Get("Accept-Ranges"))
+	}
+	if r := f.get(anon, "/search/repositories?q="); r.Status != 422 || r.Header.Get("Accept-Ranges") != "" {
+		t.Errorf("an anonymous 422: %d, Accept-Ranges %q", r.Status, r.Header.Get("Accept-Ranges"))
+	}
 	if got := f.get(alice, "/search/repositories?q=api").Header.Get("X-Accepted-Oauth-Scopes"); got != "" {
 		t.Errorf("a search's accepted scopes: %q", got)
 	}
@@ -296,5 +304,33 @@ func TestSearchUsers(t *testing.T) { // GET /search/users
 	r := f.get(anon, "/search/users?q=alice")
 	if !strings.Contains(r.Raw, `"score":1.0`) || strings.Contains(r.Raw, `"name"`) {
 		t.Errorf("a simple user with a score: %s", r.Raw)
+	}
+}
+
+// TestSearchFlagged: GitHub's user search never finds a flagged account,
+// even for itself, and refuses its repository searches with a 422, but for
+// an empty q, still missing (captured: org-users, charlie; search, admin).
+func TestSearchFlagged(t *testing.T) {
+	f := newBase(t)
+	if got := searchUsers(t, f, alice, "alice"); !slices.Equal(got, []string{"alice"}) {
+		t.Fatalf("before the flag: %v", got)
+	}
+	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	for _, v := range []string{alice, erin, anon} {
+		if got := searchUsers(t, f, v, "alice"); len(got) != 0 {
+			t.Errorf("%s finds flagged alice: %v", v, got)
+		}
+	}
+	for _, q := range []string{"api", strings.Repeat("a", 257), "repo:acme/nothing"} {
+		r := f.get(alice, "/search/repositories?q="+url.QueryEscape(q))
+		if r.Status != 422 || !strings.Contains(r.Raw, `"message":"User flagged as spammy."`) {
+			t.Errorf("%.20s as flagged alice: %d %s", q, r.Status, r.Raw)
+		}
+	}
+	if r := f.get(alice, "/search/repositories?q="); r.Status != 422 || !strings.Contains(r.Raw, `"code":"missing"`) {
+		t.Errorf("no q as flagged alice: %d %s", r.Status, r.Raw)
+	}
+	if got := searchRepos(t, f, erin, "org:acme"); len(got) == 0 {
+		t.Error("another viewer's repository search is refused")
 	}
 }

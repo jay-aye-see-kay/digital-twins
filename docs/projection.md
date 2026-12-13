@@ -65,6 +65,7 @@ Both APIs read these rows; REST's `snake_case` and GraphQL's `camelCase` fields 
 | --- | --- | --- |
 | `actors` | Users, organisations, bots | One ID space. `login_key` is the lowercase lookup. A bot takes its App's ID |
 | `two_factor` | A user's two-factor method | `off`, `sms` or `secure`; no row is `off` (card 065) |
+| `flagged` | The accounts GitHub flagged as spam (`user_flagged`) | Search hides them and refuses their repository searches |
 | `profiles` | A user's profile beyond `actors` | `company`, `blog`, `twitter_username`, `hireable`, `pronouns`, each null until set; no row is all null (card 067) |
 | `emails` | A user's email addresses | Keyed by the lowercase address; `seq` keeps the order told, `is_primary` and `verified`, `visibility` only on the primary. The noreply address is derived, not stored (card 067) |
 | `follows` | Who follows which user or organisation | `seq` keeps the order followed; indexed by target. Counts are derived (card 068) |

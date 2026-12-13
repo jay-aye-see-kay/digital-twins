@@ -61,6 +61,17 @@ func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 	return s.repo(ctx, x, v, owner, name)
 }
 
+// starAccepts narrows a star write's X-Accepted-OAuth-Scopes to repo alone
+// on a private repository (captured: org-writes repo-1 and repo-2), leaving
+// the table's public_repo and repo on a public one (captured: search 082
+// and 086), as the starred check does.
+func (x *exchange) starAccepts(r orgproj.Repo) {
+	if r.Private() {
+		repo := string(scopeRepo)
+		x.acceptedScopes = &repo
+	}
+}
+
 // ActivityStarRepoForAuthenticatedUser is PUT /user/starred/{owner}/{repo}:
 // 204, starred already or not.
 func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, params oas.ActivityStarRepoForAuthenticatedUserParams) (oas.ActivityStarRepoForAuthenticatedUserRes, error) {
@@ -72,6 +83,7 @@ func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, para
 	if err != nil {
 		return nil, err
 	}
+	x.starAccepts(r)
 	if err := s.command(x, v, orgdomain.RepoStarred{Repo: r.FullName()}, refusals{exists: done, blocked: x.blockedSocial}); err != nil {
 		return nil, err
 	}
@@ -89,6 +101,7 @@ func (s *service) ActivityUnstarRepoForAuthenticatedUser(ctx context.Context, pa
 	if err != nil {
 		return nil, err
 	}
+	x.starAccepts(r)
 	if err := s.command(x, v, orgdomain.RepoUnstarred{Repo: r.FullName()}, refusals{reference: done}); err != nil {
 		return nil, err
 	}

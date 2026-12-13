@@ -1,0 +1,134 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T18:09:46Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/search/repositories?q=repo:ghtwin-lab/private-sandbox",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 422,
+    "headers": [
+      [
+        "date",
+        "Sun, 13 Dec 2026 18:09:46 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "316"
+      ],
+      [
+        "cache-control",
+        "no-cache"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-ratelimit-limit",
+        "10"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "9"
+      ],
+      [
+        "x-ratelimit-used",
+        "1"
+      ],
+      [
+        "x-ratelimit-resource",
+        "search"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797185446"
+      ],
+      [
+        "x-github-request-id",
+        "E0E9:0C80:138C594:1E80FA4:6B1EDF6A"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "message": "Validation Failed",
+      "errors": [
+        {
+          "message": "The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them.",
+          "resource": "Search",
+          "field": "q",
+          "code": "invalid"
+        }
+      ],
+      "documentation_url": "https://docs.github.com/v3/search/",
+      "status": "422"
+    }
+  }
+}

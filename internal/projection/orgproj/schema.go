@@ -67,6 +67,12 @@ func accountTables() []string {
 		user_id INTEGER PRIMARY KEY REFERENCES actors (id) ON DELETE NO ACTION,
 		method TEXT NOT NULL CHECK (method IN ('off', 'sms', 'secure'))
 	) STRICT`,
+
+		// The accounts GitHub has flagged as spam (orgdomain.UserFlagged),
+		// which search hides and refuses (read_search.go).
+		`CREATE TABLE flagged (
+		user_id INTEGER PRIMARY KEY REFERENCES actors (id) ON DELETE NO ACTION
+	) STRICT`,
 	}
 }
 

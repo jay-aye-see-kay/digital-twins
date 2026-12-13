@@ -387,3 +387,21 @@ func orgWritesDelete() []act {
 		{dec13(17, 5, 22), func(w *story.World) { w.Do(Admin, orgdomain.RepoDeleted{Repo: CapWrites}) }},
 	}
 }
+
+// search is captures/20261213T180723Z-search (card 071's believed rules,
+// recorded by card 049). GitHub had flagged admin by then: every one of
+// admin's repository searches was a 422 "User flagged as spammy.", and user
+// search no longer found it (docs/test-org.md). The flag is told at the
+// start of the run, the latest it can have happened; the twin's flag only
+// refuses an invitation, which nothing here asks. Then alpha's star of
+// sandbox-a and its undoing, for the search lag.
+func search() []act {
+	one := func(actor string, p eventlog.Payload) func(w *story.World) {
+		return func(w *story.World) { w.Do(actor, p) }
+	}
+	return []act{
+		{dec13(18, 7, 23), one(orgdomain.HarnessActor, orgdomain.UserFlagged{Login: Admin})},
+		{dec13(18, 12, 5), one(Alpha, orgdomain.RepoStarred{Repo: SandboxA})},
+		{dec13(18, 12, 43), one(Alpha, orgdomain.RepoUnstarred{Repo: SandboxA})},
+	}
+}

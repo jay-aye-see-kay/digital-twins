@@ -34,7 +34,10 @@ var (
 )
 
 // qualCreated is the created: qualifier, of repositories and users alike.
-const qualCreated = "created"
+const (
+	qualCreated = "created"
+	qualType    = "type"
+)
 
 // The order parameter's values, and the state a closed issue has.
 const (

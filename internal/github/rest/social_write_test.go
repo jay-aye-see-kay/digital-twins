@@ -38,6 +38,17 @@ func TestStarWrites(t *testing.T) {
 	wantStatus(t, f.get("bob", "/user/starred/acme/ops"), http.StatusNotFound, "Not Found")
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
+
+	// X-Accepted-OAuth-Scopes: repo alone on a private repository, and
+	// public_repo too on a public one (captured: org-writes repo-1, search
+	// 082 and 086).
+	for path, want := range map[string]string{"/user/starred/acme/ops": "repo", "/user/starred/acme/api": "public_repo, repo"} {
+		for _, method := range []string{http.MethodPut, http.MethodDelete} {
+			if got := f.send(method, "bob", path, "").Header.Get("X-Accepted-Oauth-Scopes"); got != want {
+				t.Errorf("%s %s: accepted scopes %q, want %q", method, path, got, want)
+			}
+		}
+	}
 }
 
 // TestSubscriptionWrites (card 079): erin watches acme/api, then ignores it,

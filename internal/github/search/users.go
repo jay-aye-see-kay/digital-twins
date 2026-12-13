@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -24,7 +25,7 @@ type Users struct {
 // ParseUsers reads a user search. The qualifiers modelled are
 // in:login,name,email, type:user|org, repos: (public repositories),
 // followers:, created:, location: and fullname:, each negatable with "-"
-// but in:. language: (the languages of a user's repositories, which the
+// but in: and type: (whose negation GitHub ignores). language: (the languages of a user's repositories, which the
 // twin doesn't detect), is:sponsorable and GitHub's other qualifiers are not
 // implemented.
 func ParseUsers(q string) (Users, error) {
@@ -46,6 +47,11 @@ func ParseUsers(q string) (Users, error) {
 		if err != nil {
 			return Users{}, err
 		}
+		if t.negated && t.key == qualType {
+			// -type:org filters nothing: GitHub found ghtwin-lab, an
+			// organisation, with the users (captured: search 066).
+			continue
+		}
 		if t.negated {
 			out.filters = append(out.filters, func(a orgproj.SearchAccount) bool { return !f(a) })
 		} else {
@@ -58,7 +64,7 @@ func ParseUsers(q string) (Users, error) {
 // userFilter is a filtering qualifier's test.
 func userFilter(t token) (func(orgproj.SearchAccount) bool, error) {
 	switch t.key {
-	case "type":
+	case qualType:
 		kind := map[string]string{"user": orgproj.KindUser, "org": orgproj.KindOrganization}[strings.ToLower(t.value)]
 		if kind == "" {
 			return nil, badValue(t)
@@ -117,7 +123,7 @@ func (us *Users) Match(a orgproj.SearchAccount) bool {
 func userHas(a orgproj.SearchAccount, field string, term []string) bool {
 	switch field {
 	case inLogin:
-		return contains(a.Login, term)
+		return containsPrefix(a.Login, term)
 	case inName:
 		return a.Name != nil && contains(*a.Name, term)
 	}
@@ -131,12 +137,13 @@ const (
 	SortJoined       = "joined"
 )
 
-// SortUsers orders accounts in place as SortRepos does: followers,
-// repositories (public ones) or joined (created_at), and otherwise best
-// match. Every result scores 1.0 (as on GitHub, captured), so best match is
-// GitHub's order among equal scores: the most public repositories first,
-// then newest (highest ID) first, which is sort=repositories in its default
-// descending order, whatever order asks (bestMatchUsers).
+// SortUsers orders accounts in place: followers, repositories (public ones)
+// or joined (created_at), descending unless order is asc, with ties in best
+// match order whichever way (captured: search 071 and 072, sort=followers
+// both ways, and 074, sort=repositories ascending, whose equals all come in
+// best match's order); otherwise best match, whatever order asks. Every
+// result scores 1.0 (as on GitHub, captured), so best match is GitHub's
+// order among equal scores (bestMatchUsers).
 func SortUsers(accounts []orgproj.SearchAccount, sort, order string) {
 	var key func(orgproj.SearchAccount) int64
 	switch sort {
@@ -146,26 +153,52 @@ func SortUsers(accounts []orgproj.SearchAccount, sort, order string) {
 		key = func(a orgproj.SearchAccount) int64 { return int64(a.PublicRepos) }
 	case SortJoined:
 		key = func(a orgproj.SearchAccount) int64 { return unixNano(a.CreatedAt) }
-	default:
-		key, order = bestMatchUsers, "desc"
 	}
-	sortBy(accounts, key, func(a orgproj.SearchAccount) int64 { return a.ID }, order)
+	desc := order != orderAsc
+	slices.SortStableFunc(accounts, func(a, b orgproj.SearchAccount) int {
+		c := 0
+		if key != nil {
+			c = cmp.Compare(key(a), key(b))
+			if desc {
+				c = -c
+			}
+		}
+		return cmp.Or(c, bestMatchUsers(a, b))
+	})
 }
 
 // bestMatchUsers is user search's order among equal scores, believed (card
-// 086): public repositories, then ID, both descending. It fits the one
-// order captured, ghtwin in:login (org-users 178 and its repeats: ghtwin-lab
-// with 2 public repositories, then ghtwin-bravo, ghtwin-alpha and
-// ghtwin-admin with none, newest first), but so does organisations first,
-// then users newest first; scripts/capture/search.sh (not yet run) searches
-// ghtwin type:user, where the two differ only if a user owns a public
-// repository, and is what settles it. The repository searches' best-match
-// ties fit no rule (causeBestMatch in internal/fidelity), so this one is
-// users' only.
-func bestMatchUsers(a orgproj.SearchAccount) int64 { return int64(a.PublicRepos) }
+// 086): public repositories, then ID, both descending. It fits every order
+// captured: ghtwin in:login (org-users 178 and its repeats: ghtwin-lab with
+// 2 public repositories, then ghtwin-bravo, ghtwin-alpha and ghtwin-admin
+// with none, newest first) and the search run's (ghtwin type:user, and the
+// ties of every sort). Organisations first, then users newest first, fits
+// them too: they differ only if a user owns a public repository, which none
+// of the lab's does. The repository searches' best-match ties fit no rule
+// (causeBestMatch in internal/fidelity), so this one is users' only.
+func bestMatchUsers(a, b orgproj.SearchAccount) int {
+	return cmp.Or(-cmp.Compare(a.PublicRepos, b.PublicRepos), -cmp.Compare(a.ID, b.ID))
+}
 
 // Describe is the error's text for the twin's 501: what of the query isn't
 // implemented.
 func Describe(err error) string {
 	return strings.TrimPrefix(err.Error(), ErrNotImplemented.Error()+": ")
+}
+
+// containsPrefix is contains, but the keyword's last word may be the start
+// of the text's word: ghtwin-al finds ghtwin-alpha by its login (captured:
+// search 067). Only a login is known to match so.
+func containsPrefix(text string, term []string) bool {
+	if len(term) == 0 {
+		return true
+	}
+	w := words(text)
+	last := len(term) - 1
+	for i := 0; i+len(term) <= len(w); i++ {
+		if slices.Equal(w[i:i+last], term[:last]) && strings.HasPrefix(w[i+last], term[last]) {
+			return true
+		}
+	}
+	return false
 }

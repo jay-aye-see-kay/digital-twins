@@ -150,10 +150,12 @@ var ErrFlagged = errors.New("flagged")
 //
 // Modelled: a flagged user can't accept an organisation invitation, 422
 // (captured: org-lifecycle, ghtwin-charlie, flagged since signing up on
-// 2026-11-28). Not modelled yet, and declared: GitHub hides a flagged
+// 2026-11-28); user search never finds it, and its repository searches are
+// a 422 (captured: org-users, charlie; search, ghtwin-admin, flagged on
+// 2026-12-13). Not modelled yet, and declared: GitHub hides a flagged
 // account's profile (GET /users/{username} is 404 to everyone, its
-// hovercard 422, and user search doesn't find it, docs/test-org.md),
-// though its own token, GET /user and invitations to it all work.
+// hovercard 422, docs/test-org.md), its comments and reactions, though its
+// own token, GET /user and invitations to it all work.
 type UserFlagged struct {
 	Login string `json:"login"`
 }

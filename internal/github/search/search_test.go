@@ -199,3 +199,58 @@ func TestSortTieBreak(t *testing.T) {
 		t.Errorf("best match: %v", got)
 	}
 }
+
+// TestUserSortTiesInBestMatch: equal keys come in best match's order (public
+// repositories, then ID, both descending) whichever way the sort runs
+// (captured: search 071, 072 and 074).
+func TestUserSortTiesInBestMatch(t *testing.T) {
+	acct := func(id int64, repos int) orgproj.SearchAccount {
+		return orgproj.SearchAccount{ID: id, PublicRepos: repos}
+	}
+	as := []orgproj.SearchAccount{acct(47, 0), acct(39, 2), acct(58, 0)}
+	ids := func() []int64 {
+		out := make([]int64, 0, len(as))
+		for _, a := range as {
+			out = append(out, a.ID)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		sort, order string
+		want        []int64
+	}{
+		{SortFollowers, "", []int64{39, 58, 47}},
+		{SortFollowers, "asc", []int64{39, 58, 47}},
+		{SortRepositories, "asc", []int64{58, 47, 39}},
+		{"", "asc", []int64{39, 58, 47}},
+	} {
+		SortUsers(as, c.sort, c.order)
+		if got := ids(); !slices.Equal(got, c.want) {
+			t.Errorf("sort=%s order=%s: %v, want %v", c.sort, c.order, got, c.want)
+		}
+	}
+}
+
+// TestUserQueryRules: a login keyword's last word matches by prefix (search
+// 067), and -type: filters nothing (search 066).
+func TestUserQueryRules(t *testing.T) {
+	user := func(login, kind string) orgproj.SearchAccount {
+		return orgproj.SearchAccount{Login: login, Kind: kind}
+	}
+	alpha, bravo, lab := user("ghtwin-alpha", orgproj.KindUser), user("ghtwin-bravo", orgproj.KindUser), user("ghtwin-lab", orgproj.KindOrganization)
+	for q, want := range map[string][3]bool{
+		"ghtwin-al":        {true, false, false},
+		"ghtwin-a":         {true, false, false},
+		"gh-alpha":         {false, false, false},
+		"ghtwin -type:org": {true, true, true},
+		"ghtwin type:org":  {false, false, true},
+	} {
+		u, err := ParseUsers(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [3]bool{u.Match(alpha), u.Match(bravo), u.Match(lab)}; got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
+		}
+	}
+}
