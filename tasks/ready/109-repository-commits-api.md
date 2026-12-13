@@ -1,4 +1,4 @@
-# Proposed 109: Commits: list, get, compare, branches where head
+# 109: Commits: list, get, compare, branches where head
 
 Depends on: 106 (and 107 for refs as `sha`)
 

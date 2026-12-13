@@ -1,4 +1,4 @@
-# Proposed 112: Tags, contributors, hash algorithm, forks, templates and commit search
+# 112: Tags, contributors, hash algorithm, forks, templates and commit search
 
 Depends on: 107, 109, 111
 

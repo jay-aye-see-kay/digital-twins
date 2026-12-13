@@ -1,4 +1,4 @@
-# Proposed 113: The rest of milestone 3's GraphQL: blame, submodules, signatures
+# 113: The rest of milestone 3's GraphQL: blame, submodules, signatures
 
 Depends on: 108, 109
 

@@ -1,4 +1,4 @@
-# Proposed 111: Contents: files, directories, the readme and archives
+# 111: Contents: files, directories, the readme and archives
 
 Depends on: 106, 107
 

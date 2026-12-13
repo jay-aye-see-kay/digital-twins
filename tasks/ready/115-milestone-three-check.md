@@ -1,4 +1,4 @@
-# Proposed 115: Check milestone 3
+# 115: Check milestone 3
 
 Depends on: 106 to 114, and card 051's remaining recordings
 

@@ -1,4 +1,4 @@
-# Proposed 114: Pushes over smart HTTP
+# 114: Pushes over smart HTTP
 
 Depends on: 106, 107
 
@@ -12,7 +12,7 @@ Shared files: `internal/server/gitserve`, `internal/gitrepo`, `internal/eventlog
 
 ## Context
 
-- This is the second half of [git push groundwork](git-push-groundwork.md): "taking a push" and "the git binary". Card 106 already did the first half.
+- This is the second half of [git push groundwork](../backlog/git-push-groundwork.md): "taking a push" and "the git binary". Card 106 already did the first half.
 - Today the twin answers `git-receive-pack` with 501 `not implemented: pushes` ([git](../../docs/git.md#who-may-clone-what)).
 - The bare repository has one owner, the projection. Pushed objects count only once their event is appended, and the next snapshot keeps them.
 

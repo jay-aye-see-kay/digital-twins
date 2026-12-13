@@ -1,4 +1,4 @@
-# Proposed 110: Branches: list, get, rename, merge, merge upstream
+# 110: Branches: list, get, rename, merge, merge upstream
 
 Depends on: 107, 109
 

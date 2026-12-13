@@ -1,4 +1,4 @@
-# Proposed 108: Blobs, trees, commits and tags over the Git Data API
+# 108: Blobs, trees, commits and tags over the Git Data API
 
 Depends on: 106, 107
 
@@ -17,7 +17,7 @@ The Git Data API's object operations answer as GitHub's do. A client can make bl
   - Trees: `base_tree`, every mode, nesting through paths with `/`, and deletion through `sha: null`. Refusals for a bad mode, a missing SHA and a missing base tree. The read with and without `recursive`, `truncated`, and a commit SHA in place of a tree's.
   - Commits: the default identity (the caller, at now), custom dates, a root commit and a merge. Refusals for a missing tree or parent. The read's `verification` (`unsigned`), `tree`, `parents`, `html_url` and `node_id` (`C_…`).
   - Tags: annotated tags on a commit and on another object, the tagger, refusals, the read with `verification`, and the refs that name a tag.
-- Each write is a command handler that records what the client asked for, as [card 106](m3-git-objects.md)'s doc decides. An object no ref reaches is still readable by SHA, as on GitHub.
+- Each write is a command handler that records what the client asked for, as [card 106](../done/106-git-objects-model.md)'s doc decides. An object no ref reaches is still readable by SHA, as on GitHub.
 
 ## In scope
 

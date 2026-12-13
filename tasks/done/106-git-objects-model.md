@@ -1,4 +1,4 @@
-# Proposed 106: Git objects as git stores them
+# 106: Git objects as git stores them
 
 Depends on: none
 
@@ -12,7 +12,7 @@ A repository's git data is git's objects: blobs of any bytes, trees whose entrie
 
 ## Context
 
-- Today `gitmodel.Commit` has `Files map[string]string`. `buildTree` writes every entry as `100644`, `finish` normalises the message's trailing newlines, and event content is a JSON string, so invalid UTF-8 becomes U+FFFD. [Git push groundwork](git-push-groundwork.md) lists what that loses and proposes the shape this card builds. Its "taking a push" half is card 114's.
+- Today `gitmodel.Commit` has `Files map[string]string`. `buildTree` writes every entry as `100644`, `finish` normalises the message's trailing newlines, and event content is a JSON string, so invalid UTF-8 becomes U+FFFD. [Git push groundwork](../backlog/git-push-groundwork.md) lists what that loses and proposes the shape this card builds. Its "taking a push" half is card 114's.
 - `git-rest` shows what the API makes: a base64 blob `AAECYmluYXJ5/w==` (step 062), trees with modes, nesting, deletion through `sha: null` and `base_tree` (092 to 111), commits with given dates and identities, a root commit and a merge (130 to 148), and annotated tags (209 to 222). Every SHA in those answers is git's hash of the bytes, so the twin can match them exactly, and `fid diff git-rest` shows where it doesn't.
 - The diff, merge and rename code (`diff.go`, `merge3.go`, `rename.go`, `text.go`) works on file contents. Binary content and modes are already part of GitHub's diff rules ([diffs](../../docs/diffs.md)), and the oracle tests (`gitoracle_test.go`) compare with git.
 
@@ -38,8 +38,8 @@ A repository's git data is git's objects: blobs of any bytes, trees whose entrie
 - [x] The base world's SHAs are unchanged, and no scenario gains a divergence.
 - [x] `mise run verify` passes.
 
-## Progress (2026-12-14, branch `m3-git-objects`, not merged)
+## Outcome
 
-Done ahead of promotion, in three commits: `gitmodel`'s objects, modes and commits from raw bytes (part 1); modes through `commits_pushed`, the builder and `git_files` (part 2); diffs of modes, symlinks and submodules against git (part 3). `mise run verify` passes, and `mise run fidelity`'s report is identical to main's.
+Built on 2026-12-14 before the card was promoted, in three commits: `gitmodel`'s objects, modes and commits from raw bytes (part 1); modes through `commits_pushed`, the builder and `git_files` (part 2); diffs of modes, symlinks and submodules against git (part 3). `mise run verify` passes, and `mise run fidelity`'s report was identical before and after (milestone 3: 10,772 of 26,302 values matched, as 106 adds no operation).
 
-One choice differs from the recommended shape, with its reason in [domain-git](../../docs/domain-git.md): the projection keeps `git_files` and `git_blobs` (now with a mode), because no event makes an object yet. Card 108's events add the `git_objects` table for objects that aren't a spec's. Conflicting mode changes in a three-way merge aren't modelled.
+One choice differs from the recommended shape, with its reason in [domain-git](../../docs/domain-git.md): the projection keeps `git_files` and `git_blobs` (now with a mode), because no event makes an object yet. Card 108's events add the `git_objects` table for objects that aren't a spec's, which makes 108's card slightly out of date: it should add the table, not replace `git_files`. Not modelled: conflicting mode changes in a three-way merge (git's conflict), and REST's file `status` for a mode change (`changed` in the spec, `modified` in the twin; unobserved, for the next capture).
