@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Capture: milestone 3's GraphQL git objects (card 051, part 1), in a
-# throwaway public repository of its own (cap-gitq-<run>) and a private one:
-# the reads of Repository.object (by oid and by expression), Commit, Tree,
+# throwaway public repository of its own (cap-gitq-<run>), with the standing
+# private-sandbox for the private reads (no second throwaway: each creation
+# counts toward GitHub's content-creation limit): the reads of
+# Repository.object (by oid and by expression), Commit, Tree,
 # TreeEntry, Blob, Tag, Ref (ref, refs, defaultBranchRef), GitActor, the
 # signature types, Comparison and Blame, as each viewer; and the mutations
 # createRef, updateRef, updateRefs, deleteRef, createCommitOnBranch and
@@ -27,7 +29,7 @@ O=ghtwin-lab
 LOW=$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 NAME=cap-gitq-$LOW
 R=$O/$NAME
-P=$R-priv
+P=$O/private-sandbox # standing, private; bravo has push, charlie none
 BAD=0
 CREATED=()
 ANON_LEFT=4
@@ -86,13 +88,10 @@ j() { jq -nc "$@"; }
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 rid() { last -r "$1 // \"\""; }
 
-note "setup over REST: a public and a private repository, bravo with write"
+note "setup over REST: a public repository, bravo with write (the private reads use the standing private-sandbox: each creation counts toward GitHub's content-creation limit)"
 rw 201 admin POST "/orgs/$O/repos" "$(j --arg n "$NAME" '{name:$n, private:false, auto_init:true, has_wiki:false, description:"Throwaway repository for the git GraphQL capture"}')"
 CREATED+=("$NAME")
 REPO_ID=$(last -r '.node_id')
-rw 201 admin POST "/orgs/$O/repos" "$(j --arg n "$NAME-priv" '{name:$n, private:true, auto_init:true, has_wiki:false}')"
-CREATED+=("$NAME-priv")
-PREPO_ID=$(last -r '.node_id')
 rw 201,204 admin PUT "/repos/$R/collaborators/ghtwin-bravo" '{"permission":"push"}'
 rest admin GET "/repos/$R/git/ref/heads/main"
 BASE=$(last -r '.object.sha')
@@ -167,7 +166,7 @@ done
 gq anon ok "query Expr(\$o: String!, \$n: String!, \$e: String!) { repository(owner: \$o, name: \$n) { object(expression: \$e) { $OBJQ } } }" "$(j --arg o "$O" --arg n "$NAME" '{o:$o, n:$n, e:"main"}')"
 gq charlie ok "query Expr(\$o: String!, \$n: String!, \$e: String!) { repository(owner: \$o, name: \$n) { object(expression: \$e) { $OBJQ } } }" "$(j --arg o "$O" --arg n "$NAME" '{o:$o, n:$n, e:"merged:src/main.go"}')"
 for p in admin bravo charlie; do
-  gq $p ok 'query Priv($o: String!, $n: String!, $oid: GitObjectID!) { repository(owner: $o, name: $n) { object(oid: $oid) { __typename oid } object(expression: "main") { __typename oid } } }' "$(j --arg o "$O" --arg n "$NAME-priv" --arg oid "$PBASE" '{o:$o, n:$n, oid:$oid}')"
+  gq $p ok 'query Priv($o: String!, $n: String!, $oid: GitObjectID!) { repository(owner: $o, name: $n) { object(oid: $oid) { __typename oid } object(expression: "main") { __typename oid } } }' "$(j --arg o "$O" --arg n "private-sandbox" --arg oid "$PBASE" '{o:$o, n:$n, oid:$oid}')"
 done
 
 note "reads: refs, as each viewer"
