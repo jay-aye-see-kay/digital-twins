@@ -33,7 +33,13 @@ A repository's git data is git's objects: blobs of any bytes, trees whose entrie
 
 ## Done when
 
-- [ ] `docs/domain-git.md` describes objects, the two ways in, the events' byte encoding and the tables.
-- [ ] `gitmodel` hashes and parses all four kinds as git does, checked against the git binary (modes, binary content, extra headers, exact messages, annotated tags).
-- [ ] The base world's SHAs are unchanged, and no scenario gains a divergence.
-- [ ] `mise run verify` passes.
+- [x] `docs/domain-git.md` describes objects, the two ways in, the events' byte encoding and the tables.
+- [x] `gitmodel` hashes and parses all four kinds as git does, checked against the git binary (modes, binary content, extra headers, exact messages, annotated tags).
+- [x] The base world's SHAs are unchanged, and no scenario gains a divergence.
+- [x] `mise run verify` passes.
+
+## Progress (2026-12-14, branch `m3-git-objects`, not merged)
+
+Done ahead of promotion, in three commits: `gitmodel`'s objects, modes and commits from raw bytes (part 1); modes through `commits_pushed`, the builder and `git_files` (part 2); diffs of modes, symlinks and submodules against git (part 3). `mise run verify` passes, and `mise run fidelity`'s report is identical to main's.
+
+One choice differs from the recommended shape, with its reason in [domain-git](../../docs/domain-git.md): the projection keeps `git_files` and `git_blobs` (now with a mode), because no event makes an object yet. Card 108's events add the `git_objects` table for objects that aren't a spec's. Conflicting mode changes in a three-way merge aren't modelled.
