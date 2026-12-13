@@ -106,6 +106,10 @@ type Commit struct {
 	rawObjects []Object
 }
 
+// FromObject reports whether the commit was made from a commit object's
+// bytes (Store.CommitFromObject), which its fields don't capture exactly.
+func (c *Commit) FromObject() bool { return c.raw != nil }
+
 // ModeOf is the mode of a path in the commit's tree.
 func (c *Commit) ModeOf(path string) Mode {
 	if m, ok := c.Modes[path]; ok {

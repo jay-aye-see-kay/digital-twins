@@ -88,6 +88,12 @@ func rejections2() []rejection {
 	return []rejection{
 		{"read can't push", nil, "carol", pushed(story.Commit("x").File("x", "x")), eventlog.ErrNotAllowed},
 		{"push of nothing", nil, "bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "feature"}, eventlog.ErrInvalid},
+		{"a file with a directory's mode", nil, "bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "feature", Commits: []prdomain.PushedCommit{
+			{Message: "x", Files: []prdomain.File{{Path: "x", Content: "x", Mode: "040000"}}},
+		}}, eventlog.ErrInvalid},
+		{"a file with a mode git doesn't have", nil, "bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "feature", Commits: []prdomain.PushedCommit{
+			{Message: "x", Files: []prdomain.File{{Path: "x", Content: "x", Mode: "100664"}}},
+		}}, eventlog.ErrInvalid},
 		{"push with no message", nil, "bob", pushed(story.Commit("")), eventlog.ErrInvalid},
 		{"push of a bad branch name", nil, "bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "a..b", From: "main", Commits: []prdomain.PushedCommit{story.Commit("x").Pushed()}}, eventlog.ErrInvalid},
 		{"new branch from nowhere", nil, "bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "new", Commits: []prdomain.PushedCommit{story.Commit("x").File("x", "x").Pushed()}}, eventlog.ErrInvalid},

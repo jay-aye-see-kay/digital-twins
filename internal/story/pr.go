@@ -207,6 +207,24 @@ func (c *CommitSpec) Binary(path string, content []byte) *CommitSpec {
 	return c
 }
 
+// Executable writes a file with git's executable mode (100755).
+func (c *CommitSpec) Executable(path, content string) *CommitSpec {
+	c.c.Files = append(c.c.Files, prdomain.File{Path: path, Content: content, Mode: string(gitmodel.ModeExec)})
+	return c
+}
+
+// Symlink writes a symbolic link to target (git's mode 120000).
+func (c *CommitSpec) Symlink(path, target string) *CommitSpec {
+	c.c.Files = append(c.c.Files, prdomain.File{Path: path, Content: target, Mode: string(gitmodel.ModeSymlink)})
+	return c
+}
+
+// Submodule pins a submodule at path to a commit (git's mode 160000).
+func (c *CommitSpec) Submodule(path, sha string) *CommitSpec {
+	c.c.Files = append(c.c.Files, prdomain.File{Path: path, Content: sha, Mode: string(gitmodel.ModeGitlink)})
+	return c
+}
+
 // Delete removes a file in the commit.
 func (c *CommitSpec) Delete(path string) *CommitSpec {
 	c.c.Files = append(c.c.Files, prdomain.File{Path: path, Delete: true})

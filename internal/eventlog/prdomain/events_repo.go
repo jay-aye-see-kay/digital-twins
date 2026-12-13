@@ -352,6 +352,11 @@ type File struct {
 	Content       string `json:"content,omitempty"`
 	ContentBase64 string `json:"content_base64,omitempty"`
 	Delete        bool   `json:"delete,omitempty"`
+	// Mode is git's mode for the file: "100755" (executable), "120000" (a
+	// symlink, whose content is its target) or "160000" (a submodule, whose
+	// content is the SHA of the commit it pins). Left out, a file keeps its
+	// mode, and a new file is a regular one ("100644").
+	Mode string `json:"mode,omitempty"`
 }
 
 // Bytes is the file's content.
@@ -376,6 +381,9 @@ func (f File) check(commit int) error {
 	}
 	if _, err := base64.StdEncoding.DecodeString(f.ContentBase64); err != nil {
 		return fmt.Errorf("%w: commit %d: %s: content_base64: %w", eventlog.ErrInvalid, commit, f.Path, err)
+	}
+	if m, ok := gitmodel.ParseMode(f.Mode); f.Mode != "" && (!ok || m == gitmodel.ModeTree || string(m) != f.Mode) {
+		return fmt.Errorf("%w: commit %d: %s: mode %q isn't a file's (100644, 100755, 120000 or 160000)", eventlog.ErrInvalid, commit, f.Path, f.Mode)
 	}
 	return nil
 }
@@ -445,7 +453,7 @@ func (p CommitsPushed) Specs(actor gitmodel.Identity, at time.Time) []gitmodel.C
 		author := person(c.Author, gitmodel.Signature{Identity: actor, When: at})
 		spec := gitmodel.CommitSpec{Message: c.Message, Author: author, Committer: person(c.Committer, author)}
 		for _, f := range c.Files {
-			spec.Changes = append(spec.Changes, gitmodel.Change{Path: f.Path, Content: f.Bytes(), Delete: f.Delete})
+			spec.Changes = append(spec.Changes, gitmodel.Change{Path: f.Path, Content: f.Bytes(), Delete: f.Delete, Mode: gitmodel.Mode(f.Mode)})
 		}
 		out[i] = spec
 	}

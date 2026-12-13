@@ -30,7 +30,7 @@ func actorIDOf(ctx context.Context, tx *sql.Tx, login string) (int64, error) {
 // same type the domain's index uses, so a push or merge is planned by one
 // implementation.
 func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmodel.Store, error) {
-	files, err := loadFiles(ctx, tx, repoID)
+	files, modes, err := loadFiles(ctx, tx, repoID)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmo
 		return nil, err
 	}
 	store := gitmodel.NewStore()
-	if err := loadCommits(ctx, tx, repoID, store, files, parents); err != nil {
+	if err := loadCommits(ctx, tx, repoID, store, files, modes, parents); err != nil {
 		return nil, err
 	}
 	branches, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
@@ -55,23 +55,31 @@ func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmo
 	return store, nil
 }
 
-// loadFiles reads every commit's tree: SHA to path to content.
-func loadFiles(ctx context.Context, tx projection.Querier, repoID int64) (map[string]map[string]string, error) {
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) ([3]string, error) {
-		var x [3]string
-		return x, scanErr(r.Scan(&x[0], &x[1], &x[2]))
-	}, `SELECT f.sha, f.path, b.content FROM git_files f JOIN git_blobs b ON b.sha = f.blob_sha WHERE f.repo_id = ?`, repoID)
+// loadFiles reads every commit's tree: SHA to path to content, and SHA to
+// path to mode for the paths that aren't regular files.
+func loadFiles(ctx context.Context, tx projection.Querier, repoID int64) (map[string]map[string]string, map[string]map[string]gitmodel.Mode, error) {
+	rows, err := queryAll(ctx, tx, func(r *sql.Rows) ([4]string, error) {
+		var x [4]string
+		return x, scanErr(r.Scan(&x[0], &x[1], &x[2], &x[3]))
+	}, `SELECT f.sha, f.path, b.content, f.mode FROM git_files f JOIN git_blobs b ON b.sha = f.blob_sha WHERE f.repo_id = ?`, repoID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	files := map[string]map[string]string{}
+	modes := map[string]map[string]gitmodel.Mode{}
 	for _, f := range rows {
 		if files[f[0]] == nil {
 			files[f[0]] = map[string]string{}
 		}
 		files[f[0]][f[1]] = f[2]
+		if m := gitmodel.Mode(f[3]); m != gitmodel.ModeFile {
+			if modes[f[0]] == nil {
+				modes[f[0]] = map[string]gitmodel.Mode{}
+			}
+			modes[f[0]][f[1]] = m
+		}
 	}
-	return files, nil
+	return files, modes, nil
 }
 
 // loadParents reads every commit's parents, in order.
@@ -96,7 +104,7 @@ type commitRow struct {
 	cn, ce, cd         string
 }
 
-func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store *gitmodel.Store, files map[string]map[string]string, parents map[string][]string) error {
+func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store *gitmodel.Store, files map[string]map[string]string, modes map[string]map[string]gitmodel.Mode, parents map[string][]string) error {
 	commits, err := queryAll(ctx, tx, func(r *sql.Rows) (commitRow, error) {
 		var x commitRow
 		return x, scanErr(r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd))
@@ -115,7 +123,7 @@ func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store
 			return fmt.Errorf("%w: committer date of %s: %w", projection.ErrDatabase, x.sha, err)
 		}
 		store.Add(&gitmodel.Commit{
-			SHA: x.sha, Tree: x.tree, Message: x.message, Parents: parents[x.sha], Files: files[x.sha],
+			SHA: x.sha, Tree: x.tree, Message: x.message, Parents: parents[x.sha], Files: files[x.sha], Modes: modes[x.sha],
 			Author:    gitmodel.Signature{Identity: gitmodel.Identity{Name: x.an, Email: x.ae}, When: ad},
 			Committer: gitmodel.Signature{Identity: gitmodel.Identity{Name: x.cn, Email: x.ce}, When: cd},
 		})
@@ -126,6 +134,11 @@ func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store
 // insertCommit records a commit and its tree. A commit already there (the same
 // SHA is the same commit) is left alone.
 func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Commit) error {
+	if c.FromObject() {
+		// No event makes one yet; card 108's events add the table that keeps
+		// its bytes. Until then, refuse rather than store a different commit.
+		return fmt.Errorf("%w: commit %s was made from an object, which the projection doesn't store yet", projection.ErrDatabase, c.SHA)
+	}
 	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO git_commits
 		(repo_id, sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -147,7 +160,7 @@ func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Com
 		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, content); err != nil {
 			return err
 		}
-		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha) VALUES (?, ?, ?, ?)`, repoID, c.SHA, path, blob); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path))); err != nil {
 			return err
 		}
 	}

@@ -125,6 +125,9 @@ func gitTables() []string {
 		sha TEXT NOT NULL,
 		path TEXT NOT NULL,
 		blob_sha TEXT NOT NULL REFERENCES git_blobs (sha) ON DELETE NO ACTION,
+		-- git's mode: 100644, 100755, 120000 or 160000 (a submodule, whose
+		-- "blob" holds the SHA it pins as text)
+		mode TEXT NOT NULL,
 		PRIMARY KEY (repo_id, sha, path),
 		FOREIGN KEY (repo_id, sha) REFERENCES git_commits (repo_id, sha) ON DELETE CASCADE
 	) STRICT, WITHOUT ROWID`,

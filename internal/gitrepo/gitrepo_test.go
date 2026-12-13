@@ -264,3 +264,59 @@ func files(t *testing.T, dir string) map[string][]byte {
 	}
 	return out
 }
+
+// TestModesAndObjectCommits checks that git reads back what the old model
+// couldn't write: an executable, a symlink, a submodule, and a commit made
+// from a client's objects, with a signature header, an exact message and an
+// empty directory.
+func TestModesAndObjectCommits(t *testing.T) {
+	needGit(t)
+	s := gitmodel.NewStore()
+	t0 := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	pinned := strings.Repeat("1", 40)
+	cs, err := s.PlanPush("main", "", false, []gitmodel.CommitSpec{{Message: "modes", Author: sig("Alice", t0), Committer: sig("Alice", t0),
+		Changes: []gitmodel.Change{
+			{Path: "run.sh", Content: "#!/bin/sh\n", Mode: gitmodel.ModeExec},
+			{Path: "latest", Content: "run.sh", Mode: gitmodel.ModeSymlink},
+			{Path: "vendor/lib", Content: pinned, Mode: gitmodel.ModeGitlink},
+		}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Add(cs[0])
+	empty := gitmodel.NewObject(gitmodel.KindTree, nil)
+	body, err := gitmodel.EncodeTree([]gitmodel.TreeEntry{{Mode: gitmodel.ModeTree, Name: "empty", SHA: empty.SHA}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := gitmodel.NewObject(gitmodel.KindTree, body)
+	for _, o := range []gitmodel.Object{empty, root} {
+		if err := s.PutObject(o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	co := gitmodel.CommitObject{Tree: root.SHA, Parents: []string{cs[0].SHA}, Author: sig("Bob", t0), Committer: sig("Bob", t0),
+		Extra: []gitmodel.Header{{Key: "gpgsig", Value: "-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----"}}, Message: "exact\n\n"}
+	raw, err := s.CommitFromObject(co.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Add(raw)
+	s.SetBranch("main", raw.SHA)
+	s.SetBranch("modes", cs[0].SHA)
+	dir := t.TempDir()
+	if err := gitrepo.Write(dir, snapshot(s)); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "fsck", "--full", "--strict", "--no-dangling")
+	want := "120000 blob " + gitmodel.BlobSHA("run.sh") + "\tlatest\n100755 blob " + gitmodel.BlobSHA("#!/bin/sh\n") + "\trun.sh\n160000 commit " + pinned + "\tvendor/lib\n"
+	if got := git(t, dir, "ls-tree", "-r", cs[0].SHA); got != want {
+		t.Errorf("modes:\n%s\nwant:\n%s", got, want)
+	}
+	if got := git(t, dir, "cat-file", "commit", raw.SHA); got != string(co.Encode()) {
+		t.Errorf("object commit:\n%q\nwant:\n%q", got, co.Encode())
+	}
+	if got := git(t, dir, "ls-tree", "-d", raw.SHA); got != "040000 tree "+empty.SHA+"\tempty\n" {
+		t.Errorf("object commit's tree: %q", got)
+	}
+}

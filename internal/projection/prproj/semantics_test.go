@@ -3,6 +3,7 @@ package prproj_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -439,5 +440,29 @@ func TestTotalCommentsRecountOnlyOnSomeEvents(t *testing.T) {
 		if got := load(t, w).pull(`i.total_comment_count`); got != s.want {
 			t.Errorf("step %d: total_comment_count %s, want %s", i, got, s.want)
 		}
+	}
+}
+
+// TestModesSurviveTheProjection checks that a pushed file's mode is stored,
+// and kept by a later push that edits the file without giving one, which
+// plans from the store the projection loads.
+func TestModesSurviveTheProjection(t *testing.T) {
+	t.Parallel()
+	w := mini(time.Second)
+	pinned := strings.Repeat("1", 40)
+	w.Repo("acme/api").Branch("feature").By("bob").Push(story.Commit("Modes").
+		Executable("run.sh", "#!/bin/sh\n").Symlink("latest", "run.sh").Submodule("vendor/lib", pinned))
+	tw := load(t, w)
+	w.Repo("acme/api").Branch("feature").By("bob").Push(story.Commit("Edit").File("run.sh", "#!/bin/sh\necho\n"))
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw.replay(events[len(events)-1:], nil)
+	got := tw.strings(`SELECT c.message || ' ' || f.path || ' ' || f.mode FROM git_files f JOIN git_commits c ON c.repo_id = f.repo_id AND c.sha = f.sha
+		WHERE f.path IN ('run.sh', 'latest', 'vendor/lib') AND c.message IN ('Modes', 'Edit') ORDER BY c.message, f.path`)
+	want := []string{"Edit latest 120000", "Edit run.sh 100755", "Edit vendor/lib 160000", "Modes latest 120000", "Modes run.sh 100755", "Modes vendor/lib 160000"}
+	if !slices.Equal(got, want) {
+		t.Errorf("modes:\n%v\nwant:\n%v", got, want)
 	}
 }
