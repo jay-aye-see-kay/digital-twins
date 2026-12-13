@@ -159,3 +159,10 @@ func ties() []act {
 	acts = append(acts, closeAndDelete(4, at29(4, 2, 12), at29(4, 2, 14))...)
 	return append(acts, closeAndDelete(5, at29(4, 2, 14), at29(4, 2, 16))...)
 }
+
+// anonymousCache is how many seconds GitHub's shared cache answers an
+// anonymous read with an earlier identical read's answer: its
+// cache-control's max-age (captured: org-writes-repo-1 016, the public
+// answer of 013 after the repository was made private). It is the lab's
+// anonymous_cache.
+const anonymousCache = 60

@@ -68,6 +68,14 @@ type Settings struct {
 	// docs/consistency.md). A read at the clock's now sees the setting in
 	// force; issues/get of a pull request's number is unaffected.
 	IssueListsExcludePulls bool `json:"issue_lists_exclude_pulls"`
+	// AnonymousCache is how many seconds GitHub's shared cache answers an
+	// anonymous REST read with the answer an earlier identical one got
+	// (captured: org-writes-repo-1 016, the public answer of 013 seven
+	// seconds after the repository was made private, Date and ETag
+	// included; the cache-control says max-age=60). The request still
+	// spends the caller's budget and gets its own request ID. 0, the
+	// default, answers every read from the projection.
+	AnonymousCache int `json:"anonymous_cache"`
 }
 
 // ConsistencySet changes the settings. A field left out keeps its value.
@@ -80,6 +88,8 @@ type ConsistencySet struct {
 	SearchDelay *int `json:"search_delay,omitempty"`
 	// IssueListsExcludePulls is Settings'.
 	IssueListsExcludePulls *bool `json:"issue_lists_exclude_pulls,omitempty"`
+	// AnonymousCache is Settings'.
+	AnonymousCache *int `json:"anonymous_cache,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -106,6 +116,7 @@ func (c ConsistencySet) fields(s *Settings) []struct {
 		{"mergeable_push_delay", c.MergeablePushDelay, &s.MergeablePushDelay},
 		{"push_visibility_delay", c.PushVisibilityDelay, &s.PushVisibilityDelay},
 		{"search_delay", c.SearchDelay, &s.SearchDelay},
+		{"anonymous_cache", c.AnonymousCache, &s.AnonymousCache},
 	}
 }
 
@@ -136,7 +147,7 @@ func (c ConsistencySet) Validate() error {
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache and issue_lists_exclude_pulls", eventlog.ErrInvalid)
 	}
 	return nil
 }

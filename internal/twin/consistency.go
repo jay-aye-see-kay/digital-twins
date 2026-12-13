@@ -23,6 +23,17 @@ func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) 
 	return s, nil
 }
 
+// Settings are the consistency settings in force, as an API request reads
+// them: only call it inside Exclusive, which holds the lock Consistency
+// takes.
+func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
+	s, err := t.consistency.Settings(ctx)
+	if err != nil {
+		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
+	}
+	return s, nil
+}
+
 // InvitationLimits are the invitation rate limit and lifetime (seconds, 0
 // for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
 // card 076).

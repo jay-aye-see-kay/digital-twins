@@ -313,6 +313,8 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 	w.Delays(consistdomain.Settings{
 		UpdatedAtDelay: bumpDelay, MergeableDelay: int(mergeableAfter / time.Second), MergeablePushDelay: mergeableAfterPush,
 		PushVisibilityDelay: pushVisibleAfter,
+		// GitHub's shared cache of anonymous reads (cache-control max-age=60).
+		AnonymousCache: anonymousCache,
 	})
 	var out []planAct
 	seen := 0

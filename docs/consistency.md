@@ -8,7 +8,7 @@ The twin is consistent by default and inconsistent on request ([AGENTS.md](../AG
 
 ```sh
 curl -X POST localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
-curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false}
+curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0}
 ```
 
 | Setting | Seconds that | Captured on GitHub |
@@ -18,6 +18,7 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 | `mergeable_push_delay` | the same once a push to its head or base branch reaches it, or a merge moves either | `null` for about a second after the push shows, then known (push-lag, pr-bumps, merge-gate); a few pushes took longer |
 | `push_visibility_delay` | a push takes to reach the open pull requests whose head or base it moved: until then they read the old head SHA, commits, changed files, counts and `mergeable`, and no bump | 2 s after the push, all at once ([below](#the-push-lag-captured)) |
 | `search_delay` | an issue or pull request, once opened, takes to reach the search index: until then `GET /search/issues` and GraphQL's `search(type: ISSUE)` don't find it ([below](#search)) | Not seen: no capture shows search lagging ([below](#search)) |
+| `anonymous_cache` | GitHub's shared cache answers an anonymous REST read with an identical earlier read's answer ([below](#the-shared-cache)) | 7 s after a repository was made private, an anonymous read had the public answer of the read before ([below](#the-shared-cache)); its cache-control says `max-age=60` |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
 `POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`.
@@ -62,6 +63,18 @@ Card 098. `search_delay` makes a new issue, or a pull request, searchable that m
 - **Edits are searchable at once.** The twin keeps no earlier version of an issue to search instead, so a closed issue is `is:closed` as soon as it is closed, where GitHub's index may still call it open. A delay on edits would need that history.
 - **Labels aren't delayed.** `GET /search/labels` reads the label table: nothing shows a label search lagging.
 - **Not seen.** `issues-rest` calls the search "the index lags writes", but its answers don't show a lag: the first pass's search found bravo's first issue and none of admin's six minutes after they were opened, and the second pass, six minutes later still, found one more of bravo's and again none of admin's. The missing issues are the ones GitHub also leaves out of the repository's lists (`causeListHidden`), for a reason the captures don't show, so the twin's default is no delay, and the length of a real lag is for the test org to measure (card 098's Outcome).
+
+## The shared cache
+
+GitHub tags an anonymous read `cache-control: public, max-age=60`, and serves it through a shared cache. In `org-writes-repo-1`, admin made `cap-writes` private (015), and an anonymous `GET /repos/ghtwin-lab/cap-writes` 7 s later (016) got the public 200 of the read before the change (013): the same body, `Date`, weak `ETag` and `Last-Modified`. Its `x-ratelimit-used` was one more than 013's, and its request ID was new.
+
+`anonymous_cache` is that, in `internal/server/cache.go`. While it is on, the server keeps each anonymous GET's public answer, keyed on its URL, `Accept` and `X-GitHub-Api-Version`. An identical anonymous GET within that many seconds of it runs as usual, spending its caller's budget, then answers the kept status, headers and body, with its own `X-RateLimit-*` and `X-GitHub-Request-Id`. A rate-limit refusal is the request's own. Unlike the delays, nothing is fixed in a tick: what the cache holds depends on the requests served, as the fault rules' counts do, so it lives under the twin's lock in the order requests are served, and is empty when the twin starts. The lab turns it on at 60 s, the `max-age`.
+
+Not shared: a read with credentials (`private`), a conditional request (its 304 is the caller's), any write, and GraphQL. Believed, not observed:
+
+- whether the key has the `Accept` and version headers in it;
+- whether every route is cached: only `repos/get` has been seen;
+- whether a write flushes it early: 7 s on, it hadn't.
 
 ## Evidence and what isn't modelled
 

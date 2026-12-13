@@ -69,9 +69,9 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 
 	requests := new(int64) // counted under the twin's lock
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", exclusive(t, gql, true, requests, in))
+	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", c)
-	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in)))
+	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
 	return limitBody(mux), nil
 }
 
@@ -111,9 +111,12 @@ type holder interface {
 // twin answers 500 and says why: a consumer must not mistake its stale data
 // for GitHub's.
 //
+// If cache is not nil, an anonymous read may be answered from GitHub's
+// shared cache, when that inconsistency is on (cache.go).
+//
 // If in is not nil, the request is first counted against the scripted fault
 // rules, and a rule that fires answers instead of the handler (faults.go).
-func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *injector) http.Handler {
+func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *injector, cache *sharedCache) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		buf := newBuffer()
 		var freq faultdomain.Request
@@ -142,6 +145,9 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 				status = http.StatusOK
 			}
 			githubHeaders(buf.header, r, status, graphQL, *requests)
+			if cache != nil && !faulted {
+				return cache.serve(r, buf, status)
+			}
 			return nil
 		})
 		if err != nil {
