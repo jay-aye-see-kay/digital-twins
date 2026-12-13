@@ -43,6 +43,11 @@ const (
 	// ContentCreationLimit is the secondary limit on creating content: a
 	// 403 without Retry-After (captured).
 	ContentCreationLimit Effect = "content_creation_limit"
+	// RepositoryCreationLimit is GitHub's limit on creating repositories
+	// as GraphQL's createRepository answers it: a RATE_LIMITED error at
+	// the field, beside a null payload, in a 200 (captured). GraphQL only:
+	// REST's answer to it wasn't recorded.
+	RepositoryCreationLimit Effect = "repository_creation_limit"
 	// Timeout is GitHub giving up on a request after 10 seconds, answered at
 	// once: 502 (or 504).
 	Timeout Effect = "timeout"
@@ -60,6 +65,8 @@ func (e Effect) statuses() []int {
 		return []int{http.StatusForbidden, http.StatusTooManyRequests}
 	case ContentCreationLimit:
 		return []int{http.StatusForbidden}
+	case RepositoryCreationLimit:
+		return []int{http.StatusOK}
 	case Timeout:
 		return []int{http.StatusBadGateway, http.StatusGatewayTimeout}
 	case BadGateway:
@@ -180,7 +187,9 @@ func (r Rule) Validate() error {
 	statuses := r.Effect.statuses()
 	switch {
 	case statuses == nil:
-		return bad("effect %q is not one of primary_rate_limit, secondary_rate_limit, content_creation_limit, timeout, bad_gateway, service_unavailable", r.Effect)
+		return bad("effect %q is not one of primary_rate_limit, secondary_rate_limit, content_creation_limit, repository_creation_limit, timeout, bad_gateway, service_unavailable", r.Effect)
+	case r.Effect == RepositoryCreationLimit && r.Operation == "" && r.Path != GraphQLPath:
+		return bad("repository_creation_limit is GraphQL's: give an operation, or the path %s", GraphQLPath)
 	case (r.Path == "") == (r.Operation == ""):
 		return bad("give exactly one of path and operation")
 	case r.Method != "" && !slices.Contains(methods(), r.Method):

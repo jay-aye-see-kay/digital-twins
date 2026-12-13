@@ -1,0 +1,151 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T17:04:09Z",
+  "persona": "alpha",
+  "request": {
+    "method": "POST",
+    "url": "https://api.github.com/graphql",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <alpha token>"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "body": {
+      "query": "query Status { user(login: \"ghtwin-alpha\") { status { id emoji emojiHTML message indicatesLimitedAvailability expiresAt createdAt updatedAt organization { login } } } }",
+      "variables": {}
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sun, 13 Dec 2026 17:04:10 GMT"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "repo"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-media-type",
+        "github.v4; format=json"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:public_key, admin:ssh_signing_key, gist, repo, user, write:org"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4994"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797184897"
+      ],
+      [
+        "x-ratelimit-resource",
+        "graphql"
+      ],
+      [
+        "x-ratelimit-used",
+        "6"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "D1B8:9F352:2232AEE:355F460:6B1ED009"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "data": {
+        "user": {
+          "status": {
+            "id": "US_kwDOFZiGQs4FC0Zz",
+            "emoji": ":books:",
+            "emojiHTML": "<div>📚</div>",
+            "message": "Capturing",
+            "indicatesLimitedAvailability": true,
+            "expiresAt": "2030-01-01T00:00:00Z",
+            "createdAt": "2026-12-13T17:04:09Z",
+            "updatedAt": "2026-12-13T17:04:09Z",
+            "organization": {
+              "login": "ghtwin-lab"
+            }
+          }
+        }
+      }
+    }
+  }
+}

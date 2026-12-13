@@ -269,9 +269,10 @@ func (x *exchange) checkRepoName(name string) error {
 }
 
 // ReposDelete is DELETE /repos/{owner}/{repo} (captured: new-repos 077 and
-// 078, forks 046, admin deleting; the refusals are believed). Its
-// X-Accepted-OAuth-Scopes is delete_repo, but empty for a private
-// repository (believed, n=1). The
+// 078, forks 046, org-writes-delete 003, admin deleting; a member's 403,
+// org-writes-delete 002). Its X-Accepted-OAuth-Scopes is delete_repo, but
+// empty for a private repository, refused or deleted (captured: new-repos
+// 078, org-writes-delete 002 and 003), and repo on a 404 (006). The
 // repository is gone from every read, list and clone, and its name is free;
 // deleting it again is a 404, as for any repository that doesn't exist
 // (captured: new-repos 079 on).
@@ -283,6 +284,15 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
+	}
+	if r.Private() {
+		// Deleting the private cap-init named no scope (new-repos 078),
+		// where both public deletions named delete_repo (new-repos 077,
+		// forks 046), the same token a second apart; the private
+		// cap-writes named none either, to alpha's 403 and admin's 204
+		// (org-writes-delete 002 and 003).
+		none := ""
+		x.acceptedScopes = &none
 	}
 	needAdmin := func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) }
 	if !r.Permission.AtLeast(orgdomain.Admin) {
@@ -305,14 +315,6 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	// members delete repositories (card 066).
 	if err := s.command(x, v, orgdomain.RepoDeleted{Repo: r.FullName()}, refusals{notAllowed: needAdmin}); err != nil {
 		return nil, err
-	}
-	if r.Private() {
-		// Believed from one answer: deleting the private cap-init named no
-		// scope (new-repos 078), where both public deletions named
-		// delete_repo (new-repos 077, forks 046), the same token a second
-		// apart; visibility was the only difference.
-		none := ""
-		x.acceptedScopes = &none
 	}
 	return &oas.ReposDeleteNoContent{}, nil
 }

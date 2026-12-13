@@ -178,6 +178,8 @@ func chapters() []struct {
 		{"org-writes-profile-1", orgWritesProfile1()},
 		{"org-writes-profile-2", orgWritesProfile2()},
 		{"org-writes-teams-2", orgWritesTeams2()},
+		{"org-writes-graphql", orgWritesGraphQL()},
+		{"org-writes-delete", orgWritesDelete()},
 	}
 }
 

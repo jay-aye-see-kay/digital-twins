@@ -2,7 +2,6 @@ package orgdomain_test
 
 import (
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +26,6 @@ func profileRejections() []rejection {
 		{"an email visibility is public or private", "bob", orgdomain.UserEmailVisibilitySet{Login: "bob", Visibility: "secret"}, eventlog.ErrInvalid},
 		{"an email visibility needs a primary address", "bob", orgdomain.UserEmailVisibilitySet{Login: "bob", Visibility: orgdomain.EmailPublic}, eventlog.ErrReference},
 		{"only you set your status", "alice", orgdomain.UserStatusChanged{Login: "bob", Message: "hi"}, eventlog.ErrNotAllowed},
-		{"a status message is short", "bob", orgdomain.UserStatusChanged{Login: "bob", Message: strings.Repeat("x", orgdomain.MaxStatusMessage+1)}, eventlog.ErrInvalid},
 		{"a cleared status has no organisation", "bob", orgdomain.UserStatusChanged{Login: "bob", Org: "acme"}, eventlog.ErrInvalid},
 		{"a status is limited to an organisation that exists", "bob", orgdomain.UserStatusChanged{Login: "bob", Message: "hi", Org: "nowhere"}, eventlog.ErrReference},
 		{"a status is limited to your own organisation", "carol", orgdomain.UserStatusChanged{Login: "carol", Message: "hi", Org: "acme"}, eventlog.ErrInvalid},

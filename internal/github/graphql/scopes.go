@@ -96,18 +96,19 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.updateOrganizationAllowPrivateRepositoryForkingSetting": {scopeAdminOrg},
 		// believed (card 074): what REST's replace-all-topics accepts.
 		"Mutation.updateTopics": repoScopes,
-		// believed (card 076): REST's membership writes' write:org, which
-		// admin:org includes.
-		"Mutation.removeOutsideCollaborator": {scopeWriteOrg},
+		// Captured (org-writes-graphql 032): admin:org alone; a write:org
+		// token is refused.
+		"Mutation.removeOutsideCollaborator": {scopeAdminOrg},
 		// believed (card 077): what REST's team writes accept, the
 		// repository permission's (captured) and a team edit's.
 		"Mutation.updateTeamsRepository":      teamScopes,
 		"Mutation.updateTeamReviewAssignment": {scopeAdminOrg, scopeRepo},
-		// believed (card 079): REST's star, subscription and follow
-		// writes' (accepted_scopes.txt).
+		// believed (card 079): REST's star and follow writes'
+		// (accepted_scopes.txt). updateSubscription's notifications alone
+		// is captured (org-writes-graphql 027): a repo token is refused.
 		"Mutation.addStar":              repoScopes,
 		"Mutation.removeStar":           repoScopes,
-		"Mutation.updateSubscription":   {"notifications", scopeRepo},
+		"Mutation.updateSubscription":   {"notifications"},
 		"Mutation.followUser":           followScopes,
 		"Mutation.unfollowUser":         followScopes,
 		"Mutation.followOrganization":   followScopes,

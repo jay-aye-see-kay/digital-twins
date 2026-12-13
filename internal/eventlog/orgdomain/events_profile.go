@@ -3,7 +3,6 @@ package orgdomain
 import (
 	"fmt"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -47,10 +46,6 @@ func (p UserEmailVisibilitySet) check(d *Domain, ev eventlog.Event) error {
 
 func (UserEmailVisibilitySet) apply(*Domain, eventlog.Event) {}
 
-// MaxStatusMessage is how long a status message may be, in characters
-// (believed: GitHub's status form stops at 80; no capture sets a status).
-const MaxStatusMessage = 80
-
 // UserStatusChanged is a user setting their status (GraphQL's
 // changeUserStatus): an emoji, a message, whether they are of limited
 // availability, when it stops showing (ExpiresAt, a visibility rule on the
@@ -83,11 +78,11 @@ func (p UserStatusChanged) check(d *Domain, ev eventlog.Event) error {
 	if fold(ev.Actor) != fold(p.Login) {
 		return fmt.Errorf("%w: only %q can set their status, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
 	}
-	switch {
-	case p.Clears() && (p.ExpiresAt != nil || p.Org != ""):
+	// No length limit on the message: GitHub took one of 81 characters,
+	// past its status form's 80 (org-writes-graphql 040); where it stops
+	// isn't known.
+	if p.Clears() && (p.ExpiresAt != nil || p.Org != "") {
 		return fmt.Errorf("%w: a cleared status has no expiry or organisation", eventlog.ErrInvalid)
-	case utf8.RuneCountInString(p.Message) > MaxStatusMessage:
-		return fmt.Errorf("%w: a status message is at most %d characters", eventlog.ErrInvalid, MaxStatusMessage)
 	}
 	if p.Org == "" {
 		return nil

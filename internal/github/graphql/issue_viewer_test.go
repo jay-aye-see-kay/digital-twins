@@ -92,8 +92,9 @@ func TestIssueViewerSubscription(t *testing.T) {
 	// ends with the unsubscribed event alone (believed: only an
 	// unsubscribe has one).
 	id := issueID(t, f, "api", 14)
+	erin := f.notifier(world.Erin)
 	sub := func(state string) reply {
-		return f.ask(world.Erin, fmt.Sprintf(`mutation { updateSubscription(input: {subscribableId: %q, state: %s}) {
+		return f.ask(erin, fmt.Sprintf(`mutation { updateSubscription(input: {subscribableId: %q, state: %s}) {
 			subscribable { ... on Issue { number viewerSubscription } } } }`, id, state))
 	}
 	twintest.WantAppended(t, f.tw, func() {
@@ -111,7 +112,7 @@ func TestIssueViewerSubscription(t *testing.T) {
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { timelineItems(first: 10, itemTypes: UNSUBSCRIBED_EVENT) { totalCount nodes { ... on UnsubscribedEvent { actor { login } } } } } } }`).
 		want(t, `{"repository":{"issue":{"timelineItems":{"totalCount":1,"nodes":[{"actor":{"login":"erin"}}]}}}}`)
 	// A repository is still subscribable, and a label is not.
-	if got := f.ask(world.Erin, `mutation { updateSubscription(input: {subscribableId: "L_nope", state: SUBSCRIBED}) { clientMutationId } }`).Raw; !strings.Contains(got, "Could not resolve to a node with the global id of 'L_nope'") {
+	if got := f.ask(erin, `mutation { updateSubscription(input: {subscribableId: "L_nope", state: SUBSCRIBED}) { clientMutationId } }`).Raw; !strings.Contains(got, "Could not resolve to a node with the global id of 'L_nope'") {
 		t.Errorf("a label's subscription: %s", got)
 	}
 }

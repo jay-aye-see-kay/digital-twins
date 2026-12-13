@@ -49,8 +49,11 @@ func TestRepositoryTopics(t *testing.T) {
 		t.Errorf("erin finds a topic of acme/ops: %s", r.Raw)
 	}
 
-	r = f.ask("erin", `{ a: topic(name: "Go") { name } b: topic(name: "never") { name } }`)
-	r.want(t, `{"a":{"name":"go"},"b":null}`)
+	// A name that isn't a topic name is null; a valid one no repository has
+	// is a Topic on GitHub, which the twin can't give an ID.
+	f.ask("erin", `{ a: topic(name: "Go") { name } b: topic(name: "go") { name } }`).want(t, `{"a":null,"b":{"name":"go"}}`)
+	f.ask("erin", `{ topic(name: "never") { name } }`).wantError(t, typeNotImplemented, `["topic"]`,
+		"not implemented: Query.topic(name:) of a name no repository has been given (GitHub answers a Topic for any valid name)")
 	r = f.ask("mia", `{ repository(owner: "acme", name: "api") { viewerCanUpdateTopics } }`)
 	r.want(t, `{"repository":{"viewerCanUpdateTopics":true}}`)
 }
@@ -71,7 +74,8 @@ func TestUpdateTopics(t *testing.T) {
 	twintest.WantNothingAppended(t, f.tw, func() {
 		r = f.ask("mia", fmt.Sprintf(`mutation { updateTopics(input: {repositoryId: %q, topicNames: ["ok", "Bad Topic"]}) { %s } }`, api, fields))
 	})
-	r.want(t, `{"updateTopics":{"clientMutationId":null,"invalidTopicNames":["Bad Topic"],"repository":{"repositoryTopics":{"nodes":[{"topic":{"name":"cli"}},{"topic":{"name":"go"}}]}}}}`)
+	r.wantData(t, `{"updateTopics":{"clientMutationId":null,"invalidTopicNames":["Bad Topic"],"repository":{"repositoryTopics":{"nodes":[{"topic":{"name":"cli"}},{"topic":{"name":"go"}}]}}}}`)
+	r.wantError(t, "VALIDATION", `["updateTopics"]`, msgInvalidTopic)
 }
 
 // TestUpdateTopicsRefusals: each is an error at the mutation's path, with a

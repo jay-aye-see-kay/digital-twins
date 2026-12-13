@@ -15,8 +15,9 @@ import (
 // recorded: the input's fields are the status as a whole (one left out is
 // none), a status with no emoji, no message and full availability clears it
 // (and takes no organisation or expiry), an organisation the viewer can't
-// see is NOT_FOUND as node(id:) words it, and one they don't belong to, or a
-// message too long, is UNPROCESSABLE. An App's bot has no status (refused by
+// see is NOT_FOUND as node(id:) words it, and one they don't belong to is
+// UNPROCESSABLE. A message of 81 characters is taken (captured,
+// org-writes-graphql 040). An App's bot has no status (refused by
 // the write gate, mutationWrites).
 
 // ChangeUserStatus sets the viewer's status, in one UserStatusChanged, and
@@ -38,9 +39,6 @@ func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.Chan
 	if err := m.r.command(ctx, "Mutation.changeUserStatus", p, refusals{
 		notAllowed: func() error { return noPermission(v, "ChangeUserStatus") },
 		invalid: func() error {
-			if len([]rune(p.Message)) > orgdomain.MaxStatusMessage {
-				return unprocessable("Message is too long (maximum is %d characters).", orgdomain.MaxStatusMessage)
-			}
 			return unprocessable("You can only limit your status to an organization you belong to.")
 		},
 	}); err != nil {

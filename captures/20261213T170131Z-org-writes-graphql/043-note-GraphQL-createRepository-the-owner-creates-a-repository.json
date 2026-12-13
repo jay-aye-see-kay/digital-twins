@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "GraphQL: createRepository: the owner creates a repository, a duplicate and a bad visibility are errors, then it is deleted (REST: GraphQL's deleteRepository is out of scope) and read",
+  "captured_at": "2026-12-13T17:04:26Z"
+}

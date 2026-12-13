@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // socialWriter sends a stars, watching or follows test's writes and
@@ -24,7 +27,13 @@ func (w socialWriter) send(method, path, login, body string, status int) {
 
 func (w socialWriter) mutate(login, query string) {
 	w.t.Helper()
-	if g := w.cl.graphql(viewerNamed(login), query); len(g.errors) > 0 {
+	v := viewerNamed(login)
+	if strings.Contains(query, "updateSubscription") {
+		// It needs notifications alone (captured: org-writes-graphql 027),
+		// which the base world's tokens lack: the test issues one.
+		v = world.Viewer{Kind: login + " with notifications", Login: login, Token: login + "-notifications"}
+	}
+	if g := w.cl.graphql(v, query); len(g.errors) > 0 {
 		w.t.Fatalf("%s as %s: %s", query, login, g.raw)
 	}
 }
@@ -65,6 +74,9 @@ func (w socialWriter) repo(full string, logins ...string) {
 func TestSocialWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
+	for _, login := range []string{"bob", "erin"} {
+		en.appendEvents(fmt.Sprintf(`{"actor":%q,"type":"token_issued","payload":{"token":"%s-notifications","login":%q,"scopes":["gist","notifications","read:org","repo","user"]}}`, login, login, login))
+	}
 	w := socialWriter{t: t, en: en, cl: en.client(t, "", 100)}
 	who := []string{"erin", "bob", "owen"}
 

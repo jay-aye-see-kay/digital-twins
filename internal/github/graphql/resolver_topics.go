@@ -115,13 +115,23 @@ func (rr repositoryResolver) RepositoryTopics(ctx context.Context, obj *model.Re
 		})))
 }
 
-// Topic is Query.topic: the topic with the name, or null if no repository
-// was ever given it (captured: org-users, topic(name: "github") for every
-// persona; null for a name with no topic is believed).
+// msgInvalidTopic is GitHub's VALIDATION message for a topic name it
+// refuses (captured: org-writes-graphql 018).
+const msgInvalidTopic = "must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens."
+
+// Topic is Query.topic: the topic with the name (captured: org-users,
+// topic(name: "github") for every persona), or null for a name that isn't a
+// valid topic name ("GhTwin", captured: org-writes-graphql 020). A valid
+// name no repository was ever given is a Topic on GitHub too (020's
+// "ghtwin-never-a-topic-7d1"), which the twin can't give an ID without an
+// event: not implemented.
 func (q queryResolver) Topic(ctx context.Context, name string) (*model.Topic, error) {
+	if !orgdomain.ValidTopic(name) {
+		return nil, nil //nolint:nilnil // an invalid name is null, with no error
+	}
 	t, err := q.r.reader.Topic(ctx, name)
 	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // a topic that doesn't exist is null, with no error
+		return nil, notImplementedArg("Query.topic(name:) of a name no repository has been given (GitHub answers a Topic for any valid name)")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
@@ -175,8 +185,11 @@ func (m mutationResolver) UpdateTopics(ctx context.Context, input model.UpdateTo
 	v := viewerOf(ctx)
 	out := &model.UpdateTopicsPayload{ClientMutationID: input.ClientMutationID}
 	if bad := orgdomain.InvalidTopicNames(input.TopicNames); len(bad) > 0 {
+		// The payload names them and the repository unchanged, beside a
+		// VALIDATION error (captured: org-writes-graphql 018).
 		out.InvalidTopicNames = bad
 		out.Repository, err = repoModel(repo, v)
+		besidePayload(ctx, validation("%s", msgInvalidTopic))
 		return out, err
 	}
 	if repo.Archived {

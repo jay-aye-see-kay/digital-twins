@@ -1,0 +1,170 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T17:02:48Z",
+  "persona": "admin",
+  "request": {
+    "method": "POST",
+    "url": "https://api.github.com/graphql",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "body": {
+      "query": "mutation Topics($i: UpdateTopicsInput!) { updateTopics(input: $i) { invalidTopicNames repository { id repositoryTopics(first: 5) { nodes { topic { name } } } } } }",
+      "variables": {
+        "i": {
+          "repositoryId": "R_kgDOWRyVJA",
+          "topicNames": [
+            "ghtwin",
+            "Bad Topic"
+          ]
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sun, 13 Dec 2026 17:02:49 GMT"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "repo"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-media-type",
+        "github.v4; format=json"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4990"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797184801"
+      ],
+      [
+        "x-ratelimit-resource",
+        "graphql"
+      ],
+      [
+        "x-ratelimit-used",
+        "10"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "D1A3:0C46:1E3185A:2F805CD:6B1ECFB8"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "data": {
+        "updateTopics": {
+          "invalidTopicNames": [
+            "Bad Topic"
+          ],
+          "repository": {
+            "id": "R_kgDOWRyVJA",
+            "repositoryTopics": {
+              "nodes": []
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "type": "VALIDATION",
+          "path": [
+            "updateTopics"
+          ],
+          "locations": [
+            {
+              "line": 1,
+              "column": 43
+            }
+          ],
+          "message": "must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens."
+        }
+      ]
+    }
+  }
+}

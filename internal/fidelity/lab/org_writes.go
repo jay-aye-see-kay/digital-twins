@@ -3,6 +3,7 @@ package lab
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -337,4 +338,52 @@ func orgWritesProfile2() []act {
 		133845, 133901, 133918, 133926, 133942, 134013,
 		134029, 134037, 134046, 134103,
 	))
+}
+
+// orgWritesGraphQL is captures/20261213T170131Z-org-writes-graphql: the
+// mutations on cap-writes and alpha's status. Its last step, admin's
+// createRepository, was refused by GitHub's limit on new repositories, so
+// nothing was created.
+func orgWritesGraphQL() []act {
+	no := false
+	expires := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	one := func(actor string, p eventlog.Payload) func(w *story.World) {
+		return func(w *story.World) { w.Do(actor, p) }
+	}
+	return []act{
+		{dec13(17, 1, 53), one(Admin, orgdomain.RepoSettingsChanged{
+			Repo: CapWrites, Description: new("Capture, edited."), Homepage: new("https://example.com/g"),
+			HasIssues: &no, HasWiki: &no,
+		})},
+		// 015, archiving it again, and 011 and 022, changing nothing, are no
+		// events.
+		{dec13(17, 2, 17), one(Admin, orgdomain.RepoArchived{Repo: CapWrites})},
+		{dec13(17, 2, 33), one(Admin, orgdomain.RepoUnarchived{Repo: CapWrites})},
+		{dec13(17, 3, 5), one(Alpha, orgdomain.RepoStarred{Repo: CapWrites})},
+		{dec13(17, 3, 13), one(Alpha, orgdomain.RepoUnstarred{Repo: CapWrites})},
+		{dec13(17, 3, 37), one(Alpha, orgdomain.UserFollowed{Login: Alpha, Target: Bravo})},
+		{dec13(17, 3, 45), one(Alpha, orgdomain.UserUnfollowed{Login: Alpha, Target: Bravo})},
+		{dec13(17, 4, 9), one(Alpha, orgdomain.UserStatusChanged{
+			Login: Alpha, Emoji: ":books:", Message: "Capturing", LimitedAvailability: true, ExpiresAt: &expires, Org: Org,
+		})},
+		{dec13(17, 4, 18), one(Alpha, orgdomain.UserStatusChanged{Login: Alpha, Message: strings.Repeat("x", 81)})},
+		{dec13(17, 4, 26), one(Alpha, orgdomain.UserStatusChanged{Login: Alpha})},
+		// GitHub still refused admin's createRepository (044), 3.5 hours
+		// after the last of the run's creates: a one-call rule, cleared
+		// after it, so no later replay meets it.
+		{dec13(17, 4, 30), func(w *story.World) {
+			w.Do(orgdomain.HarnessActor, faultdomain.FaultScripted{
+				Operation: "Create", Times: new(1), Effect: faultdomain.RepositoryCreationLimit,
+			})
+		}},
+		{dec13(17, 4, 50), func(w *story.World) { w.Do(orgdomain.HarnessActor, faultdomain.FaultsCleared{}) }},
+	}
+}
+
+// orgWritesDelete is captures/20261213T170509Z-org-writes-delete: admin
+// deletes cap-writes (in 2026-03-10).
+func orgWritesDelete() []act {
+	return []act{
+		{dec13(17, 5, 22), func(w *story.World) { w.Do(Admin, orgdomain.RepoDeleted{Repo: CapWrites}) }},
+	}
 }

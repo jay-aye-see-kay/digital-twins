@@ -1,0 +1,177 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-13T17:02:01Z",
+  "persona": "admin",
+  "request": {
+    "method": "POST",
+    "url": "https://api.github.com/graphql",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <admin token>"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "body": {
+      "query": "query Repo { repository(owner: \"ghtwin-lab\", name: \"cap-writes\") { id name description homepageUrl visibility isArchived hasIssuesEnabled hasWikiEnabled updatedAt viewerPermission viewerHasStarred stargazerCount viewerSubscription repositoryTopics(first: 5) { nodes { topic { name } } } collaborators(first: 5) { totalCount edges { permission node { login } } } } }",
+      "variables": {}
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sun, 13 Dec 2026 17:02:01 GMT"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "repo"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-media-type",
+        "github.v4; format=json"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:org, delete_repo, gist, repo"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4994"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797184801"
+      ],
+      [
+        "x-ratelimit-resource",
+        "graphql"
+      ],
+      [
+        "x-ratelimit-used",
+        "6"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "D19A:1096E9:21F3D1F:351AF3B:6B1ECF89"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "data": {
+        "repository": {
+          "id": "R_kgDOWRyVJA",
+          "name": "cap-writes",
+          "description": "Capture, edited.",
+          "homepageUrl": "https://example.com/g",
+          "visibility": "PRIVATE",
+          "isArchived": false,
+          "hasIssuesEnabled": false,
+          "hasWikiEnabled": false,
+          "updatedAt": "2026-12-13T17:01:52Z",
+          "viewerPermission": "ADMIN",
+          "viewerHasStarred": false,
+          "stargazerCount": 0,
+          "viewerSubscription": "UNSUBSCRIBED",
+          "repositoryTopics": {
+            "nodes": []
+          },
+          "collaborators": {
+            "totalCount": 3,
+            "edges": [
+              {
+                "permission": "ADMIN",
+                "node": {
+                  "login": "ghtwin-admin"
+                }
+              },
+              {
+                "permission": "READ",
+                "node": {
+                  "login": "ghtwin-alpha"
+                }
+              },
+              {
+                "permission": "READ",
+                "node": {
+                  "login": "ghtwin-bravo"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

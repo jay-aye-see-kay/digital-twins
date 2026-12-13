@@ -135,7 +135,7 @@ rate-limit/get                                 |                                
 # sends none instead (ReposDelete; believed from new-repos 078).
 repos/create-in-org                            | public_repo, repo                        | -
 repos/create-for-authenticated-user            | public_repo, repo                        | -
-repos/delete                                   | delete_repo                              | -
+repos/delete                                   | delete_repo                              | repo
 # The collaborator and invitation writes (card 075), captured in org-reads:
 # add-collaborator's 201 and 204 (and the issue and git captures' 204s) and
 # remove-collaborator's 204 send it empty; delete-invitation was captured only

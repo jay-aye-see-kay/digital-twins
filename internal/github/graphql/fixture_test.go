@@ -3,6 +3,7 @@ package graphql
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"net/http"
 	"net/http/httptest"
@@ -119,6 +120,20 @@ func (f *fixture) ask(login, query string) reply {
 	}
 	out.Data, out.Errors = parsed.Data, parsed.Errors
 	return out
+}
+
+// notifier issues login a token with its base scopes and notifications,
+// which updateSubscription needs alone (captured: org-writes-graphql 027),
+// and returns it as ask's viewer.
+func (f *fixture) notifier(login string) string {
+	f.t.Helper()
+	scopes, err := json.Marshal(append(world.Scopes(login), "notifications"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	tok := login + "-notifications"
+	f.append(fmt.Sprintf(`{"actor":%q,"type":"token_issued","payload":{"token":%q,"login":%q,"scopes":%s}}`, login, tok, login, scopes))
+	return "token:" + tok
 }
 
 // append adds events (JSONL, no "at": the clock stamps them), as the control

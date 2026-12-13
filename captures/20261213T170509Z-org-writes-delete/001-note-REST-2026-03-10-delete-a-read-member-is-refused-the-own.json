@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "REST 2026-03-10: delete: a read member is refused, the owner deletes the shared repository, then it and a second delete are 404",
+  "captured_at": "2026-12-13T17:05:11Z"
+}

@@ -404,3 +404,29 @@ func TestFaultRulesDontStepTheClock(t *testing.T) {
 		t.Errorf("a GitHub write should still step the clock: %d %s", r.status, r.body)
 	}
 }
+
+// TestRepositoryCreationLimit scripts GitHub's limit on creating
+// repositories for GraphQL's createRepository: the resolver answers it as a
+// RATE_LIMITED error at the field, beside a null payload, in a 200, and
+// creates nothing (captured: org-writes-graphql 044); the next call creates.
+func TestRepositoryCreationLimit(t *testing.T) {
+	t.Parallel()
+	f := newManual(t)
+	f.script(`{"operation":"Create","times":1,"effect":"repository_creation_limit"}`)
+	create := `mutation Create { createRepository(input: {name: "limited", visibility: PRIVATE}) { repository { name } } }`
+	got := f.query("alice-token", create)
+	want := `{"data":{"createRepository":null},"errors":[{"type":"RATE_LIMITED","path":["createRepository"],"locations":[{"line":1,"column":19}],"message":"You have created too many repositories, too quickly. Please try again later."}]}`
+	if got.status != http.StatusOK || got.body != want {
+		t.Errorf("the limit:\n got %d %s\nwant 200 %s", got.status, got.body, want)
+	}
+	if r := f.do(http.MethodGet, "/repos/alice/limited", "alice-token", ""); r.status != http.StatusNotFound {
+		t.Errorf("a limited create created: %d %s", r.status, r.body)
+	}
+	if got := f.query("alice-token", create); got.body != `{"data":{"createRepository":{"repository":{"name":"limited"}}}}` {
+		t.Errorf("after the limit: %d %s", got.status, got.body)
+	}
+	// It is GraphQL's alone.
+	if r := f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/user/repos","effect":"repository_creation_limit"}`); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a REST rule: %d %s", r.status, r.body)
+	}
+}

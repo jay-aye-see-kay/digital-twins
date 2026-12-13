@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 )
 
@@ -48,6 +50,13 @@ func (m mutationResolver) CreateRepository(ctx context.Context, input model.Crea
 		return nil, unprocessable("%s", capitalise(orgdomain.NameTooShort))
 	} else if err != nil {
 		return nil, notImplementedArg("Mutation.createRepository(input: {name}) with a name GitHub would rewrite")
+	}
+	// A scripted repository creation limit (faults.InApp), as GitHub
+	// answered admin's createRepository hours after the last of many
+	// creates (captured: org-writes-graphql 044). Where it falls among the
+	// refusals is believed: after the input's own checks, before the event.
+	if rule, ok := faults.Deferred(ctx); ok && rule.Effect == faultdomain.RepositoryCreationLimit {
+		return nil, newError(ErrRateLimited, typeRateLimited, "You have created too many repositories, too quickly. Please try again later.")
 	}
 	p := orgdomain.RepoCreated{
 		Owner: owner, Name: input.Name, Visibility: vis,

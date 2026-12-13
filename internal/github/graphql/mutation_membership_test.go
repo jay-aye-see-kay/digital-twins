@@ -16,6 +16,7 @@ import (
 func TestRemoveOutsideCollaborator(t *testing.T) {
 	f := newBase(t)
 	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-write-org","login":"alice","scopes":["repo","write:org"]}}`)
+	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-admin-org","login":"alice","scopes":["admin:org","repo"]}}`)
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
 	dave := str(obj(obj(f.ask(world.Owner, `{ user(login: "dave") { id } }`).Data)["user"])["id"])
 	alice := str(obj(obj(f.ask(world.Owner, `{ user(login: "alice") { id } }`).Data)["user"])["id"])
@@ -32,7 +33,13 @@ func TestRemoveOutsideCollaborator(t *testing.T) {
 	r.want(t, `{"removeOutsideCollaborator":{"clientMutationId":"m1","removedUser":{"login":"dave"}}}`)
 
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Owner, remove(alice)) })
-	r.wantError(t, typeUnprocessable, `["removeOutsideCollaborator"]`, msgOutsideIsMember)
+	r.wantError(t, typeForbidden, `["removeOutsideCollaborator"]`, msgOutsideIsMember)
+	// write:org isn't enough (captured: org-writes-graphql 032); with
+	// admin:org, a member who isn't an owner is refused.
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:alice-write-org", remove(dave)) })
+	if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != typeInsufficientScopes {
+		t.Errorf("a write:org token: %s", r.Raw)
+	}
+	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:alice-admin-org", remove(dave)) })
 	r.wantError(t, typeForbidden, `["removeOutsideCollaborator"]`, "alice does not have the correct permissions to execute `RemoveOutsideCollaborator`")
 }

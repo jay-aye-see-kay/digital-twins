@@ -71,7 +71,15 @@ const (
 // version and media type headers (captured: org-writes 074). The REST layer
 // answers such a rule (Deferred) in place of the handler; GraphQL answers it
 // up front, as every other effect (believed: no GraphQL one is recorded).
-func InApp(e faultdomain.Effect) bool { return e == faultdomain.ContentCreationLimit }
+// The repository creation limit is GraphQL's createRepository's own
+// field error (captured: org-writes-graphql 044), so GraphQL defers it to
+// the resolver.
+func InApp(e faultdomain.Effect, graphQL bool) bool {
+	if graphQL {
+		return e == faultdomain.RepositoryCreationLimit
+	}
+	return e == faultdomain.ContentCreationLimit
+}
 
 type deferredKey struct{}
 
@@ -101,6 +109,10 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 		writeSecondary(w, rule, req)
 	case faultdomain.ContentCreationLimit:
 		writeContentCreation(w, req)
+	case faultdomain.RepositoryCreationLimit:
+		// Unreachable: a GraphQL rule (faultdomain's Validate), which
+		// createRepository answers itself (InApp).
+		writeBody(w, http.StatusInternalServerError, body{Message: "twin: repository_creation_limit is answered by createRepository"})
 	case faultdomain.Timeout:
 		// believed: GitHub's docs say a request that runs over 10 seconds is
 		// terminated with a "Server Error" message on REST, and on GraphQL

@@ -41,14 +41,15 @@ func TestUpdateSubscription(t *testing.T) {
 		return fmt.Sprintf(`mutation { updateSubscription(input: {subscribableId: %q, state: %s}) { subscribable { ... on Repository { viewerSubscription } } } }`, api, state)
 	}
 	var r reply
+	erin := f.notifier(world.Erin)
 	for _, c := range []struct {
 		state string
 		want  orgdomain.Subscription
 	}{{"SUBSCRIBED", orgdomain.Subscribed}, {"IGNORED", orgdomain.Ignored}, {"UNSUBSCRIBED", orgdomain.Unsubscribed}} {
-		twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Erin, set(c.state)) },
+		twintest.WantAppended(t, f.tw, func() { r = f.ask(erin, set(c.state)) },
 			twintest.Want{Actor: world.Erin, Payload: orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: c.want}})
 		r.want(t, `{"updateSubscription":{"subscribable":{"viewerSubscription":"`+c.state+`"}}}`)
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Erin, set(c.state)) })
+		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(erin, set(c.state)) })
 		r.want(t, `{"updateSubscription":{"subscribable":{"viewerSubscription":"`+c.state+`"}}}`)
 	}
 }
@@ -91,6 +92,7 @@ func TestSocialMutationRefusals(t *testing.T) {
 	billing := id(`{ repository(owner: "acme", name: "billing") { id } }`, "repository")
 	dotfiles := id(`{ repository(owner: "frank", name: "dotfiles") { id } }`, "repository")
 	erin := id(`{ user(login: "erin") { id } }`, "user")
+	notifier := f.notifier(world.Erin)
 	frank := id(`{ user(login: "frank") { id } }`, "user")
 	topic, team := ids.Node(ids.Topic, 1), ids.TeamNode(1, 2)
 	nf := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'." }
@@ -109,9 +111,9 @@ func TestSocialMutationRefusals(t *testing.T) {
 		{"star a topic", world.Erin, "addStar", star(topic), typeNotImplemented, "not implemented: starring a Topic"},
 		{"star a blocker's", world.Erin, "addStar", star(dotfiles), typeForbidden, msgBlockedSocial},
 		{"star as the bot", world.AppBot, "addStar", star(dotfiles), typeForbidden, "Resource not accessible by integration"},
-		{"watch unseen", world.Erin, "updateSubscription", watch(billing), typeNotFound, nf(billing)},
-		{"watch a blocker's", world.Erin, "updateSubscription", watch(dotfiles), typeForbidden, msgBlockedSocial},
-		{"watch a team", world.Erin, "updateSubscription", watch(team), typeNotImplemented, "not implemented: a Team's subscription"},
+		{"watch unseen", notifier, "updateSubscription", watch(billing), typeNotFound, nf(billing)},
+		{"watch a blocker's", notifier, "updateSubscription", watch(dotfiles), typeForbidden, msgBlockedSocial},
+		{"watch a team", notifier, "updateSubscription", watch(team), typeNotImplemented, "not implemented: a Team's subscription"},
 		{"follow yourself", world.Erin, "followUser", follow(erin), typeUnprocessable, orgdomain.FollowSelfMessage},
 		{"follow a blocker", world.Erin, "followUser", follow(frank), typeForbidden, msgBlockedSocial},
 		{"follow a repository", world.Erin, "followUser", follow(billing), typeNotFound, nf(billing)},

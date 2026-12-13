@@ -31,16 +31,17 @@ type injector struct {
 }
 
 // inject counts the request against the rules and, if one fires, writes its
-// fault to w and returns true. A REST rule GitHub answers from inside the API
+// fault to w and returns true. A rule GitHub answers from inside the API
 // (faults.InApp) is instead put in the request it returns, for the REST
-// layer to answer in place of the handler.
+// layer to answer in place of the handler, or GraphQL's createRepository in
+// place of creating.
 func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdomain.Request, requestID string) (*http.Request, bool, error) {
 	rule, err := in.twin.MatchFault(r.Context(), req)
 	if err != nil || rule == nil {
 		return r, false, err //nolint:wrapcheck // the twin's error already says it was matching faults
 	}
 	graphQL := req.Path == faultdomain.GraphQLPath
-	if !graphQL && faults.InApp(rule.Effect) {
+	if faults.InApp(rule.Effect, graphQL) {
 		return r.WithContext(faults.WithDeferred(r.Context(), rule.Rule)), false, nil
 	}
 	written, err := in.write(w, r, rule.Rule, graphQL, requestID)

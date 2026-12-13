@@ -22,6 +22,9 @@ var (
 	ErrUnexpected = errors.New("unexpected value")
 	// ErrArgument is wrapped by errors in other arguments.
 	ErrArgument = errors.New("invalid argument")
+	// ErrRateLimited is wrapped by a field's RATE_LIMITED error: a
+	// scripted limit (faults.InApp), not the query's budget.
+	ErrRateLimited = errors.New("rate limited")
 )
 
 // extType is the key gqlgen carries an error's type under, in its extensions;
@@ -39,6 +42,7 @@ const (
 	typeInvalidCursorArguments  = "INVALID_CURSOR_ARGUMENTS"
 	typeArgumentError           = "ARGUMENT_ERROR"
 	typeArgumentLimit           = "ARGUMENT_LIMIT"
+	typeRateLimited             = "RATE_LIMITED"
 )
 
 // newError is an execution error with GitHub's type (empty for the few

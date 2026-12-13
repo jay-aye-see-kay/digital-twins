@@ -16,12 +16,13 @@ import (
 // is. Believed until org-writes.sh's GraphQL block records it (it asks for
 // a user who isn't one): an organisation the viewer can't see, or a user
 // that isn't one, is NOT_FOUND as node(id:) words it; a viewer who isn't an
-// owner is FORBIDDEN (noPermission); an active member is UNPROCESSABLE with
-// REST's message; a user with nothing to remove is the payload, with nothing
+// owner is FORBIDDEN (noPermission); an active member is FORBIDDEN with
+// REST's message (captured: org-writes-graphql 033); a user with nothing to remove is the payload, with nothing
 // appended, as REST's 204.
 
 // msgOutsideIsMember is REST's 422 for a member (GitHub's
-// remove-outside-collaborator description), believed the same here.
+// remove-outside-collaborator description), and GraphQL's FORBIDDEN
+// (captured: org-writes-graphql 033).
 const msgOutsideIsMember = "You cannot specify an organization member to remove as an outside collaborator."
 
 // RemoveOutsideCollaborator removes a user who isn't a member from every
@@ -39,7 +40,7 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 	member, err := m.r.reader.OwnMembership(ctx, u, o.Login)
 	switch {
 	case err == nil && member.State == orgproj.StateActive:
-		return nil, unprocessable(msgOutsideIsMember)
+		return nil, forbidden(msgOutsideIsMember)
 	case err != nil && !errors.Is(err, orgproj.ErrNotFound):
 		return nil, fmt.Errorf("twin: %w", err)
 	}

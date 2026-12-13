@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "GraphQL: changeUserStatus: alpha sets a status limited to the org, read by bravo and charlie, a long message refused, then cleared",
+  "captured_at": "2026-12-13T17:04:01Z"
+}

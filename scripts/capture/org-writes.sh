@@ -30,8 +30,11 @@
 #   teams-N    a team and a child team, with a member and the shared
 #              repository, then deleted.
 #   blocks-N   blocks. profile-N: alpha's profile, keys and social account.
-#   graphql    the same writes as mutations, on a repository createRepository
-#              makes (deleted at the end), and changeUserStatus.
+#   graphql    the same writes as mutations, on the shared repository, and
+#              changeUserStatus; then, last, the one createRepository (a
+#              repository made, refused twice, deleted and read), since
+#              GitHub's limit on new repositories may refuse it (2026-12-13:
+#              still RATE_LIMITED 3.5 hours after create's creation).
 #   delete     in 2026-03-10: the shared repository deleted.
 #
 # members-1 and the 2022-11-28 creations (in the org and in admin's account)
@@ -143,7 +146,7 @@ precondition() { # <piece>
   gh_as admin api "/repos/$O/$S" >/dev/null 2>&1 && there=yes
   case $1 in
   create) [ $there = no ] || { echo "$O/$S is already there: create ran (delete it by hand only if create's capture was thrown away)" >&2; exit 1; } ;;
-  repo-* | teams-* | delete) [ $there = yes ] || { echo "$O/$S isn't there: run the create piece first" >&2; exit 1; } ;;
+  repo-* | teams-* | graphql | delete) [ $there = yes ] || { echo "$O/$S isn't there: run the create piece first" >&2; exit 1; } ;;
   esac
 }
 # The org's profile, restored after orgs/update (by the pass and the undo).
@@ -551,21 +554,21 @@ profile_pass() { # <n>
 # createRepository makes), deleted over REST in 2022-11-28.
 graphql_piece() {
   G="cap-gq-${RUN,,}"
-  THROWAWAY+=("$G")
   gql admin "query Ids { organization(login: \"$O\") { id } alpha: user(login: \"ghtwin-alpha\") { id } bravo: user(login: \"ghtwin-bravo\") { id } charlie: user(login: \"ghtwin-charlie\") { id } }"
   ORG_ID=$(last -r .data.organization.id)
   ALPHA=$(last -r .data.alpha.id)
   BRAVO=$(last -r .data.bravo.id)
-  note "GraphQL: createRepository: a member is refused, the owner creates a repository, a duplicate and a bad visibility are errors"
+  # The mutations work on the shared repository: GitHub refused a new
+  # repository over GraphQL ("created too many repositories, too quickly",
+  # RATE_LIMITED) 3.5 hours after the last creation on 2026-12-13, so the one
+  # creation is tried last, when everything else is saved.
+  gql admin "query Id { repository(owner: \"$O\", name: \"$S\") { id } }"
+  GID=$(last -r .data.repository.id)
+  [ "$GID" != null ] || { echo "no $S" >&2; exit 1; }
+  note "GraphQL: createRepository: a member is refused"
   THROWAWAY+=("$G-alpha")
   pause; gql alpha "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id name } } }" "$(jq -nc --arg n "$G-alpha" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture."}}')"
-  create_pause; gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { clientMutationId repository { id databaseId name nameWithOwner visibility description isPrivate createdAt updatedAt } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture.", clientMutationId: "cap"}}')"
-  GID=$(last -r .data.createRepository.repository.id)
-  [ "$GID" != null ] || { echo "createRepository failed" >&2; exit 1; }
-  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE"}}')"
-  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {name: "x", ownerId: $o, visibility: "NOPE"}}')"
-  sleep 3
-  RQ="repository(owner: \"$O\", name: \"$G\") { id name description homepageUrl visibility isArchived hasIssuesEnabled hasWikiEnabled updatedAt viewerPermission viewerHasStarred stargazerCount viewerSubscription repositoryTopics(first: 5) { nodes { topic { name } } } collaborators(first: 5) { totalCount edges { permission node { login } } } }"
+  RQ="repository(owner: \"$O\", name: \"$S\") { id name description homepageUrl visibility isArchived hasIssuesEnabled hasWikiEnabled updatedAt viewerPermission viewerHasStarred stargazerCount viewerSubscription repositoryTopics(first: 5) { nodes { topic { name } } } collaborators(first: 5) { totalCount edges { permission node { login } } } }"
   for p in admin alpha charlie; do gql $p "query Repo { $RQ }"; done
   note "GraphQL: updateRepository, archive, unarchive, updateTopics"
   pause; gql alpha "mutation Update(\$i: UpdateRepositoryInput!) { updateRepository(input: \$i) { repository { id description } } }" "$(jq -nc --arg r "$GID" '{i: {repositoryId: $r, description: "No."}}')"
@@ -594,10 +597,6 @@ graphql_piece() {
   note "GraphQL: removeOutsideCollaborator, for a user who isn't one"
   pause; gql alpha "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
   pause; gql admin "mutation Out(\$i: RemoveOutsideCollaboratorInput!) { removeOutsideCollaborator(input: \$i) { removedUser { login } } }" "$(jq -nc --arg u "$BRAVO" --arg o "$ORG_ID" '{i: {userId: $u, organizationId: $o}}')"
-  note "delete the repository (REST: GraphQL's deleteRepository is out of scope), then read it"
-  pause; rest admin DELETE "/repos/$O/$G"; expect 204
-  gql admin "query Repo { $RQ }"
-
   # card 080: changeUserStatus as alpha, limited to the org (charlie's read is
   # FLAGGED, see profile_pass), then cleared.
   note "GraphQL: changeUserStatus: alpha sets a status limited to the org, read by bravo and charlie, a long message refused, then cleared"
@@ -608,6 +607,16 @@ graphql_piece() {
   pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" "$(jq -nc '{i: {message: ("x" * 81)}}')"
   pause; gql alpha "mutation Status(\$i: ChangeUserStatusInput!) { changeUserStatus(input: \$i) { status { id } } }" '{"i":{}}'
   gql bravo "query Status { $SQ }"
+  note "GraphQL: createRepository: the owner creates a repository, a duplicate and a bad visibility are errors, then it is deleted (REST: GraphQL's deleteRepository is out of scope) and read"
+  THROWAWAY+=("$G")
+  create_pause; gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { clientMutationId repository { id databaseId name nameWithOwner visibility description isPrivate createdAt updatedAt } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE", description: "Capture.", clientMutationId: "cap"}}')"
+  NEW=$(last -r .data.createRepository.repository.id)
+  [ "$NEW" != null ] || { echo "createRepository failed" >&2; exit 1; }
+  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg n "$G" --arg o "$ORG_ID" '{i: {name: $n, ownerId: $o, visibility: "PRIVATE"}}')"
+  gql admin "mutation Create(\$i: CreateRepositoryInput!) { createRepository(input: \$i) { repository { id } } }" "$(jq -nc --arg o "$ORG_ID" '{i: {name: "x", ownerId: $o, visibility: "NOPE"}}')"
+  gql admin "query Repo { repository(owner: \"$O\", name: \"$G\") { id name visibility description } }"
+  pause; rest admin DELETE "/repos/$O/$G"; expect 204
+  gql admin "query Repo { repository(owner: \"$O\", name: \"$G\") { id } }"
 }
 
 for piece in $PIECES; do
