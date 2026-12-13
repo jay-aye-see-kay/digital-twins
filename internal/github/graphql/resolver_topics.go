@@ -33,6 +33,23 @@ type topicResolver struct {
 	r *Resolver
 }
 
+// unusedTopic is a valid topic name no repository has been given, which
+// GitHub answers as a Topic all the same (captured: org-writes-graphql 020).
+// The twin gives a topic its ID with the event that first uses it, so this
+// one has none; nothing has it, and nobody can have starred it.
+func unusedTopic(name string) *model.Topic {
+	return &model.Topic{Name: name, StargazerCount: 0, ViewerHasStarred: false}
+}
+
+// ID is the topic's node ID. A topic no repository has been given has none
+// in the twin (unusedTopic): GitHub's comes from its own table of topics.
+func (topicResolver) ID(_ context.Context, obj *model.Topic) (string, error) {
+	if obj.ID == "" {
+		return "", notImplementedArg("Topic.id of a topic no repository has been given (GitHub's topic IDs come from its own table)")
+	}
+	return obj.ID, nil
+}
+
 // RelatedTopics are GitHub's curated topics related to this one, which the
 // twin doesn't model: none, for any first (card 085; believed: GitHub
 // relates its featured topics, from github/explore, and the twin's topics
@@ -52,14 +69,21 @@ func (tr topicResolver) Repositories(ctx context.Context, obj *model.Topic, affi
 	if sponsorableOnly != nil && *sponsorableOnly {
 		return nil, notImplementedArg(coord + "(sponsorableOnly: true)")
 	}
-	_, n, err := ids.ParseNode(obj.ID)
-	if err != nil {
-		return nil, fmt.Errorf("twin: topic %q: %w", obj.ID, err)
+	var n int64 // an unused topic's: no repository has it
+	if obj.ID != "" {
+		_, id, err := ids.ParseNode(obj.ID)
+		if err != nil {
+			return nil, fmt.Errorf("twin: topic %q: %w", obj.ID, err)
+		}
+		n = id
 	}
 	args := connArgs{first: first, last: last, after: after, before: before, field: repositoriesField, named: true}
 	return defaultAffiliationsRepos(ctx, coord, args, affiliations, ownerAffiliations, repoArgs{
 		hasIssues: hasIssuesEnabled, isLocked: isLocked, orderBy: orderBy, privacy: privacy, visibility: visibility,
 	}, "Could not resolve to a Topic with the name '"+obj.Name+"'.", func(v orgproj.Viewer, q orgproj.RepoQuery) (projection.Paged[orgproj.Repo], error) {
+		if n == 0 {
+			return projection.Paged[orgproj.Repo]{Items: []orgproj.Repo{}, Cursors: []string{}}, nil
+		}
 		return tr.r.reader.TopicRepos(ctx, v, n, q)
 	})
 }
@@ -123,15 +147,15 @@ const msgInvalidTopic = "must start with a lowercase letter or number, consist o
 // topic(name: "github") for every persona), or null for a name that isn't a
 // valid topic name ("GhTwin", captured: org-writes-graphql 020). A valid
 // name no repository was ever given is a Topic on GitHub too (020's
-// "ghtwin-never-a-topic-7d1"), which the twin can't give an ID without an
-// event: not implemented.
+// "ghtwin-never-a-topic-7d1"): unusedTopic, whose id alone is not
+// implemented.
 func (q queryResolver) Topic(ctx context.Context, name string) (*model.Topic, error) {
 	if !orgdomain.ValidTopic(name) {
 		return nil, nil //nolint:nilnil // an invalid name is null, with no error
 	}
 	t, err := q.r.reader.Topic(ctx, name)
 	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, notImplementedArg("Query.topic(name:) of a name no repository has been given (GitHub answers a Topic for any valid name)")
+		return unusedTopic(name), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)

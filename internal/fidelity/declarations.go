@@ -91,8 +91,6 @@ func Declarations() []Declared {
 		milestone2Declarations(),
 		// card 051: declarations_051_milestone3.go
 		milestone3Declarations(),
-		// card 074: declarations_074_topics.go
-		topicDeclarations(),
 		// card 071: declarations_071_search.go
 		searchDeclarations(),
 	)

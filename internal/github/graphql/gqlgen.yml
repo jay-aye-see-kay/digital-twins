@@ -335,6 +335,8 @@ models:
   # organisation, read as the viewer sees it.
   Topic:
     fields:
+      # A topic no repository was given has no ID: not implemented.
+      id: { resolver: true }
       relatedTopics: { resolver: true }
       repositories: { resolver: true }
       stargazers: { resolver: true }

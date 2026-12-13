@@ -50,10 +50,15 @@ func TestRepositoryTopics(t *testing.T) {
 	}
 
 	// A name that isn't a topic name is null; a valid one no repository has
-	// is a Topic on GitHub, which the twin can't give an ID.
+	// is a Topic on GitHub, which nothing has and nobody starred, and which
+	// the twin can't give an ID.
 	f.ask("erin", `{ a: topic(name: "Go") { name } b: topic(name: "go") { name } }`).want(t, `{"a":null,"b":{"name":"go"}}`)
-	f.ask("erin", `{ topic(name: "never") { name } }`).wantError(t, typeNotImplemented, `["topic"]`,
-		"not implemented: Query.topic(name:) of a name no repository has been given (GitHub answers a Topic for any valid name)")
+	f.ask("erin", `{ topic(name: "never") { name stargazerCount viewerHasStarred relatedTopics { name }
+		repositories(first: 5) { totalCount nodes { name } } stargazers(first: 5) { totalCount } } }`).
+		want(t, `{"topic":{"name":"never","stargazerCount":0,"viewerHasStarred":false,"relatedTopics":[],`+
+			`"repositories":{"totalCount":0,"nodes":[]},"stargazers":{"totalCount":0}}}`)
+	f.ask("erin", `{ topic(name: "never") { id } }`).wantError(t, typeNotImplemented, `["topic","id"]`,
+		"not implemented: Topic.id of a topic no repository has been given (GitHub's topic IDs come from its own table)")
 	r = f.ask("mia", `{ repository(owner: "acme", name: "api") { viewerCanUpdateTopics } }`)
 	r.want(t, `{"repository":{"viewerCanUpdateTopics":true}}`)
 }

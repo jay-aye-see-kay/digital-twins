@@ -10524,6 +10524,8 @@ type TeamResolver interface {
 	Repositories(ctx context.Context, obj *model.Team, after *string, before *string, first *int, last *int, orderBy *model.TeamRepositoryOrder, query *string) (*model.TeamRepositoryConnection, error)
 }
 type TopicResolver interface {
+	ID(ctx context.Context, obj *model.Topic) (string, error)
+
 	RelatedTopics(ctx context.Context, obj *model.Topic, first *int) ([]*model.Topic, error)
 	Repositories(ctx context.Context, obj *model.Topic, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, sponsorableOnly *bool, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
 
@@ -344351,7 +344353,7 @@ func (ec *executionContext) _Topic_id(ctx context.Context, field graphql.Collect
 			return ec.fieldContext_Topic_id(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
+			return ec.Resolvers.Topic().ID(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -344362,7 +344364,7 @@ func (ec *executionContext) _Topic_id(ctx context.Context, field graphql.Collect
 	)
 }
 func (ec *executionContext) fieldContext_Topic_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Topic", field, false, false, "ID")
+	return graphql.NewScalarFieldContext("Topic", field, true, true, "ID")
 }
 
 func (ec *executionContext) _Topic_name(ctx context.Context, field graphql.CollectedField, obj *model.Topic) (ret graphql.Marshaler) {
@@ -464451,10 +464453,11 @@ func (ec *executionContext) _Topic(ctx context.Context, sel ast.SelectionSet, ob
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Topic")
 		case "id":
-			out.Values[i] = ec._Topic_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Topic_id(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._Topic_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

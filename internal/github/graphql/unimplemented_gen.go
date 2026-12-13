@@ -2157,6 +2157,10 @@ func (UnimplementedTeam) Repositories(ctx context.Context, obj *model.Team, afte
 	var zero *model.TeamRepositoryConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedTopic) ID(ctx context.Context, obj *model.Topic) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedTopic) RelatedTopics(ctx context.Context, obj *model.Topic, first *int) ([]*model.Topic, error) {
 	var zero []*model.Topic
 	return zero, notImplemented(ctx)

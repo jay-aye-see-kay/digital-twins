@@ -128,7 +128,6 @@ A write whose request needs an ID an earlier unimplemented write was meant to gi
 | No teams, so a team can't be a requested reviewer (`graphql-shape`) | [teams-domain](../tasks/backlog/teams-domain.md) |
 | GitHub's first users (`mojombo`'s public repositories, gists, followers and following): the lab tells their profiles, not their histories | `declarations_049_milestone1.go` (nothing to fix: GitHub's world beyond the test org) |
 | GitHub's best-match order among equal search scores follows no rule (`org:ghtwin-lab` gives none of ID, name, created, pushed or size order); the items are compared in GitHub's order | `declarations_071_search.go`; [REST organisation](rest-organisation.md#search) (nothing to fix: no order to copy) |
-| GitHub's topics include those of repositories outside the test org: `topic(name: "github")` finds GitHub's, which no lab repository has | `declarations_074_topics.go` (nothing to fix: GitHub's world beyond the test org) |
 
 The 2026-12-02 captures' causes are in one file per card that will model them, `declarations_0NN_*.go`, so those cards can work in parallel and each delete its own file (and its line in `Declarations()`) when it is done. Causes they share with the earlier captures (weak ETags, the `mergeable` window) are in `declarations_dec02.go`; `causeTestMerge` moved to its card's file, with the earlier declarations that use them left where they were.
 

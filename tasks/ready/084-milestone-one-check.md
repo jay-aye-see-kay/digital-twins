@@ -29,3 +29,14 @@ Milestone 1 is shown to be at 100% by card 047's definition, or the gap to it is
 
 - [ ] Milestone 1's block reads MET, or every shortfall is listed with its owning card.
 - [ ] `tasks/milestones.md`'s milestone 1 row is up to date, and `mise run verify` passes.
+
+## Progress
+
+2026-12-14 (offline; card 049's `org-lifecycle` recapture is still blocked by the admin flag):
+
+- `mise run fidelity`'s milestone 1 block: REST 139 of 139 implemented, recorded 139 in both versions; GraphQL 489 of 489 fields, 19 of 19 mutations; values 190,310 compared, 189,270 matched, 8 not implemented, 119 fixable, 913 nothing to fix, 0 unexplained. Not MET.
+- Fixed here: `UserStatus.emojiHTML` with an emoji is gemoji's Unicode emoji in a div (`internal/emoji`, pinned in `specs/github/pins.env`; org-writes-graphql 036 and 037). `Query.topic(name:)` of a valid name no repository has is a `Topic` (020), with only its `id` not implemented; that let `causeOutsideTopics` go, since `topic(name: "github")` now matches.
+- **Shortfalls left, with their owners:**
+  - 8 not implemented: `search/users`'s `language:` qualifier (search 068). The twin doesn't detect a repository's language (REST's `language` is null), so an empty list would be a silent default. Owner: [search extras](../backlog/search-extras.md).
+  - 119 fixable, `causeAsync` in the org-writes scenarios: reads trailing a write by a second or so. Owner: the `read_lag` item in [more consistency toggles](../backlog/more-consistency-toggles.md), which needs a capture of reads at 0, 1 and 2 s after a write first.
+  - `org-lifecycle` is replayed from its 2026-12-09 capture with declarations until card 049 recaptures it, which needs admin.
