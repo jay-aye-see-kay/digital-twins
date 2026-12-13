@@ -270,6 +270,10 @@ func (n *normaliser) embedIDs(s string, bindable func(string) bool) (string, err
 	// The capture library redacts the caller's address (docs/raw-captures.md);
 	// any address matches it.
 	s = strings.ReplaceAll(s, "<client ip>", placeholder{class: clsIP}.String())
+	// The request ID a message quotes (a rate limit's, "...please include the
+	// request ID CE8C:1AE56A:...", recording version 11), format only, as the
+	// X-GitHub-Request-Id header is.
+	s = requestIDInRE.ReplaceAllString(s, "request ID "+placeholder{class: clsRequestID}.String())
 	// A REST list's keyset cursors in a URL (the issue list's Link, and the
 	// requests that follow it), kept URL-encoded as sent. GET /user/repos'
 	// before is a timestamp, not a cursor (captured: org-reads), and is kept

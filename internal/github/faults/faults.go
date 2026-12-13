@@ -6,6 +6,7 @@
 package faults
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -59,7 +60,31 @@ const (
 	// public client issues; not recorded.
 	docsRateLimit          = "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api"
 	docsSecondaryRateLimit = "https://docs.github.com/free-pro-team@latest/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"
+	// docsContentCreation is captured, a path without the host:
+	// captures/20261210T031502Z-org-writes/074.
+	docsContentCreation = "/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"
 )
+
+// InApp reports whether GitHub answers the effect from inside the API, after
+// routing, credentials, the version and the media type, rather than in front
+// of it: the content-creation limit's 403 carries the operation's scope,
+// version and media type headers (captured: org-writes 074). The REST layer
+// answers such a rule (Deferred) in place of the handler; GraphQL answers it
+// up front, as every other effect (believed: no GraphQL one is recorded).
+func InApp(e faultdomain.Effect) bool { return e == faultdomain.ContentCreationLimit }
+
+type deferredKey struct{}
+
+// WithDeferred returns ctx carrying a rule the API itself is to answer.
+func WithDeferred(ctx context.Context, rule faultdomain.Rule) context.Context {
+	return context.WithValue(ctx, deferredKey{}, rule)
+}
+
+// Deferred is the rule WithDeferred put in ctx, if any.
+func Deferred(ctx context.Context) (faultdomain.Rule, bool) {
+	rule, ok := ctx.Value(deferredKey{}).(faultdomain.Rule)
+	return rule, ok
+}
 
 // Write answers req with the rule's effect.
 func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
@@ -74,6 +99,8 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 		WritePrimary(w, req, ratelimit.Exhausted(req.Limit, resource, reset), rule.StatusOr())
 	case faultdomain.SecondaryRateLimit:
 		writeSecondary(w, rule, req)
+	case faultdomain.ContentCreationLimit:
+		writeContentCreation(w, req)
 	case faultdomain.Timeout:
 		// believed: GitHub's docs say a request that runs over 10 seconds is
 		// terminated with a "Server Error" message on REST, and on GraphQL
@@ -156,6 +183,24 @@ func writeSecondary(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 	writeBody(w, status, body{
 		Message:          "You have exceeded a secondary rate limit. Please wait a few minutes before you try again. If you reach out to GitHub Support for help, please include the request ID " + req.RequestID + ".",
 		DocumentationURL: docsSecondaryRateLimit, Status: strconv.Itoa(status),
+	})
+}
+
+// writeContentCreation is the secondary limit on creating content, captured
+// on POST /user/repos (captures/20261210T031502Z-org-writes/074): 403, a
+// message quoting the request ID and the time in UTC, a documentation URL
+// without the host, "status", and the primary budget's X-RateLimit-*
+// headers but no Retry-After. GraphQL answers the same (believed: GitHub's
+// docs give one secondary limit for both APIs).
+func writeContentCreation(w http.ResponseWriter, req Request) {
+	if req.Budget != nil {
+		ratelimit.SetHeaders(w.Header(), *req.Budget)
+	}
+	writeBody(w, http.StatusForbidden, body{
+		Message: "You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later. " +
+			"For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) " +
+			"If you reach out to GitHub Support for help, please include the request ID " + req.RequestID + " and timestamp " + req.Now.UTC().Format(time.DateTime) + " UTC.",
+		DocumentationURL: docsContentCreation, Status: strconv.Itoa(http.StatusForbidden),
 	})
 }
 

@@ -91,6 +91,7 @@ var (
 	sinceRE       = regexp.MustCompile(`[?&]since=[^&>]+`)
 	nodeRE        = regexp.MustCompile(`^([A-Za-z]+)_[A-Za-z0-9_=-]+$`)
 	requestIDRE   = regexp.MustCompile(`^[0-9A-F]+(:[0-9A-F]+)+$`)
+	requestIDInRE = regexp.MustCompile(`\brequest ID [0-9A-F]+(?::[0-9A-F]+)+\b`)
 	intRE         = regexp.MustCompile(`^-?\d+$`)
 	etagRE        = regexp.MustCompile(`^(W/)?"[^"]*"$`)
 	ipRE          = regexp.MustCompile(`^[0-9A-Fa-f.:]+$`)

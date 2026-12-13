@@ -56,6 +56,7 @@ const (
 	repoQuery = `query Repo { repository(owner: "acme", name: "web") { name } }`
 	repoData  = `{"data":{"repository":{"name":"web"}}}`
 	// The fixture's request IDs count requests: the nth is ...%08X.
+	contentMessage   = "You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) If you reach out to GitHub Support for help, please include the request ID 0000:000000:0000000:0000000:%08X and timestamp 2026-01-01 00:01:00 UTC."
 	secondaryMessage = "You have exceeded a secondary rate limit. Please wait a few minutes before you try again. If you reach out to GitHub Support for help, please include the request ID 0000:000000:0000000:0000000:%08X."
 )
 
@@ -65,12 +66,25 @@ const (
 func TestFaultEffects(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name, effect, extra string
-		graphQL             bool
-		token               string
-		want                func(requestID int64) faultWant
-	}{
+	for _, tc := range faultEffectCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkFaultEffect(t, tc.graphQL, tc.token, `"effect":"`+tc.effect+`"`+tc.extra, tc.want(2))
+		})
+	}
+}
+
+// faultEffectCase is an effect, how it is scripted and called, and what it
+// answers given the faulted call's request number.
+type faultEffectCase struct {
+	name, effect, extra string
+	graphQL             bool
+	token               string
+	want                func(requestID int64) faultWant
+}
+
+func faultEffectCases() []faultEffectCase {
+	return []faultEffectCase{
 		{"REST primary, user", "primary_rate_limit", "", false, "alice-token", func(n int64) faultWant {
 			return faultWant{http.StatusForbidden,
 				fmt.Sprintf(`{"message":"API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID 0000:000000:0000000:0000000:%08X.","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api","status":"403"}`, n),
@@ -92,6 +106,12 @@ func TestFaultEffects(t *testing.T) {
 				// The budget as it stands, which a secondary limit doesn't touch.
 				map[string]string{"Retry-After": "30", "X-Ratelimit-Limit": "5000", "X-Ratelimit-Resource": "core"}}
 		}},
+		// From inside the API: the version and budget headers, no Retry-After.
+		{"REST content creation", "content_creation_limit", "", false, "bob-token", func(n int64) faultWant {
+			return faultWant{http.StatusForbidden,
+				`{"message":"` + fmt.Sprintf(contentMessage, n) + `","documentation_url":"/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"}`,
+				map[string]string{"Retry-After": "", "X-Github-Api-Version-Selected": "2022-11-28", "X-Ratelimit-Resource": "core", "X-Ratelimit-Used": "2"}}
+		}},
 		{"REST timeout", "timeout", "", false, "alice-token", func(int64) faultWant {
 			return faultWant{http.StatusBadGateway, `{"message":"Server Error"}`, nil}
 		}},
@@ -110,17 +130,17 @@ func TestFaultEffects(t *testing.T) {
 				`{"message":"` + fmt.Sprintf(secondaryMessage, n) + `","documentation_url":"https://docs.github.com/free-pro-team@latest/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"429"}`,
 				map[string]string{"Retry-After": "60"}}
 		}},
+		{"GraphQL content creation", "content_creation_limit", "", true, "alice-token", func(n int64) faultWant {
+			return faultWant{http.StatusForbidden,
+				`{"message":"` + fmt.Sprintf(contentMessage, n) + `","documentation_url":"/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits","status":"403"}`,
+				map[string]string{"Retry-After": "", "X-Ratelimit-Resource": "graphql"}}
+		}},
 		{"GraphQL timeout 504", "timeout", `,"status":504`, true, "alice-token", func(int64) faultWant {
 			return faultWant{http.StatusGatewayTimeout, `{"message":"We couldn't respond to your request in time. Sorry about that. Please try resubmitting your request and contact us if the problem persists."}`, nil}
 		}},
 		{"GraphQL 503", "service_unavailable", "", true, "alice-token", func(int64) faultWant {
 			return faultWant{http.StatusServiceUnavailable, `{"message":"No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists."}`, nil}
 		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			checkFaultEffect(t, tc.graphQL, tc.token, `"effect":"`+tc.effect+`"`+tc.extra, tc.want(2))
-		})
 	}
 }
 

@@ -40,6 +40,9 @@ const (
 	PrimaryRateLimit Effect = "primary_rate_limit"
 	// SecondaryRateLimit is an abuse limit: 403 (or 429) with Retry-After.
 	SecondaryRateLimit Effect = "secondary_rate_limit"
+	// ContentCreationLimit is the secondary limit on creating content: a
+	// 403 without Retry-After (captured).
+	ContentCreationLimit Effect = "content_creation_limit"
 	// Timeout is GitHub giving up on a request after 10 seconds, answered at
 	// once: 502 (or 504).
 	Timeout Effect = "timeout"
@@ -55,6 +58,8 @@ func (e Effect) statuses() []int {
 	switch e {
 	case PrimaryRateLimit, SecondaryRateLimit:
 		return []int{http.StatusForbidden, http.StatusTooManyRequests}
+	case ContentCreationLimit:
+		return []int{http.StatusForbidden}
 	case Timeout:
 		return []int{http.StatusBadGateway, http.StatusGatewayTimeout}
 	case BadGateway:
@@ -175,7 +180,7 @@ func (r Rule) Validate() error {
 	statuses := r.Effect.statuses()
 	switch {
 	case statuses == nil:
-		return bad("effect %q is not one of primary_rate_limit, secondary_rate_limit, timeout, bad_gateway, service_unavailable", r.Effect)
+		return bad("effect %q is not one of primary_rate_limit, secondary_rate_limit, content_creation_limit, timeout, bad_gateway, service_unavailable", r.Effect)
 	case (r.Path == "") == (r.Operation == ""):
 		return bad("give exactly one of path and operation")
 	case r.Method != "" && !slices.Contains(methods(), r.Method):

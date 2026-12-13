@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -48,7 +49,7 @@ func newTwin(t *testing.T) *twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func (w *twin) db() projection.ReadDB {
 // rebuilt is the dump of a fresh projection built from the log's events.
 func (w *twin) rebuilt() string {
 	w.t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
 	if err != nil {
 		w.t.Fatal(err)
 	}

@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -289,6 +290,12 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	castBodyRule(x, req)
 	if issueBodyRule(x, req) || reactionBodyRule(x, req) {
 		x.problem.write(w, x)
+		return
+	}
+	if rule, ok := faults.Deferred(ctx); ok {
+		// A scripted fault GitHub answers from inside the API, with the
+		// headers above (faults.InApp); the budget's are added after.
+		faults.Write(w, rule, faults.Request{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
 		return
 	}
 	if path != r.URL.EscapedPath() {

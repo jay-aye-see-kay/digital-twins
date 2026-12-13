@@ -129,7 +129,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 			r := r.WithContext(budget.WithRequestID(r.Context(), id))
 			if in != nil {
 				var err error
-				if faulted, err = in.inject(buf, r, freq, id); err != nil {
+				if r, faulted, err = in.inject(buf, r, freq, id); err != nil {
 					return err
 				}
 			}

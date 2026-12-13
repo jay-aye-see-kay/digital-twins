@@ -1,10 +1,12 @@
 package lab
 
 import (
+	"net/http"
 	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -55,7 +57,16 @@ func orgWritesPartial() []act {
 					Description: captureRepoDescription,
 				})
 			}},
+			// GitHub's content-creation limit refused the next request, a
+			// second creation of u1 (074, 03:20:33), before checking the name:
+			// a one-call rule, cleared after it, so no later replay meets it.
+			{dec10(3, 20, 30), func(w *story.World) {
+				w.Do(orgdomain.HarnessActor, faultdomain.FaultScripted{
+					Method: http.MethodPost, Path: "/user/repos", Times: new(1), Effect: faultdomain.ContentCreationLimit,
+				})
+			}},
 			{dec10(3, 20, 34), func(w *story.World) {
+				w.Do(orgdomain.HarnessActor, faultdomain.FaultsCleared{})
 				w.Do(Admin, orgdomain.RepoDeleted{Repo: Org + "/" + w1})
 				w.Do(Admin, orgdomain.RepoDeleted{Repo: Admin + "/" + u1})
 			}},

@@ -31,17 +31,29 @@ type injector struct {
 }
 
 // inject counts the request against the rules and, if one fires, writes its
-// fault to w and returns true.
-func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdomain.Request, requestID string) (bool, error) {
+// fault to w and returns true. A REST rule GitHub answers from inside the API
+// (faults.InApp) is instead put in the request it returns, for the REST
+// layer to answer in place of the handler.
+func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdomain.Request, requestID string) (*http.Request, bool, error) {
 	rule, err := in.twin.MatchFault(r.Context(), req)
 	if err != nil || rule == nil {
-		return false, err //nolint:wrapcheck // the twin's error already says it was matching faults
+		return r, false, err //nolint:wrapcheck // the twin's error already says it was matching faults
 	}
+	graphQL := req.Path == faultdomain.GraphQLPath
+	if !graphQL && faults.InApp(rule.Effect) {
+		return r.WithContext(faults.WithDeferred(r.Context(), rule.Rule)), false, nil
+	}
+	written, err := in.write(w, r, rule.Rule, graphQL, requestID)
+	return r, written, err
+}
+
+// write answers the request with the rule's effect, as its caller's budget
+// stands.
+func (in *injector) write(w http.ResponseWriter, r *http.Request, rule faultdomain.Rule, graphQL bool, requestID string) (bool, error) {
 	m, err := in.meter(r)
 	if err != nil {
 		return false, err
 	}
-	graphQL := req.Path == faultdomain.GraphQLPath
 	resource := ratelimit.Core
 	if graphQL {
 		resource = ratelimit.GraphQL
@@ -50,7 +62,7 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdoma
 	if err != nil {
 		return false, fmt.Errorf("fault budget: %w", err)
 	}
-	faults.Write(w, rule.Rule, faults.Request{
+	faults.Write(w, rule, faults.Request{
 		GraphQL: graphQL, Caller: m.Caller(), Now: in.clock.Now(), RequestID: requestID,
 		Limit: m.Limit(resource), Budget: &b,
 	})
