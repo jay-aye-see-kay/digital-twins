@@ -35,6 +35,17 @@ flowchart LR
 
 `Commit` keeps its parsed view (tree, parents, author, committer, message without trailing newlines) and its files (`Files`, path to content, and `Modes` for the paths that aren't regular files). A submodule's content in `Files` is the SHA it pins.
 
+## Diffs of modes
+
+A diff compares each path's content and mode (`FileDiff.OldMode`, `NewMode`), as `git diff` does, observed with git 2.x and checked by `TestModeDiffsMatchGit` against `git diff` and `git format-patch` on random histories of executables, symlinks and submodules:
+
+- **A mode change** (`100644` to `100755`) is `old mode`/`new mode` with no `index` line if the content is the same, else an `index` line without a mode; the stat shows `| 0` and the summary ` mode change 100644 => 100755 <path>`.
+- **A type change** (a file to a symlink or a submodule, or back) is one changed file with its contents' counts, which the patch writes as git does: the old file deleted and the new one added at the same path, and one `mode change` summary line.
+- **Contents**: a symlink diffs as its target, which has no newline; a submodule as `Subproject commit <sha>` and a newline, its `index` line the commits' abbreviations.
+- **Renames**: only regular files (`100644` or `100755`) are renamed by similarity, and an exact rename needs the same object and the same type, so a file and a symlink with the same bytes aren't one. A rename that changes the mode prints `old mode`/`new mode` before `similarity index`, and a summary ` mode change A => B` after the rename's, with no path.
+
+GitHub's answer for these hasn't been observed: REST's file `status` for a mode or type change (the spec lists `changed`; the twin says `modified`), and the `patch` field of one.
+
 ## Merges and modes
 
 A merge (a pull request's merge, squash or rebase, and its test merge) takes each path's content from git's three-way merge (`MergeTrees`), and its mode from the side that changed it against the merge base, else the base's. Both sides changing a mode differently is a conflict in git; the twin doesn't model it yet.
@@ -42,5 +53,4 @@ A merge (a pull request's merge, squash or rebase, and its test merge) takes eac
 ## Not built yet
 
 - **Events and tables.** No event makes an object directly yet, so the projection still stores commits as files (`git_commits`, `git_parents`, `git_files` with each path's `mode`, `git_blobs`), and refuses to store a commit made from an object rather than store a different one. Card 108's Git Data API events add a `git_objects` table (repository, SHA, kind, body) for objects that aren't a spec's, and the bytes travel base64 in events, as a pushed file's binary content does now (`content_base64`).
-- **Diffs of modes.** A diff compares contents; a mode change (`old mode`/`new mode` in a patch), a symlink's or a submodule's diff as git shows them (`Subproject commit <sha>`) are the next part of this work.
 - **Tags and refs.** Annotated tags and `refs/tags/*` come with card 107's refs.

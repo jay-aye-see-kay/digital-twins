@@ -466,3 +466,39 @@ func TestModesSurviveTheProjection(t *testing.T) {
 		t.Errorf("modes:\n%v\nwant:\n%v", got, want)
 	}
 }
+
+// TestChangedFilesOfModes: a pull request's changed files count a symlink's
+// target and a submodule's "Subproject commit" line, and a submodule's sha is
+// the commit it pins.
+func TestChangedFilesOfModes(t *testing.T) {
+	t.Parallel()
+	w := mini(time.Second)
+	pinned := strings.Repeat("1", 40)
+	w.Repo("acme/api").Branch("feature").By("bob").Push(story.Commit("Modes").
+		Executable("run.sh", "#!/bin/sh\n").Symlink("latest", "run.sh").Submodule("vendor/lib", pinned).
+		Executable("a.txt", "one\ntwo\nthree\n"))
+	w.Repo("acme/api").By("bob").OpenPR("bob", "Modes").Head("feature").Number()
+	tw := load(t, w)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	p, err := r.Pull(t.Context(), "alice", "acme/api", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := r.Files(t.Context(), "alice", p.ID, projection.PageArgs{Size: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(files.Items))
+	for _, f := range files.Items {
+		got = append(got, fmt.Sprintf("%s %s +%d -%d %s", f.Path, f.Status, f.Additions, f.Deletions, f.BlobSHA))
+	}
+	want := []string{
+		"a.txt added +3 -0 " + gitmodel.BlobSHA("one\ntwo\nthree\n"),
+		"latest added +1 -0 " + gitmodel.BlobSHA("run.sh"),
+		"run.sh added +1 -0 " + gitmodel.BlobSHA("#!/bin/sh\n"),
+		"vendor/lib added +1 -0 " + pinned,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("files:\n%v\nwant:\n%v", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

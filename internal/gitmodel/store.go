@@ -433,13 +433,9 @@ func (s *Store) PullRange(baseBranch, headBranch, frozenHead, frozenMergeBase st
 // DiffRange is the changes from the merge base to head: a pull request's
 // changed files. An empty merge base is an empty tree.
 func (s *Store) DiffRange(mergeBase, head string) []FileDiff {
-	var oldFiles map[string]string
-	if c, ok := s.commits[mergeBase]; ok {
-		oldFiles = c.Files
-	}
 	h, ok := s.commits[head]
 	if !ok {
 		return nil
 	}
-	return DiffTrees(oldFiles, h.Files)
+	return diffTrees(sideOf(s.commits[mergeBase]), sideOf(h), interHunkContext)
 }

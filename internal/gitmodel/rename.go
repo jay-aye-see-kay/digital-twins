@@ -44,8 +44,12 @@ func IsBinary(content string) bool {
 // detectRenames pairs removed files (sources) with added files
 // (destinations), both in path order, as git does. It returns each
 // destination's source, and the score of each pair.
-func detectRenames(removed, added []string, oldFiles, newFiles map[string]string) (from map[string]string, scores map[string]int) {
-	r := &renames{out: map[string]string{}, scores: map[string]int{}, used: map[string]bool{}, similar: newSimilarity(oldFiles, newFiles)}
+//
+// Types matter as in git: an exact rename keeps the object and whether it is
+// a regular file, and only regular files are renamed by similarity (a
+// symlink or submodule renames only exactly).
+func detectRenames(removed, added []string, oldSide, newSide treeSide) (from map[string]string, scores map[string]int) {
+	r := &renames{out: map[string]string{}, scores: map[string]int{}, used: map[string]bool{}, similar: newSimilarity(oldSide, newSide)}
 	if len(removed) == 0 || len(added) == 0 {
 		return r.out, r.scores
 	}
@@ -81,7 +85,7 @@ func (r *renames) exact(removed, added []string) {
 	for _, dst := range added {
 		best, bestScore, considered := "", -1, 0
 		for _, src := range removed {
-			if r.used[src] || r.similar.oldFiles[src] != r.similar.newFiles[dst] {
+			if r.used[src] || r.similar.oldFiles[src] != r.similar.newFiles[dst] || fileType(r.similar.old.mode(src)) != fileType(r.similar.new.mode(dst)) {
 				continue
 			}
 			score := 1
@@ -215,18 +219,22 @@ func unrenamed(paths []string, renamed map[string]string) []string {
 
 // similarity scores pairs, keeping each file's span counts.
 type similarity struct {
+	old, new           treeSide
 	oldFiles, newFiles map[string]string
 	oldSpans, newSpans map[string]map[uint32]int
 }
 
-func newSimilarity(oldFiles, newFiles map[string]string) *similarity {
-	return &similarity{oldFiles: oldFiles, newFiles: newFiles, oldSpans: map[string]map[uint32]int{}, newSpans: map[string]map[uint32]int{}}
+func newSimilarity(oldSide, newSide treeSide) *similarity {
+	return &similarity{old: oldSide, new: newSide, oldFiles: oldSide.files, newFiles: newSide.files, oldSpans: map[string]map[uint32]int{}, newSpans: map[string]map[uint32]int{}}
 }
 
 // score is git's estimate_similarity: 0 if the sizes differ too much for a
 // 50% match, else the bytes of the destination copied from the source, as a
 // share of the larger file, out of maxScore.
 func (s *similarity) score(src, dst string) int {
+	if fileType(s.old.mode(src)) != ModeFile || fileType(s.new.mode(dst)) != ModeFile {
+		return 0 // git estimates the similarity of regular files only
+	}
 	a, b := s.oldFiles[src], s.newFiles[dst]
 	maxSize, baseSize := max(len(a), len(b)), min(len(a), len(b))
 	if maxSize*(maxScore-minScore) < (maxSize-baseSize)*maxScore || len(b) == 0 {

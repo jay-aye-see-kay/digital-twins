@@ -310,6 +310,8 @@ type File struct {
 	Patch                string
 	// BlobSHA is the file's blob: at the head, or for a removed file at the
 	// merge base (REST's sha; observed: a removed file's is the old blob).
+	// A submodule's is the commit it pins, as git's index line shows it
+	// (believed, not observed).
 	BlobSHA string
 }
 
@@ -333,7 +335,8 @@ func (r *Reader) Files(ctx context.Context, v Viewer, pullID int64, page project
 		f := File{PullRef: ref}
 		return f, scanErr(rows.Scan(&f.Path, &f.Status, &f.PreviousPath, &f.Additions, &f.Deletions, &f.Patch, &f.BlobSHA))
 	}, `SELECT f.path, f.status, COALESCE(f.previous_path, ''), f.additions, f.deletions, f.patch,
-		COALESCE((SELECT g.blob_sha FROM git_files g WHERE g.repo_id = p.repo_id AND g.path = f.path
+		COALESCE((SELECT CASE g.mode WHEN '160000' THEN (SELECT b.content FROM git_blobs b WHERE b.sha = g.blob_sha) ELSE g.blob_sha END
+			FROM git_files g WHERE g.repo_id = p.repo_id AND g.path = f.path
 			AND g.sha = CASE f.status WHEN 'removed' THEN `+shownMergeBaseSHA+` ELSE `+shownHeadSHA+` END), '')
 		FROM `+files+` f JOIN pulls p ON p.id = f.pull_id WHERE f.pull_id = ? ORDER BY f.path`, pullID)
 	if err != nil {

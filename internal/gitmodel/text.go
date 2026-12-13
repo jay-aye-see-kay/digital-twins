@@ -34,9 +34,6 @@ var ErrBinaryPatch = errors.New("a binary file's patch is not modelled")
 // twin doesn't (a 7-digit clash needs far more objects than a test holds).
 const abbrevLen = 7
 
-// fileMode is every file's mode: the model has no executable files or links.
-const fileMode = "100644"
-
 // statWidth is format-patch's diffstat width (MAIL_DEFAULT_WRAP).
 const statWidth = 72
 
@@ -52,16 +49,13 @@ const (
 // "Binary files ... differ". An empty from is the empty tree. It is "" for
 // an unknown to.
 func (s *Store) Diff(from, to string) string {
-	var oldFiles map[string]string
-	if c, ok := s.commits[from]; ok {
-		oldFiles = c.Files
-	}
 	t, ok := s.commits[to]
 	if !ok {
 		return ""
 	}
+	oldSide, newSide := sideOf(s.commits[from]), sideOf(t)
 	var b strings.Builder
-	writeDiff(&b, oldFiles, t.Files, diffTrees(oldFiles, t.Files, 0))
+	writeDiff(&b, oldSide, newSide, diffTrees(oldSide, newSide, 0))
 	return b.String()
 }
 
@@ -83,20 +77,18 @@ func (s *Store) FormatPatch(shas []string) (string, error) {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		var parentFiles map[string]string
+		var parent *Commit
 		if len(c.Parents) == 1 {
-			if p, ok := s.commits[c.Parents[0]]; ok {
-				parentFiles = p.Files
-			}
+			parent = s.commits[c.Parents[0]]
 		}
-		if err := writeMail(&b, c, parentFiles, i+1, len(commits)); err != nil {
+		if err := writeMail(&b, c, sideOf(parent), i+1, len(commits)); err != nil {
 			return "", err
 		}
 	}
 	return b.String(), nil
 }
 
-func writeMail(b *strings.Builder, c *Commit, parentFiles map[string]string, n, total int) error {
+func writeMail(b *strings.Builder, c *Commit, parent treeSide, n, total int) error {
 	b.WriteString("From " + c.SHA + " Mon Sep 17 00:00:00 2001\n")
 	writeFrom(b, c.Author.Identity)
 	b.WriteString("Date: " + c.Author.When.Format("Mon, 2 Jan 2006 15:04:05 -0700") + "\n")
@@ -117,9 +109,10 @@ func writeMail(b *strings.Builder, c *Commit, parentFiles map[string]string, n, 
 	}
 	b.WriteByte('\n')
 	b.WriteString(body)
-	diffs := diffTrees(parentFiles, c.Files, 0)
+	own := sideOf(c)
+	diffs := diffTrees(parent, own, 0)
 	for _, f := range diffs {
-		if f.Binary && (f.Status != Renamed || parentFiles[f.PreviousPath] != c.Files[f.Path]) {
+		if f.Binary && (f.Status != Renamed || parent.files[f.PreviousPath] != c.Files[f.Path]) {
 			return fmt.Errorf("%w: %s in %s", ErrBinaryPatch, f.Path, c.SHA)
 		}
 	}
@@ -127,10 +120,10 @@ func writeMail(b *strings.Builder, c *Commit, parentFiles map[string]string, n, 
 		return nil
 	}
 	b.WriteString("---\n")
-	writeStat(b, parentFiles, c.Files, diffs)
+	writeStat(b, parent, own, diffs)
 	writeSummary(b, diffs)
 	b.WriteByte('\n')
-	writeDiff(b, parentFiles, c.Files, diffs)
+	writeDiff(b, parent, own, diffs)
 	return nil
 }
 
@@ -382,57 +375,82 @@ func escapeLen(s string) int {
 	return 0
 }
 
-// writeDiff writes each file's diff as `git diff` prints it.
-func writeDiff(b *strings.Builder, oldFiles, newFiles map[string]string, diffs []FileDiff) {
+// writeDiff writes each file's diff as `git diff` prints it. A change of
+// type is the old file deleted and the new one added, at one path.
+func writeDiff(b *strings.Builder, oldSide, newSide treeSide, diffs []FileDiff) {
 	for _, f := range diffs {
-		oldPath := f.Path
-		if f.Status == Renamed {
-			oldPath = f.PreviousPath
-		}
-		oldContent, newContent := oldFiles[oldPath], newFiles[f.Path]
-		a, bName := quoteTwo("a/", oldPath), quoteTwo("b/", f.Path)
-		b.WriteString("diff --git " + a + " " + bName + "\n")
-		oldBlob, newBlob := strings.Repeat("0", abbrevLen), strings.Repeat("0", abbrevLen)
-		switch f.Status {
-		case Added:
-			b.WriteString("new file mode " + fileMode + "\n")
-			newBlob = BlobSHA(newContent)[:abbrevLen]
-		case Removed:
-			b.WriteString("deleted file mode " + fileMode + "\n")
-			oldBlob = BlobSHA(oldContent)[:abbrevLen]
-		case Renamed:
-			b.WriteString("similarity index " + strconv.Itoa(f.Similarity) + "%\n")
-			b.WriteString("rename from " + cQuote(oldPath) + "\nrename to " + cQuote(f.Path) + "\n")
-			fallthrough
-		case Modified:
-			oldBlob, newBlob = BlobSHA(oldContent)[:abbrevLen], BlobSHA(newContent)[:abbrevLen]
-		}
-		if f.Status == Renamed && oldContent == newContent {
+		if f.Status == Modified && fileType(f.OldMode) != fileType(f.NewMode) {
+			gone := diffFile(f.Path, Removed, oldSide.text(f.Path), "", 0)
+			gone.OldMode = f.OldMode
+			writeFileDiff(b, oldSide, newSide, gone)
+			made := diffFile(f.Path, Added, "", newSide.text(f.Path), 0)
+			made.NewMode = f.NewMode
+			writeFileDiff(b, oldSide, newSide, made)
 			continue
 		}
-		b.WriteString("index " + oldBlob + ".." + newBlob)
-		if f.Status == Modified || f.Status == Renamed {
-			b.WriteString(" " + fileMode)
-		}
-		b.WriteByte('\n')
-		oldLabel, newLabel := a, bName
-		if f.Status == Added {
-			oldLabel = "/dev/null"
-		}
-		if f.Status == Removed {
-			newLabel = "/dev/null"
-		}
-		if f.Binary {
-			b.WriteString("Binary files " + oldLabel + " and " + newLabel + " differ\n")
-			continue
-		}
-		if len(f.Hunks) == 0 {
-			continue // an empty file added or removed: headers only
-		}
-		b.WriteString("--- " + oldLabel + labelTab(oldLabel) + "\n")
-		b.WriteString("+++ " + newLabel + labelTab(newLabel) + "\n")
-		b.WriteString(f.Patch() + "\n")
+		writeFileDiff(b, oldSide, newSide, f)
 	}
+}
+
+// objectID is the abbreviated ID a diff's index line shows for a path: its
+// blob's, or a submodule's commit.
+func objectID(s treeSide, p string) string {
+	if s.modes[p] == ModeGitlink {
+		return s.files[p][:abbrevLen]
+	}
+	return BlobSHA(s.files[p])[:abbrevLen]
+}
+
+func writeFileDiff(b *strings.Builder, oldSide, newSide treeSide, f FileDiff) {
+	oldPath := f.Path
+	if f.Status == Renamed {
+		oldPath = f.PreviousPath
+	}
+	a, bName := quoteTwo("a/", oldPath), quoteTwo("b/", f.Path)
+	b.WriteString("diff --git " + a + " " + bName + "\n")
+	if (f.Status == Modified || f.Status == Renamed) && f.OldMode != f.NewMode {
+		b.WriteString("old mode " + string(f.OldMode) + "\nnew mode " + string(f.NewMode) + "\n")
+	}
+	oldBlob, newBlob := strings.Repeat("0", abbrevLen), strings.Repeat("0", abbrevLen)
+	switch f.Status {
+	case Added:
+		b.WriteString("new file mode " + string(f.NewMode) + "\n")
+		newBlob = objectID(newSide, f.Path)
+	case Removed:
+		b.WriteString("deleted file mode " + string(f.OldMode) + "\n")
+		oldBlob = objectID(oldSide, oldPath)
+	case Renamed:
+		b.WriteString("similarity index " + strconv.Itoa(f.Similarity) + "%\n")
+		b.WriteString("rename from " + cQuote(oldPath) + "\nrename to " + cQuote(f.Path) + "\n")
+		fallthrough
+	case Modified:
+		oldBlob, newBlob = objectID(oldSide, oldPath), objectID(newSide, f.Path)
+	}
+	if (f.Status == Renamed || f.Status == Modified) && oldBlob == newBlob {
+		return // moved, or only its mode changed: headers only
+	}
+	b.WriteString("index " + oldBlob + ".." + newBlob)
+	if (f.Status == Modified || f.Status == Renamed) && f.OldMode == f.NewMode {
+		b.WriteString(" " + string(f.NewMode))
+	}
+	b.WriteByte('\n')
+	oldLabel, newLabel := a, bName
+	if f.Status == Added {
+		oldLabel = "/dev/null"
+	}
+	if f.Status == Removed {
+		newLabel = "/dev/null"
+	}
+	if f.Binary {
+		b.WriteString("Binary files " + oldLabel + " and " + newLabel + " differ\n")
+		return
+	}
+	if len(f.Hunks) == 0 {
+		return // an empty file added or removed: headers only
+	}
+	b.WriteString("--- " + oldLabel + labelTab(oldLabel) + "\n")
+	b.WriteString("+++ " + newLabel + labelTab(newLabel) + "\n")
+	b.WriteString(f.Patch() + "\n")
 }
 
 // labelTab is the tab git puts after a ---/+++ label that has a space, so
@@ -582,7 +600,8 @@ type statRow struct {
 // writeStat is format-patch's diffstat (git's show_stats at 72 columns):
 // each file's name, cut from the left with "..." to fit, its changes and a
 // graph scaled to the widest, a binary file's sizes, then the totals.
-func writeStat(b *strings.Builder, oldFiles, newFiles map[string]string, diffs []FileDiff) {
+func writeStat(b *strings.Builder, oldSide, newSide treeSide, diffs []FileDiff) {
+	oldFiles, newFiles := oldSide.files, newSide.files
 	rows := make([]statRow, len(diffs))
 	for i, f := range diffs {
 		oldPath := f.Path
@@ -721,12 +740,18 @@ func writeSummary(b *strings.Builder, diffs []FileDiff) {
 	for _, f := range diffs {
 		switch f.Status {
 		case Added:
-			b.WriteString(" create mode " + fileMode + " " + cQuote(f.Path) + "\n")
+			b.WriteString(" create mode " + string(f.NewMode) + " " + cQuote(f.Path) + "\n")
 		case Removed:
-			b.WriteString(" delete mode " + fileMode + " " + cQuote(f.Path) + "\n")
+			b.WriteString(" delete mode " + string(f.OldMode) + " " + cQuote(f.Path) + "\n")
 		case Renamed:
 			b.WriteString(" rename " + renameName(f.PreviousPath, f.Path) + " (" + strconv.Itoa(f.Similarity) + "%)\n")
+			if f.OldMode != f.NewMode {
+				b.WriteString(" mode change " + string(f.OldMode) + " => " + string(f.NewMode) + "\n") // git names no path after a rename's
+			}
 		case Modified:
+			if f.OldMode != f.NewMode {
+				b.WriteString(" mode change " + string(f.OldMode) + " => " + string(f.NewMode) + " " + cQuote(f.Path) + "\n")
+			}
 		}
 	}
 }

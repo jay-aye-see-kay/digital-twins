@@ -52,6 +52,21 @@ func (g *gitRepo) run(extraEnv []string, args ...string) string {
 	return out.String()
 }
 
+// runStdin is run with stdin.
+func (g *gitRepo) runStdin(stdin string, args ...string) string {
+	g.t.Helper()
+	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd.Dir = g.dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + g.dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		g.t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, errb.String())
+	}
+	return out.String()
+}
+
 func gitDate(t time.Time) string {
 	_, off := t.Zone()
 	sign := "+"
@@ -87,6 +102,19 @@ func (g *gitRepo) commit(c *gitmodel.Commit, parents []string) string {
 	}
 	if len(c.Files) > 0 {
 		g.run(nil, "--work-tree=w", "add", "-A", "--force", ".")
+	}
+	if len(c.Modes) > 0 {
+		// add wrote every path as a regular file with its content: give the
+		// others their modes, a submodule its commit.
+		var info strings.Builder
+		for path, mode := range c.Modes {
+			sha := gitmodel.BlobSHA(c.Files[path])
+			if mode == gitmodel.ModeGitlink {
+				sha = c.Files[path]
+			}
+			info.WriteString(string(mode) + " " + sha + "\t" + path + "\x00")
+		}
+		g.runStdin(info.String(), "update-index", "-z", "--index-info")
 	}
 	tree := strings.TrimSpace(g.run(nil, "write-tree"))
 	if tree != c.Tree {

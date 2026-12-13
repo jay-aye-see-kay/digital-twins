@@ -52,6 +52,12 @@ type FileDiff struct {
 	// prints: 100 for an exact rename.
 	Similarity int
 	Status     Status
+	// OldMode and NewMode are the file's mode on each side, empty for the
+	// side that doesn't have it. A change of mode alone is Modified with no
+	// hunks; a change of type (a file to a symlink or a submodule, say) is
+	// Modified with its contents' counts and hunks, which git prints as the
+	// old file deleted and the new one added.
+	OldMode, NewMode Mode
 	// Binary is a file git treats as binary on either side: it has no hunks
 	// and counts no lines, as `git diff --numstat` prints "-".
 	Binary    bool
@@ -128,11 +134,56 @@ func Lines(content string) []string {
 // each file that differs, ordered by path (observed on both of GitHub's APIs),
 // a renamed file at its new path.
 func DiffTrees(oldFiles, newFiles map[string]string) []FileDiff {
-	return diffTrees(oldFiles, newFiles, interHunkContext)
+	return diffTrees(treeSide{files: oldFiles}, treeSide{files: newFiles}, interHunkContext)
+}
+
+// treeSide is one tree as a diff reads it: its files and the modes of those that
+// aren't regular files.
+type treeSide struct {
+	files map[string]string
+	modes map[string]Mode
+}
+
+// sideOf is a commit's tree, or the empty tree for nil.
+func sideOf(c *Commit) treeSide {
+	if c == nil {
+		return treeSide{}
+	}
+	return treeSide{files: c.Files, modes: c.Modes}
+}
+
+// mode is a path's mode, or "" if the tree doesn't have it.
+func (s treeSide) mode(p string) Mode {
+	if _, ok := s.files[p]; !ok {
+		return ""
+	}
+	if m, ok := s.modes[p]; ok {
+		return m
+	}
+	return ModeFile
+}
+
+// text is what git diffs for a path: a blob's content, or for a submodule
+// "Subproject commit <sha>" and a newline.
+func (s treeSide) text(p string) string {
+	if s.modes[p] == ModeGitlink {
+		return "Subproject commit " + s.files[p] + "\n"
+	}
+	return s.files[p]
+}
+
+// fileType is the part of a mode git calls its type (S_IFMT): a regular
+// file, executable or not, a symlink or a submodule.
+func fileType(m Mode) Mode {
+	if m == ModeExec {
+		return ModeFile
+	}
+	return m
 }
 
 // diffTrees is DiffTrees with interHunk lines of inter-hunk context.
-func diffTrees(oldFiles, newFiles map[string]string, interHunk int) []FileDiff {
+func diffTrees(oldSide, newSide treeSide, interHunk int) []FileDiff {
+	oldFiles, newFiles := oldSide.files, newSide.files
 	paths := map[string]bool{}
 	for p := range oldFiles {
 		paths[p] = true
@@ -152,33 +203,45 @@ func diffTrees(oldFiles, newFiles map[string]string, interHunk int) []FileDiff {
 			removed = append(removed, p)
 		}
 	}
-	renamedFrom, scores := detectRenames(removed, added, oldFiles, newFiles)
+	renamedFrom, scores := detectRenames(removed, added, oldSide, newSide)
 	sources := map[string]bool{}
 	for _, src := range renamedFrom {
 		sources[src] = true
 	}
-	var out []FileDiff
+	out := make([]FileDiff, 0, len(sorted))
 	for _, p := range sorted {
-		oldContent, inOld := oldFiles[p]
-		newContent, inNew := newFiles[p]
-		src, renamed := renamedFrom[p]
-		switch {
-		case sources[p] || (inOld && inNew && oldContent == newContent):
-		case renamed:
-			f := diffFile(p, Renamed, oldFiles[src], newContent, interHunk)
+		if src, renamed := renamedFrom[p]; renamed {
+			f := diffFile(p, Renamed, oldSide.text(src), newSide.text(p), interHunk)
 			f.PreviousPath = src
 			// git's similarity_index: the score as a whole percentage.
 			f.Similarity = scores[p] * 100 / maxScore
+			f.OldMode, f.NewMode = oldSide.mode(src), newSide.mode(p)
 			out = append(out, f)
-		case !inOld:
-			out = append(out, diffFile(p, Added, "", newContent, interHunk))
-		case !inNew:
-			out = append(out, diffFile(p, Removed, oldContent, "", interHunk))
-		default:
-			out = append(out, diffFile(p, Modified, oldContent, newContent, interHunk))
+		} else if f, changed := diffPath(oldSide, newSide, p, interHunk); changed && !sources[p] {
+			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// diffPath is one path's diff when it isn't part of a rename, and whether
+// its content or mode changed.
+func diffPath(oldSide, newSide treeSide, p string, interHunk int) (FileDiff, bool) {
+	oldContent, inOld := oldSide.files[p]
+	newContent, inNew := newSide.files[p]
+	var f FileDiff
+	switch {
+	case inOld && inNew && oldContent == newContent && oldSide.mode(p) == newSide.mode(p):
+		return f, false
+	case !inOld:
+		f = diffFile(p, Added, "", newSide.text(p), interHunk)
+	case !inNew:
+		f = diffFile(p, Removed, oldSide.text(p), "", interHunk)
+	default:
+		f = diffFile(p, Modified, oldSide.text(p), newSide.text(p), interHunk)
+	}
+	f.OldMode, f.NewMode = oldSide.mode(p), newSide.mode(p)
+	return f, true
 }
 
 func mapKeys(m map[string]bool) func(yield func(string) bool) {
