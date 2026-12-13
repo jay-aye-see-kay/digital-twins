@@ -241,8 +241,8 @@ func (s *service) ownKey(ctx context.Context, x *exchange, a orgproj.Account, id
 }
 
 // UsersListPublicKeysForUser is GET /users/{username}/keys: the user's
-// authentication keys, ID and key alone, to anyone (believed: GitHub's
-// public key list, which github.com/<user>.keys also serves).
+// authentication keys, to anyone: ID, key, created_at and last_used, null
+// as nothing uses a key (captured: org-writes profile 015).
 func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.UsersListPublicKeysForUserParams) (*oas.UsersListPublicKeysForUserOKHeaders, error) {
 	x := exchangeFrom(ctx)
 	keys, link, err := s.keyPage(ctx, x, params.Username, "/users/"+params.Username+"/keys", orgdomain.SSHAuthentication, params.PerPage.Value, params.Page.Value)
@@ -251,7 +251,8 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 	}
 	out := make([]oas.KeySimple, len(keys))
 	for i, k := range keys {
-		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key)}
+		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key), CreatedAt: oas.NewOptDateTime(k.CreatedAt)}
+		out[i].LastUsed.SetToNull()
 	}
 	return &oas.UsersListPublicKeysForUserOKHeaders{Link: link, Response: out}, nil
 }

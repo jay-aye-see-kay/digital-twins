@@ -152,10 +152,11 @@ func oneTeam() entity {
 }
 
 func teamMembers() entity {
-	cols := append(append([]column{}, simpleUserCols...), column{name: "_role", gql: "edge.role"})
+	cols := append(append([]column{}, simpleUserCols...), column{name: "role", rest: "role", gql: "edge.role", restMap: upper})
+	only := append(slices.Clone(userOnlyREST), reasoned{"inherited", "whether only a child team holds the member; GraphQL's TeamMemberEdge has no such field"})
 	return entity{
 		name: "team members", ops: []string{"teams/list-members-in-org"}, nodeType: "User",
-		columns: cols, restOnly: userOnlyREST, subjects: teams,
+		columns: cols, restOnly: only, subjects: teams,
 		variants: []variant{
 			{name: "all"},
 			{name: "maintainers", rest: "role=maintainer", gql: "role: MAINTAINER"},
@@ -253,7 +254,8 @@ func repoTeams() entity {
 		column{name: "permission", rest: "permission", restMap: legacyTeamLevel},
 		column{name: "permission_flags", rest: "permissions", restMap: level},
 	)
-	only := slices.DeleteFunc(slices.Clone(teamOnlyREST), func(r reasoned) bool { return r.name == "permission" })
+	only := append(slices.DeleteFunc(slices.Clone(teamOnlyREST), func(r reasoned) bool { return r.name == "permission" }),
+		reasoned{"access_source", "how the team got the repository, always direct here; GraphQL has no such field"})
 	return entity{
 		name: "repository teams", ops: []string{"repos/list-teams"}, nodeType: "Team",
 		columns: cols, restOnly: only, subjects: repos,

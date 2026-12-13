@@ -71,7 +71,11 @@ func socialEntities() []entity {
 		{
 			name: "user public keys", ops: []string{"users/list-public-keys-for-user"}, nodeType: "PublicKey", gqlCovers: []string{"User.publicKeys"},
 			columns: keyCols, subjects: users,
-			restOnly: []reasoned{{"id", "the key's database ID; GraphQL's PublicKey has only a node ID"}},
+			restOnly: []reasoned{
+				{"id", "the key's database ID; GraphQL's PublicKey has only a node ID"},
+				{"created_at", "GraphQL's createdAt is null for anyone but the key's owner; REST's public list has it for everyone (captured: org-writes profile 015)"},
+				{"last_used", "null: nothing uses a key; GraphQL's accessedAt is the viewer's own keys' alone"},
+			},
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/users/"+s+"/keys", keyCols)
 			},

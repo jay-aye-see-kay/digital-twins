@@ -89,10 +89,10 @@ const aliceLaptop = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAWuPHGIA9JKBsTH+5IGN/b
 
 func TestKeys(t *testing.T) { // the key reads, public and the viewer's
 	f := newBase(t)
-	// Anyone sees a user's authentication keys, ID and key alone, without the
-	// comment.
+	// Anyone sees a user's authentication keys: ID, key, created_at and a null
+	// last_used, without the title.
 	pub := f.get(anon, "/users/alice/keys").list(t)
-	if len(pub) != 1 || pub[0]["key"] != aliceLaptop || len(pub[0]) != 2 {
+	if len(pub) != 1 || pub[0]["key"] != aliceLaptop || len(pub[0]) != 4 || pub[0]["last_used"] != nil || pub[0]["created_at"] == nil {
 		t.Fatalf("alice's public keys: %v", pub)
 	}
 	id := jsonNumber(pub[0]["id"])

@@ -191,7 +191,10 @@ func (s *service) TeamsListMembersInOrg(ctx context.Context, params oas.TeamsLis
 	}
 	objs := make([]*obj, len(page.Items))
 	for i, m := range page.Items {
-		objs[i] = x.simpleUser(m.Actor)
+		// role and inherited: the member's own role, or the highest in a
+		// child team, and whether only a child team holds them (captured
+		// for direct members: org-writes teams 018; inherited believed).
+		objs[i] = x.simpleUser(m.Actor).set("role", string(m.Role)).set("inherited", m.Inherited)
 	}
 	items, err := decodeAll[oas.TeamMember](objs)
 	if err != nil {
@@ -414,6 +417,12 @@ func (s *service) ReposListTeams(ctx context.Context, params oas.ReposListTeamsP
 	items, err := s.teams(ctx, x, v, ts, perms)
 	if err != nil {
 		return nil, err
+	}
+	// The list holds the teams granted the repository themselves (a child
+	// team of one isn't listed, captured: org-writes teams 027), so every
+	// access is direct.
+	for i := range items {
+		items[i].AccessSource = oas.NewOptTeamAccessSource(oas.TeamAccessSourceDirect)
 	}
 	path := fmt.Sprintf("/repositories/%d/teams", r.ID)
 	return &oas.ReposListTeamsOKHeaders{Link: optLink(x.link(path, p, page.Total)), Response: items}, nil

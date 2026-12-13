@@ -39,10 +39,10 @@ hovercard: contexts
 hovercard.contexts: message octicon
 email: email primary verified visibility
 # Card 068: keys and social accounts. key-simple (GET /users/{username}/keys)
-# is id and key alone, as GitHub's public key list is (believed: no capture
-# lists a key); last_used is null, nothing uses a key (no SSH transport).
+# is id, key, created_at and last_used (captured: org-writes profile 015);
+# last_used is null, nothing uses a key (no SSH transport).
 key: key id url title created_at verified read_only last_used
-key-simple: id key
+key-simple: id key created_at last_used
 ssh-signing-key: key id title created_at
 social-account: provider url
 
@@ -61,17 +61,18 @@ topic: names
 
 # Teams (card 070; docs/rest-organisation.md "Teams"). Shapes captured in
 # 20261203T121125Z-graphql-shape 002 (team-full, a new team with its
-# organisation). Not served: ldap_dn and enterprise_id (Enterprise only),
+# organisation). Not served: ldap_dn and enterprise_id (Enterprise only).
 # access_source, and a team member's role and inherited ("only when the feature
-# is enabled for the organization", the description). team-repository is the
+# is enabled for the organization", the description) are served: the lab's org
+# has it (captured: org-writes teams 018 and 027). team-repository is the
 # repository media type of teams/check-permissions-for-repo-in-org, which
 # answers 501; listed so the type exists.
-team: id node_id name slug description privacy notification_setting permission permissions url html_url members_url repositories_url type organization_id parent
+team: id node_id name slug description privacy notification_setting permission permissions url html_url members_url repositories_url type organization_id parent access_source
 team.permissions: pull triage push maintain admin
 nullable-team-simple: id node_id url members_url name description permission privacy notification_setting html_url repositories_url slug type organization_id
 team-full: id node_id url html_url name slug description privacy notification_setting permission members_url repositories_url parent members_count repos_count created_at updated_at organization type organization_id
 team-organization: login id node_id url repos_url events_url hooks_url issues_url members_url public_members_url avatar_url description name company blog location email twitter_username is_verified has_organization_projects has_repository_projects public_repos public_gists followers following html_url created_at updated_at archived_at type
-team-member: login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin user_view_type
+team-member: login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin user_view_type role inherited
 team-membership: url role state
 team-repository: id node_id name full_name
 

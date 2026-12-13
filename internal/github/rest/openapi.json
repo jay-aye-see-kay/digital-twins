@@ -17633,6 +17633,15 @@
           },
           "key": {
             "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -22966,6 +22975,16 @@
               "organization"
             ]
           },
+          "access_source": {
+            "description": "How the team's access to the repository was granted. This property is only\npresent when the team is returned in a repository context, such as\n`GET /repos/{owner}/{repo}/teams`.",
+            "type": "string",
+            "enum": [
+              "direct",
+              "organization",
+              "enterprise"
+            ],
+            "example": "direct"
+          },
           "organization_id": {
             "type": "integer",
             "description": "Unique identifier of the organization to which this team belongs",
@@ -23196,6 +23215,20 @@
           "user_view_type": {
             "type": "string",
             "example": "public"
+          },
+          "role": {
+            "type": "string",
+            "description": "The member's role on the team. Only present on the `List team members` endpoint, and only when the feature is enabled for the organization.",
+            "enum": [
+              "member",
+              "maintainer"
+            ],
+            "example": "member"
+          },
+          "inherited": {
+            "type": "boolean",
+            "description": "Whether the user is a member of the team only through a child team. `true` means the membership is inherited from a child team; `false` means the user is a direct (immediate) member of the team. Only present on the `List team members` endpoint, and only when the feature is enabled for the organization.",
+            "example": false
           }
         },
         "required": [

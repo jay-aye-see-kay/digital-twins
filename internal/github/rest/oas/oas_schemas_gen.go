@@ -17692,8 +17692,10 @@ func (*Key) usersGetPublicSSHKeyForAuthenticatedUserRes()    {}
 // Key Simple.
 // Ref: #/components/schemas/key-simple
 type KeySimple struct {
-	ID  int    `json:"id"`
-	Key string `json:"key"`
+	ID        int            `json:"id"`
+	Key       string         `json:"key"`
+	CreatedAt OptDateTime    `json:"created_at"`
+	LastUsed  OptNilDateTime `json:"last_used"`
 }
 
 // GetID returns the value of ID.
@@ -17706,6 +17708,16 @@ func (s *KeySimple) GetKey() string {
 	return s.Key
 }
 
+// GetCreatedAt returns the value of CreatedAt.
+func (s *KeySimple) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetLastUsed returns the value of LastUsed.
+func (s *KeySimple) GetLastUsed() OptNilDateTime {
+	return s.LastUsed
+}
+
 // SetID sets the value of ID.
 func (s *KeySimple) SetID(val int) {
 	s.ID = val
@@ -17714,6 +17726,16 @@ func (s *KeySimple) SetID(val int) {
 // SetKey sets the value of Key.
 func (s *KeySimple) SetKey(val string) {
 	s.Key = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *KeySimple) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetLastUsed sets the value of LastUsed.
+func (s *KeySimple) SetLastUsed(val OptNilDateTime) {
+	s.LastUsed = val
 }
 
 // Color-coded labels help you categorize and filter your issues (just like labels in Gmail).
@@ -33794,6 +33816,52 @@ func (o OptSubIssuesSummary) Or(d SubIssuesSummary) SubIssuesSummary {
 	return d
 }
 
+// NewOptTeamAccessSource returns new OptTeamAccessSource with value set to v.
+func NewOptTeamAccessSource(v TeamAccessSource) OptTeamAccessSource {
+	return OptTeamAccessSource{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptTeamAccessSource is optional TeamAccessSource.
+type OptTeamAccessSource struct {
+	Value TeamAccessSource
+	Set   bool
+}
+
+// IsSet returns true if OptTeamAccessSource was set.
+func (o OptTeamAccessSource) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptTeamAccessSource) Reset() {
+	var v TeamAccessSource
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptTeamAccessSource) SetTo(v TeamAccessSource) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptTeamAccessSource) Get() (v TeamAccessSource, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptTeamAccessSource) Or(d TeamAccessSource) TeamAccessSource {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptTeamFullNotificationSetting returns new OptTeamFullNotificationSetting with value set to v.
 func NewOptTeamFullNotificationSetting(v TeamFullNotificationSetting) OptTeamFullNotificationSetting {
 	return OptTeamFullNotificationSetting{
@@ -33880,6 +33948,52 @@ func (o OptTeamFullPrivacy) Get() (v TeamFullPrivacy, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptTeamFullPrivacy) Or(d TeamFullPrivacy) TeamFullPrivacy {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptTeamMemberRole returns new OptTeamMemberRole with value set to v.
+func NewOptTeamMemberRole(v TeamMemberRole) OptTeamMemberRole {
+	return OptTeamMemberRole{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptTeamMemberRole is optional TeamMemberRole.
+type OptTeamMemberRole struct {
+	Value TeamMemberRole
+	Set   bool
+}
+
+// IsSet returns true if OptTeamMemberRole was set.
+func (o OptTeamMemberRole) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptTeamMemberRole) Reset() {
+	var v TeamMemberRole
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptTeamMemberRole) SetTo(v TeamMemberRole) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptTeamMemberRole) Get() (v TeamMemberRole, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptTeamMemberRole) Or(d TeamMemberRole) TeamMemberRole {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -49187,6 +49301,9 @@ type Team struct {
 	RepositoriesURL     string             `json:"repositories_url"`
 	// The ownership type of the team.
 	Type TeamType `json:"type"`
+	// How the team's access to the repository was granted. This property is only present when the team is
+	// returned in a repository context, such as `GET /repos/{owner}/{repo}/teams`.
+	AccessSource OptTeamAccessSource `json:"access_source"`
 	// Unique identifier of the organization to which this team belongs.
 	OrganizationID OptInt                `json:"organization_id"`
 	Parent         NilNullableTeamSimple `json:"parent"`
@@ -49260,6 +49377,11 @@ func (s *Team) GetRepositoriesURL() string {
 // GetType returns the value of Type.
 func (s *Team) GetType() TeamType {
 	return s.Type
+}
+
+// GetAccessSource returns the value of AccessSource.
+func (s *Team) GetAccessSource() OptTeamAccessSource {
+	return s.AccessSource
 }
 
 // GetOrganizationID returns the value of OrganizationID.
@@ -49342,6 +49464,11 @@ func (s *Team) SetType(val TeamType) {
 	s.Type = val
 }
 
+// SetAccessSource sets the value of AccessSource.
+func (s *Team) SetAccessSource(val OptTeamAccessSource) {
+	s.AccessSource = val
+}
+
 // SetOrganizationID sets the value of OrganizationID.
 func (s *Team) SetOrganizationID(val OptInt) {
 	s.OrganizationID = val
@@ -49350,6 +49477,56 @@ func (s *Team) SetOrganizationID(val OptInt) {
 // SetParent sets the value of Parent.
 func (s *Team) SetParent(val NilNullableTeamSimple) {
 	s.Parent = val
+}
+
+// How the team's access to the repository was granted. This property is only present when the team is
+// returned in a repository context, such as `GET /repos/{owner}/{repo}/teams`.
+type TeamAccessSource string
+
+const (
+	TeamAccessSourceDirect       TeamAccessSource = "direct"
+	TeamAccessSourceOrganization TeamAccessSource = "organization"
+	TeamAccessSourceEnterprise   TeamAccessSource = "enterprise"
+)
+
+// AllValues returns all TeamAccessSource values.
+func (TeamAccessSource) AllValues() []TeamAccessSource {
+	return []TeamAccessSource{
+		TeamAccessSourceDirect,
+		TeamAccessSourceOrganization,
+		TeamAccessSourceEnterprise,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s TeamAccessSource) MarshalText() ([]byte, error) {
+	switch s {
+	case TeamAccessSourceDirect:
+		return []byte(s), nil
+	case TeamAccessSourceOrganization:
+		return []byte(s), nil
+	case TeamAccessSourceEnterprise:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *TeamAccessSource) UnmarshalText(data []byte) error {
+	switch TeamAccessSource(data) {
+	case TeamAccessSourceDirect:
+		*s = TeamAccessSourceDirect
+		return nil
+	case TeamAccessSourceOrganization:
+		*s = TeamAccessSourceOrganization
+		return nil
+	case TeamAccessSourceEnterprise:
+		*s = TeamAccessSourceEnterprise
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Groups of organization members that gives permissions on specified repositories.
@@ -49737,6 +49914,14 @@ type TeamMember struct {
 	Type              string    `json:"type"`
 	SiteAdmin         bool      `json:"site_admin"`
 	UserViewType      OptString `json:"user_view_type"`
+	// The member's role on the team. Only present on the `List team members` endpoint, and only when the
+	// feature is enabled for the organization.
+	Role OptTeamMemberRole `json:"role"`
+	// Whether the user is a member of the team only through a child team. `true` means the membership is
+	// inherited from a child team; `false` means the user is a direct (immediate) member of the team. Only
+	// present on the `List team members` endpoint, and only when the feature is enabled for the
+	// organization.
+	Inherited OptBool `json:"inherited"`
 }
 
 // GetLogin returns the value of Login.
@@ -49834,6 +50019,16 @@ func (s *TeamMember) GetUserViewType() OptString {
 	return s.UserViewType
 }
 
+// GetRole returns the value of Role.
+func (s *TeamMember) GetRole() OptTeamMemberRole {
+	return s.Role
+}
+
+// GetInherited returns the value of Inherited.
+func (s *TeamMember) GetInherited() OptBool {
+	return s.Inherited
+}
+
 // SetLogin sets the value of Login.
 func (s *TeamMember) SetLogin(val string) {
 	s.Login = val
@@ -49927,6 +50122,59 @@ func (s *TeamMember) SetSiteAdmin(val bool) {
 // SetUserViewType sets the value of UserViewType.
 func (s *TeamMember) SetUserViewType(val OptString) {
 	s.UserViewType = val
+}
+
+// SetRole sets the value of Role.
+func (s *TeamMember) SetRole(val OptTeamMemberRole) {
+	s.Role = val
+}
+
+// SetInherited sets the value of Inherited.
+func (s *TeamMember) SetInherited(val OptBool) {
+	s.Inherited = val
+}
+
+// The member's role on the team. Only present on the `List team members` endpoint, and only when the
+// feature is enabled for the organization.
+type TeamMemberRole string
+
+const (
+	TeamMemberRoleMember     TeamMemberRole = "member"
+	TeamMemberRoleMaintainer TeamMemberRole = "maintainer"
+)
+
+// AllValues returns all TeamMemberRole values.
+func (TeamMemberRole) AllValues() []TeamMemberRole {
+	return []TeamMemberRole{
+		TeamMemberRoleMember,
+		TeamMemberRoleMaintainer,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s TeamMemberRole) MarshalText() ([]byte, error) {
+	switch s {
+	case TeamMemberRoleMember:
+		return []byte(s), nil
+	case TeamMemberRoleMaintainer:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *TeamMemberRole) UnmarshalText(data []byte) error {
+	switch TeamMemberRole(data) {
+	case TeamMemberRoleMember:
+		*s = TeamMemberRoleMember
+		return nil
+	case TeamMemberRoleMaintainer:
+		*s = TeamMemberRoleMaintainer
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Team Membership.

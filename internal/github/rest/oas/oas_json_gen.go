@@ -29888,11 +29888,25 @@ func (s *KeySimple) encodeFields(e *jx.Encoder) {
 		e.FieldStart("key")
 		e.Str(s.Key)
 	}
+	{
+		if s.CreatedAt.Set {
+			e.FieldStart("created_at")
+			s.CreatedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.LastUsed.Set {
+			e.FieldStart("last_used")
+			s.LastUsed.Encode(e, json.EncodeDateTime)
+		}
+	}
 }
 
-var jsonFieldsNameOfKeySimple = [2]string{
+var jsonFieldsNameOfKeySimple = [4]string{
 	0: "id",
 	1: "key",
+	2: "created_at",
+	3: "last_used",
 }
 
 // Decode decodes KeySimple from json.
@@ -29927,6 +29941,26 @@ func (s *KeySimple) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"key\"")
+			}
+		case "created_at":
+			if err := func() error {
+				s.CreatedAt.Reset()
+				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "last_used":
+			if err := func() error {
+				s.LastUsed.Reset()
+				if err := s.LastUsed.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_used\"")
 			}
 		default:
 			return d.Skip()
@@ -45176,6 +45210,39 @@ func (s *OptSubIssuesSummary) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes TeamAccessSource as json.
+func (o OptTeamAccessSource) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes TeamAccessSource from json.
+func (o *OptTeamAccessSource) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptTeamAccessSource to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptTeamAccessSource) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptTeamAccessSource) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes TeamFullNotificationSetting as json.
 func (o OptTeamFullNotificationSetting) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -45238,6 +45305,39 @@ func (s OptTeamFullPrivacy) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptTeamFullPrivacy) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes TeamMemberRole as json.
+func (o OptTeamMemberRole) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes TeamMemberRole from json.
+func (o *OptTeamMemberRole) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptTeamMemberRole to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptTeamMemberRole) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptTeamMemberRole) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -71621,6 +71721,12 @@ func (s *Team) encodeFields(e *jx.Encoder) {
 		s.Type.Encode(e)
 	}
 	{
+		if s.AccessSource.Set {
+			e.FieldStart("access_source")
+			s.AccessSource.Encode(e)
+		}
+	}
+	{
 		if s.OrganizationID.Set {
 			e.FieldStart("organization_id")
 			s.OrganizationID.Encode(e)
@@ -71632,7 +71738,7 @@ func (s *Team) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfTeam = [16]string{
+var jsonFieldsNameOfTeam = [17]string{
 	0:  "id",
 	1:  "node_id",
 	2:  "name",
@@ -71647,8 +71753,9 @@ var jsonFieldsNameOfTeam = [16]string{
 	11: "members_url",
 	12: "repositories_url",
 	13: "type",
-	14: "organization_id",
-	15: "parent",
+	14: "access_source",
+	15: "organization_id",
+	16: "parent",
 }
 
 // Decode decodes Team from json.
@@ -71656,7 +71763,7 @@ func (s *Team) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode Team to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -71818,6 +71925,16 @@ func (s *Team) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"type\"")
 			}
+		case "access_source":
+			if err := func() error {
+				s.AccessSource.Reset()
+				if err := s.AccessSource.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"access_source\"")
+			}
 		case "organization_id":
 			if err := func() error {
 				s.OrganizationID.Reset()
@@ -71829,7 +71946,7 @@ func (s *Team) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"organization_id\"")
 			}
 		case "parent":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				if err := s.Parent.Decode(d); err != nil {
 					return err
@@ -71847,9 +71964,10 @@ func (s *Team) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b10011111,
-		0b10111110,
+		0b00111110,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -71891,6 +72009,48 @@ func (s *Team) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *Team) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes TeamAccessSource as json.
+func (s TeamAccessSource) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes TeamAccessSource from json.
+func (s *TeamAccessSource) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TeamAccessSource to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch TeamAccessSource(v) {
+	case TeamAccessSourceDirect:
+		*s = TeamAccessSourceDirect
+	case TeamAccessSourceOrganization:
+		*s = TeamAccessSourceOrganization
+	case TeamAccessSourceEnterprise:
+		*s = TeamAccessSourceEnterprise
+	default:
+		*s = TeamAccessSource(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s TeamAccessSource) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TeamAccessSource) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -72517,9 +72677,21 @@ func (s *TeamMember) encodeFields(e *jx.Encoder) {
 			s.UserViewType.Encode(e)
 		}
 	}
+	{
+		if s.Role.Set {
+			e.FieldStart("role")
+			s.Role.Encode(e)
+		}
+	}
+	{
+		if s.Inherited.Set {
+			e.FieldStart("inherited")
+			s.Inherited.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfTeamMember = [19]string{
+var jsonFieldsNameOfTeamMember = [21]string{
 	0:  "login",
 	1:  "id",
 	2:  "node_id",
@@ -72539,6 +72711,8 @@ var jsonFieldsNameOfTeamMember = [19]string{
 	16: "type",
 	17: "site_admin",
 	18: "user_view_type",
+	19: "role",
+	20: "inherited",
 }
 
 // Decode decodes TeamMember from json.
@@ -72774,6 +72948,26 @@ func (s *TeamMember) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
+		case "role":
+			if err := func() error {
+				s.Role.Reset()
+				if err := s.Role.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"role\"")
+			}
+		case "inherited":
+			if err := func() error {
+				s.Inherited.Reset()
+				if err := s.Inherited.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"inherited\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -72828,6 +73022,46 @@ func (s *TeamMember) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *TeamMember) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes TeamMemberRole as json.
+func (s TeamMemberRole) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes TeamMemberRole from json.
+func (s *TeamMemberRole) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TeamMemberRole to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch TeamMemberRole(v) {
+	case TeamMemberRoleMember:
+		*s = TeamMemberRoleMember
+	case TeamMemberRoleMaintainer:
+		*s = TeamMemberRoleMaintainer
+	default:
+		*s = TeamMemberRole(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s TeamMemberRole) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TeamMemberRole) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
