@@ -201,7 +201,7 @@ func treeModel(repo *model.Repository, repoID int64, o gitmodel.Object, dir stri
 		}
 		out = append(out, &model.TreeEntry{
 			Mode: int(mode), Name: e.Name, NameRaw: base64.StdEncoding.EncodeToString([]byte(e.Name)),
-			Oid: e.SHA, Type: e.Mode.Kind(), Path: &path,
+			Oid: e.SHA, Type: e.Mode.Kind(), Path: &path, Extension: fileExtension(e.Name),
 			PathRaw: new(base64.StdEncoding.EncodeToString([]byte(path))), Repository: repo,
 		})
 	}
@@ -209,6 +209,18 @@ func treeModel(repo *model.Repository, repoID int64, o gitmodel.Object, dir stri
 		ID: ids.NodeGitObject(ids.Tree, repoID, o.SHA), Oid: o.SHA, AbbreviatedOid: o.SHA[:7],
 		Entries: out, Repository: repo,
 	}, nil
+}
+
+// fileExtension is a file name's extension with its dot, as Ruby's
+// File.extname gives it: none for a name without a dot past its leading
+// ones (".gitignore") or ending in one (believed, card 113; not captured).
+func fileExtension(name string) *string {
+	trimmed := strings.TrimLeft(name, ".")
+	i := strings.LastIndexByte(trimmed, '.')
+	if i < 0 || i == len(trimmed)-1 {
+		return nil
+	}
+	return new(trimmed[i:])
 }
 
 // tagModel is an annotated tag; its target is read lazily.

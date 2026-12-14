@@ -1549,3 +1549,49 @@ ComparisonCommitConnection.edges
 ComparisonCommitConnection.nodes
 ComparisonCommitConnection.pageInfo
 ComparisonCommitConnection.totalCount
+
+# Card 113: the rest of milestone 3's git fields. A commit's blame (git
+# blame without -M or -C, checked against git), the file at a path, its
+# repository, web URLs and tree URLs, whether its author committed it, was
+# committed on the web or on behalf of an organisation; submodules from
+# .gitmodules; a tree entry's size, line count, extension and submodule; a
+# comparison's author count; a git actor's avatar. Left "not implemented",
+# with their owners in docs/domain-git.md: signatures (signed commits arrive
+# with pushes), BlameRange.age, TreeEntry.isGenerated, the HTML message
+# fields, a commit's subscription, archive URLs, the commit URLs of blobs,
+# trees and tags, and Comparison.id.
+Commit.blame
+Blame.ranges
+BlameRange.commit
+BlameRange.startingLine
+BlameRange.endingLine
+Commit.file
+Commit.repository
+Commit.commitUrl
+Commit.commitResourcePath
+Commit.treeUrl
+Commit.treeResourcePath
+Commit.authoredByCommitter
+Commit.committedViaWeb
+Commit.onBehalfOf
+Commit.submodules
+Repository.submodules
+SubmoduleConnection.edges
+SubmoduleConnection.nodes
+SubmoduleConnection.pageInfo
+SubmoduleConnection.totalCount
+SubmoduleEdge.cursor
+SubmoduleEdge.node
+Submodule.branch
+Submodule.gitUrl
+Submodule.name
+Submodule.nameRaw
+Submodule.path
+Submodule.pathRaw
+Submodule.subprojectCommitOid
+TreeEntry.size
+TreeEntry.lineCount
+TreeEntry.extension
+TreeEntry.submodule
+ComparisonCommitConnection.authorCount
+GitActor.avatarUrl

@@ -99,6 +99,8 @@ var restUnmatched = []reasoned{
 
 // gqlUnmatched are served GraphQL fields no entity compares, and why.
 var gqlUnmatched = []reasoned{
+	// card 113
+	{"Repository.submodules", "GraphQL only: REST has no list of submodules (its contents read shows one gitlink at a time); parsed from the default branch's .gitmodules, checked against git config by TestGitmodulesMatchGit in internal/gitmodel and tested by TestGitExtrasReads in internal/github/graphql"},
 	// card 098
 	{"Query.search", "search(type: ISSUE) over issues and pull requests: the nodes are the issue and pull request entities' (Repository.issues and pullRequests read the same rows), and the query, the sorts, the position cursors, the counts and the search delay are tested by TestSearchIssues* in internal/github/graphql; REST's GET /search/issues reads the same query"},
 	{"SearchResultItemConnection.issueCount", "search's own connection; tested by TestSearchIssues in internal/github/graphql"},

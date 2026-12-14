@@ -33,6 +33,7 @@ type ResolverRoot interface {
 	Bot() BotResolver
 	Commit() CommitResolver
 	Comparison() ComparisonResolver
+	GitActor() GitActorResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
 	IssueType() IssueTypeResolver
@@ -9924,21 +9925,31 @@ type CommitResolver interface {
 	Additions(ctx context.Context, obj *model.Commit) (int, error)
 
 	Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error)
+	Blame(ctx context.Context, obj *model.Commit, path string) (*model.Blame, error)
 
 	ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error)
 
 	Deletions(ctx context.Context, obj *model.Commit) (int, error)
 
+	File(ctx context.Context, obj *model.Commit, path string) (*model.TreeEntry, error)
 	History(ctx context.Context, obj *model.Commit, after *string, author *model.CommitAuthor, before *string, first *int, last *int, path *string, since *string, until *string) (*model.CommitHistoryConnection, error)
 
+	OnBehalfOf(ctx context.Context, obj *model.Commit) (*model.Organization, error)
 	Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error)
 
+	Repository(ctx context.Context, obj *model.Commit) (*model.Repository, error)
+
 	Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error)
+
+	Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error)
 
 	Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error)
 }
 type ComparisonResolver interface {
 	Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error)
+}
+type GitActorResolver interface {
+	AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error)
 }
 type IssueResolver interface {
 	AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error)
@@ -10521,7 +10532,7 @@ type RepositoryResolver interface {
 
 	StargazerCount(ctx context.Context, obj *model.Repository) (int, error)
 	Stargazers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error)
-
+	Submodules(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error)
 	SuggestedActors(ctx context.Context, obj *model.Repository, after *string, before *string, capabilities []model.RepositorySuggestedActorFilter, first *int, last *int, loginNames *string, query *string) (*model.ActorConnection, error)
 
 	ViewerCanCreateIssues(ctx context.Context, obj *model.Repository) (bool, error)
@@ -10566,7 +10577,12 @@ type TopicResolver interface {
 	Stargazers(ctx context.Context, obj *model.Topic, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error)
 }
 type TreeEntryResolver interface {
+	LineCount(ctx context.Context, obj *model.TreeEntry) (*int, error)
+
 	Object(ctx context.Context, obj *model.TreeEntry) (model.GitObject, error)
+
+	Size(ctx context.Context, obj *model.TreeEntry) (int, error)
+	Submodule(ctx context.Context, obj *model.TreeEntry) (*model.Submodule, error)
 }
 type UnlockLockablePayloadResolver interface {
 	Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error)
@@ -182373,7 +182389,8 @@ func (ec *executionContext) _Commit_blame(ctx context.Context, field graphql.Col
 			return ec.fieldContext_Commit_blame(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Blame, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().Blame(ctx, obj, fc.Args["path"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Blame) graphql.Marshaler {
@@ -182387,8 +182404,8 @@ func (ec *executionContext) fieldContext_Commit_blame(ctx context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Blame(ctx, field)
 		},
@@ -182738,7 +182755,8 @@ func (ec *executionContext) _Commit_file(ctx context.Context, field graphql.Coll
 			return ec.fieldContext_Commit_file(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.File, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().File(ctx, obj, fc.Args["path"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.TreeEntry) graphql.Marshaler {
@@ -182752,8 +182770,8 @@ func (ec *executionContext) fieldContext_Commit_file(ctx context.Context, field 
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TreeEntry(ctx, field)
 		},
@@ -182986,7 +183004,7 @@ func (ec *executionContext) _Commit_onBehalfOf(ctx context.Context, field graphq
 			return ec.fieldContext_Commit_onBehalfOf(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.OnBehalfOf, nil
+			return ec.Resolvers.Commit().OnBehalfOf(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Organization) graphql.Marshaler {
@@ -183000,8 +183018,8 @@ func (ec *executionContext) fieldContext_Commit_onBehalfOf(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Organization(ctx, field)
 		},
@@ -183085,7 +183103,7 @@ func (ec *executionContext) _Commit_repository(ctx context.Context, field graphq
 			return ec.fieldContext_Commit_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.Commit().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -183099,8 +183117,8 @@ func (ec *executionContext) fieldContext_Commit_repository(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -183236,7 +183254,8 @@ func (ec *executionContext) _Commit_submodules(ctx context.Context, field graphq
 			return ec.fieldContext_Commit_submodules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Submodules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().Submodules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SubmoduleConnection) graphql.Marshaler {
@@ -183250,8 +183269,8 @@ func (ec *executionContext) fieldContext_Commit_submodules(ctx context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_SubmoduleConnection(ctx, field)
 		},
@@ -214504,7 +214523,8 @@ func (ec *executionContext) _GitActor_avatarUrl(ctx context.Context, field graph
 			return ec.fieldContext_GitActor_avatarUrl(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.AvatarURL, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.GitActor().AvatarURL(ctx, obj, fc.Args["size"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -214518,8 +214538,8 @@ func (ec *executionContext) fieldContext_GitActor_avatarUrl(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "GitActor",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type URI does not have child fields")
 		},
@@ -320373,7 +320393,8 @@ func (ec *executionContext) _Repository_submodules(ctx context.Context, field gr
 			return ec.fieldContext_Repository_submodules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Submodules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Submodules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SubmoduleConnection) graphql.Marshaler {
@@ -320387,8 +320408,8 @@ func (ec *executionContext) fieldContext_Repository_submodules(ctx context.Conte
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_SubmoduleConnection(ctx, field)
 		},
@@ -345129,7 +345150,7 @@ func (ec *executionContext) _TreeEntry_lineCount(ctx context.Context, field grap
 			return ec.fieldContext_TreeEntry_lineCount(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LineCount, nil
+			return ec.Resolvers.TreeEntry().LineCount(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
@@ -345140,7 +345161,7 @@ func (ec *executionContext) _TreeEntry_lineCount(ctx context.Context, field grap
 	)
 }
 func (ec *executionContext) fieldContext_TreeEntry_lineCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TreeEntry", field, false, false, "Int")
+	return graphql.NewScalarFieldContext("TreeEntry", field, true, true, "Int")
 }
 
 func (ec *executionContext) _TreeEntry_mode(ctx context.Context, field graphql.CollectedField, obj *model.TreeEntry) (ret graphql.Marshaler) {
@@ -345354,7 +345375,7 @@ func (ec *executionContext) _TreeEntry_size(ctx context.Context, field graphql.C
 			return ec.fieldContext_TreeEntry_size(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Size, nil
+			return ec.Resolvers.TreeEntry().Size(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -345365,7 +345386,7 @@ func (ec *executionContext) _TreeEntry_size(ctx context.Context, field graphql.C
 	)
 }
 func (ec *executionContext) fieldContext_TreeEntry_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TreeEntry", field, false, false, "Int")
+	return graphql.NewScalarFieldContext("TreeEntry", field, true, true, "Int")
 }
 
 func (ec *executionContext) _TreeEntry_submodule(ctx context.Context, field graphql.CollectedField, obj *model.TreeEntry) (ret graphql.Marshaler) {
@@ -345377,7 +345398,7 @@ func (ec *executionContext) _TreeEntry_submodule(ctx context.Context, field grap
 			return ec.fieldContext_TreeEntry_submodule(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Submodule, nil
+			return ec.Resolvers.TreeEntry().Submodule(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Submodule) graphql.Marshaler {
@@ -345391,8 +345412,8 @@ func (ec *executionContext) fieldContext_TreeEntry_submodule(_ context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "TreeEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Submodule(ctx, field)
 		},
@@ -412918,10 +412939,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_authors(ctx, field, obj)
 				})
 		case "blame":
-			out.Values[i] = ec._Commit_blame(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_blame(ctx, field, obj)
+				})
 		case "changedFiles":
 			out.Values[i] = ec._Commit_changedFiles(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -412980,10 +413002,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "file":
-			out.Values[i] = ec._Commit_file(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_file(ctx, field, obj)
+				})
 		case "history":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -413026,10 +413049,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "onBehalfOf":
-			out.Values[i] = ec._Commit_onBehalfOf(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_onBehalfOf(ctx, field, obj)
+				})
 		case "parents":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -413042,10 +413066,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._Commit_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._Commit_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -413068,10 +413093,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "submodules":
-			out.Values[i] = ec._Commit_submodules(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_submodules(ctx, field, obj)
+				})
 		case "tarballUrl":
 			out.Values[i] = ec._Commit_tarballUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -425574,29 +425600,30 @@ func (ec *executionContext) _GitActor(ctx context.Context, sel ast.SelectionSet,
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("GitActor")
 		case "avatarUrl":
-			out.Values[i] = ec._GitActor_avatarUrl(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._GitActor_avatarUrl(ctx, field, obj)
+				})
 		case "date":
 			out.Values[i] = ec._GitActor_date(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "email":
 			out.Values[i] = ec._GitActor_email(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._GitActor_name(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "user":
 			out.Values[i] = ec._GitActor_user(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -455305,10 +455332,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 					return ec._Repository_stargazers(ctx, field, obj)
 				})
 		case "submodules":
-			out.Values[i] = ec._Repository_submodules(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_submodules(ctx, field, obj)
+				})
 		case "suggestedActors":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -464784,10 +464812,11 @@ func (ec *executionContext) _TreeEntry(ctx context.Context, sel ast.SelectionSet
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lineCount":
-			out.Values[i] = ec._TreeEntry_lineCount(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._TreeEntry_lineCount(ctx, field, obj)
+				})
 		case "mode":
 			out.Values[i] = ec._TreeEntry_mode(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -464830,15 +464859,17 @@ func (ec *executionContext) _TreeEntry(ctx context.Context, sel ast.SelectionSet
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "size":
-			out.Values[i] = ec._TreeEntry_size(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._TreeEntry_size(ctx, field, obj)
+				})
 		case "submodule":
-			out.Values[i] = ec._TreeEntry_submodule(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._TreeEntry_submodule(ctx, field, obj)
+				})
 		case "type":
 			out.Values[i] = ec._TreeEntry_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

@@ -269,10 +269,22 @@ func gitActor(g prproj.GitIdentity) *model.GitActor {
 	return a
 }
 
+// commitModel is a commit. Card 113's fields are believed, none captured:
+// commitUrl and commitResourcePath are its url and resourcePath; treeUrl
+// and treeResourcePath browse its tree at the commit (/tree/<oid>, as
+// GitHub's web links do); authoredByCommitter is whether the author and the
+// committer have the same name and email; committedViaWeb is whether GitHub
+// committed it (GitHub <noreply@github.com>, the web-flow identity its web
+// edits, merges and generated commits carry).
 func commitModel(c prproj.Commit) *model.Commit {
 	path := fmt.Sprintf("/%s/commit/%s", c.Repo, c.SHA)
+	tree := fmt.Sprintf("/%s/tree/%s", c.Repo, c.SHA)
 	return &model.Commit{
-		ID: c.NodeID(), Oid: c.SHA, AbbreviatedOid: c.SHA[:7], Message: c.Message,
+		CommitURL: webURL + strings.TrimPrefix(path, "/"), CommitResourcePath: path,
+		TreeURL: webURL + strings.TrimPrefix(tree, "/"), TreeResourcePath: tree,
+		AuthoredByCommitter: c.Author.Name == c.Committer.Name && c.Author.Email == c.Committer.Email,
+		CommittedViaWeb:     c.Committer.Name == "GitHub" && c.Committer.Email == "noreply@github.com",
+		ID:                  c.NodeID(), Oid: c.SHA, AbbreviatedOid: c.SHA[:7], Message: c.Message,
 		MessageHeadline: headline(c.Message), MessageBody: messageBody(c.Message),
 		Author: gitActor(c.Author), Committer: gitActor(c.Committer),
 		AuthoredDate: timestamp(c.Author.At), CommittedDate: timestamp(c.Committer.At),

@@ -27,7 +27,7 @@ Milestone 1 (cards 063 to 084) and milestone 2 (088's plan, cards 089 to 103) ar
 | 110 | [Branches](../ready/110-branch-operations-api.md): list, get, rename, merge, merge upstream; `mergeBranch` | 107, 109 | `merge-upstream`, GraphQL |
 | 111 | [Contents](../ready/111-contents-api-files.md): files, directories, readme, archives; `createCommitOnBranch` | 106, 107 | happy-path delete, GraphQL |
 | 112 | [Tags, contributors, hash algorithm, forks, templates, commit search](../ready/112-repository-git-extras.md) | 107, 109, 111 | most of it |
-| 113 | [The rest of the GraphQL](../ready/113-git-graphql-rest.md): blame, submodules, signatures | 108, 109 | yes |
+| 113 | [The rest of the GraphQL](../done/113-git-graphql-rest.md): blame, submodules, signatures | 108, 109 | yes |
 | 114 | [Pushes over smart HTTP](../ready/114-git-push-http.md) (the second half of [git push groundwork](../backlog/git-push-groundwork.md)) | 106, 107 | yes, for GitHub's answers |
 | 115 | [Check milestone 3](../ready/115-milestone-three-check.md): `causeM3` removed, MET | all | for recaptures |
 

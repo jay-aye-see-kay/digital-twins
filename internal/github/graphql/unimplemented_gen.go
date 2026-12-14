@@ -41,6 +41,12 @@ func (Unimplemented) Comparison() exec.ComparisonResolver { return Unimplemented
 // UnimplementedComparison answers "not implemented" for every field of Comparison.
 type UnimplementedComparison struct{}
 
+// GitActor returns exec.GitActorResolver implementation.
+func (Unimplemented) GitActor() exec.GitActorResolver { return UnimplementedGitActor{} }
+
+// UnimplementedGitActor answers "not implemented" for every field of GitActor.
+type UnimplementedGitActor struct{}
+
 // Issue returns exec.IssueResolver implementation.
 func (Unimplemented) Issue() exec.IssueResolver { return UnimplementedIssue{} }
 
@@ -229,6 +235,10 @@ func (UnimplementedCommit) Authors(ctx context.Context, obj *model.Commit, after
 	var zero *model.GitActorConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) Blame(ctx context.Context, obj *model.Commit, path string) (*model.Blame, error) {
+	var zero *model.Blame
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error) {
 	var zero *int
 	return zero, notImplemented(ctx)
@@ -237,16 +247,32 @@ func (UnimplementedCommit) Deletions(ctx context.Context, obj *model.Commit) (in
 	var zero int
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) File(ctx context.Context, obj *model.Commit, path string) (*model.TreeEntry, error) {
+	var zero *model.TreeEntry
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) History(ctx context.Context, obj *model.Commit, after *string, author *model.CommitAuthor, before *string, first *int, last *int, path *string, since *string, until *string) (*model.CommitHistoryConnection, error) {
 	var zero *model.CommitHistoryConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) OnBehalfOf(ctx context.Context, obj *model.Commit) (*model.Organization, error) {
+	var zero *model.Organization
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error) {
 	var zero *model.CommitConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) Repository(ctx context.Context, obj *model.Commit) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error) {
 	var zero model.GitSignature
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error) {
+	var zero *model.SubmoduleConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error) {
@@ -255,6 +281,10 @@ func (UnimplementedCommit) Tree(ctx context.Context, obj *model.Commit) (*model.
 }
 func (UnimplementedComparison) Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error) {
 	var zero *model.ComparisonCommitConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedGitActor) AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error) {
+	var zero string
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error) {
@@ -2157,6 +2187,10 @@ func (UnimplementedRepository) Stargazers(ctx context.Context, obj *model.Reposi
 	var zero *model.StargazerConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepository) Submodules(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error) {
+	var zero *model.SubmoduleConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) SuggestedActors(ctx context.Context, obj *model.Repository, after *string, before *string, capabilities []model.RepositorySuggestedActorFilter, first *int, last *int, loginNames *string, query *string) (*model.ActorConnection, error) {
 	var zero *model.ActorConnection
 	return zero, notImplemented(ctx)
@@ -2253,8 +2287,20 @@ func (UnimplementedTopic) Stargazers(ctx context.Context, obj *model.Topic, afte
 	var zero *model.StargazerConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedTreeEntry) LineCount(ctx context.Context, obj *model.TreeEntry) (*int, error) {
+	var zero *int
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedTreeEntry) Object(ctx context.Context, obj *model.TreeEntry) (model.GitObject, error) {
 	var zero model.GitObject
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedTreeEntry) Size(ctx context.Context, obj *model.TreeEntry) (int, error) {
+	var zero int
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedTreeEntry) Submodule(ctx context.Context, obj *model.TreeEntry) (*model.Submodule, error) {
+	var zero *model.Submodule
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedUnlockLockablePayload) Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error) {

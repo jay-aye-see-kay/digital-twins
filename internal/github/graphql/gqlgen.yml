@@ -120,6 +120,7 @@ models:
   Repository:
     fields:
       object: { resolver: true }
+      submodules: { resolver: true }
       owner: { resolver: true }
       parent: { resolver: true }
       forkCount: { resolver: true }
@@ -349,6 +350,16 @@ models:
       additions: { resolver: true }
       deletions: { resolver: true }
       changedFilesIfAvailable: { resolver: true }
+      # Card 113: blame, a file, submodules and the organisation a commit
+      # was made for, read from the git database and the projection.
+      repository: { resolver: true }
+      file: { resolver: true }
+      blame: { resolver: true }
+      submodules: { resolver: true }
+      onBehalfOf: { resolver: true }
+  GitActor:
+    fields:
+      avatarUrl: { resolver: true }
   Comparison:
     fields:
       commits: { resolver: true }
@@ -356,6 +367,9 @@ models:
   TreeEntry:
     fields:
       object: { resolver: true }
+      size: { resolver: true }
+      lineCount: { resolver: true }
+      submodule: { resolver: true }
   Tag:
     fields:
       target: { resolver: true }

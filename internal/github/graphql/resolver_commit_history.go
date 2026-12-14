@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
@@ -221,6 +222,10 @@ func (cr comparisonResolver) Commits(ctx context.Context, obj *model.Comparison,
 		return nil, fmt.Errorf("%w: a comparison's ends aren't in the git database", ErrUnexpected)
 	}
 	cmp, _ := g.Compare(b, h)
+	authors, err := cr.authorCount(ctx, g.RepoID, cmp.Ahead)
+	if err != nil {
+		return nil, err
+	}
 	return serveConn(ctx, prArgs(first, last, after, before, "commits"), true,
 		func(p projection.PageArgs) (projection.Paged[string], error) {
 			return projection.PaginatePositions(cmp.Ahead, p)
@@ -231,7 +236,26 @@ func (cr comparisonResolver) Commits(ctx context.Context, obj *model.Comparison,
 				return &model.CommitEdge{Cursor: cursor, Node: n}
 			},
 			assemble: func(nodes []*model.Commit, edges []*model.CommitEdge, total int, info *model.PageInfo) *model.ComparisonCommitConnection {
-				return &model.ComparisonCommitConnection{Edges: edges, Nodes: nodes, PageInfo: info, TotalCount: total}
+				return &model.ComparisonCommitConnection{Edges: edges, Nodes: nodes, PageInfo: info, TotalCount: total, AuthorCount: authors}
 			},
 		})
+}
+
+// authorCount is the number of different people who wrote the commits, as
+// authors or as co-authors in Co-authored-by trailers, told apart by email
+// regardless of case (believed: the schema's "the total count of authors
+// and co-authors across all commits"; not captured).
+func (cr comparisonResolver) authorCount(ctx context.Context, repoID int64, shas []string) (int, error) {
+	seen := map[string]bool{}
+	for _, sha := range shas {
+		c, err := cr.r.pulls.Commit(ctx, viewerOf(ctx), repoID, sha)
+		if err != nil {
+			return 0, fail(err, "Could not resolve to a Commit.")
+		}
+		seen[strings.ToLower(c.Author.Email)] = true
+		for _, co := range c.CoAuthors {
+			seen[strings.ToLower(co.Email)] = true
+		}
+	}
+	return len(seen), nil
 }

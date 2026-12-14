@@ -146,6 +146,33 @@ The rest of milestone 3's REST operations (card [112](../tasks/done/112-reposito
 - `repos/create-using-template`: `repo_generated{template, owner, name, description, visibility, include_all_branches}` makes a repository from one marked `is_template`. It is no fork: a network of its own, default labels, and one new root commit per branch it takes (the template's default branch, or every branch with `include_all_branches`), with the tip's files and modes, the message "Initial commit", authored by the caller and committed by GitHub, at the event's time. The domain and the projection build it with the same function (`prdomain.GeneratedHistory`). All of it is believed from GitHub's docs: nothing records it (card 051 part 2). A repository that isn't a template, a name the account has, an owner that isn't there and custom properties are not implemented; the scope is the creates' (`repo`, or `public_repo` for a public result), and the 201 is the create's.
 - `search/commits`: the default branches' commits of the repositories the viewer can search, by keywords in the message and the qualifiers `user:`, `org:`, `repo:`, `author:`, `committer:`, `author-name:`, `author-email:`, `author-date:` (and the committer's), `merge:`, `hash:`, `parent:`, `tree:` and `is:`; best match or `author-date` and `committer-date` sorts, best match newest committed first. An item's `committer` is a git user, as the description's example has it, and `score` is 1. Any other qualifier or sort, and a search delay above 0 (the twin keeps no time a commit was indexed), is not implemented. Believed: the only recordings are the flagged admin's 422, which `flaggedSearch` gives.
 
+## GraphQL's blame, files, submodules and the rest
+
+Milestone 3's remaining GraphQL fields (card [113](../tasks/done/113-git-graphql-rest.md)), in `resolver_git_extras.go`. No capture reads any of them (card 051 part 2 records `git-graphql`), so each is believed, from the schema's descriptions and git's behaviour:
+
+- `Commit.blame(path)`: `gitmodel`'s `Blame`, git blame without `-M` or `-C`. Each line goes to the newest commit that changed it: a commit passes to a parent the lines git's default diff leaves alone, a parent with the very same file takes all of them, a merge offers its lines to each parent in turn, and a file missing from a parent is followed through a rename. Commits are taken newest committer date first, as git's queue takes them. Ranges are `git blame --porcelain`'s groups. `TestBlameMatchesGit` checks it against git on 40 random histories with merges, renames and dates out of order. A path that isn't a file, a submodule and a binary file are not implemented.
+- `Commit.file(path)`: the tree entry at the path, null if there is none. `Commit.repository`, `commitUrl` and `commitResourcePath` (the commit's `url` and `resourcePath`), and `treeUrl` and `treeResourcePath` (`/owner/name/tree/<oid>`).
+- `Commit.authoredByCommitter`: the author and the committer have the same name and email. `committedViaWeb`: GitHub committed it (`GitHub <noreply@github.com>`, as its web edits, merges and generated commits are). `onBehalfOf`: the organisation an `on-behalf-of: @org <email>` trailer in the last paragraph names, null without one.
+- Submodules (`Repository.submodules`, at the default branch, and `Commit.submodules`): `.gitmodules` read as git reads a config file (`ParseGitmodules`, checked against `git config --list`), in the file's order, leaving out a section without a path or a url. `gitUrl` is the url as written, and `subprojectCommitOid` the commit the gitlink at the path pins, null if there is none.
+- `TreeEntry.size` (a blob's bytes, 0 for a tree or a submodule), `lineCount` (a text blob's lines, a last line without a newline counted; null otherwise) and `extension` (Ruby's `File.extname`: `.txt`, none for `.gitignore`). `submodule` is null for an entry that isn't one.
+- `ComparisonCommitConnection.authorCount`: the different authors and `Co-authored-by` co-authors of the commits, told apart by email regardless of case.
+- `GitActor.avatarUrl(size)`: the avatar of the account the email belongs to.
+
+These answer "not implemented", each with what would bring it:
+
+| Field | Why | Owner |
+| --- | --- | --- |
+| `GpgSignature`, `SshSignature`, `SmimeSignature`, `UnknownSignature` (every field) | Nothing the twin makes is signed, and it holds no keys to check a signature with: `Commit.signature` is null for an unsigned commit and not implemented for a signed one | Signed commits, below: pushed commits keep their exact bytes once [git push groundwork](../tasks/backlog/git-push-groundwork.md) lands |
+| `BlameRange.age` | GitHub's quantile formula isn't known | A `git-graphql` recording (card 051 part 2) |
+| `TreeEntry.isGenerated` (and `language`) | Linguist's rules, which the twin doesn't run | Linguist, below |
+| `TreeEntry.submodule` of a submodule | An entry doesn't know the commit whose `.gitmodules` names it (a tree is reached by oid too) | A `git-graphql` recording, to see what GitHub reads it from |
+| `GitActor.avatarUrl` of an email that is no account's | GitHub's avatar-by-email URL isn't known | A `git-graphql` recording |
+| `Commit.messageHeadlineHTML`, `messageBodyHTML` | GitHub's rendering of a commit message (linking, truncation) isn't known | A `git-graphql` recording |
+| `Commit.viewerCanSubscribe`, `viewerSubscription` | Commit subscriptions aren't modelled | Notifications, a later domain |
+| `Commit.tarballUrl`, `zipballUrl`, and `commitUrl` and `commitResourcePath` of a `Blob`, `Tree` or `Tag` | The URLs' forms aren't known | A `git-graphql` recording |
+| `Comparison.id` | The node ID's form isn't known | A `git-graphql` recording |
+
 ## Not built yet
 
 - **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).
+- **Linguist.** A file's language and whether it is generated (`TreeEntry.language` and `isGenerated`, a repository's languages), which GitHub decides with linguist's rules.
