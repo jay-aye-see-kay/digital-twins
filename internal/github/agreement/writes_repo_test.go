@@ -71,3 +71,39 @@ func TestRepoWritesReadBackAcrossAPIs(t *testing.T) {
 		entityAgrees(t, en, repository(), d.repo, viewers...)
 	}
 }
+
+// TestForkReadsBackAcrossAPIs (card 112): a fork REST makes is GraphQL's to
+// read, with its parent, as the repository entity compares a seeded fork.
+func TestForkReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	cl := en.client(t, "", 100)
+	frank := viewerNamed("frank")
+	r := cl.send(http.MethodPost, "/repos/acme/api/forks", frank.Token, "", `{"name":"api-fork","default_branch_only":true}`)
+	if r.status != http.StatusAccepted {
+		t.Fatalf("REST fork: %d %s", r.status, r.raw)
+	}
+	if obj(obj(r.body)["parent"])["full_name"] != "acme/api" {
+		t.Errorf("the fork's parent: %v", obj(r.body)["parent"])
+	}
+	entityAgrees(t, en, repository(), "frank/api-fork", "owen", "alice", "dana", "erin", "frank", "")
+	wantSeen(t, en, "erin", "frank/api-fork", true)
+}
+
+// TestGeneratedReadsBackAcrossAPIs: a repository made from a template
+// (repos/create-using-template) reads the same over both APIs.
+func TestGeneratedReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	cl := en.client(t, "", 100)
+	r := cl.send(http.MethodPatch, "/repos/acme/api", viewerNamed("owen").Token, "", `{"is_template":true}`)
+	if r.status != http.StatusOK {
+		t.Fatalf("REST is_template: %d %s", r.status, r.raw)
+	}
+	r = cl.send(http.MethodPost, "/repos/acme/api/generate", viewerNamed("frank").Token, "", `{"name":"kit","description":"from api"}`)
+	if r.status != http.StatusCreated {
+		t.Fatalf("REST generate: %d %s", r.status, r.raw)
+	}
+	entityAgrees(t, en, repository(), "frank/kit", "owen", "alice", "dana", "erin", "frank", "")
+	wantSeen(t, en, "erin", "frank/kit", true)
+}

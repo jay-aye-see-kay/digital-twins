@@ -16,13 +16,14 @@ type Domain struct {
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
 	apps          map[string]*app
-	installations map[string]*installation       // by lowercase "org/slug"
-	tokens        map[string]string              // token to the holder's lowercase login
-	forked        []func(RepoForked)             // OnForked
-	teams         map[string]*team               // by lowercase "org/slug" (events_team.go)
-	social        social                         // follows, SSH keys and social accounts (card 068)
-	primaries     map[string]string              // a user's primary email address, folded (card 080)
-	hasBranch     func(repo, branch string) bool // KnowBranches
+	installations map[string]*installation              // by lowercase "org/slug"
+	tokens        map[string]string                     // token to the holder's lowercase login
+	forked        []func(RepoForked)                    // OnForked
+	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
+	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
+	social        social                                // follows, SSH keys and social accounts (card 068)
+	primaries     map[string]string                     // a user's primary email address, folded (card 080)
+	hasBranch     func(repo, branch string) bool        // KnowBranches
 
 	// blocks is each blocker's blocked users, lowercase (card 078).
 	blocks        map[string]map[string]bool
@@ -183,6 +184,7 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetupTime); zero for a fork
 	settings      RepoSettings
+	isTemplate    bool // a template repository (is_template), which RepoGenerated copies
 }
 
 type app struct {
@@ -267,7 +269,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		MembershipPublicised{}, MembershipConcealed{}, MemberRemoved{},
 		OrgInvitationCancelled{}, MemberConvertedToOutsideCollaborator{}, OutsideCollaboratorRemoved{}, InvitationLimitsSet{},
 		RepoCreated{}, RepoSettingsChanged{}, RepoVisibilityChanged{},
-		RepoArchived{}, RepoUnarchived{}, RepoForked{}, RepoDeleted{},
+		RepoArchived{}, RepoUnarchived{}, RepoForked{}, RepoDeleted{}, RepoGenerated{},
 		RepoTopicsReplaced{},
 		CollaboratorAdded{}, CollaboratorPermissionChanged{}, CollaboratorRemoved{},
 		CollaboratorInvited{}, CollaboratorInvitationAccepted{}, CollaboratorInvitationRemoved{},

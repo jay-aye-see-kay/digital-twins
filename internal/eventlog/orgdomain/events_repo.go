@@ -17,6 +17,7 @@ const (
 	TypeRepoUnarchived                eventlog.Type = "repo_unarchived"
 	TypeRepoForked                    eventlog.Type = "repo_forked"
 	TypeRepoDeleted                   eventlog.Type = "repo_deleted"
+	TypeRepoGenerated                 eventlog.Type = "repo_generated"
 	TypeCollaboratorAdded             eventlog.Type = "collaborator_added"
 	TypeCollaboratorPermissionChanged eventlog.Type = "collaborator_permission_changed"
 	TypeCollaboratorRemoved           eventlog.Type = "collaborator_removed"
@@ -105,6 +106,7 @@ func (p RepoCreated) apply(d *Domain, ev eventlog.Event) {
 	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
 	r.defaultBranch = branch
 	p.Change(&r.settings)
+	r.isTemplate = p.IsTemplate
 	r.setUpAt = ev.At.Add(SetupTime)
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
@@ -200,6 +202,9 @@ func (p RepoSettingsChanged) apply(d *Domain, _ eventlog.Event) {
 	r := d.repos[fold(p.Repo)]
 	if p.DefaultBranch != nil {
 		r.defaultBranch = *p.DefaultBranch
+	}
+	if p.IsTemplate != nil {
+		r.isTemplate = *p.IsTemplate
 	}
 	p.Change(&r.settings)
 }

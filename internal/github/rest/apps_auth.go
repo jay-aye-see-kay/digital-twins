@@ -233,6 +233,8 @@ repos/remove-collaborator                       allowed
 repos/update-invitation                         allowed
 repos/delete-invitation                         allowed
 repos/create-in-org                             unmodelled
+repos/create-fork                               unmodelled
+repos/create-using-template                     unmodelled
 orgs/update                                     unmodelled
 orgs/block-user                                 unmodelled
 orgs/unblock-user                               unmodelled

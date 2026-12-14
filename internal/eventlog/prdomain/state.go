@@ -180,6 +180,7 @@ type reactionKey struct {
 func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
+	org.OnGenerated(d.generated)
 	org.KnowBranches(d.hasBranch)
 	return d
 }

@@ -124,6 +124,8 @@ func story() []step {
 		{"alice", orgdomain.RepoUnarchived{Repo: "acme/web"}},
 		{"dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Public, AutoInit: true}},
 		{"bob", orgdomain.RepoForked{Source: "dave/tools", Owner: "bob", Name: "tools"}},
+		{"dave", orgdomain.RepoSettingsChanged{Repo: "dave/tools", IsTemplate: new(true)}},
+		{"bob", orgdomain.RepoGenerated{Template: "dave/tools", Owner: "bob", Name: "kit", Visibility: orgdomain.Public}},
 		{"alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.Triage}},
 		{"alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "dave", Permission: orgdomain.Write}},
 		{"alice", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "dave"}},

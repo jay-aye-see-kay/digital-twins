@@ -32,33 +32,39 @@ var (
 	rn130AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn194AllowedHeaders = map[string]string{
+	rn195AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
+	}
+	rn251AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn243AllowedHeaders = map[string]string{
-		"POST": "Content-Type",
-	}
-	rn235AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn237AllowedHeaders = map[string]string{
+	rn245AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn242AllowedHeaders = map[string]string{
+	rn250AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn9AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn228AllowedHeaders = map[string]string{
+	rn235AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn189AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn196AllowedHeaders = map[string]string{
+	rn197AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"PUT":    "Content-Type",
+	}
+	rn194AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
+	}
+	rn199AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
 	}
 	rn44AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
@@ -78,7 +84,7 @@ var (
 	rn50AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn199AllowedHeaders = map[string]string{
+	rn202AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
 	rn78AllowedHeaders = map[string]string{
@@ -128,7 +134,7 @@ var (
 	rn85AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn227AllowedHeaders = map[string]string{
+	rn234AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn81AllowedHeaders = map[string]string{
@@ -143,16 +149,16 @@ var (
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn205AllowedHeaders = map[string]string{
+	rn208AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn16AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn280AllowedHeaders = map[string]string{
+	rn288AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn256AllowedHeaders = map[string]string{
+	rn264AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn137AllowedHeaders = map[string]string{
@@ -161,11 +167,11 @@ var (
 	rn193AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn249AllowedHeaders = map[string]string{
+	rn257AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
-	rn257AllowedHeaders = map[string]string{
+	rn265AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 )
@@ -1399,7 +1405,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn194AllowedHeaders,
+											allowedHeaders: rn195AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1429,7 +1435,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn243AllowedHeaders,
+											allowedHeaders: rn251AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1475,7 +1481,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn235AllowedHeaders,
+												allowedHeaders: rn243AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "application/json",
 											})
@@ -1592,7 +1598,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn237AllowedHeaders,
+															allowedHeaders: rn245AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -1695,7 +1701,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														default:
 															s.notAllowed(w, r, notAllowedParams{
 																allowedMethods: "DELETE,GET,PUT",
-																allowedHeaders: rn242AllowedHeaders,
+																allowedHeaders: rn250AllowedHeaders,
 																acceptPost:     "",
 																acceptPatch:    "",
 															})
@@ -2017,7 +2023,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn228AllowedHeaders,
+													allowedHeaders: rn235AllowedHeaders,
 													acceptPost:     "application/json",
 													acceptPatch:    "",
 												})
@@ -2300,54 +2306,96 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 									}
 
-								case 'n': // Prefix: "ntents/"
+								case 'n': // Prefix: "nt"
 
-									if l := len("ntents/"); len(elem) >= l && elem[0:l] == "ntents/" {
+									if l := len("nt"); len(elem) >= l && elem[0:l] == "nt" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "path"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
+									if len(elem) == 0 {
 										break
 									}
-									args[2] = elem
-									elem = ""
+									switch elem[0] {
+									case 'e': // Prefix: "ents/"
 
-									if len(elem) == 0 {
-										// Leaf node.
-										switch r.Method {
-										case "DELETE":
-											s.handleReposDeleteFileRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										case "GET":
-											s.handleReposGetContentRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										case "PUT":
-											s.handleReposCreateOrUpdateFileContentsRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "DELETE,GET,PUT",
-												allowedHeaders: rn196AllowedHeaders,
-												acceptPost:     "",
-												acceptPatch:    "",
-											})
+										if l := len("ents/"); len(elem) >= l && elem[0:l] == "ents/" {
+											elem = elem[l:]
+										} else {
+											break
 										}
 
-										return
+										// Param: "path"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "DELETE":
+												s.handleReposDeleteFileRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											case "GET":
+												s.handleReposGetContentRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											case "PUT":
+												s.handleReposCreateOrUpdateFileContentsRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "DELETE,GET,PUT",
+													allowedHeaders: rn197AllowedHeaders,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
+									case 'r': // Prefix: "ributors"
+
+										if l := len("ributors"); len(elem) >= l && elem[0:l] == "ributors" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "GET":
+												s.handleReposListContributorsRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
 									}
 
 								}
@@ -2368,11 +2416,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											args[0],
 											args[1],
 										}, elemIsEscaped, w, r)
+									case "POST":
+										s.handleReposCreateForkRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
 									default:
 										s.notAllowed(w, r, notAllowedParams{
-											allowedMethods: "GET",
-											allowedHeaders: nil,
-											acceptPost:     "",
+											allowedMethods: "GET,POST",
+											allowedHeaders: rn194AllowedHeaders,
+											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
 									}
@@ -2380,9 +2433,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									return
 								}
 
-							case 'g': // Prefix: "git/"
+							case 'g': // Prefix: "g"
 
-								if l := len("git/"); len(elem) >= l && elem[0:l] == "git/" {
+								if l := len("g"); len(elem) >= l && elem[0:l] == "g" {
 									elem = elem[l:]
 								} else {
 									break
@@ -2392,171 +2445,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									break
 								}
 								switch elem[0] {
-								case 'b': // Prefix: "blobs"
+								case 'e': // Prefix: "enerate"
 
-									if l := len("blobs"); len(elem) >= l && elem[0:l] == "blobs" {
+									if l := len("enerate"); len(elem) >= l && elem[0:l] == "enerate" {
 										elem = elem[l:]
 									} else {
 										break
 									}
-
-									if len(elem) == 0 {
-										switch r.Method {
-										case "POST":
-											s.handleGitCreateBlobRequest([2]string{
-												args[0],
-												args[1],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "POST",
-												allowedHeaders: rn44AllowedHeaders,
-												acceptPost:     "application/json",
-												acceptPatch:    "",
-											})
-										}
-
-										return
-									}
-									switch elem[0] {
-									case '/': // Prefix: "/"
-
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										// Param: "file_sha"
-										// Leaf parameter, slashes are prohibited
-										idx := strings.IndexByte(elem, '/')
-										if idx >= 0 {
-											break
-										}
-										args[2] = elem
-										elem = ""
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch r.Method {
-											case "GET":
-												s.handleGitGetBlobRequest([3]string{
-													args[0],
-													args[1],
-													args[2],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "GET",
-													allowedHeaders: nil,
-													acceptPost:     "",
-													acceptPatch:    "",
-												})
-											}
-
-											return
-										}
-
-									}
-
-								case 'c': // Prefix: "commits"
-
-									if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									if len(elem) == 0 {
-										switch r.Method {
-										case "POST":
-											s.handleGitCreateCommitRequest([2]string{
-												args[0],
-												args[1],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "POST",
-												allowedHeaders: rn46AllowedHeaders,
-												acceptPost:     "application/json",
-												acceptPatch:    "",
-											})
-										}
-
-										return
-									}
-									switch elem[0] {
-									case '/': // Prefix: "/"
-
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										// Param: "commit_sha"
-										// Leaf parameter, slashes are prohibited
-										idx := strings.IndexByte(elem, '/')
-										if idx >= 0 {
-											break
-										}
-										args[2] = elem
-										elem = ""
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch r.Method {
-											case "GET":
-												s.handleGitGetCommitRequest([3]string{
-													args[0],
-													args[1],
-													args[2],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "GET",
-													allowedHeaders: nil,
-													acceptPost:     "",
-													acceptPatch:    "",
-												})
-											}
-
-											return
-										}
-
-									}
-
-								case 'm': // Prefix: "matching-refs/"
-
-									if l := len("matching-refs/"); len(elem) >= l && elem[0:l] == "matching-refs/" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									// Param: "ref"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
-										break
-									}
-									args[2] = elem
-									elem = ""
 
 									if len(elem) == 0 {
 										// Leaf node.
 										switch r.Method {
-										case "GET":
-											s.handleGitListMatchingRefsRequest([3]string{
+										case "POST":
+											s.handleReposCreateUsingTemplateRequest([2]string{
 												args[0],
 												args[1],
-												args[2],
 											}, elemIsEscaped, w, r)
 										default:
 											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "GET",
-												allowedHeaders: nil,
-												acceptPost:     "",
+												allowedMethods: "POST",
+												allowedHeaders: rn199AllowedHeaders,
+												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
 										}
@@ -2564,9 +2473,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										return
 									}
 
-								case 'r': // Prefix: "ref"
+								case 'i': // Prefix: "it/"
 
-									if l := len("ref"); len(elem) >= l && elem[0:l] == "ref" {
+									if l := len("it/"); len(elem) >= l && elem[0:l] == "it/" {
 										elem = elem[l:]
 									} else {
 										break
@@ -2576,9 +2485,143 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										break
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/"
+									case 'b': // Prefix: "blobs"
 
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										if l := len("blobs"); len(elem) >= l && elem[0:l] == "blobs" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch r.Method {
+											case "POST":
+												s.handleGitCreateBlobRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "POST",
+													allowedHeaders: rn44AllowedHeaders,
+													acceptPost:     "application/json",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "file_sha"
+											// Leaf parameter, slashes are prohibited
+											idx := strings.IndexByte(elem, '/')
+											if idx >= 0 {
+												break
+											}
+											args[2] = elem
+											elem = ""
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleGitGetBlobRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
+										}
+
+									case 'c': // Prefix: "commits"
+
+										if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch r.Method {
+											case "POST":
+												s.handleGitCreateCommitRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "POST",
+													allowedHeaders: rn46AllowedHeaders,
+													acceptPost:     "application/json",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "commit_sha"
+											// Leaf parameter, slashes are prohibited
+											idx := strings.IndexByte(elem, '/')
+											if idx >= 0 {
+												break
+											}
+											args[2] = elem
+											elem = ""
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleGitGetCommitRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
+										}
+
+									case 'm': // Prefix: "matching-refs/"
+
+										if l := len("matching-refs/"); len(elem) >= l && elem[0:l] == "matching-refs/" {
 											elem = elem[l:]
 										} else {
 											break
@@ -2597,7 +2640,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											// Leaf node.
 											switch r.Method {
 											case "GET":
-												s.handleGitGetRefRequest([3]string{
+												s.handleGitListMatchingRefsRequest([3]string{
 													args[0],
 													args[1],
 													args[2],
@@ -2614,31 +2657,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											return
 										}
 
-									case 's': // Prefix: "s"
+									case 'r': // Prefix: "ref"
 
-										if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
+										if l := len("ref"); len(elem) >= l && elem[0:l] == "ref" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
 										if len(elem) == 0 {
-											switch r.Method {
-											case "POST":
-												s.handleGitCreateRefRequest([2]string{
-													args[0],
-													args[1],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "POST",
-													allowedHeaders: rn47AllowedHeaders,
-													acceptPost:     "application/json",
-													acceptPatch:    "",
-												})
-											}
-
-											return
+											break
 										}
 										switch elem[0] {
 										case '/': // Prefix: "/"
@@ -2661,95 +2689,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											if len(elem) == 0 {
 												// Leaf node.
 												switch r.Method {
-												case "DELETE":
-													s.handleGitDeleteRefRequest([3]string{
-														args[0],
-														args[1],
-														args[2],
-													}, elemIsEscaped, w, r)
-												case "PATCH":
-													s.handleGitUpdateRefRequest([3]string{
-														args[0],
-														args[1],
-														args[2],
-													}, elemIsEscaped, w, r)
-												default:
-													s.notAllowed(w, r, notAllowedParams{
-														allowedMethods: "DELETE,PATCH",
-														allowedHeaders: rn52AllowedHeaders,
-														acceptPost:     "",
-														acceptPatch:    "application/json",
-													})
-												}
-
-												return
-											}
-
-										}
-
-									}
-
-								case 't': // Prefix: "t"
-
-									if l := len("t"); len(elem) >= l && elem[0:l] == "t" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									if len(elem) == 0 {
-										break
-									}
-									switch elem[0] {
-									case 'a': // Prefix: "ags"
-
-										if l := len("ags"); len(elem) >= l && elem[0:l] == "ags" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											switch r.Method {
-											case "POST":
-												s.handleGitCreateTagRequest([2]string{
-													args[0],
-													args[1],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "POST",
-													allowedHeaders: rn48AllowedHeaders,
-													acceptPost:     "application/json",
-													acceptPatch:    "",
-												})
-											}
-
-											return
-										}
-										switch elem[0] {
-										case '/': // Prefix: "/"
-
-											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-												elem = elem[l:]
-											} else {
-												break
-											}
-
-											// Param: "tag_sha"
-											// Leaf parameter, slashes are prohibited
-											idx := strings.IndexByte(elem, '/')
-											if idx >= 0 {
-												break
-											}
-											args[2] = elem
-											elem = ""
-
-											if len(elem) == 0 {
-												// Leaf node.
-												switch r.Method {
 												case "GET":
-													s.handleGitGetTagRequest([3]string{
+													s.handleGitGetRefRequest([3]string{
 														args[0],
 														args[1],
 														args[2],
@@ -2766,77 +2707,259 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												return
 											}
 
-										}
+										case 's': // Prefix: "s"
 
-									case 'r': // Prefix: "rees"
-
-										if l := len("rees"); len(elem) >= l && elem[0:l] == "rees" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										if len(elem) == 0 {
-											switch r.Method {
-											case "POST":
-												s.handleGitCreateTreeRequest([2]string{
-													args[0],
-													args[1],
-												}, elemIsEscaped, w, r)
-											default:
-												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "POST",
-													allowedHeaders: rn50AllowedHeaders,
-													acceptPost:     "application/json",
-													acceptPatch:    "",
-												})
-											}
-
-											return
-										}
-										switch elem[0] {
-										case '/': // Prefix: "/"
-
-											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+											if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 												elem = elem[l:]
 											} else {
 												break
 											}
 
-											// Param: "tree_sha"
-											// Leaf parameter, slashes are prohibited
-											idx := strings.IndexByte(elem, '/')
-											if idx >= 0 {
-												break
-											}
-											args[2] = elem
-											elem = ""
-
 											if len(elem) == 0 {
-												// Leaf node.
 												switch r.Method {
-												case "GET":
-													s.handleGitGetTreeRequest([3]string{
+												case "POST":
+													s.handleGitCreateRefRequest([2]string{
 														args[0],
 														args[1],
-														args[2],
 													}, elemIsEscaped, w, r)
 												default:
 													s.notAllowed(w, r, notAllowedParams{
-														allowedMethods: "GET",
-														allowedHeaders: nil,
-														acceptPost:     "",
+														allowedMethods: "POST",
+														allowedHeaders: rn47AllowedHeaders,
+														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
 												}
 
 												return
 											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "ref"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch r.Method {
+													case "DELETE":
+														s.handleGitDeleteRefRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													case "PATCH":
+														s.handleGitUpdateRefRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													default:
+														s.notAllowed(w, r, notAllowedParams{
+															allowedMethods: "DELETE,PATCH",
+															allowedHeaders: rn52AllowedHeaders,
+															acceptPost:     "",
+															acceptPatch:    "application/json",
+														})
+													}
+
+													return
+												}
+
+											}
+
+										}
+
+									case 't': // Prefix: "t"
+
+										if l := len("t"); len(elem) >= l && elem[0:l] == "t" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											break
+										}
+										switch elem[0] {
+										case 'a': // Prefix: "ags"
+
+											if l := len("ags"); len(elem) >= l && elem[0:l] == "ags" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												switch r.Method {
+												case "POST":
+													s.handleGitCreateTagRequest([2]string{
+														args[0],
+														args[1],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "POST",
+														allowedHeaders: rn48AllowedHeaders,
+														acceptPost:     "application/json",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "tag_sha"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch r.Method {
+													case "GET":
+														s.handleGitGetTagRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													default:
+														s.notAllowed(w, r, notAllowedParams{
+															allowedMethods: "GET",
+															allowedHeaders: nil,
+															acceptPost:     "",
+															acceptPatch:    "",
+														})
+													}
+
+													return
+												}
+
+											}
+
+										case 'r': // Prefix: "rees"
+
+											if l := len("rees"); len(elem) >= l && elem[0:l] == "rees" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												switch r.Method {
+												case "POST":
+													s.handleGitCreateTreeRequest([2]string{
+														args[0],
+														args[1],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "POST",
+														allowedHeaders: rn50AllowedHeaders,
+														acceptPost:     "application/json",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "tree_sha"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch r.Method {
+													case "GET":
+														s.handleGitGetTreeRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													default:
+														s.notAllowed(w, r, notAllowedParams{
+															allowedMethods: "GET",
+															allowedHeaders: nil,
+															acceptPost:     "",
+															acceptPatch:    "",
+														})
+													}
+
+													return
+												}
+
+											}
 
 										}
 
 									}
 
+								}
+
+							case 'h': // Prefix: "hash-algorithm"
+
+								if l := len("hash-algorithm"); len(elem) >= l && elem[0:l] == "hash-algorithm" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									// Leaf node.
+									switch r.Method {
+									case "GET":
+										s.handleReposGetHashAlgorithmRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
 								}
 
 							case 'i': // Prefix: "i"
@@ -2953,7 +3076,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "DELETE,PATCH",
-														allowedHeaders: rn199AllowedHeaders,
+														allowedHeaders: rn202AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "application/json",
 													})
@@ -4117,7 +4240,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn227AllowedHeaders,
+												allowedHeaders: rn234AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -5018,42 +5141,84 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									break
 								}
 								switch elem[0] {
-								case 'a': // Prefix: "arball/"
+								case 'a': // Prefix: "a"
 
-									if l := len("arball/"); len(elem) >= l && elem[0:l] == "arball/" {
+									if l := len("a"); len(elem) >= l && elem[0:l] == "a" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "ref"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
+									if len(elem) == 0 {
 										break
 									}
-									args[2] = elem
-									elem = ""
+									switch elem[0] {
+									case 'g': // Prefix: "gs"
 
-									if len(elem) == 0 {
-										// Leaf node.
-										switch r.Method {
-										case "GET":
-											s.handleReposDownloadTarballArchiveRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "GET",
-												allowedHeaders: nil,
-												acceptPost:     "",
-												acceptPatch:    "",
-											})
+										if l := len("gs"); len(elem) >= l && elem[0:l] == "gs" {
+											elem = elem[l:]
+										} else {
+											break
 										}
 
-										return
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "GET":
+												s.handleReposListTagsRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
+									case 'r': // Prefix: "rball/"
+
+										if l := len("rball/"); len(elem) >= l && elem[0:l] == "rball/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "ref"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "GET":
+												s.handleReposDownloadTarballArchiveRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
 									}
 
 								case 'e': // Prefix: "eams"
@@ -5108,7 +5273,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "GET,PUT",
-												allowedHeaders: rn205AllowedHeaders,
+												allowedHeaders: rn208AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -5177,6 +5342,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				switch elem[0] {
+				case 'c': // Prefix: "commits"
+
+					if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
+						elem = elem[l:]
+					} else {
+						break
+					}
+
+					if len(elem) == 0 {
+						// Leaf node.
+						switch r.Method {
+						case "GET":
+							s.handleSearchCommitsRequest([0]string{}, elemIsEscaped, w, r)
+						default:
+							s.notAllowed(w, r, notAllowedParams{
+								allowedMethods: "GET",
+								allowedHeaders: nil,
+								acceptPost:     "",
+								acceptPatch:    "",
+							})
+						}
+
+						return
+					}
+
 				case 'i': // Prefix: "issues"
 
 					if l := len("issues"); len(elem) >= l && elem[0:l] == "issues" {
@@ -5416,7 +5606,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "PATCH",
-										allowedHeaders: rn280AllowedHeaders,
+										allowedHeaders: rn288AllowedHeaders,
 										acceptPost:     "",
 										acceptPatch:    "application/json",
 									})
@@ -5645,7 +5835,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn256AllowedHeaders,
+									allowedHeaders: rn264AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -5943,7 +6133,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "DELETE,GET,POST",
-										allowedHeaders: rn249AllowedHeaders,
+										allowedHeaders: rn257AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -5969,7 +6159,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "GET,POST",
-										allowedHeaders: rn257AllowedHeaders,
+										allowedHeaders: rn265AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -8831,56 +9021,95 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 									}
 
-								case 'n': // Prefix: "ntents/"
+								case 'n': // Prefix: "nt"
 
-									if l := len("ntents/"); len(elem) >= l && elem[0:l] == "ntents/" {
+									if l := len("nt"); len(elem) >= l && elem[0:l] == "nt" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "path"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
+									if len(elem) == 0 {
 										break
 									}
-									args[2] = elem
-									elem = ""
+									switch elem[0] {
+									case 'e': // Prefix: "ents/"
 
-									if len(elem) == 0 {
-										// Leaf node.
-										switch method {
-										case "DELETE":
-											r.name = ReposDeleteFileOperation
-											r.summary = "Delete a file"
-											r.operationID = "repos/delete-file"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
-											r.args = args
-											r.count = 3
-											return r, true
-										case "GET":
-											r.name = ReposGetContentOperation
-											r.summary = "Get repository content"
-											r.operationID = "repos/get-content"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
-											r.args = args
-											r.count = 3
-											return r, true
-										case "PUT":
-											r.name = ReposCreateOrUpdateFileContentsOperation
-											r.summary = "Create or update file contents"
-											r.operationID = "repos/create-or-update-file-contents"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
-											r.args = args
-											r.count = 3
-											return r, true
-										default:
-											return
+										if l := len("ents/"); len(elem) >= l && elem[0:l] == "ents/" {
+											elem = elem[l:]
+										} else {
+											break
 										}
+
+										// Param: "path"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "DELETE":
+												r.name = ReposDeleteFileOperation
+												r.summary = "Delete a file"
+												r.operationID = "repos/delete-file"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "GET":
+												r.name = ReposGetContentOperation
+												r.summary = "Get repository content"
+												r.operationID = "repos/get-content"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "PUT":
+												r.name = ReposCreateOrUpdateFileContentsOperation
+												r.summary = "Create or update file contents"
+												r.operationID = "repos/create-or-update-file-contents"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/contents/{path}"
+												r.args = args
+												r.count = 3
+												return r, true
+											default:
+												return
+											}
+										}
+
+									case 'r': // Prefix: "ributors"
+
+										if l := len("ributors"); len(elem) >= l && elem[0:l] == "ributors" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "GET":
+												r.name = ReposListContributorsOperation
+												r.summary = "List repository contributors"
+												r.operationID = "repos/list-contributors"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/contributors"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+
 									}
 
 								}
@@ -8905,14 +9134,23 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.args = args
 										r.count = 2
 										return r, true
+									case "POST":
+										r.name = ReposCreateForkOperation
+										r.summary = "Create a fork"
+										r.operationID = "repos/create-fork"
+										r.operationGroup = ""
+										r.pathPattern = "/repos/{owner}/{repo}/forks"
+										r.args = args
+										r.count = 2
+										return r, true
 									default:
 										return
 									}
 								}
 
-							case 'g': // Prefix: "git/"
+							case 'g': // Prefix: "g"
 
-								if l := len("git/"); len(elem) >= l && elem[0:l] == "git/" {
+								if l := len("g"); len(elem) >= l && elem[0:l] == "g" {
 									elem = elem[l:]
 								} else {
 									break
@@ -8922,163 +9160,34 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									break
 								}
 								switch elem[0] {
-								case 'b': // Prefix: "blobs"
+								case 'e': // Prefix: "enerate"
 
-									if l := len("blobs"); len(elem) >= l && elem[0:l] == "blobs" {
+									if l := len("enerate"); len(elem) >= l && elem[0:l] == "enerate" {
 										elem = elem[l:]
 									} else {
 										break
 									}
-
-									if len(elem) == 0 {
-										switch method {
-										case "POST":
-											r.name = GitCreateBlobOperation
-											r.summary = "Create a blob"
-											r.operationID = "git/create-blob"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/git/blobs"
-											r.args = args
-											r.count = 2
-											return r, true
-										default:
-											return
-										}
-									}
-									switch elem[0] {
-									case '/': // Prefix: "/"
-
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										// Param: "file_sha"
-										// Leaf parameter, slashes are prohibited
-										idx := strings.IndexByte(elem, '/')
-										if idx >= 0 {
-											break
-										}
-										args[2] = elem
-										elem = ""
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch method {
-											case "GET":
-												r.name = GitGetBlobOperation
-												r.summary = "Get a blob"
-												r.operationID = "git/get-blob"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/blobs/{file_sha}"
-												r.args = args
-												r.count = 3
-												return r, true
-											default:
-												return
-											}
-										}
-
-									}
-
-								case 'c': // Prefix: "commits"
-
-									if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									if len(elem) == 0 {
-										switch method {
-										case "POST":
-											r.name = GitCreateCommitOperation
-											r.summary = "Create a commit"
-											r.operationID = "git/create-commit"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/git/commits"
-											r.args = args
-											r.count = 2
-											return r, true
-										default:
-											return
-										}
-									}
-									switch elem[0] {
-									case '/': // Prefix: "/"
-
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-											elem = elem[l:]
-										} else {
-											break
-										}
-
-										// Param: "commit_sha"
-										// Leaf parameter, slashes are prohibited
-										idx := strings.IndexByte(elem, '/')
-										if idx >= 0 {
-											break
-										}
-										args[2] = elem
-										elem = ""
-
-										if len(elem) == 0 {
-											// Leaf node.
-											switch method {
-											case "GET":
-												r.name = GitGetCommitOperation
-												r.summary = "Get a commit object"
-												r.operationID = "git/get-commit"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/commits/{commit_sha}"
-												r.args = args
-												r.count = 3
-												return r, true
-											default:
-												return
-											}
-										}
-
-									}
-
-								case 'm': // Prefix: "matching-refs/"
-
-									if l := len("matching-refs/"); len(elem) >= l && elem[0:l] == "matching-refs/" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									// Param: "ref"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
-										break
-									}
-									args[2] = elem
-									elem = ""
 
 									if len(elem) == 0 {
 										// Leaf node.
 										switch method {
-										case "GET":
-											r.name = GitListMatchingRefsOperation
-											r.summary = "List matching references"
-											r.operationID = "git/list-matching-refs"
+										case "POST":
+											r.name = ReposCreateUsingTemplateOperation
+											r.summary = "Create a repository using a template"
+											r.operationID = "repos/create-using-template"
 											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/git/matching-refs/{ref}"
+											r.pathPattern = "/repos/{template_owner}/{template_repo}/generate"
 											r.args = args
-											r.count = 3
+											r.count = 2
 											return r, true
 										default:
 											return
 										}
 									}
 
-								case 'r': // Prefix: "ref"
+								case 'i': // Prefix: "it/"
 
-									if l := len("ref"); len(elem) >= l && elem[0:l] == "ref" {
+									if l := len("it/"); len(elem) >= l && elem[0:l] == "it/" {
 										elem = elem[l:]
 									} else {
 										break
@@ -9088,9 +9197,129 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										break
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/"
+									case 'b': // Prefix: "blobs"
 
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										if l := len("blobs"); len(elem) >= l && elem[0:l] == "blobs" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch method {
+											case "POST":
+												r.name = GitCreateBlobOperation
+												r.summary = "Create a blob"
+												r.operationID = "git/create-blob"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/git/blobs"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "file_sha"
+											// Leaf parameter, slashes are prohibited
+											idx := strings.IndexByte(elem, '/')
+											if idx >= 0 {
+												break
+											}
+											args[2] = elem
+											elem = ""
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = GitGetBlobOperation
+													r.summary = "Get a blob"
+													r.operationID = "git/get-blob"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/git/blobs/{file_sha}"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+
+										}
+
+									case 'c': // Prefix: "commits"
+
+										if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch method {
+											case "POST":
+												r.name = GitCreateCommitOperation
+												r.summary = "Create a commit"
+												r.operationID = "git/create-commit"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/git/commits"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "commit_sha"
+											// Leaf parameter, slashes are prohibited
+											idx := strings.IndexByte(elem, '/')
+											if idx >= 0 {
+												break
+											}
+											args[2] = elem
+											elem = ""
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = GitGetCommitOperation
+													r.summary = "Get a commit object"
+													r.operationID = "git/get-commit"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/git/commits/{commit_sha}"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+
+										}
+
+									case 'm': // Prefix: "matching-refs/"
+
+										if l := len("matching-refs/"); len(elem) >= l && elem[0:l] == "matching-refs/" {
 											elem = elem[l:]
 										} else {
 											break
@@ -9109,11 +9338,11 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											// Leaf node.
 											switch method {
 											case "GET":
-												r.name = GitGetRefOperation
-												r.summary = "Get a reference"
-												r.operationID = "git/get-ref"
+												r.name = GitListMatchingRefsOperation
+												r.summary = "List matching references"
+												r.operationID = "git/list-matching-refs"
 												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/ref/{ref}"
+												r.pathPattern = "/repos/{owner}/{repo}/git/matching-refs/{ref}"
 												r.args = args
 												r.count = 3
 												return r, true
@@ -9122,28 +9351,16 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											}
 										}
 
-									case 's': // Prefix: "s"
+									case 'r': // Prefix: "ref"
 
-										if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
+										if l := len("ref"); len(elem) >= l && elem[0:l] == "ref" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
 										if len(elem) == 0 {
-											switch method {
-											case "POST":
-												r.name = GitCreateRefOperation
-												r.summary = "Create a reference"
-												r.operationID = "git/create-ref"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/refs"
-												r.args = args
-												r.count = 2
-												return r, true
-											default:
-												return
-											}
+											break
 										}
 										switch elem[0] {
 										case '/': // Prefix: "/"
@@ -9166,21 +9383,12 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											if len(elem) == 0 {
 												// Leaf node.
 												switch method {
-												case "DELETE":
-													r.name = GitDeleteRefOperation
-													r.summary = "Delete a reference"
-													r.operationID = "git/delete-ref"
+												case "GET":
+													r.name = GitGetRefOperation
+													r.summary = "Get a reference"
+													r.operationID = "git/get-ref"
 													r.operationGroup = ""
-													r.pathPattern = "/repos/{owner}/{repo}/git/refs/{ref}"
-													r.args = args
-													r.count = 3
-													return r, true
-												case "PATCH":
-													r.name = GitUpdateRefOperation
-													r.summary = "Update a reference"
-													r.operationID = "git/update-ref"
-													r.operationGroup = ""
-													r.pathPattern = "/repos/{owner}/{repo}/git/refs/{ref}"
+													r.pathPattern = "/repos/{owner}/{repo}/git/ref/{ref}"
 													r.args = args
 													r.count = 3
 													return r, true
@@ -9189,144 +9397,238 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												}
 											}
 
+										case 's': // Prefix: "s"
+
+											if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												switch method {
+												case "POST":
+													r.name = GitCreateRefOperation
+													r.summary = "Create a reference"
+													r.operationID = "git/create-ref"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/git/refs"
+													r.args = args
+													r.count = 2
+													return r, true
+												default:
+													return
+												}
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "ref"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch method {
+													case "DELETE":
+														r.name = GitDeleteRefOperation
+														r.summary = "Delete a reference"
+														r.operationID = "git/delete-ref"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/git/refs/{ref}"
+														r.args = args
+														r.count = 3
+														return r, true
+													case "PATCH":
+														r.name = GitUpdateRefOperation
+														r.summary = "Update a reference"
+														r.operationID = "git/update-ref"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/git/refs/{ref}"
+														r.args = args
+														r.count = 3
+														return r, true
+													default:
+														return
+													}
+												}
+
+											}
+
 										}
 
-									}
+									case 't': // Prefix: "t"
 
-								case 't': // Prefix: "t"
-
-									if l := len("t"); len(elem) >= l && elem[0:l] == "t" {
-										elem = elem[l:]
-									} else {
-										break
-									}
-
-									if len(elem) == 0 {
-										break
-									}
-									switch elem[0] {
-									case 'a': // Prefix: "ags"
-
-										if l := len("ags"); len(elem) >= l && elem[0:l] == "ags" {
+										if l := len("t"); len(elem) >= l && elem[0:l] == "t" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
 										if len(elem) == 0 {
-											switch method {
-											case "POST":
-												r.name = GitCreateTagOperation
-												r.summary = "Create a tag object"
-												r.operationID = "git/create-tag"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/tags"
-												r.args = args
-												r.count = 2
-												return r, true
-											default:
-												return
-											}
-										}
-										switch elem[0] {
-										case '/': // Prefix: "/"
-
-											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
-												elem = elem[l:]
-											} else {
-												break
-											}
-
-											// Param: "tag_sha"
-											// Leaf parameter, slashes are prohibited
-											idx := strings.IndexByte(elem, '/')
-											if idx >= 0 {
-												break
-											}
-											args[2] = elem
-											elem = ""
-
-											if len(elem) == 0 {
-												// Leaf node.
-												switch method {
-												case "GET":
-													r.name = GitGetTagOperation
-													r.summary = "Get a tag"
-													r.operationID = "git/get-tag"
-													r.operationGroup = ""
-													r.pathPattern = "/repos/{owner}/{repo}/git/tags/{tag_sha}"
-													r.args = args
-													r.count = 3
-													return r, true
-												default:
-													return
-												}
-											}
-
-										}
-
-									case 'r': // Prefix: "rees"
-
-										if l := len("rees"); len(elem) >= l && elem[0:l] == "rees" {
-											elem = elem[l:]
-										} else {
 											break
 										}
-
-										if len(elem) == 0 {
-											switch method {
-											case "POST":
-												r.name = GitCreateTreeOperation
-												r.summary = "Create a tree"
-												r.operationID = "git/create-tree"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/git/trees"
-												r.args = args
-												r.count = 2
-												return r, true
-											default:
-												return
-											}
-										}
 										switch elem[0] {
-										case '/': // Prefix: "/"
+										case 'a': // Prefix: "ags"
 
-											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+											if l := len("ags"); len(elem) >= l && elem[0:l] == "ags" {
 												elem = elem[l:]
 											} else {
 												break
 											}
 
-											// Param: "tree_sha"
-											// Leaf parameter, slashes are prohibited
-											idx := strings.IndexByte(elem, '/')
-											if idx >= 0 {
-												break
-											}
-											args[2] = elem
-											elem = ""
-
 											if len(elem) == 0 {
-												// Leaf node.
 												switch method {
-												case "GET":
-													r.name = GitGetTreeOperation
-													r.summary = "Get a tree"
-													r.operationID = "git/get-tree"
+												case "POST":
+													r.name = GitCreateTagOperation
+													r.summary = "Create a tag object"
+													r.operationID = "git/create-tag"
 													r.operationGroup = ""
-													r.pathPattern = "/repos/{owner}/{repo}/git/trees/{tree_sha}"
+													r.pathPattern = "/repos/{owner}/{repo}/git/tags"
 													r.args = args
-													r.count = 3
+													r.count = 2
 													return r, true
 												default:
 													return
 												}
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "tag_sha"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch method {
+													case "GET":
+														r.name = GitGetTagOperation
+														r.summary = "Get a tag"
+														r.operationID = "git/get-tag"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/git/tags/{tag_sha}"
+														r.args = args
+														r.count = 3
+														return r, true
+													default:
+														return
+													}
+												}
+
+											}
+
+										case 'r': // Prefix: "rees"
+
+											if l := len("rees"); len(elem) >= l && elem[0:l] == "rees" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												switch method {
+												case "POST":
+													r.name = GitCreateTreeOperation
+													r.summary = "Create a tree"
+													r.operationID = "git/create-tree"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/git/trees"
+													r.args = args
+													r.count = 2
+													return r, true
+												default:
+													return
+												}
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/"
+
+												if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												// Param: "tree_sha"
+												// Leaf parameter, slashes are prohibited
+												idx := strings.IndexByte(elem, '/')
+												if idx >= 0 {
+													break
+												}
+												args[2] = elem
+												elem = ""
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch method {
+													case "GET":
+														r.name = GitGetTreeOperation
+														r.summary = "Get a tree"
+														r.operationID = "git/get-tree"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/git/trees/{tree_sha}"
+														r.args = args
+														r.count = 3
+														return r, true
+													default:
+														return
+													}
+												}
+
 											}
 
 										}
 
 									}
 
+								}
+
+							case 'h': // Prefix: "hash-algorithm"
+
+								if l := len("hash-algorithm"); len(elem) >= l && elem[0:l] == "hash-algorithm" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									// Leaf node.
+									switch method {
+									case "GET":
+										r.name = ReposGetHashAlgorithmOperation
+										r.summary = "Get the hash algorithm for a repository"
+										r.operationID = "repos/get-hash-algorithm"
+										r.operationGroup = ""
+										r.pathPattern = "/repos/{owner}/{repo}/hash-algorithm"
+										r.args = args
+										r.count = 2
+										return r, true
+									default:
+										return
+									}
 								}
 
 							case 'i': // Prefix: "i"
@@ -11369,38 +11671,77 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									break
 								}
 								switch elem[0] {
-								case 'a': // Prefix: "arball/"
+								case 'a': // Prefix: "a"
 
-									if l := len("arball/"); len(elem) >= l && elem[0:l] == "arball/" {
+									if l := len("a"); len(elem) >= l && elem[0:l] == "a" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "ref"
-									// Leaf parameter, slashes are prohibited
-									idx := strings.IndexByte(elem, '/')
-									if idx >= 0 {
+									if len(elem) == 0 {
 										break
 									}
-									args[2] = elem
-									elem = ""
+									switch elem[0] {
+									case 'g': // Prefix: "gs"
 
-									if len(elem) == 0 {
-										// Leaf node.
-										switch method {
-										case "GET":
-											r.name = ReposDownloadTarballArchiveOperation
-											r.summary = "Download a repository archive (tar)"
-											r.operationID = "repos/download-tarball-archive"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/tarball/{ref}"
-											r.args = args
-											r.count = 3
-											return r, true
-										default:
-											return
+										if l := len("gs"); len(elem) >= l && elem[0:l] == "gs" {
+											elem = elem[l:]
+										} else {
+											break
 										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "GET":
+												r.name = ReposListTagsOperation
+												r.summary = "List repository tags"
+												r.operationID = "repos/list-tags"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/tags"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+
+									case 'r': // Prefix: "rball/"
+
+										if l := len("rball/"); len(elem) >= l && elem[0:l] == "rball/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "ref"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "GET":
+												r.name = ReposDownloadTarballArchiveOperation
+												r.summary = "Download a repository archive (tar)"
+												r.operationID = "repos/download-tarball-archive"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/tarball/{ref}"
+												r.args = args
+												r.count = 3
+												return r, true
+											default:
+												return
+											}
+										}
+
 									}
 
 								case 'e': // Prefix: "eams"
@@ -11518,6 +11859,31 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 					break
 				}
 				switch elem[0] {
+				case 'c': // Prefix: "commits"
+
+					if l := len("commits"); len(elem) >= l && elem[0:l] == "commits" {
+						elem = elem[l:]
+					} else {
+						break
+					}
+
+					if len(elem) == 0 {
+						// Leaf node.
+						switch method {
+						case "GET":
+							r.name = SearchCommitsOperation
+							r.summary = "Search commits"
+							r.operationID = "search/commits"
+							r.operationGroup = ""
+							r.pathPattern = "/search/commits"
+							r.args = args
+							r.count = 0
+							return r, true
+						default:
+							return
+						}
+					}
+
 				case 'i': // Prefix: "issues"
 
 					if l := len("issues"); len(elem) >= l && elem[0:l] == "issues" {

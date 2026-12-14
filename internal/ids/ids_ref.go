@@ -1,6 +1,8 @@
 package ids
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
+import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
+)
 
 // Ref is a git ref's node ID prefix (card 107).
 const Ref Kind = "REF"

@@ -135,6 +135,17 @@ Timing: GitHub dates a contents write's commit when the request arrives and answ
 
 The agreement suite compares a file against `Repository.object(expression: "branch:path")` (`contents_entities.go`) and reads back REST writes and `createCommitOnBranch` through both APIs (`writes_contents_test.go`). The readme and archives have no GraphQL counterpart and are tested in `contents_test.go`.
 
+## Tags, contributors, forks, templates and commit search
+
+The rest of milestone 3's REST operations (card [112](../tasks/done/112-repository-git-extras.md)), in `service_repo_git.go` and `service_search_commits.go`:
+
+- `repos/list-tags`: every tag, newest version first as git's `-v:refname` sorts them (captured on cli/cli, `page-cap` 002 to 005), an annotated tag peeled to its commit. The node ID is the ref's and Last-Modified the repository's `updated_at` (captured: `git-rest` 236 and 563; cli/cli, older than 2021, gave the legacy `03:Ref` node ID, which no twin repository has). A tag of a tree or a blob is not implemented.
+- `repos/list-contributors`: commits on the default branch counted per author whose email maps to an account, most first; `anon=1` adds the rest by email. Believed from the description.
+- `repos/get-hash-algorithm`: `sha1`, for every repository the twin makes. Believed.
+- `repos/create-fork`: the command handler over `repo_forked` (card 037), answering 202 with the repository before its git exists (captured: `forks`).
+- `repos/create-using-template`: `repo_generated{template, owner, name, description, visibility, include_all_branches}` makes a repository from one marked `is_template`. It is no fork: a network of its own, default labels, and one new root commit per branch it takes (the template's default branch, or every branch with `include_all_branches`), with the tip's files and modes, the message "Initial commit", authored by the caller and committed by GitHub, at the event's time. The domain and the projection build it with the same function (`prdomain.GeneratedHistory`). All of it is believed from GitHub's docs: nothing records it (card 051 part 2). A repository that isn't a template, a name the account has, an owner that isn't there and custom properties are not implemented; the scope is the creates' (`repo`, or `public_repo` for a public result), and the 201 is the create's.
+- `search/commits`: the default branches' commits of the repositories the viewer can search, by keywords in the message and the qualifiers `user:`, `org:`, `repo:`, `author:`, `committer:`, `author-name:`, `author-email:`, `author-date:` (and the committer's), `merge:`, `hash:`, `parent:`, `tree:` and `is:`; best match or `author-date` and `committer-date` sorts, best match newest committed first. An item's `committer` is a git user, as the description's example has it, and `score` is 1. Any other qualifier or sort, and a search delay above 0 (the twin keeps no time a commit was indexed), is not implemented. Believed: the only recordings are the flagged admin's 422, which `flaggedSearch` gives.
+
 ## Not built yet
 
 - **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).

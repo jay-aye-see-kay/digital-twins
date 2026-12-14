@@ -325,3 +325,10 @@ repos/get-readme
 repos/get-readme-in-directory
 repos/download-tarball-archive
 repos/download-zipball-archive
+# Tags, contributors, the hash algorithm, forks, templates and commit search (card 112)
+repos/list-tags
+repos/list-contributors
+repos/get-hash-algorithm
+repos/create-fork
+repos/create-using-template
+search/commits

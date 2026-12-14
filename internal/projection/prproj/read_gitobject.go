@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 )
 
 // GitObjects is a repository's git database as a viewer reads it (card
@@ -88,4 +89,19 @@ func (r *Reader) Tag(ctx context.Context, v Viewer, repo, sha string) (Tag, erro
 		out.Tagger = &GitIdentity{Name: t.Tagger.Name, Email: t.Tagger.Email, At: t.Tagger.When, User: user}
 	}
 	return out, nil
+}
+
+// SearchDelay is the consistency setting's search lag in seconds: commit
+// search reads it to refuse what it can't model (the twin keeps no time a
+// commit reached a default branch, so no time it was indexed).
+func (r *Reader) SearchDelay(ctx context.Context) (int, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("search delay: %w", err)
+	}
+	s, err := consistproj.Load(ctx, db)
+	if err != nil {
+		return 0, fmt.Errorf("search delay: %w", err)
+	}
+	return s.SearchDelay, nil
 }

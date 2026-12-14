@@ -267,6 +267,9 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"repos/delete-file":                    {prdomain.TypeFileDeleted},
 	"Mutation.mergeBranch":                 {prdomain.TypeBranchesMerged},
 	"Mutation.createCommitOnBranch":        {prdomain.TypeBranchCommitted},
+	// Card 112: a fork.
+	"repos/create-fork":           {orgdomain.TypeRepoForked},
+	"repos/create-using-template": {orgdomain.TypeRepoGenerated},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

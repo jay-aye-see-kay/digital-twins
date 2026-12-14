@@ -822,3 +822,39 @@ func (o *childOracle) reviewCommentDeleted(comment int64, id func(string, int64)
 		}
 	}
 }
+
+// TestGeneratedFromTemplate: a repository made from a template has one new
+// root commit per branch it takes, with the tip's files and modes, and the
+// domain and the projection agree on it (orgdomain.RepoGenerated).
+func TestGeneratedFromTemplate(t *testing.T) {
+	t.Parallel()
+
+	w := story.New(start(), story.WithStep(time.Second))
+	w.User("alice")
+	w.User("dave")
+	w.Org("acme", "alice").Repo("api").AutoInit()
+	w.Wait(orgdomain.SetupTime)
+	w.Repo("acme/api").By("alice").Branch("b").From("main").Push(story.Commit("B").Executable("run.sh", "#!/bin/sh\n"))
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", IsTemplate: new(true)})
+	w.Do("dave", orgdomain.RepoGenerated{Template: "acme/api", Owner: "dave", Name: "kit", Visibility: orgdomain.Public})
+	w.Do("dave", orgdomain.RepoGenerated{Template: "acme/api", Owner: "dave", Name: "all", Visibility: orgdomain.Private, IncludeAllBranches: true})
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDomainAgreement(t, events, []string{"acme/api", "dave/kit", "dave/all"})
+
+	tw := newTwin(t)
+	tw.replay(events, nil)
+	got := strings.Join(tw.strings(`SELECT r.full_name_key || ' ' || b.name || ' ' || c.message || ' parents=' ||
+			(SELECT count(*) FROM git_parents p WHERE p.repo_id = c.repo_id AND p.sha = c.sha) || ' ' || c.author_name || '/' || c.committer_name ||
+			' files=' || (SELECT group_concat(f.path || ':' || f.mode, ',') FROM git_files f WHERE f.repo_id = c.repo_id AND f.sha = c.sha)
+		FROM git_branches b JOIN repos r ON r.id = b.repo_id JOIN git_commits c ON c.repo_id = b.repo_id AND c.sha = b.tip_sha
+		WHERE r.full_name_key LIKE 'dave/%' ORDER BY r.full_name_key, b.name`), "; ")
+	want := "dave/all b Initial commit parents=0 dave/GitHub files=README.md:100644,run.sh:100755; " +
+		"dave/all main Initial commit parents=0 dave/GitHub files=README.md:100644; " +
+		"dave/kit main Initial commit parents=0 dave/GitHub files=README.md:100644"
+	if got != want {
+		t.Errorf("generated branches:\n got %s\nwant %s", got, want)
+	}
+}

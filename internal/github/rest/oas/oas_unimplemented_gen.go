@@ -2708,6 +2708,25 @@ func (UnimplementedHandler) ReposCreateForAuthenticatedUser(ctx context.Context,
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateFork implements repos/create-fork operation.
+//
+// Create a fork for the authenticated user.
+//
+//	[!NOTE] Forking a Repository happens asynchronously. You may have to wait a short period of time
+//	before you can access the git objects. If this takes longer than 5 minutes, be sure to contact
+//	[GitHub Support].
+//
+//	[!NOTE] Although this endpoint works with GitHub Apps, the GitHub App must be installed on the
+//	destination account with access to all repositories and on the source account with access to the
+//	source repository.
+//
+// POST /repos/{owner}/{repo}/forks
+//
+// [GitHub Support]: https://support.github.com/contact?tags=dotcom-rest-api
+func (UnimplementedHandler) ReposCreateFork(ctx context.Context, req OptNilReposCreateForkReq, params ReposCreateForkParams) (r ReposCreateForkRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateInOrg implements repos/create-in-org operation.
 //
 // Creates a new repository in the specified organization. The authenticated user must be a member of
@@ -2735,6 +2754,24 @@ func (UnimplementedHandler) ReposCreateInOrg(ctx context.Context, req *ReposCrea
 //
 // [Delete a file]: https://docs.github.com/rest/repos/contents/#delete-a-file
 func (UnimplementedHandler) ReposCreateOrUpdateFileContents(ctx context.Context, req *ReposCreateOrUpdateFileContentsReq, params ReposCreateOrUpdateFileContentsParams) (r ReposCreateOrUpdateFileContentsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateUsingTemplate implements repos/create-using-template operation.
+//
+// Creates a new repository using a repository template. Use the `template_owner` and `template_repo`
+// route parameters to specify the repository to use as the template. If the repository is not public,
+// the authenticated user must own or be a member of an organization that owns the repository. To check
+// if a repository is available to use as a template, get the repository's information using the
+// [Get a repository] endpoint and check that the `is_template` key is `true`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `public_repo` or `repo` scope to
+// create a public repository, and `repo` scope to create a private repository.
+//
+// POST /repos/{template_owner}/{template_repo}/generate
+//
+// [Get a repository]: https://docs.github.com/rest/repos/repos#get-a-repository
+func (UnimplementedHandler) ReposCreateUsingTemplate(ctx context.Context, req *ReposCreateUsingTemplateReq, params ReposCreateUsingTemplateParams) (r *FullRepositoryHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3010,6 +3047,15 @@ func (UnimplementedHandler) ReposGetContent(ctx context.Context, params ReposGet
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetHashAlgorithm implements repos/get-hash-algorithm operation.
+//
+// Returns the hash algorithm used to store repository objects.
+//
+// GET /repos/{owner}/{repo}/hash-algorithm
+func (UnimplementedHandler) ReposGetHashAlgorithm(ctx context.Context, params ReposGetHashAlgorithmParams) (r ReposGetHashAlgorithmRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetReadme implements repos/get-readme operation.
 //
 // Gets the preferred README for a repository.
@@ -3134,6 +3180,22 @@ func (UnimplementedHandler) ReposListCommits(ctx context.Context, params ReposLi
 	return r, ht.ErrNotImplemented
 }
 
+// ReposListContributors implements repos/list-contributors operation.
+//
+// Lists contributors to the specified repository and sorts them by the number of commits per
+// contributor in descending order. This endpoint may return information that is a few hours old
+// because the GitHub REST API caches contributor data to improve performance.
+//
+// GitHub identifies contributors by author email address. This endpoint groups contribution counts by
+// GitHub user, which includes all associated email addresses. To improve performance, only the first
+// 500 author email addresses in the repository link to GitHub users. The rest will appear as anonymous
+// contributors without associated GitHub user information.
+//
+// GET /repos/{owner}/{repo}/contributors
+func (UnimplementedHandler) ReposListContributors(ctx context.Context, params ReposListContributorsParams) (r ReposListContributorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposListForAuthenticatedUser implements repos/list-for-authenticated-user operation.
 //
 // Lists repositories that the authenticated user has explicit permission (`:read`, `:write`, or
@@ -3208,6 +3270,15 @@ func (UnimplementedHandler) ReposListInvitationsForAuthenticatedUser(ctx context
 //
 // GET /repos/{owner}/{repo}/issue-types
 func (UnimplementedHandler) ReposListIssueTypes(ctx context.Context, params ReposListIssueTypesParams) (r ReposListIssueTypesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListTags implements repos/list-tags operation.
+//
+// List repository tags.
+//
+// GET /repos/{owner}/{repo}/tags
+func (UnimplementedHandler) ReposListTags(ctx context.Context, params ReposListTagsParams) (r *ReposListTagsOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3324,6 +3395,29 @@ func (UnimplementedHandler) ReposUpdate(ctx context.Context, req OptReposUpdateR
 //
 // PATCH /repos/{owner}/{repo}/invitations/{invitation_id}
 func (UnimplementedHandler) ReposUpdateInvitation(ctx context.Context, req OptReposUpdateInvitationReq, params ReposUpdateInvitationParams) (r *RepositoryInvitation, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SearchCommits implements search/commits operation.
+//
+// Find commits via various criteria on the default branch (usually `main`). This method returns up to
+// 100 results [per page].
+//
+// When searching for commits, you can get text match metadata for the message field when you provide
+// the `text-match` media type. For more details about how to receive highlighted search results, see
+// [Text matchmetadata].
+//
+// For example, if you want to find commits related to CSS in the [octocat/Spoon-Knife] repository.
+// Your query would look something like this:
+//
+// `q=repo:octocat/Spoon-Knife+css`.
+//
+// GET /search/commits
+//
+// [per page]: https://docs.github.com/rest/guides/using-pagination-in-the-rest-api
+// [Text matchmetadata]: https://docs.github.com/rest/search/search#text-match-metadata
+// [octocat/Spoon-Knife]: https://github.com/octocat/Spoon-Knife
+func (UnimplementedHandler) SearchCommits(ctx context.Context, params SearchCommitsParams) (r SearchCommitsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

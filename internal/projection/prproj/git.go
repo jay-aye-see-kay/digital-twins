@@ -214,6 +214,44 @@ func runInitialCommits(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 		return initialCommit(ctx, tx, ev, p.Owner+"/"+p.Name, p.Name, p.Description, branch)
 	case orgdomain.RepoForked:
 		return forkHistory(ctx, tx, p)
+	case orgdomain.RepoGenerated:
+		return generatedHistory(ctx, tx, ev, p)
+	}
+	return nil
+}
+
+// generatedHistory gives a repository made from a template its new history,
+// built as the domain's index builds it (prdomain.GeneratedHistory).
+func generatedHistory(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
+	template, err := repoIDOf(ctx, tx, p.Template)
+	if err != nil {
+		return err
+	}
+	repoID, err := repoIDOf(ctx, tx, p.Owner+"/"+p.Name)
+	if err != nil {
+		return err
+	}
+	defaultBranch, err := one[string](ctx, tx, `SELECT default_branch FROM repos WHERE id = ?`, template)
+	if err != nil {
+		return err
+	}
+	caller, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	src, err := loadStore(ctx, tx, template)
+	if err != nil {
+		return err
+	}
+	out := prdomain.GeneratedHistory(src, defaultBranch, p.IncludeAllBranches, prdomain.ActorIdentity(ev.Actor, caller), ev.At)
+	for _, b := range out.Branches() {
+		tip, _ := out.Tip(b)
+		if err := insertCommit(ctx, tx, repoID, tip); err != nil {
+			return err
+		}
+		if err := setBranch(ctx, tx, repoID, b, tip.SHA); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -28,8 +28,9 @@ import (
 
 // The search operations.
 const (
-	opSearchUsers = "search/users"
-	opSearchRepos = "search/repos"
+	opSearchUsers   = "search/users"
+	opSearchRepos   = "search/repos"
+	opSearchCommits = "search/commits"
 	// Card 098: issues and pull requests, and labels (service_search_issues.go).
 	opSearchIssues = "search/issues-and-pull-requests"
 	opSearchLabels = "search/labels"
@@ -38,7 +39,7 @@ const (
 // searchOp says whether an operation is a search: it spends the search
 // budget, not core, and isn't cached.
 func searchOp(id string) bool {
-	return id == opSearchUsers || id == opSearchRepos || id == opSearchIssues || id == opSearchLabels
+	return id == opSearchUsers || id == opSearchRepos || id == opSearchIssues || id == opSearchLabels || id == opSearchCommits
 }
 
 // refuseMedia is a search's 501 for a media type the twin doesn't serve

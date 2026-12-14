@@ -98,6 +98,19 @@ func appSteps() []step {
 	}
 }
 
+// repoSteps are story's repositories of dave's own: created, forked, made a
+// template and generated from (card 112), and one created and deleted.
+func repoSteps() []step {
+	return []step{
+		{"dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Public, AutoInit: true}},
+		{"bob", orgdomain.RepoForked{Source: "dave/tools", Owner: "bob", Name: "tools"}},
+		{"dave", orgdomain.RepoSettingsChanged{Repo: "dave/tools", IsTemplate: new(true)}},
+		{"bob", orgdomain.RepoGenerated{Template: "dave/tools", Owner: "bob", Name: "kit", Visibility: orgdomain.Public}},
+		{"dave", orgdomain.RepoCreated{Owner: "dave", Name: "scratch", Visibility: orgdomain.Public}},
+		{"dave", orgdomain.RepoDeleted{Repo: "dave/scratch"}},
+	}
+}
+
 // story continues base with one event of every remaining type.
 func story() []step {
 	head := slices.Concat([]step{
@@ -127,10 +140,7 @@ func story() []step {
 		{"alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private}},
 		{"alice", orgdomain.RepoArchived{Repo: "acme/web"}},
 		{"alice", orgdomain.RepoUnarchived{Repo: "acme/web"}},
-		{"dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Public, AutoInit: true}},
-		{"bob", orgdomain.RepoForked{Source: "dave/tools", Owner: "bob", Name: "tools"}},
-		{"dave", orgdomain.RepoCreated{Owner: "dave", Name: "scratch", Visibility: orgdomain.Public}},
-		{"dave", orgdomain.RepoDeleted{Repo: "dave/scratch"}},
+	}, repoSteps(), []step{
 		{"alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.Triage}},
 		{"alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "dave", Permission: orgdomain.Write}},
 		{"alice", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "dave"}},
@@ -373,6 +383,8 @@ func repoRejections() []rejection {
 		{"fork a private repo you can't see", "carol", orgdomain.RepoForked{Source: "acme/api", Owner: "carol", Name: "api"}, eventlog.ErrReference},
 		{"fork into a name in use", "carol", orgdomain.RepoForked{Source: "acme/web", Owner: "acme", Name: "api"}, eventlog.ErrNotAllowed},
 		{"fork into the source's own owner", "alice", orgdomain.RepoForked{Source: "acme/web", Owner: "acme", Name: "web2"}, eventlog.ErrInvalid},
+		{"generate from a repository that isn't a template", "alice", orgdomain.RepoGenerated{Template: "acme/web", Owner: "acme", Name: "web2", Visibility: orgdomain.Private}, eventlog.ErrInvalid},
+		{"generate from a private template you can't see", "carol", orgdomain.RepoGenerated{Template: "acme/api", Owner: "carol", Name: "api", Visibility: orgdomain.Public}, eventlog.ErrReference},
 		{"fork into someone's account", "carol", orgdomain.RepoForked{Source: "acme/web", Owner: "dave", Name: "web"}, eventlog.ErrNotAllowed},
 		{"delete without admin", "bob", orgdomain.RepoDeleted{Repo: "acme/web"}, eventlog.ErrNotAllowed},
 		{"delete an unknown repo", "alice", orgdomain.RepoDeleted{Repo: "acme/nope"}, eventlog.ErrReference},

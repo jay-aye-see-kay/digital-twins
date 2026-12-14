@@ -153,6 +153,34 @@ func applyRepoForked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdo
 		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), settings, ts(ev), ts(ev), key(p.Source))
 }
 
+// applyRepoGenerated makes a repository from a template (orgdomain's
+// RepoGenerated): a new repository, in its own network, with GitHub's
+// default settings and features, the template's default branch, and
+// content if the template has any, pushed when it was made. It isn't a
+// template itself (believed: GitHub's docs).
+func applyRepoGenerated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
+	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
+	if err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
+			default_branch, is_empty, settings, network_id, created_at, updated_at, pushed_at)
+		SELECT ?, `+ownerID+`, ?, ?, ?, ?, default_branch, is_empty, ?, ?, ?, ?, CASE WHEN is_empty THEN NULL ELSE ? END
+		FROM repos WHERE full_name_key = ?`,
+		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), string(p.Visibility), null(p.Description),
+		settings, ev.Seq, ts(ev), ts(ev), ts(ev), key(p.Template)); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
+		return err
+	}
+	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
+		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`
+		WHERE u.login_key = ? AND u.kind = 'User' AND NOT EXISTS (SELECT 1 FROM memberships m
+			WHERE m.org_id = o.actor_id AND m.user_id = u.id AND m.state = 'active' AND m.role = ?)`,
+		ev.Seq, string(orgdomain.CreatorGrant), key(p.Owner), key(ev.Actor), string(orgdomain.RoleAdmin))
+}
+
 // applyRepoDeleted deletes the repository's row. Every row that belongs to
 // it, in this module and the others (collaborations, permissions, pull
 // requests, labels, commits), references it ON DELETE CASCADE, so it goes too:

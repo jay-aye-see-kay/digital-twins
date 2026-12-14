@@ -307,3 +307,12 @@ repos/create-or-update-file-contents           | contents=write
 repos/delete-file                              | contents=write
 repos/download-tarball-archive                 | contents=read
 repos/download-zipball-archive                 | contents=read
+# Tags, contributors, the hash algorithm, forks, templates and commit search
+# (card 112): GitHub's App permissions page (create-fork and
+# create-using-template need administration=write and contents=read).
+repos/list-tags                                | metadata=read
+repos/list-contributors                        | metadata=read
+repos/get-hash-algorithm                       | metadata=read
+repos/create-fork                              | administration=write,contents=read
+repos/create-using-template                    | administration=write,contents=read
+search/commits                                 | allows_permissionless_access=true

@@ -385,3 +385,13 @@ repos/create-or-update-file-contents           |                                
 repos/delete-file                              |                                          | =
 repos/download-tarball-archive                 | (none)                                   | -
 repos/download-zipball-archive                 | (none)                                   | -
+# Tags, contributors, the hash algorithm, forks, templates and commit search
+# (card 112): list-tags sent "" (captured: page-cap 002, cli/cli), and
+# create-fork "" (forks 002); the reads are believed the same as the
+# repository's other reads, and create-using-template the same as the creates.
+repos/list-tags                                |                                          | -
+repos/list-contributors                        |                                          | -
+repos/get-hash-algorithm                       |                                          | -
+repos/create-fork                              |                                          | -
+repos/create-using-template                    | public_repo, repo                        | -
+search/commits                                 |                                          | -

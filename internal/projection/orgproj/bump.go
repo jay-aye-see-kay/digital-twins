@@ -119,9 +119,10 @@ func orgBumpRules() map[eventlog.Type]rule {
 		orgdomain.TypeOutsideCollaboratorRemoved:           none("open: domain.md question 8; a collaborator's removal bumps nothing"),
 		orgdomain.TypeInvitationLimitsSet:                  none("the harness's setting, not GitHub's"),
 
-		orgdomain.TypeRepoCreated: none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
-		orgdomain.TypeRepoForked:  none("creation sets it"),
-		orgdomain.TypeRepoDeleted: none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoCreated:   none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoForked:    none("creation sets it"),
+		orgdomain.TypeRepoGenerated: none("creation sets it"),
+		orgdomain.TypeRepoDeleted:   none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
 		orgdomain.TypeRepoSettingsChanged: on("the repository", "domain.md Repository: settings changed",
 			func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) }),
 		// A guess: visibility and archiving are settings in GitHub's UI.

@@ -372,3 +372,13 @@ func buildTree(files map[string]string, modes map[string]Mode, prefix string, em
 	}
 	return sha
 }
+
+// TemplateCommit is the root commit a repository made from a template
+// starts a branch with: the template branch tip's files and modes, with no
+// parent, "Initial commit", authored by who and committed by GitHub
+// <noreply@github.com> at the same moment (believed, as RootCommit's
+// identities; orgdomain.RepoGenerated).
+func TemplateCommit(files map[string]string, modes map[string]Mode, who Signature) *Commit {
+	committer := Signature{Name: "GitHub", Email: "noreply@github.com", When: who.When}
+	return finish(nil, files, modes, who, committer, "Initial commit")
+}

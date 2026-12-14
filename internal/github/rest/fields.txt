@@ -270,3 +270,12 @@ file-commit.commit.parents: url html_url sha
 file-commit.commit.verification: verified reason signature payload verified_at
 content-file: type encoding size name path content sha url git_url html_url download_url _links
 content-file._links: git html self
+tag: name commit zipball_url tarball_url node_id
+tag.commit: sha url
+contributor: login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type site_admin user_view_type contributions email name
+repository-hash-algorithm: hash_algorithm
+commit-search-result-item: url sha node_id html_url comments_url commit author committer parents repository score
+commit-search-result-item.commit: url author committer message comment_count tree verification
+commit-search-result-item.commit.author: name email date
+commit-search-result-item.commit.tree: sha url
+commit-search-result-item.parents: sha url html_url

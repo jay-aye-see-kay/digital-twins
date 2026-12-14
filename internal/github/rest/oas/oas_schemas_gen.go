@@ -8606,6 +8606,309 @@ func (s *CommitParentsItem) SetHTMLURL(val OptString) {
 	s.HTMLURL = val
 }
 
+// Commit Search Result Item.
+// Ref: #/components/schemas/commit-search-result-item
+type CommitSearchResultItem struct {
+	URL         string                              `json:"url"`
+	Sha         string                              `json:"sha"`
+	HTMLURL     string                              `json:"html_url"`
+	CommentsURL string                              `json:"comments_url"`
+	Commit      CommitSearchResultItemCommit        `json:"commit"`
+	Author      NilNullableSimpleUser               `json:"author"`
+	Committer   NilNullableGitUser                  `json:"committer"`
+	Parents     []CommitSearchResultItemParentsItem `json:"parents"`
+	Repository  MinimalRepository                   `json:"repository"`
+	Score       float64                             `json:"score"`
+	NodeID      string                              `json:"node_id"`
+}
+
+// GetURL returns the value of URL.
+func (s *CommitSearchResultItem) GetURL() string {
+	return s.URL
+}
+
+// GetSha returns the value of Sha.
+func (s *CommitSearchResultItem) GetSha() string {
+	return s.Sha
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *CommitSearchResultItem) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetCommentsURL returns the value of CommentsURL.
+func (s *CommitSearchResultItem) GetCommentsURL() string {
+	return s.CommentsURL
+}
+
+// GetCommit returns the value of Commit.
+func (s *CommitSearchResultItem) GetCommit() CommitSearchResultItemCommit {
+	return s.Commit
+}
+
+// GetAuthor returns the value of Author.
+func (s *CommitSearchResultItem) GetAuthor() NilNullableSimpleUser {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *CommitSearchResultItem) GetCommitter() NilNullableGitUser {
+	return s.Committer
+}
+
+// GetParents returns the value of Parents.
+func (s *CommitSearchResultItem) GetParents() []CommitSearchResultItemParentsItem {
+	return s.Parents
+}
+
+// GetRepository returns the value of Repository.
+func (s *CommitSearchResultItem) GetRepository() MinimalRepository {
+	return s.Repository
+}
+
+// GetScore returns the value of Score.
+func (s *CommitSearchResultItem) GetScore() float64 {
+	return s.Score
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *CommitSearchResultItem) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetURL sets the value of URL.
+func (s *CommitSearchResultItem) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *CommitSearchResultItem) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *CommitSearchResultItem) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetCommentsURL sets the value of CommentsURL.
+func (s *CommitSearchResultItem) SetCommentsURL(val string) {
+	s.CommentsURL = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *CommitSearchResultItem) SetCommit(val CommitSearchResultItemCommit) {
+	s.Commit = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *CommitSearchResultItem) SetAuthor(val NilNullableSimpleUser) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *CommitSearchResultItem) SetCommitter(val NilNullableGitUser) {
+	s.Committer = val
+}
+
+// SetParents sets the value of Parents.
+func (s *CommitSearchResultItem) SetParents(val []CommitSearchResultItemParentsItem) {
+	s.Parents = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *CommitSearchResultItem) SetRepository(val MinimalRepository) {
+	s.Repository = val
+}
+
+// SetScore sets the value of Score.
+func (s *CommitSearchResultItem) SetScore(val float64) {
+	s.Score = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *CommitSearchResultItem) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+type CommitSearchResultItemCommit struct {
+	Author       CommitSearchResultItemCommitAuthor `json:"author"`
+	Committer    NilNullableGitUser                 `json:"committer"`
+	CommentCount int                                `json:"comment_count"`
+	Message      string                             `json:"message"`
+	Tree         CommitSearchResultItemCommitTree   `json:"tree"`
+	URL          string                             `json:"url"`
+	Verification OptVerification                    `json:"verification"`
+}
+
+// GetAuthor returns the value of Author.
+func (s *CommitSearchResultItemCommit) GetAuthor() CommitSearchResultItemCommitAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *CommitSearchResultItemCommit) GetCommitter() NilNullableGitUser {
+	return s.Committer
+}
+
+// GetCommentCount returns the value of CommentCount.
+func (s *CommitSearchResultItemCommit) GetCommentCount() int {
+	return s.CommentCount
+}
+
+// GetMessage returns the value of Message.
+func (s *CommitSearchResultItemCommit) GetMessage() string {
+	return s.Message
+}
+
+// GetTree returns the value of Tree.
+func (s *CommitSearchResultItemCommit) GetTree() CommitSearchResultItemCommitTree {
+	return s.Tree
+}
+
+// GetURL returns the value of URL.
+func (s *CommitSearchResultItemCommit) GetURL() string {
+	return s.URL
+}
+
+// GetVerification returns the value of Verification.
+func (s *CommitSearchResultItemCommit) GetVerification() OptVerification {
+	return s.Verification
+}
+
+// SetAuthor sets the value of Author.
+func (s *CommitSearchResultItemCommit) SetAuthor(val CommitSearchResultItemCommitAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *CommitSearchResultItemCommit) SetCommitter(val NilNullableGitUser) {
+	s.Committer = val
+}
+
+// SetCommentCount sets the value of CommentCount.
+func (s *CommitSearchResultItemCommit) SetCommentCount(val int) {
+	s.CommentCount = val
+}
+
+// SetMessage sets the value of Message.
+func (s *CommitSearchResultItemCommit) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTree sets the value of Tree.
+func (s *CommitSearchResultItemCommit) SetTree(val CommitSearchResultItemCommitTree) {
+	s.Tree = val
+}
+
+// SetURL sets the value of URL.
+func (s *CommitSearchResultItemCommit) SetURL(val string) {
+	s.URL = val
+}
+
+// SetVerification sets the value of Verification.
+func (s *CommitSearchResultItemCommit) SetVerification(val OptVerification) {
+	s.Verification = val
+}
+
+type CommitSearchResultItemCommitAuthor struct {
+	Name  string    `json:"name"`
+	Email string    `json:"email"`
+	Date  time.Time `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *CommitSearchResultItemCommitAuthor) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *CommitSearchResultItemCommitAuthor) GetEmail() string {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *CommitSearchResultItemCommitAuthor) GetDate() time.Time {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *CommitSearchResultItemCommitAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *CommitSearchResultItemCommitAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *CommitSearchResultItemCommitAuthor) SetDate(val time.Time) {
+	s.Date = val
+}
+
+type CommitSearchResultItemCommitTree struct {
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *CommitSearchResultItemCommitTree) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *CommitSearchResultItemCommitTree) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *CommitSearchResultItemCommitTree) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *CommitSearchResultItemCommitTree) SetURL(val string) {
+	s.URL = val
+}
+
+type CommitSearchResultItemParentsItem struct {
+	URL     OptString `json:"url"`
+	HTMLURL OptString `json:"html_url"`
+	Sha     OptString `json:"sha"`
+}
+
+// GetURL returns the value of URL.
+func (s *CommitSearchResultItemParentsItem) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *CommitSearchResultItemParentsItem) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetSha returns the value of Sha.
+func (s *CommitSearchResultItemParentsItem) GetSha() OptString {
+	return s.Sha
+}
+
+// SetURL sets the value of URL.
+func (s *CommitSearchResultItemParentsItem) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *CommitSearchResultItemParentsItem) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *CommitSearchResultItemParentsItem) SetSha(val OptString) {
+	s.Sha = val
+}
+
 type CommitStats struct {
 	Additions OptInt `json:"additions"`
 	Deletions OptInt `json:"deletions"`
@@ -8850,6 +9153,253 @@ func (s *ContentFileType) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// Contributor.
+// Ref: #/components/schemas/contributor
+type Contributor struct {
+	Login             OptString    `json:"login"`
+	ID                OptInt       `json:"id"`
+	NodeID            OptString    `json:"node_id"`
+	AvatarURL         OptString    `json:"avatar_url"`
+	GravatarID        OptNilString `json:"gravatar_id"`
+	URL               OptString    `json:"url"`
+	HTMLURL           OptString    `json:"html_url"`
+	FollowersURL      OptString    `json:"followers_url"`
+	FollowingURL      OptString    `json:"following_url"`
+	GistsURL          OptString    `json:"gists_url"`
+	StarredURL        OptString    `json:"starred_url"`
+	SubscriptionsURL  OptString    `json:"subscriptions_url"`
+	OrganizationsURL  OptString    `json:"organizations_url"`
+	ReposURL          OptString    `json:"repos_url"`
+	EventsURL         OptString    `json:"events_url"`
+	ReceivedEventsURL OptString    `json:"received_events_url"`
+	Type              string       `json:"type"`
+	SiteAdmin         OptBool      `json:"site_admin"`
+	Contributions     int          `json:"contributions"`
+	Email             OptString    `json:"email"`
+	Name              OptString    `json:"name"`
+	UserViewType      OptString    `json:"user_view_type"`
+}
+
+// GetLogin returns the value of Login.
+func (s *Contributor) GetLogin() OptString {
+	return s.Login
+}
+
+// GetID returns the value of ID.
+func (s *Contributor) GetID() OptInt {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Contributor) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetAvatarURL returns the value of AvatarURL.
+func (s *Contributor) GetAvatarURL() OptString {
+	return s.AvatarURL
+}
+
+// GetGravatarID returns the value of GravatarID.
+func (s *Contributor) GetGravatarID() OptNilString {
+	return s.GravatarID
+}
+
+// GetURL returns the value of URL.
+func (s *Contributor) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *Contributor) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetFollowersURL returns the value of FollowersURL.
+func (s *Contributor) GetFollowersURL() OptString {
+	return s.FollowersURL
+}
+
+// GetFollowingURL returns the value of FollowingURL.
+func (s *Contributor) GetFollowingURL() OptString {
+	return s.FollowingURL
+}
+
+// GetGistsURL returns the value of GistsURL.
+func (s *Contributor) GetGistsURL() OptString {
+	return s.GistsURL
+}
+
+// GetStarredURL returns the value of StarredURL.
+func (s *Contributor) GetStarredURL() OptString {
+	return s.StarredURL
+}
+
+// GetSubscriptionsURL returns the value of SubscriptionsURL.
+func (s *Contributor) GetSubscriptionsURL() OptString {
+	return s.SubscriptionsURL
+}
+
+// GetOrganizationsURL returns the value of OrganizationsURL.
+func (s *Contributor) GetOrganizationsURL() OptString {
+	return s.OrganizationsURL
+}
+
+// GetReposURL returns the value of ReposURL.
+func (s *Contributor) GetReposURL() OptString {
+	return s.ReposURL
+}
+
+// GetEventsURL returns the value of EventsURL.
+func (s *Contributor) GetEventsURL() OptString {
+	return s.EventsURL
+}
+
+// GetReceivedEventsURL returns the value of ReceivedEventsURL.
+func (s *Contributor) GetReceivedEventsURL() OptString {
+	return s.ReceivedEventsURL
+}
+
+// GetType returns the value of Type.
+func (s *Contributor) GetType() string {
+	return s.Type
+}
+
+// GetSiteAdmin returns the value of SiteAdmin.
+func (s *Contributor) GetSiteAdmin() OptBool {
+	return s.SiteAdmin
+}
+
+// GetContributions returns the value of Contributions.
+func (s *Contributor) GetContributions() int {
+	return s.Contributions
+}
+
+// GetEmail returns the value of Email.
+func (s *Contributor) GetEmail() OptString {
+	return s.Email
+}
+
+// GetName returns the value of Name.
+func (s *Contributor) GetName() OptString {
+	return s.Name
+}
+
+// GetUserViewType returns the value of UserViewType.
+func (s *Contributor) GetUserViewType() OptString {
+	return s.UserViewType
+}
+
+// SetLogin sets the value of Login.
+func (s *Contributor) SetLogin(val OptString) {
+	s.Login = val
+}
+
+// SetID sets the value of ID.
+func (s *Contributor) SetID(val OptInt) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Contributor) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetAvatarURL sets the value of AvatarURL.
+func (s *Contributor) SetAvatarURL(val OptString) {
+	s.AvatarURL = val
+}
+
+// SetGravatarID sets the value of GravatarID.
+func (s *Contributor) SetGravatarID(val OptNilString) {
+	s.GravatarID = val
+}
+
+// SetURL sets the value of URL.
+func (s *Contributor) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *Contributor) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetFollowersURL sets the value of FollowersURL.
+func (s *Contributor) SetFollowersURL(val OptString) {
+	s.FollowersURL = val
+}
+
+// SetFollowingURL sets the value of FollowingURL.
+func (s *Contributor) SetFollowingURL(val OptString) {
+	s.FollowingURL = val
+}
+
+// SetGistsURL sets the value of GistsURL.
+func (s *Contributor) SetGistsURL(val OptString) {
+	s.GistsURL = val
+}
+
+// SetStarredURL sets the value of StarredURL.
+func (s *Contributor) SetStarredURL(val OptString) {
+	s.StarredURL = val
+}
+
+// SetSubscriptionsURL sets the value of SubscriptionsURL.
+func (s *Contributor) SetSubscriptionsURL(val OptString) {
+	s.SubscriptionsURL = val
+}
+
+// SetOrganizationsURL sets the value of OrganizationsURL.
+func (s *Contributor) SetOrganizationsURL(val OptString) {
+	s.OrganizationsURL = val
+}
+
+// SetReposURL sets the value of ReposURL.
+func (s *Contributor) SetReposURL(val OptString) {
+	s.ReposURL = val
+}
+
+// SetEventsURL sets the value of EventsURL.
+func (s *Contributor) SetEventsURL(val OptString) {
+	s.EventsURL = val
+}
+
+// SetReceivedEventsURL sets the value of ReceivedEventsURL.
+func (s *Contributor) SetReceivedEventsURL(val OptString) {
+	s.ReceivedEventsURL = val
+}
+
+// SetType sets the value of Type.
+func (s *Contributor) SetType(val string) {
+	s.Type = val
+}
+
+// SetSiteAdmin sets the value of SiteAdmin.
+func (s *Contributor) SetSiteAdmin(val OptBool) {
+	s.SiteAdmin = val
+}
+
+// SetContributions sets the value of Contributions.
+func (s *Contributor) SetContributions(val int) {
+	s.Contributions = val
+}
+
+// SetEmail sets the value of Email.
+func (s *Contributor) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetName sets the value of Name.
+func (s *Contributor) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetUserViewType sets the value of UserViewType.
+func (s *Contributor) SetUserViewType(val OptString) {
+	s.UserViewType = val
 }
 
 // Diff Entry.
@@ -10746,8 +11296,9 @@ func (s *FullRepository) SetCustomProperties(val OptFullRepositoryCustomProperti
 	s.CustomProperties = val
 }
 
-func (*FullRepository) reposGetRes()    {}
-func (*FullRepository) reposUpdateRes() {}
+func (*FullRepository) reposCreateForkRes() {}
+func (*FullRepository) reposGetRes()        {}
+func (*FullRepository) reposUpdateRes()     {}
 
 // The custom properties that were defined for the repository. The keys are the custom property names,
 // and the values are the corresponding custom property values.
@@ -23147,6 +23698,7 @@ func (*NotModified) reposGetContentRes()                                    {}
 func (*NotModified) reposGetReadmeRes()                                     {}
 func (*NotModified) reposListForAuthenticatedUserRes()                      {}
 func (*NotModified) reposListInvitationsForAuthenticatedUserRes()           {}
+func (*NotModified) searchCommitsRes()                                      {}
 func (*NotModified) searchIssuesAndPullRequestsRes()                        {}
 func (*NotModified) searchLabelsRes()                                       {}
 func (*NotModified) searchReposRes()                                        {}
@@ -33945,6 +34497,74 @@ func (o OptNilPullRequestReviewCommentStartSide) Or(d PullRequestReviewCommentSt
 	return d
 }
 
+// NewOptNilReposCreateForkReq returns new OptNilReposCreateForkReq with value set to v.
+func NewOptNilReposCreateForkReq(v ReposCreateForkReq) OptNilReposCreateForkReq {
+	return OptNilReposCreateForkReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateForkReq is optional nullable ReposCreateForkReq.
+type OptNilReposCreateForkReq struct {
+	Value ReposCreateForkReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateForkReq was set.
+func (o OptNilReposCreateForkReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateForkReq) Reset() {
+	var v ReposCreateForkReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateForkReq) SetTo(v ReposCreateForkReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateForkReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateForkReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ReposCreateForkReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateForkReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateForkReq) Get() (v ReposCreateForkReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateForkReq) Or(d ReposCreateForkReq) ReposCreateForkReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposUpdateReqSecurityAndAnalysis returns new OptNilReposUpdateReqSecurityAndAnalysis with value set to v.
 func NewOptNilReposUpdateReqSecurityAndAnalysis(v ReposUpdateReqSecurityAndAnalysis) OptNilReposUpdateReqSecurityAndAnalysis {
 	return OptNilReposUpdateReqSecurityAndAnalysis{
@@ -35773,6 +36393,52 @@ func (o OptReposCreateOrUpdateFileContentsReqCommitter) Get() (v ReposCreateOrUp
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposCreateOrUpdateFileContentsReqCommitter) Or(d ReposCreateOrUpdateFileContentsReqCommitter) ReposCreateOrUpdateFileContentsReqCommitter {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposCreateUsingTemplateReqCustomProperties returns new OptReposCreateUsingTemplateReqCustomProperties with value set to v.
+func NewOptReposCreateUsingTemplateReqCustomProperties(v ReposCreateUsingTemplateReqCustomProperties) OptReposCreateUsingTemplateReqCustomProperties {
+	return OptReposCreateUsingTemplateReqCustomProperties{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateUsingTemplateReqCustomProperties is optional ReposCreateUsingTemplateReqCustomProperties.
+type OptReposCreateUsingTemplateReqCustomProperties struct {
+	Value ReposCreateUsingTemplateReqCustomProperties
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateUsingTemplateReqCustomProperties was set.
+func (o OptReposCreateUsingTemplateReqCustomProperties) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateUsingTemplateReqCustomProperties) Reset() {
+	var v ReposCreateUsingTemplateReqCustomProperties
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateUsingTemplateReqCustomProperties) SetTo(v ReposCreateUsingTemplateReqCustomProperties) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateUsingTemplateReqCustomProperties) Get() (v ReposCreateUsingTemplateReqCustomProperties, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateUsingTemplateReqCustomProperties) Or(d ReposCreateUsingTemplateReqCustomProperties) ReposCreateUsingTemplateReqCustomProperties {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -47576,6 +48242,57 @@ type ReposCreateForAuthenticatedUserUnauthorized BasicError
 
 func (*ReposCreateForAuthenticatedUserUnauthorized) reposCreateForAuthenticatedUserRes() {}
 
+type ReposCreateForkApplicationJSONBadRequest BasicError
+
+func (*ReposCreateForkApplicationJSONBadRequest) reposCreateForkRes() {}
+
+type ReposCreateForkForbidden BasicError
+
+func (*ReposCreateForkForbidden) reposCreateForkRes() {}
+
+type ReposCreateForkNotFound BasicError
+
+func (*ReposCreateForkNotFound) reposCreateForkRes() {}
+
+type ReposCreateForkReq struct {
+	// Optional parameter to specify the organization name if forking into an organization.
+	Organization OptString `json:"organization"`
+	// When forking from an existing repository, a new name for the fork.
+	Name OptString `json:"name"`
+	// When forking from an existing repository, fork with only the default branch.
+	DefaultBranchOnly OptBool `json:"default_branch_only"`
+}
+
+// GetOrganization returns the value of Organization.
+func (s *ReposCreateForkReq) GetOrganization() OptString {
+	return s.Organization
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateForkReq) GetName() OptString {
+	return s.Name
+}
+
+// GetDefaultBranchOnly returns the value of DefaultBranchOnly.
+func (s *ReposCreateForkReq) GetDefaultBranchOnly() OptBool {
+	return s.DefaultBranchOnly
+}
+
+// SetOrganization sets the value of Organization.
+func (s *ReposCreateForkReq) SetOrganization(val OptString) {
+	s.Organization = val
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateForkReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetDefaultBranchOnly sets the value of DefaultBranchOnly.
+func (s *ReposCreateForkReq) SetDefaultBranchOnly(val OptBool) {
+	s.DefaultBranchOnly = val
+}
+
 type ReposCreateInOrgReq struct {
 	// The name of the repository.
 	Name string `json:"name"`
@@ -48346,6 +49063,101 @@ func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetDate(val OptString) {
 	s.Date = val
 }
 
+type ReposCreateUsingTemplateReq struct {
+	// The organization or person who will own the new repository. To create a new repository in an
+	// organization, the authenticated user must be a member of the specified organization.
+	Owner OptString `json:"owner"`
+	// The name of the new repository.
+	Name string `json:"name"`
+	// A short description of the new repository.
+	Description OptString `json:"description"`
+	// Set to `true` to include the directory structure and files from all branches in the template
+	// repository, and not just the default branch. Default: `false`.
+	IncludeAllBranches OptBool `json:"include_all_branches"`
+	// Either `true` to create a new private repository or `false` to create a new public one.
+	Private OptBool `json:"private"`
+	// The custom properties for the new repository. The keys are the custom property names, and the values
+	// are the corresponding custom property values. During rollout, this parameter is available only for
+	// organization-owned repositories when template repository custom properties support has been enabled
+	// for the destination organization. Otherwise, providing this parameter returns HTTP 422.
+	CustomProperties OptReposCreateUsingTemplateReqCustomProperties `json:"custom_properties"`
+}
+
+// GetOwner returns the value of Owner.
+func (s *ReposCreateUsingTemplateReq) GetOwner() OptString {
+	return s.Owner
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateUsingTemplateReq) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateUsingTemplateReq) GetDescription() OptString {
+	return s.Description
+}
+
+// GetIncludeAllBranches returns the value of IncludeAllBranches.
+func (s *ReposCreateUsingTemplateReq) GetIncludeAllBranches() OptBool {
+	return s.IncludeAllBranches
+}
+
+// GetPrivate returns the value of Private.
+func (s *ReposCreateUsingTemplateReq) GetPrivate() OptBool {
+	return s.Private
+}
+
+// GetCustomProperties returns the value of CustomProperties.
+func (s *ReposCreateUsingTemplateReq) GetCustomProperties() OptReposCreateUsingTemplateReqCustomProperties {
+	return s.CustomProperties
+}
+
+// SetOwner sets the value of Owner.
+func (s *ReposCreateUsingTemplateReq) SetOwner(val OptString) {
+	s.Owner = val
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateUsingTemplateReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateUsingTemplateReq) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetIncludeAllBranches sets the value of IncludeAllBranches.
+func (s *ReposCreateUsingTemplateReq) SetIncludeAllBranches(val OptBool) {
+	s.IncludeAllBranches = val
+}
+
+// SetPrivate sets the value of Private.
+func (s *ReposCreateUsingTemplateReq) SetPrivate(val OptBool) {
+	s.Private = val
+}
+
+// SetCustomProperties sets the value of CustomProperties.
+func (s *ReposCreateUsingTemplateReq) SetCustomProperties(val OptReposCreateUsingTemplateReqCustomProperties) {
+	s.CustomProperties = val
+}
+
+// The custom properties for the new repository. The keys are the custom property names, and the values
+// are the corresponding custom property values. During rollout, this parameter is available only for
+// organization-owned repositories when template repository custom properties support has been enabled
+// for the destination organization. Otherwise, providing this parameter returns HTTP 422.
+type ReposCreateUsingTemplateReqCustomProperties map[string]jx.Raw
+
+func (s *ReposCreateUsingTemplateReqCustomProperties) init() ReposCreateUsingTemplateReqCustomProperties {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
 type ReposDeclineInvitationForAuthenticatedUserConflict BasicError
 
 func (*ReposDeclineInvitationForAuthenticatedUserConflict) reposDeclineInvitationForAuthenticatedUserRes() {
@@ -48675,6 +49487,14 @@ type ReposGetForbidden BasicError
 
 func (*ReposGetForbidden) reposGetRes() {}
 
+type ReposGetHashAlgorithmForbidden BasicError
+
+func (*ReposGetHashAlgorithmForbidden) reposGetHashAlgorithmRes() {}
+
+type ReposGetHashAlgorithmNotFound BasicError
+
+func (*ReposGetHashAlgorithmNotFound) reposGetHashAlgorithmRes() {}
+
 type ReposGetMovedPermanently BasicError
 
 func (*ReposGetMovedPermanently) reposGetRes() {}
@@ -48790,6 +49610,47 @@ func (*ReposListCommitsOKHeaders) reposListCommitsRes() {}
 type ReposListCommitsTooManyRequests BasicError
 
 func (*ReposListCommitsTooManyRequests) reposListCommitsRes() {}
+
+type ReposListContributorsForbidden BasicError
+
+func (*ReposListContributorsForbidden) reposListContributorsRes() {}
+
+// ReposListContributorsNoContent is response for ReposListContributors operation.
+type ReposListContributorsNoContent struct{}
+
+func (*ReposListContributorsNoContent) reposListContributorsRes() {}
+
+type ReposListContributorsNotFound BasicError
+
+func (*ReposListContributorsNotFound) reposListContributorsRes() {}
+
+// ReposListContributorsOKHeaders wraps []Contributor with response headers.
+type ReposListContributorsOKHeaders struct {
+	Link     OptString
+	Response []Contributor
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListContributorsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListContributorsOKHeaders) GetResponse() []Contributor {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListContributorsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListContributorsOKHeaders) SetResponse(val []Contributor) {
+	s.Response = val
+}
+
+func (*ReposListContributorsOKHeaders) reposListContributorsRes() {}
 
 type ReposListForAuthenticatedUserForbidden BasicError
 
@@ -48980,6 +49841,32 @@ func (s *ReposListInvitationsOKHeaders) SetResponse(val []RepositoryInvitation) 
 type ReposListIssueTypesOKApplicationJSON []NilIssueType
 
 func (*ReposListIssueTypesOKApplicationJSON) reposListIssueTypesRes() {}
+
+// ReposListTagsOKHeaders wraps []Tag with response headers.
+type ReposListTagsOKHeaders struct {
+	Link     OptString
+	Response []Tag
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListTagsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListTagsOKHeaders) GetResponse() []Tag {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListTagsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListTagsOKHeaders) SetResponse(val []Tag) {
+	s.Response = val
+}
 
 // ReposListTeamsOKHeaders wraps []Team with response headers.
 type ReposListTeamsOKHeaders struct {
@@ -51269,6 +52156,67 @@ func (s *RepositoryCollaboratorPermission) SetUser(val NilNullableCollaborator) 
 
 func (*RepositoryCollaboratorPermission) reposGetCollaboratorPermissionLevelRes() {}
 
+// Repository hash algorithm.
+// Ref: #/components/schemas/repository-hash-algorithm
+type RepositoryHashAlgorithm struct {
+	// The Git hash algorithm used by this repository.
+	HashAlgorithm RepositoryHashAlgorithmHashAlgorithm `json:"hash_algorithm"`
+}
+
+// GetHashAlgorithm returns the value of HashAlgorithm.
+func (s *RepositoryHashAlgorithm) GetHashAlgorithm() RepositoryHashAlgorithmHashAlgorithm {
+	return s.HashAlgorithm
+}
+
+// SetHashAlgorithm sets the value of HashAlgorithm.
+func (s *RepositoryHashAlgorithm) SetHashAlgorithm(val RepositoryHashAlgorithmHashAlgorithm) {
+	s.HashAlgorithm = val
+}
+
+func (*RepositoryHashAlgorithm) reposGetHashAlgorithmRes() {}
+
+// The Git hash algorithm used by this repository.
+type RepositoryHashAlgorithmHashAlgorithm string
+
+const (
+	RepositoryHashAlgorithmHashAlgorithmSHA1   RepositoryHashAlgorithmHashAlgorithm = "sha1"
+	RepositoryHashAlgorithmHashAlgorithmSHA256 RepositoryHashAlgorithmHashAlgorithm = "sha256"
+)
+
+// AllValues returns all RepositoryHashAlgorithmHashAlgorithm values.
+func (RepositoryHashAlgorithmHashAlgorithm) AllValues() []RepositoryHashAlgorithmHashAlgorithm {
+	return []RepositoryHashAlgorithmHashAlgorithm{
+		RepositoryHashAlgorithmHashAlgorithmSHA1,
+		RepositoryHashAlgorithmHashAlgorithmSHA256,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s RepositoryHashAlgorithmHashAlgorithm) MarshalText() ([]byte, error) {
+	switch s {
+	case RepositoryHashAlgorithmHashAlgorithmSHA1:
+		return []byte(s), nil
+	case RepositoryHashAlgorithmHashAlgorithmSHA256:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *RepositoryHashAlgorithmHashAlgorithm) UnmarshalText(data []byte) error {
+	switch RepositoryHashAlgorithmHashAlgorithm(data) {
+	case RepositoryHashAlgorithmHashAlgorithmSHA1:
+		*s = RepositoryHashAlgorithmHashAlgorithmSHA1
+		return nil
+	case RepositoryHashAlgorithmHashAlgorithmSHA256:
+		*s = RepositoryHashAlgorithmHashAlgorithmSHA256
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Repository invitations let you manage who you collaborate with.
 // Ref: #/components/schemas/repository-invitation
 type RepositoryInvitation struct {
@@ -52566,8 +53514,47 @@ func (*ScimError) issuesListEventsForTimelineRes()     {}
 func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
 func (*ScimError) issuesRemoveSubIssueRes()            {}
 func (*ScimError) reposCreateForAuthenticatedUserRes() {}
+func (*ScimError) reposCreateForkRes()                 {}
 func (*ScimError) reposListCommitsRes()                {}
 func (*ScimError) reposListForksRes()                  {}
+
+type SearchCommitsOK struct {
+	TotalCount        int                      `json:"total_count"`
+	IncompleteResults bool                     `json:"incomplete_results"`
+	Items             []CommitSearchResultItem `json:"items"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *SearchCommitsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetIncompleteResults returns the value of IncompleteResults.
+func (s *SearchCommitsOK) GetIncompleteResults() bool {
+	return s.IncompleteResults
+}
+
+// GetItems returns the value of Items.
+func (s *SearchCommitsOK) GetItems() []CommitSearchResultItem {
+	return s.Items
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *SearchCommitsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetIncompleteResults sets the value of IncompleteResults.
+func (s *SearchCommitsOK) SetIncompleteResults(val bool) {
+	s.IncompleteResults = val
+}
+
+// SetItems sets the value of Items.
+func (s *SearchCommitsOK) SetItems(val []CommitSearchResultItem) {
+	s.Items = val
+}
+
+func (*SearchCommitsOK) searchCommitsRes() {}
 
 type SearchIssuesAndPullRequestsForbidden BasicError
 
@@ -53742,6 +54729,91 @@ func (s *SubIssuesSummary) SetCompleted(val int) {
 // SetPercentCompleted sets the value of PercentCompleted.
 func (s *SubIssuesSummary) SetPercentCompleted(val int) {
 	s.PercentCompleted = val
+}
+
+// Tag.
+// Ref: #/components/schemas/tag
+type Tag struct {
+	Name       string    `json:"name"`
+	Commit     TagCommit `json:"commit"`
+	ZipballURL string    `json:"zipball_url"`
+	TarballURL string    `json:"tarball_url"`
+	NodeID     string    `json:"node_id"`
+}
+
+// GetName returns the value of Name.
+func (s *Tag) GetName() string {
+	return s.Name
+}
+
+// GetCommit returns the value of Commit.
+func (s *Tag) GetCommit() TagCommit {
+	return s.Commit
+}
+
+// GetZipballURL returns the value of ZipballURL.
+func (s *Tag) GetZipballURL() string {
+	return s.ZipballURL
+}
+
+// GetTarballURL returns the value of TarballURL.
+func (s *Tag) GetTarballURL() string {
+	return s.TarballURL
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Tag) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetName sets the value of Name.
+func (s *Tag) SetName(val string) {
+	s.Name = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *Tag) SetCommit(val TagCommit) {
+	s.Commit = val
+}
+
+// SetZipballURL sets the value of ZipballURL.
+func (s *Tag) SetZipballURL(val string) {
+	s.ZipballURL = val
+}
+
+// SetTarballURL sets the value of TarballURL.
+func (s *Tag) SetTarballURL(val string) {
+	s.TarballURL = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Tag) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+type TagCommit struct {
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *TagCommit) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *TagCommit) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *TagCommit) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *TagCommit) SetURL(val string) {
+	s.URL = val
 }
 
 // Groups of organization members that gives permissions on specified repositories.
@@ -57723,6 +58795,7 @@ func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         
 func (*ValidationError) reposAddCollaboratorRes()                               {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
+func (*ValidationError) reposCreateForkRes()                                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
 func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
 func (*ValidationError) reposDeleteFileRes()                                    {}

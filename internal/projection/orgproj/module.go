@@ -123,6 +123,7 @@ func handlers() map[eventlog.Type]handler {
 		orgdomain.TypeRepoArchived:                         handle(applyRepoArchived),
 		orgdomain.TypeRepoUnarchived:                       handle(applyRepoUnarchived),
 		orgdomain.TypeRepoForked:                           handle(applyRepoForked),
+		orgdomain.TypeRepoGenerated:                        handle(applyRepoGenerated),
 		orgdomain.TypeRepoDeleted:                          handle(applyRepoDeleted),
 		orgdomain.TypeRepoTopicsReplaced:                   handle(applyRepoTopicsReplaced),
 		orgdomain.TypeCollaboratorAdded:                    handle(applyCollaboratorAdded),

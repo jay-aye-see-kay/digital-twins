@@ -5319,6 +5319,77 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/contributors": {
+      "get": {
+        "summary": "List repository contributors",
+        "description": "Lists contributors to the specified repository and sorts them by the number of commits per contributor in descending order. This endpoint may return information that is a few hours old because the GitHub REST API caches contributor data to improve performance.\n\nGitHub identifies contributors by author email address. This endpoint groups contribution counts by GitHub user, which includes all associated email addresses. To improve performance, only the first 500 author email addresses in the repository link to GitHub users. The rest will appear as anonymous contributors without associated GitHub user information.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-contributors",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#list-repository-contributors"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "name": "anon",
+            "description": "Set to `1` or `true` to include anonymous contributors in results.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "If repository contains content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/contributor"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "204": {
+            "description": "Response if repository is empty"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/forks": {
       "get": {
         "summary": "List forks",
@@ -5374,6 +5445,81 @@
           },
           "400": {
             "$ref": "#/components/responses/bad_request"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "forks"
+        }
+      },
+      "post": {
+        "summary": "Create a fork",
+        "description": "Create a fork for the authenticated user.\n\n> [!NOTE]\n> Forking a Repository happens asynchronously. You may have to wait a short period of time before you can access the git objects. If this takes longer than 5 minutes, be sure to contact [GitHub Support](https://support.github.com/contact?tags=dotcom-rest-api).\n\n> [!NOTE]\n> Although this endpoint works with GitHub Apps, the GitHub App must be installed on the destination account with access to all repositories and on the source account with access to the source repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-fork",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/forks#create-a-fork"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "organization": {
+                    "type": "string",
+                    "description": "Optional parameter to specify the organization name if forking into an organization."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "When forking from an existing repository, a new name for the fork."
+                  },
+                  "default_branch_only": {
+                    "type": "boolean",
+                    "description": "When forking from an existing repository, fork with only the default branch."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/full-repository"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
           }
         },
         "x-github": {
@@ -6365,6 +6511,52 @@
           "enabledForGitHubApps": true,
           "category": "git",
           "subcategory": "trees"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/hash-algorithm": {
+      "get": {
+        "summary": "Get the hash algorithm for a repository",
+        "description": "Returns the hash algorithm used to store repository objects.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-hash-algorithm",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#get-the-hash-algorithm-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/repository-hash-algorithm"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
         }
       }
     },
@@ -12050,6 +12242,60 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/tags": {
+      "get": {
+        "summary": "List repository tags",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-tags",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#list-repository-tags"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/tag"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/tarball/{ref}": {
       "get": {
         "summary": "Download a repository archive (tar)",
@@ -12319,6 +12565,187 @@
           "enabledForGitHubApps": true,
           "category": "repos",
           "subcategory": "contents"
+        }
+      }
+    },
+    "/repos/{template_owner}/{template_repo}/generate": {
+      "post": {
+        "summary": "Create a repository using a template",
+        "description": "Creates a new repository using a repository template. Use the `template_owner` and `template_repo` route parameters to specify the repository to use as the template. If the repository is not public, the authenticated user must own or be a member of an organization that owns the repository. To check if a repository is available to use as a template, get the repository's information using the [Get a repository](https://docs.github.com/rest/repos/repos#get-a-repository) endpoint and check that the `is_template` key is `true`.\n\nOAuth app tokens and personal access tokens (classic) need the `public_repo` or `repo` scope to create a public repository, and `repo` scope to create a private repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-using-template",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#create-a-repository-using-a-template"
+        },
+        "parameters": [
+          {
+            "name": "template_owner",
+            "description": "The account owner of the template repository. The name is not case sensitive.",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "template_repo",
+            "description": "The name of the template repository without the `.git` extension. The name is not case sensitive.",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "The organization or person who will own the new repository. To create a new repository in an organization, the authenticated user must be a member of the specified organization."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the new repository."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "A short description of the new repository."
+                  },
+                  "include_all_branches": {
+                    "type": "boolean",
+                    "description": "Set to `true` to include the directory structure and files from all branches in the template repository, and not just the default branch. Default: `false`."
+                  },
+                  "private": {
+                    "type": "boolean",
+                    "description": "Either `true` to create a new private repository or `false` to create a new public one."
+                  },
+                  "custom_properties": {
+                    "type": "object",
+                    "description": "The custom properties for the new repository. The keys are the custom property names, and the values are the corresponding custom property values.\nDuring rollout, this parameter is available only for organization-owned repositories when template repository custom properties support has been enabled for the destination organization. Otherwise, providing this parameter returns HTTP 422.",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/full-repository"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "example": "https://api.github.com/repos/octocat/Hello-World",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "repos",
+          "subcategory": "repos"
+        }
+      }
+    },
+    "/search/commits": {
+      "get": {
+        "summary": "Search commits",
+        "description": "Find commits via various criteria on the default branch (usually `main`). This method returns up to 100 results [per page](https://docs.github.com/rest/guides/using-pagination-in-the-rest-api).\n\nWhen searching for commits, you can get text match metadata for the **message** field when you provide the `text-match` media type. For more details about how to receive highlighted search results, see [Text match\nmetadata](https://docs.github.com/rest/search/search#text-match-metadata).\n\nFor example, if you want to find commits related to CSS in the [octocat/Spoon-Knife](https://github.com/octocat/Spoon-Knife) repository. Your query would look something like this:\n\n`q=repo:octocat/Spoon-Knife+css`",
+        "tags": [
+          "search"
+        ],
+        "operationId": "search/commits",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/search/search#search-commits"
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "description": "The query contains one or more search keywords and qualifiers. Qualifiers allow you to limit your search to specific areas of GitHub. The REST API supports the same qualifiers as the web interface for GitHub. To learn more about the format of the query, see [Constructing a search query](https://docs.github.com/rest/search/search#constructing-a-search-query). See \"[Searching commits](https://docs.github.com/search-github/searching-on-github/searching-commits)\" for a detailed list of qualifiers.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "description": "Sorts the results of your query by `author-date` or `committer-date`. Default: [best match](https://docs.github.com/rest/search/search#ranking-search-results)",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/order"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "incomplete_results",
+                    "items"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "incomplete_results": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/commit-search-result-item"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/not_modified"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "search",
+          "subcategory": "search"
         }
       }
     },
@@ -18268,6 +18695,133 @@
           "commits"
         ]
       },
+      "commit-search-result-item": {
+        "title": "Commit Search Result Item",
+        "description": "Commit Search Result Item",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "comments_url": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "object",
+            "properties": {
+              "author": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "date"
+                ]
+              },
+              "committer": {
+                "$ref": "#/components/schemas/nullable-git-user"
+              },
+              "comment_count": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "tree": {
+                "type": "object",
+                "properties": {
+                  "sha": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sha",
+                  "url"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "verification": {
+                "$ref": "#/components/schemas/verification"
+              }
+            },
+            "required": [
+              "author",
+              "committer",
+              "comment_count",
+              "message",
+              "tree",
+              "url"
+            ]
+          },
+          "author": {
+            "$ref": "#/components/schemas/nullable-simple-user"
+          },
+          "committer": {
+            "$ref": "#/components/schemas/nullable-git-user"
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "html_url": {
+                  "type": "string"
+                },
+                "sha": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          },
+          "score": {
+            "type": "number"
+          },
+          "node_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "node_id",
+          "url",
+          "html_url",
+          "author",
+          "committer",
+          "parents",
+          "comments_url",
+          "commit",
+          "repository",
+          "score"
+        ]
+      },
       "content-file": {
         "title": "Content File",
         "description": "Content File",
@@ -18347,6 +18901,84 @@
           "url",
           "content",
           "encoding"
+        ]
+      },
+      "contributor": {
+        "title": "Contributor",
+        "description": "Contributor",
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "gravatar_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "followers_url": {
+            "type": "string"
+          },
+          "following_url": {
+            "type": "string"
+          },
+          "gists_url": {
+            "type": "string"
+          },
+          "starred_url": {
+            "type": "string"
+          },
+          "subscriptions_url": {
+            "type": "string"
+          },
+          "organizations_url": {
+            "type": "string"
+          },
+          "repos_url": {
+            "type": "string"
+          },
+          "events_url": {
+            "type": "string"
+          },
+          "received_events_url": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "site_admin": {
+            "type": "boolean"
+          },
+          "contributions": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_view_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contributions",
+          "type"
         ]
       },
       "diff-entry": {
@@ -25180,6 +25812,25 @@
           "user"
         ]
       },
+      "repository-hash-algorithm": {
+        "title": "Repository hash algorithm",
+        "description": "Repository hash algorithm",
+        "type": "object",
+        "properties": {
+          "hash_algorithm": {
+            "type": "string",
+            "description": "The Git hash algorithm used by this repository.",
+            "enum": [
+              "sha1",
+              "sha256"
+            ],
+            "example": "sha1"
+          }
+        },
+        "required": [
+          "hash_algorithm"
+        ]
+      },
       "repository-invitation": {
         "title": "Repository Invitation",
         "description": "Repository invitations let you manage who you collaborate with.",
@@ -26008,6 +26659,50 @@
           "total",
           "completed",
           "percent_completed"
+        ]
+      },
+      "tag": {
+        "title": "Tag",
+        "description": "Tag",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "v0.1"
+          },
+          "commit": {
+            "type": "object",
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha",
+              "url"
+            ]
+          },
+          "zipball_url": {
+            "type": "string",
+            "example": "https://github.com/octocat/Hello-World/zipball/v0.1"
+          },
+          "tarball_url": {
+            "type": "string",
+            "example": "https://github.com/octocat/Hello-World/tarball/v0.1"
+          },
+          "node_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "node_id",
+          "commit",
+          "zipball_url",
+          "tarball_url"
         ]
       },
       "team": {

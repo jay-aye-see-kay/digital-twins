@@ -23,18 +23,28 @@ const (
 )
 
 // runDefaultLabels gives a new repository, but not a fork, GitHub's default
-// labels (prdomain.DefaultLabels), as the domain's index does. Their IDs are
-// children of the repository's creation, in the order GitHub makes them.
+// labels (prdomain.DefaultLabels), as the domain's index does: one made from
+// a template too, which has no SetupTime (believed: GitHub's docs say a
+// template's issues aren't copied, and say nothing of its labels). Their IDs
+// are children of the repository's creation, in the order GitHub makes them.
 func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	p, ok := ev.Payload.(orgdomain.RepoCreated)
-	if !ok {
+	var (
+		repo  string
+		setUp time.Duration
+	)
+	switch p := ev.Payload.(type) {
+	case orgdomain.RepoCreated:
+		repo, setUp = p.Owner+"/"+p.Name, orgdomain.SetupTime
+	case orgdomain.RepoGenerated:
+		repo = p.Owner + "/" + p.Name
+	default:
 		return nil
 	}
-	repoID, err := repoIDOf(ctx, tx, p.Owner+"/"+p.Name)
+	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
 	}
-	first := ev.At.Add(orgdomain.SetupTime + defaultLabelsAfter)
+	first := ev.At.Add(setUp + defaultLabelsAfter)
 	for i, l := range prdomain.DefaultLabels() {
 		at := projection.FormatTime(first.Add(time.Duration(i/defaultLabelsPerSecond) * time.Second))
 		if err := exec(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, is_default, created_at, updated_at)

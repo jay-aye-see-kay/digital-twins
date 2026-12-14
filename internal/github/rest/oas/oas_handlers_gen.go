@@ -16301,6 +16301,119 @@ func (s *Server) handleReposCreateForAuthenticatedUserRequest(args [0]string, ar
 	}
 }
 
+// handleReposCreateForkRequest handles repos/create-fork operation.
+//
+// Create a fork for the authenticated user.
+//
+//	[!NOTE] Forking a Repository happens asynchronously. You may have to wait a short period of time
+//	before you can access the git objects. If this takes longer than 5 minutes, be sure to contact
+//	[GitHub Support].
+//
+//	[!NOTE] Although this endpoint works with GitHub Apps, the GitHub App must be installed on the
+//	destination account with access to all repositories and on the source account with access to the
+//	source repository.
+//
+// POST /repos/{owner}/{repo}/forks
+//
+// [GitHub Support]: https://support.github.com/contact?tags=dotcom-rest-api
+func (s *Server) handleReposCreateForkRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateForkOperation,
+			ID:   "repos/create-fork",
+		}
+	)
+	params, err := decodeReposCreateForkParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateForkRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateForkRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateForkOperation,
+			OperationSummary: "Create a fork",
+			OperationID:      "repos/create-fork",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptNilReposCreateForkReq
+			Params   = ReposCreateForkParams
+			Response = ReposCreateForkRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateForkParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateFork(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateFork(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateForkResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCreateInOrgRequest handles repos/create-in-org operation.
 //
 // Creates a new repository in the specified organization. The authenticated user must be a member of
@@ -16511,6 +16624,118 @@ func (s *Server) handleReposCreateOrUpdateFileContentsRequest(args [3]string, ar
 	}
 
 	if err := encodeReposCreateOrUpdateFileContentsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposCreateUsingTemplateRequest handles repos/create-using-template operation.
+//
+// Creates a new repository using a repository template. Use the `template_owner` and `template_repo`
+// route parameters to specify the repository to use as the template. If the repository is not public,
+// the authenticated user must own or be a member of an organization that owns the repository. To check
+// if a repository is available to use as a template, get the repository's information using the
+// [Get a repository] endpoint and check that the `is_template` key is `true`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `public_repo` or `repo` scope to
+// create a public repository, and `repo` scope to create a private repository.
+//
+// POST /repos/{template_owner}/{template_repo}/generate
+//
+// [Get a repository]: https://docs.github.com/rest/repos/repos#get-a-repository
+func (s *Server) handleReposCreateUsingTemplateRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateUsingTemplateOperation,
+			ID:   "repos/create-using-template",
+		}
+	)
+	params, err := decodeReposCreateUsingTemplateParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateUsingTemplateRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *FullRepositoryHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateUsingTemplateOperation,
+			OperationSummary: "Create a repository using a template",
+			OperationID:      "repos/create-using-template",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "template_owner",
+					In:   "path",
+				}: params.TemplateOwner,
+				{
+					Name: "template_repo",
+					In:   "path",
+				}: params.TemplateRepo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposCreateUsingTemplateReq
+			Params   = ReposCreateUsingTemplateParams
+			Response = *FullRepositoryHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateUsingTemplateParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateUsingTemplate(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateUsingTemplate(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateUsingTemplateResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -17802,6 +18027,94 @@ func (s *Server) handleReposGetContentRequest(args [3]string, argsEscaped bool, 
 	}
 }
 
+// handleReposGetHashAlgorithmRequest handles repos/get-hash-algorithm operation.
+//
+// Returns the hash algorithm used to store repository objects.
+//
+// GET /repos/{owner}/{repo}/hash-algorithm
+func (s *Server) handleReposGetHashAlgorithmRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetHashAlgorithmOperation,
+			ID:   "repos/get-hash-algorithm",
+		}
+	)
+	params, err := decodeReposGetHashAlgorithmParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetHashAlgorithmRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetHashAlgorithmOperation,
+			OperationSummary: "Get the hash algorithm for a repository",
+			OperationID:      "repos/get-hash-algorithm",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetHashAlgorithmParams
+			Response = ReposGetHashAlgorithmRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetHashAlgorithmParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetHashAlgorithm(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetHashAlgorithm(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetHashAlgorithmResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetReadmeRequest handles repos/get-readme operation.
 //
 // Gets the preferred README for a repository.
@@ -18468,6 +18781,113 @@ func (s *Server) handleReposListCommitsRequest(args [2]string, argsEscaped bool,
 	}
 
 	if err := encodeReposListCommitsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListContributorsRequest handles repos/list-contributors operation.
+//
+// Lists contributors to the specified repository and sorts them by the number of commits per
+// contributor in descending order. This endpoint may return information that is a few hours old
+// because the GitHub REST API caches contributor data to improve performance.
+//
+// GitHub identifies contributors by author email address. This endpoint groups contribution counts by
+// GitHub user, which includes all associated email addresses. To improve performance, only the first
+// 500 author email addresses in the repository link to GitHub users. The rest will appear as anonymous
+// contributors without associated GitHub user information.
+//
+// GET /repos/{owner}/{repo}/contributors
+func (s *Server) handleReposListContributorsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListContributorsOperation,
+			ID:   "repos/list-contributors",
+		}
+	)
+	params, err := decodeReposListContributorsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposListContributorsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListContributorsOperation,
+			OperationSummary: "List repository contributors",
+			OperationID:      "repos/list-contributors",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "anon",
+					In:   "query",
+				}: params.Anon,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListContributorsParams
+			Response = ReposListContributorsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListContributorsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListContributors(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListContributors(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListContributorsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -19178,6 +19598,102 @@ func (s *Server) handleReposListIssueTypesRequest(args [2]string, argsEscaped bo
 	}
 
 	if err := encodeReposListIssueTypesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListTagsRequest handles repos/list-tags operation.
+//
+// List repository tags.
+//
+// GET /repos/{owner}/{repo}/tags
+func (s *Server) handleReposListTagsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListTagsOperation,
+			ID:   "repos/list-tags",
+		}
+	)
+	params, err := decodeReposListTagsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposListTagsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListTagsOperation,
+			OperationSummary: "List repository tags",
+			OperationID:      "repos/list-tags",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListTagsParams
+			Response = *ReposListTagsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListTagsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListTags(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListTags(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListTagsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -19942,6 +20458,120 @@ func (s *Server) handleReposUpdateInvitationRequest(args [3]string, argsEscaped 
 	}
 
 	if err := encodeReposUpdateInvitationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleSearchCommitsRequest handles search/commits operation.
+//
+// Find commits via various criteria on the default branch (usually `main`). This method returns up to
+// 100 results [per page].
+//
+// When searching for commits, you can get text match metadata for the message field when you provide
+// the `text-match` media type. For more details about how to receive highlighted search results, see
+// [Text matchmetadata].
+//
+// For example, if you want to find commits related to CSS in the [octocat/Spoon-Knife] repository.
+// Your query would look something like this:
+//
+// `q=repo:octocat/Spoon-Knife+css`.
+//
+// GET /search/commits
+//
+// [per page]: https://docs.github.com/rest/guides/using-pagination-in-the-rest-api
+// [Text matchmetadata]: https://docs.github.com/rest/search/search#text-match-metadata
+// [octocat/Spoon-Knife]: https://github.com/octocat/Spoon-Knife
+func (s *Server) handleSearchCommitsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: SearchCommitsOperation,
+			ID:   "search/commits",
+		}
+	)
+	params, err := decodeSearchCommitsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response SearchCommitsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    SearchCommitsOperation,
+			OperationSummary: "Search commits",
+			OperationID:      "search/commits",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "q",
+					In:   "query",
+				}: params.Q,
+				{
+					Name: "sort",
+					In:   "query",
+				}: params.Sort,
+				{
+					Name: "order",
+					In:   "query",
+				}: params.Order,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = SearchCommitsParams
+			Response = SearchCommitsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackSearchCommitsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.SearchCommits(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.SearchCommits(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeSearchCommitsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

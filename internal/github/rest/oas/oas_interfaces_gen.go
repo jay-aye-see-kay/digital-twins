@@ -489,6 +489,10 @@ type ReposCreateForAuthenticatedUserRes interface {
 	reposCreateForAuthenticatedUserRes()
 }
 
+type ReposCreateForkRes interface {
+	reposCreateForkRes()
+}
+
 type ReposCreateInOrgRes interface {
 	reposCreateInOrgRes()
 }
@@ -529,6 +533,10 @@ type ReposGetContentRes interface {
 	reposGetContentRes()
 }
 
+type ReposGetHashAlgorithmRes interface {
+	reposGetHashAlgorithmRes()
+}
+
 type ReposGetReadmeInDirectoryRes interface {
 	reposGetReadmeInDirectoryRes()
 }
@@ -555,6 +563,10 @@ type ReposListCollaboratorsRes interface {
 
 type ReposListCommitsRes interface {
 	reposListCommitsRes()
+}
+
+type ReposListContributorsRes interface {
+	reposListContributorsRes()
 }
 
 type ReposListForAuthenticatedUserRes interface {
@@ -595,6 +607,10 @@ type ReposReplaceAllTopicsRes interface {
 
 type ReposUpdateRes interface {
 	reposUpdateRes()
+}
+
+type SearchCommitsRes interface {
+	searchCommitsRes()
 }
 
 type SearchIssuesAndPullRequestsRes interface {
