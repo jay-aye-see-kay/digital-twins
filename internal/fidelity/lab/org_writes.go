@@ -392,9 +392,8 @@ func orgWritesDelete() []act {
 // search is captures/20261213T180723Z-search (card 071's believed rules,
 // recorded by card 049). GitHub had flagged admin by then: every one of
 // admin's repository searches was a 422 "User flagged as spammy.", and user
-// search no longer found it (docs/test-org.md). The flag is told at the
-// start of the run, the latest it can have happened; the twin's flag only
-// refuses an invitation, which nothing here asks. Then alpha's star of
+// search no longer found it (docs/test-org.md); the flag is told in
+// git-rest, where the first refusal is. Then alpha's star of
 // sandbox-a and its undoing, for the search lag.
 // searchDelay is the lab's search_delay from the search chapter on: the
 // index had alpha's star 6 s after it and not in the same second, and still
@@ -409,7 +408,6 @@ func search() []act {
 	}
 	return []act{
 		{dec13(18, 7, 23), func(w *story.World) {
-			w.Do(orgdomain.HarnessActor, orgdomain.UserFlagged{Login: Admin})
 			delay := searchDelay
 			w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{SearchDelay: &delay})
 		}},

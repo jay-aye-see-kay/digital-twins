@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -28,8 +29,16 @@ func throwawayRepoOf(name, description string, vis orgdomain.Visibility, created
 
 // gitREST is captures/20261203T153415Z-git-rest: a public and a private
 // throwaway repository, both API versions.
+//
+// GitHub flagged admin as spammy during it: its commit search at 15:40:20
+// (step 326) was a 422 "User flagged as spammy.", where its issue search at
+// 15:26:50 (issues-rest 666) had answered, and every one of its searches
+// after was refused (search, on 2026-12-13). The flag is told the second
+// before the first refusal, the latest it can have happened.
 func gitREST() []act {
-	return append(
+	return slices.Concat(
 		throwawayRepoOf("cap-git-20261203t153415z", "Throwaway repository for the git database capture", orgdomain.Public, dec3at(34, 18), dec3at(34, 25), dec3at(47, 3)),
-		throwawayRepoOf("cap-git-20261203t153415z-priv", "", orgdomain.Private, dec3at(34, 23), dec3at(34, 27), dec3at(47, 4))...)
+		throwawayRepoOf("cap-git-20261203t153415z-priv", "", orgdomain.Private, dec3at(34, 23), dec3at(34, 27), dec3at(47, 4)),
+		[]act{{dec3at(40, 19), func(w *story.World) { w.Do(orgdomain.HarnessActor, orgdomain.UserFlagged{Login: Admin}) }}},
+	)
 }

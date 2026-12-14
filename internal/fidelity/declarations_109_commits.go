@@ -24,8 +24,8 @@ func commitDeclarations() []Declared {
 	)
 	return []Declared{
 		// Before the web-flow account: these committers are helli33.
-		{Cause: causeOutsideAccount, Reason: outside, Scenario: scGitREST, Steps: []int{161, 309, 488, 329, 656}, Where: "body.committer|body[0].committer|body.commit.committer", Kind: DivType},
-		{Cause: causeWebFlowAccount, Reason: account, Request: commitReads, Where: "body[*].committer|body.committer|body.base_commit.committer|body.merge_base_commit.committer|body.commit.committer", Kind: DivType, GitHubSent: true},
+		{Cause: causeOutsideAccount, Reason: outside, Scenario: scGitREST, Steps: []int{161, 309, 488, 329, 656, 645}, Where: "body.committer|body[0].committer|body.commit.committer|body.commits[1].committer", Kind: DivType},
+		{Cause: causeWebFlowAccount, Reason: account, Request: commitReads, Where: "body[*].committer|body.commits[*].committer|body.committer|body.base_commit.committer|body.merge_base_commit.committer|body.commit.committer", Kind: DivType, GitHubSent: true},
 		{Cause: causeWebFlow, Reason: signed, Request: commitReads, Where: "body*commit.verification*"},
 		{Cause: causeAsync, Reason: late, Scenario: scForks, Steps: []int{5}, Where: "body[1].commit.author.date|body[1].commit.committer.date", Kind: DivOrder},
 		{Cause: causeShortSHAURL, Reason: short, Scenario: scGitREST, Steps: []int{320}, Where: "body.permalink_url", Kind: DivValue},

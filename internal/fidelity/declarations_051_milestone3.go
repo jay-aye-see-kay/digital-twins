@@ -2,39 +2,32 @@ package fidelity
 
 import "slices"
 
-// Card 051's captures (milestone 3: the git database). The twin serves git
-// objects only as the commits of the pull request world it models, so every
-// read of a blob, tree, tag, ref or commit the captures made in a throwaway
-// repository, every write that made them, and the state a write left behind,
-// diverges until the cards implementing milestone 3 land. Declared per
-// scenario as one cause: the implementing cards narrow it by step as they go,
-// and a stale line fails.
+// Card 051's captures (milestone 3: the git database). The cards that
+// implemented milestone 3 (106 to 114) narrowed a scenario-wide blanket step
+// by step; card 115 removed it, and what is left is declared here by its
+// root causes. The verification of commits GitHub signed and their web-flow
+// and outside committers are card 109's (declarations_109_commits.go).
 
-const causeM3 = "milestone 3 not implemented yet (card 051's captures; the implementing cards fix these)"
+const (
+	causeBranchProtection = "branch protection is not modelled (its own milestone)"
+	causeContributorsLag  = "GitHub computes a repository's contributors in the background"
+	causeRepoBumpUnknown  = "GitHub moved git-rest's repository updated_at at the end of [a], by a write the capture can't single out"
+)
 
 func milestone3Declarations() []Declared {
-	const gitdb = "the twin has no git database writes, refs, tags or contents of a repository created in the capture (milestone 3); the throwaway repository's reads and writes differ from GitHub's"
-	return []Declared{
-		{Cause: causeM3, Reason: gitdb, Scenario: scGitREST, NotSteps: gitRESTDone()},
-	}
-}
-
-// gitRESTDone are git-rest's steps the twin replays as GitHub answered since
-// cards 107 (refs) and 108 (objects): the setup, the 404s and 422s that
-// read no object, the lists of every ref, the ref reads and writes, and the
-// blobs, trees, commits and tags made and read with the Data API, in both
-// passes; and since card 110 the branch reads, renames and merges but those
-// of contents-a and contents-b; and since card 111 the contents API's reads,
-// writes and archives, but for a directory's Last-Modified in [b] (605, 608,
-// 609, 613), which is the repository's updated_at, which GitHub had moved
-// before 344 and the twin hasn't. [b]'s merge of main into contents-b (660)
-// is a merge commit on GitHub, whose tree holds the contents API's files.
-func gitRESTDone() []int {
-	return slices.Concat(
-		stepRange(2, 7), stepRange(30, 31), stepRange(34, 35), stepRange(38, 39), stepRange(47, 251), stepRange(361, 362), stepRange(365, 366), stepRange(369, 370), stepRange(383, 386), stepRange(388, 389), stepRange(391, 448), stepRange(453, 511), stepRange(513, 516), stepRange(518, 575), stepRange(577, 578),
-		[]int{10, 13, 17, 21, 25, 42, 340, 373, 667},
-		[]int{299, 300, 302, 626, 627, 629}, stepRange(327, 337), stepRange(654, 659), stepRange(661, 664),
-		stepRange(264, 296), stepRange(591, 604), []int{606, 607, 610, 611, 612, 614, 615, 616, 617, 618}, stepRange(619, 623),
-		[]int{303, 305, 306, 307, 308, 309, 310, 312, 313, 316, 319, 320, 322, 323, 634, 635, 640, 643, 646, 649, 650},
+	const (
+		protection = "git-rest's protected branch: the twin doesn't take protection (repos/update-branch-protection is not implemented, docs/milestones-scope.md: branch protection is its own milestone), so the branch reads unprotected and GitHub's refusals (a ref update or deletion, a contents write) are the twin's successes, and what follows (contents written, the branch deleted) differs"
+		lag        = "GitHub listed no contributors for git-rest's repositories minutes after their commits, with no Last-Modified: the list is computed in the background (believed: GitHub's docs on repository statistics). The twin lists them from the commits at once, as GitHub does once computed"
+		bump       = "GitHub's [b] reads carry a Last-Modified of 15:40:43, the repository's updated_at, which moved between [a]'s last merge (337, 15:40:40) and its last ref deletions (338 to 341, from 15:40:42); the twin moves updated_at for none of them. No read between the writes says which moved it (a git-rest recapture with one, card 051 part 2)"
+		signedData = "GitHub signs the commits it makes (a repository's initial commit, a web merge) with its web-flow key, and the Git Data API's commit shows the verification too: valid, with the signature and the commit it signs as payload. The twin can't sign as GitHub, so its commits read unsigned"
+		short      = "a comparison's permalink_url names both ends by their 7-character SHAs, which the normaliser keeps as GitHub's (it numbers whole SHAs only); the twin's commits are its own, unsigned, so their SHAs differ from GitHub's signed ones"
 	)
+	protected := slices.Concat(stepRange(252, 263), stepRange(579, 590))
+	return []Declared{
+		{Cause: causeBranchProtection, Reason: protection, Scenario: scGitREST, Steps: protected},
+		{Cause: causeContributorsLag, Reason: lag, Scenario: scGitREST, Steps: []int{325, 652}, Where: "body[*]|header last-modified"},
+		{Cause: causeRepoBumpUnknown, Reason: bump, Scenario: scGitREST, FromStep: 344, Where: "header last-modified", Kind: DivOrder},
+		{Cause: causeWebFlow, Reason: signedData, Scenario: scGitREST, Request: "GET /repos/*/git/commits/*|POST /repos/*/git/commits", Where: "body.verification*"},
+		{Cause: causeShortSHAURL, Reason: short, Scenario: scGitREST, Request: "GET /repos/*/compare/*", Where: "body.permalink_url", Kind: DivValue},
+	}
 }
