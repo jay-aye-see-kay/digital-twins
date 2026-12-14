@@ -377,10 +377,20 @@ type Commit struct {
 	// CoAuthors are the people the message's Co-authored-by trailers name,
 	// in order (coAuthors), each dated as the author.
 	CoAuthors []GitIdentity
+	// NodeRepoID, when set, is the repository the node ID names in place of
+	// RepoID: a fork's commit listed in the pull request it opened against
+	// its source (Commits).
+	NodeRepoID int64
 }
 
 // NodeID is the commit's node ID.
-func (c Commit) NodeID() string { return ids.CommitNode(c.RepoID, c.SHA, c.Committer.At) }
+func (c Commit) NodeID() string {
+	repoID := c.RepoID
+	if c.NodeRepoID != 0 {
+		repoID = c.NodeRepoID
+	}
+	return ids.CommitNode(repoID, c.SHA, c.Committer.At)
+}
 
 const commitColumns = `c.sha, c.message, c.author_name, c.author_email, c.authored_at,
 	c.committer_name, c.committer_email, c.committed_at,
@@ -542,8 +552,19 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page proje
 	if err != nil {
 		return projection.Paged[PullCommit]{}, err
 	}
+	// A fork's commit keeps the fork's node ID in the source's list
+	// (captured: forks 016, the contents write on the fork, and 032, the
+	// same node in #11's commits). Once the fork is gone, believed: the
+	// source's. A private fork, which some who see the pull request can't,
+	// keeps the source's too (believed: no capture has one, and a node
+	// they can't resolve would be no node).
+	var headRepo sql.NullInt64
+	if err := e.db.QueryRowContext(ctx, `SELECT r.id FROM pulls p JOIN repos r ON r.id = p.head_repo_id WHERE p.id = ? AND p.head_repo_id IS NOT p.repo_id AND r.visibility = 'public'`, pullID).Scan(&headRepo); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return projection.Paged[PullCommit]{}, fmt.Errorf("prproj: a pull request's head repository: %w", err)
+	}
 	return mapPaged(paged, func(sha string) (PullCommit, error) {
 		c, err := e.commit(ctx, ref.RepoID, sha)
+		c.NodeRepoID = headRepo.Int64
 		return PullCommit{PullRef: ref, Commit: c}, err
 	})
 }

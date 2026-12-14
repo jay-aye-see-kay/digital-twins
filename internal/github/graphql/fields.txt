@@ -318,6 +318,10 @@ CreateRefPayload.ref
 Mutation.mergeBranch
 MergeBranchPayload.clientMutationId
 MergeBranchPayload.mergeCommit
+Mutation.createCommitOnBranch
+CreateCommitOnBranchPayload.clientMutationId
+CreateCommitOnBranchPayload.commit
+CreateCommitOnBranchPayload.ref
 Mutation.updateRef
 UpdateRefPayload.clientMutationId
 UpdateRefPayload.ref

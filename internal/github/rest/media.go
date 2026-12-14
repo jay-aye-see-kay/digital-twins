@@ -162,23 +162,14 @@ func (c *mediaChoice) readParams(a acceptRanges, opID string) {
 	for _, p := range a.tokens {
 		switch {
 		case strings.HasSuffix(p, "-preview"):
-		case p == mediaDiff || p == mediaPatch:
-			if (opID == opPullsGet || opID == opReposGetCommit || opID == opReposCompare) && c.param == "" {
-				c.param = p
-			}
 		case p == mediaSHA && opID == opPullsGet:
-		case p == mediaSHA && opID == opReposGetCommit:
-			if c.param == "" {
-				c.param = p // the commit's SHA (card 109; captured media-types 056)
-			}
-		case p == mediaRaw && opID == opGitGetBlob:
-			if c.param == "" {
-				c.param = p // a blob's bytes (card 108; captured git-rest 084)
-			}
-		case p == mediaStar && servesStar(opID):
+		case servesParam(p, opID):
 			if c.param == "" {
 				c.param = p
 			}
+		case p == mediaDiff || p == mediaPatch:
+			// Ignored where not served: GitHub answers JSON (captured
+			// media-types 063, the rate limit).
 		case (p == mediaRaw || p == mediaText || p == mediaHTML || p == mediaFull) && servesBodies(opID):
 			c.bodies = append(c.bodies, p)
 		default:
@@ -189,6 +180,26 @@ func (c *mediaChoice) readParams(a acceptRanges, opID string) {
 			}
 		}
 	}
+}
+
+// servesParam is whether an operation serves a media type's param as its
+// representation, the first one asked for winning.
+func servesParam(p, opID string) bool {
+	switch p {
+	case mediaDiff, mediaPatch:
+		return opID == opPullsGet || opID == opReposGetCommit || opID == opReposCompare
+	case mediaSHA:
+		return opID == opReposGetCommit // the commit's SHA (card 109; captured media-types 056)
+	case mediaRaw:
+		// A blob's bytes (card 108; captured git-rest 084), a file's (card
+		// 111; 285).
+		return opID == opGitGetBlob || opID == opReposGetContent || opID == opReposGetReadme || opID == opReposGetReadmeD
+	case mediaObject:
+		return opID == opReposGetContent // a directory as an object (card 111; 286)
+	case mediaStar:
+		return servesStar(opID)
+	}
+	return false
 }
 
 // acceptRanges is what the media ranges of an Accept said, together.

@@ -68,10 +68,15 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return recordPush(ctx, tx, repoID, ev)
 }
 
-// branchHandlers apply the branch events.
+// branchHandlers apply the branch events and the contents writes.
 func branchHandlers() map[eventlog.Type]handler {
 	return map[eventlog.Type]handler{
 		prdomain.TypeBranchRenamed:  handle(applyBranchRenamed),
 		prdomain.TypeBranchesMerged: handle(applyBranchesMerged),
+		// Contents writes (card 111), each the push of one commit.
+		prdomain.TypeFileCommitted: handle(applyFileWrite[prdomain.FileCommitted]),
+		prdomain.TypeFileDeleted:   handle(applyFileWrite[prdomain.FileDeleted]),
+		// GraphQL's createCommitOnBranch, the push of its one commit too.
+		prdomain.TypeBranchCommitted: handle(applyFileWrite[prdomain.BranchCommitted]),
 	}
 }

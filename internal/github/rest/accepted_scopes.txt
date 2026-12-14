@@ -375,3 +375,13 @@ repos/get-branch                               |                                
 repos/rename-branch                            |                                          | repo
 # merge's 404 for a missing head sent "" (captured: git-rest 335).
 repos/merge                                    |                                          | =
+# Contents (card 111; captured: git-rest, new-repos and the pull request
+# captures' writes): a contents read sends repo, on its 404s too; the readme
+# and the writes "", on theirs too; an archive's 302 sends none.
+repos/get-content                              | repo                                     | =
+repos/get-readme                               |                                          | =
+repos/get-readme-in-directory                  |                                          | =
+repos/create-or-update-file-contents           |                                          | =
+repos/delete-file                              |                                          | =
+repos/download-tarball-archive                 | (none)                                   | -
+repos/download-zipball-archive                 | (none)                                   | -

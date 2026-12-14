@@ -92,10 +92,9 @@ func TestEmptyRepository(t *testing.T) {
 	if n := len(f.get("owen", "/repos/acme/empty/labels").list(t)); n != 10 {
 		t.Errorf("%d labels, want GitHub's ten defaults", n)
 	}
-	// contents/ is the root's contents, not an unknown route.
-	if got := f.get("owen", "/repos/acme/empty/contents/"); !strings.Contains(got.Raw, `"repos/get-content"`) {
-		t.Errorf("contents/: %d %s", got.Status, got.Raw)
-	}
+	// contents/ is the root's contents, which an empty repository doesn't
+	// have (captured new-repos 007).
+	wantStatus(t, f.get("owen", "/repos/acme/empty/contents/"), http.StatusNotFound, "This repository is empty.")
 }
 
 func TestRepositoryDeleted(t *testing.T) {

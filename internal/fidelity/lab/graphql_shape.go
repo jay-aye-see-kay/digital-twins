@@ -33,7 +33,11 @@ func graphqlShape() []act {
 			// replayed (card 107).
 			acts, from = append(acts, branchMade(SandboxA, Alpha, branch, made)), ""
 		}
-		acts = append(acts, act{push.Add(time.Second), func(w *story.World) {
+		at := push.Add(time.Second)
+		if from == "" {
+			at = push // the contents write the replay sends, at its request's time
+		}
+		acts = append(acts, act{at, func(w *story.World) {
 			contentsPush(w, SandboxA, Alpha, branch, from, "Add the file", file, "shape\n", push)
 		}})
 		acts = append(acts, openPR(SandboxA, Alpha, "Capture: graphql shape", branch, number, opened)...)

@@ -29,7 +29,7 @@ func mergeOK() []act {
 	}
 	pr := func(w *story.World, n int, who string) *story.PR { return w.Repo(SandboxB).PR(n).By(who) }
 	acts := []act{{dec2(4, 5, 28), func(w *story.World) { b(w).By(Admin).RequireReviews("main", 1, false) }}}
-	acts = append(acts, one(3, "one", dec2(4, 5, 29), dec2(4, 5, 30), dec2(4, 5, 30), dec2(4, 5, 32))...)
+	acts = append(acts, one(3, "one", dec2(4, 5, 29), dec2(4, 5, 30), dec2(4, 5, 31), dec2(4, 5, 32))...)
 	acts = append(acts,
 		act{dec2(4, 5, 44), func(w *story.World) { pr(w, 3, Bravo).Approve("") }},
 		act{dec2(4, 5, 55), func(w *story.World) {

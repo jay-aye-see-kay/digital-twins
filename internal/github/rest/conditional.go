@@ -126,6 +126,14 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		h.Set("Location", x.location)
 		return false
 	}
+	if c.status == http.StatusFound && !x.expires.IsZero() {
+		// An archive's redirect: HTML, public, expiring as it is sent
+		// (captured: git-rest 290 and 291).
+		h.Set("Content-Type", "text/html;charset=utf-8")
+		h.Set("Cache-Control", "public, must-revalidate, max-age=0")
+		h.Set("Expires", x.expires.UTC().Format(http.TimeFormat))
+		return false
+	}
 	if searchOp(x.op.id) {
 		searchHeaders(h, m, c.status)
 		return false

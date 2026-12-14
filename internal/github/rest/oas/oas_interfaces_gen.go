@@ -493,8 +493,16 @@ type ReposCreateInOrgRes interface {
 	reposCreateInOrgRes()
 }
 
+type ReposCreateOrUpdateFileContentsRes interface {
+	reposCreateOrUpdateFileContentsRes()
+}
+
 type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
+}
+
+type ReposDeleteFileRes interface {
+	reposDeleteFileRes()
 }
 
 type ReposDeleteRes interface {
@@ -515,6 +523,18 @@ type ReposGetCollaboratorPermissionLevelRes interface {
 
 type ReposGetCommitRes interface {
 	reposGetCommitRes()
+}
+
+type ReposGetContentRes interface {
+	reposGetContentRes()
+}
+
+type ReposGetReadmeInDirectoryRes interface {
+	reposGetReadmeInDirectoryRes()
+}
+
+type ReposGetReadmeRes interface {
+	reposGetReadmeRes()
 }
 
 type ReposGetRes interface {

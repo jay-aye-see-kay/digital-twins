@@ -20,6 +20,11 @@ import (
 // (fidelity's WriteEffects) needs no line: a writes test sends it and reads
 // back what it did, which everyWriteSent (main_test.go) checks.
 var restUnmatched = []reasoned{
+	// card 111
+	{"repos/get-readme", "the readme GitHub picks (any README.*, case ignored): GraphQL has no readme field; the file itself is compared by the file contents entity; tested by TestContentsReads in internal/github/rest"},
+	{"repos/get-readme-in-directory", "as repos/get-readme, in a directory; tested by TestContentsReads in internal/github/rest"},
+	{"repos/download-tarball-archive", "a 302 to codeload with a token; Commit.tarballUrl isn't served (card 111's scope is REST's); tested by TestContentsReads in internal/github/rest"},
+	{"repos/download-zipball-archive", "as repos/download-tarball-archive, a zip; tested by TestContentsReads in internal/github/rest"},
 	// card 109
 	{"repos/list-branches-for-head-commit", "the branches whose tip is a commit: GraphQL has no such list (Commit.associatedPullRequests is pull requests); tested by TestCommitReads and TestBranchReads in internal/github/rest"},
 	// card 099

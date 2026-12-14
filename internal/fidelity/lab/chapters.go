@@ -33,8 +33,6 @@ const (
 func prBumps() []act {
 	a := func(w *story.World) *story.RepoRef { return w.Repo(SandboxA) }
 	pr := func(w *story.World, who string) *story.PR { return w.Repo(SandboxA).PR(1).By(who) }
-	five := story.Commit("Add the bumps file").File(bumpsFile, "one\ntwo\nthree\nfour\nfive\n").AuthoredAt(at29(3, 47, 40))
-	six := story.Commit("Add six").File(bumpsFile, "one\ntwo\nthree\nfour\nfive\nsix\n").AuthoredAt(at29(3, 50, 3))
 	title, body := "Capture: bump rules (edited)", "Opened by the capture script. Edited."
 	renamed := bumpsLabel + "-renamed"
 	var (
@@ -47,7 +45,9 @@ func prBumps() []act {
 	)
 	return []act{
 		branchMade(SandboxA, Alpha, bumpsBranch, at29(3, 47, 40)),
-		{at29(3, 47, 41), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Push(five) }},
+		{at29(3, 47, 41), func(w *story.World) {
+			contentsPush(w, SandboxA, Alpha, bumpsBranch, "", "Add the bumps file", bumpsFile, "one\ntwo\nthree\nfour\nfive\n", at29(3, 47, 40))
+		}},
 		{at29(3, 47, 42), func(w *story.World) { a(w).By(Admin).Milestone("capture 20261129T034738Z") }},
 		{at29(3, 47, 42), func(w *story.World) { a(w).By(Admin).Label(bumpsLabel, "ededed", "") }},
 		{at29(3, 47, 45), func(w *story.World) {
@@ -69,7 +69,9 @@ func prBumps() []act {
 		{at29(3, 49, 43), func(w *story.World) { pr(w, Alpha).Ready() }},
 		{at29(3, 49, 49), func(w *story.World) { pr(w, Alpha).Lock("resolved") }},
 		{at29(3, 49, 56), func(w *story.World) { pr(w, Alpha).Unlock() }},
-		{at29(3, 50, 3), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Push(six) }},
+		{at29(3, 50, 3), func(w *story.World) {
+			contentsPush(w, SandboxA, Alpha, bumpsBranch, "", "Add six", bumpsFile, "one\ntwo\nthree\nfour\nfive\nsix\n", at29(3, 50, 3))
+		}},
 		// The old-dated commits are made through the Git Data API, each a
 		// commit of "Add six"'s tree on it, and the branch moved to it: a
 		// fast-forward, then a force push over the first.

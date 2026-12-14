@@ -61,6 +61,9 @@ type exchange struct {
 	// everyRef says matching-refs was asked with an empty prefix, which
 	// ogen's router can't route (everyRefStandIn).
 	everyRef bool
+	// rootContents says get-content was asked for the root directory, an
+	// empty path, given to ogen as everyRefStandIn (card 111).
+	rootContents bool
 	// media is the param Accept asked for, "" for the default JSON
 	// (media.go), and text the representation an operation answers it with.
 	media     string
@@ -77,6 +80,9 @@ type exchange struct {
 	// Link header to return it in (the block lists, card 078); finish sends
 	// it.
 	pageLink string
+	// expires is a 302 to codeload's Expires, set by an archive (finish
+	// sends it with the redirect's other headers).
+	expires time.Time
 	// writeGated says the operation passed writeGate, which command
 	// requires before it appends.
 	writeGated bool

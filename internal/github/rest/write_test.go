@@ -176,10 +176,23 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	f.writeAsEverything(t, params)
 }
 
+// gateBodies are the bodies of single operations gateBody gives its own.
+func gateBodies() map[string]string {
+	return map[string]string{
+		"repos/rename-branch":                  `{"new_name":"x"}`,                                                 // card 110
+		"repos/merge":                          `{"base":"main","head":"x"}`,                                       // card 110
+		"repos/create-or-update-file-contents": `{"message":"x","content":"eA=="}`,                                 // card 111
+		"repos/delete-file":                    `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
+	}
+}
+
 // gateBody is a body for op that passes the generated decoder, which runs
 // before the gate: a write whose body requires more than a name gets its
 // own.
 func gateBody(op operation) string {
+	if b, ok := gateBodies()[op.id]; ok {
+		return b
+	}
 	switch {
 	case op.id == "repos/replace-all-topics":
 		return `{"names":["x"]}`
@@ -209,10 +222,6 @@ func gateBody(op operation) string {
 		return `{"sub_issue_id":1,"before_id":2}`
 	case op.id == "issues/add-blocked-by-dependency": // card 097
 		return `{"issue_id":1}`
-	case op.id == "repos/rename-branch": // card 110
-		return `{"new_name":"x"}`
-	case op.id == "repos/merge": // card 110
-		return `{"base":"main","head":"x"}`
 	case strings.HasPrefix(op.id, "git/"): // cards 107 and 108
 		if b, ok := gitGateBody(op.id); ok {
 			return b

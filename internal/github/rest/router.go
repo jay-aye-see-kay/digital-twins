@@ -159,10 +159,15 @@ const everyRefStandIn = "-"
 // alias), but ogen's router needs the parameter, so it gets a stand-in and
 // the exchange says so.
 func (x *exchange) everyRefPath(path string) string {
-	if x.op.id != opListMatchingRefs || !strings.HasSuffix(path, "/matching-refs/") {
+	switch {
+	case x.op.id == opListMatchingRefs && strings.HasSuffix(path, "/matching-refs/"):
+		x.everyRef = true
+	case x.op.id == opReposGetContent && strings.HasSuffix(path, "/contents/"):
+		// The root directory (captured: git-rest 281), as for every ref.
+		x.rootContents = true
+	default:
 		return path
 	}
-	x.everyRef = true
 	return path + everyRefStandIn
 }
 
@@ -171,6 +176,11 @@ func (x *exchange) everyRefPath(path string) string {
 // (captured: git-rest 056 and 387, 200 with the list).
 func refsListAlias(method, path string) (string, bool) {
 	segs := segments(path)
+	if method == http.MethodGet && len(segs) == 4 && segs[0] == pathRepos && segs[3] == "contents" {
+		// GET /repos/{owner}/{repo}/contents is the root directory too
+		// (captured: git-rest 282).
+		return "/repos/" + segs[1] + "/" + segs[2] + "/contents/", true
+	}
 	if method != http.MethodGet || len(segs) != 5 || segs[0] != "repos" || segs[3] != "git" || segs[4] != "refs" {
 		return "", false
 	}

@@ -19,15 +19,20 @@ func dec2(hour, minute, second int) time.Time {
 }
 
 // contentsPush is a commit the contents API made: one file written, dated
-// when GitHub made it (the response's commit date). The act is the push, at
-// the repository's pushed_at after it: the commit's second or the next, the
-// response's Date (card 032; before it the lab used the Date throughout).
+// when GitHub made it (the response's commit date), at the repository's
+// pushed_at after it: the commit's second or the next, the response's Date
+// (card 032; before it the lab used the Date throughout). On a branch that
+// is there it is the contents write itself (file_committed, card 111), which
+// the replay sends where the recording has it, so the plan leaves it out
+// there. A branch made from another in the same act (from) is a push: no
+// recording sends that write.
 func contentsPush(w *story.World, repo, who, branch, from, message, path, content string, at time.Time) {
 	b := w.Repo(repo).By(who).Branch(branch)
 	if from != "" {
-		b = b.From(from)
+		b.From(from).Push(story.Commit(message).File(path, content).AuthoredAt(at))
+		return
 	}
-	b.Push(story.Commit(message).File(path, content).AuthoredAt(at))
+	b.CommitFile(path, content, message)
 }
 
 // branchMade is a branch made at main's tip with create-ref (POST git/refs),

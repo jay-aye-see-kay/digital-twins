@@ -30,3 +30,13 @@ Shared files: `internal/eventlog/prdomain` (`events_contents.go`), `internal/git
 
 - [ ] Every contents API step in the replay is matched, or declared with a root cause such as web-flow's signature.
 - [ ] `mise run verify` passes.
+
+## Outcome
+
+- **Domain** (`prdomain/events_contents.go`): `file_committed` (create, or update with the file's blob SHA: 409 on a stale one, 422 on none), `file_deleted` (believed: every delete captured was refused) and `branch_committed` (`createCommitOnBranch`: additions and deletions on the tip `expected_head_oid` names, authored by the caller and committed by GitHub). Each is one commit through the push model and bumps the open pull requests whose head is the branch (a write captured in `pr-bumps`; the other two believed). A directory, a protected branch and an empty repository's other branch are not implemented.
+- **REST** (`service_contents.go`): the seven operations, both versions. A file with its base64 content and links, a directory as entries or (object media type) an object, the raw media type as the bytes, the root at `contents/` and `contents` (captured 281, 282), an empty repository's 404 (`new-repos` 007), the readme, and archives as a 302 to codeload with GitHub's caching headers. The html media type is not implemented.
+- **GraphQL** (`mutation_commit_on_branch.go`): `createCommitOnBranch`, by a branch's ref ID or a repository and branch name. Not recorded, so its refusals but FORBIDDEN are not implemented.
+- **Projection**: a fork's pull request lists its commits with the fork's repository in their node IDs (captured `forks` 016, 032).
+- **Replay**: `git-rest` 264 to 296 and 591 to 623 replay with no unexplained divergence, apart from 605, 608, 609 and 613 (a directory's Last-Modified is the repository's `updated_at`, which GitHub moved before step 344; still under milestone 3's umbrella). `fidelity diff all` has 0 unexplained. Declared (`declarations_111_contents.go`): the signed token in a codeload redirect and a private `download_url`; a contents write dated a second before GitHub answered (`push-lag` 035, `merge-gate` 048), with its `pushed_at` order; a noreply address whose ID no answer gave. Web-flow's signature stays under card 109's causes.
+- **Agreement**: a `file contents` entity (against `Repository.object(expression: "branch:path")`), contents bump cases, and `TestContentsWritesReadBackAcrossAPIs` sends PUT, DELETE and `createCommitOnBranch`. The readme and archives have no GraphQL counterpart (`TestContentsReads`).
+- **Story builder** (`story/contents.go`): `CommitFile`, `DeleteFile` and `CommitChanges` (`createCommitOnBranch`).

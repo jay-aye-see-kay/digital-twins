@@ -117,6 +117,10 @@ const aliasUser = "user"
 
 // aliasParts splits `/organizations/{id}/x`, `/repositories/{id}/x` and
 // `/user/{id}/repos`, `/user/{id}/starred` and `/user/{id}/subscriptions`.
+// pathRepos is the path segment of a repository's routes and a user's list
+// of repositories.
+const pathRepos = "repos"
+
 func aliasParts(path string) (kind string, rest aliasRest, ok bool) {
 	segs := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 3)
 	if len(segs) < 3 || segs[1] == "" || strings.Trim(segs[1], "0123456789") != "" {
@@ -126,7 +130,7 @@ func aliasParts(path string) (kind string, rest aliasRest, ok bool) {
 	case "organizations", "repositories":
 	case aliasUser:
 		switch segs[2] {
-		case "repos", "starred", "subscriptions": // the user's lists (card 069's too)
+		case pathRepos, "starred", "subscriptions": // the user's lists (card 069's too)
 		default:
 			return "", aliasRest{}, false
 		}

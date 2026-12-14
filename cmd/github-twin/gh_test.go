@@ -376,10 +376,15 @@ func authAndRepoCases(g *ghViewer) []ghCase {
 			slices.Sort(want)
 			equal(g, "gh repo list acme", nameList(g, out), strings.Join(want, " "))
 		}},
-		// repo view: the fields, against REST; the default view reads the
-		// README, which the twin doesn't serve (backlog: repository-contents-api).
+		// repo view: the fields, against REST; the default view renders the
+		// README (card 111).
 		{args: []string{"repo", "view", "acme/api", "--json", "nameWithOwner,isPrivate,stargazerCount,forkCount,defaultBranchRef,viewerPermission"}, check: checkRepoView},
-		{args: []string{"repo", "view", "acme/api"}, notImplemented: []string{"/repos/acme/api/readme"}},
+		{args: []string{"repo", "view", "acme/api"}, check: func(g *ghViewer, out string) {
+			g.t.Helper()
+			if !strings.Contains(out, "The public API") {
+				g.t.Errorf("gh repo view acme/api: no README in %q", out)
+			}
+		}},
 	}
 }
 

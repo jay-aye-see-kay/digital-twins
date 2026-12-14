@@ -272,6 +272,8 @@ git/create-commit                               unmodelled
 git/create-tag                                  unmodelled
 repos/rename-branch                             unmodelled
 repos/merge                                     unmodelled
+repos/create-or-update-file-contents            unmodelled
+repos/delete-file                               unmodelled
 issues/update-label                             unmodelled
 issues/delete-label                             unmodelled
 issues/add-labels                               unmodelled

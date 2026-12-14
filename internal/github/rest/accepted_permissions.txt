@@ -299,3 +299,11 @@ repos/list-branches                            | contents=read
 repos/get-branch                               | contents=read
 repos/rename-branch                            | contents=write
 repos/merge                                    | contents=write
+# Contents (card 111): GitHub's App permissions page, contents.
+repos/get-content                              | contents=read
+repos/get-readme                               | contents=read
+repos/get-readme-in-directory                  | contents=read
+repos/create-or-update-file-contents           | contents=write
+repos/delete-file                              | contents=write
+repos/download-tarball-archive                 | contents=read
+repos/download-zipball-archive                 | contents=read

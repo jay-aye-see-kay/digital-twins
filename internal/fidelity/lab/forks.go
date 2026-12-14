@@ -29,7 +29,7 @@ func forks() []act {
 		{dec2(4, 12, 43), func(w *story.World) {
 			w.Repo(SandboxA).OpenPR(Admin, "Capture: from a fork").Head(forkBranch).HeadIn(Fork).MaintainerCanModify().Number()
 		}},
-		{dec2(4, 13, 4), func(w *story.World) { push(w, "", "Again", "from a fork\nagain\n", [3]int{4, 13, 4}) }},
+		{dec2(4, 13, 5), func(w *story.World) { push(w, "", "Again", "from a fork\nagain\n", [3]int{4, 13, 4}) }},
 		{dec2(4, 13, 16), func(w *story.World) { w.Repo(SandboxA).PR(11).By(Admin).Close() }},
 		{dec2(4, 13, 17), func(w *story.World) { w.Repo(Fork).By(Admin).Delete() }},
 	}

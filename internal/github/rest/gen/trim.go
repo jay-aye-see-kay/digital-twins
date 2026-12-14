@@ -138,6 +138,9 @@ func trimOperation(op any) error {
 // the body past the encoder (docs/rest-codegen.md) from the event table.
 var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	"issues/list-events", "issues/get-event", "issues/list-events-for-repo", "issues/list-events-for-timeline",
+	// A file, a directory's list, a symlink or a submodule (card 111),
+	// written past the encoder as its media type asks.
+	"repos/get-content",
 }
 
 // anyResponse makes the successful body of one of anyResponses any JSON.
@@ -145,6 +148,9 @@ func anyResponse(op *object) {
 	if !slices.Contains(anyResponses, op.str("operationId")) {
 		return
 	}
+	// get-content's description gives its GET a request body of examples
+	// and no schema, which ogen refuses ("empty schema in request body").
+	op.del("requestBody")
 	responses, err := op.child("responses")
 	if err != nil {
 		return
@@ -161,12 +167,15 @@ func anyResponse(op *object) {
 		if err != nil {
 			continue
 		}
-		media, err := content.child("application/json")
-		if err != nil {
-			continue
+		// Every media type: get-content's object one (a content-tree) too.
+		for _, mt := range content.keys {
+			media, err := content.child(mt)
+			if err != nil {
+				continue
+			}
+			media.set("schema", newObject())
+			media.del("examples")
 		}
-		media.set("schema", newObject())
-		media.del("examples")
 	}
 }
 

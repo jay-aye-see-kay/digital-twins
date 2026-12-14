@@ -361,6 +361,22 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	return recordPush(ctx, tx, repoID, ev)
 }
 
+// fileWrite is a contents write (card 111), which the domain says is the
+// push of its one commit.
+type fileWrite interface {
+	eventlog.Payload
+	Push(caller gitmodel.Identity) prdomain.CommitsPushed
+}
+
+// applyFileWrite applies a contents write as the push it is.
+func applyFileWrite[P fileWrite](ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error {
+	actor, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	return applyCommitsPushed(ctx, tx, ev, p.Push(prdomain.ActorIdentity(ev.Actor, actor)))
+}
+
 // fetchForkHeads has the base repositories of the open pull requests from a
 // fork's branch fetch it, after the branch moved (a push, or a merge into it).
 func fetchForkHeads(ctx context.Context, tx *sql.Tx, repoID int64, branch string) error {

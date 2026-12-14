@@ -26,14 +26,14 @@ func pushLag() []act {
 			contentsPush(w, SandboxA, Alpha, pushLagBranch, "", "Push", pushLagFile, content, committed)
 		}}
 	}
-	acts := []act{branchMade(SandboxA, Alpha, pushLagBranch, dec2(4, 3, 36)), {dec2(4, 3, 37), func(w *story.World) {
+	acts := []act{branchMade(SandboxA, Alpha, pushLagBranch, dec2(4, 3, 36)), {dec2(4, 3, 38), func(w *story.World) {
 		contentsPush(w, SandboxA, Alpha, pushLagBranch, "", "Add the lag file", pushLagFile, "a\n", dec2(4, 3, 37))
 	}}}
 	acts = append(acts, openPR(SandboxA, Alpha, "Capture: push lag", pushLagBranch, 9, dec2(4, 3, 39))...)
 	return append(acts,
 		push(2, dec2(4, 3, 56)),
 		push(3, dec2(4, 4, 17)),
-		push(4, dec2(4, 4, 39)),
+		push(4, dec2(4, 4, 40)),
 		act{dec2(4, 5, 1), func(w *story.World) { pr(w).Close() }},
 		act{dec2(4, 5, 2), func(w *story.World) { pr(w).DeleteHeadBranch() }},
 	)

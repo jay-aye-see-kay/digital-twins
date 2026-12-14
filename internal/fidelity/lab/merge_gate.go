@@ -34,7 +34,7 @@ func mergeGate() []act {
 	return append(acts,
 		// 04:01:55 to 04:02:01: bravo and alpha refused for want of an
 		// approval, a wrong sha, a bad merge_method.
-		act{dec2(4, 2, 3), func(w *story.World) {
+		act{dec2(4, 2, 4), func(w *story.World) {
 			contentsPush(w, SandboxB, Admin, "main", "", "Move main", "capture/base-20261202T040121Z.txt", "unrelated\n", dec2(4, 2, 3))
 		}},
 		act{dec2(4, 2, 34), func(w *story.World) {

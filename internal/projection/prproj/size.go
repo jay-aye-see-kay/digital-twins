@@ -22,7 +22,7 @@ import (
 // type. Only the repositories an event can add commits to are recomputed:
 // those in the fork network of a new repository (its initial commit), a fork
 // (its source's history), a push (fetched into the base of each pull request
-// from the branch), an opened or reopened pull request (its head fetched into
+// from the branch), a contents write, a merge of branches, an opened or reopened pull request (its head fetched into
 // its base) and a merge.
 func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	var repo string
@@ -32,6 +32,14 @@ func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	case orgdomain.RepoForked:
 		repo = p.Owner + "/" + p.Name
 	case prdomain.CommitsPushed:
+		repo = p.Repo
+	case prdomain.FileCommitted:
+		repo = p.Repo
+	case prdomain.FileDeleted:
+		repo = p.Repo
+	case prdomain.BranchCommitted:
+		repo = p.Repo
+	case prdomain.BranchesMerged:
 		repo = p.Repo
 	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged:
 		repo, _ = eventRepo(ev)

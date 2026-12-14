@@ -377,6 +377,21 @@ func refCases() []bumpCase {
 			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-side","from":"main","commits":[{"message":"Side","files":[{"path":"bump-side.txt","content":"side\n"}]}]}}`,
 			event: fixed(`{"actor":"alice","type":"branches_merged","payload":{"repo":"acme/api","base":"rework-config","head":"bump-side"}}`), want: pr3},
 
+		// Contents (card 111): a file written, a file deleted and
+		// createCommitOnBranch on a pull request's head are each a push to it
+		// (a write captured in pr-bumps; the other two believed:
+		// docs/domain-git.md#contents).
+		{name: "a file written on a pull request's head", typ: "file_committed",
+			event: fixed(`{"actor":"alice","type":"file_committed","payload":{"repo":"acme/api","branch":"rework-config","path":"bump-contents.txt","content_base64":"Y29udGVudHMK","message":"Contents"}}`), want: pr3},
+		{name: "a file deleted on a pull request's head", typ: "file_deleted", event: func(b *bumpRun) string {
+			sha := str(obj(b.cl.get(b.owner, "/repos/acme/api/contents/bump-contents.txt?ref=rework-config").body)["sha"])
+			return `{"actor":"alice","type":"file_deleted","payload":{"repo":"acme/api","branch":"rework-config","path":"bump-contents.txt","sha":"` + sha + `","message":"Drop contents"}}`
+		}, want: pr3},
+		{name: "createCommitOnBranch on a pull request's head", typ: "branch_committed", event: func(b *bumpRun) string {
+			return `{"actor":"alice","type":"branch_committed","payload":{"repo":"acme/api","branch":"rework-config","expected_head_oid":"` + b.refSHA("heads/rework-config") +
+				`","headline":"Committed","additions":[{"path":"bump-committed.txt","content_base64":"Y29tbWl0dGVkCg=="}]}}`
+		}, want: pr3},
+
 		// Objects made directly (card 108) are reachable from no ref, so
 		// they bump nothing.
 		{name: "a blob made", typ: "blob_created", event: fixed(`{"actor":"alice","type":"blob_created","payload":{"repo":"acme/api","content":"YmxvYgo="}}`), want: nothing},

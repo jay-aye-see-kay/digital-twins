@@ -16404,6 +16404,121 @@ func (s *Server) handleReposCreateInOrgRequest(args [1]string, argsEscaped bool,
 	}
 }
 
+// handleReposCreateOrUpdateFileContentsRequest handles repos/create-or-update-file-contents operation.
+//
+// Creates a new file or replaces an existing file in a repository.
+//
+//	[!NOTE] If you use this endpoint and the "[Delete a file]" endpoint in parallel, the concurrent
+//	requests will conflict and you will receive errors. You must use these endpoints serially instead.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+// The `workflow` scope is also required in order to modify files in the `.github/workflows` directory.
+//
+// PUT /repos/{owner}/{repo}/contents/{path}
+//
+// [Delete a file]: https://docs.github.com/rest/repos/contents/#delete-a-file
+func (s *Server) handleReposCreateOrUpdateFileContentsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateOrUpdateFileContentsOperation,
+			ID:   "repos/create-or-update-file-contents",
+		}
+	)
+	params, err := decodeReposCreateOrUpdateFileContentsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateOrUpdateFileContentsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateOrUpdateFileContentsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateOrUpdateFileContentsOperation,
+			OperationSummary: "Create or update file contents",
+			OperationID:      "repos/create-or-update-file-contents",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "path",
+					In:   "path",
+				}: params.Path,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposCreateOrUpdateFileContentsReq
+			Params   = ReposCreateOrUpdateFileContentsParams
+			Response = ReposCreateOrUpdateFileContentsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateOrUpdateFileContentsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateOrUpdateFileContents(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateOrUpdateFileContents(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateOrUpdateFileContentsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposDeclineInvitationForAuthenticatedUserRequest handles repos/decline-invitation-for-authenticated-user operation.
 //
 // Decline a repository invitation.
@@ -16582,6 +16697,129 @@ func (s *Server) handleReposDeleteRequest(args [2]string, argsEscaped bool, w ht
 	}
 }
 
+// handleReposDeleteFileRequest handles repos/delete-file operation.
+//
+// Deletes a file in a repository.
+//
+// You can provide an additional `committer` parameter, which is an object containing information about
+// the committer. Or, you can provide an `author` parameter, which is an object containing information
+// about the author.
+//
+// The `author` section is optional and is filled in with the `committer` information if omitted. If
+// the `committer` information is omitted, the authenticated user's information is used.
+//
+// You must provide values for both `name` and `email`, whether you choose to use `author` or
+// `committer`. Otherwise, you'll receive a `422` status code.
+//
+//	[!NOTE] If you use this endpoint and the "[Create or update file contents]" endpoint in parallel,
+//	the concurrent requests will conflict and you will receive errors. You must use these endpoints
+//	serially instead.
+//
+// DELETE /repos/{owner}/{repo}/contents/{path}
+//
+// [Create or update file contents]: https://docs.github.com/rest/repos/contents/#create-or-update-file-contents
+func (s *Server) handleReposDeleteFileRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteFileOperation,
+			ID:   "repos/delete-file",
+		}
+	)
+	params, err := decodeReposDeleteFileParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposDeleteFileRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposDeleteFileRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteFileOperation,
+			OperationSummary: "Delete a file",
+			OperationID:      "repos/delete-file",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "path",
+					In:   "path",
+				}: params.Path,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposDeleteFileReq
+			Params   = ReposDeleteFileParams
+			Response = ReposDeleteFileRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteFileParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteFile(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteFile(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteFileResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposDeleteInvitationRequest handles repos/delete-invitation operation.
 //
 // Delete a repository invitation.
@@ -16666,6 +16904,201 @@ func (s *Server) handleReposDeleteInvitationRequest(args [3]string, argsEscaped 
 	}
 
 	if err := encodeReposDeleteInvitationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDownloadTarballArchiveRequest handles repos/download-tarball-archive operation.
+//
+// Gets a redirect URL to download a tar archive for a repository. If you omit `:ref`, the
+// repository’s default branch (usually `main`) will be used. Please make sure your HTTP framework is
+// configured to follow redirects or you will need to use the `Location` header to make a second `GET`
+// request.
+//
+//	[!NOTE] For private repositories, these links are temporary and expire after five minutes.
+//
+// GET /repos/{owner}/{repo}/tarball/{ref}
+func (s *Server) handleReposDownloadTarballArchiveRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDownloadTarballArchiveOperation,
+			ID:   "repos/download-tarball-archive",
+		}
+	)
+	params, err := decodeReposDownloadTarballArchiveParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposDownloadTarballArchiveFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDownloadTarballArchiveOperation,
+			OperationSummary: "Download a repository archive (tar)",
+			OperationID:      "repos/download-tarball-archive",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDownloadTarballArchiveParams
+			Response = *ReposDownloadTarballArchiveFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDownloadTarballArchiveParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDownloadTarballArchive(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDownloadTarballArchive(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDownloadTarballArchiveResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDownloadZipballArchiveRequest handles repos/download-zipball-archive operation.
+//
+// Gets a redirect URL to download a zip archive for a repository. If you omit `:ref`, the
+// repository’s default branch (usually `main`) will be used. Please make sure your HTTP framework is
+// configured to follow redirects or you will need to use the `Location` header to make a second `GET`
+// request.
+//
+//	[!NOTE] For private repositories, these links are temporary and expire after five minutes. If the
+//	repository is empty, you will receive a 404 when you follow the redirect.
+//
+// GET /repos/{owner}/{repo}/zipball/{ref}
+func (s *Server) handleReposDownloadZipballArchiveRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDownloadZipballArchiveOperation,
+			ID:   "repos/download-zipball-archive",
+		}
+	)
+	params, err := decodeReposDownloadZipballArchiveParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposDownloadZipballArchiveFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDownloadZipballArchiveOperation,
+			OperationSummary: "Download a repository archive (zip)",
+			OperationID:      "repos/download-zipball-archive",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDownloadZipballArchiveParams
+			Response = *ReposDownloadZipballArchiveFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDownloadZipballArchiveParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDownloadZipballArchive(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDownloadZipballArchive(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDownloadZipballArchiveResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -17210,6 +17643,365 @@ func (s *Server) handleReposGetCommitRequest(args [3]string, argsEscaped bool, w
 	}
 
 	if err := encodeReposGetCommitResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetContentRequest handles repos/get-content operation.
+//
+// Gets the contents of a file or directory in a repository. Specify the file path or directory with
+// the `path` parameter. If you omit the `path` parameter, you will receive the contents of the
+// repository's root directory.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw file contents for files and symlinks.
+//   - `application/vnd.github.html+json`: Returns the file contents in HTML. Markup languages are
+//     rendered to HTML using GitHub's open-source [Markup library].
+//   - `application/vnd.github.object+json`: Returns the contents in a consistent object format
+//     regardless of the content type. For example, instead of an array of objects for a directory, the
+//     response will be an object with an `entries` attribute containing the array of objects.
+//
+// If the content is a directory, the response will be an array of objects, one object for each item in
+// the directory. When listing the contents of a directory, submodules have their "type" specified as
+// "file". Logically, the value should be "submodule". This behavior exists
+// [for backwards compatibility purposes]. In the next major version of the API, the type will be
+// returned as "submodule".
+//
+// If the content is a symlink and the symlink's target is a normal file in the repository, then the
+// API responds with the content of the file. Otherwise, the API responds with an object describing the
+// symlink itself.
+//
+// If the content is a submodule, the `submodule_git_url` field identifies the location of the
+// submodule repository, and the `sha` identifies a specific commit within the submodule repository.
+// Git uses the given URL when cloning the submodule repository, and checks out the submodule at that
+// specific commit. If the submodule repository is not hosted on github.com, the Git URLs (`git_url`
+// and `_links["git"]`) and the github.com URLs (`html_url` and `_links["html"]`) will have null
+// values.
+//
+// Notes:
+//
+//   - To get a repository's contents recursively, you can [recursively get the tree].
+//
+//   - This API has an upper limit of 1,000 files for a directory. If you need to retrieve more files,
+//     use the [Git Trees API].
+//
+//   - Download URLs expire and are meant to be used just once. To ensure the download URL does not
+//     expire, please use the contents API to obtain a fresh download URL for each download.
+//
+//   - If the requested file's size is:
+//
+//   - 1 MB or smaller: All features of this endpoint are supported.
+//
+//   - Between 1-100 MB: Only the `raw` or `object` custom media types are supported. Both will work
+//     as normal, except that when using the `object` media type, the `content` field will be an
+//     empty string and the `encoding` field will be `"none"`. To get the contents of these larger
+//     files, use the `raw` media type.
+//
+//   - Greater than 100 MB: This endpoint is not supported.
+//
+// GET /repos/{owner}/{repo}/contents/{path}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+// [Markup library]: https://github.com/github/markup
+// [for backwards compatibility purposes]: https://git.io/v1YCW
+// [recursively get the tree]: https://docs.github.com/rest/git/trees#get-a-tree
+// [Git Trees API]: https://docs.github.com/rest/git/trees#get-a-tree
+func (s *Server) handleReposGetContentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetContentOperation,
+			ID:   "repos/get-content",
+		}
+	)
+	params, err := decodeReposGetContentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetContentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetContentOperation,
+			OperationSummary: "Get repository content",
+			OperationID:      "repos/get-content",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "path",
+					In:   "path",
+				}: params.Path,
+				{
+					Name: "ref",
+					In:   "query",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetContentParams
+			Response = ReposGetContentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetContentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetContent(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetContent(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetContentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetReadmeRequest handles repos/get-readme operation.
+//
+// Gets the preferred README for a repository.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw file contents. This is the default if you do
+//     not specify a media type.
+//   - `application/vnd.github.html+json`: Returns the README in HTML. Markup languages are rendered to
+//     HTML using GitHub's open-source [Markup library].
+//
+// GET /repos/{owner}/{repo}/readme
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+// [Markup library]: https://github.com/github/markup
+func (s *Server) handleReposGetReadmeRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetReadmeOperation,
+			ID:   "repos/get-readme",
+		}
+	)
+	params, err := decodeReposGetReadmeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetReadmeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetReadmeOperation,
+			OperationSummary: "Get a repository README",
+			OperationID:      "repos/get-readme",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "query",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetReadmeParams
+			Response = ReposGetReadmeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetReadmeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetReadme(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetReadme(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetReadmeResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetReadmeInDirectoryRequest handles repos/get-readme-in-directory operation.
+//
+// Gets the README from a repository directory.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw file contents. This is the default if you do
+//     not specify a media type.
+//   - `application/vnd.github.html+json`: Returns the README in HTML. Markup languages are rendered to
+//     HTML using GitHub's open-source [Markup library].
+//
+// GET /repos/{owner}/{repo}/readme/{dir}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+// [Markup library]: https://github.com/github/markup
+func (s *Server) handleReposGetReadmeInDirectoryRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetReadmeInDirectoryOperation,
+			ID:   "repos/get-readme-in-directory",
+		}
+	)
+	params, err := decodeReposGetReadmeInDirectoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetReadmeInDirectoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetReadmeInDirectoryOperation,
+			OperationSummary: "Get a repository README for a directory",
+			OperationID:      "repos/get-readme-in-directory",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "dir",
+					In:   "path",
+				}: params.Dir,
+				{
+					Name: "ref",
+					In:   "query",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetReadmeInDirectoryParams
+			Response = ReposGetReadmeInDirectoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetReadmeInDirectoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetReadmeInDirectory(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetReadmeInDirectory(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetReadmeInDirectoryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

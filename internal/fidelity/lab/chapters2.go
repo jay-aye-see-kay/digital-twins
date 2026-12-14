@@ -43,7 +43,7 @@ func reviewDecision() []act {
 	}
 	push := func(message, content string, at time.Time) func(w *story.World) {
 		return func(w *story.World) {
-			b(w).By(Alpha).Branch(reviewBranch).Push(story.Commit(message).File(reviewFile, content).AuthoredAt(at))
+			contentsPush(w, SandboxB, Alpha, reviewBranch, "", message, reviewFile, content, at)
 		}
 	}
 	var again *story.Review
@@ -127,8 +127,7 @@ func ties() []act {
 		return []act{
 			branchMade(SandboxA, Alpha, branch, made),
 			{pushed, func(w *story.World) {
-				a(w).By(Alpha).Branch(branch).
-					Push(story.Commit("Tie file").File(branch+".txt", fmt.Sprintf("tie %d", i)).AuthoredAt(committed))
+				contentsPush(w, SandboxA, Alpha, branch, "", "Tie file", branch+".txt", fmt.Sprintf("tie %d", i), committed)
 			}},
 			{opened, func(w *story.World) { a(w).OpenPR(Alpha, fmt.Sprintf("Capture: tie %d", i)).Head(branch).Number() }},
 		}

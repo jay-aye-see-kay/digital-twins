@@ -207,6 +207,7 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"deleteRef":  {auth.BotUnmodelled, contentsWrite},
 	// Card 110: a merge, contents=write as REST's POST /merges.
 	"mergeBranch":               {auth.BotUnmodelled, contentsWrite},
+	"createCommitOnBranch":      {auth.BotUnmodelled, contentsWrite},
 	"updateLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"deleteLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"addLabelsToLabelable":      {auth.BotUnmodelled, issuesOrPullsWrite},

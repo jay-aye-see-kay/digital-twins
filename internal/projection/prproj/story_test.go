@@ -25,7 +25,8 @@ const (
 // clock moves per event, 0 for same-second ties.
 // tellRefs makes, moves and deletes refs directly (card 107): a tag, a note
 // and a branch, the branch moved twice (the second time forced back); and
-// merges a branch into it and renames that one (card 110).
+// merges a branch into it and renames that one (card 110); and writes,
+// rewrites and deletes a file through the contents API (card 111).
 func tellRefs(w *story.World) {
 	api := w.Repo("acme/api").By("alice").Tag("v1", "main")
 	api.CreateRef("refs/notes/n", "main").CreateRef("refs/heads/cut", "main")
@@ -37,6 +38,9 @@ func tellRefs(w *story.World) {
 	api.CreateRef("refs/heads/side", "main")
 	api.Branch("side").Push(story.Commit("Side notes").File("SIDE.md", "aside\n"))
 	api.MergeBranch("cut", "side", "").RenameBranch("side", "side-renamed")
+	api.Branch("cut").CommitFile("docs/CONTENTS.md", "one\n", "Add contents").
+		CommitFile("docs/CONTENTS.md", "two\n", "Change contents").DeleteFile("docs/CONTENTS.md", "Drop contents").
+		CommitChanges("Commit on the branch", []string{"docs/COMMITTED.md", "three\n"})
 }
 
 func tellStory(step time.Duration) *story.World {

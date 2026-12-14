@@ -140,6 +140,9 @@ func prSafe() []string {
 		// Card 110: a branch renamed or merged is the projection's git rows,
 		// read as card 107's ref moves are.
 		"branch_renamed", "branches_merged",
+		// Card 111: a file committed or deleted is a push, read as card
+		// 107's ref moves are (a LICENSE file still detects no license).
+		"file_committed", "file_deleted", "branch_committed",
 		// Card 097: links and pins are rows between issues, which a
 		// repository doesn't read (and none bumps an issue).
 		"sub_issue_added", "sub_issue_removed", "sub_issue_reprioritized", "blocked_by_added", "blocked_by_removed",

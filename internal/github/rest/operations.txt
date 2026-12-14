@@ -317,3 +317,11 @@ repos/list-branches
 repos/get-branch
 repos/rename-branch
 repos/merge
+# Contents (card 111): files, directories, the readme, archives and writes
+repos/get-content
+repos/create-or-update-file-contents
+repos/delete-file
+repos/get-readme
+repos/get-readme-in-directory
+repos/download-tarball-archive
+repos/download-zipball-archive

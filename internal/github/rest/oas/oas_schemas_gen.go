@@ -7426,6 +7426,8 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
+func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
+func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
@@ -8640,6 +8642,216 @@ func (s *CommitStats) SetTotal(val OptInt) {
 	s.Total = val
 }
 
+// Content File.
+// Ref: #/components/schemas/content-file
+type ContentFile struct {
+	Type        ContentFileType  `json:"type"`
+	Encoding    string           `json:"encoding"`
+	Size        int              `json:"size"`
+	Name        string           `json:"name"`
+	Path        string           `json:"path"`
+	Content     string           `json:"content"`
+	Sha         string           `json:"sha"`
+	URL         string           `json:"url"`
+	GitURL      NilString        `json:"git_url"`
+	HTMLURL     NilString        `json:"html_url"`
+	DownloadURL NilString        `json:"download_url"`
+	Links       ContentFileLinks `json:"_links"`
+}
+
+// GetType returns the value of Type.
+func (s *ContentFile) GetType() ContentFileType {
+	return s.Type
+}
+
+// GetEncoding returns the value of Encoding.
+func (s *ContentFile) GetEncoding() string {
+	return s.Encoding
+}
+
+// GetSize returns the value of Size.
+func (s *ContentFile) GetSize() int {
+	return s.Size
+}
+
+// GetName returns the value of Name.
+func (s *ContentFile) GetName() string {
+	return s.Name
+}
+
+// GetPath returns the value of Path.
+func (s *ContentFile) GetPath() string {
+	return s.Path
+}
+
+// GetContent returns the value of Content.
+func (s *ContentFile) GetContent() string {
+	return s.Content
+}
+
+// GetSha returns the value of Sha.
+func (s *ContentFile) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *ContentFile) GetURL() string {
+	return s.URL
+}
+
+// GetGitURL returns the value of GitURL.
+func (s *ContentFile) GetGitURL() NilString {
+	return s.GitURL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *ContentFile) GetHTMLURL() NilString {
+	return s.HTMLURL
+}
+
+// GetDownloadURL returns the value of DownloadURL.
+func (s *ContentFile) GetDownloadURL() NilString {
+	return s.DownloadURL
+}
+
+// GetLinks returns the value of Links.
+func (s *ContentFile) GetLinks() ContentFileLinks {
+	return s.Links
+}
+
+// SetType sets the value of Type.
+func (s *ContentFile) SetType(val ContentFileType) {
+	s.Type = val
+}
+
+// SetEncoding sets the value of Encoding.
+func (s *ContentFile) SetEncoding(val string) {
+	s.Encoding = val
+}
+
+// SetSize sets the value of Size.
+func (s *ContentFile) SetSize(val int) {
+	s.Size = val
+}
+
+// SetName sets the value of Name.
+func (s *ContentFile) SetName(val string) {
+	s.Name = val
+}
+
+// SetPath sets the value of Path.
+func (s *ContentFile) SetPath(val string) {
+	s.Path = val
+}
+
+// SetContent sets the value of Content.
+func (s *ContentFile) SetContent(val string) {
+	s.Content = val
+}
+
+// SetSha sets the value of Sha.
+func (s *ContentFile) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *ContentFile) SetURL(val string) {
+	s.URL = val
+}
+
+// SetGitURL sets the value of GitURL.
+func (s *ContentFile) SetGitURL(val NilString) {
+	s.GitURL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *ContentFile) SetHTMLURL(val NilString) {
+	s.HTMLURL = val
+}
+
+// SetDownloadURL sets the value of DownloadURL.
+func (s *ContentFile) SetDownloadURL(val NilString) {
+	s.DownloadURL = val
+}
+
+// SetLinks sets the value of Links.
+func (s *ContentFile) SetLinks(val ContentFileLinks) {
+	s.Links = val
+}
+
+func (*ContentFile) reposGetReadmeInDirectoryRes() {}
+func (*ContentFile) reposGetReadmeRes()            {}
+
+type ContentFileLinks struct {
+	Git  NilString `json:"git"`
+	HTML NilString `json:"html"`
+	Self string    `json:"self"`
+}
+
+// GetGit returns the value of Git.
+func (s *ContentFileLinks) GetGit() NilString {
+	return s.Git
+}
+
+// GetHTML returns the value of HTML.
+func (s *ContentFileLinks) GetHTML() NilString {
+	return s.HTML
+}
+
+// GetSelf returns the value of Self.
+func (s *ContentFileLinks) GetSelf() string {
+	return s.Self
+}
+
+// SetGit sets the value of Git.
+func (s *ContentFileLinks) SetGit(val NilString) {
+	s.Git = val
+}
+
+// SetHTML sets the value of HTML.
+func (s *ContentFileLinks) SetHTML(val NilString) {
+	s.HTML = val
+}
+
+// SetSelf sets the value of Self.
+func (s *ContentFileLinks) SetSelf(val string) {
+	s.Self = val
+}
+
+type ContentFileType string
+
+const (
+	ContentFileTypeFile ContentFileType = "file"
+)
+
+// AllValues returns all ContentFileType values.
+func (ContentFileType) AllValues() []ContentFileType {
+	return []ContentFileType{
+		ContentFileTypeFile,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ContentFileType) MarshalText() ([]byte, error) {
+	switch s {
+	case ContentFileTypeFile:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ContentFileType) UnmarshalText(data []byte) error {
+	switch ContentFileType(data) {
+	case ContentFileTypeFile:
+		*s = ContentFileTypeFile
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Diff Entry.
 // Ref: #/components/schemas/diff-entry
 type DiffEntry struct {
@@ -8900,6 +9112,493 @@ type EnterpriseTeamUnsupported struct{}
 
 func (*EnterpriseTeamUnsupported) teamsDeleteInOrgRes()                 {}
 func (*EnterpriseTeamUnsupported) teamsListPendingInvitationsInOrgRes() {}
+
+// File Commit.
+// Ref: #/components/schemas/file-commit
+type FileCommit struct {
+	Content NilFileCommitContent `json:"content"`
+	Commit  FileCommitCommit     `json:"commit"`
+}
+
+// GetContent returns the value of Content.
+func (s *FileCommit) GetContent() NilFileCommitContent {
+	return s.Content
+}
+
+// GetCommit returns the value of Commit.
+func (s *FileCommit) GetCommit() FileCommitCommit {
+	return s.Commit
+}
+
+// SetContent sets the value of Content.
+func (s *FileCommit) SetContent(val NilFileCommitContent) {
+	s.Content = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *FileCommit) SetCommit(val FileCommitCommit) {
+	s.Commit = val
+}
+
+func (*FileCommit) reposDeleteFileRes() {}
+
+type FileCommitCommit struct {
+	Sha          OptString                       `json:"sha"`
+	NodeID       OptString                       `json:"node_id"`
+	URL          OptString                       `json:"url"`
+	HTMLURL      OptString                       `json:"html_url"`
+	Author       OptFileCommitCommitAuthor       `json:"author"`
+	Committer    OptFileCommitCommitCommitter    `json:"committer"`
+	Message      OptString                       `json:"message"`
+	Tree         OptFileCommitCommitTree         `json:"tree"`
+	Parents      []FileCommitCommitParentsItem   `json:"parents"`
+	Verification OptFileCommitCommitVerification `json:"verification"`
+}
+
+// GetSha returns the value of Sha.
+func (s *FileCommitCommit) GetSha() OptString {
+	return s.Sha
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *FileCommitCommit) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetURL returns the value of URL.
+func (s *FileCommitCommit) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *FileCommitCommit) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetAuthor returns the value of Author.
+func (s *FileCommitCommit) GetAuthor() OptFileCommitCommitAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *FileCommitCommit) GetCommitter() OptFileCommitCommitCommitter {
+	return s.Committer
+}
+
+// GetMessage returns the value of Message.
+func (s *FileCommitCommit) GetMessage() OptString {
+	return s.Message
+}
+
+// GetTree returns the value of Tree.
+func (s *FileCommitCommit) GetTree() OptFileCommitCommitTree {
+	return s.Tree
+}
+
+// GetParents returns the value of Parents.
+func (s *FileCommitCommit) GetParents() []FileCommitCommitParentsItem {
+	return s.Parents
+}
+
+// GetVerification returns the value of Verification.
+func (s *FileCommitCommit) GetVerification() OptFileCommitCommitVerification {
+	return s.Verification
+}
+
+// SetSha sets the value of Sha.
+func (s *FileCommitCommit) SetSha(val OptString) {
+	s.Sha = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *FileCommitCommit) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetURL sets the value of URL.
+func (s *FileCommitCommit) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *FileCommitCommit) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *FileCommitCommit) SetAuthor(val OptFileCommitCommitAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *FileCommitCommit) SetCommitter(val OptFileCommitCommitCommitter) {
+	s.Committer = val
+}
+
+// SetMessage sets the value of Message.
+func (s *FileCommitCommit) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetTree sets the value of Tree.
+func (s *FileCommitCommit) SetTree(val OptFileCommitCommitTree) {
+	s.Tree = val
+}
+
+// SetParents sets the value of Parents.
+func (s *FileCommitCommit) SetParents(val []FileCommitCommitParentsItem) {
+	s.Parents = val
+}
+
+// SetVerification sets the value of Verification.
+func (s *FileCommitCommit) SetVerification(val OptFileCommitCommitVerification) {
+	s.Verification = val
+}
+
+type FileCommitCommitAuthor struct {
+	Date  OptString `json:"date"`
+	Name  OptString `json:"name"`
+	Email OptString `json:"email"`
+}
+
+// GetDate returns the value of Date.
+func (s *FileCommitCommitAuthor) GetDate() OptString {
+	return s.Date
+}
+
+// GetName returns the value of Name.
+func (s *FileCommitCommitAuthor) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *FileCommitCommitAuthor) GetEmail() OptString {
+	return s.Email
+}
+
+// SetDate sets the value of Date.
+func (s *FileCommitCommitAuthor) SetDate(val OptString) {
+	s.Date = val
+}
+
+// SetName sets the value of Name.
+func (s *FileCommitCommitAuthor) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *FileCommitCommitAuthor) SetEmail(val OptString) {
+	s.Email = val
+}
+
+type FileCommitCommitCommitter struct {
+	Date  OptString `json:"date"`
+	Name  OptString `json:"name"`
+	Email OptString `json:"email"`
+}
+
+// GetDate returns the value of Date.
+func (s *FileCommitCommitCommitter) GetDate() OptString {
+	return s.Date
+}
+
+// GetName returns the value of Name.
+func (s *FileCommitCommitCommitter) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *FileCommitCommitCommitter) GetEmail() OptString {
+	return s.Email
+}
+
+// SetDate sets the value of Date.
+func (s *FileCommitCommitCommitter) SetDate(val OptString) {
+	s.Date = val
+}
+
+// SetName sets the value of Name.
+func (s *FileCommitCommitCommitter) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *FileCommitCommitCommitter) SetEmail(val OptString) {
+	s.Email = val
+}
+
+type FileCommitCommitParentsItem struct {
+	URL     OptString `json:"url"`
+	HTMLURL OptString `json:"html_url"`
+	Sha     OptString `json:"sha"`
+}
+
+// GetURL returns the value of URL.
+func (s *FileCommitCommitParentsItem) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *FileCommitCommitParentsItem) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetSha returns the value of Sha.
+func (s *FileCommitCommitParentsItem) GetSha() OptString {
+	return s.Sha
+}
+
+// SetURL sets the value of URL.
+func (s *FileCommitCommitParentsItem) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *FileCommitCommitParentsItem) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *FileCommitCommitParentsItem) SetSha(val OptString) {
+	s.Sha = val
+}
+
+type FileCommitCommitTree struct {
+	URL OptString `json:"url"`
+	Sha OptString `json:"sha"`
+}
+
+// GetURL returns the value of URL.
+func (s *FileCommitCommitTree) GetURL() OptString {
+	return s.URL
+}
+
+// GetSha returns the value of Sha.
+func (s *FileCommitCommitTree) GetSha() OptString {
+	return s.Sha
+}
+
+// SetURL sets the value of URL.
+func (s *FileCommitCommitTree) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *FileCommitCommitTree) SetSha(val OptString) {
+	s.Sha = val
+}
+
+type FileCommitCommitVerification struct {
+	Verified   OptBool      `json:"verified"`
+	Reason     OptString    `json:"reason"`
+	Signature  OptNilString `json:"signature"`
+	Payload    OptNilString `json:"payload"`
+	VerifiedAt OptNilString `json:"verified_at"`
+}
+
+// GetVerified returns the value of Verified.
+func (s *FileCommitCommitVerification) GetVerified() OptBool {
+	return s.Verified
+}
+
+// GetReason returns the value of Reason.
+func (s *FileCommitCommitVerification) GetReason() OptString {
+	return s.Reason
+}
+
+// GetSignature returns the value of Signature.
+func (s *FileCommitCommitVerification) GetSignature() OptNilString {
+	return s.Signature
+}
+
+// GetPayload returns the value of Payload.
+func (s *FileCommitCommitVerification) GetPayload() OptNilString {
+	return s.Payload
+}
+
+// GetVerifiedAt returns the value of VerifiedAt.
+func (s *FileCommitCommitVerification) GetVerifiedAt() OptNilString {
+	return s.VerifiedAt
+}
+
+// SetVerified sets the value of Verified.
+func (s *FileCommitCommitVerification) SetVerified(val OptBool) {
+	s.Verified = val
+}
+
+// SetReason sets the value of Reason.
+func (s *FileCommitCommitVerification) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetSignature sets the value of Signature.
+func (s *FileCommitCommitVerification) SetSignature(val OptNilString) {
+	s.Signature = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *FileCommitCommitVerification) SetPayload(val OptNilString) {
+	s.Payload = val
+}
+
+// SetVerifiedAt sets the value of VerifiedAt.
+func (s *FileCommitCommitVerification) SetVerifiedAt(val OptNilString) {
+	s.VerifiedAt = val
+}
+
+type FileCommitContent struct {
+	Name        OptString                 `json:"name"`
+	Path        OptString                 `json:"path"`
+	Sha         OptString                 `json:"sha"`
+	Size        OptInt                    `json:"size"`
+	URL         OptString                 `json:"url"`
+	HTMLURL     OptString                 `json:"html_url"`
+	GitURL      OptString                 `json:"git_url"`
+	DownloadURL OptString                 `json:"download_url"`
+	Type        OptString                 `json:"type"`
+	Links       OptFileCommitContentLinks `json:"_links"`
+}
+
+// GetName returns the value of Name.
+func (s *FileCommitContent) GetName() OptString {
+	return s.Name
+}
+
+// GetPath returns the value of Path.
+func (s *FileCommitContent) GetPath() OptString {
+	return s.Path
+}
+
+// GetSha returns the value of Sha.
+func (s *FileCommitContent) GetSha() OptString {
+	return s.Sha
+}
+
+// GetSize returns the value of Size.
+func (s *FileCommitContent) GetSize() OptInt {
+	return s.Size
+}
+
+// GetURL returns the value of URL.
+func (s *FileCommitContent) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *FileCommitContent) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetGitURL returns the value of GitURL.
+func (s *FileCommitContent) GetGitURL() OptString {
+	return s.GitURL
+}
+
+// GetDownloadURL returns the value of DownloadURL.
+func (s *FileCommitContent) GetDownloadURL() OptString {
+	return s.DownloadURL
+}
+
+// GetType returns the value of Type.
+func (s *FileCommitContent) GetType() OptString {
+	return s.Type
+}
+
+// GetLinks returns the value of Links.
+func (s *FileCommitContent) GetLinks() OptFileCommitContentLinks {
+	return s.Links
+}
+
+// SetName sets the value of Name.
+func (s *FileCommitContent) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetPath sets the value of Path.
+func (s *FileCommitContent) SetPath(val OptString) {
+	s.Path = val
+}
+
+// SetSha sets the value of Sha.
+func (s *FileCommitContent) SetSha(val OptString) {
+	s.Sha = val
+}
+
+// SetSize sets the value of Size.
+func (s *FileCommitContent) SetSize(val OptInt) {
+	s.Size = val
+}
+
+// SetURL sets the value of URL.
+func (s *FileCommitContent) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *FileCommitContent) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetGitURL sets the value of GitURL.
+func (s *FileCommitContent) SetGitURL(val OptString) {
+	s.GitURL = val
+}
+
+// SetDownloadURL sets the value of DownloadURL.
+func (s *FileCommitContent) SetDownloadURL(val OptString) {
+	s.DownloadURL = val
+}
+
+// SetType sets the value of Type.
+func (s *FileCommitContent) SetType(val OptString) {
+	s.Type = val
+}
+
+// SetLinks sets the value of Links.
+func (s *FileCommitContent) SetLinks(val OptFileCommitContentLinks) {
+	s.Links = val
+}
+
+type FileCommitContentLinks struct {
+	Self OptString `json:"self"`
+	Git  OptString `json:"git"`
+	HTML OptString `json:"html"`
+}
+
+// GetSelf returns the value of Self.
+func (s *FileCommitContentLinks) GetSelf() OptString {
+	return s.Self
+}
+
+// GetGit returns the value of Git.
+func (s *FileCommitContentLinks) GetGit() OptString {
+	return s.Git
+}
+
+// GetHTML returns the value of HTML.
+func (s *FileCommitContentLinks) GetHTML() OptString {
+	return s.HTML
+}
+
+// SetSelf sets the value of Self.
+func (s *FileCommitContentLinks) SetSelf(val OptString) {
+	s.Self = val
+}
+
+// SetGit sets the value of Git.
+func (s *FileCommitContentLinks) SetGit(val OptString) {
+	s.Git = val
+}
+
+// SetHTML sets the value of HTML.
+func (s *FileCommitContentLinks) SetHTML(val OptString) {
+	s.HTML = val
+}
+
+// Ref: #/components/responses/found
+type Found struct{}
+
+func (*Found) reposGetContentRes() {}
 
 // Full Repository.
 // Ref: #/components/schemas/full-repository
@@ -21741,6 +22440,51 @@ func (o NilDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewNilFileCommitContent returns new NilFileCommitContent with value set to v.
+func NewNilFileCommitContent(v FileCommitContent) NilFileCommitContent {
+	return NilFileCommitContent{
+		Value: v,
+	}
+}
+
+// NilFileCommitContent is nullable FileCommitContent.
+type NilFileCommitContent struct {
+	Value FileCommitContent
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilFileCommitContent) SetTo(v FileCommitContent) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilFileCommitContent) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilFileCommitContent) SetToNull() {
+	o.Null = true
+	var v FileCommitContent
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilFileCommitContent) Get() (v FileCommitContent, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilFileCommitContent) Or(d FileCommitContent) FileCommitContent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilInt returns new NilInt with value set to v.
 func NewNilInt(v int) NilInt {
 	return NilInt{
@@ -22399,6 +23143,8 @@ func (*NotModified) rateLimitGetRes()                                       {}
 func (*NotModified) reposAcceptInvitationForAuthenticatedUserRes()          {}
 func (*NotModified) reposCreateForAuthenticatedUserRes()                    {}
 func (*NotModified) reposDeclineInvitationForAuthenticatedUserRes()         {}
+func (*NotModified) reposGetContentRes()                                    {}
+func (*NotModified) reposGetReadmeRes()                                     {}
 func (*NotModified) reposListForAuthenticatedUserRes()                      {}
 func (*NotModified) reposListInvitationsForAuthenticatedUserRes()           {}
 func (*NotModified) searchIssuesAndPullRequestsRes()                        {}
@@ -28857,6 +29603,236 @@ func (o OptDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptFileCommitCommitAuthor returns new OptFileCommitCommitAuthor with value set to v.
+func NewOptFileCommitCommitAuthor(v FileCommitCommitAuthor) OptFileCommitCommitAuthor {
+	return OptFileCommitCommitAuthor{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFileCommitCommitAuthor is optional FileCommitCommitAuthor.
+type OptFileCommitCommitAuthor struct {
+	Value FileCommitCommitAuthor
+	Set   bool
+}
+
+// IsSet returns true if OptFileCommitCommitAuthor was set.
+func (o OptFileCommitCommitAuthor) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFileCommitCommitAuthor) Reset() {
+	var v FileCommitCommitAuthor
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFileCommitCommitAuthor) SetTo(v FileCommitCommitAuthor) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFileCommitCommitAuthor) Get() (v FileCommitCommitAuthor, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFileCommitCommitAuthor) Or(d FileCommitCommitAuthor) FileCommitCommitAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptFileCommitCommitCommitter returns new OptFileCommitCommitCommitter with value set to v.
+func NewOptFileCommitCommitCommitter(v FileCommitCommitCommitter) OptFileCommitCommitCommitter {
+	return OptFileCommitCommitCommitter{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFileCommitCommitCommitter is optional FileCommitCommitCommitter.
+type OptFileCommitCommitCommitter struct {
+	Value FileCommitCommitCommitter
+	Set   bool
+}
+
+// IsSet returns true if OptFileCommitCommitCommitter was set.
+func (o OptFileCommitCommitCommitter) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFileCommitCommitCommitter) Reset() {
+	var v FileCommitCommitCommitter
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFileCommitCommitCommitter) SetTo(v FileCommitCommitCommitter) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFileCommitCommitCommitter) Get() (v FileCommitCommitCommitter, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFileCommitCommitCommitter) Or(d FileCommitCommitCommitter) FileCommitCommitCommitter {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptFileCommitCommitTree returns new OptFileCommitCommitTree with value set to v.
+func NewOptFileCommitCommitTree(v FileCommitCommitTree) OptFileCommitCommitTree {
+	return OptFileCommitCommitTree{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFileCommitCommitTree is optional FileCommitCommitTree.
+type OptFileCommitCommitTree struct {
+	Value FileCommitCommitTree
+	Set   bool
+}
+
+// IsSet returns true if OptFileCommitCommitTree was set.
+func (o OptFileCommitCommitTree) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFileCommitCommitTree) Reset() {
+	var v FileCommitCommitTree
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFileCommitCommitTree) SetTo(v FileCommitCommitTree) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFileCommitCommitTree) Get() (v FileCommitCommitTree, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFileCommitCommitTree) Or(d FileCommitCommitTree) FileCommitCommitTree {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptFileCommitCommitVerification returns new OptFileCommitCommitVerification with value set to v.
+func NewOptFileCommitCommitVerification(v FileCommitCommitVerification) OptFileCommitCommitVerification {
+	return OptFileCommitCommitVerification{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFileCommitCommitVerification is optional FileCommitCommitVerification.
+type OptFileCommitCommitVerification struct {
+	Value FileCommitCommitVerification
+	Set   bool
+}
+
+// IsSet returns true if OptFileCommitCommitVerification was set.
+func (o OptFileCommitCommitVerification) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFileCommitCommitVerification) Reset() {
+	var v FileCommitCommitVerification
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFileCommitCommitVerification) SetTo(v FileCommitCommitVerification) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFileCommitCommitVerification) Get() (v FileCommitCommitVerification, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFileCommitCommitVerification) Or(d FileCommitCommitVerification) FileCommitCommitVerification {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptFileCommitContentLinks returns new OptFileCommitContentLinks with value set to v.
+func NewOptFileCommitContentLinks(v FileCommitContentLinks) OptFileCommitContentLinks {
+	return OptFileCommitContentLinks{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptFileCommitContentLinks is optional FileCommitContentLinks.
+type OptFileCommitContentLinks struct {
+	Value FileCommitContentLinks
+	Set   bool
+}
+
+// IsSet returns true if OptFileCommitContentLinks was set.
+func (o OptFileCommitContentLinks) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptFileCommitContentLinks) Reset() {
+	var v FileCommitContentLinks
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptFileCommitContentLinks) SetTo(v FileCommitContentLinks) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptFileCommitContentLinks) Get() (v FileCommitContentLinks, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptFileCommitContentLinks) Or(d FileCommitContentLinks) FileCommitContentLinks {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptFullRepositoryCustomProperties returns new OptFullRepositoryCustomProperties with value set to v.
 func NewOptFullRepositoryCustomProperties(v FullRepositoryCustomProperties) OptFullRepositoryCustomProperties {
 	return OptFullRepositoryCustomProperties{
@@ -34705,6 +35681,190 @@ func (o OptReposCreateInOrgReqVisibility) Get() (v ReposCreateInOrgReqVisibility
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposCreateInOrgReqVisibility) Or(d ReposCreateInOrgReqVisibility) ReposCreateInOrgReqVisibility {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposCreateOrUpdateFileContentsReqAuthor returns new OptReposCreateOrUpdateFileContentsReqAuthor with value set to v.
+func NewOptReposCreateOrUpdateFileContentsReqAuthor(v ReposCreateOrUpdateFileContentsReqAuthor) OptReposCreateOrUpdateFileContentsReqAuthor {
+	return OptReposCreateOrUpdateFileContentsReqAuthor{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateOrUpdateFileContentsReqAuthor is optional ReposCreateOrUpdateFileContentsReqAuthor.
+type OptReposCreateOrUpdateFileContentsReqAuthor struct {
+	Value ReposCreateOrUpdateFileContentsReqAuthor
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateOrUpdateFileContentsReqAuthor was set.
+func (o OptReposCreateOrUpdateFileContentsReqAuthor) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateOrUpdateFileContentsReqAuthor) Reset() {
+	var v ReposCreateOrUpdateFileContentsReqAuthor
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateOrUpdateFileContentsReqAuthor) SetTo(v ReposCreateOrUpdateFileContentsReqAuthor) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateOrUpdateFileContentsReqAuthor) Get() (v ReposCreateOrUpdateFileContentsReqAuthor, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateOrUpdateFileContentsReqAuthor) Or(d ReposCreateOrUpdateFileContentsReqAuthor) ReposCreateOrUpdateFileContentsReqAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposCreateOrUpdateFileContentsReqCommitter returns new OptReposCreateOrUpdateFileContentsReqCommitter with value set to v.
+func NewOptReposCreateOrUpdateFileContentsReqCommitter(v ReposCreateOrUpdateFileContentsReqCommitter) OptReposCreateOrUpdateFileContentsReqCommitter {
+	return OptReposCreateOrUpdateFileContentsReqCommitter{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateOrUpdateFileContentsReqCommitter is optional ReposCreateOrUpdateFileContentsReqCommitter.
+type OptReposCreateOrUpdateFileContentsReqCommitter struct {
+	Value ReposCreateOrUpdateFileContentsReqCommitter
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateOrUpdateFileContentsReqCommitter was set.
+func (o OptReposCreateOrUpdateFileContentsReqCommitter) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateOrUpdateFileContentsReqCommitter) Reset() {
+	var v ReposCreateOrUpdateFileContentsReqCommitter
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateOrUpdateFileContentsReqCommitter) SetTo(v ReposCreateOrUpdateFileContentsReqCommitter) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateOrUpdateFileContentsReqCommitter) Get() (v ReposCreateOrUpdateFileContentsReqCommitter, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateOrUpdateFileContentsReqCommitter) Or(d ReposCreateOrUpdateFileContentsReqCommitter) ReposCreateOrUpdateFileContentsReqCommitter {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposDeleteFileReqAuthor returns new OptReposDeleteFileReqAuthor with value set to v.
+func NewOptReposDeleteFileReqAuthor(v ReposDeleteFileReqAuthor) OptReposDeleteFileReqAuthor {
+	return OptReposDeleteFileReqAuthor{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposDeleteFileReqAuthor is optional ReposDeleteFileReqAuthor.
+type OptReposDeleteFileReqAuthor struct {
+	Value ReposDeleteFileReqAuthor
+	Set   bool
+}
+
+// IsSet returns true if OptReposDeleteFileReqAuthor was set.
+func (o OptReposDeleteFileReqAuthor) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposDeleteFileReqAuthor) Reset() {
+	var v ReposDeleteFileReqAuthor
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposDeleteFileReqAuthor) SetTo(v ReposDeleteFileReqAuthor) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposDeleteFileReqAuthor) Get() (v ReposDeleteFileReqAuthor, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposDeleteFileReqAuthor) Or(d ReposDeleteFileReqAuthor) ReposDeleteFileReqAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposDeleteFileReqCommitter returns new OptReposDeleteFileReqCommitter with value set to v.
+func NewOptReposDeleteFileReqCommitter(v ReposDeleteFileReqCommitter) OptReposDeleteFileReqCommitter {
+	return OptReposDeleteFileReqCommitter{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposDeleteFileReqCommitter is optional ReposDeleteFileReqCommitter.
+type OptReposDeleteFileReqCommitter struct {
+	Value ReposDeleteFileReqCommitter
+	Set   bool
+}
+
+// IsSet returns true if OptReposDeleteFileReqCommitter was set.
+func (o OptReposDeleteFileReqCommitter) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposDeleteFileReqCommitter) Reset() {
+	var v ReposDeleteFileReqCommitter
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposDeleteFileReqCommitter) SetTo(v ReposDeleteFileReqCommitter) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposDeleteFileReqCommitter) Get() (v ReposDeleteFileReqCommitter, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposDeleteFileReqCommitter) Or(d ReposDeleteFileReqCommitter) ReposDeleteFileReqCommitter {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -47013,6 +48173,179 @@ func (s *ReposCreateInOrgReqVisibility) UnmarshalText(data []byte) error {
 	}
 }
 
+type ReposCreateOrUpdateFileContentsConflict BasicError
+
+func (*ReposCreateOrUpdateFileContentsConflict) reposCreateOrUpdateFileContentsRes() {}
+
+type ReposCreateOrUpdateFileContentsCreated FileCommit
+
+func (*ReposCreateOrUpdateFileContentsCreated) reposCreateOrUpdateFileContentsRes() {}
+
+type ReposCreateOrUpdateFileContentsNotFound BasicError
+
+func (*ReposCreateOrUpdateFileContentsNotFound) reposCreateOrUpdateFileContentsRes() {}
+
+type ReposCreateOrUpdateFileContentsOK FileCommit
+
+func (*ReposCreateOrUpdateFileContentsOK) reposCreateOrUpdateFileContentsRes() {}
+
+type ReposCreateOrUpdateFileContentsReq struct {
+	// The commit message.
+	Message string `json:"message"`
+	// The new file content, using Base64 encoding.
+	Content string `json:"content"`
+	// Required if you are updating a file. The blob SHA of the file being replaced.
+	Sha OptString `json:"sha"`
+	// The branch name. Default: the repository’s default branch.
+	Branch OptString `json:"branch"`
+	// The person that committed the file. Default: the authenticated user.
+	Committer OptReposCreateOrUpdateFileContentsReqCommitter `json:"committer"`
+	// The author of the file. Default: The `committer` or the authenticated user if you omit `committer`.
+	Author OptReposCreateOrUpdateFileContentsReqAuthor `json:"author"`
+}
+
+// GetMessage returns the value of Message.
+func (s *ReposCreateOrUpdateFileContentsReq) GetMessage() string {
+	return s.Message
+}
+
+// GetContent returns the value of Content.
+func (s *ReposCreateOrUpdateFileContentsReq) GetContent() string {
+	return s.Content
+}
+
+// GetSha returns the value of Sha.
+func (s *ReposCreateOrUpdateFileContentsReq) GetSha() OptString {
+	return s.Sha
+}
+
+// GetBranch returns the value of Branch.
+func (s *ReposCreateOrUpdateFileContentsReq) GetBranch() OptString {
+	return s.Branch
+}
+
+// GetCommitter returns the value of Committer.
+func (s *ReposCreateOrUpdateFileContentsReq) GetCommitter() OptReposCreateOrUpdateFileContentsReqCommitter {
+	return s.Committer
+}
+
+// GetAuthor returns the value of Author.
+func (s *ReposCreateOrUpdateFileContentsReq) GetAuthor() OptReposCreateOrUpdateFileContentsReqAuthor {
+	return s.Author
+}
+
+// SetMessage sets the value of Message.
+func (s *ReposCreateOrUpdateFileContentsReq) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetContent sets the value of Content.
+func (s *ReposCreateOrUpdateFileContentsReq) SetContent(val string) {
+	s.Content = val
+}
+
+// SetSha sets the value of Sha.
+func (s *ReposCreateOrUpdateFileContentsReq) SetSha(val OptString) {
+	s.Sha = val
+}
+
+// SetBranch sets the value of Branch.
+func (s *ReposCreateOrUpdateFileContentsReq) SetBranch(val OptString) {
+	s.Branch = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *ReposCreateOrUpdateFileContentsReq) SetCommitter(val OptReposCreateOrUpdateFileContentsReqCommitter) {
+	s.Committer = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *ReposCreateOrUpdateFileContentsReq) SetAuthor(val OptReposCreateOrUpdateFileContentsReqAuthor) {
+	s.Author = val
+}
+
+// The author of the file. Default: The `committer` or the authenticated user if you omit `committer`.
+type ReposCreateOrUpdateFileContentsReqAuthor struct {
+	// The name of the author or committer of the commit. You'll receive a `422` status code if `name` is
+	// omitted.
+	Name string `json:"name"`
+	// The email of the author or committer of the commit. You'll receive a `422` status code if `email` is
+	// omitted.
+	Email string    `json:"email"`
+	Date  OptString `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) GetEmail() string {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) GetDate() OptString {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *ReposCreateOrUpdateFileContentsReqAuthor) SetDate(val OptString) {
+	s.Date = val
+}
+
+// The person that committed the file. Default: the authenticated user.
+type ReposCreateOrUpdateFileContentsReqCommitter struct {
+	// The name of the author or committer of the commit. You'll receive a `422` status code if `name` is
+	// omitted.
+	Name string `json:"name"`
+	// The email of the author or committer of the commit. You'll receive a `422` status code if `email` is
+	// omitted.
+	Email string    `json:"email"`
+	Date  OptString `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) GetEmail() string {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) GetDate() OptString {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetDate(val OptString) {
+	s.Date = val
+}
+
 type ReposDeclineInvitationForAuthenticatedUserConflict BasicError
 
 func (*ReposDeclineInvitationForAuthenticatedUserConflict) reposDeclineInvitationForAuthenticatedUserRes() {
@@ -47037,6 +48370,133 @@ func (*ReposDeclineInvitationForAuthenticatedUserNotFound) reposDeclineInvitatio
 type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
+
+type ReposDeleteFileConflict BasicError
+
+func (*ReposDeleteFileConflict) reposDeleteFileRes() {}
+
+type ReposDeleteFileNotFound BasicError
+
+func (*ReposDeleteFileNotFound) reposDeleteFileRes() {}
+
+type ReposDeleteFileReq struct {
+	// The commit message.
+	Message string `json:"message"`
+	// The blob SHA of the file being deleted.
+	Sha string `json:"sha"`
+	// The branch name. Default: the repository’s default branch.
+	Branch OptString `json:"branch"`
+	// Object containing information about the committer.
+	Committer OptReposDeleteFileReqCommitter `json:"committer"`
+	// Object containing information about the author.
+	Author OptReposDeleteFileReqAuthor `json:"author"`
+}
+
+// GetMessage returns the value of Message.
+func (s *ReposDeleteFileReq) GetMessage() string {
+	return s.Message
+}
+
+// GetSha returns the value of Sha.
+func (s *ReposDeleteFileReq) GetSha() string {
+	return s.Sha
+}
+
+// GetBranch returns the value of Branch.
+func (s *ReposDeleteFileReq) GetBranch() OptString {
+	return s.Branch
+}
+
+// GetCommitter returns the value of Committer.
+func (s *ReposDeleteFileReq) GetCommitter() OptReposDeleteFileReqCommitter {
+	return s.Committer
+}
+
+// GetAuthor returns the value of Author.
+func (s *ReposDeleteFileReq) GetAuthor() OptReposDeleteFileReqAuthor {
+	return s.Author
+}
+
+// SetMessage sets the value of Message.
+func (s *ReposDeleteFileReq) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetSha sets the value of Sha.
+func (s *ReposDeleteFileReq) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetBranch sets the value of Branch.
+func (s *ReposDeleteFileReq) SetBranch(val OptString) {
+	s.Branch = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *ReposDeleteFileReq) SetCommitter(val OptReposDeleteFileReqCommitter) {
+	s.Committer = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *ReposDeleteFileReq) SetAuthor(val OptReposDeleteFileReqAuthor) {
+	s.Author = val
+}
+
+// Object containing information about the author.
+type ReposDeleteFileReqAuthor struct {
+	// The name of the author (or committer) of the commit.
+	Name OptString `json:"name"`
+	// The email of the author (or committer) of the commit.
+	Email OptString `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposDeleteFileReqAuthor) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *ReposDeleteFileReqAuthor) GetEmail() OptString {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *ReposDeleteFileReqAuthor) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ReposDeleteFileReqAuthor) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// Object containing information about the committer.
+type ReposDeleteFileReqCommitter struct {
+	// The name of the author (or committer) of the commit.
+	Name OptString `json:"name"`
+	// The email of the author (or committer) of the commit.
+	Email OptString `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposDeleteFileReqCommitter) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *ReposDeleteFileReqCommitter) GetEmail() OptString {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *ReposDeleteFileReqCommitter) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ReposDeleteFileReqCommitter) SetEmail(val OptString) {
+	s.Email = val
+}
 
 type ReposDeleteForbidden struct {
 	Message          OptString `json:"message"`
@@ -47080,6 +48540,36 @@ func (*ReposDeleteNotFound) reposDeleteRes() {}
 type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
+
+// ReposDownloadTarballArchiveFound is response for ReposDownloadTarballArchive operation.
+type ReposDownloadTarballArchiveFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ReposDownloadTarballArchiveFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ReposDownloadTarballArchiveFound) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// ReposDownloadZipballArchiveFound is response for ReposDownloadZipballArchive operation.
+type ReposDownloadZipballArchiveFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ReposDownloadZipballArchiveFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ReposDownloadZipballArchiveFound) SetLocation(val OptString) {
+	s.Location = val
+}
 
 type ReposGetBranchMovedPermanently BasicError
 
@@ -47152,6 +48642,34 @@ func (*ReposGetCommitOKApplicationVndGithubSha) reposGetCommitRes() {}
 type ReposGetCommitTooManyRequests BasicError
 
 func (*ReposGetCommitTooManyRequests) reposGetCommitRes() {}
+
+type ReposGetContentForbidden BasicError
+
+func (*ReposGetContentForbidden) reposGetContentRes() {}
+
+type ReposGetContentNotFound BasicError
+
+func (*ReposGetContentNotFound) reposGetContentRes() {}
+
+type ReposGetContentOKApplicationJSON jx.Raw
+
+func (*ReposGetContentOKApplicationJSON) reposGetContentRes() {}
+
+type ReposGetContentOKApplicationVndGithubObject struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposGetContentOKApplicationVndGithubObject) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposGetContentOKApplicationVndGithubObject) reposGetContentRes() {}
 
 type ReposGetForbidden BasicError
 
@@ -51761,6 +53279,7 @@ func (*ServiceUnavailable) issuesUpdateRes()                {}
 func (*ServiceUnavailable) pullsGetRes()                    {}
 func (*ServiceUnavailable) pullsListFilesRes()              {}
 func (*ServiceUnavailable) reposCompareCommitsRes()         {}
+func (*ServiceUnavailable) reposDeleteFileRes()             {}
 func (*ServiceUnavailable) reposGetCommitRes()              {}
 func (*ServiceUnavailable) searchIssuesAndPullRequestsRes() {}
 func (*ServiceUnavailable) searchReposRes()                 {}
@@ -56205,7 +57724,11 @@ func (*ValidationError) reposAddCollaboratorRes()                               
 func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
+func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
+func (*ValidationError) reposDeleteFileRes()                                    {}
 func (*ValidationError) reposGetCommitRes()                                     {}
+func (*ValidationError) reposGetReadmeInDirectoryRes()                          {}
+func (*ValidationError) reposGetReadmeRes()                                     {}
 func (*ValidationError) reposListBranchesForHeadCommitRes()                     {}
 func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}

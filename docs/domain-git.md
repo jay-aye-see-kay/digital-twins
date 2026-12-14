@@ -115,6 +115,26 @@ Served over:
 
 In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect in the rename's tick (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames and merges through both APIs (`writes_ref_test.go`).
 
+## Contents
+
+A repository's contents are its files at a ref (card [111](../tasks/done/111-contents-api-files.md)), read from the commit the ref names. Three events write them, each one commit through the push model, so the open pull requests whose head is the branch are bumped as by any push:
+
+- `file_committed{repo, branch, path, content_base64, sha, message, author, committer}` writes one file: a create without `sha`, an update with the file's blob SHA (another is a 409 "{path} does not match {sha}", none a 422). The author and committer are the caller unless given; dated now whatever date is sent (captured 269).
+- `file_deleted{repo, branch, path, sha, message, author, committer}` removes one. Every delete captured was refused, so its 200 with a null `content` is believed.
+- `branch_committed{repo, branch, expected_head_oid, headline, body, additions, deletions}` is GraphQL's `createCommitOnBranch`: the files added and deleted in one commit on the tip `expectedHeadOid` names, authored by the caller and committed by GitHub. It isn't recorded (`git-graphql`, card 051 part 2): a head that moved, a missing branch, a path changed twice, a deletion of a missing file and a protected branch are not implemented rather than guessed.
+
+A write to a directory, a protected branch or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with card 109's web-flow causes).
+
+Served over REST (`service_contents.go`):
+
+- `repos/get-content`: a file (base64 `content` wrapped at 60 characters, `_links`, a raw.githubusercontent.com `download_url`), a directory as its entries, and the raw media type as the bytes. The root is `contents/` or `contents` (captured `git-rest` 281 and 282); an empty repository is 404 "This repository is empty." (`new-repos` 007). The html media type is not implemented.
+- `repos/get-readme` and `repos/get-readme-in-directory`: the README GitHub picks.
+- `repos/download-tarball-archive` and `repos/download-zipball-archive`: a 302 to codeload with GitHub's `Cache-Control` and `Expires`. GitHub signs a token into the URL (and into a private repository's `download_url`); the twin has no key and serves neither host, so it sends the URL without one (declared).
+
+Timing: GitHub dates a contents write's commit when the request arrives and answers a second later (`push-lag` 035, `merge-gate` 048); the replay sends the write at the answer's second, so the pull request it moves reads a second later than GitHub's (declared in `declarations_111_contents.go`, with the `pushed_at` order). A fork's pull request lists its commits with node IDs of the fork's repository (`forks` 016 and 032).
+
+The agreement suite compares a file against `Repository.object(expression: "branch:path")` (`contents_entities.go`) and reads back REST writes and `createCommitOnBranch` through both APIs (`writes_contents_test.go`). The readme and archives have no GraphQL counterpart and are tested in `contents_test.go`.
+
 ## Not built yet
 
 - **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).

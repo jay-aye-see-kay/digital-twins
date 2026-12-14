@@ -175,13 +175,16 @@ func repoBumpRules() map[eventlog.Type]rule {
 	return rules
 }
 
+// pushedHeadBumps is what a push to a branch bumps.
+const pushedHeadBumps = "the open pull requests whose head is the branch, as commits_pushed"
+
 // refBumpRules are the rules for refs written directly (card 107): a
 // branch's ref moved is a push without new commits.
 func refBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
 		prdomain.TypeRefCreated: none(projection.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet"),
 		prdomain.TypeRefUpdated: {
-			Bumps: "the open pull requests whose head is the branch, as commits_pushed", Status: projection.Believed,
+			Bumps: pushedHeadBumps, Status: projection.Believed,
 			Source: "domain-git.md refs: a branch's ref moved is a push",
 			rows: rowsOf(func(p prdomain.RefUpdated) []bump {
 				if repo, branch, ok := prdomain.MovedBranchOf(p); ok {
@@ -197,6 +200,22 @@ func refBumpRules() map[eventlog.Type]rule {
 			rows: rowsOf(func(p prdomain.BranchesMerged) []bump {
 				return []bump{pushedPullsBump(p.Repo, p.Base)}
 			}),
+		},
+		// A contents write is the push of its one commit (card 111).
+		prdomain.TypeFileCommitted: {
+			Bumps: pushedHeadBumps, Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
+			rows:   rowsOf(func(p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
+		prdomain.TypeFileDeleted: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md contents: a delete is a push of its commit",
+			rows:   rowsOf(func(p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
+		prdomain.TypeBranchCommitted: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
+			rows:   rowsOf(func(p prdomain.BranchCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 		},
 		prdomain.TypeRefDeleted:    none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
 		prdomain.TypeBlobCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),

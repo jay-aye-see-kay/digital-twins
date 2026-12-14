@@ -259,3 +259,14 @@ branch-with-protection._links: html self
 branch-protection: enabled required_status_checks
 protected-branch-required-status-check: enforcement_level contexts checks
 protected-branch-required-status-check.checks: context app_id
+file-commit: content commit
+file-commit.content: name path sha size url html_url git_url download_url type _links
+file-commit.content._links: self git html
+file-commit.commit: sha node_id url html_url author committer message tree parents verification
+file-commit.commit.author: date name email
+file-commit.commit.committer: date name email
+file-commit.commit.tree: url sha
+file-commit.commit.parents: url html_url sha
+file-commit.commit.verification: verified reason signature payload verified_at
+content-file: type encoding size name path content sha url git_url html_url download_url _links
+content-file._links: git html self
