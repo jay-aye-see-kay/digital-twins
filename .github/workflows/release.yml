@@ -7,6 +7,9 @@ on:
   push:
     tags: ["v*.*.*"]
 
+# The flake's tools come from cache.nixos.org (magic-nix-cache now needs
+# FlakeHub). Go's build cache is kept per tag job, restored from the last one.
+
 permissions:
   contents: read
 
@@ -18,10 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: DeterminateSystems/magic-nix-cache-action@main
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cache/go-build
@@ -41,9 +43,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: build-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}-${{ github.sha }}
+          restore-keys: build-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}-
       - name: build
         run: nix develop -c scripts/release/build.sh "$GITHUB_REF_NAME"
       - name: publish
