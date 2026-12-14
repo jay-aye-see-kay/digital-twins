@@ -225,6 +225,16 @@ func (o options) repositories() (dir string, cleanup func(), err error) {
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
 
+// logStartup says what is running: the version, the git found, and where it
+// listens with the clock, random seed and log it starts from.
+func logStartup(ctx context.Context, stderr io.Writer, addr net.Addr, t *twin.Twin) {
+	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
+	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
+	s := t.Status()
+	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
+		addr, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
+}
+
 // run starts the twin and serves until ctx is cancelled. If ready is not nil
 // it is called with the address once the server is listening (tests use it
 // with port 0).
@@ -257,11 +267,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
-	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
-	s := t.Status()
-	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
-		ln.Addr(), s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
+	logStartup(ctx, stderr, ln.Addr(), t)
 	if ready != nil {
 		ready(ln.Addr().String())
 	}
