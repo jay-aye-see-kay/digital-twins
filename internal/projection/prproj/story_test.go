@@ -24,7 +24,8 @@ const (
 // force push. step is how far the
 // clock moves per event, 0 for same-second ties.
 // tellRefs makes, moves and deletes refs directly (card 107): a tag, a note
-// and a branch, the branch moved twice (the second time forced back).
+// and a branch, the branch moved twice (the second time forced back); and
+// merges a branch into it and renames that one (card 110).
 func tellRefs(w *story.World) {
 	api := w.Repo("acme/api").By("alice").Tag("v1", "main")
 	api.CreateRef("refs/notes/n", "main").CreateRef("refs/heads/cut", "main")
@@ -32,6 +33,10 @@ func tellRefs(w *story.World) {
 	api.MoveRef("refs/tags/v1", "cut", true).MoveRef("refs/heads/cut", "main", true)
 	api.DeleteRef("refs/notes/n")
 	api.DataCommit("cut", "Notes by the Git Data API", "NOTES.md", "made with blobs and trees\n").AnnotatedTag("v2", "cut", "Release two\n")
+	// Card 110: a branch merged into another, then renamed.
+	api.CreateRef("refs/heads/side", "main")
+	api.Branch("side").Push(story.Commit("Side notes").File("SIDE.md", "aside\n"))
+	api.MergeBranch("cut", "side", "").RenameBranch("side", "side-renamed")
 }
 
 func tellStory(step time.Duration) *story.World {

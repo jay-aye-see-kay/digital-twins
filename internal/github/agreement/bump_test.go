@@ -298,7 +298,7 @@ var (
 )
 
 func bumpCases() []bumpCase {
-	return slices.Concat(pullCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
+	return slices.Concat(pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -346,7 +346,13 @@ func pullCases() []bumpCase {
 			setup: `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stack b","base":"stack-a","head":"stack-b"}}`,
 			event: fixed(`{"actor":"alice","type":"pr_merged","payload":{"repo":"acme/api","number":16,"method":"merge"}}`), want: subjects("acme/api#16", "acme/api#15")},
 		{name: "head branch deleted", typ: "head_ref_deleted", event: fixed(`{"actor":"alice","type":"head_ref_deleted","payload":{"repo":"acme/api","number":16}}`), want: subjects("acme/api#16")},
+	}
+}
 
+// refCases are refs and branches written directly (cards 107 and 110), after
+// pullCases, whose pull requests they move.
+func refCases() []bumpCase {
+	return []bumpCase{
 		// Refs written directly (card 107): a tag made, moved and deleted
 		// bumps nothing; a pull request's head moved by a ref update is a
 		// push to it (believed: docs/domain-git.md).
@@ -362,6 +368,14 @@ func pullCases() []bumpCase {
 				return `{"actor":"alice","type":"ref_updated","payload":{"repo":"acme/api","ref":"refs/heads/rework-config","sha":"` + b.refSHA("heads/bump-ahead") + `"}}`
 			}, want: pr3},
 		{name: "a tag deleted", typ: "ref_deleted", event: fixed(`{"actor":"alice","type":"ref_deleted","payload":{"repo":"acme/api","ref":"refs/tags/bump"}}`), want: nothing},
+
+		// Branches (card 110): a branch no pull request names renamed bumps
+		// nothing; a merge into a pull request's head is a push to it
+		// (believed: docs/domain-git.md).
+		{name: "a branch renamed", typ: "branch_renamed", event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"bump-ahead","new_name":"bump-renamed"}}`), want: nothing},
+		{name: "a branch merged into a pull request's head", typ: "branches_merged",
+			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-side","from":"main","commits":[{"message":"Side","files":[{"path":"bump-side.txt","content":"side\n"}]}]}}`,
+			event: fixed(`{"actor":"alice","type":"branches_merged","payload":{"repo":"acme/api","base":"rework-config","head":"bump-side"}}`), want: pr3},
 
 		// Objects made directly (card 108) are reachable from no ref, so
 		// they bump nothing.

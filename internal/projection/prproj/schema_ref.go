@@ -6,6 +6,14 @@ package prproj
 // never changes.
 func refTables() []string {
 	return []string{
+		// A branch's old names after a rename (card 110), each leading to
+		// its current name, which get-branch redirects to.
+		`CREATE TABLE renamed_branches (
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		old_name TEXT NOT NULL,
+		new_name TEXT NOT NULL,
+		PRIMARY KEY (repo_id, old_name)
+	) STRICT, WITHOUT ROWID`,
 		`CREATE TABLE git_refs (
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		name TEXT NOT NULL,

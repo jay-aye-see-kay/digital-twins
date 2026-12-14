@@ -7427,10 +7427,12 @@ func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
+func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListTeamsRes()                              {}
+func (*BasicError) reposMergeRes()                                  {}
 func (*BasicError) reposRemoveCollaboratorRes()                     {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
 func (*BasicError) teamsCreateRes()                                 {}
@@ -7514,6 +7516,33 @@ func (s *Blob) SetNodeID(val string) {
 
 func (*Blob) gitGetBlobRes() {}
 
+// Branch Protection.
+// Ref: #/components/schemas/branch-protection
+type BranchProtection struct {
+	Enabled              OptBool                               `json:"enabled"`
+	RequiredStatusChecks OptProtectedBranchRequiredStatusCheck `json:"required_status_checks"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *BranchProtection) GetEnabled() OptBool {
+	return s.Enabled
+}
+
+// GetRequiredStatusChecks returns the value of RequiredStatusChecks.
+func (s *BranchProtection) GetRequiredStatusChecks() OptProtectedBranchRequiredStatusCheck {
+	return s.RequiredStatusChecks
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *BranchProtection) SetEnabled(val OptBool) {
+	s.Enabled = val
+}
+
+// SetRequiredStatusChecks sets the value of RequiredStatusChecks.
+func (s *BranchProtection) SetRequiredStatusChecks(val OptProtectedBranchRequiredStatusCheck) {
+	s.RequiredStatusChecks = val
+}
+
 // Branch Short.
 // Ref: #/components/schemas/branch-short
 type BranchShort struct {
@@ -7575,6 +7604,105 @@ func (s *BranchShortCommit) SetSha(val string) {
 // SetURL sets the value of URL.
 func (s *BranchShortCommit) SetURL(val string) {
 	s.URL = val
+}
+
+// Branch With Protection.
+// Ref: #/components/schemas/branch-with-protection
+type BranchWithProtection struct {
+	Name          string                    `json:"name"`
+	Commit        Commit                    `json:"commit"`
+	Links         BranchWithProtectionLinks `json:"_links"`
+	Protected     bool                      `json:"protected"`
+	Protection    BranchProtection          `json:"protection"`
+	ProtectionURL string                    `json:"protection_url"`
+}
+
+// GetName returns the value of Name.
+func (s *BranchWithProtection) GetName() string {
+	return s.Name
+}
+
+// GetCommit returns the value of Commit.
+func (s *BranchWithProtection) GetCommit() Commit {
+	return s.Commit
+}
+
+// GetLinks returns the value of Links.
+func (s *BranchWithProtection) GetLinks() BranchWithProtectionLinks {
+	return s.Links
+}
+
+// GetProtected returns the value of Protected.
+func (s *BranchWithProtection) GetProtected() bool {
+	return s.Protected
+}
+
+// GetProtection returns the value of Protection.
+func (s *BranchWithProtection) GetProtection() BranchProtection {
+	return s.Protection
+}
+
+// GetProtectionURL returns the value of ProtectionURL.
+func (s *BranchWithProtection) GetProtectionURL() string {
+	return s.ProtectionURL
+}
+
+// SetName sets the value of Name.
+func (s *BranchWithProtection) SetName(val string) {
+	s.Name = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *BranchWithProtection) SetCommit(val Commit) {
+	s.Commit = val
+}
+
+// SetLinks sets the value of Links.
+func (s *BranchWithProtection) SetLinks(val BranchWithProtectionLinks) {
+	s.Links = val
+}
+
+// SetProtected sets the value of Protected.
+func (s *BranchWithProtection) SetProtected(val bool) {
+	s.Protected = val
+}
+
+// SetProtection sets the value of Protection.
+func (s *BranchWithProtection) SetProtection(val BranchProtection) {
+	s.Protection = val
+}
+
+// SetProtectionURL sets the value of ProtectionURL.
+func (s *BranchWithProtection) SetProtectionURL(val string) {
+	s.ProtectionURL = val
+}
+
+func (*BranchWithProtection) reposGetBranchRes()    {}
+func (*BranchWithProtection) reposRenameBranchRes() {}
+
+type BranchWithProtectionLinks struct {
+	HTML string `json:"html"`
+	Self string `json:"self"`
+}
+
+// GetHTML returns the value of HTML.
+func (s *BranchWithProtectionLinks) GetHTML() string {
+	return s.HTML
+}
+
+// GetSelf returns the value of Self.
+func (s *BranchWithProtectionLinks) GetSelf() string {
+	return s.Self
+}
+
+// SetHTML sets the value of HTML.
+func (s *BranchWithProtectionLinks) SetHTML(val string) {
+	s.HTML = val
+}
+
+// SetSelf sets the value of Self.
+func (s *BranchWithProtectionLinks) SetSelf(val string) {
+	s.Self = val
 }
 
 // Collaborator.
@@ -7998,6 +8126,7 @@ func (s *Commit) SetFiles(val []DiffEntry) {
 }
 
 func (*Commit) reposGetCommitRes() {}
+func (*Commit) reposMergeRes()     {}
 
 // CommitAuthor represents sum type.
 type CommitAuthor struct {
@@ -28544,6 +28673,52 @@ func (o OptBool) Or(d bool) bool {
 	return d
 }
 
+// NewOptBranchProtection returns new OptBranchProtection with value set to v.
+func NewOptBranchProtection(v BranchProtection) OptBranchProtection {
+	return OptBranchProtection{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptBranchProtection is optional BranchProtection.
+type OptBranchProtection struct {
+	Value BranchProtection
+	Set   bool
+}
+
+// IsSet returns true if OptBranchProtection was set.
+func (o OptBranchProtection) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptBranchProtection) Reset() {
+	var v BranchProtection
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptBranchProtection) SetTo(v BranchProtection) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptBranchProtection) Get() (v BranchProtection, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptBranchProtection) Or(d BranchProtection) BranchProtection {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptCollaboratorPermissions returns new OptCollaboratorPermissions with value set to v.
 func NewOptCollaboratorPermissions(v CollaboratorPermissions) OptCollaboratorPermissions {
 	return OptCollaboratorPermissions{
@@ -33702,6 +33877,52 @@ func (o OptPrivateUserPlan) Get() (v PrivateUserPlan, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPrivateUserPlan) Or(d PrivateUserPlan) PrivateUserPlan {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProtectedBranchRequiredStatusCheck returns new OptProtectedBranchRequiredStatusCheck with value set to v.
+func NewOptProtectedBranchRequiredStatusCheck(v ProtectedBranchRequiredStatusCheck) OptProtectedBranchRequiredStatusCheck {
+	return OptProtectedBranchRequiredStatusCheck{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProtectedBranchRequiredStatusCheck is optional ProtectedBranchRequiredStatusCheck.
+type OptProtectedBranchRequiredStatusCheck struct {
+	Value ProtectedBranchRequiredStatusCheck
+	Set   bool
+}
+
+// IsSet returns true if OptProtectedBranchRequiredStatusCheck was set.
+func (o OptProtectedBranchRequiredStatusCheck) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProtectedBranchRequiredStatusCheck) Reset() {
+	var v ProtectedBranchRequiredStatusCheck
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProtectedBranchRequiredStatusCheck) SetTo(v ProtectedBranchRequiredStatusCheck) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProtectedBranchRequiredStatusCheck) Get() (v ProtectedBranchRequiredStatusCheck, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProtectedBranchRequiredStatusCheck) Or(d ProtectedBranchRequiredStatusCheck) ProtectedBranchRequiredStatusCheck {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -40377,6 +40598,69 @@ func (s *PrivateUserPlan) SetPrivateRepos(val int) {
 	s.PrivateRepos = val
 }
 
+// Protected Branch Required Status Check.
+// Ref: #/components/schemas/protected-branch-required-status-check
+type ProtectedBranchRequiredStatusCheck struct {
+	EnforcementLevel OptString                                      `json:"enforcement_level"`
+	Contexts         []string                                       `json:"contexts"`
+	Checks           []ProtectedBranchRequiredStatusCheckChecksItem `json:"checks"`
+}
+
+// GetEnforcementLevel returns the value of EnforcementLevel.
+func (s *ProtectedBranchRequiredStatusCheck) GetEnforcementLevel() OptString {
+	return s.EnforcementLevel
+}
+
+// GetContexts returns the value of Contexts.
+func (s *ProtectedBranchRequiredStatusCheck) GetContexts() []string {
+	return s.Contexts
+}
+
+// GetChecks returns the value of Checks.
+func (s *ProtectedBranchRequiredStatusCheck) GetChecks() []ProtectedBranchRequiredStatusCheckChecksItem {
+	return s.Checks
+}
+
+// SetEnforcementLevel sets the value of EnforcementLevel.
+func (s *ProtectedBranchRequiredStatusCheck) SetEnforcementLevel(val OptString) {
+	s.EnforcementLevel = val
+}
+
+// SetContexts sets the value of Contexts.
+func (s *ProtectedBranchRequiredStatusCheck) SetContexts(val []string) {
+	s.Contexts = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *ProtectedBranchRequiredStatusCheck) SetChecks(val []ProtectedBranchRequiredStatusCheckChecksItem) {
+	s.Checks = val
+}
+
+type ProtectedBranchRequiredStatusCheckChecksItem struct {
+	Context string `json:"context"`
+	AppID   NilInt `json:"app_id"`
+}
+
+// GetContext returns the value of Context.
+func (s *ProtectedBranchRequiredStatusCheckChecksItem) GetContext() string {
+	return s.Context
+}
+
+// GetAppID returns the value of AppID.
+func (s *ProtectedBranchRequiredStatusCheckChecksItem) GetAppID() NilInt {
+	return s.AppID
+}
+
+// SetContext sets the value of Context.
+func (s *ProtectedBranchRequiredStatusCheckChecksItem) SetContext(val string) {
+	s.Context = val
+}
+
+// SetAppID sets the value of AppID.
+func (s *ProtectedBranchRequiredStatusCheckChecksItem) SetAppID(val NilInt) {
+	s.AppID = val
+}
+
 // Public User.
 // Ref: #/components/schemas/public-user
 type PublicUser struct {
@@ -46797,6 +47081,14 @@ type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
 
+type ReposGetBranchMovedPermanently BasicError
+
+func (*ReposGetBranchMovedPermanently) reposGetBranchRes() {}
+
+type ReposGetBranchNotFound BasicError
+
+func (*ReposGetBranchNotFound) reposGetBranchRes() {}
+
 type ReposGetCommitConflict BasicError
 
 func (*ReposGetCommitConflict) reposGetCommitRes() {}
@@ -46876,6 +47168,34 @@ func (*ReposGetNotFound) reposGetRes() {}
 type ReposListBranchesForHeadCommitOKApplicationJSON []BranchShort
 
 func (*ReposListBranchesForHeadCommitOKApplicationJSON) reposListBranchesForHeadCommitRes() {}
+
+// ReposListBranchesOKHeaders wraps []ShortBranch with response headers.
+type ReposListBranchesOKHeaders struct {
+	Link     OptString
+	Response []ShortBranch
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListBranchesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListBranchesOKHeaders) GetResponse() []ShortBranch {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListBranchesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListBranchesOKHeaders) SetResponse(val []ShortBranch) {
+	s.Response = val
+}
+
+func (*ReposListBranchesOKHeaders) reposListBranchesRes() {}
 
 // ReposListCollaboratorsOKHeaders wraps []Collaborator with response headers.
 type ReposListCollaboratorsOKHeaders struct {
@@ -47171,10 +47491,87 @@ func (s *ReposListTeamsOKHeaders) SetResponse(val []Team) {
 
 func (*ReposListTeamsOKHeaders) reposListTeamsRes() {}
 
+// ReposMergeConflict is response for ReposMerge operation.
+type ReposMergeConflict struct{}
+
+func (*ReposMergeConflict) reposMergeRes() {}
+
+// ReposMergeNoContent is response for ReposMerge operation.
+type ReposMergeNoContent struct{}
+
+func (*ReposMergeNoContent) reposMergeRes() {}
+
+// ReposMergeNotFound is response for ReposMerge operation.
+type ReposMergeNotFound struct{}
+
+func (*ReposMergeNotFound) reposMergeRes() {}
+
+type ReposMergeReq struct {
+	// The name of the base branch that the head will be merged into.
+	Base string `json:"base"`
+	// The head to merge. This can be a branch name or a commit SHA1.
+	Head string `json:"head"`
+	// Commit message to use for the merge commit. If omitted, a default message will be used.
+	CommitMessage OptString `json:"commit_message"`
+}
+
+// GetBase returns the value of Base.
+func (s *ReposMergeReq) GetBase() string {
+	return s.Base
+}
+
+// GetHead returns the value of Head.
+func (s *ReposMergeReq) GetHead() string {
+	return s.Head
+}
+
+// GetCommitMessage returns the value of CommitMessage.
+func (s *ReposMergeReq) GetCommitMessage() OptString {
+	return s.CommitMessage
+}
+
+// SetBase sets the value of Base.
+func (s *ReposMergeReq) SetBase(val string) {
+	s.Base = val
+}
+
+// SetHead sets the value of Head.
+func (s *ReposMergeReq) SetHead(val string) {
+	s.Head = val
+}
+
+// SetCommitMessage sets the value of CommitMessage.
+func (s *ReposMergeReq) SetCommitMessage(val OptString) {
+	s.CommitMessage = val
+}
+
 // ReposRemoveCollaboratorNoContent is response for ReposRemoveCollaborator operation.
 type ReposRemoveCollaboratorNoContent struct{}
 
 func (*ReposRemoveCollaboratorNoContent) reposRemoveCollaboratorRes() {}
+
+type ReposRenameBranchForbidden BasicError
+
+func (*ReposRenameBranchForbidden) reposRenameBranchRes() {}
+
+type ReposRenameBranchNotFound BasicError
+
+func (*ReposRenameBranchNotFound) reposRenameBranchRes() {}
+
+type ReposRenameBranchReq struct {
+	// The new name of the branch.
+	NewName string `json:"new_name"`
+}
+
+// GetNewName returns the value of NewName.
+func (s *ReposRenameBranchReq) GetNewName() string {
+	return s.NewName
+}
+
+// SetNewName sets the value of NewName.
+func (s *ReposRenameBranchReq) SetNewName(val string) {
+	s.NewName = val
+}
 
 type ReposReplaceAllTopicsReq struct {
 	// An array of topics to add to the repository. Pass one or more topics to replace the set of existing
@@ -51423,6 +51820,91 @@ func (s *ShortBlobHeaders) SetResponse(val ShortBlob) {
 }
 
 func (*ShortBlobHeaders) gitCreateBlobRes() {}
+
+// Short Branch.
+// Ref: #/components/schemas/short-branch
+type ShortBranch struct {
+	Name          string              `json:"name"`
+	Commit        ShortBranchCommit   `json:"commit"`
+	Protected     bool                `json:"protected"`
+	Protection    OptBranchProtection `json:"protection"`
+	ProtectionURL OptString           `json:"protection_url"`
+}
+
+// GetName returns the value of Name.
+func (s *ShortBranch) GetName() string {
+	return s.Name
+}
+
+// GetCommit returns the value of Commit.
+func (s *ShortBranch) GetCommit() ShortBranchCommit {
+	return s.Commit
+}
+
+// GetProtected returns the value of Protected.
+func (s *ShortBranch) GetProtected() bool {
+	return s.Protected
+}
+
+// GetProtection returns the value of Protection.
+func (s *ShortBranch) GetProtection() OptBranchProtection {
+	return s.Protection
+}
+
+// GetProtectionURL returns the value of ProtectionURL.
+func (s *ShortBranch) GetProtectionURL() OptString {
+	return s.ProtectionURL
+}
+
+// SetName sets the value of Name.
+func (s *ShortBranch) SetName(val string) {
+	s.Name = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *ShortBranch) SetCommit(val ShortBranchCommit) {
+	s.Commit = val
+}
+
+// SetProtected sets the value of Protected.
+func (s *ShortBranch) SetProtected(val bool) {
+	s.Protected = val
+}
+
+// SetProtection sets the value of Protection.
+func (s *ShortBranch) SetProtection(val OptBranchProtection) {
+	s.Protection = val
+}
+
+// SetProtectionURL sets the value of ProtectionURL.
+func (s *ShortBranch) SetProtectionURL(val OptString) {
+	s.ProtectionURL = val
+}
+
+type ShortBranchCommit struct {
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *ShortBranchCommit) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *ShortBranchCommit) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *ShortBranchCommit) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *ShortBranchCommit) SetURL(val string) {
+	s.URL = val
+}
 
 // A GitHub user.
 // Ref: #/components/schemas/simple-user
@@ -55727,7 +56209,9 @@ func (*ValidationError) reposGetCommitRes()                                     
 func (*ValidationError) reposListBranchesForHeadCommitRes()                     {}
 func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
+func (*ValidationError) reposMergeRes()                                         {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
+func (*ValidationError) reposRenameBranchRes()                                  {}
 func (*ValidationError) reposUpdateRes()                                        {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
 func (*ValidationError) searchLabelsRes()                                       {}

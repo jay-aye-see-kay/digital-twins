@@ -2787,6 +2787,15 @@ func (UnimplementedHandler) ReposGetAllTopics(ctx context.Context, params ReposG
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetBranch implements repos/get-branch operation.
+//
+// Get a branch.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}
+func (UnimplementedHandler) ReposGetBranch(ctx context.Context, params ReposGetBranchParams) (r ReposGetBranchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetCollaboratorPermissionLevel implements repos/get-collaborator-permission-level operation.
 //
 // Checks the repository permission and role of a collaborator.
@@ -2863,6 +2872,15 @@ func (UnimplementedHandler) ReposGetCollaboratorPermissionLevel(ctx context.Cont
 //
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 func (UnimplementedHandler) ReposGetCommit(ctx context.Context, params ReposGetCommitParams) (r ReposGetCommitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListBranches implements repos/list-branches operation.
+//
+// List branches.
+//
+// GET /repos/{owner}/{repo}/branches
+func (UnimplementedHandler) ReposListBranches(ctx context.Context, params ReposListBranchesParams) (r ReposListBranchesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3036,6 +3054,15 @@ func (UnimplementedHandler) ReposListTeams(ctx context.Context, params ReposList
 	return r, ht.ErrNotImplemented
 }
 
+// ReposMerge implements repos/merge operation.
+//
+// Merge a branch.
+//
+// POST /repos/{owner}/{repo}/merges
+func (UnimplementedHandler) ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (r ReposMergeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposRemoveCollaborator implements repos/remove-collaborator operation.
 //
 // Removes a collaborator from a repository.
@@ -3074,6 +3101,27 @@ func (UnimplementedHandler) ReposListTeams(ctx context.Context, params ReposList
 //
 // [About permissions and visibility of forks]: https://docs.github.com/pull-requests/collaborating-with-pull-requests/working-with-forks/about-permissions-and-visibility-of-forks
 func (UnimplementedHandler) ReposRemoveCollaborator(ctx context.Context, params ReposRemoveCollaboratorParams) (r ReposRemoveCollaboratorRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposRenameBranch implements repos/rename-branch operation.
+//
+// Renames a branch in a repository.
+//
+//	[!NOTE] Although the API responds immediately, the branch rename process might take some extra time
+//	to complete in the background. You won't be able to push to the old branch name while the rename
+//	process is in progress. For more information, see "[Renaming a branch]".
+//
+// The authenticated user must have push access to the branch. If the branch is the default branch, the
+// authenticated user must also have admin or owner permissions.
+//
+// In order to rename the default branch, fine-grained access tokens also need the
+// `administration:write` repository permission.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/rename
+//
+// [Renaming a branch]: https://docs.github.com/github/administering-a-repository/renaming-a-branch
+func (UnimplementedHandler) ReposRenameBranch(ctx context.Context, req *ReposRenameBranchReq, params ReposRenameBranchParams) (r ReposRenameBranchRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

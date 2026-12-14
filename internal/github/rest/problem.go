@@ -69,7 +69,7 @@ type exchange struct {
 	text      *textBody
 	// meter is the caller's budgets, which GET /rate_limit reports.
 	meter *budget.Meter
-	// location is a 201's Location, set by a write whose generated response
+	// location is a 201's or a 301's Location, set by a write whose generated response
 	// has no header for it (GitHub's description leaves it out; card 075's
 	// add-collaborator), and sent by finish.
 	location string

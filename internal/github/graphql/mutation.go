@@ -201,10 +201,12 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"createLabel": {auth.BotUnmodelled, issuesOrPullsWrite},
 	// Card 107: refs, contents=write as REST's (believed); a bot's ref
 	// write isn't modelled.
-	"createRef":                 {auth.BotUnmodelled, contentsWrite},
-	"updateRef":                 {auth.BotUnmodelled, contentsWrite},
-	"updateRefs":                {auth.BotUnmodelled, contentsWrite},
-	"deleteRef":                 {auth.BotUnmodelled, contentsWrite},
+	"createRef":  {auth.BotUnmodelled, contentsWrite},
+	"updateRef":  {auth.BotUnmodelled, contentsWrite},
+	"updateRefs": {auth.BotUnmodelled, contentsWrite},
+	"deleteRef":  {auth.BotUnmodelled, contentsWrite},
+	// Card 110: a merge, contents=write as REST's POST /merges.
+	"mergeBranch":               {auth.BotUnmodelled, contentsWrite},
 	"updateLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"deleteLabel":               {auth.BotUnmodelled, issuesOrPullsWrite},
 	"addLabelsToLabelable":      {auth.BotUnmodelled, issuesOrPullsWrite},

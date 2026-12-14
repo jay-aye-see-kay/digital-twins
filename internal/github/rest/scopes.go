@@ -93,11 +93,12 @@ func parseAcceptedScopes(table, implementedTxt string) (map[string]accepted, err
 }
 
 // setScopeHeaders adds GitHub's OAuth headers to an answer for a user's token
-// (captured on every such answer but a 304 and a redirect): the token's
+// (captured on every such answer but a 304 and a 302 redirect; an API's 301
+// with its JSON body has them: git-rest 657, a renamed branch): the token's
 // scopes, the OAuth app that minted it, and what the operation accepts. An
 // anonymous caller and an App's bot get none.
 func (h *Handler) setScopeHeaders(hd http.Header, op string, status int, c auth.Credential) {
-	if !c.OAuth || status == http.StatusNotModified || (status >= 300 && status < 400) {
+	if !c.OAuth || status == http.StatusNotModified || (status >= 300 && status < 400 && status != http.StatusMovedPermanently) {
 		return
 	}
 	hd.Set("X-OAuth-Scopes", strings.Join(c.Scopes, ", ")) //nolint:canonicalheader // GitHub's spelling, as it sends it

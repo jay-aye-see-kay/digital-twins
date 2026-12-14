@@ -5,5 +5,5 @@ import "slices"
 // allEntities is every entity compared, by domain. A new domain adds its list
 // here (docs/api-agreement.md).
 func allEntities() []entity {
-	return slices.Concat(orgEntities(), teamEntities(), socialEntities(), prEntities(), issueTypeEntities(), plainIssueEntities(), milestoneEntities(), peopleEntities(), linkEntities(), timelineEntities(), refEntities(), gitObjectEntities(), commitEntities())
+	return slices.Concat(orgEntities(), teamEntities(), socialEntities(), prEntities(), issueTypeEntities(), plainIssueEntities(), milestoneEntities(), peopleEntities(), linkEntities(), timelineEntities(), refEntities(), gitObjectEntities(), commitEntities(), branchEntities())
 }

@@ -101,6 +101,20 @@ Served over:
 
 The agreement suite compares a repository's history, one commit and comparisons over both APIs (`commit_entities.go`); the branches a commit heads have no GraphQL field (`TestCommitReads`). GitHub links a commit to an account by its email, and the commits its web flow makes to its `web-flow` account, which the twin doesn't model yet ([web-flow account](../tasks/backlog/web-flow-account.md)).
 
+## Branches
+
+A branch is a ref under `refs/heads/` (card [110](../tasks/done/110-branch-operations-api.md)), read with what the projection knows about it: `protected` is whether review rules guard it, and `renamed_branches` remembers each old name a rename left, so the old name redirects. Two events change branches beyond the ref writes:
+
+- `branch_renamed{repo, branch, new_name}` moves the ref to the new name at the same tip and records the redirect (a later branch made with the old name takes it back). It needs write. Renaming the default branch, a branch a pull request names or one with review rules is not implemented ([a branch rename that retargets](../tasks/backlog/branch-rename-retargets.md)): GitHub retargets those, and no capture shows how.
+- `branches_merged{repo, base, head, commit_message}` merges a head (a branch or a full SHA) into the base branch with the merge model pull requests use: a merge commit authored by the merger and committed by GitHub, with GitHub's message `Merge <head> into <base>` by default. It is a push to the base, so the pull requests that use the base as their head or base react as to any push. A head the base already holds is nothing to merge, a conflict is refused, and a merge into a protected branch is not implemented.
+
+Served over:
+
+- **REST** (`service_branch.go`): `repos/list-branches` (`protected=true` or `false`; `protection` and `protection_url` only for an admin of a public repository, as captured; its `Link` names `/repositories/{id}/branches`), `repos/get-branch` (the full commit, `_links`, `protection`; an old name is a 301 to the new one with GitHub's body, Location and OAuth headers, captured in `git-rest` 657; else 404 "Branch not found"), `repos/rename-branch` (201 with the branch; 403 "Must have push access to rename git branch.") and `repos/merge` (201 with the commit and its Location, 204 for nothing to merge, 404 "Base does not exist" or "Head does not exist", 409 "Merge conflict", 403 "Must have admin rights to Repository."). Captured in `git-rest` 298 to 337 and 625 to 664, `merge-ok` and `new-repos`. `protection` is a constant `{enabled, required_status_checks: off}` until branch protection's own milestone. `repos/merge-upstream` is not implemented ([merge upstream](../tasks/backlog/merge-upstream.md)).
+- **GraphQL** (`mutation_branch.go`): `mergeBranch`, the same event, answering the merge commit. Not recorded: a missing base or head, nothing to merge, a conflict and `authorEmail` are not implemented.
+
+In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect in the rename's tick (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames and merges through both APIs (`writes_ref_test.go`).
+
 ## Not built yet
 
 - **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).

@@ -1,6 +1,8 @@
 package agreement
 
 import (
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,6 +64,26 @@ func refSubjects(c cast) []string {
 	return out
 }
 
+// Branches (card 110): REST's repos/list-branches and repos/get-branch
+// against the same refs under refs/heads/, by name and tip. GraphQL's Ref has
+// branchProtectionRule for protected, which the twin doesn't serve.
+var branchCols = []column{
+	{name: "name", rest: "name", gql: "name"},
+	{name: "tip", rest: "commit.sha", gql: "target.oid"},
+}
+
+var branchesOnlyREST = []reasoned{
+	{"commit.url", "an API URL"},
+	{"protected", "GraphQL's Ref.branchProtectionRule, which the twin doesn't serve (branch protection's writes are later)"},
+	{"protection", "the rules an admin sees, REST's alone"},
+	{"protection_url", "an API URL"},
+}
+
+var branchOnlyREST = append(slices.Clone(branchesOnlyREST),
+	reasoned{"commit", "compared by its SHA; the rest is the commit, which the commit entity compares"},
+	reasoned{"_links", "an API URL and a web URL"},
+)
+
 func refEntities() []entity {
 	return []entity{
 		{
@@ -90,6 +112,46 @@ func refEntities() []entity {
 				r := gqlIn(c, v, gqlRepoRoot(repo), "ref(qualifiedName: "+strconv.Quote("refs/"+ref)+")", refCols)
 				// GraphQL's ref that doesn't exist is null, REST's a 404
 				// (GitHub's both: the schema's nullable ref, git-rest 044).
+				if r.outcome == answered && strings.Contains(r.detail, `"ref":null`) {
+					return result{outcome: notFound, detail: r.detail}
+				}
+				return r
+			},
+		},
+	}
+}
+
+// branchEntities are a repository's branches and one branch by name (card
+// 110), against the refs under refs/heads/.
+func branchEntities() []entity {
+	return []entity{
+		{
+			name: "repository branches", ops: []string{"repos/list-branches"}, nodeType: "Ref",
+			columns: branchCols, restOnly: branchesOnlyREST, subjects: repos,
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				return restMany(c, v, "/repos/"+s+"/branches", branchCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "refs", args: `refPrefix: "refs/heads/", orderBy: {field: ALPHABETICAL, direction: ASC}`}, branchCols)
+			},
+		},
+		{
+			name: "branch", ops: []string{"repos/get-branch"}, nodeType: "Ref",
+			columns: branchCols, restOnly: branchOnlyREST, subjects: refSubjects,
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				repo, ref, _ := strings.Cut(s, "@")
+				r := c.get(v, "/repos/"+repo+"/branches/"+strings.TrimPrefix(ref, "heads/"))
+				// A renamed branch's old name: REST redirects to the new
+				// one, GraphQL's ref is null (GitHub's both: git-rest 657,
+				// and a ref names one branch).
+				if r.status == http.StatusMovedPermanently {
+					return result{outcome: notFound, detail: r.raw}
+				}
+				return restOneOf(c, r, branchCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				repo, ref, _ := strings.Cut(s, "@")
+				r := gqlIn(c, v, gqlRepoRoot(repo), "ref(qualifiedName: "+strconv.Quote("refs/"+ref)+")", branchCols)
 				if r.outcome == answered && strings.Contains(r.detail, `"ref":null`) {
 					return result{outcome: notFound, detail: r.detail}
 				}

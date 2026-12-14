@@ -505,6 +505,10 @@ type ReposGetAllTopicsRes interface {
 	reposGetAllTopicsRes()
 }
 
+type ReposGetBranchRes interface {
+	reposGetBranchRes()
+}
+
 type ReposGetCollaboratorPermissionLevelRes interface {
 	reposGetCollaboratorPermissionLevelRes()
 }
@@ -519,6 +523,10 @@ type ReposGetRes interface {
 
 type ReposListBranchesForHeadCommitRes interface {
 	reposListBranchesForHeadCommitRes()
+}
+
+type ReposListBranchesRes interface {
+	reposListBranchesRes()
 }
 
 type ReposListCollaboratorsRes interface {
@@ -549,8 +557,16 @@ type ReposListTeamsRes interface {
 	reposListTeamsRes()
 }
 
+type ReposMergeRes interface {
+	reposMergeRes()
+}
+
 type ReposRemoveCollaboratorRes interface {
 	reposRemoveCollaboratorRes()
+}
+
+type ReposRenameBranchRes interface {
+	reposRenameBranchRes()
 }
 
 type ReposReplaceAllTopicsRes interface {

@@ -250,3 +250,12 @@ git-tag.object: type sha url
 commit-comparison: url html_url permalink_url diff_url patch_url base_commit merge_base_commit status ahead_by behind_by total_commits commits files
 branch-short: name commit protected
 branch-short.commit: sha url
+# Branches (card 110). protection is enabled and status checks off, the only
+# protection the model has (its review rules; captured git-rest 253, 298).
+short-branch: name commit protected protection protection_url
+short-branch.commit: sha url
+branch-with-protection: name commit _links protected protection protection_url
+branch-with-protection._links: html self
+branch-protection: enabled required_status_checks
+protected-branch-required-status-check: enforcement_level contexts checks
+protected-branch-required-status-check.checks: context app_id

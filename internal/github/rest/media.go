@@ -286,15 +286,16 @@ func isAPIVersion(s string) bool {
 }
 
 // mediaWriter puts X-GitHub-Media-Type on every response of an operation
-// after Accept was read, an error's too, but not a redirect's (captured: a
-// 302 has none) or a 304's (conditional.go).
+// after Accept was read, an error's too, and an API's 301 with its JSON body
+// (captured: git-rest 657), but not another redirect's (captured: a 302 has
+// none) or a 304's (conditional.go).
 type mediaWriter struct {
 	http.ResponseWriter
 	header string
 }
 
 func (w *mediaWriter) WriteHeader(code int) {
-	if (code < http.StatusMultipleChoices || code >= http.StatusBadRequest) && w.Header().Get("X-Github-Media-Type") == "" {
+	if (code < http.StatusMultipleChoices || code >= http.StatusBadRequest || code == http.StatusMovedPermanently) && w.Header().Get("X-Github-Media-Type") == "" {
 		w.Header().Set("X-Github-Media-Type", w.header)
 	}
 	w.ResponseWriter.WriteHeader(code)

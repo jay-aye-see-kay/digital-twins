@@ -120,6 +120,12 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		c.created(r, x)
 		return false
 	}
+	if c.status == http.StatusMovedPermanently {
+		// A redirect's Location, and no caching (captured: git-rest 657, a
+		// renamed branch's old name).
+		h.Set("Location", x.location)
+		return false
+	}
 	if searchOp(x.op.id) {
 		searchHeaders(h, m, c.status)
 		return false
@@ -155,11 +161,18 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 	if !notModified(r, tag, x.lastModified) {
 		return false
 	}
+	c.notModified(tag, m.Anonymous())
+	return true
+}
+
+// notModified turns the answer into a 304 for a tag the caller sent back.
+func (c *captured) notModified(tag string, anonymous bool) {
+	h := c.header
 	c.status = http.StatusNotModified
 	c.body.Reset()
 	h.Del("Link") // observed: a 304 of a page has none
 	h.Del(omittedHeader)
-	if !m.Anonymous() {
+	if !anonymous {
 		// A token's 304 has no body to type, nor one streamed, so its tag
 		// is strong (observed: limits 024, the 304 to a weak pulls/list tag
 		// sent back); an anonymous one, from the shared cache, keeps the
@@ -168,7 +181,6 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		h.Del("X-Github-Media-Type")
 		h.Set("ETag", strings.TrimPrefix(tag, "W/"))
 	}
-	return true
 }
 
 // jwtCaching is how GitHub caches an App's answer to its JWT: publicly, and

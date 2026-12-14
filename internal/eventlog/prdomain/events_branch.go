@@ -1,0 +1,192 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+)
+
+// Branches renamed and merged (card 110, docs/domain-git.md#branches):
+// REST's repos/rename-branch and repos/merge, and GraphQL's mergeBranch.
+// A merge moves its base as a push does (BranchMove); a rename moves no
+// commit, and refuses a branch a pull request or a rule names, whose moves
+// the twin doesn't model yet (backlog: branch-rename-retargets.md).
+
+// The branch event types.
+const (
+	TypeBranchRenamed  eventlog.Type = "branch_renamed"
+	TypeBranchesMerged eventlog.Type = "branches_merged"
+)
+
+// Branch refusals, each wrapped beside the eventlog sentinel that classifies
+// it, so an operation that words them apart can tell which.
+var (
+	// ErrBaseMissing is a merge into a branch that isn't there.
+	ErrBaseMissing = errors.New("base does not exist")
+	// ErrHeadMissing is a merge of a branch or commit that isn't there.
+	ErrHeadMissing = errors.New("head does not exist")
+	// ErrNothingToMerge is a merge whose head is already in the base's
+	// history: GitHub answers 204 and makes nothing (captured git-rest 333).
+	ErrNothingToMerge = errors.New("nothing to merge")
+	// ErrBranchConflict is a merge whose three-way merge conflicts.
+	ErrBranchConflict = errors.New("merge conflict")
+)
+
+// BranchRenamed is someone with write renaming a branch (GitHub's
+// rename-branch). Its commit stays; the old name answers with a redirect to
+// the new one (captured git-rest 657).
+type BranchRenamed struct {
+	Repo    string `json:"repo"`
+	Branch  string `json:"branch"`
+	NewName string `json:"new_name"`
+}
+
+// BranchesMerged is someone with write merging a branch or a commit into a
+// branch (GitHub's merges endpoint): a merge commit with parents the base's
+// tip and the head, authored by the merger and committed by GitHub, whose
+// message is CommitMessage or "Merge <head> into <base>" (captured git-rest
+// 337 and 660). GitHub makes a merge commit even when the base could fast
+// forward (captured 337).
+type BranchesMerged struct {
+	Repo          string `json:"repo"`
+	Base          string `json:"base"`
+	Head          string `json:"head"`
+	CommitMessage string `json:"commit_message,omitempty"`
+}
+
+// EventType implements eventlog.Payload.
+func (BranchRenamed) EventType() eventlog.Type { return TypeBranchRenamed }
+
+// EventType implements eventlog.Payload.
+func (BranchesMerged) EventType() eventlog.Type { return TypeBranchesMerged }
+
+// MovedBranch implements BranchMove: the base, at the merge commit.
+func (p BranchesMerged) MovedBranch() (repo, branch string) { return p.Repo, p.Base }
+
+func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store := d.git(a.rs)
+	if _, ok := store.Tip(p.Branch); !ok {
+		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
+	}
+	if err := validBranch(p.NewName); err != nil {
+		return err
+	}
+	if _, ok := store.Tip(p.NewName); ok {
+		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrExists, p.NewName, p.Repo)
+	}
+	if p.Branch == a.info.DefaultBranch {
+		return fmt.Errorf("%w: %w: renaming the default branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
+	}
+	if _, ok := a.rs.rules[p.Branch]; ok {
+		return fmt.Errorf("%w: %w: renaming the protected branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
+	}
+	if err := d.unmodelledBranch(a, p.Branch); err != nil {
+		return err
+	}
+	for _, pr := range a.rs.prs {
+		if pr.state == Open && pr.base == p.Branch {
+			return fmt.Errorf("%w: %w: branch %q is an open pull request's base", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
+		}
+	}
+	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
+		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)
+	}
+	return nil
+}
+
+func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
+	g := d.git(d.state(p.Repo))
+	tip, _ := g.Tip(p.Branch)
+	g.DeleteBranch(p.Branch)
+	g.SetBranch(p.NewName, tip.SHA)
+}
+
+func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	if _, err := d.planBranchMerge(a.rs, p, ev); err != nil {
+		return err
+	}
+	if _, ok := a.rs.rules[p.Base]; ok {
+		return fmt.Errorf("%w: %w: merging into the protected branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Base)
+	}
+	return nil
+}
+
+func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {
+	rs := d.state(p.Repo)
+	c, err := d.planBranchMerge(rs, p, ev)
+	if err != nil {
+		return // Check passed, so this does not happen
+	}
+	g := d.git(rs)
+	g.Add(c)
+	g.SetBranch(p.Base, c.SHA)
+	d.moveHead(p.Repo, p.Base)
+}
+
+// planBranchMerge is the merge commit a merge makes, for check and apply.
+func (d *Domain) planBranchMerge(rs *repoState, p BranchesMerged, ev eventlog.Event) (*gitmodel.Commit, error) {
+	merger, ok := d.org.AccountID(ev.Actor)
+	if !ok {
+		return nil, fmt.Errorf("%w: %q has no account to merge as", eventlog.ErrNotAllowed, ev.Actor)
+	}
+	return PlanBranchMerge(d.git(rs), p, ActorIdentity(ev.Actor, merger), ev)
+}
+
+// PlanBranchMerge is the merge commit merging p.Head into p.Base makes, or
+// the refusal: a base or head that isn't there (ErrReference), a head
+// already in the base (ErrNothingToMerge) or a conflict
+// (ErrBranchConflict). The domain and the projection both call it, so the
+// merge makes the same commit in each. believed: the base is checked before
+// the head.
+func PlanBranchMerge(g *gitmodel.Store, p BranchesMerged, merger gitmodel.Identity, ev eventlog.Event) (*gitmodel.Commit, error) {
+	base, ok := g.Tip(p.Base)
+	if !ok {
+		return nil, fmt.Errorf("%w: %w: %q in %s", eventlog.ErrReference, ErrBaseMissing, p.Base, p.Repo)
+	}
+	head, ok := resolveCommit(g, p.Head)
+	if !ok {
+		return nil, fmt.Errorf("%w: %w: %q in %s", eventlog.ErrReference, ErrHeadMissing, p.Head, p.Repo)
+	}
+	if head == base.SHA || g.IsAncestor(head, base.SHA) {
+		return nil, fmt.Errorf("%w: %w: %s is in %s", eventlog.ErrInvalid, ErrNothingToMerge, p.Head, p.Base)
+	}
+	msg := p.CommitMessage
+	if msg == "" {
+		msg = "Merge " + p.Head + " into " + p.Base
+	}
+	commits, err := g.PlanMerge(gitmodel.MergeSpec{
+		Method: gitmodel.MergeCommit, Base: base.SHA, Head: head, Message: msg,
+		Author: merger, Committer: GitHubIdentity(), Merger: gitmodel.Signature{Identity: merger, When: ev.At},
+	})
+	if errors.Is(err, gitmodel.ErrConflict) {
+		return nil, fmt.Errorf("%w: %w: %s into %s: %w", eventlog.ErrNotAllowed, ErrBranchConflict, p.Head, p.Base, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
+	}
+	return commits[0], nil
+}
+
+// resolveCommit is the commit a merge's head names: a branch, or a commit's
+// full SHA. believed: a tag or an abbreviated SHA (git's rev-parse) is not
+// taken.
+func resolveCommit(g *gitmodel.Store, name string) (string, bool) {
+	if tip, ok := g.Tip(name); ok {
+		return tip.SHA, true
+	}
+	if c, ok := g.Commit(name); ok {
+		return c.SHA, true
+	}
+	return "", false
+}

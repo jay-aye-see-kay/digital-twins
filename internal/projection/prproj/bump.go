@@ -190,6 +190,14 @@ func refBumpRules() map[eventlog.Type]rule {
 				return nil
 			}),
 		},
+		prdomain.TypeBranchRenamed: none(projection.Believed, "domain-git.md branches: no pull request names a branch renamed (the twin refuses it)"),
+		prdomain.TypeBranchesMerged: {
+			Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: projection.Believed,
+			Source: "domain-git.md branches: a merge moves its base as a push does",
+			rows: rowsOf(func(p prdomain.BranchesMerged) []bump {
+				return []bump{pushedPullsBump(p.Repo, p.Base)}
+			}),
+		},
 		prdomain.TypeRefDeleted:    none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
 		prdomain.TypeBlobCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
 		prdomain.TypeTreeCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),

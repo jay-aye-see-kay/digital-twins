@@ -98,3 +98,54 @@ func TestRefMutationsReadBackAcrossAPIs(t *testing.T) {
 	}
 	w.agrees("heads/w-many")
 }
+
+// TestBranchRESTWritesReadBackAcrossAPIs (card 110): a branch renamed and
+// another merged into it read back the same through both APIs, as the
+// branch entity compares them, and as the write meant.
+func TestBranchRESTWritesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newRefWriter(t)
+	w.ref = branchEntities()[1]
+	send := func(step, path, body string, status int) map[string]any {
+		t.Helper()
+		r := w.cl.send(http.MethodPost, "/repos/"+refRepo+"/"+path, w.owen.Token, "", body)
+		if r.status != status {
+			t.Fatalf("%s: %d %s", step, r.status, r.raw)
+		}
+		return obj(r.body)
+	}
+	send("POST refs", "git/refs", `{"ref":"refs/heads/w-ren","sha":"`+w.main+`"}`, http.StatusCreated)
+	send("POST rename", "branches/w-ren/rename", `{"new_name":"w-renamed"}`, http.StatusCreated)
+	if w.sha("heads/w-ren") != "" || w.sha("heads/w-renamed") != w.main {
+		t.Errorf("after the rename: w-ren at %q, w-renamed at %q", w.sha("heads/w-ren"), w.sha("heads/w-renamed"))
+	}
+	w.agrees("heads/w-ren")
+	w.agrees("heads/w-renamed")
+
+	// A side branch with one commit of its own, merged into w-renamed.
+	g := w.cl.get(w.owen, "/repos/"+refRepo+"/git/commits/"+w.main)
+	tree := str(obj(obj(g.body)["tree"])["sha"])
+	c := send("POST commits", "git/commits", fmt.Sprintf(`{"message":"Side","tree":%q,"parents":[%q]}`, tree, w.main), http.StatusCreated)
+	send("POST refs", "git/refs", `{"ref":"refs/heads/w-side","sha":"`+str(c["sha"])+`"}`, http.StatusCreated)
+	m := send("POST merges", "merges", `{"base":"w-renamed","head":"w-side"}`, http.StatusCreated)
+	if got := w.sha("heads/w-renamed"); got != str(m["sha"]) || got == w.main {
+		t.Errorf("after the merge, w-renamed is at %q, the merge %v", got, m["sha"])
+	}
+	w.agrees("heads/w-renamed")
+	send("POST merges again", "merges", `{"base":"w-renamed","head":"w-side"}`, http.StatusNoContent)
+
+	// mergeBranch: another commit on w-side, merged by GraphQL.
+	c2 := send("POST commits", "git/commits", fmt.Sprintf(`{"message":"Side two","tree":%q,"parents":[%q]}`, tree, str(c["sha"])), http.StatusCreated)
+	if r := w.cl.send(http.MethodPatch, "/repos/"+refRepo+"/git/refs/heads/w-side", w.owen.Token, "", `{"sha":"`+str(c2["sha"])+`"}`); r.status != http.StatusOK {
+		t.Fatalf("PATCH w-side: %d %s", r.status, r.raw)
+	}
+	id := str(obj(w.cl.graphql(w.owen, `{ `+gqlRepoRoot(refRepo)+` { id } }`).data["repository"])["id"])
+	mb := w.cl.graphql(w.owen, fmt.Sprintf(`mutation { mergeBranch(input: {repositoryId: %q, base: "w-renamed", head: "w-side"}) { mergeCommit { oid } } }`, id))
+	if len(mb.errors) > 0 {
+		t.Fatalf("mergeBranch: %s", mb.raw)
+	}
+	if got := w.sha("heads/w-renamed"); got != str(obj(obj(mb.data["mergeBranch"])["mergeCommit"])["oid"]) {
+		t.Errorf("after mergeBranch, w-renamed is at %q: %s", got, mb.raw)
+	}
+	w.agrees("heads/w-renamed")
+}

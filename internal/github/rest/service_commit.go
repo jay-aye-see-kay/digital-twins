@@ -241,14 +241,14 @@ func (x *exchange) commitText(store *gitmodel.Store, c *gitmodel.Commit, parent 
 // /repos/{owner}/{repo}/commits/{commit_sha}/branches-where-head: the
 // branches whose tip is the commit, by name, none if it heads none, and a
 // 422 naming a SHA that isn't a commit (captured 314 to 316). protected is
-// false: the twin models no branch protection.
+// whether review rules guard the branch, as the branch reads have it.
 func (s *service) ReposListBranchesForHeadCommit(ctx context.Context, params oas.ReposListBranchesForHeadCommitParams) (oas.ReposListBranchesForHeadCommitRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
 	}
-	g, err := s.gitObjects(ctx, x, v, r.FullName())
+	g, err := s.branches(ctx, x, v, r)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +261,7 @@ func (s *service) ReposListBranchesForHeadCommit(ctx context.Context, params oas
 	for i, name := range names {
 		objs[i] = newObj().set("name", name).
 			set("commit", newObj().set("sha", c.SHA).set("url", x.repoAPI(r.FullName())+"/commits/"+c.SHA)).
-			set("protected", false)
+			set("protected", g.Protected[name])
 	}
 	items, err := decodeAll[oas.BranchShort](objs)
 	if err != nil {

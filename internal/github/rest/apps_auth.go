@@ -270,6 +270,8 @@ git/create-blob                                 unmodelled
 git/create-tree                                 unmodelled
 git/create-commit                               unmodelled
 git/create-tag                                  unmodelled
+repos/rename-branch                             unmodelled
+repos/merge                                     unmodelled
 issues/update-label                             unmodelled
 issues/delete-label                             unmodelled
 issues/add-labels                               unmodelled

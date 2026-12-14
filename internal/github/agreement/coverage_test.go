@@ -21,7 +21,7 @@ import (
 // back what it did, which everyWriteSent (main_test.go) checks.
 var restUnmatched = []reasoned{
 	// card 109
-	{"repos/list-branches-for-head-commit", "the branches whose tip is a commit: GraphQL has no such list (Commit.associatedPullRequests is pull requests); tested by TestCommitReads in internal/github/rest"},
+	{"repos/list-branches-for-head-commit", "the branches whose tip is a commit: GraphQL has no such list (Commit.associatedPullRequests is pull requests); tested by TestCommitReads and TestBranchReads in internal/github/rest"},
 	// card 099
 	{"issues/list-events", "an issue's events as REST's event objects; GraphQL serves them as timeline items, which the issue timeline entity compares as the timeline's (REST's timeline holds the same events); tested by TestIssueEvents in internal/github/rest"},
 	{"issues/get-event", "one event with its issue: no GraphQL field reads one event by its REST ID (the issue timeline entity compares the events of an issue)"},

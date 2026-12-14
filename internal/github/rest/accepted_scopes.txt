@@ -368,3 +368,10 @@ repos/get-commit                               |                                
 # (captured: git-rest 319, 322 and 323).
 repos/compare-commits                          |                                          | =
 repos/list-branches-for-head-commit            |                                          | -
+repos/list-branches                            |                                          | -
+# get-branch's 404 sent "" (captured: git-rest 302).
+repos/get-branch                               |                                          | =
+# rename-branch's 404 for a missing branch sent repo (captured: git-rest 332).
+repos/rename-branch                            |                                          | repo
+# merge's 404 for a missing head sent "" (captured: git-rest 335).
+repos/merge                                    |                                          | =

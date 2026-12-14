@@ -311,3 +311,9 @@ repos/list-commits
 repos/get-commit
 repos/compare-commits
 repos/list-branches-for-head-commit
+
+# Branches (card 110): listed, read, renamed and merged
+repos/list-branches
+repos/get-branch
+repos/rename-branch
+repos/merge

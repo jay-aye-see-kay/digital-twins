@@ -209,6 +209,10 @@ func gateBody(op operation) string {
 		return `{"sub_issue_id":1,"before_id":2}`
 	case op.id == "issues/add-blocked-by-dependency": // card 097
 		return `{"issue_id":1}`
+	case op.id == "repos/rename-branch": // card 110
+		return `{"new_name":"x"}`
+	case op.id == "repos/merge": // card 110
+		return `{"base":"main","head":"x"}`
 	case strings.HasPrefix(op.id, "git/"): // cards 107 and 108
 		if b, ok := gitGateBody(op.id); ok {
 			return b

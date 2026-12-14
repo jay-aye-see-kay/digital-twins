@@ -258,6 +258,11 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"git/create-tree":   {prdomain.TypeTreeCreated},
 	"git/create-commit": {prdomain.TypeCommitCreated},
 	"git/create-tag":    {prdomain.TypeTagCreated},
+
+	// Card 110: a branch renamed, and one merged into another.
+	"repos/rename-branch":  {prdomain.TypeBranchRenamed},
+	"repos/merge":          {prdomain.TypeBranchesMerged},
+	"Mutation.mergeBranch": {prdomain.TypeBranchesMerged},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

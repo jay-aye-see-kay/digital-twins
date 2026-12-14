@@ -69,6 +69,7 @@ var shards = []shard{
 		"repository refs", "ref", // card 107
 		"git blob", "git tree", "git commit", "git tag", // card 108
 		"repository commits", "commit", "commit comparison", // card 109
+		"repository branches", "branch", // card 110
 	}},
 	{name: "issues", entities: []string{ // 6.2, 3.3
 		"repository issues", "pull request as an issue", "pull request files",

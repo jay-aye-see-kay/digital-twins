@@ -197,6 +197,7 @@ func handlers() map[eventlog.Type]handler {
 	}
 	maps.Copy(h, linkHandlers())
 	maps.Copy(h, gitObjectHandlers())
+	maps.Copy(h, branchHandlers())
 	maps.Copy(h, subscriptionHandlers())
 	return h
 }

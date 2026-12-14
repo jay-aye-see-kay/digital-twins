@@ -1,0 +1,250 @@
+package rest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+)
+
+// A repository's branches (card 110, docs/domain-git.md#branches): listed,
+// read, renamed and merged. Captured in git-rest (298 to 302 and 328 to 337,
+// and the same after a second round, 625 to 664) and new-repos.
+
+const (
+	msgBranchNotFound   = "Branch not found"
+	msgRenameNeedsPush  = "Must have push access to rename git branch."
+	msgMergeNeedsAdmin  = "Must have admin rights to Repository."
+	msgBaseMissing      = "Base does not exist"
+	msgHeadMissing      = "Head does not exist"
+	msgMergeConflict    = "Merge conflict"
+	msgMovedPermanently = "Moved Permanently"
+	docsFollowRedirects = "https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api#follow-redirects"
+)
+
+// errNothingToMerge is a merge refused as already merged, which answers 204.
+var errNothingToMerge = errors.New("nothing to merge")
+
+// branches are the branches of a repository the viewer can read.
+func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) (prproj.Branches, error) {
+	b, err := s.pulls.Branches(ctx, v, r.FullName())
+	if errors.Is(err, prproj.ErrNotFound) {
+		return prproj.Branches{}, x.notFound()
+	}
+	if err != nil {
+		return prproj.Branches{}, fmt.Errorf("branches: %w", err)
+	}
+	return b, nil
+}
+
+// protection is a branch's protection as the model has it: enabled when the
+// branch has review rules, and status checks off, which the model has none
+// of (captured: git-rest 253 for a protected branch, 298 otherwise).
+func protection(protected bool) *obj {
+	return newObj().set("enabled", protected).
+		set("required_status_checks", newObj().set("checks", []any{}).set("contexts", []any{}).set("enforcement_level", "off"))
+}
+
+// ReposListBranches is GET /repos/{owner}/{repo}/branches: the branches by
+// name, bytewise, with their tips; protected=true or false keeps only those
+// that are or aren't. Captured: protection and protection_url only for an
+// admin of a public repository (git-rest 298 for admin, 254 for bravo with
+// write, new-repos 18 for admin of a private one), and the usual Link.
+func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBranchesParams) (oas.ReposListBranchesRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	pg, err := x.paginate(params.PerPage.Value, params.Page.Value)
+	if err != nil {
+		return nil, err
+	}
+	var want *bool
+	if params.Protected.Set {
+		switch params.Protected.Value {
+		case "true":
+			t := true
+			want = &t
+		case "false":
+			f := false
+			want = &f
+		default:
+			return nil, x.notImplemented("GitHub's answer to protected=" + params.Protected.Value)
+		}
+	}
+	b, err := s.branches(ctx, x, v, r)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, name := range b.Store.Branches() {
+		if want == nil || b.Protected[name] == *want {
+			names = append(names, name)
+		}
+	}
+	showProtection := r.Permission == orgdomain.Admin && !r.Private()
+	args := pg.args()
+	var objs []*obj
+	for i := args.Offset; i < len(names) && i < args.Offset+args.Size; i++ {
+		name := names[i]
+		tip, _ := b.Store.Tip(name)
+		o := newObj().set("name", name).
+			set("commit", newObj().set("sha", tip.SHA).set("url", x.repoAPI(r.FullName())+"/commits/"+tip.SHA)).
+			set("protected", b.Protected[name])
+		if showProtection {
+			o.set("protection", protection(b.Protected[name])).set("protection_url", x.repoAPI(r.FullName())+"/branches/"+name+"/protection")
+		}
+		objs = append(objs, o)
+	}
+	items, err := decodeAll[oas.ShortBranch](objs)
+	if err != nil {
+		return nil, err
+	}
+	link := x.link(fmt.Sprintf("/repositories/%d/branches", r.ID), pg, len(names))
+	return &oas.ReposListBranchesOKHeaders{Link: optLink(link), Response: items}, nil
+}
+
+// branchWithProtection is a branch as get-branch and rename-branch show it:
+// its tip as a listed commit, its links and its protection (captured:
+// git-rest 300 and 329, to a reader too: 301).
+func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, b prproj.Branches, name string) (*oas.BranchWithProtection, error) {
+	tip, ok := b.Store.Tip(name)
+	if !ok {
+		return nil, fmt.Errorf("%w: branch %s", errWrittenMissing, name)
+	}
+	c, _, err := s.restCommit(ctx, x, v, b.RepoID, tip.SHA)
+	if err != nil {
+		return nil, err
+	}
+	self := x.repoAPI(r.FullName()) + "/branches/" + name
+	o := newObj().set("name", name).set("commit", c).
+		set("_links", newObj().set("html", webURL+r.FullName()+"/tree/"+name).set("self", self)).
+		set("protected", b.Protected[name]).set("protection", protection(b.Protected[name])).
+		set("protection_url", self+"/protection")
+	var out oas.BranchWithProtection
+	if err := decodeInto(o, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReposGetBranch is GET /repos/{owner}/{repo}/branches/{branch}: the branch,
+// a 301 to its new name if it was renamed (captured: git-rest 657; the
+// rename's 330 read the old name before the redirect was made), else a 404.
+func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchParams) (oas.ReposGetBranchRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.branches(ctx, x, v, r)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := b.Store.Tip(params.Branch); !ok {
+		if to, ok := b.Renamed[params.Branch]; ok {
+			x.location = x.repoAPI(r.FullName()) + "/branches/" + to
+			return &oas.ReposGetBranchMovedPermanently{
+				Message: oas.NewOptString(msgMovedPermanently), DocumentationURL: oas.NewOptString(docsFollowRedirects),
+				URL: oas.NewOptString(x.location),
+			}, nil
+		}
+		return nil, x.fail(http.StatusNotFound, msgBranchNotFound)
+	}
+	return s.branchWithProtection(ctx, x, v, r, b, params.Branch)
+}
+
+// ReposRenameBranch is POST /repos/{owner}/{repo}/branches/{branch}/rename:
+// 201 with the branch under its new name. Captured: without push a 403, a
+// branch that isn't there a 404. A taken or invalid new name has no capture,
+// and the twin doesn't model renaming the default branch, a protected one,
+// or one a pull request names (prdomain.BranchRenamed).
+func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
+		cases: []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
+			return x.notImplemented("renaming the default branch, a protected branch or one a pull request names")
+		}}},
+		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
+		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
+		exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },
+		invalid:    func() error { return x.notImplemented("GitHub's answer to a new name that isn't a branch name") },
+	})
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.branches(ctx, x, v, r)
+	if err != nil {
+		return nil, err
+	}
+	return s.branchWithProtection(ctx, x, v, r, b, req.NewName)
+}
+
+// ReposMerge is POST /repos/{owner}/{repo}/merges: 201 with the merge
+// commit and its Location. Captured: a head already in the base is a 204
+// with nothing made, a head that isn't there a 404, without write a 403
+// that asks for admin, and a conflict a 409. A missing base's message is
+// believed.
+func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	failed := func(err error, status int, msg string) refusalCase {
+		return refusalCase{err: err, answer: func() error { return x.fail(status, msg) }}
+	}
+	cases := []refusalCase{
+		{err: prdomain.ErrRefUnmodelled, answer: func() error { return x.notImplemented("a merge into a protected branch") }},
+		{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
+		failed(prdomain.ErrBaseMissing, http.StatusNotFound, msgBaseMissing),
+		failed(prdomain.ErrHeadMissing, http.StatusNotFound, msgHeadMissing),
+		failed(prdomain.ErrBranchConflict, http.StatusConflict, msgMergeConflict),
+	}
+	err = s.command(x, v, prdomain.BranchesMerged{Repo: r.FullName(), Base: req.Base, Head: req.Head, CommitMessage: req.CommitMessage.Value}, refusals{
+		cases:      cases,
+		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
+	})
+	if errors.Is(err, errNothingToMerge) {
+		return &oas.ReposMergeNoContent{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.gitObjects(ctx, x, v, r.FullName())
+	if err != nil {
+		return nil, err
+	}
+	tip, ok := g.Store.Tip(req.Base)
+	if !ok {
+		return nil, fmt.Errorf("%w: branch %s", errWrittenMissing, req.Base)
+	}
+	o, _, err := s.restCommit(ctx, x, v, g.RepoID, tip.SHA)
+	if err != nil {
+		return nil, err
+	}
+	x.location = x.repoAPI(r.FullName()) + "/commits/" + tip.SHA
+	var out oas.Commit
+	if err := decodeInto(o, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

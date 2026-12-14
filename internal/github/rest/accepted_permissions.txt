@@ -295,3 +295,7 @@ repos/list-commits                             | contents=read
 repos/get-commit                               | contents=read
 repos/compare-commits                          | contents=read
 repos/list-branches-for-head-commit            | contents=read
+repos/list-branches                            | contents=read
+repos/get-branch                               | contents=read
+repos/rename-branch                            | contents=write
+repos/merge                                    | contents=write

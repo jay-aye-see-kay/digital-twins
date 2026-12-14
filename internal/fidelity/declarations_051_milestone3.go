@@ -23,13 +23,15 @@ func milestone3Declarations() []Declared {
 // cards 107 (refs) and 108 (objects): the setup, the 404s and 422s that
 // read no object, the lists of every ref, the ref reads and writes, and the
 // blobs, trees, commits and tags made and read with the Data API, in both
-// passes. The rest read or name what the contents API (card 111) or a merge
-// (step 337, card 110) made: [b]'s trees of main and lists of refs follow
-// main to [a]'s merge.
+// passes; and since card 110 the branch reads, renames and merges but those
+// of contents-a and contents-b. The rest read or name what the contents API
+// (card 111) made: [b]'s merge of main into contents-b (660) is a merge
+// commit on GitHub, whose tree holds the contents API's files.
 func gitRESTDone() []int {
 	return slices.Concat(
 		stepRange(2, 7), stepRange(30, 31), stepRange(34, 35), stepRange(38, 39), stepRange(47, 251), stepRange(361, 362), stepRange(365, 366), stepRange(369, 370), stepRange(383, 386), stepRange(388, 389), stepRange(391, 448), stepRange(453, 511), stepRange(513, 516), stepRange(518, 575), stepRange(577, 578),
 		[]int{10, 13, 17, 21, 25, 42, 265, 340, 373, 592, 667},
+		[]int{299, 300, 302, 626, 627, 629}, stepRange(327, 337), stepRange(654, 659), stepRange(661, 664),
 		[]int{303, 305, 306, 307, 308, 309, 310, 312, 313, 316, 319, 320, 322, 323, 634, 635, 640, 643, 646, 649, 650},
 	)
 }

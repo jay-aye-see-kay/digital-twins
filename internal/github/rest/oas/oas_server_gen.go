@@ -2280,6 +2280,12 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/topics
 	ReposGetAllTopics(ctx context.Context, params ReposGetAllTopicsParams) (ReposGetAllTopicsRes, error)
+	// ReposGetBranch implements repos/get-branch operation.
+	//
+	// Get a branch.
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}
+	ReposGetBranch(ctx context.Context, params ReposGetBranchParams) (ReposGetBranchRes, error)
 	// ReposGetCollaboratorPermissionLevel implements repos/get-collaborator-permission-level operation.
 	//
 	// Checks the repository permission and role of a collaborator.
@@ -2353,6 +2359,12 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/commits/{ref}
 	ReposGetCommit(ctx context.Context, params ReposGetCommitParams) (ReposGetCommitRes, error)
+	// ReposListBranches implements repos/list-branches operation.
+	//
+	// List branches.
+	//
+	// GET /repos/{owner}/{repo}/branches
+	ReposListBranches(ctx context.Context, params ReposListBranchesParams) (ReposListBranchesRes, error)
 	// ReposListBranchesForHeadCommit implements repos/list-branches-for-head-commit operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -2490,6 +2502,12 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/teams
 	ReposListTeams(ctx context.Context, params ReposListTeamsParams) (ReposListTeamsRes, error)
+	// ReposMerge implements repos/merge operation.
+	//
+	// Merge a branch.
+	//
+	// POST /repos/{owner}/{repo}/merges
+	ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (ReposMergeRes, error)
 	// ReposRemoveCollaborator implements repos/remove-collaborator operation.
 	//
 	// Removes a collaborator from a repository.
@@ -2526,6 +2544,24 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/collaborators/{username}
 	ReposRemoveCollaborator(ctx context.Context, params ReposRemoveCollaboratorParams) (ReposRemoveCollaboratorRes, error)
+	// ReposRenameBranch implements repos/rename-branch operation.
+	//
+	// Renames a branch in a repository.
+	//
+	// 	[!NOTE] Although the API responds immediately, the branch rename process might take some extra time
+	// 	to complete in the background. You won't be able to push to the old branch name while the rename
+	// 	process is in progress. For more information, see "[Renaming a branch]".
+	//
+	// The authenticated user must have push access to the branch. If the branch is the default branch, the
+	// authenticated user must also have admin or owner permissions.
+	//
+	// In order to rename the default branch, fine-grained access tokens also need the
+	// `administration:write` repository permission.
+	//
+	// [Renaming a branch]: https://docs.github.com/github/administering-a-repository/renaming-a-branch
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/rename
+	ReposRenameBranch(ctx context.Context, req *ReposRenameBranchReq, params ReposRenameBranchParams) (ReposRenameBranchRes, error)
 	// ReposReplaceAllTopics implements repos/replace-all-topics operation.
 	//
 	// Replace all repository topics.

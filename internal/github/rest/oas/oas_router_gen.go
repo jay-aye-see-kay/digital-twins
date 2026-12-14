@@ -35,20 +35,23 @@ var (
 	rn194AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn228AllowedHeaders = map[string]string{
+	rn234AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn220AllowedHeaders = map[string]string{
+	rn226AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn222AllowedHeaders = map[string]string{
+	rn228AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn227AllowedHeaders = map[string]string{
+	rn233AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn9AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
+	}
+	rn219AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
 	}
 	rn189AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
@@ -121,6 +124,9 @@ var (
 	rn85AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
+	rn218AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
+	}
 	rn81AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
@@ -139,10 +145,10 @@ var (
 	rn16AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn265AllowedHeaders = map[string]string{
+	rn271AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn241AllowedHeaders = map[string]string{
+	rn247AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn137AllowedHeaders = map[string]string{
@@ -151,11 +157,11 @@ var (
 	rn193AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn234AllowedHeaders = map[string]string{
+	rn240AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
-	rn242AllowedHeaders = map[string]string{
+	rn248AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 )
@@ -1419,7 +1425,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn228AllowedHeaders,
+											allowedHeaders: rn234AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1465,7 +1471,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn220AllowedHeaders,
+												allowedHeaders: rn226AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "application/json",
 											})
@@ -1582,7 +1588,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn222AllowedHeaders,
+															allowedHeaders: rn228AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -1685,7 +1691,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														default:
 															s.notAllowed(w, r, notAllowedParams{
 																allowedMethods: "DELETE,GET,PUT",
-																allowedHeaders: rn227AllowedHeaders,
+																allowedHeaders: rn233AllowedHeaders,
 																acceptPost:     "",
 																acceptPatch:    "",
 															})
@@ -1919,6 +1925,103 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										}
 
 										return
+									}
+
+								}
+
+							case 'b': // Prefix: "branches"
+
+								if l := len("branches"); len(elem) >= l && elem[0:l] == "branches" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch r.Method {
+									case "GET":
+										s.handleReposListBranchesRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "GET",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/"
+
+									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									// Param: "branch"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[2] = elem[:idx]
+									elem = elem[idx:]
+
+									if len(elem) == 0 {
+										switch r.Method {
+										case "GET":
+											s.handleReposGetBranchRequest([3]string{
+												args[0],
+												args[1],
+												args[2],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "GET",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+									switch elem[0] {
+									case '/': // Prefix: "/rename"
+
+										if l := len("/rename"); len(elem) >= l && elem[0:l] == "/rename" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "POST":
+												s.handleReposRenameBranchRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "POST",
+													allowedHeaders: rn219AllowedHeaders,
+													acceptPost:     "application/json",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
 									}
 
 								}
@@ -3929,114 +4032,156 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 								}
 
-							case 'm': // Prefix: "milestones"
+							case 'm': // Prefix: "m"
 
-								if l := len("milestones"); len(elem) >= l && elem[0:l] == "milestones" {
+								if l := len("m"); len(elem) >= l && elem[0:l] == "m" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch r.Method {
-									case "GET":
-										s.handleIssuesListMilestonesRequest([2]string{
-											args[0],
-											args[1],
-										}, elemIsEscaped, w, r)
-									case "POST":
-										s.handleIssuesCreateMilestoneRequest([2]string{
-											args[0],
-											args[1],
-										}, elemIsEscaped, w, r)
-									default:
-										s.notAllowed(w, r, notAllowedParams{
-											allowedMethods: "GET,POST",
-											allowedHeaders: rn81AllowedHeaders,
-											acceptPost:     "application/json",
-											acceptPatch:    "",
-										})
-									}
-
-									return
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'e': // Prefix: "erges"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("erges"); len(elem) >= l && elem[0:l] == "erges" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "milestone_number"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
-									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
-
 									if len(elem) == 0 {
+										// Leaf node.
 										switch r.Method {
-										case "DELETE":
-											s.handleIssuesDeleteMilestoneRequest([3]string{
+										case "POST":
+											s.handleReposMergeRequest([2]string{
 												args[0],
 												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										case "GET":
-											s.handleIssuesGetMilestoneRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										case "PATCH":
-											s.handleIssuesUpdateMilestoneRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
 											}, elemIsEscaped, w, r)
 										default:
 											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn87AllowedHeaders,
-												acceptPost:     "",
-												acceptPatch:    "application/json",
+												allowedMethods: "POST",
+												allowedHeaders: rn218AllowedHeaders,
+												acceptPost:     "application/json",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+
+								case 'i': // Prefix: "ilestones"
+
+									if l := len("ilestones"); len(elem) >= l && elem[0:l] == "ilestones" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										switch r.Method {
+										case "GET":
+											s.handleIssuesListMilestonesRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										case "POST":
+											s.handleIssuesCreateMilestoneRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "GET,POST",
+												allowedHeaders: rn81AllowedHeaders,
+												acceptPost:     "application/json",
+												acceptPatch:    "",
 											})
 										}
 
 										return
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/labels"
+									case '/': // Prefix: "/"
 
-										if l := len("/labels"); len(elem) >= l && elem[0:l] == "/labels" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
+										// Param: "milestone_number"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
 										if len(elem) == 0 {
-											// Leaf node.
 											switch r.Method {
+											case "DELETE":
+												s.handleIssuesDeleteMilestoneRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
 											case "GET":
-												s.handleIssuesListLabelsForMilestoneRequest([3]string{
+												s.handleIssuesGetMilestoneRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											case "PATCH":
+												s.handleIssuesUpdateMilestoneRequest([3]string{
 													args[0],
 													args[1],
 													args[2],
 												}, elemIsEscaped, w, r)
 											default:
 												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "GET",
-													allowedHeaders: nil,
+													allowedMethods: "DELETE,GET,PATCH",
+													allowedHeaders: rn87AllowedHeaders,
 													acceptPost:     "",
-													acceptPatch:    "",
+													acceptPatch:    "application/json",
 												})
 											}
 
 											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/labels"
+
+											if l := len("/labels"); len(elem) >= l && elem[0:l] == "/labels" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleIssuesListLabelsForMilestoneRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
 										}
 
 									}
@@ -5074,7 +5219,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "PATCH",
-										allowedHeaders: rn265AllowedHeaders,
+										allowedHeaders: rn271AllowedHeaders,
 										acceptPost:     "",
 										acceptPatch:    "application/json",
 									})
@@ -5303,7 +5448,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn241AllowedHeaders,
+									allowedHeaders: rn247AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -5601,7 +5746,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "DELETE,GET,POST",
-										allowedHeaders: rn234AllowedHeaders,
+										allowedHeaders: rn240AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -5627,7 +5772,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "GET,POST",
-										allowedHeaders: rn242AllowedHeaders,
+										allowedHeaders: rn248AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -8153,6 +8298,92 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 								}
 
+							case 'b': // Prefix: "branches"
+
+								if l := len("branches"); len(elem) >= l && elem[0:l] == "branches" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								if len(elem) == 0 {
+									switch method {
+									case "GET":
+										r.name = ReposListBranchesOperation
+										r.summary = "List branches"
+										r.operationID = "repos/list-branches"
+										r.operationGroup = ""
+										r.pathPattern = "/repos/{owner}/{repo}/branches"
+										r.args = args
+										r.count = 2
+										return r, true
+									default:
+										return
+									}
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/"
+
+									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									// Param: "branch"
+									// Match until "/"
+									idx := strings.IndexByte(elem, '/')
+									if idx < 0 {
+										idx = len(elem)
+									}
+									args[2] = elem[:idx]
+									elem = elem[idx:]
+
+									if len(elem) == 0 {
+										switch method {
+										case "GET":
+											r.name = ReposGetBranchOperation
+											r.summary = "Get a branch"
+											r.operationID = "repos/get-branch"
+											r.operationGroup = ""
+											r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}"
+											r.args = args
+											r.count = 3
+											return r, true
+										default:
+											return
+										}
+									}
+									switch elem[0] {
+									case '/': // Prefix: "/rename"
+
+										if l := len("/rename"); len(elem) >= l && elem[0:l] == "/rename" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "POST":
+												r.name = ReposRenameBranchOperation
+												r.summary = "Rename a branch"
+												r.operationID = "repos/rename-branch"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/rename"
+												r.args = args
+												r.count = 3
+												return r, true
+											default:
+												return
+											}
+										}
+
+									}
+
+								}
+
 							case 'c': // Prefix: "co"
 
 								if l := len("co"); len(elem) >= l && elem[0:l] == "co" {
@@ -10029,113 +10260,152 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 								}
 
-							case 'm': // Prefix: "milestones"
+							case 'm': // Prefix: "m"
 
-								if l := len("milestones"); len(elem) >= l && elem[0:l] == "milestones" {
+								if l := len("m"); len(elem) >= l && elem[0:l] == "m" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch method {
-									case "GET":
-										r.name = IssuesListMilestonesOperation
-										r.summary = "List milestones"
-										r.operationID = "issues/list-milestones"
-										r.operationGroup = ""
-										r.pathPattern = "/repos/{owner}/{repo}/milestones"
-										r.args = args
-										r.count = 2
-										return r, true
-									case "POST":
-										r.name = IssuesCreateMilestoneOperation
-										r.summary = "Create a milestone"
-										r.operationID = "issues/create-milestone"
-										r.operationGroup = ""
-										r.pathPattern = "/repos/{owner}/{repo}/milestones"
-										r.args = args
-										r.count = 2
-										return r, true
-									default:
-										return
-									}
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'e': // Prefix: "erges"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("erges"); len(elem) >= l && elem[0:l] == "erges" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "milestone_number"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "POST":
+											r.name = ReposMergeOperation
+											r.summary = "Merge a branch"
+											r.operationID = "repos/merge"
+											r.operationGroup = ""
+											r.pathPattern = "/repos/{owner}/{repo}/merges"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
 									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
+
+								case 'i': // Prefix: "ilestones"
+
+									if l := len("ilestones"); len(elem) >= l && elem[0:l] == "ilestones" {
+										elem = elem[l:]
+									} else {
+										break
+									}
 
 									if len(elem) == 0 {
 										switch method {
-										case "DELETE":
-											r.name = IssuesDeleteMilestoneOperation
-											r.summary = "Delete a milestone"
-											r.operationID = "issues/delete-milestone"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
-											r.args = args
-											r.count = 3
-											return r, true
 										case "GET":
-											r.name = IssuesGetMilestoneOperation
-											r.summary = "Get a milestone"
-											r.operationID = "issues/get-milestone"
+											r.name = IssuesListMilestonesOperation
+											r.summary = "List milestones"
+											r.operationID = "issues/list-milestones"
 											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
+											r.pathPattern = "/repos/{owner}/{repo}/milestones"
 											r.args = args
-											r.count = 3
+											r.count = 2
 											return r, true
-										case "PATCH":
-											r.name = IssuesUpdateMilestoneOperation
-											r.summary = "Update a milestone"
-											r.operationID = "issues/update-milestone"
+										case "POST":
+											r.name = IssuesCreateMilestoneOperation
+											r.summary = "Create a milestone"
+											r.operationID = "issues/create-milestone"
 											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
+											r.pathPattern = "/repos/{owner}/{repo}/milestones"
 											r.args = args
-											r.count = 3
+											r.count = 2
 											return r, true
 										default:
 											return
 										}
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/labels"
+									case '/': // Prefix: "/"
 
-										if l := len("/labels"); len(elem) >= l && elem[0:l] == "/labels" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
+										// Param: "milestone_number"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
 										if len(elem) == 0 {
-											// Leaf node.
 											switch method {
-											case "GET":
-												r.name = IssuesListLabelsForMilestoneOperation
-												r.summary = "List labels for issues in a milestone"
-												r.operationID = "issues/list-labels-for-milestone"
+											case "DELETE":
+												r.name = IssuesDeleteMilestoneOperation
+												r.summary = "Delete a milestone"
+												r.operationID = "issues/delete-milestone"
 												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}/labels"
+												r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "GET":
+												r.name = IssuesGetMilestoneOperation
+												r.summary = "Get a milestone"
+												r.operationID = "issues/get-milestone"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "PATCH":
+												r.name = IssuesUpdateMilestoneOperation
+												r.summary = "Update a milestone"
+												r.operationID = "issues/update-milestone"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}"
 												r.args = args
 												r.count = 3
 												return r, true
 											default:
 												return
 											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/labels"
+
+											if l := len("/labels"); len(elem) >= l && elem[0:l] == "/labels" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = IssuesListLabelsForMilestoneOperation
+													r.summary = "List labels for issues in a milestone"
+													r.operationID = "issues/list-labels-for-milestone"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/milestones/{milestone_number}/labels"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+
 										}
 
 									}

@@ -4193,6 +4193,191 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/branches": {
+      "get": {
+        "summary": "List branches",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-branches",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branches#list-branches"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "name": "protected",
+            "description": "Setting to `true` returns only branches protected by branch protections or rulesets. When set to `false`, only unprotected branches are returned. Omitting this parameter returns all branches.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/short-branch"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branches"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}": {
+      "get": {
+        "summary": "Get a branch",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branches#get-a-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/branch-with-protection"
+                }
+              }
+            }
+          },
+          "301": {
+            "$ref": "#/components/responses/moved_permanently"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branches"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/rename": {
+      "post": {
+        "summary": "Rename a branch",
+        "description": "Renames a branch in a repository.\n\n> [!NOTE]\n> Although the API responds immediately, the branch rename process might take some extra time to complete in the background. You won't be able to push to the old branch name while the rename process is in progress. For more information, see \"[Renaming a branch](https://docs.github.com/github/administering-a-repository/renaming-a-branch)\".\n\nThe authenticated user must have push access to the branch. If the branch is the default branch, the authenticated user must also have admin or owner permissions.\n\nIn order to rename the default branch, fine-grained access tokens also need the `administration:write` repository permission.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/rename-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branches#rename-a-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "new_name": {
+                    "type": "string",
+                    "description": "The new name of the branch."
+                  }
+                },
+                "required": [
+                  "new_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/branch-with-protection"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branches"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/collaborators": {
       "get": {
         "summary": "List repository collaborators",
@@ -9649,6 +9834,89 @@
           "enabledForGitHubApps": true,
           "category": "issues",
           "subcategory": "labels"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/merges": {
+      "post": {
+        "summary": "Merge a branch",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/merge",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branches#merge-a-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "base": {
+                    "type": "string",
+                    "description": "The name of the base branch that the head will be merged into."
+                  },
+                  "head": {
+                    "type": "string",
+                    "description": "The head to merge. This can be a branch name or a commit SHA1."
+                  },
+                  "commit_message": {
+                    "type": "string",
+                    "description": "Commit message to use for the merge commit. If omitted, a default message will be used."
+                  }
+                },
+                "required": [
+                  "base",
+                  "head"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response (The resulting merge commit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/commit"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Response when already merged"
+          },
+          "404": {
+            "description": "Not Found when the base or head does not exist"
+          },
+          "409": {
+            "description": "Conflict when there is a merge conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branches"
         }
       }
     },
@@ -15364,6 +15632,16 @@
           "type": "string"
         }
       },
+      "branch": {
+        "name": "branch",
+        "description": "The name of the branch. Cannot contain wildcard characters. To use wildcard characters in branch names, use [the GraphQL API](https://docs.github.com/graphql).",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "x-multi-segment": true
+      },
       "comment-id": {
         "name": "comment_id",
         "description": "The unique identifier of the comment.",
@@ -16968,6 +17246,19 @@
           "encoding"
         ]
       },
+      "branch-protection": {
+        "title": "Branch Protection",
+        "description": "Branch Protection",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "required_status_checks": {
+            "$ref": "#/components/schemas/protected-branch-required-status-check"
+          }
+        }
+      },
       "branch-short": {
         "title": "Branch Short",
         "description": "Branch Short",
@@ -16999,6 +17290,51 @@
           "name",
           "commit",
           "protected"
+        ]
+      },
+      "branch-with-protection": {
+        "title": "Branch With Protection",
+        "description": "Branch With Protection",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/commit"
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "html": {
+                "type": "string"
+              },
+              "self": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "html",
+              "self"
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "protection": {
+            "$ref": "#/components/schemas/branch-protection"
+          },
+          "protection_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "commit",
+          "_links",
+          "protection",
+          "protected",
+          "protection_url"
         ]
       },
       "collaborator": {
@@ -21698,6 +22034,45 @@
           "two_factor_authentication"
         ]
       },
+      "protected-branch-required-status-check": {
+        "title": "Protected Branch Required Status Check",
+        "description": "Protected Branch Required Status Check",
+        "type": "object",
+        "properties": {
+          "enforcement_level": {
+            "type": "string"
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "context": {
+                  "type": "string"
+                },
+                "app_id": {
+                  "type": "integer",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "context",
+                "app_id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "contexts",
+          "checks"
+        ]
+      },
       "public-user": {
         "title": "Public User",
         "description": "Public User",
@@ -24589,6 +24964,45 @@
         "required": [
           "url",
           "sha"
+        ]
+      },
+      "short-branch": {
+        "title": "Short Branch",
+        "description": "Short Branch",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "object",
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha",
+              "url"
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "protection": {
+            "$ref": "#/components/schemas/branch-protection"
+          },
+          "protection_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "commit",
+          "protected"
         ]
       },
       "simple-user": {

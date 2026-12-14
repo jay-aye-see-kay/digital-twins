@@ -298,7 +298,12 @@ func gqlOutcome(t *testing.T, r gqlResponse) outcome {
 // restOne reads one REST object as one row.
 func restOne(c *client, v world.Viewer, p string, cols []column) result {
 	c.t.Helper()
-	r := c.get(v, p)
+	return restOneOf(c, c.get(v, p), cols)
+}
+
+// restOneOf is restOne of an answer already read.
+func restOneOf(c *client, r response, cols []column) result {
+	c.t.Helper()
 	if out := restOutcome(c.t, r); out != answered {
 		return result{outcome: out, detail: r.raw}
 	}

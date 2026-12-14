@@ -315,6 +315,9 @@ RefEdge.node
 Mutation.createRef
 CreateRefPayload.clientMutationId
 CreateRefPayload.ref
+Mutation.mergeBranch
+MergeBranchPayload.clientMutationId
+MergeBranchPayload.mergeCommit
 Mutation.updateRef
 UpdateRefPayload.clientMutationId
 UpdateRefPayload.ref
