@@ -3,7 +3,9 @@ package fidelity
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -120,6 +122,11 @@ func decodeBody(raw json.RawMessage) (any, error) {
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return nil, fmt.Errorf("%w: body: %w", ErrCapture, err)
+	}
+	// One value and nothing after it: a text body that starts like JSON (a
+	// commit's SHA as the sha media type, 8787760a...) isn't a number.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: body: more after the first value", ErrCapture)
 	}
 	return v, nil
 }

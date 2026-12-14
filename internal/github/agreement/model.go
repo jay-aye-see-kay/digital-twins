@@ -364,7 +364,9 @@ func gqlMany(c *client, v world.Viewer, conn connection, cols []column) result {
 }
 
 // gqlManyIn is gqlMany for a connection on an object one field below the
-// root (inner, `pullRequest(number: 3)`), or on the root itself for "".
+// root (inner, `pullRequest(number: 3)`, or one in a fragment,
+// `object(expression: "main") { ... on Commit`), or on the root itself for
+// "".
 func gqlManyIn(c *client, v world.Viewer, conn connection, inner string, cols []column) result {
 	c.t.Helper()
 	nodeSel, edgeSel := selection(cols, false), selection(cols, true)
@@ -388,7 +390,9 @@ func gqlManyIn(c *client, v world.Viewer, conn connection, inner string, cols []
 		}
 		body := fmt.Sprintf(`%s(%s) { totalCount pageInfo { hasNextPage endCursor } edges { cursor %s %s } }`, conn.field, args, edgeSel, node)
 		if inner != "" {
-			body = inner + " { " + body + " }"
+			// An inner that opens a fragment (`object(...) { ... on
+			// Commit`) is closed after the connection.
+			body = inner + " { " + body + " }" + strings.Repeat(" }", strings.Count(inner, "{"))
 		}
 		r := c.graphql(v, fmt.Sprintf(`{ %s { %s } }`, conn.root, body))
 		if o := gqlOutcome(c.t, r); o != answered {

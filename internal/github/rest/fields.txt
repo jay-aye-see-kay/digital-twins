@@ -141,7 +141,8 @@ auto-merge: enabled_by merge_method commit_title commit_message
 team-simple: id node_id url members_url name description permission html_url repositories_url slug
 unserved: nullable-license-simple auto-merge team-simple team-repository nullable-integration issue-field-value
 diff-entry: sha filename status additions deletions changes blob_url raw_url contents_url patch previous_filename
-commit: url sha node_id html_url comments_url commit author committer parents
+commit: url sha node_id html_url comments_url commit author committer parents stats files
+commit.stats: additions deletions total
 commit.commit: url author committer message comment_count tree verification
 commit.commit.tree: sha url
 commit.parents: sha url html_url
@@ -244,3 +245,8 @@ git-commit.verification: verified reason signature payload verified_at
 git-tag: node_id tag sha url message tagger object verification
 git-tag.tagger: date email name
 git-tag.object: type sha url
+
+# Repository commits (card 109)
+commit-comparison: url html_url permalink_url diff_url patch_url base_commit merge_base_commit status ahead_by behind_by total_commits commits files
+branch-short: name commit protected
+branch-short.commit: sha url

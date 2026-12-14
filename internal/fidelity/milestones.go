@@ -22,7 +22,7 @@ func nothingToFix(cause string) bool {
 	switch cause {
 	case causeBudgets, causeClientID, causeWeakETag, cause304Type, causeMergeable,
 		causeLatestOrder, causeCountTie, causeFlagged, causeHiddenAccounts, causeGitHubRandom, causeFirstUsers,
-		causeStorageSize, causeBestMatch, causeRedacted:
+		causeStorageSize, causeBestMatch, causeRedacted, causeOutsideAccount:
 		return true
 	}
 	return false

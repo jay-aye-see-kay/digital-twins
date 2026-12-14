@@ -432,7 +432,7 @@ func (c *client) checkLinks(v world.Viewer, path, key string, pages []listPage) 
 	}
 	for i, p := range pages {
 		at := i + 1
-		want := wantLinks(path, at, n)
+		want := wantLinks(path, at, n, len(pages[n-1].items) == 0)
 		got := make([]link, 0, len(p.rels))
 		for _, l := range p.rels {
 			got = append(got, link{rel: l.rel, target: pageParam(pageOf(l.target))})
@@ -465,8 +465,11 @@ func (c *client) checkLinks(v world.Viewer, path, key string, pages []listPage) 
 // cursor and links next, then prev, with no first or last (observed
 // 2026-12-01, the issues capture: the twin's issueLink); every other list
 // pages by offset and links prev, next, last, first (observed 2026-11-29).
-func wantLinks(path string, at, n int) []link {
+func wantLinks(path string, at, n int, endsEmpty bool) []link {
 	var want []link
+	if p, _, _ := strings.Cut(path, "?"); strings.Count(p, "/") == 4 && strings.HasPrefix(p, "/repos/") && strings.HasSuffix(p, "/commits") {
+		return wantCommitLinks(at, n, endsEmpty)
+	}
 	if p, _, _ := strings.Cut(path, "?"); strings.Count(p, "/") == 4 && strings.HasPrefix(p, "/repos/") && strings.HasSuffix(p, "/issues") {
 		if at < n {
 			want = append(want, link{rel: "next", target: pageParam(at + 1)})
@@ -484,6 +487,31 @@ func wantLinks(path string, at, n int) []link {
 	}
 	if at != n {
 		want = append(want, link{rel: "last", target: pageParam(n)})
+	}
+	if at > 1 {
+		want = append(want, link{rel: "first", target: pageParam(1)})
+	}
+	return want
+}
+
+// wantCommitLinks is list-commits' Link (captured git-rest 304, merge-ok 30
+// and 73): rel="next" and rel="last" on every full page, even the last of
+// the commits, so following next reads one empty page more, which has no
+// header; rel="last" is the last page with commits.
+func wantCommitLinks(at, n int, endsEmpty bool) []link {
+	last := n
+	if endsEmpty && n > 1 {
+		last = n - 1
+	}
+	if at > last {
+		return nil
+	}
+	var want []link
+	if at > 1 {
+		want = append(want, link{rel: "prev", target: pageParam(at - 1)})
+	}
+	if at < n {
+		want = append(want, link{rel: "next", target: pageParam(at + 1)}, link{rel: "last", target: pageParam(last)})
 	}
 	if at > 1 {
 		want = append(want, link{rel: "first", target: pageParam(1)})

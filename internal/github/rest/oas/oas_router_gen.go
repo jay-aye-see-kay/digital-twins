@@ -32,19 +32,19 @@ var (
 	rn130AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn191AllowedHeaders = map[string]string{
+	rn194AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
+	}
+	rn228AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn220AllowedHeaders = map[string]string{
-		"POST": "Content-Type",
-	}
-	rn212AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn214AllowedHeaders = map[string]string{
+	rn222AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn219AllowedHeaders = map[string]string{
+	rn227AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn9AllowedHeaders = map[string]string{
@@ -71,7 +71,7 @@ var (
 	rn50AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn194AllowedHeaders = map[string]string{
+	rn197AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
 	rn78AllowedHeaders = map[string]string{
@@ -133,29 +133,29 @@ var (
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn195AllowedHeaders = map[string]string{
+	rn198AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn16AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn257AllowedHeaders = map[string]string{
+	rn265AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn233AllowedHeaders = map[string]string{
+	rn241AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn137AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn190AllowedHeaders = map[string]string{
+	rn193AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn226AllowedHeaders = map[string]string{
+	rn234AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
-	rn234AllowedHeaders = map[string]string{
+	rn242AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 )
@@ -1389,7 +1389,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn191AllowedHeaders,
+											allowedHeaders: rn194AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1419,7 +1419,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn220AllowedHeaders,
+											allowedHeaders: rn228AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1465,7 +1465,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn212AllowedHeaders,
+												allowedHeaders: rn220AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "application/json",
 											})
@@ -1582,7 +1582,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn214AllowedHeaders,
+															allowedHeaders: rn222AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -1685,7 +1685,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														default:
 															s.notAllowed(w, r, notAllowedParams{
 																allowedMethods: "DELETE,GET,PUT",
-																allowedHeaders: rn219AllowedHeaders,
+																allowedHeaders: rn227AllowedHeaders,
 																acceptPost:     "",
 																acceptPatch:    "",
 															})
@@ -1923,74 +1923,37 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 								}
 
-							case 'c': // Prefix: "collaborators"
+							case 'c': // Prefix: "co"
 
-								if l := len("collaborators"); len(elem) >= l && elem[0:l] == "collaborators" {
+								if l := len("co"); len(elem) >= l && elem[0:l] == "co" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch r.Method {
-									case "GET":
-										s.handleReposListCollaboratorsRequest([2]string{
-											args[0],
-											args[1],
-										}, elemIsEscaped, w, r)
-									default:
-										s.notAllowed(w, r, notAllowedParams{
-											allowedMethods: "GET",
-											allowedHeaders: nil,
-											acceptPost:     "",
-											acceptPatch:    "",
-										})
-									}
-
-									return
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'l': // Prefix: "llaborators"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("llaborators"); len(elem) >= l && elem[0:l] == "llaborators" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "username"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
-									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
-
 									if len(elem) == 0 {
 										switch r.Method {
-										case "DELETE":
-											s.handleReposRemoveCollaboratorRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
 										case "GET":
-											s.handleReposCheckCollaboratorRequest([3]string{
+											s.handleReposListCollaboratorsRequest([2]string{
 												args[0],
 												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
-										case "PUT":
-											s.handleReposAddCollaboratorRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
 											}, elemIsEscaped, w, r)
 										default:
 											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "DELETE,GET,PUT",
-												allowedHeaders: rn189AllowedHeaders,
+												allowedMethods: "GET",
+												allowedHeaders: nil,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -1999,19 +1962,219 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										return
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/permission"
+									case '/': // Prefix: "/"
 
-										if l := len("/permission"); len(elem) >= l && elem[0:l] == "/permission" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "username"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
+										if len(elem) == 0 {
+											switch r.Method {
+											case "DELETE":
+												s.handleReposRemoveCollaboratorRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											case "GET":
+												s.handleReposCheckCollaboratorRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											case "PUT":
+												s.handleReposAddCollaboratorRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "DELETE,GET,PUT",
+													allowedHeaders: rn189AllowedHeaders,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/permission"
+
+											if l := len("/permission"); len(elem) >= l && elem[0:l] == "/permission" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleReposGetCollaboratorPermissionLevelRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
+										}
+
+									}
+
+								case 'm': // Prefix: "m"
+
+									if l := len("m"); len(elem) >= l && elem[0:l] == "m" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										break
+									}
+									switch elem[0] {
+									case 'm': // Prefix: "mits"
+
+										if l := len("mits"); len(elem) >= l && elem[0:l] == "mits" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
 										if len(elem) == 0 {
+											switch r.Method {
+											case "GET":
+												s.handleReposListCommitsRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "ref"
+											// Match until "/"
+											idx := strings.IndexByte(elem, '/')
+											if idx < 0 {
+												idx = len(elem)
+											}
+											args[2] = elem[:idx]
+											elem = elem[idx:]
+
+											if len(elem) == 0 {
+												switch r.Method {
+												case "GET":
+													s.handleReposGetCommitRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/branches-where-head"
+
+												if l := len("/branches-where-head"); len(elem) >= l && elem[0:l] == "/branches-where-head" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch r.Method {
+													case "GET":
+														s.handleReposListBranchesForHeadCommitRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													default:
+														s.notAllowed(w, r, notAllowedParams{
+															allowedMethods: "GET",
+															allowedHeaders: nil,
+															acceptPost:     "",
+															acceptPatch:    "",
+														})
+													}
+
+													return
+												}
+
+											}
+
+										}
+
+									case 'p': // Prefix: "pare/"
+
+										if l := len("pare/"); len(elem) >= l && elem[0:l] == "pare/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "basehead"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
 											// Leaf node.
 											switch r.Method {
 											case "GET":
-												s.handleReposGetCollaboratorPermissionLevelRequest([3]string{
+												s.handleReposCompareCommitsRequest([3]string{
 													args[0],
 													args[1],
 													args[2],
@@ -2633,7 +2796,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "DELETE,PATCH",
-														allowedHeaders: rn194AllowedHeaders,
+														allowedHeaders: rn197AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "application/json",
 													})
@@ -4641,7 +4804,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "GET,PUT",
-												allowedHeaders: rn195AllowedHeaders,
+												allowedHeaders: rn198AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -4911,7 +5074,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "PATCH",
-										allowedHeaders: rn257AllowedHeaders,
+										allowedHeaders: rn265AllowedHeaders,
 										acceptPost:     "",
 										acceptPatch:    "application/json",
 									})
@@ -5140,7 +5303,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn233AllowedHeaders,
+									allowedHeaders: rn241AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -5328,7 +5491,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn190AllowedHeaders,
+									allowedHeaders: rn193AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -5438,7 +5601,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "DELETE,GET,POST",
-										allowedHeaders: rn226AllowedHeaders,
+										allowedHeaders: rn234AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -5464,7 +5627,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "GET,POST",
-										allowedHeaders: rn234AllowedHeaders,
+										allowedHeaders: rn242AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -7990,98 +8153,246 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 								}
 
-							case 'c': // Prefix: "collaborators"
+							case 'c': // Prefix: "co"
 
-								if l := len("collaborators"); len(elem) >= l && elem[0:l] == "collaborators" {
+								if l := len("co"); len(elem) >= l && elem[0:l] == "co" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch method {
-									case "GET":
-										r.name = ReposListCollaboratorsOperation
-										r.summary = "List repository collaborators"
-										r.operationID = "repos/list-collaborators"
-										r.operationGroup = ""
-										r.pathPattern = "/repos/{owner}/{repo}/collaborators"
-										r.args = args
-										r.count = 2
-										return r, true
-									default:
-										return
-									}
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'l': // Prefix: "llaborators"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("llaborators"); len(elem) >= l && elem[0:l] == "llaborators" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "username"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
-									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
-
 									if len(elem) == 0 {
 										switch method {
-										case "DELETE":
-											r.name = ReposRemoveCollaboratorOperation
-											r.summary = "Remove a repository collaborator"
-											r.operationID = "repos/remove-collaborator"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
-											r.args = args
-											r.count = 3
-											return r, true
 										case "GET":
-											r.name = ReposCheckCollaboratorOperation
-											r.summary = "Check if a user is a repository collaborator"
-											r.operationID = "repos/check-collaborator"
+											r.name = ReposListCollaboratorsOperation
+											r.summary = "List repository collaborators"
+											r.operationID = "repos/list-collaborators"
 											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
+											r.pathPattern = "/repos/{owner}/{repo}/collaborators"
 											r.args = args
-											r.count = 3
-											return r, true
-										case "PUT":
-											r.name = ReposAddCollaboratorOperation
-											r.summary = "Add a repository collaborator"
-											r.operationID = "repos/add-collaborator"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
-											r.args = args
-											r.count = 3
+											r.count = 2
 											return r, true
 										default:
 											return
 										}
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/permission"
+									case '/': // Prefix: "/"
 
-										if l := len("/permission"); len(elem) >= l && elem[0:l] == "/permission" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "username"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
+										if len(elem) == 0 {
+											switch method {
+											case "DELETE":
+												r.name = ReposRemoveCollaboratorOperation
+												r.summary = "Remove a repository collaborator"
+												r.operationID = "repos/remove-collaborator"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "GET":
+												r.name = ReposCheckCollaboratorOperation
+												r.summary = "Check if a user is a repository collaborator"
+												r.operationID = "repos/check-collaborator"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "PUT":
+												r.name = ReposAddCollaboratorOperation
+												r.summary = "Add a repository collaborator"
+												r.operationID = "repos/add-collaborator"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}"
+												r.args = args
+												r.count = 3
+												return r, true
+											default:
+												return
+											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/permission"
+
+											if l := len("/permission"); len(elem) >= l && elem[0:l] == "/permission" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = ReposGetCollaboratorPermissionLevelOperation
+													r.summary = "Get repository permissions for a user"
+													r.operationID = "repos/get-collaborator-permission-level"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}/permission"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+
+										}
+
+									}
+
+								case 'm': // Prefix: "m"
+
+									if l := len("m"); len(elem) >= l && elem[0:l] == "m" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										break
+									}
+									switch elem[0] {
+									case 'm': // Prefix: "mits"
+
+										if l := len("mits"); len(elem) >= l && elem[0:l] == "mits" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
 										if len(elem) == 0 {
+											switch method {
+											case "GET":
+												r.name = ReposListCommitsOperation
+												r.summary = "List commits"
+												r.operationID = "repos/list-commits"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/commits"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "ref"
+											// Match until "/"
+											idx := strings.IndexByte(elem, '/')
+											if idx < 0 {
+												idx = len(elem)
+											}
+											args[2] = elem[:idx]
+											elem = elem[idx:]
+
+											if len(elem) == 0 {
+												switch method {
+												case "GET":
+													r.name = ReposGetCommitOperation
+													r.summary = "Get a commit"
+													r.operationID = "repos/get-commit"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/commits/{ref}"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/branches-where-head"
+
+												if l := len("/branches-where-head"); len(elem) >= l && elem[0:l] == "/branches-where-head" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												if len(elem) == 0 {
+													// Leaf node.
+													switch method {
+													case "GET":
+														r.name = ReposListBranchesForHeadCommitOperation
+														r.summary = "List branches for HEAD commit"
+														r.operationID = "repos/list-branches-for-head-commit"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/commits/{commit_sha}/branches-where-head"
+														r.args = args
+														r.count = 3
+														return r, true
+													default:
+														return
+													}
+												}
+
+											}
+
+										}
+
+									case 'p': // Prefix: "pare/"
+
+										if l := len("pare/"); len(elem) >= l && elem[0:l] == "pare/" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										// Param: "basehead"
+										// Leaf parameter, slashes are prohibited
+										idx := strings.IndexByte(elem, '/')
+										if idx >= 0 {
+											break
+										}
+										args[2] = elem
+										elem = ""
+
+										if len(elem) == 0 {
 											// Leaf node.
 											switch method {
 											case "GET":
-												r.name = ReposGetCollaboratorPermissionLevelOperation
-												r.summary = "Get repository permissions for a user"
-												r.operationID = "repos/get-collaborator-permission-level"
+												r.name = ReposCompareCommitsOperation
+												r.summary = "Compare two commits"
+												r.operationID = "repos/compare-commits"
 												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/collaborators/{username}/permission"
+												r.pathPattern = "/repos/{owner}/{repo}/compare/{basehead}"
 												r.args = args
 												r.count = 3
 												return r, true

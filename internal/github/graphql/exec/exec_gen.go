@@ -32,6 +32,7 @@ type ResolverRoot interface {
 	AddCommentPayload() AddCommentPayloadResolver
 	Bot() BotResolver
 	Commit() CommitResolver
+	Comparison() ComparisonResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
 	IssueType() IssueTypeResolver
@@ -9920,13 +9921,24 @@ type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
 }
 type CommitResolver interface {
+	Additions(ctx context.Context, obj *model.Commit) (int, error)
+
 	Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error)
+
+	ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error)
+
+	Deletions(ctx context.Context, obj *model.Commit) (int, error)
+
+	History(ctx context.Context, obj *model.Commit, after *string, author *model.CommitAuthor, before *string, first *int, last *int, path *string, since *string, until *string) (*model.CommitHistoryConnection, error)
 
 	Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error)
 
 	Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error)
 
 	Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error)
+}
+type ComparisonResolver interface {
+	Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error)
 }
 type IssueResolver interface {
 	AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error)
@@ -10447,6 +10459,8 @@ type ReactionGroupResolver interface {
 	Reactors(ctx context.Context, obj *model.ReactionGroup, after *string, before *string, first *int, last *int) (*model.ReactorConnection, error)
 }
 type RefResolver interface {
+	Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error)
+
 	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
 
 	Target(ctx context.Context, obj *model.Ref) (model.GitObject, error)
@@ -182171,7 +182185,7 @@ func (ec *executionContext) _Commit_additions(ctx context.Context, field graphql
 			return ec.fieldContext_Commit_additions(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Additions, nil
+			return ec.Resolvers.Commit().Additions(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -182182,7 +182196,7 @@ func (ec *executionContext) _Commit_additions(ctx context.Context, field graphql
 	)
 }
 func (ec *executionContext) fieldContext_Commit_additions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Commit", field, false, false, "Int")
+	return graphql.NewScalarFieldContext("Commit", field, true, true, "Int")
 }
 
 func (ec *executionContext) _Commit_associatedPullRequests(ctx context.Context, field graphql.CollectedField, obj *model.Commit) (ret graphql.Marshaler) {
@@ -182425,7 +182439,7 @@ func (ec *executionContext) _Commit_changedFilesIfAvailable(ctx context.Context,
 			return ec.fieldContext_Commit_changedFilesIfAvailable(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ChangedFilesIfAvailable, nil
+			return ec.Resolvers.Commit().ChangedFilesIfAvailable(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
@@ -182436,7 +182450,7 @@ func (ec *executionContext) _Commit_changedFilesIfAvailable(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_Commit_changedFilesIfAvailable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Commit", field, false, false, "Int")
+	return graphql.NewScalarFieldContext("Commit", field, true, true, "Int")
 }
 
 func (ec *executionContext) _Commit_checkSuites(ctx context.Context, field graphql.CollectedField, obj *model.Commit) (ret graphql.Marshaler) {
@@ -182658,7 +182672,7 @@ func (ec *executionContext) _Commit_deletions(ctx context.Context, field graphql
 			return ec.fieldContext_Commit_deletions(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Deletions, nil
+			return ec.Resolvers.Commit().Deletions(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -182669,7 +182683,7 @@ func (ec *executionContext) _Commit_deletions(ctx context.Context, field graphql
 	)
 }
 func (ec *executionContext) fieldContext_Commit_deletions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Commit", field, false, false, "Int")
+	return graphql.NewScalarFieldContext("Commit", field, true, true, "Int")
 }
 
 func (ec *executionContext) _Commit_deployments(ctx context.Context, field graphql.CollectedField, obj *model.Commit) (ret graphql.Marshaler) {
@@ -182767,7 +182781,8 @@ func (ec *executionContext) _Commit_history(ctx context.Context, field graphql.C
 			return ec.fieldContext_Commit_history(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.History, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().History(ctx, obj, fc.Args["after"].(*string), fc.Args["author"].(*model.CommitAuthor), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["path"].(*string), fc.Args["since"].(*string), fc.Args["until"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CommitHistoryConnection) graphql.Marshaler {
@@ -182781,8 +182796,8 @@ func (ec *executionContext) fieldContext_Commit_history(ctx context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CommitHistoryConnection(ctx, field)
 		},
@@ -185396,7 +185411,8 @@ func (ec *executionContext) _Comparison_commits(ctx context.Context, field graph
 			return ec.fieldContext_Comparison_commits(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Commits, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Comparison().Commits(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ComparisonCommitConnection) graphql.Marshaler {
@@ -185410,8 +185426,8 @@ func (ec *executionContext) fieldContext_Comparison_commits(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Comparison",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ComparisonCommitConnection(ctx, field)
 		},
@@ -300654,7 +300670,8 @@ func (ec *executionContext) _Ref_compare(ctx context.Context, field graphql.Coll
 			return ec.fieldContext_Ref_compare(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Compare, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Ref().Compare(ctx, obj, fc.Args["headRef"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Comparison) graphql.Marshaler {
@@ -300668,8 +300685,8 @@ func (ec *executionContext) fieldContext_Ref_compare(ctx context.Context, field 
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Comparison(ctx, field)
 		},
@@ -412869,10 +412886,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "additions":
-			out.Values[i] = ec._Commit_additions(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_additions(ctx, field, obj)
+				})
 		case "associatedPullRequests":
 			out.Values[i] = ec._Commit_associatedPullRequests(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -412910,10 +412928,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "changedFilesIfAvailable":
-			out.Values[i] = ec._Commit_changedFilesIfAvailable(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_changedFilesIfAvailable(ctx, field, obj)
+				})
 		case "checkSuites":
 			out.Values[i] = ec._Commit_checkSuites(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -412950,10 +412969,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deletions":
-			out.Values[i] = ec._Commit_deletions(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_deletions(ctx, field, obj)
+				})
 		case "deployments":
 			out.Values[i] = ec._Commit_deployments(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -412965,10 +412985,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "history":
-			out.Values[i] = ec._Commit_history(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_history(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._Commit_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -413781,37 +413802,38 @@ func (ec *executionContext) _Comparison(ctx context.Context, sel ast.SelectionSe
 		case "aheadBy":
 			out.Values[i] = ec._Comparison_aheadBy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "baseTarget":
 			out.Values[i] = ec._Comparison_baseTarget(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "behindBy":
 			out.Values[i] = ec._Comparison_behindBy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commits":
-			out.Values[i] = ec._Comparison_commits(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Comparison_commits(ctx, field, obj)
+				})
 		case "headTarget":
 			out.Values[i] = ec._Comparison_headTarget(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Comparison_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "status":
 			out.Values[i] = ec._Comparison_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -449817,10 +449839,11 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "compare":
-			out.Values[i] = ec._Ref_compare(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_compare(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._Ref_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

@@ -1519,3 +1519,26 @@ Tag.message
 Tag.tagger
 Tag.target
 Tag.repository
+
+# Card 109: a commit's history and changes, and a ref compared with another
+# (believed: no git-graphql recording yet). A comparison's id and
+# authorCount wait for a capture.
+Commit.history
+Commit.additions
+Commit.deletions
+Commit.changedFilesIfAvailable
+CommitHistoryConnection.edges
+CommitHistoryConnection.nodes
+CommitHistoryConnection.pageInfo
+CommitHistoryConnection.totalCount
+Ref.compare
+Comparison.aheadBy
+Comparison.behindBy
+Comparison.baseTarget
+Comparison.headTarget
+Comparison.status
+Comparison.commits
+ComparisonCommitConnection.edges
+ComparisonCommitConnection.nodes
+ComparisonCommitConnection.pageInfo
+ComparisonCommitConnection.totalCount

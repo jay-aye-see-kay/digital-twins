@@ -30,5 +30,6 @@ func gitRESTDone() []int {
 	return slices.Concat(
 		stepRange(2, 7), stepRange(30, 31), stepRange(34, 35), stepRange(38, 39), stepRange(47, 251), stepRange(361, 362), stepRange(365, 366), stepRange(369, 370), stepRange(383, 386), stepRange(388, 389), stepRange(391, 448), stepRange(453, 511), stepRange(513, 516), stepRange(518, 575), stepRange(577, 578),
 		[]int{10, 13, 17, 21, 25, 42, 265, 340, 373, 592, 667},
+		[]int{303, 305, 306, 307, 308, 309, 310, 312, 313, 316, 319, 320, 322, 323, 634, 635, 640, 643, 646, 649, 650},
 	)
 }

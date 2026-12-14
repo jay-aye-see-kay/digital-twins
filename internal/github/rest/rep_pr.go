@@ -242,17 +242,24 @@ func (x *exchange) milestone(m prproj.Milestone) *obj {
 // patch is absent when GitHub shows none (binary, too large, or empty), and
 // previous_filename is sent only for a rename, last (observed 2026-12-01).
 func (x *exchange) file(p prproj.Pull, f prproj.File) *obj {
-	at := p.HeadSHA
+	return x.fileAt(p.Repo, p.HeadSHA, p.BaseSHA, f)
+}
+
+// fileAt is a changed file of repo from base to head: its URLs name head,
+// or base for a removed file (observed: a pull request's base, a commit's
+// parent).
+func (x *exchange) fileAt(repo, head, base string, f prproj.File) *obj {
+	at := head
 	if f.Status == "removed" {
-		at = p.BaseSHA
+		at = base
 	}
 	path := url.PathEscape(f.Path)
 	return newObj().
 		set("sha", f.BlobSHA).set("filename", f.Path).set("status", f.Status).
 		set("additions", f.Additions).set("deletions", f.Deletions).set("changes", f.Additions+f.Deletions).
-		set("blob_url", fmt.Sprintf("%s%s/blob/%s/%s", webURL, p.Repo, at, path)).
-		set("raw_url", fmt.Sprintf("%s%s/raw/%s/%s", webURL, p.Repo, at, path)).
-		set("contents_url", fmt.Sprintf("%s/contents/%s?ref=%s", x.repoAPI(p.Repo), path, at)).
+		set("blob_url", fmt.Sprintf("%s%s/blob/%s/%s", webURL, repo, at, path)).
+		set("raw_url", fmt.Sprintf("%s%s/raw/%s/%s", webURL, repo, at, path)).
+		set("contents_url", fmt.Sprintf("%s/contents/%s?ref=%s", x.repoAPI(repo), path, at)).
 		setIf(f.Patch != "", "patch", f.Patch).
 		setIf(f.PreviousPath != "", "previous_filename", f.PreviousPath)
 }

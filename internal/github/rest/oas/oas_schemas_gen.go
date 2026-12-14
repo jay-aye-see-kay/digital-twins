@@ -7426,6 +7426,7 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
+func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
@@ -7512,6 +7513,69 @@ func (s *Blob) SetNodeID(val string) {
 }
 
 func (*Blob) gitGetBlobRes() {}
+
+// Branch Short.
+// Ref: #/components/schemas/branch-short
+type BranchShort struct {
+	Name      string            `json:"name"`
+	Commit    BranchShortCommit `json:"commit"`
+	Protected bool              `json:"protected"`
+}
+
+// GetName returns the value of Name.
+func (s *BranchShort) GetName() string {
+	return s.Name
+}
+
+// GetCommit returns the value of Commit.
+func (s *BranchShort) GetCommit() BranchShortCommit {
+	return s.Commit
+}
+
+// GetProtected returns the value of Protected.
+func (s *BranchShort) GetProtected() bool {
+	return s.Protected
+}
+
+// SetName sets the value of Name.
+func (s *BranchShort) SetName(val string) {
+	s.Name = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *BranchShort) SetCommit(val BranchShortCommit) {
+	s.Commit = val
+}
+
+// SetProtected sets the value of Protected.
+func (s *BranchShort) SetProtected(val bool) {
+	s.Protected = val
+}
+
+type BranchShortCommit struct {
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *BranchShortCommit) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *BranchShortCommit) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *BranchShortCommit) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *BranchShortCommit) SetURL(val string) {
+	s.URL = val
+}
 
 // Collaborator.
 // Ref: #/components/schemas/collaborator
@@ -7819,6 +7883,8 @@ type Commit struct {
 	Author      NilCommitAuthor     `json:"author"`
 	Committer   NilCommitCommitter  `json:"committer"`
 	Parents     []CommitParentsItem `json:"parents"`
+	Stats       OptCommitStats      `json:"stats"`
+	Files       []DiffEntry         `json:"files"`
 }
 
 // GetURL returns the value of URL.
@@ -7866,6 +7932,16 @@ func (s *Commit) GetParents() []CommitParentsItem {
 	return s.Parents
 }
 
+// GetStats returns the value of Stats.
+func (s *Commit) GetStats() OptCommitStats {
+	return s.Stats
+}
+
+// GetFiles returns the value of Files.
+func (s *Commit) GetFiles() []DiffEntry {
+	return s.Files
+}
+
 // SetURL sets the value of URL.
 func (s *Commit) SetURL(val string) {
 	s.URL = val
@@ -7910,6 +7986,18 @@ func (s *Commit) SetCommitter(val NilCommitCommitter) {
 func (s *Commit) SetParents(val []CommitParentsItem) {
 	s.Parents = val
 }
+
+// SetStats sets the value of Stats.
+func (s *Commit) SetStats(val OptCommitStats) {
+	s.Stats = val
+}
+
+// SetFiles sets the value of Files.
+func (s *Commit) SetFiles(val []DiffEntry) {
+	s.Files = val
+}
+
+func (*Commit) reposGetCommitRes() {}
 
 // CommitAuthor represents sum type.
 type CommitAuthor struct {
@@ -8146,6 +8234,211 @@ func NewEmptyObjectCommitCommitter(v EmptyObject) CommitCommitter {
 	return s
 }
 
+// Commit Comparison.
+// Ref: #/components/schemas/commit-comparison
+type CommitComparison struct {
+	URL             string                 `json:"url"`
+	HTMLURL         string                 `json:"html_url"`
+	PermalinkURL    string                 `json:"permalink_url"`
+	DiffURL         string                 `json:"diff_url"`
+	PatchURL        string                 `json:"patch_url"`
+	BaseCommit      Commit                 `json:"base_commit"`
+	MergeBaseCommit Commit                 `json:"merge_base_commit"`
+	Status          CommitComparisonStatus `json:"status"`
+	AheadBy         int                    `json:"ahead_by"`
+	BehindBy        int                    `json:"behind_by"`
+	TotalCommits    int                    `json:"total_commits"`
+	Commits         []Commit               `json:"commits"`
+	Files           []DiffEntry            `json:"files"`
+}
+
+// GetURL returns the value of URL.
+func (s *CommitComparison) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *CommitComparison) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetPermalinkURL returns the value of PermalinkURL.
+func (s *CommitComparison) GetPermalinkURL() string {
+	return s.PermalinkURL
+}
+
+// GetDiffURL returns the value of DiffURL.
+func (s *CommitComparison) GetDiffURL() string {
+	return s.DiffURL
+}
+
+// GetPatchURL returns the value of PatchURL.
+func (s *CommitComparison) GetPatchURL() string {
+	return s.PatchURL
+}
+
+// GetBaseCommit returns the value of BaseCommit.
+func (s *CommitComparison) GetBaseCommit() Commit {
+	return s.BaseCommit
+}
+
+// GetMergeBaseCommit returns the value of MergeBaseCommit.
+func (s *CommitComparison) GetMergeBaseCommit() Commit {
+	return s.MergeBaseCommit
+}
+
+// GetStatus returns the value of Status.
+func (s *CommitComparison) GetStatus() CommitComparisonStatus {
+	return s.Status
+}
+
+// GetAheadBy returns the value of AheadBy.
+func (s *CommitComparison) GetAheadBy() int {
+	return s.AheadBy
+}
+
+// GetBehindBy returns the value of BehindBy.
+func (s *CommitComparison) GetBehindBy() int {
+	return s.BehindBy
+}
+
+// GetTotalCommits returns the value of TotalCommits.
+func (s *CommitComparison) GetTotalCommits() int {
+	return s.TotalCommits
+}
+
+// GetCommits returns the value of Commits.
+func (s *CommitComparison) GetCommits() []Commit {
+	return s.Commits
+}
+
+// GetFiles returns the value of Files.
+func (s *CommitComparison) GetFiles() []DiffEntry {
+	return s.Files
+}
+
+// SetURL sets the value of URL.
+func (s *CommitComparison) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *CommitComparison) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetPermalinkURL sets the value of PermalinkURL.
+func (s *CommitComparison) SetPermalinkURL(val string) {
+	s.PermalinkURL = val
+}
+
+// SetDiffURL sets the value of DiffURL.
+func (s *CommitComparison) SetDiffURL(val string) {
+	s.DiffURL = val
+}
+
+// SetPatchURL sets the value of PatchURL.
+func (s *CommitComparison) SetPatchURL(val string) {
+	s.PatchURL = val
+}
+
+// SetBaseCommit sets the value of BaseCommit.
+func (s *CommitComparison) SetBaseCommit(val Commit) {
+	s.BaseCommit = val
+}
+
+// SetMergeBaseCommit sets the value of MergeBaseCommit.
+func (s *CommitComparison) SetMergeBaseCommit(val Commit) {
+	s.MergeBaseCommit = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CommitComparison) SetStatus(val CommitComparisonStatus) {
+	s.Status = val
+}
+
+// SetAheadBy sets the value of AheadBy.
+func (s *CommitComparison) SetAheadBy(val int) {
+	s.AheadBy = val
+}
+
+// SetBehindBy sets the value of BehindBy.
+func (s *CommitComparison) SetBehindBy(val int) {
+	s.BehindBy = val
+}
+
+// SetTotalCommits sets the value of TotalCommits.
+func (s *CommitComparison) SetTotalCommits(val int) {
+	s.TotalCommits = val
+}
+
+// SetCommits sets the value of Commits.
+func (s *CommitComparison) SetCommits(val []Commit) {
+	s.Commits = val
+}
+
+// SetFiles sets the value of Files.
+func (s *CommitComparison) SetFiles(val []DiffEntry) {
+	s.Files = val
+}
+
+func (*CommitComparison) reposCompareCommitsRes() {}
+
+type CommitComparisonStatus string
+
+const (
+	CommitComparisonStatusDiverged  CommitComparisonStatus = "diverged"
+	CommitComparisonStatusAhead     CommitComparisonStatus = "ahead"
+	CommitComparisonStatusBehind    CommitComparisonStatus = "behind"
+	CommitComparisonStatusIdentical CommitComparisonStatus = "identical"
+)
+
+// AllValues returns all CommitComparisonStatus values.
+func (CommitComparisonStatus) AllValues() []CommitComparisonStatus {
+	return []CommitComparisonStatus{
+		CommitComparisonStatusDiverged,
+		CommitComparisonStatusAhead,
+		CommitComparisonStatusBehind,
+		CommitComparisonStatusIdentical,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CommitComparisonStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case CommitComparisonStatusDiverged:
+		return []byte(s), nil
+	case CommitComparisonStatusAhead:
+		return []byte(s), nil
+	case CommitComparisonStatusBehind:
+		return []byte(s), nil
+	case CommitComparisonStatusIdentical:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CommitComparisonStatus) UnmarshalText(data []byte) error {
+	switch CommitComparisonStatus(data) {
+	case CommitComparisonStatusDiverged:
+		*s = CommitComparisonStatusDiverged
+		return nil
+	case CommitComparisonStatusAhead:
+		*s = CommitComparisonStatusAhead
+		return nil
+	case CommitComparisonStatusBehind:
+		*s = CommitComparisonStatusBehind
+		return nil
+	case CommitComparisonStatusIdentical:
+		*s = CommitComparisonStatusIdentical
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type CommitParentsItem struct {
 	Sha     string    `json:"sha"`
 	URL     string    `json:"url"`
@@ -8180,6 +8473,42 @@ func (s *CommitParentsItem) SetURL(val string) {
 // SetHTMLURL sets the value of HTMLURL.
 func (s *CommitParentsItem) SetHTMLURL(val OptString) {
 	s.HTMLURL = val
+}
+
+type CommitStats struct {
+	Additions OptInt `json:"additions"`
+	Deletions OptInt `json:"deletions"`
+	Total     OptInt `json:"total"`
+}
+
+// GetAdditions returns the value of Additions.
+func (s *CommitStats) GetAdditions() OptInt {
+	return s.Additions
+}
+
+// GetDeletions returns the value of Deletions.
+func (s *CommitStats) GetDeletions() OptInt {
+	return s.Deletions
+}
+
+// GetTotal returns the value of Total.
+func (s *CommitStats) GetTotal() OptInt {
+	return s.Total
+}
+
+// SetAdditions sets the value of Additions.
+func (s *CommitStats) SetAdditions(val OptInt) {
+	s.Additions = val
+}
+
+// SetDeletions sets the value of Deletions.
+func (s *CommitStats) SetDeletions(val OptInt) {
+	s.Deletions = val
+}
+
+// SetTotal sets the value of Total.
+func (s *CommitStats) SetTotal(val OptInt) {
+	s.Total = val
 }
 
 // Diff Entry.
@@ -28261,6 +28590,52 @@ func (o OptCollaboratorPermissions) Or(d CollaboratorPermissions) CollaboratorPe
 	return d
 }
 
+// NewOptCommitStats returns new OptCommitStats with value set to v.
+func NewOptCommitStats(v CommitStats) OptCommitStats {
+	return OptCommitStats{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCommitStats is optional CommitStats.
+type OptCommitStats struct {
+	Value CommitStats
+	Set   bool
+}
+
+// IsSet returns true if OptCommitStats was set.
+func (o OptCommitStats) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCommitStats) Reset() {
+	var v CommitStats
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCommitStats) SetTo(v CommitStats) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCommitStats) Get() (v CommitStats, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCommitStats) Or(d CommitStats) CommitStats {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptDateTime returns new OptDateTime with value set to v.
 func NewOptDateTime(v time.Time) OptDateTime {
 	return OptDateTime{
@@ -45198,6 +45573,46 @@ type ReposCheckCollaboratorNotFound struct{}
 
 func (*ReposCheckCollaboratorNotFound) reposCheckCollaboratorRes() {}
 
+type ReposCompareCommitsInternalServerError BasicError
+
+func (*ReposCompareCommitsInternalServerError) reposCompareCommitsRes() {}
+
+type ReposCompareCommitsNotFound BasicError
+
+func (*ReposCompareCommitsNotFound) reposCompareCommitsRes() {}
+
+type ReposCompareCommitsOKApplicationVndGithubDiff struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposCompareCommitsOKApplicationVndGithubDiff) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposCompareCommitsOKApplicationVndGithubDiff) reposCompareCommitsRes() {}
+
+type ReposCompareCommitsOKApplicationVndGithubPatch struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposCompareCommitsOKApplicationVndGithubPatch) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposCompareCommitsOKApplicationVndGithubPatch) reposCompareCommitsRes() {}
+
 type ReposCreateForAuthenticatedUserApplicationJSONBadRequest BasicError
 
 func (*ReposCreateForAuthenticatedUserApplicationJSONBadRequest) reposCreateForAuthenticatedUserRes() {
@@ -46382,6 +46797,70 @@ type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
 
+type ReposGetCommitConflict BasicError
+
+func (*ReposGetCommitConflict) reposGetCommitRes() {}
+
+type ReposGetCommitInternalServerError BasicError
+
+func (*ReposGetCommitInternalServerError) reposGetCommitRes() {}
+
+type ReposGetCommitNotFound BasicError
+
+func (*ReposGetCommitNotFound) reposGetCommitRes() {}
+
+type ReposGetCommitOKApplicationVndGithubDiff struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposGetCommitOKApplicationVndGithubDiff) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposGetCommitOKApplicationVndGithubDiff) reposGetCommitRes() {}
+
+type ReposGetCommitOKApplicationVndGithubPatch struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposGetCommitOKApplicationVndGithubPatch) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposGetCommitOKApplicationVndGithubPatch) reposGetCommitRes() {}
+
+type ReposGetCommitOKApplicationVndGithubSha struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposGetCommitOKApplicationVndGithubSha) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*ReposGetCommitOKApplicationVndGithubSha) reposGetCommitRes() {}
+
+type ReposGetCommitTooManyRequests BasicError
+
+func (*ReposGetCommitTooManyRequests) reposGetCommitRes() {}
+
 type ReposGetForbidden BasicError
 
 func (*ReposGetForbidden) reposGetRes() {}
@@ -46393,6 +46872,10 @@ func (*ReposGetMovedPermanently) reposGetRes() {}
 type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
+
+type ReposListBranchesForHeadCommitOKApplicationJSON []BranchShort
+
+func (*ReposListBranchesForHeadCommitOKApplicationJSON) reposListBranchesForHeadCommitRes() {}
 
 // ReposListCollaboratorsOKHeaders wraps []Collaborator with response headers.
 type ReposListCollaboratorsOKHeaders struct {
@@ -46421,6 +46904,54 @@ func (s *ReposListCollaboratorsOKHeaders) SetResponse(val []Collaborator) {
 }
 
 func (*ReposListCollaboratorsOKHeaders) reposListCollaboratorsRes() {}
+
+type ReposListCommitsApplicationJSONBadRequest BasicError
+
+func (*ReposListCommitsApplicationJSONBadRequest) reposListCommitsRes() {}
+
+type ReposListCommitsConflict BasicError
+
+func (*ReposListCommitsConflict) reposListCommitsRes() {}
+
+type ReposListCommitsInternalServerError BasicError
+
+func (*ReposListCommitsInternalServerError) reposListCommitsRes() {}
+
+type ReposListCommitsNotFound BasicError
+
+func (*ReposListCommitsNotFound) reposListCommitsRes() {}
+
+// ReposListCommitsOKHeaders wraps []Commit with response headers.
+type ReposListCommitsOKHeaders struct {
+	Link     OptString
+	Response []Commit
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListCommitsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListCommitsOKHeaders) GetResponse() []Commit {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListCommitsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListCommitsOKHeaders) SetResponse(val []Commit) {
+	s.Response = val
+}
+
+func (*ReposListCommitsOKHeaders) reposListCommitsRes() {}
+
+type ReposListCommitsTooManyRequests BasicError
+
+func (*ReposListCommitsTooManyRequests) reposListCommitsRes() {}
 
 type ReposListForAuthenticatedUserForbidden BasicError
 
@@ -50120,6 +50651,7 @@ func (*ScimError) issuesListEventsForTimelineRes()     {}
 func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
 func (*ScimError) issuesRemoveSubIssueRes()            {}
 func (*ScimError) reposCreateForAuthenticatedUserRes() {}
+func (*ScimError) reposListCommitsRes()                {}
 func (*ScimError) reposListForksRes()                  {}
 
 type SearchIssuesAndPullRequestsForbidden BasicError
@@ -50831,6 +51363,8 @@ func (*ServiceUnavailable) issuesUnpinCommentRes()          {}
 func (*ServiceUnavailable) issuesUpdateRes()                {}
 func (*ServiceUnavailable) pullsGetRes()                    {}
 func (*ServiceUnavailable) pullsListFilesRes()              {}
+func (*ServiceUnavailable) reposCompareCommitsRes()         {}
+func (*ServiceUnavailable) reposGetCommitRes()              {}
 func (*ServiceUnavailable) searchIssuesAndPullRequestsRes() {}
 func (*ServiceUnavailable) searchReposRes()                 {}
 func (*ServiceUnavailable) searchUsersRes()                 {}
@@ -55186,8 +55720,12 @@ func (*ValidationError) reactionsCreateForIssueCommentRes()                     
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
 func (*ValidationError) reposAddCollaboratorRes()                               {}
+func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
+func (*ValidationError) reposGetCommitRes()                                     {}
+func (*ValidationError) reposListBranchesForHeadCommitRes()                     {}
+func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
 func (*ValidationError) reposUpdateRes()                                        {}

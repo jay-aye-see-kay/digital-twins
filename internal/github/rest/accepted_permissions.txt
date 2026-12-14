@@ -291,3 +291,7 @@ git/create-commit                              | contents=write
 git/get-commit                                 | contents=read
 git/create-tag                                 | contents=write
 git/get-tag                                    | contents=read
+repos/list-commits                             | contents=read
+repos/get-commit                               | contents=read
+repos/compare-commits                          | contents=read
+repos/list-branches-for-head-commit            | contents=read

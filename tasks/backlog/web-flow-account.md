@@ -1,0 +1,5 @@
+# GitHub's web-flow account
+
+Card 109 found that GitHub's REST commits name the `web-flow` account (`"login": "web-flow"`, user ID 19864447, `type: User`) as the committer of the commits GitHub makes itself: a repository's initial commit, a web merge, a squash or rebase from the button. Their committer is `GitHub <noreply@github.com>`, which the twin now writes (`gitmodel.RootCommit`), but no account owns that address, so the twin's `committer` is null where GitHub's is the account. Declared as `causeWebFlowAccount` in `internal/fidelity/declarations_109_commits.go`, on every commit read.
+
+Model `web-flow` as an account the world always has (as `ghost` is for deleted users), owning `noreply@github.com`, with GitHub's database ID, node ID and avatar, and check what GraphQL's `GitActor.user` answers for it (no capture yet: card 051's `git-graphql`). Then drop the declaration and see which steps still diverge. The signature GitHub makes with its web-flow key is a separate cause (`causeWebFlow`, card 111).

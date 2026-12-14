@@ -163,10 +163,14 @@ func (c *mediaChoice) readParams(a acceptRanges, opID string) {
 		switch {
 		case strings.HasSuffix(p, "-preview"):
 		case p == mediaDiff || p == mediaPatch:
-			if opID == opPullsGet && c.param == "" {
+			if (opID == opPullsGet || opID == opReposGetCommit || opID == opReposCompare) && c.param == "" {
 				c.param = p
 			}
 		case p == mediaSHA && opID == opPullsGet:
+		case p == mediaSHA && opID == opReposGetCommit:
+			if c.param == "" {
+				c.param = p // the commit's SHA (card 109; captured media-types 056)
+			}
 		case p == mediaRaw && opID == opGitGetBlob:
 			if c.param == "" {
 				c.param = p // a blob's bytes (card 108; captured git-rest 084)

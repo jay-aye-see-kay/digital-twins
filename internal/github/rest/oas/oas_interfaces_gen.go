@@ -481,6 +481,10 @@ type ReposCheckCollaboratorRes interface {
 	reposCheckCollaboratorRes()
 }
 
+type ReposCompareCommitsRes interface {
+	reposCompareCommitsRes()
+}
+
 type ReposCreateForAuthenticatedUserRes interface {
 	reposCreateForAuthenticatedUserRes()
 }
@@ -505,12 +509,24 @@ type ReposGetCollaboratorPermissionLevelRes interface {
 	reposGetCollaboratorPermissionLevelRes()
 }
 
+type ReposGetCommitRes interface {
+	reposGetCommitRes()
+}
+
 type ReposGetRes interface {
 	reposGetRes()
 }
 
+type ReposListBranchesForHeadCommitRes interface {
+	reposListBranchesForHeadCommitRes()
+}
+
 type ReposListCollaboratorsRes interface {
 	reposListCollaboratorsRes()
+}
+
+type ReposListCommitsRes interface {
+	reposListCommitsRes()
 }
 
 type ReposListForAuthenticatedUserRes interface {

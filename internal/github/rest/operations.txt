@@ -305,3 +305,9 @@ git/create-commit
 git/get-commit
 git/create-tag
 git/get-tag
+
+# Repository commits (card 109)
+repos/list-commits
+repos/get-commit
+repos/compare-commits
+repos/list-branches-for-head-commit

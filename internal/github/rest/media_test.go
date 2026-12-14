@@ -50,13 +50,13 @@ func TestNegotiate(t *testing.T) {
 		// 094), not its representation.
 		{name: "a comment's full", op: "issues/get-comment", accept: []string{"application/vnd.github.v3.full+json"}, header: "github.v3; param=full; format=json"},
 		{name: "a comment's html", op: "issues/list-comments", accept: []string{"application/vnd.github.html+json"}, header: "github.v3; param=html; format=json"},
+		{name: "a commit's sha", op: "repos/get-commit", accept: []string{"application/vnd.github.sha"}, param: mediaSHA, header: "github.v3; param=sha"},
 		{name: "a pull request's sha", op: opPullsGet, accept: []string{"application/vnd.github.sha"}, header: "github.v3; param=sha"},
 		// Not acceptable: a 415.
 		{name: "HTML", op: opPullsGet, accept: []string{"text/html"}, header: unknown, notAcceptable: true},
 		// Not implemented.
 		{name: "raw", op: opPullsGet, accept: []string{"application/vnd.github.raw+json"}, unsupported: "application/vnd.github.raw+json", header: "github.v3; param=raw; format=json"},
 		{name: "full of an issue", op: "issues/get", accept: []string{"application/vnd.github.v3.full+json"}, unsupported: "application/vnd.github.v3.full+json", header: "github.v3; param=full; format=json"},
-		{name: "a commit's sha", op: "repos/get-commit", accept: []string{"application/vnd.github.sha"}, unsupported: "application/vnd.github.sha", header: "github.v3; param=sha"},
 		{name: "too many parts", op: opPullsGet, accept: []string{"application/vnd.github.v3.diff.patch"}, unsupported: "application/vnd.github.v3.diff.patch"},
 		{name: "not quite GitHub's", op: "repos/get", accept: []string{"application/vnd.githubx"}, unsupported: "application/vnd.githubx"},
 	} {

@@ -237,16 +237,20 @@ func (c *Commit) body() []byte {
 }
 
 // RootCommit is the initial commit GitHub makes when a repository is created
-// with a README: one file, README.md, with no parent, authored and committed
-// by the creator when it was created. The README is "# name" with no newline,
-// or with a description "# name", a newline, the description and a newline
-// (captured: new-repos 021, 27 bytes for "# cap-init-..."; git-rest 016).
+// with a README: one file, README.md, with no parent, authored by the creator
+// and committed by GitHub <noreply@github.com> when it was created
+// (captured: new-repos 019, git-rest 303; signed with GitHub's web-flow key,
+// which the twin can't reproduce). The README is "# name" with
+// no newline, or with a description "# name", a newline, the description and
+// a newline (captured: new-repos 021, 27 bytes for "# cap-init-...";
+// git-rest 016).
 func RootCommit(name, description string, who Signature) *Commit {
 	readme := "# " + name
 	if description != "" {
 		readme += "\n" + description + "\n"
 	}
-	return finish(nil, map[string]string{"README.md": readme}, nil, who, who, "Initial commit")
+	committer := Signature{Name: "GitHub", Email: "noreply@github.com", When: who.When}
+	return finish(nil, map[string]string{"README.md": readme}, nil, who, committer, "Initial commit")
 }
 
 func objectSHA(kind string, body []byte) string {

@@ -90,6 +90,17 @@ Served over:
 
 Node IDs are `B_`, `TR_`, `TA_` and `C_` with the repository's ID and the SHA (`ids.NodeGitObject`); a commit made before 2022 has the legacy form, as GitHub's does (`ids.LegacyCommitsBefore`). The agreement suite compares blobs, trees, commits and tags over both APIs (`gitobject_entities.go`, `writes_gitobject_test.go`).
 
+## History
+
+A repository's commits are read as git reads them (card [109](../tasks/done/109-repository-commits-api.md)): `gitmodel.Store.Log` walks from a commit newest first, by committer date and then topology as `git log` does, and `prproj.Reader.History` filters the walk. A path keeps the commits whose diff against the first parent touches it; an author or committer is a login (any email of that account) or an email, ignoring case; since and until bound the committer date, inclusive. Two commits compare as git's three-dot range: the merge base, the commits from it to head (oldest first) and the commits behind (`prproj.GitObjects.Compare`), with GitHub's `identical`, `ahead`, `behind` and `diverged`.
+
+Served over:
+
+- **REST** (`service_commit.go`): `repos/list-commits` (`sha`, `path`, `author`, `committer`, `since`, `until`; an empty repository is a 409; its own `Link`, with `next` and `last` on every full page, even the last, captured), `repos/get-commit` (by a branch, tag or SHA, with `files` and `stats`; a name that names nothing is a 422 "No commit found for SHA"; the diff, patch and `sha` media types), `repos/compare-commits` (`base...head`; two dots, a single name or a missing end is a 404, captured; the diff and patch media types) and `repos/list-branches-for-head-commit`. Captured in `git-rest` 303 to 323 and 630 to 650, `new-repos`, `forks`, `merge-ok` and `media-types`. Not implemented, as no capture shows them: a page of a commit's or comparison's files (GitHub's past 300), a comparison of more than 250 commits, one across forks (`owner:ref`), two commits with no merge base, a merge commit's patch, a since or until that isn't an RFC 3339 time, and a list from a revision that names nothing.
+- **GraphQL** (`resolver_commit_history.go`): `Commit.history` (`path`, `author` by `id` or `emails`, `since` and `until`; positional cursors), `Commit.additions`, `deletions` and `changedFilesIfAvailable` (against the first parent), and `Ref.compare(headRef:)` (`Comparison` with `status`, `aheadBy`, `behindBy`, `baseTarget`, `headTarget` and `commits`; null when either end isn't a commit). `Comparison.id` and `authorCount` are not implemented. Believed until card 051's `git-graphql` recording.
+
+The agreement suite compares a repository's history, one commit and comparisons over both APIs (`commit_entities.go`); the branches a commit heads have no GraphQL field (`TestCommitReads`). GitHub links a commit to an account by its email, and the commits its web flow makes to its `web-flow` account, which the twin doesn't model yet ([web-flow account](../tasks/backlog/web-flow-account.md)).
+
 ## Not built yet
 
 - **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).

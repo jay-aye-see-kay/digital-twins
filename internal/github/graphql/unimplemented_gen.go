@@ -35,6 +35,12 @@ func (Unimplemented) Commit() exec.CommitResolver { return UnimplementedCommit{}
 // UnimplementedCommit answers "not implemented" for every field of Commit.
 type UnimplementedCommit struct{}
 
+// Comparison returns exec.ComparisonResolver implementation.
+func (Unimplemented) Comparison() exec.ComparisonResolver { return UnimplementedComparison{} }
+
+// UnimplementedComparison answers "not implemented" for every field of Comparison.
+type UnimplementedComparison struct{}
+
 // Issue returns exec.IssueResolver implementation.
 func (Unimplemented) Issue() exec.IssueResolver { return UnimplementedIssue{} }
 
@@ -215,8 +221,24 @@ func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int
 	var zero string
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) Additions(ctx context.Context, obj *model.Commit) (int, error) {
+	var zero int
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error) {
 	var zero *model.GitActorConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error) {
+	var zero *int
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) Deletions(ctx context.Context, obj *model.Commit) (int, error) {
+	var zero int
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) History(ctx context.Context, obj *model.Commit, after *string, author *model.CommitAuthor, before *string, first *int, last *int, path *string, since *string, until *string) (*model.CommitHistoryConnection, error) {
+	var zero *model.CommitHistoryConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error) {
@@ -229,6 +251,10 @@ func (UnimplementedCommit) Signature(ctx context.Context, obj *model.Commit) (mo
 }
 func (UnimplementedCommit) Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error) {
 	var zero *model.Tree
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedComparison) Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error) {
+	var zero *model.ComparisonCommitConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error) {
@@ -1989,6 +2015,10 @@ func (UnimplementedQuery) Viewer(ctx context.Context) (*model.User, error) {
 }
 func (UnimplementedReactionGroup) Reactors(ctx context.Context, obj *model.ReactionGroup, after *string, before *string, first *int, last *int) (*model.ReactorConnection, error) {
 	var zero *model.ReactorConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRef) Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error) {
+	var zero *model.Comparison
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRef) Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error) {

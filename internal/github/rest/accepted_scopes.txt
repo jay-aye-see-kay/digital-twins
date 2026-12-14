@@ -362,3 +362,9 @@ git/create-commit                              |                                
 git/get-commit                                 |                                          | =
 git/create-tag                                 |                                          | =
 git/get-tag                                    |                                          | =
+repos/list-commits                             |                                          | -
+repos/get-commit                               |                                          | -
+# compare's 404s (a missing ... , an unknown ref, the two-dot form) sent ""
+# (captured: git-rest 319, 322 and 323).
+repos/compare-commits                          |                                          | =
+repos/list-branches-for-head-commit            |                                          | -

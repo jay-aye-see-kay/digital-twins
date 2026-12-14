@@ -173,6 +173,8 @@ models:
     fields:
       target: { resolver: true }
       repository: { resolver: true }
+      # Card 109: the comparison with another ref.
+      compare: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:
@@ -342,6 +344,14 @@ models:
       authors: { resolver: true }
       tree: { resolver: true }
       signature: { resolver: true }
+      # Card 109: a commit's history and changes, read from the git database.
+      history: { resolver: true }
+      additions: { resolver: true }
+      deletions: { resolver: true }
+      changedFilesIfAvailable: { resolver: true }
+  Comparison:
+    fields:
+      commits: { resolver: true }
   # Card 108: git objects, read lazily from the repository's git database.
   TreeEntry:
     fields:
