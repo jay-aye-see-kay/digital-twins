@@ -40,6 +40,10 @@ func main() {
 	}
 }
 
+// version is the release this binary was built as, set by the release build
+// with -ldflags "-X main.version=v0.0.N" (docs/releasing.md); "dev" otherwise.
+var version = "dev"
+
 // ErrUsage means a flag or environment variable has a bad value.
 var ErrUsage = errors.New("usage")
 
@@ -63,6 +67,7 @@ type options struct {
 	randomSeed uint64
 	apiURL     string
 	gitDir     string
+	version    bool
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
@@ -86,6 +91,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.clockStart, "clock-start", env("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, so a seed is fully visible, or "+defaultClockStart+" with no seed; start earlier to schedule the seed's later events (env GITHUB_TWIN_CLOCK_START)")
 	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached (env GITHUB_TWIN_API_URL)")
 	fs.StringVar(&o.gitDir, "git-dir", env("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
+	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	step := fs.String("clock-step", env("CLOCK_STEP", defaultClockStep.String()), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties (env GITHUB_TWIN_CLOCK_STEP)")
 	seed := fs.String("random-seed", env("RANDOM_SEED", strconv.Itoa(defaultRandomSeed)), "seed of the random source, printed at startup so a run can be replayed (env GITHUB_TWIN_RANDOM_SEED)")
 	if err := fs.Parse(args); err != nil {
@@ -227,6 +233,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
+	if o.version {
+		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
+		return nil
+	}
 	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
@@ -247,6 +257,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
 	s := t.Status()
 	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",

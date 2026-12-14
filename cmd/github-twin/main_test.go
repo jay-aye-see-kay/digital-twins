@@ -209,6 +209,19 @@ func TestAnEarlierClockStartSchedulesTheSeed(t *testing.T) {
 	}
 }
 
+func TestVersionPrintsAndExits(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	// A seed that doesn't exist: -version must answer before reading it.
+	if err := run(t.Context(), []string{"-version", "-seed-file", filepath.Join(t.TempDir(), "missing")}, env(nil), &stderr, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); got != "github-twin dev\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	t.Parallel()
 

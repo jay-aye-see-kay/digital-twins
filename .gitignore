@@ -7,3 +7,4 @@
 
 # The mutation harness's runs (mise run mutants, docs/mutation.md)
 .mutants/
+dist/

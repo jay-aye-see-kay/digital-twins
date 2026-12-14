@@ -135,3 +135,15 @@ run = "go run ./scripts/mutants"
 # settings that point gh at it (docs/server.md "Pointing gh at the twin").
 [tasks.gh-twin]
 run = "scripts/gh-twin.sh"
+
+# Releases HEAD (docs/releasing.md): checks it is pushed to main, runs the
+# release gate, tags the next v0.0.N (or the version given) and pushes the tag;
+# GitHub Actions runs the gate again, builds and publishes a pre-release.
+# `mise run release -- v0.0.7` for a given version.
+[tasks.release]
+run = "scripts/release/tag.sh"
+
+# What a release must pass: gen leaves the tree unchanged, lint and format,
+# every test (not -short), and the fidelity replay. Report only.
+[tasks."release:gate"]
+run = "scripts/release/gate.sh"

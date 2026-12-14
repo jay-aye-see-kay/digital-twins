@@ -31,4 +31,4 @@ Today that means:
 - Startup logs what was found (`github-twin: git: git version 2.56.1 at /path/git`, or that there is none).
 - Pushes need git 2.31 or later: the startup log says when the git found is older, and pushes then answer 500 while clones work (card 114). The twin doesn't pin git's version; the dev shell's git is what its tests run against.
 
-Shipping the twin as a Nix package is an idea, not a plan. Nothing builds one.
+Releases are binaries for linux and darwin (amd64, arm64) on GitHub Releases, tagged `v0.0.N` while alpha ([releasing](releasing.md)). Shipping the twin as a Nix package or a Docker image is an idea, not a plan. Nothing builds one.

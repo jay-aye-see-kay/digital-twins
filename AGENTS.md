@@ -146,6 +146,7 @@ Errors are sentinels (`var ErrX = errors.New(...)`), wrapped with `%w` and check
 
 - [Initial brief](docs/initial-brief.md): the original design brief, from a conversation before any code. It records the original intent and reasoning (options considered, open questions), but some details are already superseded: it describes holdout scenarios, and a v1 scoped to what one pipeline reads rather than to GitHub domains. Where it disagrees with this file or later decisions, they win.
 - [Tools and shipping](docs/tools-and-shipping.md): the 2026-12-10 decision: tools from a Nix flake (mise only runs tasks), and the twin as a single binary that uses the `git` it finds and degrades without it.
+- [Releasing](docs/releasing.md): alpha `v0.0.N` releases: `mise run release` gates and tags a commit locally, and a tag-triggered workflow (the only CI) gates it again, cross-compiles and publishes a GitHub pre-release.
 - [Test org setup](docs/test-org-setup.md): the handover for setting up the GitHub test org, personas and App by hand.
 - [Test org](docs/test-org.md): what exists in the `ghtwin-lab` test org, how each actor authenticates, and what we learned setting it up.
 - [Writes now](docs/writes-now.md): the 2026-12-03 decision that the twin takes writes, why, the milestone order, and what stays out.

@@ -6,6 +6,8 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 ## Running the GitHub twin
 
+Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Or from source:
+
     go run ./cmd/github-twin -seed-file world.jsonl
 
 It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. GraphQL and REST both serve the organisation domain ([docs/graphql-organisation.md](docs/graphql-organisation.md), [docs/rest-organisation.md](docs/rest-organisation.md)); every other GraphQL field and REST operation answers "not implemented". Authentication, the clock and the event log work too:
