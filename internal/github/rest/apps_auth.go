@@ -266,6 +266,10 @@ issues/create-label                             unmodelled
 git/create-ref                                  unmodelled
 git/update-ref                                  unmodelled
 git/delete-ref                                  unmodelled
+git/create-blob                                 unmodelled
+git/create-tree                                 unmodelled
+git/create-commit                               unmodelled
+git/create-tag                                  unmodelled
 issues/update-label                             unmodelled
 issues/delete-label                             unmodelled
 issues/add-labels                               unmodelled

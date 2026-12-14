@@ -509,11 +509,22 @@ func repo(name, description string, visibility orgdomain.Visibility) func(w *sto
 	}
 }
 
+// melbourne is where the lab's personas were made and are used from: the
+// zone GitHub dates an object they make without naming a date in (captured:
+// git-rest 131, +1100 in December).
+var melbourne = func() *time.Location { //nolint:gochecknoglobals // a constant zone, loaded once
+	loc, err := time.LoadLocation("Australia/Melbourne")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
 // user is a persona signing up and turning on two-factor authentication
 // with an authenticator app at once (docs/test-org-setup.md: TOTP at signup).
 func user(login string) func(w *story.World) {
 	return func(w *story.World) {
-		w.Do(login, orgdomain.UserCreated{Login: login})
+		w.Do(login, orgdomain.UserCreated{Login: login, TimeZone: melbourne.String()})
 		w.Do(login, orgdomain.UserTwoFactorSet{Login: login, Method: orgdomain.TwoFactorSecure})
 	}
 }

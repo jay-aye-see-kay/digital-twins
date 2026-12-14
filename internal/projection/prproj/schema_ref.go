@@ -13,5 +13,26 @@ func refTables() []string {
 		kind TEXT NOT NULL CHECK (kind IN ('commit', 'tag')),
 		PRIMARY KEY (repo_id, name)
 	) STRICT, WITHOUT ROWID`,
+
+		// The objects a repository holds as their bytes (card 108): blobs,
+		// trees and tags made directly, and every commit made from an object
+		// with the trees and blobs it names, which a fork copies with it. pos
+		// is the order they came in, which loadStore keeps: a commit after
+		// its tree and parents. A commit is a git_commits row too.
+		`CREATE TABLE git_objects (
+		pos INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL,
+		kind TEXT NOT NULL CHECK (kind IN ('blob', 'tree', 'commit', 'tag')),
+		body BLOB NOT NULL,
+		UNIQUE (repo_id, sha)
+	) STRICT`,
+		// The object each object event answers with (the blob, the root tree,
+		// the commit, the tag), by the event's sequence.
+		`CREATE TABLE git_object_events (
+		seq INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL
+	) STRICT`,
 	}
 }

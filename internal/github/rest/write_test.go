@@ -209,14 +209,34 @@ func gateBody(op operation) string {
 		return `{"sub_issue_id":1,"before_id":2}`
 	case op.id == "issues/add-blocked-by-dependency": // card 097
 		return `{"issue_id":1}`
-	case op.id == "git/create-ref": // card 107
-		return `{"ref":"refs/heads/x","sha":"` + strings.Repeat("a", 40) + `"}`
-	case op.id == "git/update-ref": // card 107
-		return `{"sha":"` + strings.Repeat("a", 40) + `"}`
+	case strings.HasPrefix(op.id, "git/"): // cards 107 and 108
+		if b, ok := gitGateBody(op.id); ok {
+			return b
+		}
 	case op.method == http.MethodDelete:
 		return ""
 	}
 	return `{"name":"x"}`
+}
+
+// gitGateBody is gateBody for a Git Data write.
+func gitGateBody(op string) (string, bool) {
+	sha := strings.Repeat("a", 40)
+	switch op {
+	case "git/create-ref": // card 107
+		return `{"ref":"refs/heads/x","sha":"` + sha + `"}`, true
+	case "git/update-ref": // card 107
+		return `{"sha":"` + sha + `"}`, true
+	case opGitCreateBlob: // card 108
+		return `{"content":"x"}`, true
+	case opGitCreateTree: // card 108
+		return `{"tree":[{"path":"x","mode":"100644","type":"blob","content":"x"}]}`, true
+	case "git/create-commit": // card 108
+		return `{"message":"x","tree":"` + sha + `"}`, true
+	case opGitCreateTag: // card 108
+		return `{"tag":"x","message":"x","object":"` + sha + `","type":"commit"}`, true
+	}
+	return "", false
 }
 
 // writeAsEverything sends every write the twin doesn't let a bot make, as

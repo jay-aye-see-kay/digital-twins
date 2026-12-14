@@ -18,9 +18,8 @@ const (
 	causeSortLag      = "GitHub's sort key lags updatedAt for a few seconds"
 	causeLatestOrder  = "GitHub's latestReviews order sometimes follows no rule"
 	causeCountTie     = "GitHub's order among issues with the same comment count follows no rule"
-	causeGitData      = "the Git Data API is not implemented"
+	causeWebFlow      = "GitHub signs the commits it makes with a key the twin doesn't have"
 	causeFlagged      = "charlie's account is flagged by GitHub"
-	causeLegacyNode   = "GitHub gives a commit with an old date a legacy node ID"
 	causeGitHubRandom = "GitHub picks the answer at random"
 	causeStorageSize  = "GitHub's repository size is its storage on disk"
 )
@@ -31,7 +30,7 @@ const (
 // stale and fails TestReplay.
 func Declarations() []Declared {
 	return slices.Concat(
-		headerDeclarations(), repoDeclarations(), pullDeclarations(), gitDataDeclarations(), scopesDeclarations(),
+		headerDeclarations(), repoDeclarations(), pullDeclarations(), webFlowDeclarations(), scopesDeclarations(),
 		// The 2026-12-02 captures (card 029): one file per card that will fix
 		// them, so cards 030 to 037 can each remove their own in parallel. A
 		// card whose file is left empty deletes it and its line here.
@@ -173,21 +172,18 @@ func pullDeclarations() []Declared {
 	)
 }
 
-// gitDataDeclarations are the captures' setup through the Git Data API: they
-// build each commit with git/trees and git/commits, from a tree SHA that
-// git/commits/{sha} answered, and point a ref at the commit made. The twin
-// doesn't implement those (card 108), so it never gave the SHA the next
-// request sends. Only these steps, so an unbound request elsewhere still
-// fails.
-func gitDataDeclarations() []Declared {
-	const reason = "the diff captures read git/commits/{sha} for its tree; the twin doesn't implement it (card 108), so it has no value to bind"
-	const ref = "the ref is made or moved to a commit git/commits made, which the twin doesn't implement (card 108), so it has no SHA to bind; the lab pushes the commit to the branch instead"
+// webFlowDeclarations are the commits GitHub made itself and signed with
+// its own key: the diff captures read sandbox-a's main, a squash merge made
+// in the web UI, whose committer is GitHub <noreply@github.com>. The twin
+// makes the same commit (its merges have the same committer), but it has no
+// key of GitHub's to sign it with, so it is unsigned. Only the verification
+// fields of these reads.
+func webFlowDeclarations() []Declared {
+	const reason = "GitHub signs the commits it makes for a web merge with its web-flow key (verification valid, with the signature and the commit it signs as payload); the twin can't sign as GitHub, so its merge commit reads unsigned"
+	const where = "body.verification*"
 	return []Declared{
-		{Cause: causeGitData, Reason: reason, Scenario: scDiffs, Steps: []int{17, 47}, Where: WhereRequest, Kind: DivUnbound},
-		{Cause: causeGitData, Reason: reason, Scenario: scDiffLines, Steps: []int{8, 30}, Where: WhereRequest, Kind: DivUnbound},
-		{Cause: causeGitData, Reason: ref, Scenario: scDiffs, Steps: []int{20, 50}, Where: WhereRequest, Kind: DivUnbound},
-		{Cause: causeGitData, Reason: ref, Scenario: scDiffLines, Steps: []int{11, 33}, Where: WhereRequest, Kind: DivUnbound},
-		{Cause: causeGitData, Reason: ref, Scenario: scPRBumps, Steps: []int{166, 175}, Where: WhereRequest, Kind: DivUnbound},
+		{Cause: causeWebFlow, Reason: reason, Scenario: scDiffs, Steps: []int{17}, Where: where},
+		{Cause: causeWebFlow, Reason: reason, Scenario: scDiffLines, Steps: []int{8}, Where: where},
 	}
 }
 
@@ -213,6 +209,12 @@ func lagDeclarations(async string) []Declared {
 		lag(async, scPRBumps, 397),
 		// A review created a second before it was submitted.
 		lag(async, scReviewDecision, 29),
+		// The fast-forward through the Git Data API (03:50:30): the issue
+		// read a second later (168) already had the push's bump, which the
+		// pull request read in the push's second (167) didn't; the lab's
+		// push_visibility_delay of 2 s is from contents pushes, which took
+		// longer.
+		lag(async, scPRBumps, 168),
 		// The force push (03:50:37), read a second later: the repository's
 		// pushed_at was still the fast-forward's.
 		lag(async, scPRBumps, 176),
@@ -232,7 +234,6 @@ func scopesDeclarations() []Declared {
 		budgets = "the lab's personas spend GitHub's budgets outside the capture, so used, remaining and reset differ (docs/rate-limits.md)"
 		weak    = "a token's non-empty pull request list has a weak ETag on GitHub (30 of 31 reads, as alpha and charlie: docs/rate-limits.md#conditional-requests-observed), but admin's one read of it here was strong, with a Content-Length, the same list alpha's read a weak tag for (026); no rule tells admin's apart, so the twin's is weak (nothing to fix: GitHub's servers)"
 		flagged = "GitHub flagged ghtwin-charlie at sign-up (docs/test-org.md): its rate limits are lower than a normal account's on every resource but core and graphql, and its pending invitation, which REST's invitations list shows, is missing from GraphQL's pendingMembers for everyone; the twin has no flagged accounts, and charlie can't be replaced (no new accounts)"
-		legacy  = "GitHub gave the lab's commit dated 2020-01-02 a legacy MDY6 node ID and its 2026 commits next-generation C_ IDs, in the same repository; the cutoff date isn't known, so the twin gives every commit the new format (backlog: graphql-legacy-node-ids)"
 	)
 	// The resources whose limit is lower for charlie; core and graphql
 	// aren't.
@@ -253,7 +254,6 @@ func scopesDeclarations() []Declared {
 		{Cause: causeFlagged, Reason: flagged, Scenario: scScopes, Steps: []int{163}, Where: "body.data.repositoryOwner.pendingMembers.totalCount", Kind: DivValue},
 		{Cause: causeBudgets, Reason: budgets, Scenario: scScopes, Steps: []int{48, 94, 140}, Where: "body.rate.*|body.resources.*.used|body.resources.*.remaining|body.resources.*.reset", Kind: DivValue},
 		{Cause: causeWeakETag, Reason: weak, Scenario: scScopes, Steps: []int{72}, Where: whereETag, Kind: DivFormat},
-		{Cause: causeLegacyNode, Reason: legacy, Scenario: scScopes, Steps: []int{31, 77, 123}, Where: "body[*].node_id", Kind: DivFormat},
 	}
 }
 

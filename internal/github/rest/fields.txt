@@ -229,3 +229,18 @@ app-permissions: actions actions_variables administration agent_secrets agent_ta
 issue-type: id node_id name description color created_at updated_at is_enabled
 git-ref: ref node_id url object
 git-ref.object: type sha url
+# Git objects (card 108; captured: git-rest, both versions). A blob's
+# highlighted_content is a media type the twin doesn't serve.
+short-blob: url sha
+blob: content encoding url sha size node_id
+git-tree: sha url truncated tree
+git-tree.tree: path mode type sha size url
+git-commit: sha node_id url html_url author committer message tree parents verification
+git-commit.author: date email name
+git-commit.committer: date email name
+git-commit.tree: sha url
+git-commit.parents: sha url html_url
+git-commit.verification: verified reason signature payload verified_at
+git-tag: node_id tag sha url message tagger object verification
+git-tag.tagger: date email name
+git-tag.object: type sha url

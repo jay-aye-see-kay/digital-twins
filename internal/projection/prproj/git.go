@@ -42,6 +42,9 @@ func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmo
 	if err := loadCommits(ctx, tx, repoID, store, files, modes, parents); err != nil {
 		return nil, err
 	}
+	if err := loadObjects(ctx, tx, repoID, store); err != nil {
+		return nil, err
+	}
 	branches, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
 		return x, scanErr(r.Scan(&x[0], &x[1]))
@@ -119,7 +122,9 @@ func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store
 		var x commitRow
 		return x, scanErr(r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd))
 	}, `SELECT sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at
-		FROM git_commits WHERE repo_id = ? ORDER BY sha`, repoID)
+		FROM git_commits c WHERE repo_id = ?
+		AND NOT EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
+		ORDER BY sha`, repoID)
 	if err != nil {
 		return err
 	}
@@ -144,10 +149,17 @@ func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store
 // insertCommit records a commit and its tree. A commit already there (the same
 // SHA is the same commit) is left alone.
 func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Commit) error {
-	if c.FromObject() {
-		// No event makes one yet; card 108's events add the table that keeps
-		// its bytes. Until then, refuse rather than store a different commit.
-		return fmt.Errorf("%w: commit %s was made from an object, which the projection doesn't store yet", projection.ErrDatabase, c.SHA)
+	if body, objs := c.Raw(); body != nil {
+		// Its bytes, and its tree's, so loadStore makes the same commit
+		// here and in a fork.
+		for _, o := range objs {
+			if err := insertObject(ctx, tx, repoID, o); err != nil {
+				return err
+			}
+		}
+		if err := insertObject(ctx, tx, repoID, gitmodel.Object{Kind: gitmodel.KindCommit, SHA: c.SHA, Body: body}); err != nil {
+			return err
+		}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO git_commits
 		(repo_id, sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at)
@@ -374,4 +386,74 @@ func recordPush(ctx context.Context, tx *sql.Tx, repoID int64, ev eventlog.Event
 		return fmt.Errorf("record the push: %w", err)
 	}
 	return nil
+}
+
+// loadObjects reads the objects kept as bytes (git_objects) into store, in
+// the order they came: a commit is made from its bytes once its tree and
+// parents are there (loadCommits added the commits built from specs).
+func loadObjects(ctx context.Context, tx projection.Querier, repoID int64, store *gitmodel.Store) error {
+	objs, err := queryAll(ctx, tx, func(r *sql.Rows) (gitmodel.Object, error) {
+		var o gitmodel.Object
+		return o, scanErr(r.Scan(&o.Kind, &o.SHA, &o.Body))
+	}, `SELECT kind, sha, body FROM git_objects WHERE repo_id = ? ORDER BY pos`, repoID)
+	if err != nil {
+		return err
+	}
+	if err := prdomain.PutGitObjects(store, objs); err != nil {
+		return fmt.Errorf("%w: repository %d's objects: %w", projection.ErrDatabase, repoID, err)
+	}
+	return nil
+}
+
+// insertObject keeps an object's bytes; one already there is left alone.
+func insertObject(ctx context.Context, tx *sql.Tx, repoID int64, o gitmodel.Object) error {
+	return exec(ctx, tx, `INSERT OR IGNORE INTO git_objects (repo_id, sha, kind, body) VALUES (?, ?, ?, ?)`, repoID, o.SHA, o.Kind, o.Body)
+}
+
+// applyGitObject makes an object event's objects, built from the
+// repository's store by the domain's own Build, and records the one it
+// answers with. A commit joins the repository's commits.
+func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error {
+	repoID, err := repoIDOf(ctx, tx, p.GitRepo())
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(ctx, tx, repoID)
+	if err != nil {
+		return err
+	}
+	objs, err := p.Build(store)
+	if err != nil {
+		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+	}
+	for _, o := range objs {
+		if o.Kind != gitmodel.KindCommit {
+			if err := insertObject(ctx, tx, repoID, o); err != nil {
+				return err
+			}
+			continue
+		}
+		c, err := store.CommitFromObject(o.Body)
+		if err != nil {
+			return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		}
+		if err := insertCommit(ctx, tx, repoID, c); err != nil {
+			return err
+		}
+	}
+	return exec(ctx, tx, `INSERT INTO git_object_events (seq, repo_id, sha) VALUES (?, ?, ?)`, ev.Seq, repoID, objs[len(objs)-1].SHA)
+}
+
+// gitObjectHandlers apply the refs and git objects made directly (cards 107
+// and 108).
+func gitObjectHandlers() map[eventlog.Type]handler {
+	return map[eventlog.Type]handler{
+		prdomain.TypeRefCreated:    handle(applyRefCreated),
+		prdomain.TypeRefUpdated:    handle(applyRefUpdated),
+		prdomain.TypeRefDeleted:    handle(applyRefDeleted),
+		prdomain.TypeBlobCreated:   handle(applyGitObject[prdomain.BlobCreated]),
+		prdomain.TypeTreeCreated:   handle(applyGitObject[prdomain.TreeCreated]),
+		prdomain.TypeCommitCreated: handle(applyGitObject[prdomain.CommitCreated]),
+		prdomain.TypeTagCreated:    handle(applyGitObject[prdomain.TagCreated]),
+	}
 }

@@ -252,6 +252,12 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.updateRef":  {prdomain.TypeRefUpdated},
 	"Mutation.updateRefs": {prdomain.TypeRefCreated, prdomain.TypeRefUpdated, prdomain.TypeRefDeleted},
 	"Mutation.deleteRef":  {prdomain.TypeRefDeleted, prdomain.TypeHeadRefDeleted},
+
+	// Card 108: git objects made directly.
+	"git/create-blob":   {prdomain.TypeBlobCreated},
+	"git/create-tree":   {prdomain.TypeTreeCreated},
+	"git/create-commit": {prdomain.TypeCommitCreated},
+	"git/create-tag":    {prdomain.TypeTagCreated},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

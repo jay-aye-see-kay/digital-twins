@@ -64,14 +64,16 @@ func ReadUint(b []byte) (uint64, []byte, error) {
 	return n, b[1+width:], nil
 }
 
-// AppendString appends s as the shortest MessagePack string. Strings of 64 KiB
-// or more are refused: nothing the twin encodes is that long.
+// AppendString appends s as GitHub's encoder writes a string: a fixstr
+// under 32 bytes, else a str 16, never a str 8 (as encoders that predate
+// str 8 write it; captured: a SHA in a commit's, blob's and tag's node ID
+// is da 00 28, cli/cli#9595's merge commit and git-rest 016 and 224).
+// Strings of 64 KiB or more are refused: nothing the twin encodes is that
+// long.
 func AppendString(buf []byte, s string) ([]byte, error) {
 	switch n := len(s); {
 	case n < 32:
 		buf = append(buf, 0xa0|byte(n))
-	case n <= math.MaxUint8:
-		buf = append(buf, 0xd9, byte(n))
 	case n <= math.MaxUint16:
 		buf = append(buf, 0xda, byte(n>>8), byte(n&0xff))
 	default:

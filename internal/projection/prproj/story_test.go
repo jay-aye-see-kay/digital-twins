@@ -31,6 +31,7 @@ func tellRefs(w *story.World) {
 	api.Branch("cut").Push(story.Commit("Release notes").File("RELEASE.md", "1.0\n"))
 	api.MoveRef("refs/tags/v1", "cut", true).MoveRef("refs/heads/cut", "main", true)
 	api.DeleteRef("refs/notes/n")
+	api.DataCommit("cut", "Notes by the Git Data API", "NOTES.md", "made with blobs and trees\n").AnnotatedTag("v2", "cut", "Release two\n")
 }
 
 func tellStory(step time.Duration) *story.World {

@@ -50,8 +50,10 @@ type ResolverRoot interface {
 	Ref() RefResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
+	Tag() TagResolver
 	Team() TeamResolver
 	Topic() TopicResolver
+	TreeEntry() TreeEntryResolver
 	UnlockLockablePayload() UnlockLockablePayloadResolver
 	UpdateIssuePayload() UpdateIssuePayloadResolver
 	User() UserResolver
@@ -9921,6 +9923,10 @@ type CommitResolver interface {
 	Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error)
 
 	Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error)
+
+	Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error)
+
+	Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error)
 }
 type IssueResolver interface {
 	AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error)
@@ -10479,6 +10485,8 @@ type RepositoryResolver interface {
 	Milestone(ctx context.Context, obj *model.Repository, number int) (*model.Milestone, error)
 	Milestones(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.MilestoneOrder, query *string, states []model.MilestoneState) (*model.MilestoneConnection, error)
 
+	Object(ctx context.Context, obj *model.Repository, expression *string, oid *string) (model.GitObject, error)
+
 	Owner(ctx context.Context, obj *model.Repository) (model.RepositoryOwner, error)
 
 	Parent(ctx context.Context, obj *model.Repository) (*model.Repository, error)
@@ -10518,6 +10526,9 @@ type RepositoryResolver interface {
 type RepositoryInvitationResolver interface {
 	Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error)
 }
+type TagResolver interface {
+	Target(ctx context.Context, obj *model.Tag) (model.GitObject, error)
+}
 type TeamResolver interface {
 	Ancestors(ctx context.Context, obj *model.Team, after *string, before *string, first *int, last *int) (*model.TeamConnection, error)
 	AvatarURL(ctx context.Context, obj *model.Team, size *int) (*string, error)
@@ -10539,6 +10550,9 @@ type TopicResolver interface {
 	Repositories(ctx context.Context, obj *model.Topic, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, sponsorableOnly *bool, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
 
 	Stargazers(ctx context.Context, obj *model.Topic, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error)
+}
+type TreeEntryResolver interface {
+	Object(ctx context.Context, obj *model.TreeEntry) (model.GitObject, error)
 }
 type UnlockLockablePayloadResolver interface {
 	Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error)
@@ -183111,7 +183125,7 @@ func (ec *executionContext) _Commit_signature(ctx context.Context, field graphql
 			return ec.fieldContext_Commit_signature(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Signature, nil
+			return ec.Resolvers.Commit().Signature(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.GitSignature) graphql.Marshaler {
@@ -183125,8 +183139,8 @@ func (ec *executionContext) fieldContext_Commit_signature(_ context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -183273,7 +183287,7 @@ func (ec *executionContext) _Commit_tree(ctx context.Context, field graphql.Coll
 			return ec.fieldContext_Commit_tree(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Tree, nil
+			return ec.Resolvers.Commit().Tree(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Tree) graphql.Marshaler {
@@ -183287,8 +183301,8 @@ func (ec *executionContext) fieldContext_Commit_tree(_ context.Context, field gr
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Tree(ctx, field)
 		},
@@ -318712,7 +318726,8 @@ func (ec *executionContext) _Repository_object(ctx context.Context, field graphq
 			return ec.fieldContext_Repository_object(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Object, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Object(ctx, obj, fc.Args["expression"].(*string), fc.Args["oid"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.GitObject) graphql.Marshaler {
@@ -318726,8 +318741,8 @@ func (ec *executionContext) fieldContext_Repository_object(ctx context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -339125,7 +339140,7 @@ func (ec *executionContext) _Tag_target(ctx context.Context, field graphql.Colle
 			return ec.fieldContext_Tag_target(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Target, nil
+			return ec.Resolvers.Tag().Target(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.GitObject) graphql.Marshaler {
@@ -339139,8 +339154,8 @@ func (ec *executionContext) fieldContext_Tag_target(_ context.Context, field gra
 	fc = &graphql.FieldContext{
 		Object:     "Tag",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -345189,7 +345204,7 @@ func (ec *executionContext) _TreeEntry_object(ctx context.Context, field graphql
 			return ec.fieldContext_TreeEntry_object(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Object, nil
+			return ec.Resolvers.TreeEntry().Object(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.GitObject) graphql.Marshaler {
@@ -345203,8 +345218,8 @@ func (ec *executionContext) fieldContext_TreeEntry_object(_ context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "TreeEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("FieldContext.Child cannot be called on type INTERFACE")
 		},
@@ -413016,10 +413031,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "signature":
-			out.Values[i] = ec._Commit_signature(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_signature(ctx, field, obj)
+				})
 		case "status":
 			out.Values[i] = ec._Commit_status(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -413041,10 +413057,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "tree":
-			out.Values[i] = ec._Commit_tree(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_tree(ctx, field, obj)
+				})
 		case "treeResourcePath":
 			out.Values[i] = ec._Commit_treeResourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -455022,10 +455039,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "object":
-			out.Values[i] = ec._Repository_object(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_object(ctx, field, obj)
+				})
 		case "openGraphImageUrl":
 			out.Values[i] = ec._Repository_openGraphImageUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -462948,53 +462966,54 @@ func (ec *executionContext) _Tag(ctx context.Context, sel ast.SelectionSet, obj 
 		case "abbreviatedOid":
 			out.Values[i] = ec._Tag_abbreviatedOid(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commitResourcePath":
 			out.Values[i] = ec._Tag_commitResourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commitUrl":
 			out.Values[i] = ec._Tag_commitUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Tag_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "message":
 			out.Values[i] = ec._Tag_message(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Tag_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "oid":
 			out.Values[i] = ec._Tag_oid(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
 			out.Values[i] = ec._Tag_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "tagger":
 			out.Values[i] = ec._Tag_tagger(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "target":
-			out.Values[i] = ec._Tag_target(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Tag_target(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -464729,77 +464748,78 @@ func (ec *executionContext) _TreeEntry(ctx context.Context, sel ast.SelectionSet
 		case "extension":
 			out.Values[i] = ec._TreeEntry_extension(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isGenerated":
 			out.Values[i] = ec._TreeEntry_isGenerated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "language":
 			out.Values[i] = ec._TreeEntry_language(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lineCount":
 			out.Values[i] = ec._TreeEntry_lineCount(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mode":
 			out.Values[i] = ec._TreeEntry_mode(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._TreeEntry_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "nameRaw":
 			out.Values[i] = ec._TreeEntry_nameRaw(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "object":
-			out.Values[i] = ec._TreeEntry_object(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._TreeEntry_object(ctx, field, obj)
+				})
 		case "oid":
 			out.Values[i] = ec._TreeEntry_oid(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "path":
 			out.Values[i] = ec._TreeEntry_path(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pathRaw":
 			out.Values[i] = ec._TreeEntry_pathRaw(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
 			out.Values[i] = ec._TreeEntry_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "size":
 			out.Values[i] = ec._TreeEntry_size(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "submodule":
 			out.Values[i] = ec._TreeEntry_submodule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "type":
 			out.Values[i] = ec._TreeEntry_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

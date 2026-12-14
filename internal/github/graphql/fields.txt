@@ -1479,3 +1479,43 @@ IssueTimelineItemsConnection.pageInfo
 IssueTimelineItemsConnection.totalCount
 IssueTimelineItemsEdge.cursor
 IssueTimelineItemsEdge.node
+
+# Card 108: git objects. Repository.object by oid or by a rev-parse
+# expression (a name, a SHA, HEAD, and name:path); Blob, Tree, TreeEntry and
+# Tag as git holds them; a commit's tree, and its signature, null for an
+# unsigned commit. TreeEntry's size, lineCount, extension, isGenerated and
+# submodule are card 113's; commitUrl and commitResourcePath wait for a
+# capture.
+Repository.object
+Commit.tree
+Commit.signature
+Blob.id
+Blob.oid
+Blob.abbreviatedOid
+Blob.byteSize
+Blob.isBinary
+Blob.isTruncated
+Blob.text
+Blob.repository
+Tree.id
+Tree.oid
+Tree.abbreviatedOid
+Tree.entries
+Tree.repository
+TreeEntry.mode
+TreeEntry.name
+TreeEntry.nameRaw
+TreeEntry.oid
+TreeEntry.path
+TreeEntry.pathRaw
+TreeEntry.type
+TreeEntry.object
+TreeEntry.repository
+Tag.id
+Tag.oid
+Tag.abbreviatedOid
+Tag.name
+Tag.message
+Tag.tagger
+Tag.target
+Tag.repository

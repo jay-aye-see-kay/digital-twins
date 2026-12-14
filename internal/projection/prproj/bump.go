@@ -190,7 +190,11 @@ func refBumpRules() map[eventlog.Type]rule {
 				return nil
 			}),
 		},
-		prdomain.TypeRefDeleted: none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
+		prdomain.TypeRefDeleted:    none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
+		prdomain.TypeBlobCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeTreeCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeCommitCreated: none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeTagCreated:    none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
 	}
 }
 

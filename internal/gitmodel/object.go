@@ -110,6 +110,11 @@ type Commit struct {
 // bytes (Store.CommitFromObject), which its fields don't capture exactly.
 func (c *Commit) FromObject() bool { return c.raw != nil }
 
+// Raw is a commit made from an object: its bytes, and the trees and blobs
+// its tree names as they were stored (children before their tree); nil for a
+// commit built from a spec.
+func (c *Commit) Raw() (body []byte, objects []Object) { return c.raw, c.rawObjects }
+
 // ModeOf is the mode of a path in the commit's tree.
 func (c *Commit) ModeOf(path string) Mode {
 	if m, ok := c.Modes[path]; ok {
@@ -232,11 +237,12 @@ func (c *Commit) body() []byte {
 }
 
 // RootCommit is the initial commit GitHub makes when a repository is created
-// with a README: one file, README.md, "# name" and the description if there
-// is one (believed: GitHub's wording), with no parent, authored and committed
-// by the creator when it was created.
+// with a README: one file, README.md, with no parent, authored and committed
+// by the creator when it was created. The README is "# name" with no newline,
+// or with a description "# name", a newline, the description and a newline
+// (captured: new-repos 021, 27 bytes for "# cap-init-..."; git-rest 016).
 func RootCommit(name, description string, who Signature) *Commit {
-	readme := "# " + name + "\n"
+	readme := "# " + name
 	if description != "" {
 		readme += "\n" + description + "\n"
 	}

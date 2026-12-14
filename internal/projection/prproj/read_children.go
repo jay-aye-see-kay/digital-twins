@@ -380,7 +380,7 @@ type Commit struct {
 }
 
 // NodeID is the commit's node ID.
-func (c Commit) NodeID() string { return ids.NodeCommit(c.RepoID, c.SHA) }
+func (c Commit) NodeID() string { return ids.CommitNode(c.RepoID, c.SHA, c.Committer.At) }
 
 const commitColumns = `c.sha, c.message, c.author_name, c.author_email, c.authored_at,
 	c.committer_name, c.committer_email, c.committed_at,

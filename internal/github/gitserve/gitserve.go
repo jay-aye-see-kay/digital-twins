@@ -324,7 +324,7 @@ func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string,
 // refs/pull/<n>/head and every other ref made directly, with HEAD naming
 // the default branch.
 func toGitrepo(s prproj.GitSnapshot) gitrepo.Snapshot {
-	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: s.Commits}
+	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: s.Commits, Objects: s.Objects}
 	for name, sha := range s.Branches {
 		out.Refs = append(out.Refs, gitrepo.Ref{Name: "refs/heads/" + name, SHA: sha})
 	}

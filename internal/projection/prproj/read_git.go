@@ -27,6 +27,9 @@ type GitSnapshot struct {
 	Refs map[string]string
 	// Commits are every commit the repository holds, sorted by SHA.
 	Commits []*gitmodel.Commit
+	// Objects are the blobs, trees and tags made directly that no commit
+	// holds (card 108), sorted by SHA: a tag ref's tag object among them.
+	Objects []gitmodel.Object
 }
 
 // GitSnapshot returns the repository "owner/name" for a clone by the viewer,
@@ -58,6 +61,7 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 		c, _ := store.Commit(sha)
 		snap.Commits = append(snap.Commits, c)
 	}
+	snap.Objects = store.LooseObjects()
 	heads, err := queryAll(ctx, db, func(rows *sql.Rows) (pullHead, error) {
 		var h pullHead
 		return h, scanErr(rows.Scan(&h.number, &h.sha))

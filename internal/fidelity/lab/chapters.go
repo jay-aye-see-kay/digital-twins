@@ -35,8 +35,6 @@ func prBumps() []act {
 	pr := func(w *story.World, who string) *story.PR { return w.Repo(SandboxA).PR(1).By(who) }
 	five := story.Commit("Add the bumps file").File(bumpsFile, "one\ntwo\nthree\nfour\nfive\n").AuthoredAt(at29(3, 47, 40))
 	six := story.Commit("Add six").File(bumpsFile, "one\ntwo\nthree\nfour\nfive\nsix\n").AuthoredAt(at29(3, 50, 3))
-	old2021 := story.Commit("Old dates, same tree").AuthoredAt(date(2021, time.March, 4, 5, 6, 7)).CommittedAt(date(2021, time.March, 4, 5, 6, 8))
-	old2020 := story.Commit("Rewritten with old dates").AuthoredAt(date(2020, time.January, 2, 3, 4, 5)).CommittedAt(date(2020, time.January, 2, 3, 4, 6))
 	title, body := "Capture: bump rules (edited)", "Opened by the capture script. Edited."
 	renamed := bumpsLabel + "-renamed"
 	var (
@@ -44,6 +42,7 @@ func prBumps() []act {
 		review, reply, rc         *story.Review
 		approval                  *story.Review
 		thread                    int64
+		sixSHA, old2021, old2020  string
 		reactOnComment, unreactPR = prdomain.ThumbsUp, prdomain.Rocket
 	)
 	return []act{
@@ -71,10 +70,18 @@ func prBumps() []act {
 		{at29(3, 49, 49), func(w *story.World) { pr(w, Alpha).Lock("resolved") }},
 		{at29(3, 49, 56), func(w *story.World) { pr(w, Alpha).Unlock() }},
 		{at29(3, 50, 3), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Push(six) }},
-		{at29(3, 50, 29), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Push(old2021) }},
-		// GitHub's force push puts the 2020 commit on "Add six"; the twin
-		// resets onto main, so the same three commits (same SHAs) are pushed.
-		{at29(3, 50, 37), func(w *story.World) { a(w).By(Alpha).Branch(bumpsBranch).Force().From("main").Push(five, six, old2020) }},
+		// The old-dated commits are made through the Git Data API, each a
+		// commit of "Add six"'s tree on it, and the branch moved to it: a
+		// fast-forward, then a force push over the first.
+		{at29(3, 50, 29), func(w *story.World) {
+			sixSHA = a(w).RefSHA(bumpsBranch)
+			old2021 = a(w).By(Alpha).Recommit(sixSHA, "Old dates, same tree", date(2021, time.March, 4, 5, 6, 7), date(2021, time.March, 4, 5, 6, 8))
+		}},
+		{at29(3, 50, 30), func(w *story.World) { a(w).By(Alpha).PointRef("refs/heads/"+bumpsBranch, old2021, false) }},
+		{at29(3, 50, 36), func(w *story.World) {
+			old2020 = a(w).By(Alpha).Recommit(sixSHA, "Rewritten with old dates", date(2020, time.January, 2, 3, 4, 5), date(2020, time.January, 2, 3, 4, 6))
+		}},
+		{at29(3, 50, 37), func(w *story.World) { a(w).By(Alpha).PointRef("refs/heads/"+bumpsBranch, old2020, true) }},
 		{at29(3, 50, 43), func(w *story.World) { comment = pr(w, Bravo).Comment("A comment from bravo.") }},
 		{at29(3, 50, 50), func(w *story.World) { comment.Edit("A comment from bravo, edited.") }},
 		{at29(3, 50, 56), func(w *story.World) { comment.By(Alpha).React(reactOnComment) }},

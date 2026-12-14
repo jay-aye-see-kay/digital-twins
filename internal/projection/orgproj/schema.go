@@ -45,7 +45,9 @@ func accountTables() []string {
 		email TEXT,
 		location TEXT,
 		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
+		updated_at TEXT NOT NULL,
+		-- the IANA zone GitHub last knew a user in (UserCreated.TimeZone)
+		time_zone TEXT
 	) STRICT`,
 
 		// Bearer tokens, each acting as one user or bot (card 008): the server

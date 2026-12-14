@@ -296,3 +296,12 @@ git/list-matching-refs
 git/create-ref
 git/update-ref
 git/delete-ref
+# Git objects (card 108): the Git Data API's blobs, trees, commits and tags
+git/create-blob
+git/get-blob
+git/create-tree
+git/get-tree
+git/create-commit
+git/get-commit
+git/create-tag
+git/get-tag

@@ -360,13 +360,13 @@ func TestRootCommit(t *testing.T) {
 	who := sig("alice", day(1))
 	a := gitmodel.RootCommit("api", "The public API", who)
 	b := gitmodel.RootCommit("api", "The public API", who)
-	if a.SHA != b.SHA || a.Files["README.md"] != "# api\n\nThe public API\n" || len(a.Parents) != 0 || a.Message != "Initial commit" {
+	if a.SHA != b.SHA || a.Files["README.md"] != "# api\nThe public API\n" || len(a.Parents) != 0 || a.Message != "Initial commit" {
 		t.Errorf("root commit: %+v", a)
 	}
 	if gitmodel.RootCommit("api", "", who).SHA == a.SHA {
 		t.Error("the description is part of the README")
 	}
-	if got := gitmodel.RootCommit("api", "", who).Files["README.md"]; got != "# api\n" {
+	if got := gitmodel.RootCommit("api", "", who).Files["README.md"]; got != "# api" {
 		t.Errorf("README %q", got)
 	}
 }

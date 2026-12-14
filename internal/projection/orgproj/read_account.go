@@ -21,6 +21,23 @@ type Account struct {
 	// public email. A user's Description is their bio.
 	Name, Description, Email, Location *string
 	CreatedAt, UpdatedAt               time.Time
+	// TimeZone is the IANA zone GitHub last knew a user in, "" for none:
+	// see Zone.
+	TimeZone string
+}
+
+// Zone is where GitHub last knew the account to be, UTC when it doesn't
+// know: the API dates a commit or tag it makes for a user without a date in
+// it (card 108, captured). The domain checked the name.
+func (a Account) Zone() *time.Location {
+	if a.TimeZone == "" {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(a.TimeZone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
 }
 
 // Account kinds, as Actor.Kind.
@@ -30,20 +47,22 @@ const (
 	KindBot          = "Bot"
 )
 
-const accountColumns = `a.id, a.kind, a.login, a.name, a.description, a.email, a.location, a.created_at, a.updated_at`
+const accountColumns = `a.id, a.kind, a.login, a.name, a.description, a.email, a.location, a.created_at, a.updated_at, a.time_zone`
 
 func scanAccount(scan func(dest ...any) error, extra ...any) (Account, error) {
 	var (
 		a                      Account
 		name, desc, email, loc sql.NullString
 		created, updated       string
+		zone                   sql.NullString
 	)
-	dest := append([]any{&a.ID, &a.Kind, &a.Login, &name, &desc, &email, &loc, &created, &updated}, extra...)
+	dest := append([]any{&a.ID, &a.Kind, &a.Login, &name, &desc, &email, &loc, &created, &updated, &zone}, extra...)
 	if err := scan(dest...); err != nil {
 		return Account{}, scanErr(err)
 	}
 	a.Name, a.Description, a.Email, a.Location = nullable(name), nullable(desc), nullable(email), nullable(loc)
 	var err error
+	a.TimeZone = zone.String
 	if a.CreatedAt, err = projection.ParseTime(created); err != nil {
 		return Account{}, fmt.Errorf("%w: account %d created_at: %w", projection.ErrDatabase, a.ID, err)
 	}

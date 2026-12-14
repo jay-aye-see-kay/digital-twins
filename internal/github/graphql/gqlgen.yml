@@ -119,6 +119,7 @@ models:
       avatarUrl: { resolver: true }
   Repository:
     fields:
+      object: { resolver: true }
       owner: { resolver: true }
       parent: { resolver: true }
       forkCount: { resolver: true }
@@ -339,6 +340,15 @@ models:
     fields:
       parents: { resolver: true }
       authors: { resolver: true }
+      tree: { resolver: true }
+      signature: { resolver: true }
+  # Card 108: git objects, read lazily from the repository's git database.
+  TreeEntry:
+    fields:
+      object: { resolver: true }
+  Tag:
+    fields:
+      target: { resolver: true }
   # Card 085: a topic's lists, and an organisation invitation's
   # organisation, read as the viewer sees it.
   Topic:

@@ -282,3 +282,12 @@ git/list-matching-refs                         | contents=read
 git/create-ref                                 | contents=write
 git/update-ref                                 | contents=write
 git/delete-ref                                 | contents=write
+# Git objects (card 108): GitHub's App permissions page, contents.
+git/create-blob                                | contents=write
+git/get-blob                                   | contents=read
+git/create-tree                                | contents=write
+git/get-tree                                   | contents=read
+git/create-commit                              | contents=write
+git/get-commit                                 | contents=read
+git/create-tag                                 | contents=write
+git/get-tag                                    | contents=read

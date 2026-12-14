@@ -53,16 +53,22 @@ func setRef(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, ref, sha s
 }
 
 // objectKind is the type of an object a ref may point at: a commit of the
-// repository (a tag object comes with card 108's objects).
+// repository or a tag object made directly (card 108).
 func objectKind(ctx context.Context, tx *sql.Tx, repoID int64, sha string) (string, error) {
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha).Scan(&n); err != nil {
 		return "", fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
-	if n == 0 {
-		return "", fmt.Errorf("%w: ref target %s isn't a commit of repository %d", projection.ErrApply, sha, repoID)
+	if n > 0 {
+		return gitmodel.KindCommit, nil
 	}
-	return gitmodel.KindCommit, nil
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM git_objects WHERE repo_id = ? AND sha = ? AND kind = 'tag'`, repoID, sha).Scan(&n); err != nil {
+		return "", fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	if n == 0 {
+		return "", fmt.Errorf("%w: ref target %s isn't a commit or tag of repository %d", projection.ErrApply, sha, repoID)
+	}
+	return gitmodel.KindTag, nil
 }
 
 func applyRefDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.RefDeleted) error {

@@ -53,6 +53,9 @@ type Snapshot struct {
 	// Commits are every commit to write, in any order. Every commit a ref or
 	// a parent names must be here or already on disk.
 	Commits []*gitmodel.Commit
+	// Objects are objects no commit holds (blobs, trees and tags made
+	// directly), each written as it is.
+	Objects []gitmodel.Object
 }
 
 // config is the repository's configuration. The upload-pack settings make
@@ -91,6 +94,11 @@ func Write(dir string, snap Snapshot) error {
 	}
 	for _, c := range sorted(snap.Commits) {
 		if err := writeCommit(dir, c); err != nil {
+			return err
+		}
+	}
+	for _, o := range snap.Objects {
+		if err := writeObject(dir, o); err != nil {
 			return err
 		}
 	}

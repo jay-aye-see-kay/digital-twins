@@ -134,6 +134,9 @@ func prSafe() []string {
 		// Card 107: refs are the projection's git rows; a branch's moves
 		// are the repository's pushed_at and size, which read it too.
 		"ref_created", "ref_updated", "ref_deleted",
+		// Card 108: objects made directly are rows no repository or
+		// account body reads (a repository's size counts what refs reach).
+		"blob_created", "tree_created", "commit_created", "tag_created",
 		// Card 097: links and pins are rows between issues, which a
 		// repository doesn't read (and none bumps an issue).
 		"sub_issue_added", "sub_issue_removed", "sub_issue_reprioritized", "blocked_by_added", "blocked_by_removed",

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"testing"
+	"time"
 )
 
 // The observed pairs are real node IDs read from the ghtwin-lab test org on
@@ -142,6 +143,9 @@ func TestParseCommitNode(t *testing.T) {
 	if _, got, err := ParseCommitNode(github); err != nil || got != "c57a045d2d550338d21d0dcbd9b5c38d2025d728" {
 		t.Errorf("GitHub's: %q %v", got, err)
 	}
+	if got := NodeCommit(212613049, "c57a045d2d550338d21d0dcbd9b5c38d2025d728"); got != github {
+		t.Errorf("NodeCommit: %s, GitHub's is %s", got, github)
+	}
 	for _, bad := range []string{"", "C_", "PR_" + github[2:], NodeInRepo(PullRequest, 1, 2), "C_!!", NodeCommit(1, sha) + "AA"} {
 		if _, _, err := ParseCommitNode(bad); !errors.Is(err, ErrNodeID) {
 			t.Errorf("%q: %v; want ErrNodeID", bad, err)
@@ -209,5 +213,27 @@ func TestIssueTypeNode(t *testing.T) {
 	kind, org, id, err := ParseRepoNode("IT_kwDOFZhgG8441HcL")
 	if err != nil || kind != IssueType || org != 362307611 || id != 953448203 {
 		t.Fatalf("ParseRepoNode = %s, %d, %d, %v", kind, org, id, err)
+	}
+}
+
+func TestLegacyCommitNode(t *testing.T) {
+	t.Parallel()
+	sha := "ffeb26edeea9cdcb745af48fc884a27a43571f8a"
+	// pr-bumps 165: a commit dated 2021-03-04.
+	old := CommitNode(1475519025, sha, time.Date(2021, 3, 4, 5, 6, 8, 0, time.UTC))
+	if want := "MDY6Q29tbWl0MTQ3NTUxOTAyNTpmZmViMjZlZGVlYTljZGNiNzQ1YWY0OGZjODg0YTI3YTQzNTcxZjhh"; old != want {
+		t.Errorf("CommitNode: %s, GitHub's is %s", old, want)
+	}
+	if got := CommitNode(7, sha, LegacyCommitsBefore); got != NodeCommit(7, sha) {
+		t.Errorf("CommitNode at the line: %s, want the new format", got)
+	}
+	repo, got, err := ParseCommitNode(old)
+	if err != nil || repo != 1475519025 || got != sha {
+		t.Errorf("ParseCommitNode(legacy): %d %s %v", repo, got, err)
+	}
+	for _, bad := range []string{LegacyNode("Commit", 1), LegacyNode("User", 1)} {
+		if _, _, err := ParseCommitNode(bad); err == nil {
+			t.Errorf("ParseCommitNode(%q) parsed", bad)
+		}
 	}
 }

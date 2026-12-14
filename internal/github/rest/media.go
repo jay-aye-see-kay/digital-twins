@@ -167,6 +167,10 @@ func (c *mediaChoice) readParams(a acceptRanges, opID string) {
 				c.param = p
 			}
 		case p == mediaSHA && opID == opPullsGet:
+		case p == mediaRaw && opID == opGitGetBlob:
+			if c.param == "" {
+				c.param = p // a blob's bytes (card 108; captured git-rest 084)
+			}
 		case p == mediaStar && servesStar(opID):
 			if c.param == "" {
 				c.param = p

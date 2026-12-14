@@ -19,7 +19,13 @@ const insertActor = `INSERT INTO actors (id, kind, login, login_key, name, descr
 
 func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {
 	// A user's bio is their description.
-	return execOne(ctx, tx, insertActor, ev.Seq, "User", p.Login, key(p.Login), null(p.Name), null(p.Bio), null(p.Email), nil, ts(ev), ts(ev))
+	if err := execOne(ctx, tx, insertActor, ev.Seq, "User", p.Login, key(p.Login), null(p.Name), null(p.Bio), null(p.Email), nil, ts(ev), ts(ev)); err != nil {
+		return err
+	}
+	if p.TimeZone == "" {
+		return nil
+	}
+	return execOne(ctx, tx, `UPDATE actors SET time_zone = ? WHERE id = ?`, p.TimeZone, ev.Seq)
 }
 
 func applyUserProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserProfileChanged) error {

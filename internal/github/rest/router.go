@@ -123,11 +123,12 @@ func segments(path string) []string {
 
 // spanning reports whether a final template parameter may hold slashes: a
 // file path (/contents/{path}), a ref or branch name (heads/main,
-// feature/x), or a compare range (main...feature/x). Believed from GitHub's
-// docs; any other parameter is one segment.
+// feature/x), a tree-ish (get-tree of heads/main; captured git-rest 125),
+// or a compare range (main...feature/x). Believed from GitHub's docs; any
+// other parameter is one segment.
 func spanning(param string) bool {
 	switch param {
-	case "{path}", "{ref}", "{branch}", "{basehead}":
+	case "{path}", "{ref}", "{branch}", "{basehead}", "{tree_sha}":
 		return true
 	}
 	return false

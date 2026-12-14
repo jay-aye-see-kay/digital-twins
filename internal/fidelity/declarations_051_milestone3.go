@@ -20,13 +20,15 @@ func milestone3Declarations() []Declared {
 }
 
 // gitRESTDone are git-rest's steps the twin replays as GitHub answered since
-// card 107 (refs): the setup, the 404s and 422s that read no object, the
-// lists of every ref, and the ref reads and writes on commits the lab
-// world has. The rest read or name objects made with the Data API (card 108)
-// or the contents API (card 111).
+// cards 107 (refs) and 108 (objects): the setup, the 404s and 422s that
+// read no object, the lists of every ref, the ref reads and writes, and the
+// blobs, trees, commits and tags made and read with the Data API, in both
+// passes. The rest read or name what the contents API (card 111) or a merge
+// (step 337, card 110) made: [b]'s trees of main and lists of refs follow
+// main to [a]'s merge.
 func gitRESTDone() []int {
 	return slices.Concat(
-		stepRange(2, 7), stepRange(30, 31), stepRange(34, 35), stepRange(38, 39), stepRange(47, 59), stepRange(176, 177), stepRange(203, 204), stepRange(241, 242), stepRange(246, 247), stepRange(361, 362), stepRange(365, 366), stepRange(369, 370), stepRange(383, 386), stepRange(388, 389), stepRange(503, 504), stepRange(530, 531), stepRange(568, 569), stepRange(573, 574),
-		[]int{10, 13, 17, 21, 25, 42, 74, 184, 251, 265, 340, 373, 404, 511, 578, 592, 667},
+		stepRange(2, 7), stepRange(30, 31), stepRange(34, 35), stepRange(38, 39), stepRange(47, 251), stepRange(361, 362), stepRange(365, 366), stepRange(369, 370), stepRange(383, 386), stepRange(388, 389), stepRange(391, 448), stepRange(453, 511), stepRange(513, 516), stepRange(518, 575), stepRange(577, 578),
+		[]int{10, 13, 17, 21, 25, 42, 265, 340, 373, 592, 667},
 	)
 }

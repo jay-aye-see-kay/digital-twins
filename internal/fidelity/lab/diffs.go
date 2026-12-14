@@ -14,21 +14,21 @@ func dec1(minute, second int) time.Time {
 	return time.Date(2026, time.December, 1, 8, minute, second, 0, time.UTC)
 }
 
-// diffCommit is a commit that turns the before tree into after: each file of
-// after written, each file only in before deleted, in path order.
-func diffCommit(message string, before, after map[string]string, at time.Time) *story.CommitSpec {
-	c := story.Commit(message).AuthoredAt(at)
-	for _, p := range slices.Sorted(maps.Keys(after)) {
-		if old, ok := before[p]; !ok || old != after[p] {
-			c.Binary(p, []byte(after[p]))
-		}
+// diffFiles turn the before tree into after as the capture does: every file
+// of after written (a blob each, changed or not), and each file only in
+// before deleted, in path order.
+func diffFiles(before, after map[string]string) (map[string][]byte, []string) {
+	files := map[string][]byte{}
+	for p, content := range after {
+		files[p] = []byte(content)
 	}
+	var gone []string
 	for _, p := range slices.Sorted(maps.Keys(before)) {
 		if _, ok := after[p]; !ok {
-			c.Delete(p)
+			gone = append(gone, p)
 		}
 	}
-	return c
+	return files, gone
 }
 
 // diffTimes are when GitHub made each part of a diff capture: the base and
@@ -39,9 +39,11 @@ type diffTimes struct {
 	baseCommit, baseRef, headCommit, headRef, opened, closed time.Time
 }
 
-// diffChapter is a diff capture's acts: alpha pushes the base and the head
-// as one commit each through the Git Data API (so the commit is dated before
-// its branch exists), opens a pull request between them, and closes it.
+// diffChapter is a diff capture's acts: alpha makes the base and the head
+// as one commit each through the Git Data API (blobs, a tree, a commit, a
+// branch: so the commit is dated before its branch exists, and in alpha's
+// zone), opens a pull request between them, and closes it. Every event of
+// those two acts is a Git Data write's, which the replay makes itself.
 func diffChapter(scenario string, trees [2]map[string]string, number int, t diffTimes, extra ...act) []act {
 	base := "capture/" + scenario + "-base-" + t.run
 	head := "capture/" + scenario + "-head-" + t.run
@@ -49,10 +51,12 @@ func diffChapter(scenario string, trees [2]map[string]string, number int, t diff
 	acts := make([]act, 0, 5+len(extra))
 	acts = append(acts, []act{
 		{t.baseRef, func(w *story.World) {
-			a(w).By(Alpha).Branch(base).From("main").Push(diffCommit("Add the "+scenario+" base", nil, trees[0], t.baseCommit))
+			files, gone := diffFiles(nil, trees[0])
+			a(w).By(Alpha).GitDataCommit(base, "main", "Add the "+scenario+" base", t.baseCommit.In(melbourne), files, gone)
 		}},
 		{t.headRef, func(w *story.World) {
-			a(w).By(Alpha).Branch(head).From(base).Push(diffCommit("Change the "+scenario, trees[0], trees[1], t.headCommit))
+			files, gone := diffFiles(trees[0], trees[1])
+			a(w).By(Alpha).GitDataCommit(head, base, "Change the "+scenario, t.headCommit.In(melbourne), files, gone)
 		}},
 		{t.opened, func(w *story.World) {
 			a(w).OpenPR(Alpha, "Capture: "+scenario).Head(head).Base(base).Body("Opened by the capture script.").Number()

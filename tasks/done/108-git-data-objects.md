@@ -32,6 +32,19 @@ The Git Data API's object operations answer as GitHub's do. A client can make bl
 
 ## Done when
 
-- [ ] The objects steps of `git-rest` replay with their divergences fixed or declared, and `causeM3` is narrowed.
-- [ ] `diffs` and `diff-lines` replay their Git Data API steps.
-- [ ] `mise run verify` passes.
+- [x] The objects steps of `git-rest` replay with their divergences fixed or declared, and `causeM3` is narrowed.
+- [x] `diffs` and `diff-lines` replay their Git Data API steps.
+- [x] `mise run verify` passes.
+
+## Outcome
+
+Done 2026-12-14. [Domain-git's Git Data objects](../../docs/domain-git.md#git-data-objects) describes the model; what was built:
+
+- **Events** `blob_created`, `tree_created`, `commit_created` and `tag_created` (`prdomain/events_gitobject.go`), recording what the client asked for; the projection builds the objects (`gitmodel.Store.BuildTree`) into `git_objects`, and `git_object_events` keeps each event's answer. A commit made from an object is a `git_commits` row too, so history, diffs and merges see it.
+- **REST**: the eight operations in both versions, the raw blob, and GitHub's refusals in its order (`git_body_rule.go`). Found by replay: `get-tree` takes `heads/main` (the router lets `{tree_sha}` span slashes) and answers a commit's tree with the commit's SHA; a blob's or tree's read by SHA is cached for a day; a write's 404 names `repo` for a repository that doesn't exist (`orgproj.Reader.RepoExists`), and `create-ref`'s 404 its scope.
+- **GraphQL**: `Repository.object`, `Blob`, `Tree`, `TreeEntry`, `Tag`, `Commit.tree` and `Commit.signature` (`resolver_gitobject.go`, `gitobject_test.go`), believed until `git-graphql` is recorded. Commits before 2022 get legacy node IDs, as GitHub's do (the `legacy` declaration is gone).
+- **Story builder**: `GitDataCommit`, `Recommit`, `RefSHA` and `PointRef`; the lab's diff scenarios make their commits through the Data API, so `causeGitData` is gone. GitHub's web-flow signature on its own merge commits is declared (`causeWebFlow`, card 111's).
+- **Agreement**: `gitobject_entities.go` (shard `comments`) and `writes_gitobject_test.go`.
+- **Fidelity**: recording version 13 binds a user's noreply address in a request body; version 14 keeps a SHA a request makes up (`0123456789abcdef...`) as sent. The replay replaces a text body's non-UTF-8 bytes with U+FFFD, as the capture did. `causeM3` now leaves out every Git Data and ref step of `git-rest` in both passes but the second pass's trees of main and ref lists (449 to 452, 512, 517, 576), which follow main to the first pass's merge (step 337, card 110). `repos/get-commit` and `repos/list-tags` (card 109, 112) answer not implemented.
+
+Not modelled, each answering not implemented: `Repository.object(expression:)` with `^`, `~` or `@`, a blob over 512 KiB or not UTF-8 in GraphQL, a signed commit's `signature`, and a tag object's SHA where a tree is wanted.

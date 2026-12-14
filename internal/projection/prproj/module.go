@@ -150,9 +150,6 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeMilestoneDeleted:       handle(applyMilestoneDeleted),
 		prdomain.TypeReviewRuleSet:          handle(applyReviewRuleSet),
 		prdomain.TypeCommitsPushed:          handle(applyCommitsPushed),
-		prdomain.TypeRefCreated:             handle(applyRefCreated),
-		prdomain.TypeRefUpdated:             handle(applyRefUpdated),
-		prdomain.TypeRefDeleted:             handle(applyRefDeleted),
 		prdomain.TypeIssueOpened:            handle(applyIssueOpened),
 		prdomain.TypeIssueEdited:            handle(applyIssueEdited),
 		prdomain.TypeIssueClosed:            handle(applyIssueClosed),
@@ -199,6 +196,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
 	}
 	maps.Copy(h, linkHandlers())
+	maps.Copy(h, gitObjectHandlers())
 	maps.Copy(h, subscriptionHandlers())
 	return h
 }

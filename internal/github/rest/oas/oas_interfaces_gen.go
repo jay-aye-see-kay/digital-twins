@@ -57,16 +57,48 @@ type AppsListReposAccessibleToInstallationRes interface {
 	appsListReposAccessibleToInstallationRes()
 }
 
+type GitCreateBlobRes interface {
+	gitCreateBlobRes()
+}
+
+type GitCreateCommitRes interface {
+	gitCreateCommitRes()
+}
+
 type GitCreateRefRes interface {
 	gitCreateRefRes()
+}
+
+type GitCreateTagRes interface {
+	gitCreateTagRes()
+}
+
+type GitCreateTreeRes interface {
+	gitCreateTreeRes()
 }
 
 type GitDeleteRefRes interface {
 	gitDeleteRefRes()
 }
 
+type GitGetBlobRes interface {
+	gitGetBlobRes()
+}
+
+type GitGetCommitRes interface {
+	gitGetCommitRes()
+}
+
 type GitGetRefRes interface {
 	gitGetRefRes()
+}
+
+type GitGetTagRes interface {
+	gitGetTagRes()
+}
+
+type GitGetTreeRes interface {
+	gitGetTreeRes()
 }
 
 type GitListMatchingRefsRes interface {

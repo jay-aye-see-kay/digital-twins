@@ -155,6 +155,12 @@ func (Unimplemented) RepositoryInvitation() exec.RepositoryInvitationResolver {
 // UnimplementedRepositoryInvitation answers "not implemented" for every field of RepositoryInvitation.
 type UnimplementedRepositoryInvitation struct{}
 
+// Tag returns exec.TagResolver implementation.
+func (Unimplemented) Tag() exec.TagResolver { return UnimplementedTag{} }
+
+// UnimplementedTag answers "not implemented" for every field of Tag.
+type UnimplementedTag struct{}
+
 // Team returns exec.TeamResolver implementation.
 func (Unimplemented) Team() exec.TeamResolver { return UnimplementedTeam{} }
 
@@ -166,6 +172,12 @@ func (Unimplemented) Topic() exec.TopicResolver { return UnimplementedTopic{} }
 
 // UnimplementedTopic answers "not implemented" for every field of Topic.
 type UnimplementedTopic struct{}
+
+// TreeEntry returns exec.TreeEntryResolver implementation.
+func (Unimplemented) TreeEntry() exec.TreeEntryResolver { return UnimplementedTreeEntry{} }
+
+// UnimplementedTreeEntry answers "not implemented" for every field of TreeEntry.
+type UnimplementedTreeEntry struct{}
 
 // UnlockLockablePayload returns exec.UnlockLockablePayloadResolver implementation.
 func (Unimplemented) UnlockLockablePayload() exec.UnlockLockablePayloadResolver {
@@ -209,6 +221,14 @@ func (UnimplementedCommit) Authors(ctx context.Context, obj *model.Commit, after
 }
 func (UnimplementedCommit) Parents(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitConnection, error) {
 	var zero *model.CommitConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error) {
+	var zero model.GitSignature
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error) {
+	var zero *model.Tree
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) AssignedActors(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error) {
@@ -2055,6 +2075,10 @@ func (UnimplementedRepository) Milestones(ctx context.Context, obj *model.Reposi
 	var zero *model.MilestoneConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepository) Object(ctx context.Context, obj *model.Repository, expression *string, oid *string) (model.GitObject, error) {
+	var zero model.GitObject
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) Owner(ctx context.Context, obj *model.Repository) (model.RepositoryOwner, error) {
 	var zero model.RepositoryOwner
 	return zero, notImplemented(ctx)
@@ -2143,6 +2167,10 @@ func (UnimplementedRepositoryInvitation) Inviter(ctx context.Context, obj *model
 	var zero *model.User
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedTag) Target(ctx context.Context, obj *model.Tag) (model.GitObject, error) {
+	var zero model.GitObject
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedTeam) Ancestors(ctx context.Context, obj *model.Team, after *string, before *string, first *int, last *int) (*model.TeamConnection, error) {
 	var zero *model.TeamConnection
 	return zero, notImplemented(ctx)
@@ -2193,6 +2221,10 @@ func (UnimplementedTopic) Repositories(ctx context.Context, obj *model.Topic, af
 }
 func (UnimplementedTopic) Stargazers(ctx context.Context, obj *model.Topic, after *string, before *string, first *int, last *int, orderBy *model.StarOrder) (*model.StargazerConnection, error) {
 	var zero *model.StargazerConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedTreeEntry) Object(ctx context.Context, obj *model.TreeEntry) (model.GitObject, error) {
+	var zero model.GitObject
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedUnlockLockablePayload) Actor(ctx context.Context, obj *model.UnlockLockablePayload) (model.Actor, error) {

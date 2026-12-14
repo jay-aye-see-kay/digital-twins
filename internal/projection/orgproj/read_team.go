@@ -600,3 +600,19 @@ func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.Te
 	}
 	return all[0], excluded, nil
 }
+
+// RepoExists says whether a repository by this full name exists, whoever
+// asks: a git object write's 404 names the repo scope for a repository
+// that doesn't exist and none for one hidden from the caller (captured:
+// git-rest 075 and 044), so the REST layer needs it past the viewer's sight.
+func (r *Reader) RepoExists(ctx context.Context, fullName string) (bool, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read repository: %w", err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM repos WHERE full_name_key = ?`, key(fullName)).Scan(&n); err != nil {
+		return false, fmt.Errorf("repository exists: %w", err)
+	}
+	return n > 0, nil
+}

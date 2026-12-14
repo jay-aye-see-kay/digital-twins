@@ -19,9 +19,13 @@ import (
 // docs/rate-limits.md). A read varies on who asks, except an anonymous one,
 // which every anonymous caller shares.
 const (
-	cacheMaxAge    = "max-age=60, s-maxage=60"
-	cachePrivate   = "private, " + cacheMaxAge
-	cachePublic    = "public, " + cacheMaxAge
+	cacheMaxAge  = "max-age=60, s-maxage=60"
+	cachePrivate = "private, " + cacheMaxAge
+	cachePublic  = "public, " + cacheMaxAge
+	// A blob's or tree's read by SHA, which can never change, is cached for
+	// a day (captured git-rest 077 to 122); by a branch it is not (123), nor
+	// is a commit or tag by SHA (150, 224).
+	cacheDay       = "max-age=86400, s-maxage=86400"
 	cacheNone      = "no-cache" // GET /rate_limit
 	varyViewer     = "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With"
 	varyAnonymous  = "Accept, Accept-Encoding, Accept, X-Requested-With"
@@ -134,6 +138,9 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		// Served through GitHub's shared cache (observed).
 		cache, vary = cachePublic, varyAnonymous
 		h.Set("Accept-Ranges", "bytes")
+	}
+	if x.immutable && x.cred.App == "" {
+		cache = strings.Replace(cache, cacheMaxAge, cacheDay, 1)
 	}
 	h.Set("Cache-Control", cache)
 	h.Set("Vary", vary)

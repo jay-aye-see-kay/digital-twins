@@ -2,7 +2,7 @@
 
 > The git domain's model: a repository's data is git's objects (blobs, trees with modes, commits with exact bytes, annotated tags), reached two ways (a story's commit specs, and objects a client sends), hashed as git hashes them; what is built so far, and what milestone 3's later cards add.
 
-Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)) and refs (card 107).
+Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)), refs (card 107) and the Git Data API's objects (card 108).
 
 ## Objects
 
@@ -60,7 +60,7 @@ A repository holds refs, not only branches (card [107](../tasks/done/107-git-ref
 | `ref_updated` (`force`) | a ref moved | a ref that doesn't exist; without `force`, a commit that doesn't have the old one in its history ("Update is not a fast forward"); a branch at an object that isn't a commit |
 | `ref_deleted` | a ref deleted; what it pointed at stays | a ref that doesn't exist; the default branch, an open pull request's head or any pull request's base (not modelled) |
 
-Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref names a commit until card 108 brings tag objects.
+Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref may name an annotated tag object (card 108).
 
 Served over:
 
@@ -70,7 +70,26 @@ Served over:
 
 A ref's node ID is `REF_` and the msgpack of the repository's ID and the full name (`ids.NodeRef`). The agreement suite compares refs over both APIs (`ref_entities.go`, `writes_ref_test.go`).
 
+## Git Data objects
+
+A client makes objects through the Git Data API (card [108](../tasks/done/108-git-data-objects.md)). Each write is a command handler: one event records what the client asked for, and the projection builds the objects from it, so the event never carries a SHA the twin would have to trust.
+
+| Event | Cause | Refused (in GitHub's order) |
+| --- | --- | --- |
+| `blob_created` | a file's bytes stored (`content`, base64 in the event) | no content, content that isn't a string |
+| `tree_created` | a tree made from entries applied in order over an optional `base_tree` (a tree or a commit's tree); an entry gives a SHA, `content` (a new blob) or `sha: null` (delete the path); paths with `/` nest | no entries; an entry's shape (a blank or malformed path, an unknown mode, both a SHA and content); a SHA that isn't a blob or tree; a missing base tree |
+| `commit_created` | a commit object: tree, parents, message byte for byte, author and committer (the caller's login and noreply address, at now in the account's zone, when none is given) | a missing tree; a parent that isn't a commit |
+| `tag_created` | an annotated tag object on any object, with its tagger | an object the repository hasn't got |
+
+The objects go in `git_objects` (repository, SHA, kind, body, in the order they came), with every commit made from an object and the trees and blobs it names, and `git_object_events` keeps the object each event answered with. `loadStore` reads them back into one `gitmodel.Store`, so an object no ref reaches is still readable by SHA, as on GitHub, and a ref (card 107) can point at any of them. A commit made from an object is a `git_commits` row too, so history, diffs and merges see it.
+
+Served over:
+
+- **REST** (`service_git_object.go`, `git_body_rule.go`): `git/create-blob`, `get-blob` (and its raw media type), `create-tree`, `get-tree` (`recursive`; a commit's SHA, a branch or `heads/main`, which answer with the commit's SHA as the tree's), `create-commit`, `get-commit` (`verification` `unsigned`), `create-tag` and `get-tag`, in both API versions (captured, `git-rest` 060 to 238 and the second pass). A blob's or tree's read by SHA is cached for a day (`max-age=86400`), by a branch for 60 s, as is a commit's or tag's. A write's 404 names the `repo` scope for a repository that doesn't exist and none for one hidden from the caller (captured for a blob).
+- **GraphQL** (`resolver_gitobject.go`): `Repository.object(oid:, expression:)` (a SHA, a name, `HEAD`, or `rev:path`; null if missing; `^`, `~` and `@` are not implemented), `Blob` (`text` null for binary, a NUL in the first 8000 bytes; over 512 KiB not implemented), `Tree` and `TreeEntry` (`object` null for a submodule), `Tag`, and `Commit.tree`; `Commit.signature` is null for an unsigned commit and not implemented for a signed one. Believed until card 051's `git-graphql` recording.
+
+Node IDs are `B_`, `TR_`, `TA_` and `C_` with the repository's ID and the SHA (`ids.NodeGitObject`); a commit made before 2022 has the legacy form, as GitHub's does (`ids.LegacyCommitsBefore`). The agreement suite compares blobs, trees, commits and tags over both APIs (`gitobject_entities.go`, `writes_gitobject_test.go`).
+
 ## Not built yet
 
-- **Events and tables.** No event makes an object directly yet, so the projection still stores commits as files (`git_commits`, `git_parents`, `git_files` with each path's `mode`, `git_blobs`), and refuses to store a commit made from an object rather than store a different one. Card 108's Git Data API events add a `git_objects` table (repository, SHA, kind, body) for objects that aren't a spec's, and the bytes travel base64 in events, as a pushed file's binary content does now (`content_base64`).
-- **Tag objects.** Annotated tags come with card 108; a tag's ref names a commit until then.
+- **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).

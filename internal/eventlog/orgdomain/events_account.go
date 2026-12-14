@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
+	_ "time/tzdata" // a user's time zone is found the same on every machine
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -29,6 +31,10 @@ type UserCreated struct {
 	// Email is the public email, empty if private.
 	Email string `json:"email,omitempty"`
 	Bio   string `json:"bio,omitempty"`
+	// TimeZone is the IANA zone GitHub last knew the user in, empty for
+	// none: a commit or tag the API makes for them without a date is dated
+	// in it (card 108, captured). It isn't shown anywhere.
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -37,6 +43,11 @@ func (UserCreated) EventType() eventlog.Type { return TypeUserCreated }
 func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := validLogin(p.Login); err != nil {
 		return err
+	}
+	if p.TimeZone != "" {
+		if _, err := time.LoadLocation(p.TimeZone); err != nil || p.TimeZone == "Local" {
+			return fmt.Errorf("%w: time zone %q", eventlog.ErrInvalid, p.TimeZone)
+		}
 	}
 	if ev.Actor != p.Login {
 		return fmt.Errorf("%w: a user is created by themselves, not %q", eventlog.ErrNotAllowed, ev.Actor)

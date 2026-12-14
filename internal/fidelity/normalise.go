@@ -95,12 +95,19 @@ type normaliser struct {
 	// role 1 before GET /users gives mojombo, user 1; issues-rest 062 edits
 	// issue 6, a number, not ID 6). Recording version 9.
 	given map[string]bool
+	// own holds the SHAs a request sent before any answer gave them: the
+	// capture's made-up ones (git-rest's 0123456789abcdef... for an object
+	// that doesn't exist). Like a number a request sends first, they are the
+	// request's own and stay as sent, in the request and in the answers that
+	// quote them ("tree.sha 0123... is not a valid blob"), so the twin is
+	// asked about the same SHA. Recording version 14.
+	own map[string]bool
 }
 
 func newNormaliser() *normaliser {
 	return &normaliser{
 		ids: map[string]int{}, nodes: map[string]int{}, shas: map[string]int{}, cursors: map[string]int{}, etags: map[string]int{},
-		moments: map[int64]bool{}, ranks: map[int64]int{}, given: map[string]bool{},
+		moments: map[int64]bool{}, ranks: map[int64]int{}, given: map[string]bool{}, own: map[string]bool{},
 	}
 }
 
@@ -286,6 +293,9 @@ func (n *normaliser) embedIDs(s string, bindable func(string) bool) (string, err
 		return m[:at] + placeholder{class: clsCursor, key: number(n.cursors, m[at:])}.String()
 	})
 	s = shaInRE.ReplaceAllStringFunc(s, func(m string) string {
+		if n.own[m] {
+			return m
+		}
 		return placeholder{class: clsSHA, key: number(n.shas, m)}.String()
 	})
 	// Page sizes and page numbers are never IDs, though GitHub's first users
@@ -451,6 +461,10 @@ func (n *normaliser) request(r CaptureRequest) (StepRequest, error) {
 	if !ok {
 		return out, fmt.Errorf("%w: URL %q isn't on %s", ErrCapture, r.URL, githubAPI)
 	}
+	n.markOwn(path)
+	if r.Body != nil {
+		n.markOwn(string(r.Body))
+	}
 	var err error
 	if out.Path, err = n.embedIDs(path, func(id string) bool { return n.given[id] }); err != nil {
 		return out, err
@@ -481,7 +495,8 @@ func (n *normaliser) request(r CaptureRequest) (StepRequest, error) {
 // (recording version 10). A SHA an earlier answer gave becomes its
 // placeholder too, as one in a path does, so the replay sends the twin's
 // own commit (recording version 12: a ref made at the main branch's tip,
-// card 107); a SHA no answer gave (one the client worked out) stays.
+// card 107); a SHA no answer gave (one the client worked out) stays. A
+// noreply address's ID becomes the ID's placeholder.
 func (n *normaliser) sent(key string, v any) any {
 	switch v := v.(type) {
 	case map[string]any:
@@ -514,9 +529,28 @@ func (n *normaliser) sent(key string, v any) any {
 		if k, ok := n.shas[v]; ok && shaRE.MatchString(v) {
 			return placeholder{class: clsSHA, key: k}.String()
 		}
+		if m := noreplyRE.FindStringSubmatch(v); m != nil && n.given[m[1]] {
+			// A user's noreply address, which holds their ID (pr-bumps 165:
+			// a commit's author): the twin's own address for that user
+			// (recording version 13).
+			return placeholder{class: clsID, key: n.ids[m[1]]}.String() + v[len(m[1]):]
+		}
 	}
 	return v
 }
+
+// markOwn marks the SHAs in a request's path or body that no answer has
+// given yet (own).
+func (n *normaliser) markOwn(s string) {
+	for _, m := range shaInRE.FindAllString(s, -1) {
+		if _, ok := n.shas[m]; !ok {
+			n.own[m] = true
+		}
+	}
+}
+
+// noreplyRE is a GitHub noreply address with the user's ID in it.
+var noreplyRE = regexp.MustCompile(`^([0-9]+)\+[A-Za-z0-9-]+@users\.noreply\.github\.com$`)
 
 var quotedRE = regexp.MustCompile(`"([A-Za-z0-9_=+/-]+)"`)
 

@@ -288,7 +288,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	req := r.WithContext(ctx)
 	jsonBody(req)
 	castBodyRule(x, req)
-	if issueBodyRule(x, req) || reactionBodyRule(x, req) {
+	if issueBodyRule(x, req) || reactionBodyRule(x, req) || gitBodyRule(x, req) {
 		x.problem.write(w, x)
 		return
 	}

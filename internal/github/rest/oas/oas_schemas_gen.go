@@ -7376,6 +7376,7 @@ func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) appsGetInstallationRes()                         {}
 func (*BasicError) gitCreateRefRes()                                {}
+func (*BasicError) gitCreateTagRes()                                {}
 func (*BasicError) gitDeleteRefRes()                                {}
 func (*BasicError) gitListMatchingRefsRes()                         {}
 func (*BasicError) gitUpdateRefRes()                                {}
@@ -7438,6 +7439,79 @@ func (*BasicError) usersGetByIDRes()                                {}
 func (*BasicError) usersGetByUsernameRes()                          {}
 func (*BasicError) usersGetContextForUserRes()                      {}
 func (*BasicError) usersListIssueTypesForAuthenticatedUserRes()     {}
+
+// Blob.
+// Ref: #/components/schemas/blob
+type Blob struct {
+	Content  string `json:"content"`
+	Encoding string `json:"encoding"`
+	URL      string `json:"url"`
+	Sha      string `json:"sha"`
+	Size     NilInt `json:"size"`
+	NodeID   string `json:"node_id"`
+}
+
+// GetContent returns the value of Content.
+func (s *Blob) GetContent() string {
+	return s.Content
+}
+
+// GetEncoding returns the value of Encoding.
+func (s *Blob) GetEncoding() string {
+	return s.Encoding
+}
+
+// GetURL returns the value of URL.
+func (s *Blob) GetURL() string {
+	return s.URL
+}
+
+// GetSha returns the value of Sha.
+func (s *Blob) GetSha() string {
+	return s.Sha
+}
+
+// GetSize returns the value of Size.
+func (s *Blob) GetSize() NilInt {
+	return s.Size
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Blob) GetNodeID() string {
+	return s.NodeID
+}
+
+// SetContent sets the value of Content.
+func (s *Blob) SetContent(val string) {
+	s.Content = val
+}
+
+// SetEncoding sets the value of Encoding.
+func (s *Blob) SetEncoding(val string) {
+	s.Encoding = val
+}
+
+// SetURL sets the value of URL.
+func (s *Blob) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *Blob) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetSize sets the value of Size.
+func (s *Blob) SetSize(val NilInt) {
+	s.Size = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Blob) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+func (*Blob) gitGetBlobRes() {}
 
 // Collaborator.
 // Ref: #/components/schemas/collaborator
@@ -9858,6 +9932,577 @@ func (s *FullRepositorySquashMergeCommitTitle) UnmarshalText(data []byte) error 
 	}
 }
 
+// Low-level Git commit operations within a repository.
+// Ref: #/components/schemas/git-commit
+type GitCommit struct {
+	// SHA for the commit.
+	Sha    string `json:"sha"`
+	NodeID string `json:"node_id"`
+	URL    string `json:"url"`
+	// Identifying information for the git-user.
+	Author GitCommitAuthor `json:"author"`
+	// Identifying information for the git-user.
+	Committer GitCommitCommitter `json:"committer"`
+	// Message describing the purpose of the commit.
+	Message      string                 `json:"message"`
+	Tree         GitCommitTree          `json:"tree"`
+	Parents      []GitCommitParentsItem `json:"parents"`
+	Verification GitCommitVerification  `json:"verification"`
+	HTMLURL      string                 `json:"html_url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitCommit) GetSha() string {
+	return s.Sha
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *GitCommit) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetURL returns the value of URL.
+func (s *GitCommit) GetURL() string {
+	return s.URL
+}
+
+// GetAuthor returns the value of Author.
+func (s *GitCommit) GetAuthor() GitCommitAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *GitCommit) GetCommitter() GitCommitCommitter {
+	return s.Committer
+}
+
+// GetMessage returns the value of Message.
+func (s *GitCommit) GetMessage() string {
+	return s.Message
+}
+
+// GetTree returns the value of Tree.
+func (s *GitCommit) GetTree() GitCommitTree {
+	return s.Tree
+}
+
+// GetParents returns the value of Parents.
+func (s *GitCommit) GetParents() []GitCommitParentsItem {
+	return s.Parents
+}
+
+// GetVerification returns the value of Verification.
+func (s *GitCommit) GetVerification() GitCommitVerification {
+	return s.Verification
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *GitCommit) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// SetSha sets the value of Sha.
+func (s *GitCommit) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *GitCommit) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitCommit) SetURL(val string) {
+	s.URL = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *GitCommit) SetAuthor(val GitCommitAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *GitCommit) SetCommitter(val GitCommitCommitter) {
+	s.Committer = val
+}
+
+// SetMessage sets the value of Message.
+func (s *GitCommit) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTree sets the value of Tree.
+func (s *GitCommit) SetTree(val GitCommitTree) {
+	s.Tree = val
+}
+
+// SetParents sets the value of Parents.
+func (s *GitCommit) SetParents(val []GitCommitParentsItem) {
+	s.Parents = val
+}
+
+// SetVerification sets the value of Verification.
+func (s *GitCommit) SetVerification(val GitCommitVerification) {
+	s.Verification = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *GitCommit) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+func (*GitCommit) gitGetCommitRes() {}
+
+// Identifying information for the git-user.
+type GitCommitAuthor struct {
+	// Timestamp of the commit.
+	Date time.Time `json:"date"`
+	// Git email address of the user.
+	Email string `json:"email"`
+	// Name of the git user.
+	Name string `json:"name"`
+}
+
+// GetDate returns the value of Date.
+func (s *GitCommitAuthor) GetDate() time.Time {
+	return s.Date
+}
+
+// GetEmail returns the value of Email.
+func (s *GitCommitAuthor) GetEmail() string {
+	return s.Email
+}
+
+// GetName returns the value of Name.
+func (s *GitCommitAuthor) GetName() string {
+	return s.Name
+}
+
+// SetDate sets the value of Date.
+func (s *GitCommitAuthor) SetDate(val time.Time) {
+	s.Date = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitCommitAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetName sets the value of Name.
+func (s *GitCommitAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// Identifying information for the git-user.
+type GitCommitCommitter struct {
+	// Timestamp of the commit.
+	Date time.Time `json:"date"`
+	// Git email address of the user.
+	Email string `json:"email"`
+	// Name of the git user.
+	Name string `json:"name"`
+}
+
+// GetDate returns the value of Date.
+func (s *GitCommitCommitter) GetDate() time.Time {
+	return s.Date
+}
+
+// GetEmail returns the value of Email.
+func (s *GitCommitCommitter) GetEmail() string {
+	return s.Email
+}
+
+// GetName returns the value of Name.
+func (s *GitCommitCommitter) GetName() string {
+	return s.Name
+}
+
+// SetDate sets the value of Date.
+func (s *GitCommitCommitter) SetDate(val time.Time) {
+	s.Date = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitCommitCommitter) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetName sets the value of Name.
+func (s *GitCommitCommitter) SetName(val string) {
+	s.Name = val
+}
+
+// GitCommitHeaders wraps GitCommit with response headers.
+type GitCommitHeaders struct {
+	Location OptString
+	Response GitCommit
+}
+
+// GetLocation returns the value of Location.
+func (s *GitCommitHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *GitCommitHeaders) GetResponse() GitCommit {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *GitCommitHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GitCommitHeaders) SetResponse(val GitCommit) {
+	s.Response = val
+}
+
+func (*GitCommitHeaders) gitCreateCommitRes() {}
+
+type GitCommitParentsItem struct {
+	// SHA for the commit.
+	Sha     string `json:"sha"`
+	URL     string `json:"url"`
+	HTMLURL string `json:"html_url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitCommitParentsItem) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *GitCommitParentsItem) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *GitCommitParentsItem) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// SetSha sets the value of Sha.
+func (s *GitCommitParentsItem) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitCommitParentsItem) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *GitCommitParentsItem) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+type GitCommitTree struct {
+	// SHA for the commit.
+	Sha string `json:"sha"`
+	URL string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitCommitTree) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *GitCommitTree) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *GitCommitTree) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitCommitTree) SetURL(val string) {
+	s.URL = val
+}
+
+type GitCommitVerification struct {
+	Verified   bool      `json:"verified"`
+	Reason     string    `json:"reason"`
+	Signature  NilString `json:"signature"`
+	Payload    NilString `json:"payload"`
+	VerifiedAt NilString `json:"verified_at"`
+}
+
+// GetVerified returns the value of Verified.
+func (s *GitCommitVerification) GetVerified() bool {
+	return s.Verified
+}
+
+// GetReason returns the value of Reason.
+func (s *GitCommitVerification) GetReason() string {
+	return s.Reason
+}
+
+// GetSignature returns the value of Signature.
+func (s *GitCommitVerification) GetSignature() NilString {
+	return s.Signature
+}
+
+// GetPayload returns the value of Payload.
+func (s *GitCommitVerification) GetPayload() NilString {
+	return s.Payload
+}
+
+// GetVerifiedAt returns the value of VerifiedAt.
+func (s *GitCommitVerification) GetVerifiedAt() NilString {
+	return s.VerifiedAt
+}
+
+// SetVerified sets the value of Verified.
+func (s *GitCommitVerification) SetVerified(val bool) {
+	s.Verified = val
+}
+
+// SetReason sets the value of Reason.
+func (s *GitCommitVerification) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetSignature sets the value of Signature.
+func (s *GitCommitVerification) SetSignature(val NilString) {
+	s.Signature = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *GitCommitVerification) SetPayload(val NilString) {
+	s.Payload = val
+}
+
+// SetVerifiedAt sets the value of VerifiedAt.
+func (s *GitCommitVerification) SetVerifiedAt(val NilString) {
+	s.VerifiedAt = val
+}
+
+type GitCreateBlobConflict BasicError
+
+func (*GitCreateBlobConflict) gitCreateBlobRes() {}
+
+type GitCreateBlobForbidden BasicError
+
+func (*GitCreateBlobForbidden) gitCreateBlobRes() {}
+
+type GitCreateBlobNotFound BasicError
+
+func (*GitCreateBlobNotFound) gitCreateBlobRes() {}
+
+type GitCreateBlobReq struct {
+	// The new blob's content.
+	Content string `json:"content"`
+	// The encoding used for `content`. Currently, `"utf-8"` and `"base64"` are supported.
+	Encoding OptString `json:"encoding"`
+}
+
+// GetContent returns the value of Content.
+func (s *GitCreateBlobReq) GetContent() string {
+	return s.Content
+}
+
+// GetEncoding returns the value of Encoding.
+func (s *GitCreateBlobReq) GetEncoding() OptString {
+	return s.Encoding
+}
+
+// SetContent sets the value of Content.
+func (s *GitCreateBlobReq) SetContent(val string) {
+	s.Content = val
+}
+
+// SetEncoding sets the value of Encoding.
+func (s *GitCreateBlobReq) SetEncoding(val OptString) {
+	s.Encoding = val
+}
+
+type GitCreateCommitConflict BasicError
+
+func (*GitCreateCommitConflict) gitCreateCommitRes() {}
+
+type GitCreateCommitNotFound BasicError
+
+func (*GitCreateCommitNotFound) gitCreateCommitRes() {}
+
+type GitCreateCommitReq struct {
+	// The commit message.
+	Message string `json:"message"`
+	// The SHA of the tree object this commit points to.
+	Tree string `json:"tree"`
+	// The full SHAs of the commits that were the parents of this commit. If omitted or empty, the commit
+	// will be written as a root commit. For a single parent, an array of one SHA should be provided; for a
+	// merge commit, an array of more than one should be provided.
+	Parents []string `json:"parents"`
+	// Information about the author of the commit. By default, the `author` will be the authenticated user
+	// and the current date. See the `author` and `committer` object below for details.
+	Author OptGitCreateCommitReqAuthor `json:"author"`
+	// Information about the person who is making the commit. By default, `committer` will use the
+	// information set in `author`. See the `author` and `committer` object below for details.
+	Committer OptGitCreateCommitReqCommitter `json:"committer"`
+	// The [PGP signature] of the commit. GitHub adds the signature to the `gpgsig` header of the created
+	// commit. For a commit signature to be verifiable by Git or GitHub, it must be an ASCII-armored
+	// detached PGP signature over the string commit as it would be written to the object database. To pass
+	// a `signature` parameter, you need to first manually create a valid PGP signature, which can be
+	// complicated. You may find it easier to [use the command line] to create signed commits.
+	//
+	// [PGP signature]: https://en.wikipedia.org/wiki/Pretty_Good_Privacy
+	// [use the command line]: https://git-scm.com/book/id/v2/Git-Tools-Signing-Your-Work
+	Signature OptString `json:"signature"`
+}
+
+// GetMessage returns the value of Message.
+func (s *GitCreateCommitReq) GetMessage() string {
+	return s.Message
+}
+
+// GetTree returns the value of Tree.
+func (s *GitCreateCommitReq) GetTree() string {
+	return s.Tree
+}
+
+// GetParents returns the value of Parents.
+func (s *GitCreateCommitReq) GetParents() []string {
+	return s.Parents
+}
+
+// GetAuthor returns the value of Author.
+func (s *GitCreateCommitReq) GetAuthor() OptGitCreateCommitReqAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *GitCreateCommitReq) GetCommitter() OptGitCreateCommitReqCommitter {
+	return s.Committer
+}
+
+// GetSignature returns the value of Signature.
+func (s *GitCreateCommitReq) GetSignature() OptString {
+	return s.Signature
+}
+
+// SetMessage sets the value of Message.
+func (s *GitCreateCommitReq) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTree sets the value of Tree.
+func (s *GitCreateCommitReq) SetTree(val string) {
+	s.Tree = val
+}
+
+// SetParents sets the value of Parents.
+func (s *GitCreateCommitReq) SetParents(val []string) {
+	s.Parents = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *GitCreateCommitReq) SetAuthor(val OptGitCreateCommitReqAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *GitCreateCommitReq) SetCommitter(val OptGitCreateCommitReqCommitter) {
+	s.Committer = val
+}
+
+// SetSignature sets the value of Signature.
+func (s *GitCreateCommitReq) SetSignature(val OptString) {
+	s.Signature = val
+}
+
+// Information about the author of the commit. By default, the `author` will be the authenticated user
+// and the current date. See the `author` and `committer` object below for details.
+type GitCreateCommitReqAuthor struct {
+	// The name of the author (or committer) of the commit.
+	Name string `json:"name"`
+	// The email of the author (or committer) of the commit.
+	Email string `json:"email"`
+	// Indicates when this commit was authored (or committed). This is a timestamp in [ISO 8601] format:
+	// `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	Date OptDateTime `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *GitCreateCommitReqAuthor) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *GitCreateCommitReqAuthor) GetEmail() string {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *GitCreateCommitReqAuthor) GetDate() OptDateTime {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *GitCreateCommitReqAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitCreateCommitReqAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *GitCreateCommitReqAuthor) SetDate(val OptDateTime) {
+	s.Date = val
+}
+
+// Information about the person who is making the commit. By default, `committer` will use the
+// information set in `author`. See the `author` and `committer` object below for details.
+type GitCreateCommitReqCommitter struct {
+	// The name of the author (or committer) of the commit.
+	Name OptString `json:"name"`
+	// The email of the author (or committer) of the commit.
+	Email OptString `json:"email"`
+	// Indicates when this commit was authored (or committed). This is a timestamp in [ISO 8601] format:
+	// `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	Date OptDateTime `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *GitCreateCommitReqCommitter) GetName() OptString {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *GitCreateCommitReqCommitter) GetEmail() OptString {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *GitCreateCommitReqCommitter) GetDate() OptDateTime {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *GitCreateCommitReqCommitter) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitCreateCommitReqCommitter) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *GitCreateCommitReqCommitter) SetDate(val OptDateTime) {
+	s.Date = val
+}
+
 type GitCreateRefReq struct {
 	// The name of the fully qualified reference (ie: `refs/heads/master`). If it doesn't start with 'refs'
 	// and have at least two slashes, it will be rejected.
@@ -9886,6 +10531,396 @@ func (s *GitCreateRefReq) SetSha(val string) {
 	s.Sha = val
 }
 
+type GitCreateTagReq struct {
+	// The tag's name. This is typically a version (e.g., "v0.0.1").
+	Tag string `json:"tag"`
+	// The tag message.
+	Message string `json:"message"`
+	// The SHA of the git object this is tagging.
+	Object string `json:"object"`
+	// The type of the object we're tagging. Normally this is a `commit` but it can also be a `tree` or a
+	// `blob`.
+	Type GitCreateTagReqType `json:"type"`
+	// An object with information about the individual creating the tag.
+	Tagger OptGitCreateTagReqTagger `json:"tagger"`
+}
+
+// GetTag returns the value of Tag.
+func (s *GitCreateTagReq) GetTag() string {
+	return s.Tag
+}
+
+// GetMessage returns the value of Message.
+func (s *GitCreateTagReq) GetMessage() string {
+	return s.Message
+}
+
+// GetObject returns the value of Object.
+func (s *GitCreateTagReq) GetObject() string {
+	return s.Object
+}
+
+// GetType returns the value of Type.
+func (s *GitCreateTagReq) GetType() GitCreateTagReqType {
+	return s.Type
+}
+
+// GetTagger returns the value of Tagger.
+func (s *GitCreateTagReq) GetTagger() OptGitCreateTagReqTagger {
+	return s.Tagger
+}
+
+// SetTag sets the value of Tag.
+func (s *GitCreateTagReq) SetTag(val string) {
+	s.Tag = val
+}
+
+// SetMessage sets the value of Message.
+func (s *GitCreateTagReq) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetObject sets the value of Object.
+func (s *GitCreateTagReq) SetObject(val string) {
+	s.Object = val
+}
+
+// SetType sets the value of Type.
+func (s *GitCreateTagReq) SetType(val GitCreateTagReqType) {
+	s.Type = val
+}
+
+// SetTagger sets the value of Tagger.
+func (s *GitCreateTagReq) SetTagger(val OptGitCreateTagReqTagger) {
+	s.Tagger = val
+}
+
+// An object with information about the individual creating the tag.
+type GitCreateTagReqTagger struct {
+	// The name of the author of the tag.
+	Name string `json:"name"`
+	// The email of the author of the tag.
+	Email string `json:"email"`
+	// When this object was tagged. This is a timestamp in [ISO 8601] format: `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	Date OptDateTime `json:"date"`
+}
+
+// GetName returns the value of Name.
+func (s *GitCreateTagReqTagger) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *GitCreateTagReqTagger) GetEmail() string {
+	return s.Email
+}
+
+// GetDate returns the value of Date.
+func (s *GitCreateTagReqTagger) GetDate() OptDateTime {
+	return s.Date
+}
+
+// SetName sets the value of Name.
+func (s *GitCreateTagReqTagger) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitCreateTagReqTagger) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetDate sets the value of Date.
+func (s *GitCreateTagReqTagger) SetDate(val OptDateTime) {
+	s.Date = val
+}
+
+// The type of the object we're tagging. Normally this is a `commit` but it can also be a `tree` or a
+// `blob`.
+type GitCreateTagReqType string
+
+const (
+	GitCreateTagReqTypeCommit GitCreateTagReqType = "commit"
+	GitCreateTagReqTypeTree   GitCreateTagReqType = "tree"
+	GitCreateTagReqTypeBlob   GitCreateTagReqType = "blob"
+)
+
+// AllValues returns all GitCreateTagReqType values.
+func (GitCreateTagReqType) AllValues() []GitCreateTagReqType {
+	return []GitCreateTagReqType{
+		GitCreateTagReqTypeCommit,
+		GitCreateTagReqTypeTree,
+		GitCreateTagReqTypeBlob,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GitCreateTagReqType) MarshalText() ([]byte, error) {
+	switch s {
+	case GitCreateTagReqTypeCommit:
+		return []byte(s), nil
+	case GitCreateTagReqTypeTree:
+		return []byte(s), nil
+	case GitCreateTagReqTypeBlob:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GitCreateTagReqType) UnmarshalText(data []byte) error {
+	switch GitCreateTagReqType(data) {
+	case GitCreateTagReqTypeCommit:
+		*s = GitCreateTagReqTypeCommit
+		return nil
+	case GitCreateTagReqTypeTree:
+		*s = GitCreateTagReqTypeTree
+		return nil
+	case GitCreateTagReqTypeBlob:
+		*s = GitCreateTagReqTypeBlob
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GitCreateTreeConflict BasicError
+
+func (*GitCreateTreeConflict) gitCreateTreeRes() {}
+
+type GitCreateTreeForbidden BasicError
+
+func (*GitCreateTreeForbidden) gitCreateTreeRes() {}
+
+type GitCreateTreeNotFound BasicError
+
+func (*GitCreateTreeNotFound) gitCreateTreeRes() {}
+
+type GitCreateTreeReq struct {
+	// Objects (of `path`, `mode`, `type`, and `sha`) specifying a tree structure.
+	Tree []GitCreateTreeReqTreeItem `json:"tree"`
+	// The SHA1 of an existing Git tree object which will be used as the base for the new tree. If
+	// provided, a new Git tree object will be created from entries in the Git tree object pointed to by
+	// `base_tree` and entries defined in the `tree` parameter. Entries defined in the `tree` parameter
+	// will overwrite items from `base_tree` with the same `path`. If you're creating new changes on a
+	// branch, then normally you'd set `base_tree` to the SHA1 of the Git tree object of the current latest
+	// commit on the branch you're working on. If not provided, GitHub will create a new Git tree object
+	// from only the entries defined in the `tree` parameter. If you create a new commit pointing to such a
+	// tree, then all files which were a part of the parent commit's tree and were not defined in the
+	// `tree` parameter will be listed as deleted by the new commit.
+	BaseTree OptString `json:"base_tree"`
+}
+
+// GetTree returns the value of Tree.
+func (s *GitCreateTreeReq) GetTree() []GitCreateTreeReqTreeItem {
+	return s.Tree
+}
+
+// GetBaseTree returns the value of BaseTree.
+func (s *GitCreateTreeReq) GetBaseTree() OptString {
+	return s.BaseTree
+}
+
+// SetTree sets the value of Tree.
+func (s *GitCreateTreeReq) SetTree(val []GitCreateTreeReqTreeItem) {
+	s.Tree = val
+}
+
+// SetBaseTree sets the value of BaseTree.
+func (s *GitCreateTreeReq) SetBaseTree(val OptString) {
+	s.BaseTree = val
+}
+
+type GitCreateTreeReqTreeItem struct {
+	// The file referenced in the tree.
+	Path OptString `json:"path"`
+	// The file mode; one of `100644` for file (blob), `100755` for executable (blob), `040000` for
+	// subdirectory (tree), `160000` for submodule (commit), or `120000` for a blob that specifies the path
+	// of a symlink.
+	Mode OptGitCreateTreeReqTreeItemMode `json:"mode"`
+	// Either `blob`, `tree`, or `commit`.
+	Type OptGitCreateTreeReqTreeItemType `json:"type"`
+	// The SHA1 checksum ID of the object in the tree. Also called `tree.sha`. If the value is `null` then
+	// the file will be deleted.
+	//
+	// Note: Use either `tree.sha` or `content` to specify the contents of the entry. Using both `tree.sha`
+	// and `content` will return an error.
+	Sha OptNilString `json:"sha"`
+	// The content you want this file to have. GitHub will write this blob out and use that SHA for this
+	// entry. Use either this, or `tree.sha`.
+	//
+	// Note: Use either `tree.sha` or `content` to specify the contents of the entry. Using both `tree.sha`
+	// and `content` will return an error.
+	Content OptString `json:"content"`
+}
+
+// GetPath returns the value of Path.
+func (s *GitCreateTreeReqTreeItem) GetPath() OptString {
+	return s.Path
+}
+
+// GetMode returns the value of Mode.
+func (s *GitCreateTreeReqTreeItem) GetMode() OptGitCreateTreeReqTreeItemMode {
+	return s.Mode
+}
+
+// GetType returns the value of Type.
+func (s *GitCreateTreeReqTreeItem) GetType() OptGitCreateTreeReqTreeItemType {
+	return s.Type
+}
+
+// GetSha returns the value of Sha.
+func (s *GitCreateTreeReqTreeItem) GetSha() OptNilString {
+	return s.Sha
+}
+
+// GetContent returns the value of Content.
+func (s *GitCreateTreeReqTreeItem) GetContent() OptString {
+	return s.Content
+}
+
+// SetPath sets the value of Path.
+func (s *GitCreateTreeReqTreeItem) SetPath(val OptString) {
+	s.Path = val
+}
+
+// SetMode sets the value of Mode.
+func (s *GitCreateTreeReqTreeItem) SetMode(val OptGitCreateTreeReqTreeItemMode) {
+	s.Mode = val
+}
+
+// SetType sets the value of Type.
+func (s *GitCreateTreeReqTreeItem) SetType(val OptGitCreateTreeReqTreeItemType) {
+	s.Type = val
+}
+
+// SetSha sets the value of Sha.
+func (s *GitCreateTreeReqTreeItem) SetSha(val OptNilString) {
+	s.Sha = val
+}
+
+// SetContent sets the value of Content.
+func (s *GitCreateTreeReqTreeItem) SetContent(val OptString) {
+	s.Content = val
+}
+
+// The file mode; one of `100644` for file (blob), `100755` for executable (blob), `040000` for
+// subdirectory (tree), `160000` for submodule (commit), or `120000` for a blob that specifies the path
+// of a symlink.
+type GitCreateTreeReqTreeItemMode string
+
+const (
+	GitCreateTreeReqTreeItemMode100644 GitCreateTreeReqTreeItemMode = "100644"
+	GitCreateTreeReqTreeItemMode100755 GitCreateTreeReqTreeItemMode = "100755"
+	GitCreateTreeReqTreeItemMode040000 GitCreateTreeReqTreeItemMode = "040000"
+	GitCreateTreeReqTreeItemMode160000 GitCreateTreeReqTreeItemMode = "160000"
+	GitCreateTreeReqTreeItemMode120000 GitCreateTreeReqTreeItemMode = "120000"
+)
+
+// AllValues returns all GitCreateTreeReqTreeItemMode values.
+func (GitCreateTreeReqTreeItemMode) AllValues() []GitCreateTreeReqTreeItemMode {
+	return []GitCreateTreeReqTreeItemMode{
+		GitCreateTreeReqTreeItemMode100644,
+		GitCreateTreeReqTreeItemMode100755,
+		GitCreateTreeReqTreeItemMode040000,
+		GitCreateTreeReqTreeItemMode160000,
+		GitCreateTreeReqTreeItemMode120000,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GitCreateTreeReqTreeItemMode) MarshalText() ([]byte, error) {
+	switch s {
+	case GitCreateTreeReqTreeItemMode100644:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemMode100755:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemMode040000:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemMode160000:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemMode120000:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GitCreateTreeReqTreeItemMode) UnmarshalText(data []byte) error {
+	switch GitCreateTreeReqTreeItemMode(data) {
+	case GitCreateTreeReqTreeItemMode100644:
+		*s = GitCreateTreeReqTreeItemMode100644
+		return nil
+	case GitCreateTreeReqTreeItemMode100755:
+		*s = GitCreateTreeReqTreeItemMode100755
+		return nil
+	case GitCreateTreeReqTreeItemMode040000:
+		*s = GitCreateTreeReqTreeItemMode040000
+		return nil
+	case GitCreateTreeReqTreeItemMode160000:
+		*s = GitCreateTreeReqTreeItemMode160000
+		return nil
+	case GitCreateTreeReqTreeItemMode120000:
+		*s = GitCreateTreeReqTreeItemMode120000
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Either `blob`, `tree`, or `commit`.
+type GitCreateTreeReqTreeItemType string
+
+const (
+	GitCreateTreeReqTreeItemTypeBlob   GitCreateTreeReqTreeItemType = "blob"
+	GitCreateTreeReqTreeItemTypeTree   GitCreateTreeReqTreeItemType = "tree"
+	GitCreateTreeReqTreeItemTypeCommit GitCreateTreeReqTreeItemType = "commit"
+)
+
+// AllValues returns all GitCreateTreeReqTreeItemType values.
+func (GitCreateTreeReqTreeItemType) AllValues() []GitCreateTreeReqTreeItemType {
+	return []GitCreateTreeReqTreeItemType{
+		GitCreateTreeReqTreeItemTypeBlob,
+		GitCreateTreeReqTreeItemTypeTree,
+		GitCreateTreeReqTreeItemTypeCommit,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GitCreateTreeReqTreeItemType) MarshalText() ([]byte, error) {
+	switch s {
+	case GitCreateTreeReqTreeItemTypeBlob:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemTypeTree:
+		return []byte(s), nil
+	case GitCreateTreeReqTreeItemTypeCommit:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GitCreateTreeReqTreeItemType) UnmarshalText(data []byte) error {
+	switch GitCreateTreeReqTreeItemType(data) {
+	case GitCreateTreeReqTreeItemTypeBlob:
+		*s = GitCreateTreeReqTreeItemTypeBlob
+		return nil
+	case GitCreateTreeReqTreeItemTypeTree:
+		*s = GitCreateTreeReqTreeItemTypeTree
+		return nil
+	case GitCreateTreeReqTreeItemTypeCommit:
+		*s = GitCreateTreeReqTreeItemTypeCommit
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // GitDeleteRefNoContent is response for GitDeleteRef operation.
 type GitDeleteRefNoContent struct{}
 
@@ -9896,6 +10931,26 @@ type GitDeleteRefUnprocessableEntity struct{}
 
 func (*GitDeleteRefUnprocessableEntity) gitDeleteRefRes() {}
 
+type GitGetBlobConflict BasicError
+
+func (*GitGetBlobConflict) gitGetBlobRes() {}
+
+type GitGetBlobForbidden BasicError
+
+func (*GitGetBlobForbidden) gitGetBlobRes() {}
+
+type GitGetBlobNotFound BasicError
+
+func (*GitGetBlobNotFound) gitGetBlobRes() {}
+
+type GitGetCommitConflict BasicError
+
+func (*GitGetCommitConflict) gitGetCommitRes() {}
+
+type GitGetCommitNotFound BasicError
+
+func (*GitGetCommitNotFound) gitGetCommitRes() {}
+
 type GitGetRefConflict BasicError
 
 func (*GitGetRefConflict) gitGetRefRes() {}
@@ -9903,6 +10958,22 @@ func (*GitGetRefConflict) gitGetRefRes() {}
 type GitGetRefNotFound BasicError
 
 func (*GitGetRefNotFound) gitGetRefRes() {}
+
+type GitGetTagConflict BasicError
+
+func (*GitGetTagConflict) gitGetTagRes() {}
+
+type GitGetTagNotFound BasicError
+
+func (*GitGetTagNotFound) gitGetTagRes() {}
+
+type GitGetTreeConflict BasicError
+
+func (*GitGetTreeConflict) gitGetTreeRes() {}
+
+type GitGetTreeNotFound BasicError
+
+func (*GitGetTreeNotFound) gitGetTreeRes() {}
 
 // GitListMatchingRefsOKHeaders wraps []GitRef with response headers.
 type GitListMatchingRefsOKHeaders struct {
@@ -10046,6 +11117,353 @@ func (s *GitRefObject) SetSha(val string) {
 
 // SetURL sets the value of URL.
 func (s *GitRefObject) SetURL(val string) {
+	s.URL = val
+}
+
+// Metadata for a Git tag.
+// Ref: #/components/schemas/git-tag
+type GitTag struct {
+	NodeID string `json:"node_id"`
+	// Name of the tag.
+	Tag string `json:"tag"`
+	Sha string `json:"sha"`
+	// URL for the tag.
+	URL string `json:"url"`
+	// Message describing the purpose of the tag.
+	Message      string          `json:"message"`
+	Tagger       GitTagTagger    `json:"tagger"`
+	Object       GitTagObject    `json:"object"`
+	Verification OptVerification `json:"verification"`
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *GitTag) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetTag returns the value of Tag.
+func (s *GitTag) GetTag() string {
+	return s.Tag
+}
+
+// GetSha returns the value of Sha.
+func (s *GitTag) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *GitTag) GetURL() string {
+	return s.URL
+}
+
+// GetMessage returns the value of Message.
+func (s *GitTag) GetMessage() string {
+	return s.Message
+}
+
+// GetTagger returns the value of Tagger.
+func (s *GitTag) GetTagger() GitTagTagger {
+	return s.Tagger
+}
+
+// GetObject returns the value of Object.
+func (s *GitTag) GetObject() GitTagObject {
+	return s.Object
+}
+
+// GetVerification returns the value of Verification.
+func (s *GitTag) GetVerification() OptVerification {
+	return s.Verification
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *GitTag) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetTag sets the value of Tag.
+func (s *GitTag) SetTag(val string) {
+	s.Tag = val
+}
+
+// SetSha sets the value of Sha.
+func (s *GitTag) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitTag) SetURL(val string) {
+	s.URL = val
+}
+
+// SetMessage sets the value of Message.
+func (s *GitTag) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTagger sets the value of Tagger.
+func (s *GitTag) SetTagger(val GitTagTagger) {
+	s.Tagger = val
+}
+
+// SetObject sets the value of Object.
+func (s *GitTag) SetObject(val GitTagObject) {
+	s.Object = val
+}
+
+// SetVerification sets the value of Verification.
+func (s *GitTag) SetVerification(val OptVerification) {
+	s.Verification = val
+}
+
+func (*GitTag) gitGetTagRes() {}
+
+// GitTagHeaders wraps GitTag with response headers.
+type GitTagHeaders struct {
+	Location OptString
+	Response GitTag
+}
+
+// GetLocation returns the value of Location.
+func (s *GitTagHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *GitTagHeaders) GetResponse() GitTag {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *GitTagHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GitTagHeaders) SetResponse(val GitTag) {
+	s.Response = val
+}
+
+func (*GitTagHeaders) gitCreateTagRes() {}
+
+type GitTagObject struct {
+	Sha  string `json:"sha"`
+	Type string `json:"type"`
+	URL  string `json:"url"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitTagObject) GetSha() string {
+	return s.Sha
+}
+
+// GetType returns the value of Type.
+func (s *GitTagObject) GetType() string {
+	return s.Type
+}
+
+// GetURL returns the value of URL.
+func (s *GitTagObject) GetURL() string {
+	return s.URL
+}
+
+// SetSha sets the value of Sha.
+func (s *GitTagObject) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetType sets the value of Type.
+func (s *GitTagObject) SetType(val string) {
+	s.Type = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitTagObject) SetURL(val string) {
+	s.URL = val
+}
+
+type GitTagTagger struct {
+	Date  string `json:"date"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+}
+
+// GetDate returns the value of Date.
+func (s *GitTagTagger) GetDate() string {
+	return s.Date
+}
+
+// GetEmail returns the value of Email.
+func (s *GitTagTagger) GetEmail() string {
+	return s.Email
+}
+
+// GetName returns the value of Name.
+func (s *GitTagTagger) GetName() string {
+	return s.Name
+}
+
+// SetDate sets the value of Date.
+func (s *GitTagTagger) SetDate(val string) {
+	s.Date = val
+}
+
+// SetEmail sets the value of Email.
+func (s *GitTagTagger) SetEmail(val string) {
+	s.Email = val
+}
+
+// SetName sets the value of Name.
+func (s *GitTagTagger) SetName(val string) {
+	s.Name = val
+}
+
+// The hierarchy between files in a Git repository.
+// Ref: #/components/schemas/git-tree
+type GitTree struct {
+	Sha       string    `json:"sha"`
+	URL       OptString `json:"url"`
+	Truncated bool      `json:"truncated"`
+	// Objects specifying a tree structure.
+	Tree []GitTreeTreeItem `json:"tree"`
+}
+
+// GetSha returns the value of Sha.
+func (s *GitTree) GetSha() string {
+	return s.Sha
+}
+
+// GetURL returns the value of URL.
+func (s *GitTree) GetURL() OptString {
+	return s.URL
+}
+
+// GetTruncated returns the value of Truncated.
+func (s *GitTree) GetTruncated() bool {
+	return s.Truncated
+}
+
+// GetTree returns the value of Tree.
+func (s *GitTree) GetTree() []GitTreeTreeItem {
+	return s.Tree
+}
+
+// SetSha sets the value of Sha.
+func (s *GitTree) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitTree) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetTruncated sets the value of Truncated.
+func (s *GitTree) SetTruncated(val bool) {
+	s.Truncated = val
+}
+
+// SetTree sets the value of Tree.
+func (s *GitTree) SetTree(val []GitTreeTreeItem) {
+	s.Tree = val
+}
+
+func (*GitTree) gitGetTreeRes() {}
+
+// GitTreeHeaders wraps GitTree with response headers.
+type GitTreeHeaders struct {
+	Location OptString
+	Response GitTree
+}
+
+// GetLocation returns the value of Location.
+func (s *GitTreeHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *GitTreeHeaders) GetResponse() GitTree {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *GitTreeHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GitTreeHeaders) SetResponse(val GitTree) {
+	s.Response = val
+}
+
+func (*GitTreeHeaders) gitCreateTreeRes() {}
+
+type GitTreeTreeItem struct {
+	Path string    `json:"path"`
+	Mode string    `json:"mode"`
+	Type string    `json:"type"`
+	Sha  string    `json:"sha"`
+	Size OptInt    `json:"size"`
+	URL  OptString `json:"url"`
+}
+
+// GetPath returns the value of Path.
+func (s *GitTreeTreeItem) GetPath() string {
+	return s.Path
+}
+
+// GetMode returns the value of Mode.
+func (s *GitTreeTreeItem) GetMode() string {
+	return s.Mode
+}
+
+// GetType returns the value of Type.
+func (s *GitTreeTreeItem) GetType() string {
+	return s.Type
+}
+
+// GetSha returns the value of Sha.
+func (s *GitTreeTreeItem) GetSha() string {
+	return s.Sha
+}
+
+// GetSize returns the value of Size.
+func (s *GitTreeTreeItem) GetSize() OptInt {
+	return s.Size
+}
+
+// GetURL returns the value of URL.
+func (s *GitTreeTreeItem) GetURL() OptString {
+	return s.URL
+}
+
+// SetPath sets the value of Path.
+func (s *GitTreeTreeItem) SetPath(val string) {
+	s.Path = val
+}
+
+// SetMode sets the value of Mode.
+func (s *GitTreeTreeItem) SetMode(val string) {
+	s.Mode = val
+}
+
+// SetType sets the value of Type.
+func (s *GitTreeTreeItem) SetType(val string) {
+	s.Type = val
+}
+
+// SetSha sets the value of Sha.
+func (s *GitTreeTreeItem) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetSize sets the value of Size.
+func (s *GitTreeTreeItem) SetSize(val OptInt) {
+	s.Size = val
+}
+
+// SetURL sets the value of URL.
+func (s *GitTreeTreeItem) SetURL(val OptString) {
 	s.URL = val
 }
 
@@ -27205,6 +28623,236 @@ func (o OptFullRepositorySquashMergeCommitTitle) Get() (v FullRepositorySquashMe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptFullRepositorySquashMergeCommitTitle) Or(d FullRepositorySquashMergeCommitTitle) FullRepositorySquashMergeCommitTitle {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGitCreateCommitReqAuthor returns new OptGitCreateCommitReqAuthor with value set to v.
+func NewOptGitCreateCommitReqAuthor(v GitCreateCommitReqAuthor) OptGitCreateCommitReqAuthor {
+	return OptGitCreateCommitReqAuthor{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGitCreateCommitReqAuthor is optional GitCreateCommitReqAuthor.
+type OptGitCreateCommitReqAuthor struct {
+	Value GitCreateCommitReqAuthor
+	Set   bool
+}
+
+// IsSet returns true if OptGitCreateCommitReqAuthor was set.
+func (o OptGitCreateCommitReqAuthor) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGitCreateCommitReqAuthor) Reset() {
+	var v GitCreateCommitReqAuthor
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGitCreateCommitReqAuthor) SetTo(v GitCreateCommitReqAuthor) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGitCreateCommitReqAuthor) Get() (v GitCreateCommitReqAuthor, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGitCreateCommitReqAuthor) Or(d GitCreateCommitReqAuthor) GitCreateCommitReqAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGitCreateCommitReqCommitter returns new OptGitCreateCommitReqCommitter with value set to v.
+func NewOptGitCreateCommitReqCommitter(v GitCreateCommitReqCommitter) OptGitCreateCommitReqCommitter {
+	return OptGitCreateCommitReqCommitter{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGitCreateCommitReqCommitter is optional GitCreateCommitReqCommitter.
+type OptGitCreateCommitReqCommitter struct {
+	Value GitCreateCommitReqCommitter
+	Set   bool
+}
+
+// IsSet returns true if OptGitCreateCommitReqCommitter was set.
+func (o OptGitCreateCommitReqCommitter) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGitCreateCommitReqCommitter) Reset() {
+	var v GitCreateCommitReqCommitter
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGitCreateCommitReqCommitter) SetTo(v GitCreateCommitReqCommitter) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGitCreateCommitReqCommitter) Get() (v GitCreateCommitReqCommitter, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGitCreateCommitReqCommitter) Or(d GitCreateCommitReqCommitter) GitCreateCommitReqCommitter {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGitCreateTagReqTagger returns new OptGitCreateTagReqTagger with value set to v.
+func NewOptGitCreateTagReqTagger(v GitCreateTagReqTagger) OptGitCreateTagReqTagger {
+	return OptGitCreateTagReqTagger{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGitCreateTagReqTagger is optional GitCreateTagReqTagger.
+type OptGitCreateTagReqTagger struct {
+	Value GitCreateTagReqTagger
+	Set   bool
+}
+
+// IsSet returns true if OptGitCreateTagReqTagger was set.
+func (o OptGitCreateTagReqTagger) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGitCreateTagReqTagger) Reset() {
+	var v GitCreateTagReqTagger
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGitCreateTagReqTagger) SetTo(v GitCreateTagReqTagger) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGitCreateTagReqTagger) Get() (v GitCreateTagReqTagger, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGitCreateTagReqTagger) Or(d GitCreateTagReqTagger) GitCreateTagReqTagger {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGitCreateTreeReqTreeItemMode returns new OptGitCreateTreeReqTreeItemMode with value set to v.
+func NewOptGitCreateTreeReqTreeItemMode(v GitCreateTreeReqTreeItemMode) OptGitCreateTreeReqTreeItemMode {
+	return OptGitCreateTreeReqTreeItemMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGitCreateTreeReqTreeItemMode is optional GitCreateTreeReqTreeItemMode.
+type OptGitCreateTreeReqTreeItemMode struct {
+	Value GitCreateTreeReqTreeItemMode
+	Set   bool
+}
+
+// IsSet returns true if OptGitCreateTreeReqTreeItemMode was set.
+func (o OptGitCreateTreeReqTreeItemMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGitCreateTreeReqTreeItemMode) Reset() {
+	var v GitCreateTreeReqTreeItemMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGitCreateTreeReqTreeItemMode) SetTo(v GitCreateTreeReqTreeItemMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGitCreateTreeReqTreeItemMode) Get() (v GitCreateTreeReqTreeItemMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGitCreateTreeReqTreeItemMode) Or(d GitCreateTreeReqTreeItemMode) GitCreateTreeReqTreeItemMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGitCreateTreeReqTreeItemType returns new OptGitCreateTreeReqTreeItemType with value set to v.
+func NewOptGitCreateTreeReqTreeItemType(v GitCreateTreeReqTreeItemType) OptGitCreateTreeReqTreeItemType {
+	return OptGitCreateTreeReqTreeItemType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGitCreateTreeReqTreeItemType is optional GitCreateTreeReqTreeItemType.
+type OptGitCreateTreeReqTreeItemType struct {
+	Value GitCreateTreeReqTreeItemType
+	Set   bool
+}
+
+// IsSet returns true if OptGitCreateTreeReqTreeItemType was set.
+func (o OptGitCreateTreeReqTreeItemType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGitCreateTreeReqTreeItemType) Reset() {
+	var v GitCreateTreeReqTreeItemType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGitCreateTreeReqTreeItemType) SetTo(v GitCreateTreeReqTreeItemType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGitCreateTreeReqTreeItemType) Get() (v GitCreateTreeReqTreeItemType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGitCreateTreeReqTreeItemType) Or(d GitCreateTreeReqTreeItemType) GitCreateTreeReqTreeItemType {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -49187,6 +50835,61 @@ func (*ServiceUnavailable) searchIssuesAndPullRequestsRes() {}
 func (*ServiceUnavailable) searchReposRes()                 {}
 func (*ServiceUnavailable) searchUsersRes()                 {}
 
+// Short Blob.
+// Ref: #/components/schemas/short-blob
+type ShortBlob struct {
+	URL string `json:"url"`
+	Sha string `json:"sha"`
+}
+
+// GetURL returns the value of URL.
+func (s *ShortBlob) GetURL() string {
+	return s.URL
+}
+
+// GetSha returns the value of Sha.
+func (s *ShortBlob) GetSha() string {
+	return s.Sha
+}
+
+// SetURL sets the value of URL.
+func (s *ShortBlob) SetURL(val string) {
+	s.URL = val
+}
+
+// SetSha sets the value of Sha.
+func (s *ShortBlob) SetSha(val string) {
+	s.Sha = val
+}
+
+// ShortBlobHeaders wraps ShortBlob with response headers.
+type ShortBlobHeaders struct {
+	Location OptString
+	Response ShortBlob
+}
+
+// GetLocation returns the value of Location.
+func (s *ShortBlobHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *ShortBlobHeaders) GetResponse() ShortBlob {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *ShortBlobHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ShortBlobHeaders) SetResponse(val ShortBlob) {
+	s.Response = val
+}
+
+func (*ShortBlobHeaders) gitCreateBlobRes() {}
+
 // A GitHub user.
 // Ref: #/components/schemas/simple-user
 type SimpleUser struct {
@@ -53442,7 +55145,13 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
+func (*ValidationError) gitCreateBlobRes()                                      {}
+func (*ValidationError) gitCreateCommitRes()                                    {}
 func (*ValidationError) gitCreateRefRes()                                       {}
+func (*ValidationError) gitCreateTagRes()                                       {}
+func (*ValidationError) gitCreateTreeRes()                                      {}
+func (*ValidationError) gitGetBlobRes()                                         {}
+func (*ValidationError) gitGetTreeRes()                                         {}
 func (*ValidationError) gitUpdateRefRes()                                       {}
 func (*ValidationError) issuesAddBlockedByDependencyRes()                       {}
 func (*ValidationError) issuesAddLabelsRes()                                    {}

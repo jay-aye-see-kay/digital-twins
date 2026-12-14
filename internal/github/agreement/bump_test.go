@@ -351,7 +351,7 @@ func pullCases() []bumpCase {
 		// bumps nothing; a pull request's head moved by a ref update is a
 		// push to it (believed: docs/domain-git.md).
 		{name: "a tag made", typ: "ref_created", event: func(b *bumpRun) string {
-			return `{"actor":"alice","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/bump","sha":"` + b.refSHA("acme/api", "heads/main") + `"}}`
+			return `{"actor":"alice","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/bump","sha":"` + b.refSHA("heads/main") + `"}}`
 		}, want: nothing},
 		{name: "a pull request's head moved by a ref update", typ: "ref_updated",
 			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-ahead","from":"rework-config","commits":[{"message":"Ahead","files":[{"path":"ahead.txt","content":"ahead\n"}]}]}}`,
@@ -359,18 +359,32 @@ func pullCases() []bumpCase {
 				if head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["ref"]); head != "rework-config" {
 					b.t.Fatalf("api#3's head is %q, not the rework-config the setup pushed ahead of", head)
 				}
-				return `{"actor":"alice","type":"ref_updated","payload":{"repo":"acme/api","ref":"refs/heads/rework-config","sha":"` + b.refSHA("acme/api", "heads/bump-ahead") + `"}}`
+				return `{"actor":"alice","type":"ref_updated","payload":{"repo":"acme/api","ref":"refs/heads/rework-config","sha":"` + b.refSHA("heads/bump-ahead") + `"}}`
 			}, want: pr3},
 		{name: "a tag deleted", typ: "ref_deleted", event: fixed(`{"actor":"alice","type":"ref_deleted","payload":{"repo":"acme/api","ref":"refs/tags/bump"}}`), want: nothing},
+
+		// Objects made directly (card 108) are reachable from no ref, so
+		// they bump nothing.
+		{name: "a blob made", typ: "blob_created", event: fixed(`{"actor":"alice","type":"blob_created","payload":{"repo":"acme/api","content":"YmxvYgo="}}`), want: nothing},
+		{name: "a tree made", typ: "tree_created", event: fixed(`{"actor":"alice","type":"tree_created","payload":{"repo":"acme/api","tree":[{"path":"t.txt","mode":"100644","type":"blob","content":"t\n"}]}}`), want: nothing},
+		{name: "a commit made", typ: "commit_created", event: func(b *bumpRun) string {
+			main := b.refSHA("heads/main")
+			tree := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/git/commits/"+main).body)["tree"])["sha"])
+			sig := `{"name":"Alice","email":"alice@example.com","date":"2024-01-01T00:00:00Z"}`
+			return `{"actor":"alice","type":"commit_created","payload":{"repo":"acme/api","message":"Loose\n","tree":"` + tree + `","parents":["` + main + `"],"author":` + sig + `,"committer":` + sig + `}}`
+		}, want: nothing},
+		{name: "an annotated tag made", typ: "tag_created", event: func(b *bumpRun) string {
+			return `{"actor":"alice","type":"tag_created","payload":{"repo":"acme/api","tag":"loose","message":"Loose\n","object":"` + b.refSHA("heads/main") + `","tagger":{"name":"Alice","email":"alice@example.com","date":"2024-01-01T00:00:00Z"}}}`
+		}, want: nothing},
 	}
 }
 
-// refSHA is the commit a ref of repo names, read over REST.
-func (b *bumpRun) refSHA(repo, ref string) string {
+// refSHA is the commit a ref of acme/api names, read over REST.
+func (b *bumpRun) refSHA(ref string) string {
 	b.t.Helper()
-	sha := str(obj(obj(b.cl.get(b.owner, "/repos/"+repo+"/git/ref/"+ref).body)["object"])["sha"])
+	sha := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/git/ref/"+ref).body)["object"])["sha"])
 	if sha == "" {
-		b.t.Fatalf("no ref %s in %s", ref, repo)
+		b.t.Fatalf("no ref %s in acme/api", ref)
 	}
 	return sha
 }

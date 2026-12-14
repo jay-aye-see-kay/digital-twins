@@ -12,6 +12,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
 )
@@ -264,6 +265,26 @@ func NodeCommit(repoID int64, sha string) string {
 	return nodeIn(Commit, msgpack.Array3, 0, repoID, sha)
 }
 
+// LegacyCommitsBefore is the committer date before which GitHub gives a
+// commit its legacy node ID. Believed: every commit the captures show
+// committed by 2021-03-04 had one, in every answer that named it (pr-bumps
+// 165, git-rest 132 and 656, scopes 123), and every one committed from
+// 2026-11-29 on (2099 included, git-rest 138) the new one; GitHub's new
+// format came in during 2021, so the line is drawn at 2022, and which of
+// the commit's dates decides is believed too.
+var LegacyCommitsBefore = time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC) //nolint:gochecknoglobals // a constant date
+
+// CommitNode is a commit's node ID as GitHub gives it: NodeCommit, or for a
+// commit committed before LegacyCommitsBefore the legacy format, base64 of
+// "06:Commit", the repository's ID, ":" and the SHA (captured, pr-bumps
+// 165: "06:Commit1475519025:ffeb26e...").
+func CommitNode(repoID int64, sha string, committed time.Time) string {
+	if committed.Before(LegacyCommitsBefore) {
+		return base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "06:Commit%d:%s", repoID, sha))
+	}
+	return NodeCommit(repoID, sha)
+}
+
 // TeamNode is a team's node ID: "T_" and the MessagePack array [0,
 // organisationID, teamID].
 func TeamNode(orgID, teamID int64) string {
@@ -296,9 +317,19 @@ func ParseRepoNode(id string) (kind Kind, repoID, entityID int64, err error) {
 	return Kind(prefix), int64(repo), int64(n), nil
 }
 
-// ParseCommitNode is the inverse of NodeCommit: the repository's ID and the
-// SHA of a "C_" node ID.
+// ParseCommitNode is the inverse of CommitNode: the repository's ID and the
+// SHA of a "C_" node ID or a legacy commit ID.
 func ParseCommitNode(id string) (repoID int64, sha string, err error) {
+	if raw, err := base64.StdEncoding.DecodeString(id); err == nil {
+		if rest, ok := strings.CutPrefix(string(raw), "06:Commit"); ok {
+			repo, sha, ok := strings.Cut(rest, ":")
+			n, err := strconv.ParseInt(repo, 10, 64)
+			if !ok || err != nil || n <= 0 || strconv.FormatInt(n, 10) != repo || sha == "" {
+				return 0, "", fmt.Errorf("%w: %w: %q is not a legacy commit ID", ErrNodeID, ErrNodeTemplate, id)
+			}
+			return n, sha, nil
+		}
+	}
 	return parseRepoString(id, Commit, "commit", "sha", "SHA")
 }
 

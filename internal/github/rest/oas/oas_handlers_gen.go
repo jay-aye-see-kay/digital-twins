@@ -2267,6 +2267,245 @@ func (s *Server) handleAppsRevokeInstallationAccessTokenRequest(args [0]string, 
 	}
 }
 
+// handleGitCreateBlobRequest handles git/create-blob operation.
+//
+// Create a blob.
+//
+// POST /repos/{owner}/{repo}/git/blobs
+func (s *Server) handleGitCreateBlobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitCreateBlobOperation,
+			ID:   "git/create-blob",
+		}
+	)
+	params, err := decodeGitCreateBlobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitCreateBlobRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitCreateBlobRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitCreateBlobOperation,
+			OperationSummary: "Create a blob",
+			OperationID:      "git/create-blob",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitCreateBlobReq
+			Params   = GitCreateBlobParams
+			Response = GitCreateBlobRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitCreateBlobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitCreateBlob(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitCreateBlob(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitCreateBlobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitCreateCommitRequest handles git/create-commit operation.
+//
+// Creates a new Git [commit object].
+//
+// # Signature verification object
+//
+// The response will include a `verification` object that describes the result of verifying the
+// commit's signature. The following fields are included in the `verification` object:
+//
+//	Name          | Type      | Description
+//	--------------+-----------+-----------------------------------------------------------------------------------------------------
+//	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+//	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in the table below.
+//	`signature`   | `string`  | The signature that was extracted from the commit.
+//	`payload`     | `string`  | The value that was signed.
+//	`verified_at` | `string`  | The date the signature was verified by GitHub.
+//
+// These are the possible values for `reason` in the `verification` object:
+//
+//	Value                    | Description
+//	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+//	`expired_key`            | The key that made the signature is expired.
+//	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+//	`gpgverify_error`        | There was an error communicating with the signature verification service.
+//	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+//	`unsigned`               | The object does not include a signature.
+//	`unknown_signature_type` | A non-PGP signature was found in the commit.
+//	`no_user`                | No user was associated with the `committer` email address in the commit.
+//	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+//	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+//	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+//	`malformed_signature`    | There was an error parsing the signature.
+//	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+//	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+//
+// POST /repos/{owner}/{repo}/git/commits
+//
+// [commit object]: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
+func (s *Server) handleGitCreateCommitRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitCreateCommitOperation,
+			ID:   "git/create-commit",
+		}
+	)
+	params, err := decodeGitCreateCommitParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitCreateCommitRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitCreateCommitRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitCreateCommitOperation,
+			OperationSummary: "Create a commit",
+			OperationID:      "git/create-commit",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitCreateCommitReq
+			Params   = GitCreateCommitParams
+			Response = GitCreateCommitRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitCreateCommitParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitCreateCommit(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitCreateCommit(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitCreateCommitResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGitCreateRefRequest handles git/create-ref operation.
 //
 // Creates a reference for your repository. You are unable to create new references for empty
@@ -2372,6 +2611,259 @@ func (s *Server) handleGitCreateRefRequest(args [2]string, argsEscaped bool, w h
 	}
 }
 
+// handleGitCreateTagRequest handles git/create-tag operation.
+//
+// Note that creating a tag object does not create the reference that makes a tag in Git. If you want
+// to create an annotated tag in Git, you have to do this call to create the tag object, and then
+// [create] the `refs/tags/[tag]` reference. If you want to create a lightweight tag, you only have to
+// [create] the tag reference - this call would be unnecessary.
+//
+// # Signature verification object
+//
+// The response will include a `verification` object that describes the result of verifying the
+// commit's signature. The following fields are included in the `verification` object:
+//
+//	Name          | Type      | Description
+//	--------------+-----------+-------------------------------------------------------------------------------------------------
+//	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+//	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in table below.
+//	`signature`   | `string`  | The signature that was extracted from the commit.
+//	`payload`     | `string`  | The value that was signed.
+//	`verified_at` | `string`  | The date the signature was verified by GitHub.
+//
+// These are the possible values for `reason` in the `verification` object:
+//
+//	Value                    | Description
+//	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+//	`expired_key`            | The key that made the signature is expired.
+//	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+//	`gpgverify_error`        | There was an error communicating with the signature verification service.
+//	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+//	`unsigned`               | The object does not include a signature.
+//	`unknown_signature_type` | A non-PGP signature was found in the commit.
+//	`no_user`                | No user was associated with the `committer` email address in the commit.
+//	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+//	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+//	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+//	`malformed_signature`    | There was an error parsing the signature.
+//	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+//	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+//
+// POST /repos/{owner}/{repo}/git/tags
+//
+// [create]: https://docs.github.com/rest/git/refs#create-a-reference
+func (s *Server) handleGitCreateTagRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitCreateTagOperation,
+			ID:   "git/create-tag",
+		}
+	)
+	params, err := decodeGitCreateTagParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitCreateTagRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitCreateTagRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitCreateTagOperation,
+			OperationSummary: "Create a tag object",
+			OperationID:      "git/create-tag",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitCreateTagReq
+			Params   = GitCreateTagParams
+			Response = GitCreateTagRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitCreateTagParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitCreateTag(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitCreateTag(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitCreateTagResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitCreateTreeRequest handles git/create-tree operation.
+//
+// The tree creation API accepts nested entries. If you specify both a tree and a nested path modifying
+// that tree, this endpoint will overwrite the contents of the tree with the new path contents, and
+// create a new tree structure.
+//
+// If you use this endpoint to add, delete, or modify the file contents in a tree, you will need to
+// commit the tree and then update a branch to point to the commit. For more information see
+// "[Create a commit]" and "[Update a reference]."
+//
+// Returns an error if you try to delete a file that does not exist.
+//
+// POST /repos/{owner}/{repo}/git/trees
+//
+// [Create a commit]: https://docs.github.com/rest/git/commits#create-a-commit
+// [Update a reference]: https://docs.github.com/rest/git/refs#update-a-reference
+func (s *Server) handleGitCreateTreeRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitCreateTreeOperation,
+			ID:   "git/create-tree",
+		}
+	)
+	params, err := decodeGitCreateTreeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeGitCreateTreeRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response GitCreateTreeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitCreateTreeOperation,
+			OperationSummary: "Create a tree",
+			OperationID:      "git/create-tree",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *GitCreateTreeReq
+			Params   = GitCreateTreeParams
+			Response = GitCreateTreeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitCreateTreeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitCreateTree(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitCreateTree(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitCreateTreeResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGitDeleteRefRequest handles git/delete-ref operation.
 //
 // Deletes the provided reference.
@@ -2456,6 +2948,236 @@ func (s *Server) handleGitDeleteRefRequest(args [3]string, argsEscaped bool, w h
 	}
 
 	if err := encodeGitDeleteRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitGetBlobRequest handles git/get-blob operation.
+//
+// The `content` in the response will always be Base64 encoded.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github.raw+json`: Returns the raw blob data.
+//   - `application/vnd.github+json`: Returns a JSON representation of the blob with `content` as a
+//     base64 encoded string. This is the default if no media type is specified.
+//
+// Note This endpoint supports blobs up to 100 megabytes in size.
+//
+// GET /repos/{owner}/{repo}/git/blobs/{file_sha}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (s *Server) handleGitGetBlobRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitGetBlobOperation,
+			ID:   "git/get-blob",
+		}
+	)
+	params, err := decodeGitGetBlobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitGetBlobRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitGetBlobOperation,
+			OperationSummary: "Get a blob",
+			OperationID:      "git/get-blob",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "file_sha",
+					In:   "path",
+				}: params.FileSha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitGetBlobParams
+			Response = GitGetBlobRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitGetBlobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitGetBlob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitGetBlob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitGetBlobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitGetCommitRequest handles git/get-commit operation.
+//
+// Gets a Git [commit object].
+//
+// To get the contents of a commit, see "[Get a commit]."
+//
+// # Signature verification object
+//
+// The response will include a `verification` object that describes the result of verifying the
+// commit's signature. The following fields are included in the `verification` object:
+//
+//	Name          | Type      | Description
+//	--------------+-----------+-----------------------------------------------------------------------------------------------------
+//	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+//	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in the table below.
+//	`signature`   | `string`  | The signature that was extracted from the commit.
+//	`payload`     | `string`  | The value that was signed.
+//	`verified_at` | `string`  | The date the signature was verified by GitHub.
+//
+// These are the possible values for `reason` in the `verification` object:
+//
+//	Value                    | Description
+//	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+//	`expired_key`            | The key that made the signature is expired.
+//	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+//	`gpgverify_error`        | There was an error communicating with the signature verification service.
+//	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+//	`unsigned`               | The object does not include a signature.
+//	`unknown_signature_type` | A non-PGP signature was found in the commit.
+//	`no_user`                | No user was associated with the `committer` email address in the commit.
+//	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+//	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+//	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+//	`malformed_signature`    | There was an error parsing the signature.
+//	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+//	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+//
+// [commit object]: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
+// [Get a commit]: /rest/commits/commits#get-a-commit
+//
+// GET /repos/{owner}/{repo}/git/commits/{commit_sha}
+func (s *Server) handleGitGetCommitRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitGetCommitOperation,
+			ID:   "git/get-commit",
+		}
+	)
+	params, err := decodeGitGetCommitParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitGetCommitRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitGetCommitOperation,
+			OperationSummary: "Get a commit object",
+			OperationID:      "git/get-commit",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "commit_sha",
+					In:   "path",
+				}: params.CommitSha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitGetCommitParams
+			Response = GitGetCommitRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitGetCommitParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitGetCommit(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitGetCommit(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitGetCommitResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -2557,6 +3279,230 @@ func (s *Server) handleGitGetRefRequest(args [3]string, argsEscaped bool, w http
 	}
 
 	if err := encodeGitGetRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitGetTagRequest handles git/get-tag operation.
+//
+// # Signature verification object
+//
+// The response will include a `verification` object that describes the result of verifying the
+// commit's signature. The following fields are included in the `verification` object:
+//
+//	Name          | Type      | Description
+//	--------------+-----------+-------------------------------------------------------------------------------------------------
+//	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+//	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in table below.
+//	`signature`   | `string`  | The signature that was extracted from the commit.
+//	`payload`     | `string`  | The value that was signed.
+//	`verified_at` | `string`  | The date the signature was verified by GitHub.
+//
+// These are the possible values for `reason` in the `verification` object:
+//
+//	Value                    | Description
+//	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+//	`expired_key`            | The key that made the signature is expired.
+//	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+//	`gpgverify_error`        | There was an error communicating with the signature verification service.
+//	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+//	`unsigned`               | The object does not include a signature.
+//	`unknown_signature_type` | A non-PGP signature was found in the commit.
+//	`no_user`                | No user was associated with the `committer` email address in the commit.
+//	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+//	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+//	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+//	`malformed_signature`    | There was an error parsing the signature.
+//	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+//	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+//
+// GET /repos/{owner}/{repo}/git/tags/{tag_sha}
+func (s *Server) handleGitGetTagRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitGetTagOperation,
+			ID:   "git/get-tag",
+		}
+	)
+	params, err := decodeGitGetTagParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitGetTagRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitGetTagOperation,
+			OperationSummary: "Get a tag",
+			OperationID:      "git/get-tag",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "tag_sha",
+					In:   "path",
+				}: params.TagSha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitGetTagParams
+			Response = GitGetTagRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitGetTagParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitGetTag(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitGetTag(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitGetTagResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGitGetTreeRequest handles git/get-tree operation.
+//
+// Returns a single tree using the SHA1 value or ref name for that tree.
+//
+// If `truncated` is `true` in the response then the number of items in the `tree` array exceeded our
+// maximum limit. If you need to fetch more items, use the non-recursive method of fetching trees, and
+// fetch one sub-tree at a time.
+//
+//	[!NOTE] The limit for the `tree` array is 100,000 entries with a maximum size of 7 MB when using
+//	the `recursive` parameter.
+//
+// GET /repos/{owner}/{repo}/git/trees/{tree_sha}
+func (s *Server) handleGitGetTreeRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GitGetTreeOperation,
+			ID:   "git/get-tree",
+		}
+	)
+	params, err := decodeGitGetTreeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GitGetTreeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GitGetTreeOperation,
+			OperationSummary: "Get a tree",
+			OperationID:      "git/get-tree",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "tree_sha",
+					In:   "path",
+				}: params.TreeSha,
+				{
+					Name: "recursive",
+					In:   "query",
+				}: params.Recursive,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GitGetTreeParams
+			Response = GitGetTreeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGitGetTreeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GitGetTree(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GitGetTree(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGitGetTreeResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

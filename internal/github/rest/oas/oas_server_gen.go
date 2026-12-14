@@ -259,6 +259,51 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// GitCreateBlob implements git/create-blob operation.
+	//
+	// Create a blob.
+	//
+	// POST /repos/{owner}/{repo}/git/blobs
+	GitCreateBlob(ctx context.Context, req *GitCreateBlobReq, params GitCreateBlobParams) (GitCreateBlobRes, error)
+	// GitCreateCommit implements git/create-commit operation.
+	//
+	// Creates a new Git [commit object].
+	//
+	// Signature verification object
+	//
+	// The response will include a `verification` object that describes the result of verifying the
+	// commit's signature. The following fields are included in the `verification` object:
+	//
+	// 	Name          | Type      | Description
+	// 	--------------+-----------+-----------------------------------------------------------------------------------------------------
+	// 	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+	// 	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in the table below.
+	// 	`signature`   | `string`  | The signature that was extracted from the commit.
+	// 	`payload`     | `string`  | The value that was signed.
+	// 	`verified_at` | `string`  | The date the signature was verified by GitHub.
+	//
+	// These are the possible values for `reason` in the `verification` object:
+	//
+	// 	Value                    | Description
+	// 	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+	// 	`expired_key`            | The key that made the signature is expired.
+	// 	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+	// 	`gpgverify_error`        | There was an error communicating with the signature verification service.
+	// 	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+	// 	`unsigned`               | The object does not include a signature.
+	// 	`unknown_signature_type` | A non-PGP signature was found in the commit.
+	// 	`no_user`                | No user was associated with the `committer` email address in the commit.
+	// 	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+	// 	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+	// 	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+	// 	`malformed_signature`    | There was an error parsing the signature.
+	// 	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+	// 	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+	//
+	// [commit object]: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
+	//
+	// POST /repos/{owner}/{repo}/git/commits
+	GitCreateCommit(ctx context.Context, req *GitCreateCommitReq, params GitCreateCommitParams) (GitCreateCommitRes, error)
 	// GitCreateRef implements git/create-ref operation.
 	//
 	// Creates a reference for your repository. You are unable to create new references for empty
@@ -267,12 +312,129 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/git/refs
 	GitCreateRef(ctx context.Context, req *GitCreateRefReq, params GitCreateRefParams) (GitCreateRefRes, error)
+	// GitCreateTag implements git/create-tag operation.
+	//
+	// Note that creating a tag object does not create the reference that makes a tag in Git. If you want
+	// to create an annotated tag in Git, you have to do this call to create the tag object, and then
+	// [create] the `refs/tags/[tag]` reference. If you want to create a lightweight tag, you only have to
+	// [create] the tag reference - this call would be unnecessary.
+	//
+	// Signature verification object
+	//
+	// The response will include a `verification` object that describes the result of verifying the
+	// commit's signature. The following fields are included in the `verification` object:
+	//
+	// 	Name          | Type      | Description
+	// 	--------------+-----------+-------------------------------------------------------------------------------------------------
+	// 	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+	// 	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in table below.
+	// 	`signature`   | `string`  | The signature that was extracted from the commit.
+	// 	`payload`     | `string`  | The value that was signed.
+	// 	`verified_at` | `string`  | The date the signature was verified by GitHub.
+	//
+	// These are the possible values for `reason` in the `verification` object:
+	//
+	// 	Value                    | Description
+	// 	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+	// 	`expired_key`            | The key that made the signature is expired.
+	// 	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+	// 	`gpgverify_error`        | There was an error communicating with the signature verification service.
+	// 	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+	// 	`unsigned`               | The object does not include a signature.
+	// 	`unknown_signature_type` | A non-PGP signature was found in the commit.
+	// 	`no_user`                | No user was associated with the `committer` email address in the commit.
+	// 	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+	// 	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+	// 	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+	// 	`malformed_signature`    | There was an error parsing the signature.
+	// 	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+	// 	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+	//
+	// [create]: https://docs.github.com/rest/git/refs#create-a-reference
+	//
+	// POST /repos/{owner}/{repo}/git/tags
+	GitCreateTag(ctx context.Context, req *GitCreateTagReq, params GitCreateTagParams) (GitCreateTagRes, error)
+	// GitCreateTree implements git/create-tree operation.
+	//
+	// The tree creation API accepts nested entries. If you specify both a tree and a nested path modifying
+	// that tree, this endpoint will overwrite the contents of the tree with the new path contents, and
+	// create a new tree structure.
+	//
+	// If you use this endpoint to add, delete, or modify the file contents in a tree, you will need to
+	// commit the tree and then update a branch to point to the commit. For more information see
+	// "[Create a commit]" and "[Update a reference]."
+	//
+	// Returns an error if you try to delete a file that does not exist.
+	//
+	// [Create a commit]: https://docs.github.com/rest/git/commits#create-a-commit
+	// [Update a reference]: https://docs.github.com/rest/git/refs#update-a-reference
+	//
+	// POST /repos/{owner}/{repo}/git/trees
+	GitCreateTree(ctx context.Context, req *GitCreateTreeReq, params GitCreateTreeParams) (GitCreateTreeRes, error)
 	// GitDeleteRef implements git/delete-ref operation.
 	//
 	// Deletes the provided reference.
 	//
 	// DELETE /repos/{owner}/{repo}/git/refs/{ref}
 	GitDeleteRef(ctx context.Context, params GitDeleteRefParams) (GitDeleteRefRes, error)
+	// GitGetBlob implements git/get-blob operation.
+	//
+	// The `content` in the response will always be Base64 encoded.
+	//
+	// This endpoint supports the following custom media types. For more information, see "[Media types]."
+	//
+	//  - `application/vnd.github.raw+json`: Returns the raw blob data.
+	//  - `application/vnd.github+json`: Returns a JSON representation of the blob with `content` as a
+	//    base64 encoded string. This is the default if no media type is specified.
+	//
+	// Note This endpoint supports blobs up to 100 megabytes in size.
+	//
+	// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+	//
+	// GET /repos/{owner}/{repo}/git/blobs/{file_sha}
+	GitGetBlob(ctx context.Context, params GitGetBlobParams) (GitGetBlobRes, error)
+	// GitGetCommit implements git/get-commit operation.
+	//
+	// Gets a Git [commit object].
+	//
+	// To get the contents of a commit, see "[Get a commit]."
+	//
+	// Signature verification object
+	//
+	// The response will include a `verification` object that describes the result of verifying the
+	// commit's signature. The following fields are included in the `verification` object:
+	//
+	// 	Name          | Type      | Description
+	// 	--------------+-----------+-----------------------------------------------------------------------------------------------------
+	// 	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+	// 	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in the table below.
+	// 	`signature`   | `string`  | The signature that was extracted from the commit.
+	// 	`payload`     | `string`  | The value that was signed.
+	// 	`verified_at` | `string`  | The date the signature was verified by GitHub.
+	//
+	// These are the possible values for `reason` in the `verification` object:
+	//
+	// 	Value                    | Description
+	// 	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+	// 	`expired_key`            | The key that made the signature is expired.
+	// 	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+	// 	`gpgverify_error`        | There was an error communicating with the signature verification service.
+	// 	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+	// 	`unsigned`               | The object does not include a signature.
+	// 	`unknown_signature_type` | A non-PGP signature was found in the commit.
+	// 	`no_user`                | No user was associated with the `committer` email address in the commit.
+	// 	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+	// 	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+	// 	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+	// 	`malformed_signature`    | There was an error parsing the signature.
+	// 	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+	// 	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+	//
+	// [commit object]: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
+	// [Get a commit]: /rest/commits/commits#get-a-commit
+	//
+	// GET /repos/{owner}/{repo}/git/commits/{commit_sha}
+	GitGetCommit(ctx context.Context, params GitGetCommitParams) (GitGetCommitRes, error)
 	// GitGetRef implements git/get-ref operation.
 	//
 	// Returns a single reference from your Git database. The `:ref` in the URL must be formatted as
@@ -288,6 +450,54 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/git/ref/{ref}
 	GitGetRef(ctx context.Context, params GitGetRefParams) (GitGetRefRes, error)
+	// GitGetTag implements git/get-tag operation.
+	//
+	// Signature verification object
+	//
+	// The response will include a `verification` object that describes the result of verifying the
+	// commit's signature. The following fields are included in the `verification` object:
+	//
+	// 	Name          | Type      | Description
+	// 	--------------+-----------+-------------------------------------------------------------------------------------------------
+	// 	`verified`    | `boolean` | Indicates whether GitHub considers the signature in this commit to be verified.
+	// 	`reason`      | `string`  | The reason for verified value. Possible values and their meanings are enumerated in table below.
+	// 	`signature`   | `string`  | The signature that was extracted from the commit.
+	// 	`payload`     | `string`  | The value that was signed.
+	// 	`verified_at` | `string`  | The date the signature was verified by GitHub.
+	//
+	// These are the possible values for `reason` in the `verification` object:
+	//
+	// 	Value                    | Description
+	// 	-------------------------+--------------------------------------------------------------------------------------------------------------------------------
+	// 	`expired_key`            | The key that made the signature is expired.
+	// 	`not_signing_key`        | The "signing" flag is not among the usage flags in the GPG key that made the signature.
+	// 	`gpgverify_error`        | There was an error communicating with the signature verification service.
+	// 	`gpgverify_unavailable`  | The signature verification service is currently unavailable.
+	// 	`unsigned`               | The object does not include a signature.
+	// 	`unknown_signature_type` | A non-PGP signature was found in the commit.
+	// 	`no_user`                | No user was associated with the `committer` email address in the commit.
+	// 	`unverified_email`       | The `committer` email address in the commit was associated with a user, but the email address is not verified on their account.
+	// 	`bad_email`              | The `committer` email address in the commit is not included in the identities of the PGP key that made the signature.
+	// 	`unknown_key`            | The key that made the signature has not been registered with any user's account.
+	// 	`malformed_signature`    | There was an error parsing the signature.
+	// 	`invalid`                | The signature could not be cryptographically verified using the key whose key-id was found in the signature.
+	// 	`valid`                  | None of the above errors applied, so the signature is considered to be verified.
+	//
+	// GET /repos/{owner}/{repo}/git/tags/{tag_sha}
+	GitGetTag(ctx context.Context, params GitGetTagParams) (GitGetTagRes, error)
+	// GitGetTree implements git/get-tree operation.
+	//
+	// Returns a single tree using the SHA1 value or ref name for that tree.
+	//
+	// If `truncated` is `true` in the response then the number of items in the `tree` array exceeded our
+	// maximum limit. If you need to fetch more items, use the non-recursive method of fetching trees, and
+	// fetch one sub-tree at a time.
+	//
+	// 	[!NOTE] The limit for the `tree` array is 100,000 entries with a maximum size of 7 MB when using
+	// 	the `recursive` parameter.
+	//
+	// GET /repos/{owner}/{repo}/git/trees/{tree_sha}
+	GitGetTree(ctx context.Context, params GitGetTreeParams) (GitGetTreeRes, error)
 	// GitListMatchingRefs implements git/list-matching-refs operation.
 	//
 	// Returns an array of references from your Git database that match the supplied name. The `:ref` in

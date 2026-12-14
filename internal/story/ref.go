@@ -42,9 +42,23 @@ func (r *RepoRef) DeleteRef(full string) *RepoRef {
 // refSHA is where a ref points after every event so far, from a domain
 // replaying the story's log; it fails the story for a ref that isn't there.
 func (w *World) refSHA(repo, ref string) (string, bool) {
+	pd, ok := w.replayed("find " + ref + " of " + repo + " in")
+	if !ok {
+		return "", false
+	}
+	sha, ok := pd.RefSHA(repo, ref)
+	if !ok {
+		w.fail(fmt.Errorf("%w: %s has no ref %s", ErrStory, repo, ref))
+	}
+	return sha, ok
+}
+
+// replayed is a pull request domain with every event so far applied, for a
+// step that needs what they made; it fails the story if there is none.
+func (w *World) replayed(what string) (*prdomain.Domain, bool) {
 	w.settle()
 	if !w.ok() {
-		return "", false
+		return nil, false
 	}
 	doms := w.factory()
 	var pd *prdomain.Domain
@@ -58,17 +72,13 @@ func (w *World) refSHA(repo, ref string) (string, bool) {
 		}
 	}
 	if pd == nil {
-		w.fail(fmt.Errorf("%w: no pull request domain to find %s of %s in", ErrStory, ref, repo))
-		return "", false
+		w.fail(fmt.Errorf("%w: no pull request domain to %s", ErrStory, what))
+		return nil, false
 	}
 	for _, ev := range w.log.Events() {
 		if d, ok := owner[ev.Type()]; ok {
 			d.Apply(ev)
 		}
 	}
-	sha, ok := pd.RefSHA(repo, ref)
-	if !ok {
-		w.fail(fmt.Errorf("%w: %s has no ref %s", ErrStory, repo, ref))
-	}
-	return sha, ok
+	return pd, true
 }

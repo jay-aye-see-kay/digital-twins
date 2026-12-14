@@ -52,6 +52,9 @@ type exchange struct {
 	// lastModified is the Last-Modified of a single resource, set by its
 	// operation: when it was last updated (conditional.go).
 	lastModified time.Time
+	// immutable says the read names an object by its SHA, so it can never
+	// change: a blob or tree, cached for a day (conditional.go's cacheDay).
+	immutable bool
 	// pollInterval says the answer carries X-Poll-Interval: 300, whatever
 	// its status (the git refs reads: refRead).
 	pollInterval bool
