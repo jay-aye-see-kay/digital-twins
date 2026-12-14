@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
 	"io/fs"
 	"maps"
@@ -45,9 +46,7 @@ type gitTwin struct {
 // newGitTwin serves the base world, with git, on a manual clock.
 func newGitTwin(t *testing.T) *gitTwin {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	return serveSeed(t, world.BaseJSONL(), t.TempDir(), true)
 }
 
@@ -93,9 +92,15 @@ func (g *gitTwin) remote(repo, token string) string {
 // prompts, and returns its output and error.
 func runGit(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
+	return runGitEnv(t, dir, gitEnv(dir), args...)
+}
+
+// runGitEnv is runGit in an environment of the caller's.
+func runGitEnv(t *testing.T, dir string, env []string, args ...string) (string, error) {
+	t.Helper()
 	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
 	cmd.Dir = dir
-	cmd.Env = gitEnv(dir)
+	cmd.Env = env
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -109,6 +114,15 @@ func runGit(t *testing.T, dir string, args ...string) (string, error) {
 // machine's and no prompts.
 func gitEnv(dir string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
+}
+
+func mustGitEnv(t *testing.T, dir string, env []string, args ...string) string {
+	t.Helper()
+	out, err := runGitEnv(t, dir, env, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func mustGit(t *testing.T, dir string, args ...string) string {
@@ -649,7 +663,12 @@ func answers() []answer {
 			map[string]string{"WWW-Authenticate": `Basic realm="GitHub"`}, "Invalid username or token..."},
 		{"dumb HTTP", "GET", "/acme/api.git/info/refs", "", 403, map[string]string{"Content-Type": "text/plain"},
 			"Please upgrade your git client.\r\nGitHub.com no longer supports git over dumb-http: https://github.com/blog/809-git-dumb-http-transport-to-be-turned-off-in-90-days\r\n"},
-		{"push", "GET", "/acme/api.git/info/refs?service=git-receive-pack", basic(world.Token(world.Alice)), 501, nil, "not implemented: pushes..."},
+		{"push advertisement", "GET", "/acme/api.git/info/refs?service=git-receive-pack", basic(world.Token(world.Alice)), 200,
+			map[string]string{"Content-Type": "application/x-git-receive-pack-advertisement"}, "001f# service=git-receive-pack\n0000..."},
+		{"anonymous push", "GET", "/acme/api.git/info/refs?service=git-receive-pack", "", 401,
+			map[string]string{"WWW-Authenticate": `Basic realm="GitHub"`}, ""},
+		{"push without write", "GET", "/acme/api.git/info/refs?service=git-receive-pack", basic(world.Token(world.Erin)), 403,
+			map[string]string{"Content-Type": "text/plain; charset=UTF-8"}, "Permission to acme/api.git denied to erin.\n"},
 		{"push to a repository it can't see", "POST", "/acme/ops.git/git-receive-pack", basic(world.Token(world.Erin)), 404, nil, notFound},
 		{"not a git path", "GET", "/acme/api.git/HEAD", "", 404, map[string]string{"Content-Type": "application/json; charset=utf-8"}, "..."},
 	}
@@ -788,9 +807,7 @@ func TestCloneAdvertisesEveryRef(t *testing.T) {
 // same bytes: the repositories depend on nothing but the log.
 func TestSameSeedSameRepositories(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	trees := make([]map[string][]byte, 0, 2)
 	for range 2 {
 		g := serveSeed(t, world.BaseJSONL(), t.TempDir(), true)

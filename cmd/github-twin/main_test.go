@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
 	"net/http"
 	"os"
@@ -247,9 +248,7 @@ func TestRunServesTheBaseWorld(t *testing.T) {
 // The binary serves clones from -git-dir, and keeps the repositories there.
 func TestRunServesClones(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 
 	gitDir := filepath.Join(t.TempDir(), "repos")
 	addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual", "-git-dir", gitDir)

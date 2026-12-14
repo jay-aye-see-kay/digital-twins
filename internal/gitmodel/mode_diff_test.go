@@ -2,7 +2,7 @@ package gitmodel_test
 
 import (
 	"errors"
-	"os/exec"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"strings"
 	"testing"
 	"time"
@@ -124,9 +124,7 @@ func noConflicts(files map[string]string, changes []gitmodel.Change) []gitmodel.
 // renames across them, against git's, byte for byte.
 func TestModeDiffsMatchGit(t *testing.T) { //nolint:tparallel // inChunks runs the cases in parallel subtests under one group, which must finish before what they covered is counted
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	r := rng.New(20261214)
 	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	const rounds = 60

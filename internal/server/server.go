@@ -71,7 +71,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", c)
-	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
+	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
 	return limitBody(mux), nil
 }
 

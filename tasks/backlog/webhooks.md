@@ -4,4 +4,4 @@ Webhooks from the event stream: delivery to a consumer's URL, signatures, retrie
 
 Write endpoints are no longer here: the twin takes writes now, by milestone ([writes now](../../docs/writes-now.md)).
 
-Pushes over git need [git push groundwork](git-push-groundwork.md) first.
+Pushes over git are events since card 114 ([pushes](../../docs/git.md#pushes)).

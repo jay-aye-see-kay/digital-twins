@@ -48,6 +48,8 @@ type RefCreated struct {
 	Repo string `json:"repo"`
 	Ref  string `json:"ref"`
 	SHA  string `json:"sha"`
+	// Objects are what a git push brought with it (events_push.go).
+	Objects []PushedObject `json:"objects,omitempty"`
 }
 
 // RefUpdated is someone moving a ref to another object. Without Force the
@@ -57,6 +59,8 @@ type RefUpdated struct {
 	Ref   string `json:"ref"`
 	SHA   string `json:"sha"`
 	Force bool   `json:"force,omitempty"`
+	// Objects are what a git push brought with it (events_push.go).
+	Objects []PushedObject `json:"objects,omitempty"`
 }
 
 // RefDeleted is someone deleting a ref; what it pointed at stays.
@@ -147,7 +151,10 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := checkRefName(p.Ref); err != nil {
 		return err
 	}
-	store := d.git(a.rs)
+	store, err := withPushed(d.git(a.rs), p.Objects)
+	if err != nil {
+		return err
+	}
 	if _, ok := store.Ref(p.Ref); ok {
 		return fmt.Errorf("%w: %s in %s", eventlog.ErrExists, p.Ref, p.Repo)
 	}
@@ -164,7 +171,9 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RefCreated) apply(d *Domain, _ eventlog.Event) {
-	d.git(d.state(p.Repo)).SetRef(p.Ref, p.SHA)
+	store := d.git(d.state(p.Repo))
+	_ = putPushed(store, p.Objects) // Check passed, so they fit
+	store.SetRef(p.Ref, p.SHA)
 }
 
 func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -172,7 +181,10 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	store := d.git(a.rs)
+	store, err := withPushed(d.git(a.rs), p.Objects)
+	if err != nil {
+		return err
+	}
 	old, ok := store.Ref(p.Ref)
 	if !ok {
 		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
@@ -194,7 +206,9 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RefUpdated) apply(d *Domain, _ eventlog.Event) {
-	d.git(d.state(p.Repo)).SetRef(p.Ref, p.SHA)
+	store := d.git(d.state(p.Repo))
+	_ = putPushed(store, p.Objects) // Check passed, so they fit
+	store.SetRef(p.Ref, p.SHA)
 	if repo, b, ok := MovedBranchOf(p); ok {
 		d.moveHead(repo, b)
 	}

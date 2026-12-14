@@ -1,6 +1,6 @@
 # Git
 
-> How the twin serves `git clone` and `git fetch` over smart HTTP at GitHub's paths: real bare repositories written from the projection, served by `git http-backend`, with GitHub's answers for who may clone what (card 022).
+> How the twin serves `git clone`, `git fetch` and `git push` over smart HTTP at GitHub's paths: real bare repositories written from the projection, served by `git http-backend`, with GitHub's answers for who may clone what (card 022), and pushes taken as events through a `pre-receive` hook (card 114).
 
 A consumer clones from the twin as it would from `github.com`, and the clone agrees with REST and GraphQL on every SHA, parent and date, because all three come from the same commits: the ones [`gitmodel`](pull-request-events.md#git) hashes the way git does. The twin doesn't emulate git's protocol. Real git serves real repositories.
 
@@ -52,13 +52,43 @@ What a clone holds is what the viewer may see at the clock's now, because the sn
 | A token nobody issued, as Basic's password | 401, `WWW-Authenticate: Basic realm="GitHub"`, `text/plain; charset=UTF-8`, `Invalid username or token. Password authentication is not supported for Git operations.` | observed |
 | Another scheme (Bearer) | the same 401 | believed |
 | `info/refs` with no `service` (dumb HTTP) | 403 `text/plain`, `Please upgrade your git client.` and a line about dumb HTTP, CRLF-terminated | observed |
-| A push (`git-receive-pack`) to a repository the caller can see | 501 `not implemented: pushes`: pushes are milestone 3 ([writes](writes-now.md)) | the twin's own; GitHub would take or refuse it |
+| A push (`git-receive-pack`, its advertisement or its POST) anonymously | 401 with `WWW-Authenticate: Basic realm="GitHub"`, so git asks for credentials | believed |
+| A push by a viewer without write (an installation token without `contents: write`) to a repository they can see | 403 `text/plain` `Permission to owner/name.git denied to login.` | believed |
+| A push to an archived repository | 403 `This repository was archived so it is read-only.` | believed |
+| A push the domain refuses (a non-fast-forward without `--force`, deleting the default branch, a ref that isn't a commit) | git's own `! [remote rejected] ... (pre-receive hook declined)`, with `remote: error: <the twin's reason>` | the twin's wording; GitHub's own (`git-push`, card 051 part 2) isn't recorded |
 
 Git sends no credentials until a 401 asks, so a public repository is always served anonymously, and a bad token in the URL only shows on a private one. Observations are from 2026-11-30, `curl` against `github.com`, anonymous and read-only; the authenticated rows wait for a recording on the [test org](test-org.md).
 
+## Pushes
+
+A push is a command handler like any API write (card [114](../tasks/done/114-git-push-http.md), `push.go`): git does what git does (reads the pack, checks it, answers in its own protocol) and the twin decides, through the one append function. Under the twin's lock, receive-pack runs twice on the request's body, with `http.receivepack` and the twin's `pre-receive` hook set through `GIT_CONFIG_COUNT`:
+
+```mermaid
+sequenceDiagram
+    participant C as git push
+    participant H as gitserve
+    participant R as receive-pack (record)
+    participant L as the log
+    participant A as receive-pack (answer)
+    C->>H: POST git-receive-pack
+    H->>R: the body
+    R-->>H: hook saves "old new ref" lines and the quarantined objects, declines
+    H->>H: cat-file --batch-all-objects, merge-base --is-ancestor
+    H->>L: AppendAll: one event per ref, objects verbatim
+    L-->>H: taken, or refused with a reason
+    H->>A: the same body, hook accepts or prints the reason and declines
+    A-->>C: git's answer
+```
+
+- **Events.** One per ref, in the client's order: `commits_pushed{repo, branch, sha, force, objects}` for a branch, `ref_created` or `ref_updated{force}` for any other ref (a tag), `ref_deleted` for a deletion. The objects the repository didn't have ride on the first that isn't a deletion, as `{type, data}` with the exact bytes, so a pushed commit keeps its file modes, signature, binary content, message spacing and dates in any zone, and its SHA. `force` is from git (`merge-base --is-ancestor`); the domain refuses a non-fast-forward without it.
+- **All or nothing.** The events are appended together; if the log refuses one, none is taken and the hook prints the reason. Refs move in the bare repository only when the log took the events, and the next request writes the repository from the projection anyway, so the projection stays its one owner.
+- **Before the hook.** A push receive-pack refuses itself (a bad pack, a stale old value) or that changes nothing is answered from the first run, and nothing is appended.
+- **Git 2.31 or later** (`GIT_CONFIG_COUNT`), checked once per process and named in the startup log (`gitserve.Found`); an older git fails pushes with 500 and serves clones.
+- `TestPushAgreesWithAPIs` pushes an executable, a symlink, binary bytes, a verbatim message, an old author date in another zone, a fast-forward, a refused and then forced rewrite and an annotated tag, and reads them back through REST, GraphQL and a clone. `TestPushRefusals` covers a viewer without write and a refused deletion.
+
 ## Decisions
 
-- **No go-git.** AGENTS.md planned go-git to write the repositories. `gitmodel` already is git's object format, checked against the git binary since card 017, so writing its bytes is the whole job, and a second implementation would be a second model to keep in step (and a large dependency). The check that matters is unchanged: real git reads the repositories (`git fsck --strict`) and the clone agrees with both APIs (`TestCloneAgreesWithAPIs`). This holds for clones, where every commit is one the twin made. Pushes need more than go-git would have given: `gitmodel` can't yet represent what a client pushes (file modes, signed commits, exact message bytes, binary content), and that's a limit of the event model, not of the library that writes the objects ([git push groundwork](../tasks/backlog/git-push-groundwork.md)).
+- **No go-git.** AGENTS.md planned go-git to write the repositories. `gitmodel` already is git's object format, checked against the git binary since card 017, so writing its bytes is the whole job, and a second implementation would be a second model to keep in step (and a large dependency). The check that matters is unchanged: real git reads the repositories (`git fsck --strict`) and the clone agrees with both APIs (`TestCloneAgreesWithAPIs`). This holds for clones, where every commit is one the twin made. Pushes needed more than go-git would have given: the event had to carry what a client pushes verbatim (file modes, signed commits, exact message bytes, binary content), a change to the event model, not to the library that writes the objects (cards 106 and 114).
 - **The git binary is a runtime dependency, not compiled in.** `gitserve` finds `git` on `PATH` and runs `git http-backend` through `net/http/cgi`; without it, git's endpoints answer 500 and the rest of the twin works (startup logs what was found), and the oracle tests skip. Linking git instead isn't an option: git is a set of programs, not a library (`die()` exits the process, global state, no stable API), and libgit2, the embeddable one, has no server side (`upload-pack`, `receive-pack`), is a second implementation whose bytes aren't git's, and would need cgo, which the project avoids (`modernc.org/sqlite` for the same reason). The twin doesn't pin or bundle a git: it uses the one it finds and degrades without it, and whoever ships it (Docker, Nix) may bundle one ([tools and shipping](tools-and-shipping.md)).
 - **Written when asked, inside the lock.** Each git request writes the snapshot and runs the backend holding the twin, so refs can't move while git reads them and the repository is never behind the clock. Writing after every tick instead would cost every event a file write, for the few repositories anyone clones. The body is read before the lock and the response buffered, as for the APIs, so a slow client can't hold the twin. At test scale a clone takes milliseconds.
 - **GitHub's URLs stay in bodies.** Rooting `clone_url` at the twin, as API URLs are, would diverge from every recording and from `html_url + ".git"`, and wouldn't help a consumer that builds its own URL. git's `insteadOf` points both kinds at the twin.
@@ -67,8 +97,7 @@ Git sends no credentials until a 401 asks, so a public repository is always serv
 
 ## Not yet
 
-- Pushes through `git-receive-pack`, and the hook that turns them into events ([writes now](writes-now.md), milestone 3); what has to change first is in [git push groundwork](../tasks/backlog/git-push-groundwork.md).
-- A minimum git version checked at startup, and oracle tests that fail rather than skip without git ([git push groundwork](../tasks/backlog/git-push-groundwork.md)).
+- GitHub's own wording for a refused push, a protected branch's refusal and what the API shows after a push (`pushed_at`, the commits) as recorded: `git-push` (card 051 part 2).
 - `refs/pull/<n>/merge` ([test-merge-refs](../tasks/backlog/test-merge-refs.md)), and SSH.
 - Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.

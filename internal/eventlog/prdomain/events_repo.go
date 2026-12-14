@@ -421,6 +421,10 @@ type CommitsPushed struct {
 	From    string         `json:"from,omitempty"`
 	Force   bool           `json:"force,omitempty"`
 	Commits []PushedCommit `json:"commits"`
+	// SHA and Objects are the verbatim form, a git push's (events_push.go):
+	// the branch moves to SHA, made from the objects the client sent.
+	SHA     string         `json:"sha,omitempty"`
+	Objects []PushedObject `json:"objects,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -471,6 +475,12 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if err := validBranch(p.Branch); err != nil {
 		return err
 	}
+	if p.SHA != "" {
+		if err := p.checkPushed(d, a); err != nil {
+			return err
+		}
+		return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+	}
 	if p.From != "" {
 		if err := validBranch(p.From); err != nil {
 			return err
@@ -489,16 +499,22 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if _, err := d.git(a.rs).PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At)); err != nil {
 		return planError(err)
 	}
+	return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+}
+
+// checkPushTime is what any push to a repository must meet: not before GitHub
+// set it up, and an empty one's first push to its default branch.
+func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string) error {
 	if ev.At.Before(a.info.SetUpAt) {
 		// GitHub answers the creation only once it has set the repository up
 		// (captured 2026-12-02, new-repos: the response's Date is after its
 		// pushed_at), so no push can come before; and one would be dated
 		// before an auto_init repository's initial commit.
 		return fmt.Errorf("%w: a push to %s at %s, before GitHub finishes creating it at %s (orgdomain.SetupTime)",
-			eventlog.ErrInvalid, p.Repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
+			eventlog.ErrInvalid, repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
 	}
-	if a.info.Origin == nil && d.git(a.rs).Empty() && p.Branch != a.info.DefaultBranch {
-		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", eventlog.ErrInvalid, p.Repo, a.info.DefaultBranch)
+	if a.info.Origin == nil && empty && branch != a.info.DefaultBranch {
+		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", eventlog.ErrInvalid, repo, a.info.DefaultBranch)
 	}
 	return nil
 }
@@ -527,6 +543,10 @@ func checkCommits(commits []PushedCommit) error {
 }
 
 func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
+	if p.SHA != "" {
+		p.applyPushed(d)
+		return
+	}
 	rs := d.state(p.Repo)
 	id, _ := d.org.AccountID(ev.Actor)
 	store := d.git(rs)

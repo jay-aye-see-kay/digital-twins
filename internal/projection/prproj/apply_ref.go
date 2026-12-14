@@ -20,11 +20,33 @@ import (
 // deleting a ref doesn't move pushed_at (no capture read it after one).
 
 func applyRefCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RefCreated) error {
+	if err := refObjects(ctx, tx, p.Repo, p.Objects); err != nil {
+		return err
+	}
 	return setRef(ctx, tx, ev, p.Repo, p.Ref, p.SHA)
 }
 
 func applyRefUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RefUpdated) error {
+	if err := refObjects(ctx, tx, p.Repo, p.Objects); err != nil {
+		return err
+	}
 	return setRef(ctx, tx, ev, p.Repo, p.Ref, p.SHA)
+}
+
+// refObjects records the objects a git push brought with a ref (card 114).
+func refObjects(ctx context.Context, tx *sql.Tx, repo string, pushed []prdomain.PushedObject) error {
+	if len(pushed) == 0 {
+		return nil
+	}
+	repoID, err := repoIDOf(ctx, tx, repo)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(ctx, tx, repoID)
+	if err != nil {
+		return err
+	}
+	return insertPushed(ctx, tx, repoID, store, pushed)
 }
 
 func setRef(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, ref, sha string) error {

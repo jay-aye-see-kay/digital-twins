@@ -63,7 +63,7 @@ Don't emulate git: write real repos and serve them with real git.
 - Bare repos are written from the projection with exact author and committer dates: `gitmodel`'s objects, which it hashes as git does, as loose objects (not go-git; [git](docs/git.md#decisions)).
 - `git http-backend` (shelling out is not cgo) serves clones, so protocol details (v2, shallow and partial clones) are faithful. sshd only if SSH clones are needed.
 - The `git` binary is a runtime dependency, never linked in: git isn't a library, and libgit2 has no server side and needs cgo ([git](docs/git.md#decisions)).
-- Pushes come in (milestone 3) through a hook that turns ref updates into events. Pushed commits must keep their exact bytes, which `gitmodel` can't represent yet ([git push groundwork](tasks/backlog/git-push-groundwork.md)).
+- Pushes come in through a `pre-receive` hook that turns ref updates into events, all or nothing, carrying the pushed objects' exact bytes, before any ref moves ([pushes](docs/git.md#pushes)). Git 2.31 or later is needed for pushes.
 - Fidelity check: the clone and the API agree on SHAs and dates.
 
 ## Seeding

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,9 +30,7 @@ type gitRepo struct {
 
 func newGitRepo(t *testing.T) *gitRepo {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	g := &gitRepo{t: t, dir: t.TempDir()}
 	g.run(nil, "init", "--quiet")
 	return g
@@ -249,9 +248,7 @@ func twinNumstat(diffs []gitmodel.FileDiff) map[string]numstat {
 // with its defaults (renames on), the diff GitHub shows.
 func TestLineCountsMatchGit(t *testing.T) { //nolint:tparallel // inChunks runs the cases in parallel subtests under one group, which must finish before what they covered is counted
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	r := rng.New(20260101)
 	type treePair struct{ oldFiles, newFiles map[string]string }
 	cases := make([]treePair, 400)

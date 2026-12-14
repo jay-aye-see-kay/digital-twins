@@ -2,6 +2,7 @@ package gitmodel_test
 
 import (
 	"errors"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"os/exec"
 	"slices"
 	"testing"
@@ -13,9 +14,7 @@ import (
 // the names GitHub was sent (git-rest 163 to 174) and git's own cases.
 func TestRefNamesMatchGit(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	names := []string{
 		"refs/heads/api-a", "refs/tags/light-a", "refs/heads/feature/nested-a", "refs/notes/n-a", "refs/custom/c-a",
 		"heads/no-prefix-a", "refs/heads/bad name", "refs/heads/bad..name", "refs/", "refs", "refs/heads/",

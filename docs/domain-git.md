@@ -2,7 +2,7 @@
 
 > The git domain's model: a repository's data is git's objects (blobs, trees with modes, commits with exact bytes, annotated tags), reached two ways (a story's commit specs, and objects a client sends), hashed as git hashes them; what is built so far, and what milestone 3's later cards add.
 
-Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)), refs (card 107) and the Git Data API's objects (card 108).
+Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)), refs (card 107), the Git Data API's objects (card 108) and pushes (card 114).
 
 ## Objects
 
@@ -162,7 +162,7 @@ These answer "not implemented", each with what would bring it:
 
 | Field | Why | Owner |
 | --- | --- | --- |
-| `GpgSignature`, `SshSignature`, `SmimeSignature`, `UnknownSignature` (every field) | Nothing the twin makes is signed, and it holds no keys to check a signature with: `Commit.signature` is null for an unsigned commit and not implemented for a signed one | Signed commits, below: pushed commits keep their exact bytes once [git push groundwork](../tasks/backlog/git-push-groundwork.md) lands |
+| `GpgSignature`, `SshSignature`, `SmimeSignature`, `UnknownSignature` (every field) | Nothing the twin makes is signed, and it holds no keys to check a signature with: `Commit.signature` is null for an unsigned commit and not implemented for a signed one | Signed commits, below: a pushed commit keeps its signature's bytes since card 114, but checking it needs the signer's keys |
 | `BlameRange.age` | GitHub's quantile formula isn't known | A `git-graphql` recording (card 051 part 2) |
 | `TreeEntry.isGenerated` (and `language`) | Linguist's rules, which the twin doesn't run | Linguist, below |
 | `TreeEntry.submodule` of a submodule | An entry doesn't know the commit whose `.gitmodules` names it (a tree is reached by oid too) | A `git-graphql` recording, to see what GitHub reads it from |
@@ -171,6 +171,10 @@ These answer "not implemented", each with what would bring it:
 | `Commit.viewerCanSubscribe`, `viewerSubscription` | Commit subscriptions aren't modelled | Notifications, a later domain |
 | `Commit.tarballUrl`, `zipballUrl`, and `commitUrl` and `commitResourcePath` of a `Blob`, `Tree` or `Tag` | The URLs' forms aren't known | A `git-graphql` recording |
 | `Comparison.id` | The node ID's form isn't known | A `git-graphql` recording |
+
+## Pushes
+
+A `git push` is events ([pushes](git.md#pushes), card [114](../tasks/done/114-git-push-http.md)): `commits_pushed{repo, branch, sha, force, objects}` moves a branch to a commit the push brings, and `ref_created` and `ref_updated` take `objects` too. `objects` are the pushed objects verbatim (`{type, data}`, `data` base64), so nothing about a pushed commit is rebuilt from a spec and its SHA is the client's. The domain checks every object as git would (a commit's hash, its tree and parents present, a tree's and a tag's form) on a copy of the store (`Store.Clone`, `Store.PutObjects`) before it takes the ref update, with the same rules as any ref write: the ref names a commit, a branch moves by fast-forward unless forced, and an empty repository's first push makes the default branch. The projection stores the objects as `git_objects` and each commit as `git_commits`, so a clone writes them back byte for byte. A push from a spec (`changes`) and a push of objects (`sha`) are one event type with two forms, and the systems after either are the same.
 
 ## Not built yet
 

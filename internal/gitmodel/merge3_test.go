@@ -2,6 +2,7 @@ package gitmodel_test
 
 import (
 	"errors"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,9 +43,7 @@ func gitMergeFile(t *testing.T, dir, base, ours, theirs string) (string, bool) {
 // (an empty base), which conflicts unless the sides agree.
 func TestLineMergeMatchesGit(t *testing.T) { //nolint:tparallel // inChunks runs the cases in parallel subtests under one group, which must finish before what they covered is counted
 	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 	r := rng.New(20261202)
 	type mergeCase struct{ base, ours, theirs string }
 	cases := make([]mergeCase, 600)

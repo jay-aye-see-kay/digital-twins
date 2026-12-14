@@ -53,6 +53,9 @@ import (
 var (
 	// ErrNoGit means the git binary isn't installed, so nothing can be served.
 	ErrNoGit = errors.New("git is not installed")
+	// ErrOldGit means the git binary is older than pushes need (2.31, for
+	// GIT_CONFIG_COUNT); clones still work.
+	ErrOldGit = errors.New("git is too old for pushes: they need 2.31 or later")
 	// ErrServe means a git request failed in the twin.
 	ErrServe = errors.New("serve git")
 )
@@ -71,11 +74,12 @@ type Twin interface {
 
 // Handler serves git requests. Create one with New.
 type Handler struct {
-	twin  Twin
-	authn *auth.Authenticator
-	pulls *prproj.Reader
-	dir   string
-	git   string
+	twin   Twin
+	writer Appender
+	authn  *auth.Authenticator
+	pulls  *prproj.Reader
+	dir    string
+	git    string
 	// maxBody caps a request body; the server's own cap applies first.
 	maxBody int64
 }
@@ -83,8 +87,8 @@ type Handler struct {
 // New returns a handler that writes repositories under dir (one bare
 // repository per repository ID) and serves them with the git binary on PATH.
 // If git isn't installed every request answers 500 saying so.
-func New(t Twin, authn *auth.Authenticator, pulls *prproj.Reader, dir string) *Handler {
-	return &Handler{twin: t, authn: authn, pulls: pulls, dir: dir, git: gitPath(), maxBody: 32 << 20}
+func New(t Twin, w Appender, authn *auth.Authenticator, pulls *prproj.Reader, dir string) *Handler {
+	return &Handler{twin: t, writer: w, authn: authn, pulls: pulls, dir: dir, git: gitPath(), maxBody: 32 << 20}
 }
 
 // gitPath is the git binary on PATH, or "" if there is none, looked up once
@@ -100,8 +104,9 @@ var gitPath = sync.OnceValue(func() string { //nolint:gochecknoglobals // one lo
 	return git
 })
 
-// Found describes the git binary clones will be served with, for the startup
-// log: "git version 2.56.1 at /path/git", or why there is none. A missing git
+// Found describes the git binary clones and pushes will be served with, for
+// the startup log: "git version 2.56.1 at /path/git", or why there is none
+// or why it can't take pushes. A missing git
 // only fails the requests that need it (ErrNoGit); the rest of the twin works.
 func Found(ctx context.Context) string {
 	path := gitPath()
@@ -112,7 +117,11 @@ func Found(ctx context.Context) string {
 	if err != nil {
 		return fmt.Sprintf("git at %s, but --version failed (%v): clones may fail", path, err)
 	}
-	return strings.TrimSpace(string(out)) + " at " + path
+	found := strings.TrimSpace(string(out)) + " at " + path
+	if !newEnough(string(out)) {
+		found += ": pushes need 2.31 or later and will answer 500 (clones work)"
+	}
+	return found
 }
 
 // Request is a git request's parts, from its path.
@@ -207,9 +216,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		notFound(w, v, service, req.Rest)
 		return nil
 	}
-	if service == receivePack {
-		writeText(w, http.StatusNotImplemented, "text/plain",
-			"not implemented: pushes (git-receive-pack). The twin is read-only for now (docs/git.md).\n")
+	if service == receivePack && !mayPush(w, c, snap.Repo) {
 		return nil
 	}
 	if h.git == "" {
@@ -219,8 +226,21 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 	if err := gitrepo.Write(repoDir, toGitrepo(snap)); err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrServe, req.Repo, err)
 	}
-	h.backend(w, r, snap.Repo.ID, req.Rest, body)
-	return nil
+	if service != receivePack {
+		h.backend(w, r, snap.Repo.ID, req.Rest, body, nil)
+		return nil
+	}
+	if !gitPushes(ctx, h.git) {
+		return ErrOldGit
+	}
+	if err := h.writeHook(); err != nil {
+		return err
+	}
+	if req.Rest == infoRefs {
+		h.backend(w, r, snap.Repo.ID, req.Rest, body, h.receiveEnv("refuse"))
+		return nil
+	}
+	return h.push(ctx, w, r, c, snap, repoDir, body)
 }
 
 // viewer is who the request's credentials name: git sends a token as Basic's
@@ -290,7 +310,7 @@ func notFound(w *buffer, v auth.Viewer, service, rest string) {
 // to the repository's directory, and the body is the one read before the
 // twin was held. Its cache headers are made GitHub's (observed: no-store,
 // no-cache, nosniff, and no Expires).
-func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string, body []byte) {
+func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string, body []byte, env []string) {
 	inner := r.Clone(r.Context())
 	inner.URL = &url.URL{Path: "/" + strconv.FormatInt(repoID, 10) + ".git/" + rest, RawQuery: r.URL.RawQuery}
 	inner.RequestURI = inner.URL.RequestURI()
@@ -311,6 +331,7 @@ func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string,
 		InheritEnv: []string{"PATH"},
 		Stderr:     io.Discard,
 	}
+	cg.Env = append(cg.Env, env...)
 	cg.ServeHTTP(w, inner)
 	if w.status == 0 || w.status == http.StatusOK {
 		w.Header().Del("Expires")

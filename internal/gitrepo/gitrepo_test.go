@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -24,9 +25,7 @@ import (
 
 func needGit(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	gittest.Require(t)
 }
 
 func git(t *testing.T, dir string, args ...string) string {

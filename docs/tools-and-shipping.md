@@ -29,6 +29,6 @@ Today that means:
 
 - `gitserve` looks `git` up on `PATH` once. Without it, git's endpoints answer 500 (`ErrNoGit`); the APIs, the control plane and everything else work.
 - Startup logs what was found (`github-twin: git: git version 2.56.1 at /path/git`, or that there is none).
-- Not yet: a minimum version, so an unsuitable git is not refused at startup ([git push groundwork](../tasks/backlog/git-push-groundwork.md)). The twin doesn't pin git's version; the dev shell's git is what its tests run against.
+- Pushes need git 2.31 or later: the startup log says when the git found is older, and pushes then answer 500 while clones work (card 114). The twin doesn't pin git's version; the dev shell's git is what its tests run against.
 
 Shipping the twin as a Nix package is an idea, not a plan. Nothing builds one.

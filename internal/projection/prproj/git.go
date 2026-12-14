@@ -381,7 +381,52 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	if err != nil {
 		return err
 	}
-	commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(prdomain.ActorIdentity(ev.Actor, actor), ev.At))
+	tip := p.SHA
+	if tip != "" {
+		if err := insertPushed(ctx, tx, repoID, store, p.Objects); err != nil {
+			return err
+		}
+	} else {
+		commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(prdomain.ActorIdentity(ev.Actor, actor), ev.At))
+		if err != nil {
+			return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		}
+		for _, c := range commits {
+			if err := insertCommit(ctx, tx, repoID, c); err != nil {
+				return err
+			}
+		}
+		tip = commits[len(commits)-1].SHA
+	}
+	if err := setBranch(ctx, tx, repoID, p.Branch, tip); err != nil {
+		return err
+	}
+	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {
+		return err
+	}
+	return recordPush(ctx, tx, repoID, ev)
+}
+
+// insertPushed records the objects a git push brought (prdomain's verbatim
+// push, card 114): each blob, tree and tag as it is, then the commits,
+// parents first, as store makes them.
+func insertPushed(ctx context.Context, tx *sql.Tx, repoID int64, store *gitmodel.Store, pushed []prdomain.PushedObject) error {
+	if len(pushed) == 0 {
+		return nil
+	}
+	objs, err := prdomain.PushedObjects(pushed)
+	if err != nil {
+		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+	}
+	for _, o := range objs {
+		if o.Kind == gitmodel.KindCommit {
+			continue
+		}
+		if err := insertObject(ctx, tx, repoID, o); err != nil {
+			return err
+		}
+	}
+	commits, err := store.PutObjects(objs)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrApply, err)
 	}
@@ -390,13 +435,7 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 			return err
 		}
 	}
-	if err := setBranch(ctx, tx, repoID, p.Branch, commits[len(commits)-1].SHA); err != nil {
-		return err
-	}
-	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, ev)
+	return nil
 }
 
 // fileWrite is a contents write (card 111), which the domain says is the

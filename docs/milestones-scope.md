@@ -102,7 +102,7 @@ GraphQL: `GitObject` (through `Repository.object`), `Commit`, `Tree`, `TreeEntry
 | Transport | Status | Why |
 | --- | --- | --- |
 | Smart HTTP read: clone, fetch, `ls-remote`, protocol v0 and v2, shallow and partial clones, anonymous and with a token | in | served today by `git http-backend` ([git](git.md)); needs an authenticated and a private recording |
-| Smart HTTP write: push (`git-receive-pack`), and what the API shows after it (refs, `pushed_at`, commits) | in | the milestone's write path for real git. Needs [git push groundwork](../tasks/backlog/git-push-groundwork.md) first, since a pushed commit must keep its exact bytes |
+| Smart HTTP write: push (`git-receive-pack`), and what the API shows after it (refs, `pushed_at`, commits) | in | the milestone's write path for real git. Built in card 114 ([pushes](git.md#pushes)) |
 | SSH, clone and push | **later** | below |
 | `git://` and dumb HTTP | out | no consumer uses them |
 
