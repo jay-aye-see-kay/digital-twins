@@ -1595,3 +1595,25 @@ TreeEntry.extension
 TreeEntry.submodule
 ComparisonCommitConnection.authorCount
 GitActor.avatarUrl
+
+# Pull request, review and review comment metadata.
+PullRequest.createdViaEmail
+PullRequest.editor
+PullRequest.includesCreatedEdit
+PullRequest.isInMergeQueue
+PullRequest.publishedAt
+PullRequestReview.createdViaEmail
+PullRequestReview.editor
+PullRequestReview.includesCreatedEdit
+PullRequestReview.fullDatabaseId
+PullRequestReview.isMinimized
+PullRequestReview.minimizedReason
+PullRequestReview.authorCanPushToRepository
+PullRequestReviewComment.createdViaEmail
+PullRequestReviewComment.editor
+PullRequestReviewComment.includesCreatedEdit
+PullRequestReviewComment.fullDatabaseId
+PullRequestReviewComment.isMinimized
+PullRequestReviewComment.minimizedReason
+PullRequestReviewComment.state
+PullRequestReviewComment.subjectType

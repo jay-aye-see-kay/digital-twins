@@ -171,6 +171,13 @@ var gqlUnmatched = []reasoned{
 	{"PullRequest.latestReviews", "GraphQL only: a subset of the reviews REST lists, which the reviews entity compares"},
 	{"PullRequest.latestOpinionatedReviews", "GraphQL only: a subset of the reviews REST lists, which the reviews entity compares"},
 	{"PullRequest.lastEditedAt", "GraphQL only: REST's pull request has no edit time"},
+	// REST exposes created_at and updated_at but not publication or edit
+	// history. TestPullReviewMetadata checks these against the event history.
+	{"PullRequest.publishedAt", "GraphQL only: REST has no publication time"},
+	{"PullRequest.editor", "GraphQL only: REST has no last editor"},
+	{"PullRequest.includesCreatedEdit", "GraphQL only: REST has no edit history"},
+	{"PullRequest.createdViaEmail", "GraphQL only: REST has no creation channel"},
+	{"PullRequest.isInMergeQueue", "GraphQL only: REST has no queue membership field"},
 	{"PullRequest.totalCommentsCount", "GraphQL only: REST's counts are per kind (comments, review_comments); it orders the issue list (sort=comments), tested in internal/github/rest"},
 	{"Organization.descriptionHTML", "GraphQL only: REST has the description, which the organization entity compares; the rendering is tested in internal/github/graphql"},
 	{"Organization.repository", "the repository by name, as Query.repository, which the repository entity compares; tested in internal/github/graphql"},

@@ -77,7 +77,17 @@ func applyPREdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 			base_sha = CASE WHEN ? IS NULL THEN base_sha END WHERE id = ?`, base, base, id); err != nil {
 		return err
 	}
-	return editIssue(ctx, tx, ev, pullOfIssue, id, title, p.Body != nil, body)
+	if err := editIssue(ctx, tx, ev, pullOfIssue, id, title, p.Body != nil, body); err != nil {
+		return err
+	}
+	if p.Body == nil {
+		return nil
+	}
+	editor, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE issues SET editor_id = ? WHERE pull_id = ?`, editor, id)
 }
 
 // freeze pins a pull request to the commits it spans now, which the

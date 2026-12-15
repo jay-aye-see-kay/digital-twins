@@ -1,0 +1,59 @@
+query PRMetadata($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      number
+      createdAt
+      createdViaEmail
+      editor {
+        login
+      }
+      includesCreatedEdit
+      isInMergeQueue
+      publishedAt
+      reviews(first: 20) {
+        totalCount
+        pageInfo {
+          hasNextPage
+        }
+        nodes {
+          databaseId
+          fullDatabaseId
+          author {
+            login
+          }
+          state
+          createdViaEmail
+          editor {
+            login
+          }
+          includesCreatedEdit
+          isMinimized
+          minimizedReason
+          authorCanPushToRepository
+          comments(first: 20) {
+            totalCount
+            pageInfo {
+              hasNextPage
+            }
+            nodes {
+              databaseId
+              fullDatabaseId
+              author {
+                login
+              }
+              createdViaEmail
+              editor {
+                login
+              }
+              includesCreatedEdit
+              isMinimized
+              minimizedReason
+              state
+              subjectType
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -124,6 +124,7 @@ type Pull struct {
 	ClosedBy *orgproj.Account
 	// LastEditedAt is the last body edit's time, nil if never edited.
 	LastEditedAt *time.Time
+	Editor       *orgproj.Account
 	// Decision is reviewDecision as the reviews system last computed it
 	// (one of the Decision constants), "" for GraphQL's null.
 	Decision string
@@ -273,7 +274,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	` + shownConflicting + `,
 	` + shownMergeSHA + `,
 	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
-	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify`
+	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id`
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -292,7 +293,7 @@ type pullRow struct {
 	Pull
 	authorID                int64
 	mergedByID, milestoneID sql.NullInt64
-	closedByID              sql.NullInt64
+	closedByID, editorID    sql.NullInt64
 	mergeSHA                sql.NullString
 	created, updated        string
 	closed, merged          sql.NullString
@@ -318,7 +319,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &require,
-		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer); err != nil {
+		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview = require != 0
@@ -445,6 +446,9 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
 		return Pull{}, err
 	}
 	if p.Author, err = e.account(ctx, x.authorID); err != nil {
+		return Pull{}, err
+	}
+	if p.Editor, err = e.optionalAccount(ctx, x.editorID); err != nil {
 		return Pull{}, err
 	}
 	if p.MergedBy, err = e.optionalAccount(ctx, x.mergedByID); err != nil {

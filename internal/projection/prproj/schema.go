@@ -390,7 +390,8 @@ func conversationTables() []string {
 		dismissal_message TEXT,
 		dismissed_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
 		dismissed_at TEXT,
-		last_edited_at TEXT
+		last_edited_at TEXT,
+		editor_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION
 	) STRICT`,
 		`CREATE INDEX reviews_by_pull ON reviews (pull_id, submitted_at, id)`,
 	}
@@ -439,7 +440,8 @@ func reviewTables() []string {
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
 		published_at TEXT,
-		last_edited_at TEXT
+		last_edited_at TEXT,
+		editor_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION
 	) STRICT`,
 		`CREATE INDEX review_comments_by_pull ON review_comments (pull_id, id)`,
 	}

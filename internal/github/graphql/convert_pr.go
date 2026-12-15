@@ -147,13 +147,17 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		HeadRefName: p.HeadBranch, HeadRefOid: p.HeadSHA, BaseRefName: p.BaseBranch, BaseRefOid: p.BaseSHA,
 		Repository: repo, BaseRepository: repo, HeadRepository: head, IsCrossRepository: p.IsCrossRepository,
 		MaintainerCanModify: p.MaintainerCanModify, Mergeable: mergeable(p), MergeStateStatus: mergeStateStatus(p),
-		LastEditedAt: optionalTimestamp(p.LastEditedAt), TotalCommentsCount: intp(int64(p.TotalComments)),
+		LastEditedAt: optionalTimestamp(p.LastEditedAt), IncludesCreatedEdit: p.LastEditedAt != nil,
+		PublishedAt: new(timestamp(p.CreatedAt)), TotalCommentsCount: intp(int64(p.TotalComments)),
 		AutoMergeRequest: autoMergeRequest(p),
 		Additions:        p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
 		URL: webURL + strings.TrimPrefix(p.WebPath(), "/"), ResourcePath: p.WebPath(), Permalink: webURL + strings.TrimPrefix(p.WebPath(), "/"),
 	}
 	if p.Body != nil {
 		m.Body = *p.Body // GraphQL's body is non-null: empty for none
+	}
+	if p.Editor != nil {
+		m.Editor = actorModel(*p.Editor)
 	}
 	if p.MergedBy != nil {
 		m.MergedBy = actorModel(*p.MergedBy)
@@ -361,12 +365,17 @@ func reviewModel(rv prproj.Review) (*model.PullRequestReview, error) {
 	// publishedAt is the creation, pending or not (captured 2026-12-02: a
 	// review started at 04:08:49 and submitted at 04:09:11 read 04:08:49).
 	created := timestamp(rv.CreatedAt)
-	return &model.PullRequestReview{
-		ID: rv.NodeID(), DatabaseID: intp(rv.ID), Author: actorModel(rv.Author), AuthorAssociation: association(rv.AuthorAssociation),
-		State: state, Body: rv.Body, SubmittedAt: optionalTimestamp(rv.SubmittedAt), CreatedAt: created, UpdatedAt: timestamp(rv.UpdatedAt), PublishedAt: &created,
-		LastEditedAt: optionalTimestamp(rv.LastEditedAt),
-		URL:          webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
-	}, nil
+	m := &model.PullRequestReview{
+		ID: rv.NodeID(), DatabaseID: intp(rv.ID), FullDatabaseID: new(strconv.FormatInt(rv.ID, 10)), Author: actorModel(rv.Author), AuthorAssociation: association(rv.AuthorAssociation),
+		AuthorCanPushToRepository: rv.AuthorCanPush,
+		State:                     state, Body: rv.Body, SubmittedAt: optionalTimestamp(rv.SubmittedAt), CreatedAt: created, UpdatedAt: timestamp(rv.UpdatedAt), PublishedAt: &created,
+		LastEditedAt: optionalTimestamp(rv.LastEditedAt), IncludesCreatedEdit: rv.LastEditedAt != nil,
+		URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
+	}
+	if rv.Editor != nil {
+		m.Editor = actorModel(*rv.Editor)
+	}
+	return m, nil
 }
 
 func diffSide(s string) (model.DiffSide, error) {
@@ -416,12 +425,21 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 func reviewCommentModel(c prproj.ReviewComment) *model.PullRequestReviewComment {
 	path := fmt.Sprintf("%s#discussion_r%d", c.WebPath(), c.ID)
 	m := &model.PullRequestReviewComment{
-		ID: c.NodeID(), DatabaseID: intp(c.ID), Author: actorModel(c.Author), AuthorAssociation: association(c.AuthorAssociation),
+		ID: c.NodeID(), DatabaseID: intp(c.ID), FullDatabaseID: new(strconv.FormatInt(c.ID, 10)), Author: actorModel(c.Author), AuthorAssociation: association(c.AuthorAssociation),
 		Body: c.Body, Path: c.Path, Line: c.Line, OriginalLine: &c.OriginalLine, StartLine: c.StartLine, OriginalStartLine: c.OriginalStartLine,
+		IncludesCreatedEdit: c.LastEditedAt != nil, SubjectType: model.PullRequestReviewThreadSubjectType(strings.ToUpper(string(c.SubjectType))),
 		Position: &c.Position, OriginalPosition: c.OriginalPosition, Outdated: c.Outdated, DiffHunk: c.DiffHunk,
 		CreatedAt: timestamp(c.CreatedAt), UpdatedAt: timestamp(c.UpdatedAt),
 		PublishedAt: optionalTimestamp(c.PublishedAt), LastEditedAt: optionalTimestamp(c.LastEditedAt),
 		URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
+	}
+	if c.Editor != nil {
+		m.Editor = actorModel(*c.Editor)
+	}
+	if c.PublishedAt == nil {
+		m.State = model.PullRequestReviewCommentStatePending
+	} else {
+		m.State = model.PullRequestReviewCommentStateSubmitted
 	}
 	if c.SubjectType == prdomain.OnFile {
 		m.Line, m.OriginalLine = nil, nil
