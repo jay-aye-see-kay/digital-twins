@@ -283,12 +283,16 @@ func TestPullFiles(t *testing.T) {
 	for k, want := range map[string]any{
 		"filename": "docs/oncall.md", "status": "added",
 		"blob_url":     "https://github.com/acme/ops/blob/" + headSHA + "/docs%2Foncall.md",
-		"raw_url":      "https://github.com/acme/ops/raw/" + headSHA + "/docs%2Foncall.md",
+		"raw_url":      localDownloadURL("http://twin.test", mediaRaw, "acme/ops", headSHA, "docs/oncall.md"),
 		"contents_url": "http://twin.test/repos/acme/ops/contents/docs%2Foncall.md?ref=" + headSHA,
 	} {
 		if fl[k] != want {
 			t.Errorf("%s = %v, want %v (observed: the path is one escaped segment)", k, fl[k], want)
 		}
+	}
+	raw := f.get(alice, str(t, fl, "raw_url"))
+	if raw.Status != http.StatusOK || !strings.HasPrefix(raw.Raw, "# On-call rota") {
+		t.Fatalf("raw file: %d %q", raw.Status, raw.Raw)
 	}
 	if num(t, fl, "changes") != num(t, fl, "additions")+num(t, fl, "deletions") || len(str(t, fl, "sha")) != 40 || str(t, fl, "patch") == "" {
 		t.Errorf("changes, sha, patch: %v", fl)
@@ -304,6 +308,7 @@ func TestPullFiles(t *testing.T) {
 		t.Fatalf("files: %v", files)
 	}
 	baseSHA := str(t, sub(t, pr15, "base"), "sha")
+	wantStatus(t, f.get(alice, str(t, files[0], "raw_url")), http.StatusOK, "")
 	if files[0]["blob_url"] != "https://github.com/acme/api/blob/"+baseSHA+"/README.md" || len(str(t, files[0], "sha")) != 40 {
 		t.Errorf("removed: %v %v", files[0]["blob_url"], files[0]["sha"])
 	}

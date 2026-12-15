@@ -254,11 +254,15 @@ func (x *exchange) fileAt(repo, head, base string, f prproj.File) *obj {
 		at = base
 	}
 	path := url.PathEscape(f.Path)
+	raw := localDownloadURL(x.api, mediaRaw, repo, at, f.Path)
+	if x.canonicalDownloads {
+		raw = fmt.Sprintf("%s%s/raw/%s/%s", webURL, repo, at, path)
+	}
 	return newObj().
 		set("sha", f.BlobSHA).set("filename", f.Path).set("status", f.Status).
 		set("additions", f.Additions).set("deletions", f.Deletions).set("changes", f.Additions+f.Deletions).
 		set("blob_url", fmt.Sprintf("%s%s/blob/%s/%s", webURL, repo, at, path)).
-		set("raw_url", fmt.Sprintf("%s%s/raw/%s/%s", webURL, repo, at, path)).
+		set("raw_url", raw).
 		set("contents_url", fmt.Sprintf("%s/contents/%s?ref=%s", x.repoAPI(repo), path, at)).
 		setIf(f.Patch != "", "patch", f.Patch).
 		setIf(f.PreviousPath != "", "previous_filename", f.PreviousPath)

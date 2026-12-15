@@ -41,11 +41,14 @@ type exchange struct {
 	// api is the origin the twin was reached on, such as http://127.0.0.1:8080:
 	// GitHub puts api.github.com in its URLs, and a consumer that follows a
 	// Link or a url must come back to the twin.
-	api      string
-	rawQuery string
-	problem  *problem
-	viewer   auth.Viewer
-	cred     auth.Credential
+	api string
+	// canonicalDownloads preserves recorded hostnames only for an explicitly
+	// configured canonical API origin, as used by fidelity replay.
+	canonicalDownloads bool
+	rawQuery           string
+	problem            *problem
+	viewer             auth.Viewer
+	cred               auth.Credential
 	// strayJWT says the caller sent an App's JWT to GET /apps/{slug}, which
 	// takes a token: metered as anonymous, then refused (apps_auth.go).
 	strayJWT bool

@@ -2,6 +2,7 @@ package rest
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -48,10 +49,96 @@ func TestContentsReads(t *testing.T) {
 
 	archive := f.get(world.Dana, "/repos/acme/api/tarball/main")
 	wantStatus(t, archive, http.StatusFound, "")
-	if !strings.Contains(archive.Header.Get("Location"), "/legacy.tar.gz/") || archive.Header.Get("Expires") == "" ||
+	if !strings.Contains(archive.Header.Get("Location"), "/_downloads?") || archive.Header.Get("Expires") == "" ||
 		archive.Header.Get("Cache-Control") != "public, must-revalidate, max-age=0" {
 		t.Errorf("tarball: %v", archive.Header)
 	}
+}
+
+// Canonical origins are retained only for recording replay, which compares
+// the URL but does not follow it.
+func TestContentsCanonicalReplayURLs(t *testing.T) {
+	f := newBase(t)
+	f.h.apiURL = "https://api.github.com"
+	file := f.get(world.Dana, "/repos/acme/api/contents/README.md")
+	wantStatus(t, file, http.StatusOK, "")
+	if got := str(t, file.object(t), "download_url"); !strings.HasPrefix(got, rawURL) {
+		t.Errorf("raw URL: %s", got)
+	}
+	archive := f.get(world.Dana, "/repos/acme/api/tarball/main")
+	wantStatus(t, archive, http.StatusFound, "")
+	if got := archive.Header.Get("Location"); !strings.HasPrefix(got, codeloadURL) {
+		t.Errorf("archive URL: %s", got)
+	}
+}
+
+func TestArchiveSpendsOneCoreRequest(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	first := f.get(world.Bob, "/repos/acme/ops/tarball/main")
+	loc := first.Header.Get("Location")
+	if first.Status != http.StatusFound || loc == "" {
+		t.Fatalf("expected archive redirect, got %d", first.Status)
+	}
+	second := f.get(world.Bob, loc)
+	const used = "X-Ratelimit-Used"
+	if second.Status != http.StatusOK || first.Header.Get(used) == "" || first.Header.Get(used) != second.Header.Get(used) {
+		t.Fatalf("status %d, used before and after download: %q, %q", second.Status, first.Header.Get(used), second.Header.Get(used))
+	}
+}
+
+func TestDownloadRefMovement(t *testing.T) {
+	f := newBase(t)
+	file := f.get(world.Bob, "/repos/acme/ops/contents/README.md")
+	wantStatus(t, file, http.StatusOK, "")
+	raw := str(t, file.object(t), "download_url")
+	sha := str(t, file.object(t), "sha")
+	redirect := f.get(world.Bob, "/repos/acme/ops/zipball/main")
+	wantStatus(t, redirect, http.StatusFound, "")
+	loc := redirect.Header.Get("Location")
+	before := f.get(world.Bob, loc)
+	wantStatus(t, before, http.StatusOK, "")
+	updated := f.send(http.MethodPut, world.Bob, "/repos/acme/ops/contents/README.md", `{"message":"Change","content":"bmV3Cg==","sha":"`+sha+`"}`)
+	wantStatus(t, updated, http.StatusOK, "")
+	after := f.get(world.Bob, loc)
+	wantStatus(t, after, http.StatusOK, "")
+	if before.Raw != after.Raw {
+		t.Error("archive redirect did not pin the commit")
+	}
+	fileAfter := f.get(world.Bob, raw)
+	wantStatus(t, fileAfter, http.StatusOK, "")
+	if fileAfter.Raw != "new\n" {
+		t.Errorf("raw ref did not move: %q", fileAfter.Raw)
+	}
+}
+
+func TestDownloadInstallationPermissions(t *testing.T) {
+	f := newBase(t)
+	file := f.get(world.Bob, "/repos/acme/ops/contents/README.md")
+	wantStatus(t, file, http.StatusOK, "")
+	raw := str(t, file.object(t), "download_url")
+	archive := f.get(world.Bob, "/repos/acme/ops/tarball/main")
+	wantStatus(t, archive, http.StatusFound, "")
+	loc := archive.Header.Get("Location")
+	jwt := f.jwt(f.clientID(t))
+	inst := fmt.Sprint(f.get(jwt, "/orgs/acme/installation").object(t)["id"])
+	path := "/app/installations/" + inst + "/access_tokens"
+	for _, tc := range []struct {
+		body    string
+		status  int
+		message string
+	}{
+		{`{"repositories":["api"],"permissions":{"contents":"read"}}`, http.StatusNotFound, "Not Found"},
+		{`{"permissions":{"metadata":"read"}}`, http.StatusForbidden, "Resource not accessible by integration"},
+	} {
+		issued := f.send(http.MethodPost, jwt, path, tc.body)
+		wantStatus(t, issued, http.StatusCreated, "")
+		tok := "token:" + str(t, issued.object(t), "token")
+		wantStatus(t, f.get(tok, raw), tc.status, tc.message)
+		wantStatus(t, f.get(tok, loc), tc.status, tc.message)
+	}
+	wantStatus(t, f.get(world.AppBot, raw), http.StatusOK, "")
+	wantStatus(t, f.get(world.AppBot, loc), http.StatusOK, "")
 }
 
 // TestContentsWrites: a create (201), an update (200), a stale SHA's 409, a

@@ -113,6 +113,14 @@ func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.M
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/_downloads" {
+		var ok bool
+		r, ok = downloadRequest(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+	}
 	// GitHub resolves the route before the version (observed 2026-11-29: an
 	// unknown path with a bad version is a 404), and a method a path doesn't
 	// have is a 404 too, not a 405.
@@ -164,7 +172,9 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
 		return
 	}
-	free := op.id == rateLimitOp || op.id == octocatOp
+	// The second hop models a content host, not another API call. An
+	// archive requested on the last core credit must still be readable.
+	free := op.id == rateLimitOp || op.id == octocatOp || r.Context().Value(downloadKey{}) != nil
 	// A search spends its own budget, not core (captured: org-users,
 	// X-RateLimit-Resource search, 30 a minute and 10 anonymously).
 	resource := ratelimit.Core
@@ -180,7 +190,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 		}
 	}
 	c := newCaptured()
-	x := &exchange{op: op, api: urls.Origin(r, h.apiURL), rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
+	x := &exchange{op: op, api: urls.Origin(r, h.apiURL), canonicalDownloads: strings.TrimRight(h.apiURL, "/") == "https://api.github.com", rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
 		strayJWT: op.id == getBySlugOp && strayJWT(r), nextGlobalID: r.Header.Get(nextGlobalIDHeader) == "1"}
 	h.serve(c, r, x, path, m)
 	if c.finish(r, x, m) && !m.Anonymous() {
@@ -282,7 +292,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	w = x.mediaChosen(w, choice)
 	x.needs = h.permissions[op.id].sets
 	ctx := context.WithValue(auth.WithCredential(r.Context(), x.cred), exchangeKey{}, x)
-	if h.installationGate(w, r.WithContext(ctx), x, path) {
+	if h.installationGate(w, r.WithContext(ctx), x, path) || h.serveDownload(ctx, w, r, x) {
 		return
 	}
 	req := r.WithContext(ctx)

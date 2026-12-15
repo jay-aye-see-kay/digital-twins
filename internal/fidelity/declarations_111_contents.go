@@ -9,7 +9,7 @@ const (
 )
 
 func contentsDeclarations() []Declared {
-	const codeload = "GitHub signs a token into an archive's codeload redirect, and into a private repository's raw download_url, for the host that serves the bytes; the twin serves neither host and has no key, so it sends the URL without one (docs/domain-git.md#contents)"
+	const codeload = "GitHub signs a token into an archive's codeload redirect, and into a private repository's raw download_url, for the host that serves the bytes; canonical replay has no signing key, so it compares the URL without a token; normal clients follow local links (docs/domain-git.md#contents)"
 	const pushed = "a contents write took about a second on GitHub: it dated its commit as the request arrived and answered, with pushed_at moved, a second later (push-lag 035: committed 04:04:39, answered 04:04:40; merge-gate 048: 04:02:03 and 04:02:04; pr-bumps 004 to 009 and new-repos 053 to 054: pushed_at strictly after the commit's date). The replay sends the write at the answer's second and the twin does it in one tick, so its commit is dated a second later than GitHub's, pushed_at equals that date, and the push reaches the pull request a second later (push-lag 037 still has the old head; merge-gate 050 is past the mergeable window GitHub was in)"
 	const pushedAt = "body.base.repo.pushed_at|body.head.repo.pushed_at|body.pushed_at|body.data.repository.pushedAt"
 	scenarios := []string{"pr-bumps", "edges", "merge-gate", "new-repos", "review-extras"}

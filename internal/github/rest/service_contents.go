@@ -146,7 +146,11 @@ func (x *exchange) contentObj(store *gitmodel.Store, repo, ref string, e content
 	html := webURL + repo + web + ref + "/" + p
 	var download any
 	if kind == contentFile {
-		download = rawURL + repo + "/" + ref + "/" + p
+		if x.canonicalDownloads {
+			download = rawURL + repo + "/" + ref + "/" + p
+		} else {
+			download = localDownloadURL(x.api, "raw", repo, ref, e.path)
+		}
 	}
 	name := e.path[strings.LastIndexByte(e.path, '/')+1:]
 	return newObj().set("name", name).set("path", e.path).set("sha", e.sha).set("size", size).
@@ -339,8 +343,7 @@ func (s *service) ReposGetReadmeInDirectory(ctx context.Context, params oas.Repo
 
 // archive is the 302 to codeload GitHub answers for an archive (captured
 // 290 and 291): the ref in full for a branch or a tag, the SHA for a commit.
-// GitHub adds a token, a secret it signs for codeload, which the twin has
-// none of; the twin serves no codeload, so the redirect leads nowhere.
+// Local redirects pin the resolved commit; canonical replay keeps GitHub's host.
 func (s *service) archive(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, ref, kind string) (string, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
@@ -368,7 +371,14 @@ func (s *service) archive(ctx context.Context, x *exchange, v auth.Viewer, owner
 		target = c.SHA
 	}
 	x.expires = s.clock.Now()
-	return codeloadURL + r.FullName() + "/legacy." + kind + "/" + target, nil
+	if x.canonicalDownloads {
+		return codeloadURL + r.FullName() + "/legacy." + kind + "/" + target, nil
+	}
+	c, ok := g.Commit(target)
+	if !ok {
+		return "", x.notFound()
+	}
+	return localDownloadURL(x.api, kind, r.FullName(), c.SHA, ""), nil
 }
 
 // ReposDownloadTarballArchive is GET /repos/{owner}/{repo}/tarball/{ref}.
