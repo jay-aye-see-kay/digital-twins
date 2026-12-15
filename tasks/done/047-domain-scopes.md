@@ -47,4 +47,4 @@ Later cards that must change:
 - **053:** milestone scoring counts every in-scope write; once writes replay, each capture card's "declared under one cause" shortcut would hide fixable work, so those causes must not be in `nothingToFix` (they aren't).
 - **056:** carve milestone 1 from `docs/scope/rest.txt` and `graphql.txt`; teams are now in it.
 
-Not done, as a backlog idea: [graphql-query-coverage](../backlog/graphql-query-coverage.md).
+Not done, as a backlog idea: [graphql-query-coverage](117-graphql-query-coverage.md).

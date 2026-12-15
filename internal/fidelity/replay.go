@@ -68,6 +68,7 @@ type StepResult struct {
 	Compared    int
 	Divergences []Divergence
 	Twin        []byte // the twin's response body, for diagnosis
+	Unsupported bool   // the original request was pruned or answered not implemented
 }
 
 // WhereRequest is where an unbound divergence is: the request itself.
@@ -274,10 +275,17 @@ func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, err
 		}
 	}
 	r.keepMade(got.status, raw)
+	return comparedStep(res, b, got, raw, first), nil
+}
+
+func comparedStep(res StepResult, b *binder, got answer, raw, first []byte) StepResult {
+	s := res.Step
+	res.Unsupported = first != nil || got.status == http.StatusNotImplemented ||
+		(strings.HasPrefix(s.Request.Path, graphQLPath) && len(notImplementedPaths(raw)) > 0)
 	c := &comparison{b: b, stepAt: fmt.Sprintf("step %03d", s.N), bestMatch: bestMatch(s.Request.Path)}
 	compareResponse(c, s.Response, got, raw, first)
 	res.Compared, res.Divergences, res.Twin = c.compared, c.divs, raw
-	return res, nil
+	return res
 }
 
 // saysNotImplemented says whether a twin answer is its "not implemented":
@@ -312,7 +320,7 @@ func (r *replayer) do(req *http.Request) (answer, []byte, error) {
 // answered NOT_IMPLEMENTED for (pruneQuery says why).
 func prunedQuery(req *http.Request, raw []byte) (map[string]any, bool) {
 	paths := notImplementedPaths(raw)
-	if req.URL.Path != "/graphql" || len(paths) == 0 || req.GetBody == nil {
+	if req.URL.Path != graphQLPath || len(paths) == 0 || req.GetBody == nil {
 		return nil, false
 	}
 	rc, err := req.GetBody()

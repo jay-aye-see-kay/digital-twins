@@ -82,7 +82,9 @@ No fidelity test enters the suite until it has passed against real GitHub.
 4. Group divergences by likely root cause and fix them.
 5. A consumer's own end-to-end assertions pass against both the twin and the test org.
 
-Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. Recording needs the test org, which doesn't exist yet; until then, rules taken from GitHub's docs and specs are "believed", not "known".
+Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. When live evidence is missing, implement behaviour supported by GitHub's pinned specs, documentation and the model. Label those rules **believed**, document which states are unsupported, test them offline and leave a concrete capture task. Never promote a local dry run into evidence. Prefer small read-only probes of existing fixtures before creating new state or requiring new viewers.
+
+Evaluate the original request as well as individual values: a reduced GraphQL retry is diagnostic, not a working client. Review changes to the [unsupported request baseline](docs/fidelity.md#whole-requests-and-regressions). For each domain add ordinary client workflow tests, independent of the replay harness. Machine-followable API links and downloads should work within the configured simulation; test redirects with outbound access forbidden. A workflow test is not a fidelity recording.
 
 Comparing responses: normalise IDs, node IDs, ETags and timestamps. For timestamps compare format (ISO 8601, `Z`, whole seconds), relations (`created_at` ≤ `updated_at`, "this action bumped `updatedAt`") and order, not exact values.
 

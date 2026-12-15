@@ -58,12 +58,16 @@ type MilestoneResult struct {
 	Milestone int
 	Name      string
 
-	Operations          int            // REST operations in scope
-	Implemented         int            // of them in operations.txt
-	Recorded            map[string]int // of them with a recorded call, per API version
-	Fields, Mutations   int            // GraphQL fields and mutations in scope
-	FieldsDone, MutDone int            // of them in fields.txt
+	Operations                  int            // REST operations in scope
+	Implemented                 int            // of them in operations.txt
+	Recorded                    map[string]int // of them with a recorded call, per API version
+	Fields, Mutations           int            // GraphQL fields and mutations in scope
+	FieldsDone, MutDone         int            // of them in fields.txt
+	FieldsRecorded, MutRecorded int            // selected in recordings
+	FieldsNonNull, MutNonNull   int            // selected and returned a non-null value at least once
+	GraphQLIgnored              int            // requests not attributable to a valid operation
 
+	Unsupported  int // original requests blocked or pruned, regardless of value counts
 	Scenarios    int
 	Compared     int
 	Matched      int
@@ -81,8 +85,9 @@ type MilestoneResult struct {
 func (m MilestoneResult) Remaining() int { return m.NotImpl + m.Fixable + m.Unexplained }
 
 // Met says whether the milestone is at 100%: every in-scope operation and
-// field implemented, every operation recorded in both API versions, and no
-// divergence left but ones nothing can fix.
+// field implemented, every operation recorded in both API versions, every
+// GraphQL coordinate selected in a recording, and no divergence left but
+// ones nothing can fix.
 func (m MilestoneResult) Met() bool {
 	if m.Operations == 0 || m.Scenarios == 0 || m.Compared == 0 {
 		return false
@@ -92,7 +97,8 @@ func (m MilestoneResult) Met() bool {
 			return false
 		}
 	}
-	return m.Implemented == m.Operations && m.FieldsDone == m.Fields && m.MutDone == m.Mutations && m.Remaining() == 0
+	return m.Implemented == m.Operations && m.FieldsDone == m.Fields && m.MutDone == m.Mutations &&
+		m.FieldsRecorded == m.Fields && m.MutRecorded == m.Mutations && m.Unsupported == 0 && m.Remaining() == 0
 }
 
 // lines reads a list file's non-comment lines.
@@ -163,10 +169,14 @@ func milestones(root string, recorded []Call, scenarios []ScenarioResult) ([]Mil
 		return nil, err
 	}
 	seen := recordedVersions(sf.ops, recorded)
+	gql, err := RecordedGraphQL(root)
+	if err != nil {
+		return nil, err
+	}
 	var out []MilestoneResult
 	for m := 1; m <= scope.Milestones; m++ {
-		r := MilestoneResult{Milestone: m, Name: scope.Name(m), Recorded: map[string]int{}}
-		r = r.countScope(sf, seen)
+		r := MilestoneResult{Milestone: m, Name: scope.Name(m), Recorded: map[string]int{}, GraphQLIgnored: gql.Ignored}
+		r = r.countScope(sf, seen, gql)
 		for _, sc := range scenarios {
 			if sc.Scenario.Milestone == m {
 				r.Scenarios++
@@ -179,7 +189,7 @@ func milestones(root string, recorded []Call, scenarios []ScenarioResult) ([]Mil
 }
 
 // countScope counts what the milestone has in scope, implemented and recorded.
-func (m MilestoneResult) countScope(sf *scopeFiles, seen map[string]map[string]bool) MilestoneResult {
+func (m MilestoneResult) countScope(sf *scopeFiles, seen map[string]map[string]bool, gql *GraphQLCoverage) MilestoneResult {
 	for _, o := range scope.InScope(sf.ops, m.Milestone) {
 		m.Operations++
 		if sf.opsDone[o.ID] {
@@ -198,12 +208,24 @@ func (m MilestoneResult) countScope(sf *scopeFiles, seen map[string]map[string]b
 		done := sf.fieldsDone[f.Coord]
 		if strings.HasPrefix(f.Coord, "Mutation.") {
 			m.Mutations++
+			if gql.NonNull[f.Coord] {
+				m.MutNonNull++
+			}
+			if gql.Seen[f.Coord] {
+				m.MutRecorded++
+			}
 			if done {
 				m.MutDone++
 			}
 			continue
 		}
 		m.Fields++
+		if gql.NonNull[f.Coord] {
+			m.FieldsNonNull++
+		}
+		if gql.Seen[f.Coord] {
+			m.FieldsRecorded++
+		}
 		if done {
 			m.FieldsDone++
 		}
@@ -214,6 +236,9 @@ func (m MilestoneResult) countScope(sf *scopeFiles, seen map[string]map[string]b
 // withValues adds a scenario's compared values, split by what explains them.
 func (m MilestoneResult) withValues(sc ScenarioResult) MilestoneResult {
 	for _, st := range sc.Steps {
+		if st.unsupported() {
+			m.Unsupported++
+		}
 		m.Compared += st.Compared
 		diverged := 0
 		for _, d := range st.Divergences {
@@ -249,11 +274,13 @@ func (m MilestoneResult) write(p func(string, ...any)) {
 		rec = append(rec, fmt.Sprintf("%d in %s", m.Recorded[v], v))
 	}
 	p("      REST operations   %d in scope: %d implemented, recorded %s\n", m.Operations, m.Implemented, strings.Join(rec, ", "))
-	p("      GraphQL           %d fields in scope, %d implemented; %d mutations, %d implemented\n", m.Fields, m.FieldsDone, m.Mutations, m.MutDone)
+	p("      GraphQL           %d fields: %d implemented, %d recorded; %d mutations: %d implemented, %d recorded\n", m.Fields, m.FieldsDone, m.FieldsRecorded, m.Mutations, m.MutDone, m.MutRecorded)
+	p("      GraphQL evidence  %d fields and %d mutations returned non-null data at least once\n", m.FieldsNonNull, m.MutNonNull)
 	if m.Scenarios == 0 {
 		p("      values            no scenario belongs to it yet\n")
 		return
 	}
+	p("      requests          %d unsupported or pruned in milestone scenarios\n", m.Unsupported)
 	p("      values            %d compared: %d matched, %d not implemented, %d fixable, %d nothing to fix, %d unexplained\n",
 		m.Compared, m.Matched, m.NotImpl, m.Fixable, m.NothingToFix, m.Unexplained)
 	if m.WriteCompared > 0 {

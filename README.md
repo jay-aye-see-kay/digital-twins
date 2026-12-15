@@ -8,24 +8,28 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Or from source:
 
-    go run ./cmd/github-twin -seed-file world.jsonl
+    go run ./cmd/github-twin -seed-file internal/world/base.jsonl
 
-It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. GraphQL and REST both serve the organisation domain ([docs/graphql-organisation.md](docs/graphql-organisation.md), [docs/rest-organisation.md](docs/rest-organisation.md)); every other GraphQL field and REST operation answers "not implemented". Authentication, the clock and the event log work too:
+It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data and pull requests, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
+
+With the supplied seed, try:
 
     curl -s localhost:8080/_twin/status
-    curl -s -X POST localhost:8080/_twin/events -d '{"actor":"alice","type":"user_created","payload":{"login":"alice"}}'
-    curl -s -X POST localhost:8080/_twin/events -d '{"actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}'
-    curl -s -H 'Authorization: Bearer alice-token' localhost:8080/users/alice    # REST: the profile, with URLs back to this twin
-    curl -s -H 'Authorization: Bearer alice-token' localhost:8080/graphql \
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/users/alice    # REST: the profile, with URLs back to this twin
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/graphql \
       -d '{"query":"{ viewer { login } organization(login: \"acme\") { repositories(first: 5) { nodes { name } } } }"}'
     curl -s -X POST localhost:8080/_twin/clock -d '{"advance":"1h"}'
     curl -s localhost:8080/_twin/events                                         # the log, as a seed
 
 It serves `git clone` too, at GitHub's paths, with a token as the password ([docs/git.md](docs/git.md)):
 
-    git clone http://x-access-token:alice-token@localhost:8080/acme/api.git
+    git clone http://x-access-token:fake-token-alice@localhost:8080/acme/api.git
 
 Flags (each also an environment variable) choose the listen address, the seed file, the clock (`step`, `manual` or `wall`), its start and step, the random seed, and where the served repositories are written. `github-twin -h` lists them, and [docs/server.md](docs/server.md) explains them and the control plane. Point a consumer at it by setting its API base URL (Octokit's `baseUrl`, for example).
+
+## Measuring fidelity
+
+Run `mise run fidelity` in the dev shell to replay real GitHub recordings offline. Compare [whole requests, individual values and coverage](docs/fidelity.md#whole-requests-and-regressions) separately. An implemented field need not have been observed on GitHub; a matching redirect alone doesn't test a download. Use `MILESTONE=4 go run ./cmd/fidelity graphql-coverage` to see the pull request evidence gaps.
 
 ## Layout
 

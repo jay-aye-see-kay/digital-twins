@@ -177,6 +177,13 @@ func TestReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	baseline, err := os.ReadFile("testdata/unsupported.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rep.UnsupportedSteps(); got != string(baseline) {
+		t.Errorf("unsupported requests changed; review against testdata/unsupported.txt before updating with go run ./cmd/fidelity unsupported (docs/fidelity.md):\n%s", got)
+	}
 	for _, g := range groupUnexplained(rep.Unexplained()) {
 		t.Errorf("unexplained: %d× %s\n  e.g. %s", g.n, g.key, g.example)
 	}

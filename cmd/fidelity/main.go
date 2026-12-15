@@ -20,6 +20,9 @@
 //	                  captures (dry runs: scripts/capture/dry-run.sh) call;
 //	                  exits 1 if any version of one is neither (card 087).
 //	                  MILESTONE=N picks another milestone
+//	fidelity unsupported    list replay steps the twin does not fully implement
+//	fidelity graphql-coverage
+//	                  list unrecorded GraphQL coordinates (MILESTONE=N)
 //
 // Run it from the repository root.
 package main
@@ -35,10 +38,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
 var (
-	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...]")
+	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...] | graphql-coverage | unsupported")
 	errFailed = errors.New("unexplained divergences or stale declarations")
 	errGaps   = errors.New("operations neither recorded nor planned in a version")
 )
@@ -58,7 +62,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return diff(ctx, args[1:], out)
 	}
 	if args[0] == "trees" && len(args) == 3 {
-		return writeTrees(args[1], args[2])
+		return writeTrees(args[1], args[2]) //nolint:gosec // G602: len(args) == 3 above
 	}
 	if args[0] == "lab-seed" && len(args) == 2 {
 		seed, err := lab.JSONL()
@@ -70,16 +74,23 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if args[0] == "coverage" {
 		return coverage(args[1:], out)
 	}
+	if args[0] == "graphql-coverage" && len(args) == 1 {
+		return graphqlCoverage(out)
+	}
 	if len(args) != 1 {
 		return errUsage
 	}
 	switch args[0] {
 	case "record":
 		return fidelity.Record(".") //nolint:wrapcheck // already says what failed
-	case "report":
+	case "report", "unsupported":
 		rep, err := fidelity.Run(ctx, ".")
 		if err != nil {
 			return err //nolint:wrapcheck // already says what failed
+		}
+		if args[0] == "unsupported" {
+			_, err = io.WriteString(out, rep.UnsupportedSteps())
+			return err //nolint:wrapcheck // the output stream reports its own error
 		}
 		rep.WriteText(out)
 		if len(rep.Unexplained()) > 0 || len(rep.Stale()) > 0 {
@@ -124,6 +135,41 @@ func coverage(dirs []string, out io.Writer) error {
 	return nil
 }
 
+// graphqlCoverage lists unrecorded GraphQL coordinates for one milestone.
+func graphqlCoverage(out io.Writer) error {
+	m := 1
+	if v := os.Getenv("MILESTONE"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > scope.Milestones {
+			return errUsage
+		}
+		m = n
+	}
+	c, err := fidelity.RecordedGraphQL(".")
+	if err != nil {
+		return fmt.Errorf("graphql coverage: %w", err)
+	}
+	missing, err := fidelity.MissingGraphQL(".", m, c.Seen)
+	if err != nil {
+		return fmt.Errorf("graphql coverage: %w", err)
+	}
+	_, _ = fmt.Fprintf(out, "milestone %d: %d unrecorded GraphQL coordinates (%d requests ignored)\n", m, len(missing), c.Ignored)
+	for _, coord := range missing {
+		_, _ = fmt.Fprintln(out, "  "+coord)
+	}
+	notObserved, err := fidelity.MissingGraphQL(".", m, c.NonNull)
+	if err != nil {
+		return fmt.Errorf("graphql evidence: %w", err)
+	}
+	_, _ = fmt.Fprintln(out, "selected but no attributable non-null data:")
+	for _, coord := range notObserved {
+		if c.Seen[coord] {
+			_, _ = fmt.Fprintln(out, "  "+coord)
+		}
+	}
+	return nil
+}
+
 // writeTrees writes a diff capture's trees as files, for the capture script
 // to upload byte for byte.
 func writeTrees(scenario, dir string) error {
@@ -164,7 +210,7 @@ func diff(ctx context.Context, args []string, out io.Writer) error {
 		return err //nolint:wrapcheck // already says what failed
 	}
 	for _, sc := range rep.Scenarios {
-		if args[0] != "all" && sc.Scenario.Name != args[0] {
+		if args[0] != "all" && sc.Scenario.Name != args[0] { //nolint:gosec // G602: len(args) checked above
 			continue
 		}
 		for _, st := range sc.Steps {

@@ -29,7 +29,7 @@ func TestMilestoneMetNeedsEverything(t *testing.T) {
 	t.Parallel()
 
 	done := MilestoneResult{
-		Operations: 3, Implemented: 3, Fields: 5, FieldsDone: 5, Mutations: 2, MutDone: 2,
+		Operations: 3, Implemented: 3, Fields: 5, FieldsDone: 5, FieldsRecorded: 5, Mutations: 2, MutDone: 2, MutRecorded: 2,
 		Recorded: map[string]int{Versions()[0]: 3, Versions()[1]: 3}, Scenarios: 1, Compared: 50, Matched: 49, NothingToFix: 1,
 	}
 	if !done.Met() {
@@ -39,6 +39,9 @@ func TestMilestoneMetNeedsEverything(t *testing.T) {
 		"an operation not implemented":    func(m *MilestoneResult) { m.Implemented-- },
 		"a field not implemented":         func(m *MilestoneResult) { m.FieldsDone-- },
 		"a mutation not implemented":      func(m *MilestoneResult) { m.MutDone-- },
+		"a pruned request":                func(m *MilestoneResult) { m.Unsupported++ },
+		"a field not recorded":            func(m *MilestoneResult) { m.FieldsRecorded-- },
+		"a mutation not recorded":         func(m *MilestoneResult) { m.MutRecorded-- },
 		"an operation unrecorded in 2026": func(m *MilestoneResult) { m.Recorded = map[string]int{Versions()[0]: 3, Versions()[1]: 2} },
 		"a fixable divergence left":       func(m *MilestoneResult) { m.Fixable = 1 },
 		"an unexplained divergence left":  func(m *MilestoneResult) { m.Unexplained = 1 },

@@ -188,7 +188,7 @@ func recordedPaths(rec any, keys []string) [][]any {
 // twin doesn't implement, and the stand-in answer that says which they were
 // (prunedWrite); any other request comes back as it is, with no stand-in.
 func (r *replayer) withoutUnimplemented(req *http.Request, s Step) (*http.Request, []byte, error) {
-	if s.Kind != KindWrite || req.URL.Path != "/graphql" || req.GetBody == nil {
+	if s.Kind != KindWrite || req.URL.Path != graphQLPath || req.GetBody == nil {
 		return req, nil, nil
 	}
 	rc, err := req.GetBody()

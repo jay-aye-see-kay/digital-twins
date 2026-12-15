@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +32,7 @@ type ScenarioResult struct {
 // Score is a count of compared values and how many diverged.
 type Score struct {
 	Steps, Compared, Diverged, Unexplained int
+	Exact, Accepted, Unsupported           int // whole requests, not individual values
 }
 
 // Fidelity is the share of GitHub's values the twin matched, in percent.
@@ -45,6 +47,7 @@ func (s Score) Fidelity() float64 {
 func (s Score) with(r StepResult) Score {
 	s.Steps++
 	s.Compared += r.Compared
+	s = s.countRequest(r)
 	for _, d := range r.Divergences {
 		s.Diverged += d.Values
 		if !explained(d) {
@@ -52,6 +55,52 @@ func (s Score) with(r StepResult) Score {
 		}
 	}
 	return s
+}
+
+// countRequest never credits a pruned retry as a faithful original request.
+// An expected error reproduced correctly is as good a match as a 200.
+func (s Score) countRequest(r StepResult) Score {
+	if r.unsupported() {
+		s.Unsupported++
+		return s
+	}
+	accepted := true
+	for _, d := range r.Divergences {
+		if !nothingToFix(d.Cause) || d.Kind == DivUnbound {
+			accepted = false
+		}
+	}
+	if accepted {
+		s.Accepted++
+		if len(r.Divergences) == 0 {
+			s.Exact++
+		}
+	}
+	return s
+}
+
+func (r StepResult) unsupported() bool {
+	return r.Unsupported || slices.ContainsFunc(r.Divergences, func(d Divergence) bool { return d.NotImplemented != "" })
+}
+
+// UnsupportedSteps is the reviewable baseline of requests that can't run
+// intact. Key by scenario and capture step: fixing one must not disguise
+// breaking another, as a total or percentage threshold could.
+func (r *Report) UnsupportedSteps() string {
+	var lines []string
+	for _, sc := range r.Scenarios {
+		var steps []string
+		for _, st := range sc.Steps {
+			if st.unsupported() {
+				steps = append(steps, strconv.Itoa(st.Step.N))
+			}
+		}
+		if len(steps) > 0 {
+			lines = append(lines, sc.Scenario.Name+": "+strings.Join(steps, " ")+"\n")
+		}
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "")
 }
 
 // explained says whether a divergence is accounted for: declared, or under
@@ -161,6 +210,7 @@ func (r *Report) WriteText(w io.Writer) {
 	t := r.Total()
 	p("total  %.1f%%  (%d steps, %d values, %d diverged, %d unexplained)\n",
 		t.Fidelity(), t.Steps, t.Compared, t.Diverged, t.Unexplained)
+	writeRequests(p, t)
 	r.writeKinds(p)
 	p("  writes are sent to the twin as recorded; each one the twin doesn't implement answers 501, so\n" +
 		"  its values count as diverged and are explained as not implemented (docs/fidelity.md#writes)\n\n")
@@ -173,10 +223,7 @@ func (r *Report) WriteText(w io.Writer) {
 		}
 	}
 	r.writeCauses(p)
-	p("\nmilestones against their scope (docs/milestones-scope.md):\n")
-	for _, m := range r.Milestones {
-		m.write(p)
-	}
+	r.writeMilestones(p)
 	if un := r.Unexplained(); len(un) > 0 {
 		p("\nunexplained (%d), grouped by where and kind:\n", len(un))
 		for _, g := range groupUnexplained(un) {
@@ -188,6 +235,16 @@ func (r *Report) WriteText(w io.Writer) {
 		for _, d := range st {
 			p("  %s\n", d)
 		}
+	}
+}
+
+func (r *Report) writeMilestones(p func(string, ...any)) {
+	p("\nmilestones against their scope (docs/milestones-scope.md):\n")
+	if len(r.Milestones) > 0 {
+		p("  GraphQL: %d invalid or ambiguous requests ignored; missing coordinates: fidelity graphql-coverage\n", r.Milestones[0].GraphQLIgnored)
+	}
+	for _, m := range r.Milestones {
+		m.write(p)
 	}
 }
 
@@ -258,6 +315,11 @@ func groupUnexplained(divs []Divergence) []unexplainedGroup {
 	return out
 }
 
+func writeRequests(p func(string, ...any), s Score) {
+	p("    whole requests: %d/%d exact, %d/%d including allowed differences, %d unsupported or pruned\n",
+		s.Exact, s.Steps, s.Accepted, s.Steps, s.Unsupported)
+}
+
 // writeKinds prints the reads' and the writes' score under the total.
 func (r *Report) writeKinds(p func(string, ...any)) {
 	for _, k := range []struct {
@@ -266,6 +328,7 @@ func (r *Report) writeKinds(p func(string, ...any)) {
 	}{{"reads", r.Reads()}, {"writes", r.Writes()}} {
 		p("  %-7s %.1f%%  (%d steps, %d values, %d diverged, %d unexplained)\n",
 			k.name, k.score.Fidelity(), k.score.Steps, k.score.Compared, k.score.Diverged, k.score.Unexplained)
+		writeRequests(p, k.score)
 	}
 }
 

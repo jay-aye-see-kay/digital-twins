@@ -87,7 +87,7 @@ GraphQL: `Issue`, `IssueComment`, `Label`, `Milestone`, `IssueType`, `Reaction`,
 | Group | Status | Why |
 | --- | --- | --- |
 | `git/blobs`, `trees`, `commits`, `refs`, `tags` | in | the domain |
-| `repos/contents` (including readme, tarball and zipball) | in | the contents API writes commits; archives are recorded as GitHub's 302 only, since codeload's bytes aren't the API's |
+| `repos/contents` (including readme, tarball and zipball) | in | the contents API writes commits; recordings compare the 302; [local downloads](domain-git.md#contents) must also work through an ordinary redirect-following client |
 | `branches/branches` (list, get, rename, merge, merge-upstream) | in | branches are refs |
 | `commits/commits` (list, get, compare, branches-where-head) | in | commits |
 | `repos/list-tags`, `list-contributors`, `get-hash-algorithm`, `create-fork`, `create-using-template`; `search/commits` | in | they read or copy git content |
@@ -152,12 +152,14 @@ GraphQL is checked per type, not per field: one query per in-scope type reading 
 
 ## How a milestone is scored
 
-`mise run fidelity` prints, after the per-scenario scores, a block per milestone (the numbers are 2026-12-03's):
+`mise run fidelity` prints, after the per-scenario scores, a block per milestone (example for organisations and users):
 
     1 Organisations and users: not met
-        REST operations   139 in scope: 25 implemented, recorded 34 in 2022-11-28, 2 in 2026-03-10
-        GraphQL           501 fields in scope, 127 implemented; 19 mutations, 0 implemented
-        values            no scenario belongs to it yet
+        REST operations   139 in scope: 139 implemented, recorded 139 in 2022-11-28, 139 in 2026-03-10
+        GraphQL           489 fields: 489 implemented, 148 recorded; 19 mutations: 19 implemented, 12 recorded
+        GraphQL evidence  126 fields and 9 mutations returned non-null data at least once
+        requests          1 unsupported or pruned in milestone scenarios
+        values            190310 compared: 189270 matched, 8 not implemented, 119 fixable, 913 nothing to fix, 0 unexplained
 
 With scenarios, the last line is `N compared: A matched, B not implemented, C fixable, D nothing to fix, E unexplained`.
 
@@ -167,15 +169,17 @@ A milestone is at **100%** when its block reads **MET**, which means all of:
 | --- | --- |
 | Every `in` operation is implemented | `internal/github/rest/operations.txt` against `rest.txt` |
 | Every `in` field and mutation is implemented | `internal/github/graphql/fields.txt` against `graphql.txt` |
+| Every `in` GraphQL field and mutation is selected by a valid recorded operation | [GraphQL coverage](fidelity.md#graphql-selection-coverage); non-null evidence is reported separately |
+| No request in the milestone's scenarios needs pruning or gets an unsupported answer | the original requests, before any partial credit for reduced queries |
 | Every `in` operation has a recorded call in **both** API versions | the recordings' requests, matched to operations by method and path template |
 | Every scenario belonging to the milestone (its `Milestone` in `Scenarios()`) replays with no unexplained divergence, no value the twin calls not implemented, and no divergence under a cause the twin could fix | the replay |
 
 What 100% allows: divergences under a cause in `nothingToFix` (`internal/fidelity/milestones.go`): GitHub's own nondeterminism (rate-limit counters, the few weak or strong ETags no rule fits, the `Go drops Content-Type from a 304` limit, the `mergeable` window, orders that follow no rule, repeated `X-OAuth-Client-Id`) the flagged account, and GitHub's world beyond the test org (the histories of GitHub's first users, card 067; topics only repositories outside it have, card 074). These still count against the value score, so a milestone's percentage is below 100.0 and "MET" is the verdict. Every other declared cause, and every "not implemented", is work.
 
-Two limits to know. Coverage of GraphQL is by implemented fields, not by recorded queries: card 049 to 051's checklists (`graphql.txt`) say what to read, and the replay scores what was read. Recordings made before this card (the scenarios of milestone 0) count towards operation coverage, but their values are not scored under a milestone until a capture card gives its scenarios a `Milestone`.
+Two limits to know. GraphQL selection does not guarantee execution: see the separate non-null evidence counts. Recordings made before this card (the scenarios of milestone 0) count towards operation coverage, but their values are not scored under a milestone until a capture card gives its scenarios a `Milestone`.
 
 ## Consequences for the capture cards
 
-- **One pass:** each capture card records its whole list in `rest.txt` and `graphql.txt`, both versions, every viewer of the profile, in one sitting on Jack's machine. `mise run fidelity` shows afterwards which in-scope operations still have no recorded call.
+- **Prefer small, resumable batches.** Read existing fixtures first, without writes or new personas. Use the gap reports to plan follow-up captures for unobserved states, versions and viewers. Keep setup writes separate, and stop on account restrictions or throttling. `mise run fidelity` shows afterwards which in-scope operations still have no recorded call.
 - Each capture card sets `Milestone` on its scenarios in `Scenarios()`, so their values are scored under it.
 - Plan probes (milestone 1's organization roles) are recorded once as the owner; the card decides from the answer whether they stay in.

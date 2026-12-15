@@ -25,7 +25,19 @@ flowchart LR
     go run ./cmd/fidelity coverage [DIR...]   # milestone 1's operations not recorded in both versions, and which the captures in DIR call
     go run ./cmd/fidelity record              # rewrite the recordings that changed (part of mise run gen)
 
-`go test ./internal/fidelity/` does the same as `mise run fidelity` (`TestReplay`, about 2 s) and checks that every recording is what its capture normalises to now (`TestRecordingsAreFresh`). So `mise run check` fails on an unexplained divergence.
+The full `go test ./internal/fidelity/` run (including `mise run verify`) replays every scenario in `TestReplay` and checks that recordings still match the raw captures. The short loop (`mise run check`) skips the full replay.
+
+### Whole requests and regressions
+
+The value score weights a large response more heavily than a small one. The whole-request counts weight each replayed step once, including expected errors:
+
+- **Exact**: no divergence after normalisation and no unsupported response or pruning. This does not mean byte equality.
+- **Including allowed differences**: exact plus steps differing only for [accepted causes](milestones-scope.md#how-a-milestone-is-scored). A declared but fixable difference still fails this test.
+- **Unsupported or pruned**: a 501, a GraphQL field the twin declined or the replay removed, or a recorded field missing because the twin declared it unimplemented. Count the original request, even if a reduced query succeeds. This is a subset of non-matches, not every reason a request can differ.
+
+`TestReplay` compares unsupported **step identities** with [the baseline](../internal/fidelity/testdata/unsupported.txt). A newly unsupported step needs review even if a different step is fixed, or the value-level divergence is explained. To update it after fixing a gap or adding captures, run `go run ./cmd/fidelity unsupported > /tmp/unsupported.txt`, diff that against the baseline, inspect changed steps with `fidelity diff SCENARIO STEP`, and copy only after review. Do not refresh it in code generation. The baseline is per request, not a guarantee against a second missing field in an already unsupported request.
+
+A series of matching exchanges need not make a working client. The ordinary HTTP tests in `internal/server` separately exercise cursor pagination and nested metadata, and follow download links with outbound traffic forbidden. These are workflow regression tests, not GitHub evidence.
 
 ## Recordings
 
@@ -192,7 +204,15 @@ Each figure counts reads and writes; the report splits them. The total is 87.3% 
 
 ## Milestones
 
-After the scenarios and causes, `mise run fidelity` prints a block per milestone ([milestones-scope](milestones-scope.md#how-a-milestone-is-scored)): the in-scope REST operations implemented (`operations.txt`) and recorded in each API version, the in-scope GraphQL fields and mutations implemented (`fields.txt`), and the values of the scenarios whose `Milestone` is set, split into matched, not implemented, fixable, nothing to fix (`nothingToFix` in `internal/fidelity/milestones.go`) and unexplained. A milestone reads MET only when everything is implemented and recorded and nothing fixable remains. `operations.txt` is the one source of truth for what is implemented: `GET /rate_limit` (`rate-limit/get`) is in it and served through ogen like the rest (card 064), so the scorer has no exceptions. Existing scenarios have `Milestone` 0 and aren't scored under one; their recorded requests still count towards operation coverage.
+After the scenarios and causes, `mise run fidelity` prints a block per milestone ([milestones-scope](milestones-scope.md#how-a-milestone-is-scored)): the in-scope REST operations implemented (`operations.txt`) and recorded in each API version, the in-scope GraphQL fields and mutations implemented (`fields.txt`), and the values of the scenarios whose `Milestone` is set, split into matched, not implemented, fixable, nothing to fix (`nothingToFix` in `internal/fidelity/milestones.go`) and unexplained. A milestone reads MET only when everything is implemented and recorded (including each in-scope GraphQL field and mutation selected in a recording) and nothing fixable remains. `operations.txt` is the one source of truth for what is implemented: `GET /rate_limit` (`rate-limit/get`) is in it and served through ogen like the rest (card 064), so the scorer has no exceptions. Existing scenarios have `Milestone` 0 and aren't scored under one; their recorded requests still count towards operation coverage.
+
+### GraphQL selection coverage
+
+The report distinguishes implementation, selection, and **non-null evidence**. The last counts each concrete field or mutation returned with a non-null value at least once under the selected operation's response path. False, zero and empty lists count for the field itself; an empty list cannot establish anything about its elements. Attribution follows aliases, nested arrays and fragments. For type refinements on abstract results it conservatively needs an unaliased `__typename`. The CLI lists selected coordinates without this evidence separately. This is diagnostic, not a completion gate: a legitimate null may be the only observable state. Even a returned value is not proof that all states have been verified.
+
+Run `MILESTONE=1 go run ./cmd/fidelity graphql-coverage` in the dev shell to list missing schema coordinates, sorted; choose milestones 1–4 (the default is 1). The report summarizes recorded and implemented fields and mutations separately. All requests in replayed scenarios' recordings count, including writes and steps excluded from replay, as with REST operation coverage; skipped scenarios and planned dry runs do not.
+
+This measures **selection**, not correctness, response data, permissions, or successful execution. It reads JSON-object POST bodies at `/graphql`, validates each document against the pinned GitHub schema and counts only the named operation (or the sole operation); malformed, invalid, or ambiguous requests contribute nothing and are counted as ignored. GET and batched requests are not supported. Aliases use the underlying field name; named and inline fragments are followed. Selections with `@skip` or `@include` are conservatively excluded, regardless of variables. Fields selected on interfaces are not credited to concrete implementors: select them in concrete type fragments to cover those coordinates. Schema drift and deliberately invalid recordings can therefore leave coverage understated. GraphQL has no REST API-version dimension here.
 
 ## Faults
 
