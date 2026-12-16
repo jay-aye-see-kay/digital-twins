@@ -30,6 +30,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -127,9 +128,9 @@ type tagged struct {
 	chapter string
 }
 
-// Claimed says whether an event type is one the twin's own write handlers
-// append, so the replay sends the recorded request that causes it (card 053).
-type Claimed func(eventlog.Type) bool
+// Claimed says whether this event type from this source is replaced by replay.
+// A blank source means the act has not been attributed to an operation.
+type Claimed func(eventlog.Type, string) bool
 
 // Tell tells the lab's history from its setup to the last capture.
 func Tell() (*story.World, error) {
@@ -151,7 +152,7 @@ func chapters() []struct {
 		acts []act
 	}{
 		{Setup, slices.Concat(setup(), mojomboProfile(), restored(), graphqlShapeEarlier())}, {"pr-bumps", prBumps()}, {"review-decision", reviewDecision()}, {"bump-timing", bumpTiming()},
-		{"ties", ties()}, {"edges", edges()}, {"diffs", diffs()}, {"diff-lines", diffLines()},
+		{"ties", ties()}, {"edges", edges()}, {diffsChapter, diffs()}, {"diff-lines", diffLines()},
 		// 2026-12-02, one file each (card 029). validation and pr-orders only
 		// read, so they have no chapter.
 		{"merge-gate", mergeGate()},
@@ -217,7 +218,8 @@ type Plan struct {
 
 type planAct struct {
 	chapter string
-	first   int // index of the act's first event in lines
+	source  string // recorded operation, for types requiring source-aware ownership
+	first   int    // index of the act's first event in lines
 	types   []eventlog.Type
 }
 
@@ -240,11 +242,11 @@ func NewPlan() (*Plan, error) {
 func (p *Plan) Seed() []byte { return p.seed }
 
 // Without is the seed for replaying one capture's writes: without each act of
-// the chapter whose events are all claimed, because the twin makes those
-// itself when the replay sends the recorded write. An act that tells even one
-// unclaimed event stays whole, so a write that causes several events moves
-// over only when every one is claimed. Other chapters' acts all stay: their
-// writes aren't sent in this replay.
+// the chapter whose events are all claimed for their source, because the twin
+// makes those itself when the replay sends the recorded write. An act that
+// tells even one unclaimed event stays whole, so a write that causes several
+// events moves over only when every one is claimed. Other chapters' acts all
+// stay: their writes aren't sent in this replay.
 //
 // The events left keep the IDs they refer to: events refer to what they create
 // by sequence number (a comment's database ID), and the twin gives a live
@@ -266,7 +268,7 @@ func (p *Plan) Without(chapter string, claimed Claimed) (seed []byte, changed bo
 		}
 		all := true
 		for _, t := range a.types {
-			all = all && claimed(t)
+			all = all && claimed(t, a.source)
 		}
 		if !all {
 			continue
@@ -319,6 +321,7 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 	})
 	var out []planAct
 	seen := 0
+	reviewActs := map[string]bool{}
 	for _, a := range acts {
 		w.At(a.at)
 		a.do(w)
@@ -330,7 +333,15 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 		for _, ev := range evs[seen:] {
 			types = append(types, ev.Type())
 		}
-		out = append(out, planAct{chapter: a.chapter, first: seen, types: types})
+		source := reviewSource(a.chapter, a.at)
+		if slices.Contains(types, prdomain.TypeReviewSubmitted) {
+			key := a.chapter + "/" + a.at.Format(time.RFC3339Nano)
+			if source == "" || reviewActs[key] {
+				return nil, nil, fmt.Errorf("%w: missing or ambiguous review submission source at %s", ErrTell, key)
+			}
+			reviewActs[key] = true
+		}
+		out = append(out, planAct{chapter: a.chapter, source: source, first: seen, types: types})
 		seen = len(evs)
 	}
 	if err := w.Err(); err != nil {

@@ -24,12 +24,12 @@ var ErrWriteEffects = errors.New("write effects")
 // lists it ("issues/create-comment") or the GraphQL mutation as fields.txt
 // does ("Mutation.addComment"). It is how the replay and the lab share the
 // work (docs/fidelity.md#writes): the replay sends every recorded write, and
-// the lab leaves out each act whose events are all listed here, because the
-// twin now makes them itself.
+// the lab leaves out an act when all its events are claimed by operations
+// sent in the recording. Shared review submissions additionally require the
+// act's source operation to claim them (see lab/review_sources.go).
 //
-// A card that implements a write operation adds its line, and nothing else in
-// the fidelity code or the lab changes; TestWriteEffects fails if an
-// implemented write has no line, or a line has no implemented write.
+// A card that implements a write operation adds its line. TestWriteEffects
+// fails if an implemented write has no line, or a line has no implemented write.
 var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the table a card edits to implement a write; read-only at run time
 	// Card 072: repository create and delete.
 	"repos/create-in-org":                 {orgdomain.TypeRepoCreated},
@@ -357,15 +357,21 @@ func mutationFields(body any) ([]string, bool) {
 	return out, true
 }
 
-// claimed is the event types some operation in effects appends.
-func claimed(effects map[string][]eventlog.Type) func(eventlog.Type) bool {
+// claimed uses explicit provenance for shared review submissions. Other event
+// types retain their existing type-wide ownership until they need attribution.
+func claimed(effects map[string][]eventlog.Type) func(eventlog.Type, string) bool {
 	set := map[eventlog.Type]bool{}
 	for _, types := range effects {
 		for _, t := range types {
 			set[t] = true
 		}
 	}
-	return func(t eventlog.Type) bool { return set[t] }
+	return func(t eventlog.Type, source string) bool {
+		if t == prdomain.TypeReviewSubmitted {
+			return source != "" && slices.Contains(effects[source], t)
+		}
+		return set[t]
+	}
 }
 
 // CheckWriteEffects fails if effects and the implemented write operations

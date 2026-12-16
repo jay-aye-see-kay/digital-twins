@@ -51,7 +51,7 @@ func TestPlanWithout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	locks := func(typ eventlog.Type) bool {
+	locks := func(typ eventlog.Type, _ string) bool {
 		return typ == prdomain.TypeIssueLocked || typ == prdomain.TypeIssueUnlocked
 	}
 	if seed, changed := p.Without("pr-bumps", nil); changed || !bytes.Equal(seed, p.Seed()) {

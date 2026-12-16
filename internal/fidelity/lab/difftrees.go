@@ -187,7 +187,7 @@ func DiffLinesHead() map[string]string {
 // DiffTreeSets are the capture trees by scenario, for `fidelity trees`.
 func DiffTreeSets() map[string][2]map[string]string {
 	return map[string][2]map[string]string{
-		"diffs":      {DiffBase(), DiffHead()},
+		diffsChapter: {DiffBase(), DiffHead()},
 		"diff-lines": {DiffLinesBase(), DiffLinesHead()},
 	}
 }
