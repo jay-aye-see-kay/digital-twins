@@ -7420,6 +7420,7 @@ func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
 func (*BasicError) pullsListFilesRes()                              {}
+func (*BasicError) pullsRequestReviewersRes()                       {}
 func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
@@ -35619,6 +35620,52 @@ func (o OptPullRequestReviewCommentSubjectType) Or(d PullRequestReviewCommentSub
 	return d
 }
 
+// NewOptPullsRequestReviewersReq returns new OptPullsRequestReviewersReq with value set to v.
+func NewOptPullsRequestReviewersReq(v PullsRequestReviewersReq) OptPullsRequestReviewersReq {
+	return OptPullsRequestReviewersReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsRequestReviewersReq is optional PullsRequestReviewersReq.
+type OptPullsRequestReviewersReq struct {
+	Value PullsRequestReviewersReq
+	Set   bool
+}
+
+// IsSet returns true if OptPullsRequestReviewersReq was set.
+func (o OptPullsRequestReviewersReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsRequestReviewersReq) Reset() {
+	var v PullsRequestReviewersReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsRequestReviewersReq) SetTo(v PullsRequestReviewersReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsRequestReviewersReq) Get() (v PullsRequestReviewersReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsRequestReviewersReq) Or(d PullsRequestReviewersReq) PullsRequestReviewersReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullsUpdateReq returns new OptPullsUpdateReq with value set to v.
 func NewOptPullsUpdateReq(v PullsUpdateReq) OptPullsUpdateReq {
 	return OptPullsUpdateReq{
@@ -45209,6 +45256,9 @@ func (s *PullRequestSimple) SetDraft(val OptBool) {
 	s.Draft = val
 }
 
+func (*PullRequestSimple) pullsRemoveRequestedReviewersRes() {}
+func (*PullRequestSimple) pullsRequestReviewersRes()         {}
+
 type PullRequestSimpleBase struct {
 	Label string                `json:"label"`
 	Ref   string                `json:"ref"`
@@ -45880,6 +45930,65 @@ func (s *PullsListReviewsOKHeaders) SetLink(val OptString) {
 func (s *PullsListReviewsOKHeaders) SetResponse(val []PullRequestReview) {
 	s.Response = val
 }
+
+type PullsRemoveRequestedReviewersReq struct {
+	// An array of user `login`s that will be removed.
+	Reviewers []string `json:"reviewers"`
+	// An array of team `slug`s that will be removed.
+	TeamReviewers []string `json:"team_reviewers"`
+}
+
+// GetReviewers returns the value of Reviewers.
+func (s *PullsRemoveRequestedReviewersReq) GetReviewers() []string {
+	return s.Reviewers
+}
+
+// GetTeamReviewers returns the value of TeamReviewers.
+func (s *PullsRemoveRequestedReviewersReq) GetTeamReviewers() []string {
+	return s.TeamReviewers
+}
+
+// SetReviewers sets the value of Reviewers.
+func (s *PullsRemoveRequestedReviewersReq) SetReviewers(val []string) {
+	s.Reviewers = val
+}
+
+// SetTeamReviewers sets the value of TeamReviewers.
+func (s *PullsRemoveRequestedReviewersReq) SetTeamReviewers(val []string) {
+	s.TeamReviewers = val
+}
+
+type PullsRequestReviewersReq struct {
+	// An array of user `login`s that will be requested.
+	Reviewers []string `json:"reviewers"`
+	// An array of team `slug`s that will be requested.
+	TeamReviewers []string `json:"team_reviewers"`
+}
+
+// GetReviewers returns the value of Reviewers.
+func (s *PullsRequestReviewersReq) GetReviewers() []string {
+	return s.Reviewers
+}
+
+// GetTeamReviewers returns the value of TeamReviewers.
+func (s *PullsRequestReviewersReq) GetTeamReviewers() []string {
+	return s.TeamReviewers
+}
+
+// SetReviewers sets the value of Reviewers.
+func (s *PullsRequestReviewersReq) SetReviewers(val []string) {
+	s.Reviewers = val
+}
+
+// SetTeamReviewers sets the value of TeamReviewers.
+func (s *PullsRequestReviewersReq) SetTeamReviewers(val []string) {
+	s.TeamReviewers = val
+}
+
+// PullsRequestReviewersUnprocessableEntity is response for PullsRequestReviewers operation.
+type PullsRequestReviewersUnprocessableEntity struct{}
+
+func (*PullsRequestReviewersUnprocessableEntity) pullsRequestReviewersRes() {}
 
 type PullsUpdateReq struct {
 	// The title of the pull request.
@@ -54606,6 +54715,7 @@ func (*ServiceUnavailable) issuesUnpinCommentRes()          {}
 func (*ServiceUnavailable) issuesUpdateRes()                {}
 func (*ServiceUnavailable) pullsGetRes()                    {}
 func (*ServiceUnavailable) pullsListFilesRes()              {}
+func (*ServiceUnavailable) pullsRequestReviewersRes()       {}
 func (*ServiceUnavailable) reposCompareCommitsRes()         {}
 func (*ServiceUnavailable) reposDeleteFileRes()             {}
 func (*ServiceUnavailable) reposGetCommitRes()              {}
@@ -56638,10 +56748,19 @@ type TeamSimple struct {
 	// Description of the team.
 	Description NilString `json:"description"`
 	// Permission that the team will have for its repositories.
-	Permission      string `json:"permission"`
-	HTMLURL         string `json:"html_url"`
-	RepositoriesURL string `json:"repositories_url"`
-	Slug            string `json:"slug"`
+	Permission string `json:"permission"`
+	// The level of privacy this team should have.
+	Privacy OptString `json:"privacy"`
+	// The notification setting the team has set.
+	NotificationSetting OptString `json:"notification_setting"`
+	HTMLURL             string    `json:"html_url"`
+	RepositoriesURL     string    `json:"repositories_url"`
+	Slug                string    `json:"slug"`
+	// The ownership type of the team.
+	Type TeamSimpleType `json:"type"`
+	// Unique identifier of the organization to which this team belongs.
+	OrganizationID OptInt                   `json:"organization_id"`
+	Parent         OptNilNullableTeamSimple `json:"parent"`
 }
 
 // GetID returns the value of ID.
@@ -56679,6 +56798,16 @@ func (s *TeamSimple) GetPermission() string {
 	return s.Permission
 }
 
+// GetPrivacy returns the value of Privacy.
+func (s *TeamSimple) GetPrivacy() OptString {
+	return s.Privacy
+}
+
+// GetNotificationSetting returns the value of NotificationSetting.
+func (s *TeamSimple) GetNotificationSetting() OptString {
+	return s.NotificationSetting
+}
+
 // GetHTMLURL returns the value of HTMLURL.
 func (s *TeamSimple) GetHTMLURL() string {
 	return s.HTMLURL
@@ -56692,6 +56821,21 @@ func (s *TeamSimple) GetRepositoriesURL() string {
 // GetSlug returns the value of Slug.
 func (s *TeamSimple) GetSlug() string {
 	return s.Slug
+}
+
+// GetType returns the value of Type.
+func (s *TeamSimple) GetType() TeamSimpleType {
+	return s.Type
+}
+
+// GetOrganizationID returns the value of OrganizationID.
+func (s *TeamSimple) GetOrganizationID() OptInt {
+	return s.OrganizationID
+}
+
+// GetParent returns the value of Parent.
+func (s *TeamSimple) GetParent() OptNilNullableTeamSimple {
+	return s.Parent
 }
 
 // SetID sets the value of ID.
@@ -56729,6 +56873,16 @@ func (s *TeamSimple) SetPermission(val string) {
 	s.Permission = val
 }
 
+// SetPrivacy sets the value of Privacy.
+func (s *TeamSimple) SetPrivacy(val OptString) {
+	s.Privacy = val
+}
+
+// SetNotificationSetting sets the value of NotificationSetting.
+func (s *TeamSimple) SetNotificationSetting(val OptString) {
+	s.NotificationSetting = val
+}
+
 // SetHTMLURL sets the value of HTMLURL.
 func (s *TeamSimple) SetHTMLURL(val string) {
 	s.HTMLURL = val
@@ -56742,6 +56896,63 @@ func (s *TeamSimple) SetRepositoriesURL(val string) {
 // SetSlug sets the value of Slug.
 func (s *TeamSimple) SetSlug(val string) {
 	s.Slug = val
+}
+
+// SetType sets the value of Type.
+func (s *TeamSimple) SetType(val TeamSimpleType) {
+	s.Type = val
+}
+
+// SetOrganizationID sets the value of OrganizationID.
+func (s *TeamSimple) SetOrganizationID(val OptInt) {
+	s.OrganizationID = val
+}
+
+// SetParent sets the value of Parent.
+func (s *TeamSimple) SetParent(val OptNilNullableTeamSimple) {
+	s.Parent = val
+}
+
+// The ownership type of the team.
+type TeamSimpleType string
+
+const (
+	TeamSimpleTypeEnterprise   TeamSimpleType = "enterprise"
+	TeamSimpleTypeOrganization TeamSimpleType = "organization"
+)
+
+// AllValues returns all TeamSimpleType values.
+func (TeamSimpleType) AllValues() []TeamSimpleType {
+	return []TeamSimpleType{
+		TeamSimpleTypeEnterprise,
+		TeamSimpleTypeOrganization,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s TeamSimpleType) MarshalText() ([]byte, error) {
+	switch s {
+	case TeamSimpleTypeEnterprise:
+		return []byte(s), nil
+	case TeamSimpleTypeOrganization:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *TeamSimpleType) UnmarshalText(data []byte) error {
+	switch TeamSimpleType(data) {
+	case TeamSimpleTypeEnterprise:
+		*s = TeamSimpleTypeEnterprise
+		return nil
+	case TeamSimpleTypeOrganization:
+		*s = TeamSimpleTypeOrganization
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // The ownership type of the team.
@@ -59131,6 +59342,7 @@ func (*ValidationError) pullsCreateRes()                                        
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}
+func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
 func (*ValidationError) pullsUpdateRes()                                        {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}

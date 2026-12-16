@@ -261,6 +261,8 @@ issues/lock                                     unmodelled
 issues/unlock                                   unmodelled
 pulls/update                                    unmodelled
 pulls/create                                    unmodelled
+pulls/request-reviewers                         unmodelled
+pulls/remove-requested-reviewers                unmodelled
 issues/create-comment                           unmodelled
 issues/update-comment                           unmodelled
 issues/delete-comment                           unmodelled

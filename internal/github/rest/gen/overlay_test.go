@@ -61,3 +61,22 @@ func TestOverlayDropsInOneVersion(t *testing.T) {
 		t.Errorf("an unknown version: %v", err)
 	}
 }
+
+// TestOverlayRefKeepsItsHash: a # inside a line's schema (a $ref) is the
+// schema's, and a # before it starts a comment.
+func TestOverlayRefKeepsItsHash(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "overlay.txt")
+	body := "# a comment {\"not\": \"a schema\"}\n  # indented\nthing parent after=id {\"$ref\": \"#/components/schemas/other\"}\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adds, err := readOverlay(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adds) != 1 || adds[0].set != "thing" || adds[0].property != "parent" || adds[0].after != "id" ||
+		!strings.Contains(adds[0].schema, `"#/components/schemas/other"`) {
+		t.Errorf("read %+v", adds)
+	}
+}

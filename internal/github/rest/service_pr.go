@@ -322,7 +322,7 @@ func (s *service) PullsListCommits(ctx context.Context, params oas.PullsListComm
 
 // PullsListRequestedReviewers is GET
 // /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers: the users
-// asked and not yet reviewed, and no teams (the twin has none). It isn't
+// and the teams asked (captured: graphql-shape 010). It isn't
 // paginated (observed: no Link).
 func (s *service) PullsListRequestedReviewers(ctx context.Context, params oas.PullsListRequestedReviewersParams) (*oas.PullRequestReviewRequestHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -330,16 +330,12 @@ func (s *service) PullsListRequestedReviewers(ctx context.Context, params oas.Pu
 	if err != nil {
 		return nil, err
 	}
-	requests, err := s.pulls.ReviewRequests(ctx, v, p.ID, childPage())
+	users, teams, err := s.reviewRequests(ctx, x, v, p)
 	if err != nil {
-		return nil, fmt.Errorf("review requests: %w", err)
-	}
-	users := make([]*obj, len(requests.Items))
-	for i, r := range requests.Items {
-		users[i] = x.simpleUser(r.Reviewer.Actor)
+		return nil, err
 	}
 	var out oas.PullRequestReviewRequest
-	if err := decodeInto(newObj().set("users", users).set("teams", requestedTeams(p)), &out); err != nil {
+	if err := decodeInto(newObj().set("users", users).set("teams", teams), &out); err != nil {
 		return nil, err
 	}
 	return &oas.PullRequestReviewRequestHeaders{Response: out}, nil

@@ -102,6 +102,14 @@ const descendants = `(WITH RECURSIVE sub (id) AS (SELECT ? UNION ALL SELECT c.id
 const ancestors = `(WITH RECURSIVE up (id) AS (SELECT ? UNION ALL SELECT p.parent_id FROM teams p JOIN up ON p.id = up.id
 	WHERE p.parent_id IS NOT NULL) SELECT id FROM up)`
 
+// TeamVisible is teamVisible for another package's query that joins teams
+// as t (a pull request's teams asked to review), with TeamVisibleArgs' two
+// binds.
+const TeamVisible = teamVisible
+
+// TeamVisibleArgs are TeamVisible's binds.
+func TeamVisibleArgs(ctx context.Context, v Viewer) []any { return teamArgs(ctx, v) }
+
 // teamColumnArgs are teamColumns' two binds, and teamArgs teamVisible's.
 func teamColumnArgs(v Viewer) []any { return []any{key(string(v)), key(string(v))} }
 

@@ -284,6 +284,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// 125, which send the mutations (no other chapter toggles a draft).
 	"Mutation.convertPullRequestToDraft":     {prdomain.TypePRConvertedToDraft},
 	"Mutation.markPullRequestReadyForReview": {prdomain.TypePRReadyForReview},
+	// Review requests asked and taken back: pr-bumps' are alpha's POST and
+	// DELETE for bravo; graphql-shape's POST asks bravo and a team together.
+	"pulls/request-reviewers":          {prdomain.TypePRReviewRequested},
+	"pulls/remove-requested-reviewers": {prdomain.TypePRReviewRequestRemoved},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

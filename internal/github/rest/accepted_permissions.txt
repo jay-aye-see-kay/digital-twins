@@ -322,3 +322,7 @@ pulls/update                                   | pull_requests=write
 # Believed, as for pulls/update: GitHub's "Permissions required for GitHub
 # Apps" lists the create under pull requests.
 pulls/create                                   | pull_requests=write
+# Believed, as for pulls/update: GitHub's "Permissions required for GitHub
+# Apps" lists requesting and removing reviewers under pull requests.
+pulls/request-reviewers                        | pull_requests=write
+pulls/remove-requested-reviewers               | pull_requests=write

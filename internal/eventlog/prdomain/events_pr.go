@@ -150,7 +150,7 @@ func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := &pull{
 		issue: newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body), draft: p.Draft, base: p.Base, head: p.Head,
-		requested: map[string]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
+		requested: map[string]bool{}, requestedTeams: map[int64]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
 		threads: map[int64]*thread{},
 	}
 	pr.pull = pr

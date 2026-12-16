@@ -338,3 +338,7 @@ pulls/update
 # A pull request opened from a branch of the repository or of a fork
 # (docs/rest-pull-requests.md#writes)
 pulls/create
+# Users asked to review a pull request, and the requests taken back
+# (docs/rest-pull-requests.md#writes)
+pulls/request-reviewers
+pulls/remove-requested-reviewers

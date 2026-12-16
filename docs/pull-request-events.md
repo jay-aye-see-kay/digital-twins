@@ -42,7 +42,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `pr_merged` (method, `sha`, commit title and message) | write | a known method; open, not a draft; `sha`, if given, the head; no conflict with the base (an admin too); the base's review rule met unless an admin. Refused in GitHub's order with its answers (`prdomain.MergeRefusal`, [Mergeability](domain-pull-requests.md#mergeability)); makes the merge in git |
 | `pr_ready_for_review`, `pr_converted_to_draft` | author or write |  |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `issue_assigned`, `issue_unassigned` (on a pull request or a plain issue: [issues](domain-issues.md)) | triage | the label, milestone and assignee must exist and be readable |
-| `pr_review_requested`, `pr_review_request_removed` | write | users only; not the author |
+| `pr_review_requested`, `pr_review_request_removed` | write | a user (`reviewer`), not the author, or a team (`team`, by slug) the actor sees with access to the repository |
 | `issue_locked`, `issue_unlocked` | write | a locked pull request takes comments and reviews only from write |
 | `head_ref_deleted` | write | deletes the head branch, freezing the pull requests that had it |
 | `issue_comment_posted`, `_edited`, `_deleted` | read; author or admin; author or write | on a closed or merged pull request too (observed) |

@@ -85,7 +85,7 @@ A proposal to merge a head branch into a base branch of one repository, with its
 | `issue_labeled`, `issue_unlabeled` (label) | Triage | The labels. Issue-level since card 089: the number may be a plain issue's ([issues](domain-issues.md)) |
 | `issue_milestoned`, `issue_demilestoned` (milestone) | Triage | The milestone |
 | `issue_assigned`, `issue_unassigned` (user) | Triage; the assignee must be assignable (read on public repos, collaborator on private) | The assignees |
-| `pr_review_requested`, `pr_review_request_removed` (user) | Write | The requested reviewers (users only: no teams in v1) |
+| `pr_review_requested`, `pr_review_request_removed` (user or team) | Write | The requested reviewers: users, and teams of the organisation with access to the repository that the actor can see |
 | `issue_locked`, `issue_unlocked` (reason) | Write | `locked`, `activeLockReason`. A locked PR takes comments only from write |
 | `commits_pushed` (repository, branch, the commits, force or not) | Write on the branch's repository, or write on the base of an open PR from that fork branch that allows maintainers to modify it (believed, from GitHub's docs) | Sets the repo's `pushed_at`; for every open PR with that head, in that repository or from that fork: new commits, `headRefOid`, changed files, outdated threads, stale approvals |
 | `head_ref_deleted` | Write | Not core. It is a timeline event that bumps `updatedAt` (observed). It freezes every open pull request from the branch and marks every one, in any state, as having lost its head: in its repository and, when that is a fork, upstream (believed). Refused for a fork's head (not modelled: the branch is in the fork) |
@@ -553,7 +553,7 @@ Declared differences for the [agreement tests](api-agreement.md#adding-a-domain)
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): comments added to a pending review after it is started, and editing one; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; the timeline and issue events; auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; teams (review requests to a team); projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): comments added to a pending review after it is started, and editing one; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; the timeline and issue events; auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
 
 ## Open questions
 

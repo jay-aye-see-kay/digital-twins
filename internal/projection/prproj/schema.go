@@ -318,6 +318,14 @@ func attachmentTables() []string {
 		seq INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, user_id)
 	) STRICT, WITHOUT ROWID`,
+		// The teams asked to review (milestone 4): a team deleted is asked
+		// no longer (believed).
+		`CREATE TABLE pull_team_review_requests (
+		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
+		team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+		seq INTEGER NOT NULL,
+		PRIMARY KEY (pull_id, team_id)
+	) STRICT, WITHOUT ROWID`,
 
 		// The commits of a pull request, oldest first (pos from 0), and its
 		// changed files by path, with the patch GitHub shows. Both derived by

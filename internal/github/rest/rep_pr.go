@@ -78,7 +78,7 @@ func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prp
 	if err != nil {
 		return nil, err
 	}
-	users, reviewers, err := s.people(ctx, x, v, p)
+	users, reviewers, teams, err := s.people(ctx, x, v, p)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prp
 	if p.Milestone != nil {
 		o.set("milestone", x.milestone(*p.Milestone))
 	}
-	o.set("assignees", users).set("requested_reviewers", reviewers).set("requested_teams", requestedTeams(p)).
+	o.set("assignees", users).set("requested_reviewers", reviewers).set("requested_teams", teams).
 		set("head", head).set("base", base).
 		set("_links", newObj().
 			set("comments", link(u.issue+"/comments")).set("commits", link(u.self+"/commits")).
@@ -138,20 +138,49 @@ func (s *service) assignees(ctx context.Context, x *exchange, v auth.Viewer, iss
 	return users, nil
 }
 
-// people are a pull request's assignees and requested reviewers.
-func (s *service) people(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) (users, reviewers []*obj, err error) {
+// people are a pull request's assignees, and its requested reviewers: the
+// users and the teams.
+func (s *service) people(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) (users, reviewers, teams []*obj, err error) {
 	if users, err = s.assignees(ctx, x, v, p.IssueID()); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	if reviewers, teams, err = s.reviewRequests(ctx, x, v, p); err != nil {
+		return nil, nil, nil, err
+	}
+	return users, reviewers, teams, nil
+}
+
+// reviewRequests are the users and the teams asked to review a pull
+// request, each in the order asked. A team is as a list shows it (team,
+// with its parent: captured, graphql-shape 009, 010 and 068).
+func (s *service) reviewRequests(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) (users, teams []*obj, err error) {
 	requests, err := s.pulls.ReviewRequests(ctx, v, p.ID, childPage())
 	if err != nil {
 		return nil, nil, fmt.Errorf("review requests: %w", err)
 	}
-	reviewers = make([]*obj, len(requests.Items))
-	for i, r := range requests.Items {
-		reviewers[i] = x.simpleUser(r.Reviewer.Actor)
+	users, teams = []*obj{}, []*obj{}
+	for _, r := range requests.Items {
+		if r.Team == nil {
+			users = append(users, x.simpleUser(r.Reviewer.Actor))
+			continue
+		}
+		o, err := s.teamInList(ctx, x, v, *r.Team)
+		if err != nil {
+			return nil, nil, err
+		}
+		teams = append(teams, o)
 	}
-	return users, reviewers, nil
+	return users, teams, nil
+}
+
+// teamInList is a team as a list shows it, with its parent as the viewer
+// sees it (parentOf).
+func (s *service) teamInList(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team) (*obj, error) {
+	parent, err := s.parentOf(ctx, v, t)
+	if err != nil {
+		return nil, err
+	}
+	return x.team(t, parent, ""), nil
 }
 
 // fullPull adds the single GET's own fields: merge state and counts.

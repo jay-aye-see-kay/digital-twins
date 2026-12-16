@@ -1961,6 +1961,25 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews
 	PullsListReviews(ctx context.Context, params PullsListReviewsParams) (*PullsListReviewsOKHeaders, error)
+	// PullsRemoveRequestedReviewers implements pulls/remove-requested-reviewers operation.
+	//
+	// Removes review requests from a pull request for a given set of users and/or teams.
+	//
+	// DELETE /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers
+	PullsRemoveRequestedReviewers(ctx context.Context, req *PullsRemoveRequestedReviewersReq, params PullsRemoveRequestedReviewersParams) (PullsRemoveRequestedReviewersRes, error)
+	// PullsRequestReviewers implements pulls/request-reviewers operation.
+	//
+	// Requests reviews for a pull request from a given set of users and/or teams. This endpoint triggers
+	// [notifications]. Creating content too quickly using this endpoint may result in secondary rate
+	// limiting. For more information, see "[Rate limits for the API]" and
+	// "[Best practices for using the REST API].".
+	//
+	// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+	// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+	// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+	//
+	// POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers
+	PullsRequestReviewers(ctx context.Context, req OptPullsRequestReviewersReq, params PullsRequestReviewersParams) (PullsRequestReviewersRes, error)
 	// PullsUpdate implements pulls/update operation.
 	//
 	// Draft pull requests are available in public repositories with GitHub Free and GitHub Free for

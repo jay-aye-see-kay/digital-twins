@@ -45,8 +45,6 @@ func Declarations() []Declared {
 		reviewExtrasDeclarations(),
 		// card 042: declarations_042_media.go
 		mediaTypesDeclarations(),
-		// card 043: declarations_043_shape.go
-		graphqlShapeDeclarations(),
 		// card 044: declarations_044_root.go
 		rootDeclarations(),
 		// card 049: declarations_049_milestone1.go
