@@ -252,7 +252,12 @@ func TestReadOnlyIngestionWorkflow(t *testing.T) {
 
 func newIngestClient(t *testing.T, token string) ingestClient {
 	t.Helper()
-	seed, err := world.StoryJSONL("sync-window")
+	return newIngestStoryClient(t, token, "sync-window")
+}
+
+func newIngestStoryClient(t *testing.T, token, story string) ingestClient {
+	t.Helper()
+	seed, err := world.StoryJSONL(story)
 	if err != nil {
 		t.Fatal(err)
 	}
