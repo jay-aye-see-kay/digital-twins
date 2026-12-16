@@ -20,11 +20,16 @@ import (
 // safe to silently discard during a sync.
 func syncQuery(t *testing.T, f *fixture, query string, variables any, data any) {
 	t.Helper()
+	syncQueryAs(t, f, world.Token(world.Alice), query, variables, data)
+}
+
+func syncQueryAs(t *testing.T, f *fixture, token, query string, variables any, data any) {
+	t.Helper()
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := f.do(http.MethodPost, "/graphql", world.Token(world.Alice), string(body))
+	r := f.do(http.MethodPost, "/graphql", token, string(body))
 	if r.status != http.StatusOK {
 		t.Fatalf("GraphQL HTTP %d: %s", r.status, r.body)
 	}
