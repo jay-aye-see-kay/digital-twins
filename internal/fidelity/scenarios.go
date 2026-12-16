@@ -74,6 +74,9 @@ const (
 
 	// Card 051 (milestone 3 captures).
 	scGitREST = "git-rest"
+
+	// Card 116 (milestone 4): one read of review-extras' pull request.
+	scPRMetadata = "pr-metadata"
 )
 
 // Scenarios lists every capture, in the order the report shows them.
@@ -125,6 +128,7 @@ func Scenarios() []Scenario {
 		{Name: scIssuesGraphQL, Capture: "20261203T150556Z-issues-graphql", Milestone: 2},
 		{Name: scIssuesREST, Capture: "20261203T151350Z-issues-rest", Milestone: 2},
 		{Name: scGitREST, Capture: "20261203T153415Z-git-rest", Milestone: 3},
+		{Name: scPRMetadata, Capture: "20261216T141422Z-pr-metadata", Milestone: 4},
 		{Name: "bump-timing", Capture: "20261129T035539Z-bump-timing",
 			Skip: "out of scope: it measures how late GitHub's delayed updatedAt bumps land, which the twin doesn't model (backlog: delayed-updatedat-bumps); its causes are in the lab story"},
 		{Name: "page-cap", Capture: "20261129T125854Z-page-cap",

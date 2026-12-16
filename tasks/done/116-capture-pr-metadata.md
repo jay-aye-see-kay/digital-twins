@@ -45,11 +45,23 @@ Check HTTP status **and** GraphQL `errors` (including partial data), a non-null 
 
 ## Gaps and done when
 
-- [ ] A real, successful, reviewed capture and replay cover the selected 20 fields, or unavailable fields and GraphQL errors are explicitly reported.
-- [ ] Compare both `fullDatabaseId` and `databaseId`, `publishedAt` and `createdAt`, and each editor/edit flag and comment state/subject type with the available history; investigate differences, not just HTTP success.
-- [ ] Document unobserved values: the final state of #10 cannot establish pending visibility, edits by a different actor, minimized or email-created content, merge queue membership, or a review author without push access. A single viewer and bounded pages do not establish permission or pagination behaviour. Do not create these states or accounts as part of this read-only card.
-- [ ] Record any drift, missing history, schema differences, rate-limit or permission failures, and fields that remain believed rather than known.
+- [x] A real, successful, reviewed capture and replay cover the selected 20 fields, or unavailable fields and GraphQL errors are explicitly reported.
+- [x] Compare both `fullDatabaseId` and `databaseId`, `publishedAt` and `createdAt`, and each editor/edit flag and comment state/subject type with the available history; investigate differences, not just HTTP success.
+- [x] Document unobserved values: the final state of #10 cannot establish pending visibility, edits by a different actor, minimized or email-created content, merge queue membership, or a review author without push access. A single viewer and bounded pages do not establish permission or pagination behaviour. Do not create these states or accounts as part of this read-only card.
+- [x] Record any drift, missing history, schema differences, rate-limit or permission failures, and fields that remain believed rather than known.
 
 ## Preparation status
 
 The query validates against the pinned schema. The capture script dry-ran successfully against the local lab twin: one exchange, four reviews, line and file comments, no next pages, and zero invitation changes. No live capture was run; twin answers are not GitHub evidence.
+
+## Outcome
+
+The real capture ran on 2026-12-16 with Jack's approval: one GraphQL query as alpha, `captures/20261216T141422Z-pr-metadata`. It returned HTTP 200 with no `errors` and a non-null PR #10. Every `hasNextPage` was false, so this first page is the whole history GitHub shows alpha. It is registered as the `pr-metadata` scenario (milestone 4), with its recording generated and replayed. Nothing was edited to make it pass.
+
+- **What matched.** 62 of 69 values match, all of them for what the lab tells. They cover the pull request's `createdAt` and `publishedAt` (both 04:08:40), its `createdViaEmail`, `includesCreatedEdit` and `isInMergeQueue` (false) and `editor` (null). They cover bravo's `COMMENTED` and `DISMISSED` reviews: the same `databaseId`s as `review-extras`, `fullDatabaseId` the same number as a string, `authorCanPushToRepository` true, not minimized, never edited. And they cover bravo's line comment, `SUBMITTED` and `LINE`. The flags for edits, email creation and minimization were false and null, as the lab predicts.
+- **Drift.** GitHub now hides admin's two single-comment reviews and their file-level and multi-line comments (`review-extras` 038 and 052): `totalCount` is 2, not 4. This fits the flag GitHub put on `ghtwin-admin` on 2026-12-13 (docs/test-org.md, now noted there), and card 094 saw the same with admin's issue comments. The 7 values are declared under the existing `causeHiddenAccounts` (`declarations_116_pr_metadata.go`), and the lab is unchanged: no event explains the loss, and the twin doesn't model flagged accounts. Because of it, a review comment's `subjectType` `FILE` and admin's `authorCanPushToRepository` (owner) were not observed.
+- **Coverage.** `MILESTONE=4 graphql-coverage` counts all 20 fields as recorded. 15 returned non-null data. `editor` (all three types) and `minimizedReason` (both) were only null.
+- **Still believed.** An edit's `editor` and `includesCreatedEdit` (including an edit by someone else), a pending review's visibility and a pending comment's `state`, minimization, email creation, merge queue membership, and a review author without push access. One viewer and a single bounded page show nothing about permissions or pagination. docs/graphql-pull-requests.md says which are known.
+- **No failures.** No rate-limit, permission or schema problem: the GraphQL budget used was 1.
+
+Milestone 4's row: its values are now 69 compared, 62 matched and 7 nothing to fix.

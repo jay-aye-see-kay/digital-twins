@@ -96,6 +96,8 @@ func Declarations() []Declared {
 		milestone3Declarations(),
 		// card 071: declarations_071_search.go
 		searchDeclarations(),
+		// card 116: declarations_116_pr_metadata.go
+		prMetadataDeclarations(),
 	)
 }
 

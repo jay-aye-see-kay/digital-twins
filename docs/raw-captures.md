@@ -58,6 +58,7 @@ A scenario's PR number, branch names and IDs are in its files; nothing outside t
 | `issues-rest.sh` | Milestone 2's REST operations for plain issues (card 050 part 1, rerun by card 102; `PASS=a` or `PASS=b` runs one API version): the whole issues surface as admin, bravo, charlie, anonymous, alpha (a member with read) and the reader App, with the events other actors cause, `since` on the events lists and `issues/list-dependencies-blocking` as admin. 173 writes a pass at one every 6 s | A throwaway repository (deleted) |
 | `issues-graphql.sh` | Milestone 2's GraphQL mutations and reads (card 050 part 1, rerun by card 102 with the permitted duplicate, reopen and minimize cases on bravo's issue and comment, `createIssueType` after a scope check, and alpha and the reader App as viewers). 140 writes | Two throwaway repositories (deleted) |
 | `issues-fields.sh` | Milestone 2's field-by-field GraphQL read (card 102): a fixture issue with an event of every kind, then one query a type from `go run ./cmd/scope queries 2` as each viewer that can read it. 78 writes, 257 reads | Two throwaway repositories (deleted) |
+| `pr-metadata.sh` | Pull request, review and review comment metadata (card 116; run 2026-12-16, `20261216T141422Z-pr-metadata`): one GraphQL query as alpha for `review-extras`' `sandbox-a` #10 selecting card 119's 20 fields. Refuses to run without `CAPTURE_PR_METADATA=YES`. GitHub hid the flagged admin's two reviews: 2 of the 4, no next pages | Nothing |
 
 The **probe** (`probe` in `pr.sh`) reads one PR the ways a sync does: REST `pulls/{n}`, `issues/{n}`, `issues/{n}/comments`, `pulls/{n}/comments`, `pulls/{n}/reviews`, and one GraphQL query for the PR with its reviews, comments, threads, reaction groups, `reviewDecision` and `mergeable`. Scenarios pause two seconds before each cause, so a bump shows as a change of second.
 
@@ -113,6 +114,7 @@ The runs of 2026-11-29 to 2026-12-02, all as the personas with gh OAuth tokens a
 | `20261202T041114Z-org-reads`       | none                            | 83    |
 | `20261202T041227Z-forks`           | `sandbox-a` #11 (closed)        | 48    |
 | `20261202T041348Z-validation`      | none                            | 89    |
+| `20261216T141422Z-pr-metadata`     | `sandbox-a` #10 (read only)     | 2     |
 
 The rules they settle are written into the domain docs, each row marked **captured**:
 

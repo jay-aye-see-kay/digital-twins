@@ -1,0 +1,216 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-16T14:14:22Z",
+  "persona": "alpha",
+  "request": {
+    "method": "POST",
+    "url": "https://api.github.com/graphql",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ],
+      [
+        "authorization",
+        "Bearer <alpha token>"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "body": {
+      "query": "query PRMetadata($owner: String!, $repo: String!, $number: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $number) {\n      number\n      createdAt\n      createdViaEmail\n      editor {\n        login\n      }\n      includesCreatedEdit\n      isInMergeQueue\n      publishedAt\n      reviews(first: 20) {\n        totalCount\n        pageInfo {\n          hasNextPage\n        }\n        nodes {\n          databaseId\n          fullDatabaseId\n          author {\n            login\n          }\n          state\n          createdViaEmail\n          editor {\n            login\n          }\n          includesCreatedEdit\n          isMinimized\n          minimizedReason\n          authorCanPushToRepository\n          comments(first: 20) {\n            totalCount\n            pageInfo {\n              hasNextPage\n            }\n            nodes {\n              databaseId\n              fullDatabaseId\n              author {\n                login\n              }\n              createdViaEmail\n              editor {\n                login\n              }\n              includesCreatedEdit\n              isMinimized\n              minimizedReason\n              state\n              subjectType\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+      "variables": {
+        "owner": "ghtwin-lab",
+        "repo": "sandbox-a",
+        "number": 10
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Wed, 16 Dec 2026 14:14:23 GMT"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-accepted-oauth-scopes",
+        "repo"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-media-type",
+        "github.v4; format=json"
+      ],
+      [
+        "x-oauth-client-id",
+        "178c6fc778ccc68e1d6a"
+      ],
+      [
+        "x-oauth-scopes",
+        "admin:public_key, admin:ssh_signing_key, gist, repo, user, write:org"
+      ],
+      [
+        "x-ratelimit-limit",
+        "5000"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "4999"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1797434063"
+      ],
+      [
+        "x-ratelimit-resource",
+        "graphql"
+      ],
+      [
+        "x-ratelimit-used",
+        "1"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "F958:142B67:2FE802:4A951D:6B229CBE"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "data": {
+        "repository": {
+          "pullRequest": {
+            "number": 10,
+            "createdAt": "2026-12-02T04:08:40Z",
+            "createdViaEmail": false,
+            "editor": null,
+            "includesCreatedEdit": false,
+            "isInMergeQueue": false,
+            "publishedAt": "2026-12-02T04:08:40Z",
+            "reviews": {
+              "totalCount": 2,
+              "pageInfo": {
+                "hasNextPage": false
+              },
+              "nodes": [
+                {
+                  "databaseId": 6144599816,
+                  "fullDatabaseId": "6144599816",
+                  "author": {
+                    "login": "ghtwin-bravo"
+                  },
+                  "state": "COMMENTED",
+                  "createdViaEmail": false,
+                  "editor": null,
+                  "includesCreatedEdit": false,
+                  "isMinimized": false,
+                  "minimizedReason": null,
+                  "authorCanPushToRepository": true,
+                  "comments": {
+                    "totalCount": 1,
+                    "pageInfo": {
+                      "hasNextPage": false
+                    },
+                    "nodes": [
+                      {
+                        "databaseId": 4764601430,
+                        "fullDatabaseId": "4764601430",
+                        "author": {
+                          "login": "ghtwin-bravo"
+                        },
+                        "createdViaEmail": false,
+                        "editor": null,
+                        "includesCreatedEdit": false,
+                        "isMinimized": false,
+                        "minimizedReason": null,
+                        "state": "SUBMITTED",
+                        "subjectType": "LINE"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "databaseId": 6144614904,
+                  "fullDatabaseId": "6144614904",
+                  "author": {
+                    "login": "ghtwin-bravo"
+                  },
+                  "state": "DISMISSED",
+                  "createdViaEmail": false,
+                  "editor": null,
+                  "includesCreatedEdit": false,
+                  "isMinimized": false,
+                  "minimizedReason": null,
+                  "authorCanPushToRepository": true,
+                  "comments": {
+                    "totalCount": 0,
+                    "pageInfo": {
+                      "hasNextPage": false
+                    },
+                    "nodes": []
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

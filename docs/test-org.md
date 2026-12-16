@@ -157,6 +157,7 @@ These were observed during setup. They aren't recordings yet, so they count as "
   - Every repository search as admin is a 422 "User flagged as spammy.", the answer charlie's searches get.
   - User search as alpha no longer finds admin: `ghtwin type:user` finds alpha and bravo only.
   - An anonymous `GET /users/ghtwin-admin` is a 404.
+  - Admin's older content is hidden too: on 2026-12-16 alpha's GraphQL read of `sandbox-a` #10 (`pr-metadata`) showed 2 reviews, both bravo's, where alpha saw 4 on 2026-12-02. Admin's two single-comment reviews and their comments, from `review-extras`, are gone from both the list and `totalCount`.
   - The likely trigger is that day's traffic as admin: several repository creations and deletions (the content-creation limit refused some), on top of invitation changes, in the `org-writes` pieces.
   - Until the flag is lifted, nothing more runs as admin. That blocks `restore-org.sh`, the `org-lifecycle.sh` recapture and card 051's pushes, and captures from before the flag stay as they are.
   - Lesson: as for signups, spread content creation by an account over days, not hours.
