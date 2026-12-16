@@ -162,21 +162,23 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.updateRefs": repoScopes,
 		"Mutation.deleteRef":  repoScopes,
 	}
-	maps.Copy(m, issueLinkScopes())
+	maps.Copy(m, issueLinkAndDraftScopes())
 	return m
 }
 
-// issueLinkScopes are card 097's: the sub-issue, dependency and pin
-// mutations need what the issue ones do (believed).
-func issueLinkScopes() map[string][]orgdomain.Scope {
+// issueLinkAndDraftScopes are card 097's issue link mutations and the
+// pull request draft pair; they need what issue writes do (believed).
+func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 	return map[string][]orgdomain.Scope{
-		"Mutation.addSubIssue":          repoScopes,
-		"Mutation.removeSubIssue":       repoScopes,
-		"Mutation.reprioritizeSubIssue": repoScopes,
-		"Mutation.addBlockedBy":         repoScopes,
-		"Mutation.removeBlockedBy":      repoScopes,
-		"Mutation.pinIssue":             repoScopes,
-		"Mutation.unpinIssue":           repoScopes,
+		"Mutation.convertPullRequestToDraft":     repoScopes,
+		"Mutation.markPullRequestReadyForReview": repoScopes,
+		"Mutation.addSubIssue":                   repoScopes,
+		"Mutation.removeSubIssue":                repoScopes,
+		"Mutation.reprioritizeSubIssue":          repoScopes,
+		"Mutation.addBlockedBy":                  repoScopes,
+		"Mutation.removeBlockedBy":               repoScopes,
+		"Mutation.pinIssue":                      repoScopes,
+		"Mutation.unpinIssue":                    repoScopes,
 	}
 }
 

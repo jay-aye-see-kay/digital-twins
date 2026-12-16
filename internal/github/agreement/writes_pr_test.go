@@ -47,6 +47,37 @@ func TestPullUpdateReadsBackAcrossAPIs(t *testing.T) {
 	w.agree()
 }
 
+// TestPullDraftWritesReadBackAcrossAPIs checks each GraphQL transition
+// against REST and the agreement suite's pull request and issue reads.
+func TestPullDraftWritesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { id } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("pull ID: %s", g.raw)
+	}
+	id := str(obj(obj(g.data["repository"])["pullRequest"])["id"])
+	for _, step := range []struct {
+		field string
+		draft bool
+	}{
+		{"convertPullRequestToDraft", true},
+		{"markPullRequestReadyForReview", false},
+	} {
+		q := fmt.Sprintf(`mutation { %s(input: {pullRequestId: %q}) { pullRequest { isDraft updatedAt } } }`, step.field, id)
+		g := w.cl.graphql(w.alice, q)
+		if len(g.errors) > 0 {
+			t.Fatalf("%s: %s", step.field, g.raw)
+		}
+		pr := obj(obj(g.data[step.field])["pullRequest"])
+		rest := w.send(step.field, http.MethodGet, "/repos/acme/api/pulls/3", "", http.StatusOK)
+		if pr["isDraft"] != step.draft || rest["draft"] != step.draft || pr["updatedAt"] != rest["updated_at"] {
+			t.Errorf("%s: GraphQL %v, REST draft %v updated_at %v", step.field, pr, rest["draft"], rest["updated_at"])
+		}
+		w.agree()
+	}
+}
+
 // TestPullCreateReadsBackAcrossAPIs (milestone 4, pulls/create): a pull
 // request alice opens over REST, from a branch she makes and commits to
 // through the API, reads back the same through both APIs: the pull request,

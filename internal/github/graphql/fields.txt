@@ -1231,6 +1231,15 @@ UnpinIssuePayload.clientMutationId
 UnpinIssuePayload.id
 UnpinIssuePayload.issue
 
+# The draft pair (milestone 4, mutation_pr_draft.go): captured pr-bumps 117
+# and 125.
+Mutation.convertPullRequestToDraft
+ConvertPullRequestToDraftPayload.clientMutationId
+ConvertPullRequestToDraftPayload.pullRequest
+Mutation.markPullRequestReadyForReview
+MarkPullRequestReadyForReviewPayload.clientMutationId
+MarkPullRequestReadyForReviewPayload.pullRequest
+
 # Search for issues (card 098): search(type: ISSUE) over issues and pull
 # requests. The counts of the types not searched are 0 (believed); textMatches
 # is not served.

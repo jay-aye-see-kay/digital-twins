@@ -280,6 +280,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// sends one is one of its POSTs (graphql-shape's unrecorded earlier runs
 	// are told in the setup chapter, which always stays).
 	"pulls/create": {prdomain.TypePROpened},
+	// The draft pair: every lab act of these types is pr-bumps' 117 and
+	// 125, which send the mutations (no other chapter toggles a draft).
+	"Mutation.convertPullRequestToDraft":     {prdomain.TypePRConvertedToDraft},
+	"Mutation.markPullRequestReadyForReview": {prdomain.TypePRReadyForReview},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

@@ -229,6 +229,10 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"removeBlockedBy":      {auth.BotUnmodelled, issuesWrite},
 	"pinIssue":             {auth.BotUnmodelled, issuesWrite},
 	"unpinIssue":           {auth.BotUnmodelled, issuesWrite},
+	// Milestone 4: the draft pair, pull_requests=write as GitHub's docs
+	// list for an App (believed); a bot's toggle isn't modelled.
+	"convertPullRequestToDraft":     {auth.BotUnmodelled, pullsWrite},
+	"markPullRequestReadyForReview": {auth.BotUnmodelled, pullsWrite},
 }
 
 var (
@@ -242,6 +246,8 @@ var (
 	// lock's, on an issue or a pull request.
 	issuesWrite        = auth.Permissions{{permIssues: levelWrite}}                          //nolint:gochecknoglobals // a constant set
 	issuesOrPullsWrite = auth.Permissions{{permIssues: levelWrite}, {permPulls: levelWrite}} //nolint:gochecknoglobals // a constant set
+	// pullsWrite is a pull request's own writes' (the draft pair).
+	pullsWrite = auth.Permissions{{permPulls: levelWrite}} //nolint:gochecknoglobals // a constant set
 )
 
 // command appends a mutation's one event, caused by the viewer and stamped

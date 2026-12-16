@@ -24,6 +24,12 @@ flowchart LR
 
 `fields.txt` is the exact list; everything else is `NOT_IMPLEMENTED`.
 
+## Draft and ready
+
+`convertPullRequestToDraft` and `markPullRequestReadyForReview` accept a pull request node ID and append the corresponding draft event. The payload echoes `clientMutationId` and returns the projected pull request. `pr-bumps` steps 117 and 125 recorded the author toggling an open pull request, including `isDraft` and `updatedAt`; the replay covers these responses. The author-or-write permission rule, refusal wording, `repo` or `public_repo` token scopes, and App `pull_requests=write` permission are believed, not captured. App writes are not modelled.
+
+A closed or merged pull request, a redundant toggle, an archived repository, a viewer blocked by the repository owner, or a node of another type is `NOT_IMPLEMENTED` before any event is appended. Invisible or missing IDs are `NOT_FOUND`. The [capture task](../tasks/backlog/pr-draft-transitions.md) tracks the unobserved cases.
+
 ## Pull request and review metadata
 
 Card 116 read all 20 fields once on real GitHub (`pr-metadata`, 2026-12-16, alpha reading `ghtwin-lab/sandbox-a` #10, which was closed with its branch deleted). Replayed, every value the lab tells matched. That one read, from one viewer, makes these **known for the states #10 shows**: a pull request's `publishedAt` equal to its `createdAt`, with `createdViaEmail`, `includesCreatedEdit` and `isInMergeQueue` false and `editor` null when it was never edited. It also covers reviews' and review comments' `fullDatabaseId` as the decimal string of `databaseId`, `authorCanPushToRepository` true for an author with write access, both on a `COMMENTED` and on a `DISMISSED` review, and a submitted line comment's `state` `SUBMITTED` and `subjectType` `LINE`. GitHub now hides `ghtwin-admin`'s two reviews, with their file-level and multi-line comments, because it flagged the account on 2026-12-13. So a file-level comment's `subjectType` `FILE` is still only believed, and the 2 reviews are a declared divergence (`causeHiddenAccounts`). `editor` and `minimizedReason` were only ever null. Everything else stays **believed**: an edit's `editor` and `includesCreatedEdit` (including an edit by someone else), pending visibility and a pending comment's state, minimization, email creation, merge queue membership, and a review author without push access. Those states can't be made without new accounts or writes, so they are not captured. One page of 20 with no next page shows nothing about pagination or permissions.
