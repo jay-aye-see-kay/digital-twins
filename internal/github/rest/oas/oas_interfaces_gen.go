@@ -417,6 +417,10 @@ type PullsCheckIfMergedRes interface {
 	pullsCheckIfMergedRes()
 }
 
+type PullsCreateRes interface {
+	pullsCreateRes()
+}
+
 type PullsGetRes interface {
 	pullsGetRes()
 }

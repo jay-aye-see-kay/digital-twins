@@ -260,6 +260,7 @@ issues/update                                   unmodelled
 issues/lock                                     unmodelled
 issues/unlock                                   unmodelled
 pulls/update                                    unmodelled
+pulls/create                                    unmodelled
 issues/create-comment                           unmodelled
 issues/update-comment                           unmodelled
 issues/delete-comment                           unmodelled

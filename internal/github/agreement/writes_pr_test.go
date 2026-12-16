@@ -1,6 +1,7 @@
 package agreement
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -44,4 +45,42 @@ func TestPullUpdateReadsBackAcrossAPIs(t *testing.T) {
 	r = w.send("reopen", http.MethodPatch, pull, `{"state":"open"}`, http.StatusOK)
 	check("reopen", r, "OPEN", false)
 	w.agree()
+}
+
+// TestPullCreateReadsBackAcrossAPIs (milestone 4, pulls/create): a pull
+// request alice opens over REST, from a branch she makes and commits to
+// through the API, reads back the same through both APIs: the pull request,
+// its issue facet, its files and the repository's pull requests compare it
+// for every kind of viewer, and GraphQL's own view of it has the 201's
+// number, title, body, draft, branches, head commit, author and times.
+func TestPullCreateReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	main := obj(w.send("main", http.MethodGet, "/repos/acme/api/git/ref/heads/main", "", http.StatusOK)["object"])
+	w.send("branch", http.MethodPost, "/repos/acme/api/git/refs", `{"ref":"refs/heads/agreement-open","sha":"`+fmt.Sprint(main["sha"])+`"}`, http.StatusCreated)
+	w.send("commit", http.MethodPut, "/repos/acme/api/contents/agreement.txt", `{"message":"Add agreement.txt","content":"YWdyZWVtZW50Cg==","branch":"agreement-open"}`, http.StatusCreated)
+	r := w.send("open", http.MethodPost, "/repos/acme/api/pulls", `{"title":"Agree on opening","head":"agreement-open","base":"main","body":"Opened over REST.","draft":true}`, http.StatusCreated)
+	n := fmt.Sprint(r["number"])
+	q := `{ repository(owner: "acme", name: "api") { pullRequest(number: ` + n + `) { number title body isDraft state baseRefName headRefName headRefOid author { login } createdAt updatedAt } } }`
+	g := w.cl.graphql(w.alice, q)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	pr := obj(obj(g.data["repository"])["pullRequest"])
+	head, base := obj(r["head"]), obj(r["base"])
+	if fmt.Sprint(pr["number"]) != n || pr["title"] != r["title"] || pr["body"] != r["body"] || pr["isDraft"] != true || pr["state"] != "OPEN" {
+		t.Errorf("GraphQL %v, REST %v %v %v", pr, r["number"], r["title"], r["body"])
+	}
+	if pr["baseRefName"] != base["ref"] || pr["headRefName"] != head["ref"] || pr["headRefOid"] != head["sha"] || obj(pr["author"])["login"] != "alice" {
+		t.Errorf("GraphQL's branches %v %v %v, REST %v %v %v", pr["baseRefName"], pr["headRefName"], pr["headRefOid"], base["ref"], head["ref"], head["sha"])
+	}
+	if pr["createdAt"] != r["created_at"] || pr["updatedAt"] != r["updated_at"] {
+		t.Errorf("GraphQL's times %v %v, REST %v %v", pr["createdAt"], pr["updatedAt"], r["created_at"], r["updated_at"])
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	subject := "acme/api#" + n
+	entityAgrees(t, w.en, entityNamed(t, "pull request"), subject, who...)
+	entityAgrees(t, w.en, entityNamed(t, "pull request as an issue"), subject, who...)
+	entityAgrees(t, w.en, entityNamed(t, "pull request files"), subject, who...)
+	entityAgrees(t, w.en, entityNamed(t, "repository pull requests"), "acme/api", who...)
 }

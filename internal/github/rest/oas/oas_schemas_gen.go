@@ -7415,6 +7415,7 @@ func (*BasicError) orgsSetMembershipForUserRes()                    {}
 func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
 func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
+func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
@@ -43607,6 +43608,34 @@ func (s *PullRequestHead) SetUser(val SimpleUser) {
 	s.User = val
 }
 
+// PullRequestHeaders wraps PullRequest with response headers.
+type PullRequestHeaders struct {
+	Location OptString
+	Response PullRequest
+}
+
+// GetLocation returns the value of Location.
+func (s *PullRequestHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *PullRequestHeaders) GetResponse() PullRequest {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *PullRequestHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PullRequestHeaders) SetResponse(val PullRequest) {
+	s.Response = val
+}
+
+func (*PullRequestHeaders) pullsCreateRes() {}
+
 type PullRequestLabelsItem struct {
 	ID          int64     `json:"id"`
 	NodeID      string    `json:"node_id"`
@@ -45542,6 +45571,115 @@ func (*PullsCheckIfMergedNoContent) pullsCheckIfMergedRes() {}
 type PullsCheckIfMergedNotFound struct{}
 
 func (*PullsCheckIfMergedNotFound) pullsCheckIfMergedRes() {}
+
+type PullsCreateReq struct {
+	// The title of the new pull request. Required unless `issue` is specified.
+	Title OptString `json:"title"`
+	// The name of the branch where your changes are implemented. For cross-repository pull requests in the
+	// same network, namespace `head` with a user like this: `username:branch`.
+	Head string `json:"head"`
+	// The name of the repository where the changes in the pull request were made. This field is required
+	// for cross-repository pull requests if both repositories are owned by the same organization.
+	HeadRepo OptString `json:"head_repo"`
+	// The name of the branch you want the changes pulled into. This should be an existing branch on the
+	// current repository. You cannot submit a pull request to one repository that requests a merge to a
+	// base of another repository.
+	Base string `json:"base"`
+	// The contents of the pull request.
+	Body OptString `json:"body"`
+	// Indicates whether [maintainers can modify] the pull request.
+	//
+	// [maintainers can modify]: https://docs.github.com/articles/allowing-changes-to-a-pull-request-branch-created-from-a-fork/
+	MaintainerCanModify OptBool `json:"maintainer_can_modify"`
+	// Indicates whether the pull request is a draft. See "[Draft Pull Requests]" in the GitHub Help
+	// documentation to learn more.
+	//
+	// [Draft Pull Requests]: https://docs.github.com/articles/about-pull-requests#draft-pull-requests
+	Draft OptBool `json:"draft"`
+	// An issue in the repository to convert to a pull request. The issue title, body, and comments will
+	// become the title, body, and comments on the new pull request. Required unless `title` is specified.
+	Issue OptInt64 `json:"issue"`
+}
+
+// GetTitle returns the value of Title.
+func (s *PullsCreateReq) GetTitle() OptString {
+	return s.Title
+}
+
+// GetHead returns the value of Head.
+func (s *PullsCreateReq) GetHead() string {
+	return s.Head
+}
+
+// GetHeadRepo returns the value of HeadRepo.
+func (s *PullsCreateReq) GetHeadRepo() OptString {
+	return s.HeadRepo
+}
+
+// GetBase returns the value of Base.
+func (s *PullsCreateReq) GetBase() string {
+	return s.Base
+}
+
+// GetBody returns the value of Body.
+func (s *PullsCreateReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetMaintainerCanModify returns the value of MaintainerCanModify.
+func (s *PullsCreateReq) GetMaintainerCanModify() OptBool {
+	return s.MaintainerCanModify
+}
+
+// GetDraft returns the value of Draft.
+func (s *PullsCreateReq) GetDraft() OptBool {
+	return s.Draft
+}
+
+// GetIssue returns the value of Issue.
+func (s *PullsCreateReq) GetIssue() OptInt64 {
+	return s.Issue
+}
+
+// SetTitle sets the value of Title.
+func (s *PullsCreateReq) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetHead sets the value of Head.
+func (s *PullsCreateReq) SetHead(val string) {
+	s.Head = val
+}
+
+// SetHeadRepo sets the value of HeadRepo.
+func (s *PullsCreateReq) SetHeadRepo(val OptString) {
+	s.HeadRepo = val
+}
+
+// SetBase sets the value of Base.
+func (s *PullsCreateReq) SetBase(val string) {
+	s.Base = val
+}
+
+// SetBody sets the value of Body.
+func (s *PullsCreateReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetMaintainerCanModify sets the value of MaintainerCanModify.
+func (s *PullsCreateReq) SetMaintainerCanModify(val OptBool) {
+	s.MaintainerCanModify = val
+}
+
+// SetDraft sets the value of Draft.
+func (s *PullsCreateReq) SetDraft(val OptBool) {
+	s.Draft = val
+}
+
+// SetIssue sets the value of Issue.
+func (s *PullsCreateReq) SetIssue(val OptInt64) {
+	s.Issue = val
+}
 
 type PullsGetInternalServerError BasicError
 
@@ -58989,6 +59127,7 @@ func (*ValidationError) orgsListOrgRolesRes()                                   
 func (*ValidationError) orgsSetMembershipForUserRes()                           {}
 func (*ValidationError) orgsUpdateMembershipForAuthenticatedUserRes()           {}
 func (*ValidationError) orgsUpdateRes()                                         {}
+func (*ValidationError) pullsCreateRes()                                        {}
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}

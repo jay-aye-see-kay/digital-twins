@@ -335,3 +335,6 @@ search/commits
 # Pull request writes (milestone 4): a pull request's title and body edited,
 # and the pull request closed and reopened (docs/rest-pull-requests.md#writes)
 pulls/update
+# A pull request opened from a branch of the repository or of a fork
+# (docs/rest-pull-requests.md#writes)
+pulls/create

@@ -276,6 +276,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// that sends one (pr-bumps, ties, edges, diffs, diff-lines, merge-gate,
 	// push-lag, review-extras, review-decision, forks, graphql-shape).
 	"pulls/update": {prdomain.TypePREdited, prdomain.TypePRClosed, prdomain.TypePRReopened},
+	// A pull request opened: every lab act of the type in a recording that
+	// sends one is one of its POSTs (graphql-shape's unrecorded earlier runs
+	// are told in the setup chapter, which always stays).
+	"pulls/create": {prdomain.TypePROpened},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

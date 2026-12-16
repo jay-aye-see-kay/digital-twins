@@ -977,7 +977,7 @@ var operations = []operation{
 	{method: "GET", path: "/repos/{owner}/{repo}/properties/values", id: "repos/custom-properties-for-repos-get-repository-values", docs: "https://docs.github.com/rest/repos/custom-properties#get-all-custom-property-values-for-a-repository", generated: false},
 	{method: "PATCH", path: "/repos/{owner}/{repo}/properties/values", id: "repos/custom-properties-for-repos-create-or-update-repository-values", docs: "https://docs.github.com/rest/repos/custom-properties#create-or-update-custom-property-values-for-a-repository", generated: false},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls", id: "pulls/list", docs: "https://docs.github.com/rest/pulls/pulls#list-pull-requests", generated: true},
-	{method: "POST", path: "/repos/{owner}/{repo}/pulls", id: "pulls/create", docs: "https://docs.github.com/rest/pulls/pulls#create-a-pull-request", generated: false},
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls", id: "pulls/create", docs: "https://docs.github.com/rest/pulls/pulls#create-a-pull-request", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/comments", id: "pulls/list-review-comments-for-repo", docs: "https://docs.github.com/rest/pulls/comments#list-review-comments-in-a-repository", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/comments/{comment_id}", id: "pulls/get-review-comment", docs: "https://docs.github.com/rest/pulls/comments#get-a-review-comment-for-a-pull-request", generated: true},
 	{method: "PATCH", path: "/repos/{owner}/{repo}/pulls/comments/{comment_id}", id: "pulls/update-review-comment", docs: "https://docs.github.com/rest/pulls/comments#update-a-review-comment-for-a-pull-request", generated: false},

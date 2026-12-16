@@ -401,3 +401,9 @@ search/commits                                 |                                
 # diff-lines, merge-gate, push-lag, review-extras, forks and graphql-shape)
 # sends "". No 404 was captured.
 pulls/update                                   |                                          | -
+# pulls/create (milestone 4), captured: every 201 (pr-bumps 008, review-decision
+# 007, bump-timing 006, ties 005, 008 and 011, edges 005, diffs 052,
+# diff-lines 035, merge-gate 007, push-lag 005, merge-ok 007, 039 and 062,
+# review-extras 005, forks 017, graphql-shape 008) sends "". No 404 was
+# captured.
+pulls/create                                   |                                          | -

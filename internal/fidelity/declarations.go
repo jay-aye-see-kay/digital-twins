@@ -100,6 +100,8 @@ func Declarations() []Declared {
 		prMetadataDeclarations(),
 		// pulls/update: declarations_pr_update.go
 		pullUpdateDeclarations(),
+		// pulls/create: declarations_pr_create.go
+		pullCreateDeclarations(),
 	)
 }
 

@@ -319,3 +319,6 @@ search/commits                                 | allows_permissionless_access=tr
 # Pull request writes (milestone 4), believed: GitHub's "Permissions
 # required for GitHub Apps" lists the update under pull requests.
 pulls/update                                   | pull_requests=write
+# Believed, as for pulls/update: GitHub's "Permissions required for GitHub
+# Apps" lists the create under pull requests.
+pulls/create                                   | pull_requests=write
