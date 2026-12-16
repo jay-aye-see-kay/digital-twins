@@ -184,6 +184,7 @@ func gateBodies() map[string]string {
 		"repos/create-or-update-file-contents": `{"message":"x","content":"eA=="}`,                                 // card 111
 		"repos/delete-file":                    `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
 		"pulls/create":                         `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
+		"pulls/remove-requested-reviewers":     `{"reviewers":["x"]}`,                                              // milestone 4
 	}
 }
 

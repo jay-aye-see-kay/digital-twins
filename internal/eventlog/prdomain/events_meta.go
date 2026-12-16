@@ -2,6 +2,7 @@ package prdomain
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -81,13 +82,18 @@ func (d *Domain) checkPerson(login, repo string) error {
 	return nil
 }
 
-// PRReviewRequested is someone with write asking a user to review (users
-// only: teams are not modelled). The author can't be asked to review their own
-// pull request.
+// PRReviewRequested is someone with write asking a user, or a team of the
+// repository's organisation, to review: Reviewer names a user, Team a
+// team's slug, and exactly one is set. The author can't be asked to review
+// their own pull request. A team is asked by slug (orgdomain.ReviewTeam's
+// rule: the actor sees it and it has access to the repository) and kept by
+// its ID, so a team renamed is still asked and a team deleted is asked no
+// longer.
 type PRReviewRequested struct {
 	Repo     string `json:"repo"`
 	Number   int    `json:"number"`
-	Reviewer string `json:"reviewer"`
+	Reviewer string `json:"reviewer,omitempty"`
+	Team     string `json:"team,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -97,6 +103,19 @@ func (p PRReviewRequested) check(d *Domain, ev eventlog.Event) error {
 	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
 	if err != nil {
 		return err
+	}
+	if err := oneReviewer(p.Reviewer, p.Team); err != nil {
+		return err
+	}
+	if p.Team != "" {
+		id, err := d.org.ReviewTeam(ev.Actor, p.Repo, p.Team)
+		if err != nil {
+			return fmt.Errorf("review team: %w", err)
+		}
+		if pr.requestedTeams[id] {
+			return fmt.Errorf("%w: team %q is already asked to review #%d", eventlog.ErrExists, p.Team, p.Number)
+		}
+		return nil
 	}
 	if err := d.checkPerson(p.Reviewer, p.Repo); err != nil {
 		return err
@@ -111,14 +130,31 @@ func (p PRReviewRequested) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].requested[fold(p.Reviewer)] = true
+	pr := d.state(p.Repo).prs[p.Number]
+	if p.Team != "" {
+		id, _ := d.teamOf(p.Repo, p.Team)
+		pr.requestedTeams[id] = true
+		return
+	}
+	pr.requested[fold(p.Reviewer)] = true
 }
 
-// PRReviewRequestRemoved is someone with write withdrawing a review request.
+// oneReviewer refuses a review request, or its removal, naming both a user
+// and a team, or neither.
+func oneReviewer(user, team string) error {
+	if (user == "") == (team == "") {
+		return fmt.Errorf("%w: a review request names a user or a team (reviewer %q, team %q)", eventlog.ErrInvalid, user, team)
+	}
+	return nil
+}
+
+// PRReviewRequestRemoved is someone with write withdrawing a review request:
+// a user's (Reviewer) or a team's (Team, by slug), exactly one.
 type PRReviewRequestRemoved struct {
 	Repo     string `json:"repo"`
 	Number   int    `json:"number"`
-	Reviewer string `json:"reviewer"`
+	Reviewer string `json:"reviewer,omitempty"`
+	Team     string `json:"team,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -129,6 +165,15 @@ func (p PRReviewRequestRemoved) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
+	if err := oneReviewer(p.Reviewer, p.Team); err != nil {
+		return err
+	}
+	if p.Team != "" {
+		if id, ok := d.teamOf(p.Repo, p.Team); !ok || !pr.requestedTeams[id] {
+			return fmt.Errorf("%w: team %q is not asked to review #%d", eventlog.ErrReference, p.Team, p.Number)
+		}
+		return nil
+	}
 	if !pr.requested[fold(p.Reviewer)] {
 		return fmt.Errorf("%w: %q is not asked to review #%d", eventlog.ErrReference, p.Reviewer, p.Number)
 	}
@@ -136,7 +181,20 @@ func (p PRReviewRequestRemoved) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p PRReviewRequestRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).prs[p.Number].requested, fold(p.Reviewer))
+	pr := d.state(p.Repo).prs[p.Number]
+	if p.Team != "" {
+		id, _ := d.teamOf(p.Repo, p.Team)
+		delete(pr.requestedTeams, id)
+		return
+	}
+	delete(pr.requested, fold(p.Reviewer))
+}
+
+// teamOf is the ID of the team with the slug in the organisation that owns
+// the repository.
+func (d *Domain) teamOf(repo, slug string) (int64, bool) {
+	owner, _, _ := strings.Cut(repo, "/")
+	return d.org.TeamID(owner, slug)
 }
 
 // HeadRefDeleted is someone with write deleting a pull request's head branch,

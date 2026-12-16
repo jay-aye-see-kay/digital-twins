@@ -22,6 +22,11 @@ issue.labels archived_at after=default {"type": "string", "format": "date-time",
 pull-request.labels archived_at after=default {"type": "string", "format": "date-time", "nullable": true, "description": "When the label was archived, or null (overlay: not in GitHub's description)."}
 pull-request-simple.labels archived_at after=default {"type": "string", "format": "date-time", "nullable": true, "description": "When the label was archived, or null (overlay: not in GitHub's description)."}
 
+# A team asked to review, in a full pull request's requested_teams, has its
+# parent (null for a top-level team), as team does
+# (captures/20261203T121125Z-graphql-shape 068).
+team-simple parent after=organization_id {"$ref": "#/components/schemas/nullable-team-simple"}
+
 # A repository's security_and_analysis has secret_scanning_validity_checks
 # ({"status": "disabled"}), for an admin, in both versions
 # (captures/20261202T041227Z-forks 003 and 008, 20261202T041114Z-org-reads).

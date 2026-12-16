@@ -19,10 +19,10 @@ func dec3(minute, second int) time.Time {
 // follows, so they are told as well (in Setup: graphqlShapeEarlier),
 // without their review requests, which nothing reads. The team the script
 // made (admin, with read on sandbox-a) has no act: its create, permission
-// and delete are the replay's own writes (card 077). Its request as a reviewer next to bravo has no event,
-// as the twin has no team review requests (milestone 4); the effect, a
-// reviewer of type Team and the requested_reviewers list's teams, is
-// declared.
+// and delete are the replay's own writes (card 077). Its request as a
+// reviewer next to bravo is the replay's too (pulls/request-reviewers, step
+// 9), so it has no act; bravo's act here is left out of this capture's
+// replay, which makes it, and stays for the others'.
 func graphqlShape() []act {
 	return graphqlShapeRun("20261203T121125Z", 15, dec3(11, 29), dec3(11, 30), dec3(11, 31), dec3(11, 54), dec3(11, 34))
 }

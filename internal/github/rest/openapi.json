@@ -11771,6 +11771,156 @@
           "category": "pulls",
           "subcategory": "review-requests"
         }
+      },
+      "post": {
+        "summary": "Request reviewers for a pull request",
+        "description": "Requests reviews for a pull request from a given set of users and/or teams.\nThis endpoint triggers [notifications](https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications). Creating content too quickly using this endpoint may result in secondary rate limiting. For more information, see \"[Rate limits for the API](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits)\" and \"[Best practices for using the REST API](https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api).\"",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/request-reviewers",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/review-requests#request-reviewers-for-a-pull-request"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewers": {
+                    "type": "array",
+                    "description": "An array of user `login`s that will be requested.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "team_reviewers": {
+                    "type": "array",
+                    "description": "An array of team `slug`s that will be requested.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pull-request-simple"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity if user is not a collaborator"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/service_unavailable"
+          }
+        },
+        "x-github": {
+          "triggersNotification": true,
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "review-requests"
+        }
+      },
+      "delete": {
+        "summary": "Remove requested reviewers from a pull request",
+        "description": "Removes review requests from a pull request for a given set of users and/or teams.",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/remove-requested-reviewers",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/review-requests#remove-requested-reviewers-from-a-pull-request"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewers": {
+                    "type": "array",
+                    "description": "An array of user `login`s that will be removed.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "team_reviewers": {
+                    "type": "array",
+                    "description": "An array of team `slug`s that will be removed.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "reviewers"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pull-request-simple"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "review-requests"
+        }
       }
     },
     "/repos/{owner}/{repo}/pulls/{pull_number}/reviews": {
@@ -27511,6 +27661,16 @@
             "type": "string",
             "example": "admin"
           },
+          "privacy": {
+            "description": "The level of privacy this team should have",
+            "type": "string",
+            "example": "closed"
+          },
+          "notification_setting": {
+            "description": "The notification setting the team has set",
+            "type": "string",
+            "example": "notifications_enabled"
+          },
           "html_url": {
             "type": "string",
             "example": "https://github.com/orgs/rails/teams/core"
@@ -27522,6 +27682,22 @@
           "slug": {
             "type": "string",
             "example": "justice-league"
+          },
+          "type": {
+            "description": "The ownership type of the team",
+            "type": "string",
+            "enum": [
+              "enterprise",
+              "organization"
+            ]
+          },
+          "organization_id": {
+            "type": "integer",
+            "description": "Unique identifier of the organization to which this team belongs",
+            "example": 37
+          },
+          "parent": {
+            "$ref": "#/components/schemas/nullable-team-simple"
           }
         },
         "required": [
@@ -27534,7 +27710,8 @@
           "permission",
           "html_url",
           "repositories_url",
-          "slug"
+          "slug",
+          "type"
         ]
       },
       "topic": {

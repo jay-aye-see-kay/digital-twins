@@ -194,12 +194,9 @@ func license(orgproj.Repo) any { return nil }
 func customProperties(orgproj.Repo) *obj { return newObj() }
 
 // The pull request domain's constants (docs/rest-pull-requests.md). prSafe
-// lists the events reviewed for them: none adds a team, auto-merge, a
+// lists the events reviewed for them: none adds auto-merge, a
 // default label, an archived label, a Copilot review, a commit comment or a
 // signature.
-
-// requestedTeams is empty: no team is requested as a reviewer (milestone 4).
-func requestedTeams(prproj.Pull) []any { return []any{} }
 
 // autoMerge is null: nothing enables auto-merge.
 func autoMerge(prproj.Pull) any { return nil }

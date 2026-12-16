@@ -152,6 +152,10 @@ var (
 	rn157AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
+	rn169AllowedHeaders = map[string]string{
+		"DELETE": "Content-Type",
+		"POST":   "Content-Type",
+	}
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
@@ -4760,17 +4764,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												if len(elem) == 0 {
 													// Leaf node.
 													switch r.Method {
+													case "DELETE":
+														s.handlePullsRemoveRequestedReviewersRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
 													case "GET":
 														s.handlePullsListRequestedReviewersRequest([3]string{
 															args[0],
 															args[1],
 															args[2],
 														}, elemIsEscaped, w, r)
+													case "POST":
+														s.handlePullsRequestReviewersRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
 													default:
 														s.notAllowed(w, r, notAllowedParams{
-															allowedMethods: "GET",
-															allowedHeaders: nil,
-															acceptPost:     "",
+															allowedMethods: "DELETE,GET,POST",
+															allowedHeaders: rn169AllowedHeaders,
+															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
 													}
@@ -11340,10 +11356,28 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												if len(elem) == 0 {
 													// Leaf node.
 													switch method {
+													case "DELETE":
+														r.name = PullsRemoveRequestedReviewersOperation
+														r.summary = "Remove requested reviewers from a pull request"
+														r.operationID = "pulls/remove-requested-reviewers"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers"
+														r.args = args
+														r.count = 3
+														return r, true
 													case "GET":
 														r.name = PullsListRequestedReviewersOperation
 														r.summary = "Get all requested reviewers for a pull request"
 														r.operationID = "pulls/list-requested-reviewers"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers"
+														r.args = args
+														r.count = 3
+														return r, true
+													case "POST":
+														r.name = PullsRequestReviewersOperation
+														r.summary = "Request reviewers for a pull request"
+														r.operationID = "pulls/request-reviewers"
 														r.operationGroup = ""
 														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers"
 														r.args = args

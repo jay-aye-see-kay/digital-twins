@@ -445,6 +445,14 @@ type PullsListRes interface {
 	pullsListRes()
 }
 
+type PullsRemoveRequestedReviewersRes interface {
+	pullsRemoveRequestedReviewersRes()
+}
+
+type PullsRequestReviewersRes interface {
+	pullsRequestReviewersRes()
+}
+
 type PullsUpdateRes interface {
 	pullsUpdateRes()
 }

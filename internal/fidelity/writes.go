@@ -280,6 +280,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// sends one is one of its POSTs (graphql-shape's unrecorded earlier runs
 	// are told in the setup chapter, which always stays).
 	"pulls/create": {prdomain.TypePROpened},
+	// Review requests asked and taken back: pr-bumps' are alpha's POST and
+	// DELETE for bravo; graphql-shape's POST asks bravo and a team together.
+	"pulls/request-reviewers":          {prdomain.TypePRReviewRequested},
+	"pulls/remove-requested-reviewers": {prdomain.TypePRReviewRequestRemoved},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

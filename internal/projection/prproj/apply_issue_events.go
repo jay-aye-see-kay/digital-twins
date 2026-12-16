@@ -572,8 +572,14 @@ func (r *eventRecorder) people() (bool, error) {
 	case prdomain.IssueUnassigned:
 		kind, login = evUnassigned, p.User
 	case prdomain.PRReviewRequested:
+		if p.Team != "" {
+			return true, r.teamRequest(evReviewRequested, p.Repo, p.Team)
+		}
 		kind, login = evReviewRequested, p.Reviewer
 	case prdomain.PRReviewRequestRemoved:
+		if p.Team != "" {
+			return true, r.teamRequest(evReviewRequestRemoved, p.Repo, p.Team)
+		}
 		kind, login = evReviewRequestRemoved, p.Reviewer
 	default:
 		return false, nil
@@ -585,6 +591,19 @@ func (r *eventRecorder) people() (bool, error) {
 	row := r.own(kind)
 	row.user = user
 	return true, r.add(row)
+}
+
+// teamRequest writes a team's review request event, or its removal's: no
+// user, and the team's ID in ref_id, which REST shows as requested_team
+// (issue-event's schema).
+func (r *eventRecorder) teamRequest(kind, repo, slug string) error {
+	team, err := teamIDOf(r.ctx, r.tx, repo, slug)
+	if err != nil {
+		return err
+	}
+	row := r.own(kind)
+	row.ref = team
+	return r.add(row)
 }
 
 // links writes the events of sub-issues and dependencies: one on each issue

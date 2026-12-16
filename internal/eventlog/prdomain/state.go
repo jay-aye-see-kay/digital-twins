@@ -134,10 +134,12 @@ type pull struct {
 	frozenHead, frozenMergeBase string
 	headDeleted                 bool
 
-	requested  map[string]bool
-	reviews    map[int64]*review
-	reviewCmts map[int64]*reviewComment
-	threads    map[int64]*thread
+	requested map[string]bool
+	// requestedTeams are the teams asked to review, by ID.
+	requestedTeams map[int64]bool
+	reviews        map[int64]*review
+	reviewCmts     map[int64]*reviewComment
+	threads        map[int64]*thread
 }
 
 type issueComment struct {

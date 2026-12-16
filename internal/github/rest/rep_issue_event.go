@@ -2,10 +2,12 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -105,10 +107,35 @@ func (s *service) eventKind(ctx context.Context, x *exchange, o *obj, ev prproj.
 	case eventSubIssueAdded, eventSubIssueRemoved:
 		o.set("sub_issue", nil)
 	case eventReviewRequested, eventReviewRequestGone:
-		o.set("review_requester", x.simpleUser(ev.Actor.Actor)).set("requested_reviewer", x.simpleUser(ev.User.Actor))
+		o.set("review_requester", x.simpleUser(ev.Actor.Actor))
+		if ev.User == nil {
+			return s.teamRequestEvent(ctx, x, o, ev)
+		}
+		o.set("requested_reviewer", x.simpleUser(ev.User.Actor))
 	case eventReviewDismissed:
 		o.set("dismissed_review", newObj().set("state", ev.Reason).set("review_id", ev.ReviewID).set("dismissal_message", ev.Name))
 	}
+	return nil
+}
+
+// teamRequestEvent adds a team's review request event's team, as
+// requested_team (issue-event's schema; believed: no team's event is
+// captured). A team the viewer can't see, or deleted since, is not
+// implemented: what GitHub shows for it isn't known.
+func (s *service) teamRequestEvent(ctx context.Context, x *exchange, o *obj, ev prproj.IssueEvent) error {
+	v := auth.ViewerFrom(ctx)
+	t, err := s.reader.TeamByID(ctx, v, ev.RefID)
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return x.notImplemented("the event of a team's review request, for a team the viewer can't see or one deleted")
+	}
+	if err != nil {
+		return fmt.Errorf("requested team: %w", err)
+	}
+	team, err := s.teamInList(ctx, x, v, t)
+	if err != nil {
+		return err
+	}
+	o.set("requested_team", team)
 	return nil
 }
 

@@ -255,19 +255,32 @@ func (r *Reader) Assignees(ctx context.Context, v Viewer, issueID int64, page pr
 	return paginatePositions(accounts, page)
 }
 
-// ReviewRequest is a request for a user's review. Its ID is the sequence of
-// the event that made it, in a sequence of its own on GitHub.
+// ReviewRequest is a request for a user's review, or a team's. Its ID is
+// the sequence of the event that made it, in a sequence of its own on
+// GitHub.
 type ReviewRequest struct {
 	PullRef
-	ID       int64
+	ID int64
+	// Reviewer is the user asked, and Team the team, when it is a team's:
+	// then Reviewer is the zero Account.
 	Reviewer orgproj.Account
+	Team     *orgproj.Team
 }
 
 // NodeID is the review request's node ID.
 func (q ReviewRequest) NodeID() string { return ids.NodeInRepo(ids.ReviewRequest, q.RepoID, q.ID) }
 
-// ReviewRequests lists the open requests for review on a pull request, by ID
-// (observed: cursors are [id]).
+// reviewRequestsFrom is a pull request's users and teams asked to review, as
+// rr, with the teams joined as t for orgproj.TeamVisible.
+const reviewRequestsFrom = `FROM (SELECT pull_id, seq, user_id, NULL AS team_id FROM pull_review_requests
+		UNION ALL SELECT pull_id, seq, NULL, team_id FROM pull_team_review_requests) rr
+	LEFT JOIN teams t ON t.id = rr.team_id`
+
+// ReviewRequests lists the open requests for review on a pull request, users
+// and teams together by ID (observed: cursors are [id]; graphql-shape 012,
+// bravo asked before the team in one request, then the team). A team's
+// request is listed to those who may see the team (believed: as every
+// team read; an outsider of a public repository sees none).
 func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, page projection.PageArgs) (projection.Paged[ReviewRequest], error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -278,22 +291,35 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 		return projection.Paged[ReviewRequest]{}, err
 	}
 	type row struct {
-		id, user int64
+		id         int64
+		user, team sql.NullInt64
 	}
 	paged, err := projection.Paginate(ctx, e.db, projection.Spec[row]{
-		Select: `rr.seq, rr.user_id`, From: `FROM pull_review_requests rr`, Where: []string{`rr.pull_id = ?`}, Args: []any{pullID},
-		ID: `rr.seq`, Page: page,
+		Select: `rr.seq, rr.user_id, rr.team_id`, From: reviewRequestsFrom,
+		Where: []string{`rr.pull_id = ?`, `(rr.team_id IS NULL OR ` + orgproj.TeamVisible + `)`},
+		Args:  append([]any{pullID}, orgproj.TeamVisibleArgs(ctx, v)...),
+		ID:    `rr.seq`, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scanErr(scan(&x.id, &x.user))
+			return x, scanErr(scan(&x.id, &x.user, &x.team))
 		},
 	})
 	if err != nil {
 		return projection.Paged[ReviewRequest]{}, fmt.Errorf("list review requests: %w", err)
 	}
 	return mapPaged(paged, func(x row) (ReviewRequest, error) {
-		a, err := e.account(ctx, x.user)
-		return ReviewRequest{PullRef: ref, ID: x.id, Reviewer: a}, err
+		q := ReviewRequest{PullRef: ref, ID: x.id}
+		if x.team.Valid {
+			t, err := r.org.TeamByID(ctx, v, x.team.Int64)
+			if err != nil {
+				return q, fmt.Errorf("review request team: %w", err)
+			}
+			q.Team = &t
+			return q, nil
+		}
+		var err error
+		q.Reviewer, err = e.account(ctx, x.user.Int64)
+		return q, err
 	})
 }
 

@@ -30,7 +30,8 @@ type addition struct {
 }
 
 // readOverlay reads overlay.txt: one `set property [after=name] {schema}`
-// per line; blank lines and # comments are ignored (a schema holds no #).
+// per line; blank lines and # comments are ignored. A # inside the schema is
+// the schema's (a $ref's "#/components/..."), not a comment.
 func readOverlay(path string) ([]addition, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the path is a generator flag, not user input
 	if err != nil {
@@ -38,12 +39,14 @@ func readOverlay(path string) ([]addition, error) {
 	}
 	var out []addition
 	for n, line := range strings.Split(string(data), "\n") {
-		line, _, _ = strings.Cut(line, "#")
-		line = strings.TrimSpace(line)
-		if line == "" {
+		head, schema, ok := strings.Cut(line, "{")
+		head, _, comment := strings.Cut(head, "#")
+		if comment {
+			ok, schema = false, ""
+		}
+		if strings.TrimSpace(head) == "" {
 			continue
 		}
-		head, schema, ok := strings.Cut(line, "{")
 		words := strings.Fields(head)
 		if !ok && len(words) == 3 {
 			v, dropped := strings.CutPrefix(words[2], "dropped-in=")

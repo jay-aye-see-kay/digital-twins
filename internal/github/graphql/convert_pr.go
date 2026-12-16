@@ -503,9 +503,12 @@ func reactionGroupModels(groups []prproj.ReactionGroup, subject model.Reactable)
 
 func reviewRequestModel(q prproj.ReviewRequest) *model.ReviewRequest {
 	rr := &model.ReviewRequest{ID: q.NodeID(), DatabaseID: intp(q.ID)}
-	if q.Reviewer.Kind == orgproj.KindBot {
+	switch {
+	case q.Team != nil:
+		rr.RequestedReviewer = teamModel(*q.Team)
+	case q.Reviewer.Kind == orgproj.KindBot:
 		rr.RequestedReviewer = botModel(q.Reviewer)
-	} else {
+	default:
 		rr.RequestedReviewer = userModel(q.Reviewer)
 	}
 	return rr

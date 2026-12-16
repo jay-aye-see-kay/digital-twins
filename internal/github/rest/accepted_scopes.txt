@@ -407,3 +407,8 @@ pulls/update                                   |                                
 # review-extras 005, forks 017, graphql-shape 008) sends "". No 404 was
 # captured.
 pulls/create                                   |                                          | -
+# pulls/request-reviewers and pulls/remove-requested-reviewers (milestone 4),
+# captured: the 201s (pr-bumps 101, graphql-shape 009) and the 200 (pr-bumps
+# 109) send "". No 404 was captured.
+pulls/request-reviewers                        |                                          | -
+pulls/remove-requested-reviewers               |                                          | -

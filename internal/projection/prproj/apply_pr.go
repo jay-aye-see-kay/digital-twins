@@ -237,11 +237,47 @@ func labelIDOf(ctx context.Context, tx *sql.Tx, repo, name string) (int64, error
 }
 
 func applyPRReviewRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRReviewRequested) error {
+	if p.Team != "" {
+		return requestTeamReview(ctx, tx, ev, p.Repo, p.Number, p.Team)
+	}
 	return requestReview(ctx, tx, ev, p.Repo, p.Number, p.Reviewer)
 }
 
 func applyPRReviewRequestRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRReviewRequestRemoved) error {
+	if p.Team != "" {
+		return withdrawTeamReviewRequest(ctx, tx, p.Repo, p.Number, p.Team)
+	}
 	return withdrawReviewRequest(ctx, tx, p.Repo, p.Number, p.Reviewer)
+}
+
+// teamIDOf is the ID of the team with the slug in the organisation that owns
+// the repository.
+func teamIDOf(ctx context.Context, tx *sql.Tx, repo, slug string) (int64, error) {
+	return one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN repos r ON r.owner_id = t.org_id WHERE r.full_name_key = ? AND t.slug_key = ?`, key(repo), key(slug))
+}
+
+func requestTeamReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, slug string) error {
+	id, err := pullIDOf(ctx, tx, repo, number)
+	if err != nil {
+		return err
+	}
+	team, err := teamIDOf(ctx, tx, repo, slug)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `INSERT INTO pull_team_review_requests (pull_id, team_id, seq) VALUES (?, ?, ?)`, id, team, ev.Seq)
+}
+
+func withdrawTeamReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number int, slug string) error {
+	id, err := pullIDOf(ctx, tx, repo, number)
+	if err != nil {
+		return err
+	}
+	team, err := teamIDOf(ctx, tx, repo, slug)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `DELETE FROM pull_team_review_requests WHERE pull_id = ? AND team_id = ?`, id, team)
 }
 
 func requestReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, login string) error {

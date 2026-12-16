@@ -126,8 +126,47 @@ func trimOperation(op any) error {
 		oneErrorBody(o)
 		anyBody(o)
 		anyResponse(o)
+		dropRequiredOnlyChoice(o)
 	}
 	return defaultMedia(op)
+}
+
+// dropRequiredOnlyChoice drops an anyOf from the top of an
+// operation's JSON request body when every branch only lists required
+// properties: a rule that at least one of them is sent (pulls/request-reviewers:
+// reviewers or team_reviewers), not a choice of shapes, which ogen can't
+// generate ("sum types with same names"). The body is the one object with
+// every property optional; the handler checks the rule itself.
+func dropRequiredOnlyChoice(op *object) {
+	rb, err := op.child("requestBody")
+	if err != nil {
+		return
+	}
+	content, err := rb.child("content")
+	if err != nil {
+		return
+	}
+	media, err := content.child("application/json")
+	if err != nil {
+		return
+	}
+	schema, err := media.child("schema")
+	if err != nil {
+		return
+	}
+	if list, ok := schema.vals[anyOf].([]any); ok && len(list) > 0 && !slices.ContainsFunc(list, notRequiredOnly) {
+		schema.del(anyOf)
+	}
+}
+
+// anyOf is the keyword of a schema satisfying at least one of its branches.
+const anyOf = "anyOf"
+
+// notRequiredOnly is whether a branch of a choice is anything but an object
+// schema with only "required".
+func notRequiredOnly(branch any) bool {
+	o, ok := branch.(*object)
+	return !ok || len(o.keys) != 1 || o.keys[0] != "required"
 }
 
 // anyResponses are the operations whose successful body is a union of some
@@ -323,7 +362,7 @@ func (st *defaultStripper) schema(s *object) {
 // dropStarBranch makes an anyOf of the default array and the star media
 // type's the default array.
 func dropStarBranch(schema *object) error {
-	v, ok := schema.get("anyOf")
+	v, ok := schema.get(anyOf)
 	if !ok {
 		return nil
 	}
@@ -345,7 +384,7 @@ func dropStarBranch(schema *object) error {
 	if len(keep) != 1 || len(list) != 2 {
 		return ErrMediaBranches
 	}
-	schema.del("anyOf")
+	schema.del(anyOf)
 	for _, k := range keep[0].keys {
 		schema.set(k, keep[0].vals[k])
 	}

@@ -47,6 +47,22 @@ func TestPullUpdateReadsBackAcrossAPIs(t *testing.T) {
 	w.agree()
 }
 
+// TestReviewRequestsReadBackAcrossAPIs checks user review requests after
+// both REST writes with the same comparison used for seeded pull requests.
+func TestReviewRequestsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	const path = "/repos/acme/api/pulls/7/requested_reviewers"
+	check := func() {
+		t.Helper()
+		entityAgrees(t, w.en, entityNamed(t, "pull request review requests"), "acme/api#7", "owen", "alice", "dana", "erin", "")
+	}
+	w.send("request review", http.MethodPost, path, `{"reviewers":["bob"]}`, http.StatusCreated)
+	check()
+	w.send("remove review request", http.MethodDelete, path, `{"reviewers":["bob"]}`, http.StatusOK)
+	check()
+}
+
 // TestPullCreateReadsBackAcrossAPIs (milestone 4, pulls/create): a pull
 // request alice opens over REST, from a branch she makes and commits to
 // through the API, reads back the same through both APIs: the pull request,

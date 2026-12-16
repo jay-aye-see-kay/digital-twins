@@ -52402,6 +52402,39 @@ func (s *OptPullRequestReviewCommentSubjectType) UnmarshalJSON(data []byte) erro
 	return s.Decode(d)
 }
 
+// Encode encodes PullsRequestReviewersReq as json.
+func (o OptPullsRequestReviewersReq) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PullsRequestReviewersReq from json.
+func (o *OptPullsRequestReviewersReq) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPullsRequestReviewersReq to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPullsRequestReviewersReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPullsRequestReviewersReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes PullsUpdateReq as json.
 func (o OptPullsUpdateReq) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -66838,6 +66871,250 @@ func (s *PullsGetNotFound) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PullsGetNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PullsRemoveRequestedReviewersReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PullsRemoveRequestedReviewersReq) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("reviewers")
+		e.ArrStart()
+		for _, elem := range s.Reviewers {
+			e.Str(elem)
+		}
+		e.ArrEnd()
+	}
+	{
+		if s.TeamReviewers != nil {
+			e.FieldStart("team_reviewers")
+			e.ArrStart()
+			for _, elem := range s.TeamReviewers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfPullsRemoveRequestedReviewersReq = [2]string{
+	0: "reviewers",
+	1: "team_reviewers",
+}
+
+// Decode decodes PullsRemoveRequestedReviewersReq from json.
+func (s *PullsRemoveRequestedReviewersReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsRemoveRequestedReviewersReq to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "reviewers":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				s.Reviewers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Reviewers = append(s.Reviewers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reviewers\"")
+			}
+		case "team_reviewers":
+			if err := func() error {
+				s.TeamReviewers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.TeamReviewers = append(s.TeamReviewers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"team_reviewers\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PullsRemoveRequestedReviewersReq")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPullsRemoveRequestedReviewersReq) {
+					name = jsonFieldsNameOfPullsRemoveRequestedReviewersReq[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PullsRemoveRequestedReviewersReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsRemoveRequestedReviewersReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PullsRequestReviewersReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PullsRequestReviewersReq) encodeFields(e *jx.Encoder) {
+	{
+		if s.Reviewers != nil {
+			e.FieldStart("reviewers")
+			e.ArrStart()
+			for _, elem := range s.Reviewers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.TeamReviewers != nil {
+			e.FieldStart("team_reviewers")
+			e.ArrStart()
+			for _, elem := range s.TeamReviewers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfPullsRequestReviewersReq = [2]string{
+	0: "reviewers",
+	1: "team_reviewers",
+}
+
+// Decode decodes PullsRequestReviewersReq from json.
+func (s *PullsRequestReviewersReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsRequestReviewersReq to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "reviewers":
+			if err := func() error {
+				s.Reviewers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Reviewers = append(s.Reviewers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reviewers\"")
+			}
+		case "team_reviewers":
+			if err := func() error {
+				s.TeamReviewers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.TeamReviewers = append(s.TeamReviewers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"team_reviewers\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PullsRequestReviewersReq")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PullsRequestReviewersReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsRequestReviewersReq) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -87398,6 +87675,18 @@ func (s *TeamSimple) encodeFields(e *jx.Encoder) {
 		e.Str(s.Permission)
 	}
 	{
+		if s.Privacy.Set {
+			e.FieldStart("privacy")
+			s.Privacy.Encode(e)
+		}
+	}
+	{
+		if s.NotificationSetting.Set {
+			e.FieldStart("notification_setting")
+			s.NotificationSetting.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("html_url")
 		e.Str(s.HTMLURL)
 	}
@@ -87409,19 +87698,40 @@ func (s *TeamSimple) encodeFields(e *jx.Encoder) {
 		e.FieldStart("slug")
 		e.Str(s.Slug)
 	}
+	{
+		e.FieldStart("type")
+		s.Type.Encode(e)
+	}
+	{
+		if s.OrganizationID.Set {
+			e.FieldStart("organization_id")
+			s.OrganizationID.Encode(e)
+		}
+	}
+	{
+		if s.Parent.Set {
+			e.FieldStart("parent")
+			s.Parent.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfTeamSimple = [10]string{
-	0: "id",
-	1: "node_id",
-	2: "url",
-	3: "members_url",
-	4: "name",
-	5: "description",
-	6: "permission",
-	7: "html_url",
-	8: "repositories_url",
-	9: "slug",
+var jsonFieldsNameOfTeamSimple = [15]string{
+	0:  "id",
+	1:  "node_id",
+	2:  "url",
+	3:  "members_url",
+	4:  "name",
+	5:  "description",
+	6:  "permission",
+	7:  "privacy",
+	8:  "notification_setting",
+	9:  "html_url",
+	10: "repositories_url",
+	11: "slug",
+	12: "type",
+	13: "organization_id",
+	14: "parent",
 }
 
 // Decode decodes TeamSimple from json.
@@ -87515,8 +87825,28 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"permission\"")
 			}
+		case "privacy":
+			if err := func() error {
+				s.Privacy.Reset()
+				if err := s.Privacy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"privacy\"")
+			}
+		case "notification_setting":
+			if err := func() error {
+				s.NotificationSetting.Reset()
+				if err := s.NotificationSetting.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"notification_setting\"")
+			}
 		case "html_url":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.HTMLURL = string(v)
@@ -87528,7 +87858,7 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html_url\"")
 			}
 		case "repositories_url":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.RepositoriesURL = string(v)
@@ -87540,7 +87870,7 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repositories_url\"")
 			}
 		case "slug":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Slug = string(v)
@@ -87550,6 +87880,36 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"slug\"")
+			}
+		case "type":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				if err := s.Type.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "organization_id":
+			if err := func() error {
+				s.OrganizationID.Reset()
+				if err := s.OrganizationID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"organization_id\"")
+			}
+		case "parent":
+			if err := func() error {
+				s.Parent.Reset()
+				if err := s.Parent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"parent\"")
 			}
 		default:
 			return d.Skip()
@@ -87561,8 +87921,8 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11111111,
-		0b00000011,
+		0b01111111,
+		0b00011110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -87604,6 +87964,46 @@ func (s *TeamSimple) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *TeamSimple) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes TeamSimpleType as json.
+func (s TeamSimpleType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes TeamSimpleType from json.
+func (s *TeamSimpleType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TeamSimpleType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch TeamSimpleType(v) {
+	case TeamSimpleTypeEnterprise:
+		*s = TeamSimpleTypeEnterprise
+	case TeamSimpleTypeOrganization:
+		*s = TeamSimpleTypeOrganization
+	default:
+		*s = TeamSimpleType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s TeamSimpleType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TeamSimpleType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
