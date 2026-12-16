@@ -110,6 +110,10 @@ run = "scripts/gen-check.sh"
 [tasks.fidelity]
 run = "go run ./cmd/fidelity report"
 
+# Selected offline workflow examples, separate from fidelity recordings.
+[tasks.contracts]
+run = "go run ./cmd/contracts"
+
 # May auto-fix, then checks. Use before handing off.
 [tasks.verify]
 env = { TWIN_GH_REQUIRED = "1" }

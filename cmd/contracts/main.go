@@ -1,0 +1,151 @@
+// Command contracts runs registered offline workflow examples, not an API coverage survey.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+type contract struct {
+	name, test, source, limitations string
+}
+
+// Each entry is an independently required example. Subtests are registered by
+// name so deleting or skipping one cannot silently improve the report.
+func registry() []contract {
+	const pagination = "https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api"
+	return []contract{
+		{"Ingestion as a user", "TestReadOnlyIngestionWorkflow/user", pagination, "Offline seeded world; pagination under change is believed, not captured."},
+		{"Ingestion as an installation", "TestReadOnlyIngestionWorkflow/installation", pagination, "Offline seeded world; pagination under change is believed, not captured."},
+		{"Pull request lifecycle", "TestConsumerPullRequestLifecycle", "https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request", "One authorized actor and PR; REST/GraphQL agreement is not independent live evidence."},
+		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
+		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
+		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
+	}
+}
+
+type event struct {
+	Action string `json:"Action"`
+	Test   string `json:"Test"`
+	Output string `json:"Output"`
+}
+
+const (
+	pass = "pass"
+	fail = "fail"
+)
+
+type result struct {
+	status string
+}
+
+// evaluate requires a terminal pass for the exact registered name and rejects
+// skipped or failed descendants even if a malformed stream reports a pass.
+func evaluate(cases []contract, events []event) []result {
+	results := make([]result, len(cases))
+	for i, c := range cases {
+		status := "missing"
+		for _, e := range events {
+			// A skipped parent prevents its registered children from running.
+			if e.Action == "skip" && e.Test != "" && strings.HasPrefix(c.test, e.Test+"/") && status != fail {
+				status = "skipped"
+			}
+			if e.Test != c.test && !strings.HasPrefix(e.Test, c.test+"/") {
+				continue
+			}
+			switch e.Action {
+			case fail:
+				status = fail
+			case "skip":
+				if status != fail {
+					status = "skipped"
+				}
+			case pass:
+				if e.Test == c.test && status == "missing" {
+					status = pass
+				}
+			}
+		}
+		results[i] = result{status: status}
+	}
+	return results
+}
+
+func parse(r io.Reader) ([]event, error) {
+	dec := json.NewDecoder(r)
+	var events []event
+	for {
+		var e event
+		if err := dec.Decode(&e); err != nil {
+			if errors.Is(err, io.EOF) {
+				return events, nil
+			}
+			return events, fmt.Errorf("decode go test JSON: %w", err)
+		}
+		events = append(events, e)
+	}
+}
+
+func selection(cases []contract) string {
+	parents := map[string]bool{}
+	for _, c := range cases {
+		parent, _, _ := strings.Cut(c.test, "/")
+		parents[regexp.QuoteMeta(parent)] = true
+	}
+	names := make([]string, 0, len(parents))
+	for name := range parents {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return "^(" + strings.Join(names, "|") + ")$"
+}
+
+func report(w io.Writer, cases []contract, events []event, runErr, parseErr error, stderr string) bool {
+	results := evaluate(cases, events)
+	ok := len(cases) > 0 && runErr == nil && parseErr == nil
+	counts := map[string]int{}
+	lines := []string{"Offline contract examples (registered examples only; NOT API coverage)\n"}
+	for i, c := range cases {
+		status := results[i].status
+		counts[status]++
+		if status != pass {
+			ok = false
+		}
+		lines = append(lines, fmt.Sprintf("[%s] %s — internal/server/%s\n  Source: %s\n  Limits: %s\n", status, c.name, c.test, c.source, c.limitations))
+	}
+	lines = append(lines, fmt.Sprintf("Registered examples: %d; pass %d, fail %d, skipped %d, missing %d\n", len(cases), counts[pass], counts[fail], counts["skipped"], counts["missing"]))
+	if !ok {
+		lines = append(lines, fmt.Sprintf("Diagnostics: go test error: %v; JSON error: %v\n", runErr, parseErr))
+		for _, e := range events {
+			lines = append(lines, e.Output)
+		}
+		lines = append(lines, stderr)
+	}
+	_, err := io.WriteString(w, strings.Join(lines, ""))
+	return ok && err == nil
+}
+
+func main() {
+	cases := registry()
+	cmd := exec.Command("go", "test", "-json", "-count=1", "-run", selection(cases), "./internal/server") //nolint:gosec,noctx // Fixed local command; the runner inherits the caller's lifetime.
+	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOSUMDB=off")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	events, parseErr := parse(bytes.NewReader(stdout.Bytes()))
+	diagnostics := stderr.String()
+	if parseErr != nil {
+		diagnostics += "\nRaw go test output:\n" + stdout.String()
+	}
+	if !report(os.Stdout, cases, events, runErr, parseErr, diagnostics) {
+		os.Exit(1)
+	}
+}
