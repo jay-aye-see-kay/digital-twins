@@ -12,5 +12,8 @@ func graphqlShapeDeclarations() []Declared {
 	return []Declared{
 		{Cause: causeTeams, Reason: reason, Scenario: scGraphQLShape, Steps: []int{10}, Where: "body.teams[*", Kind: DivMissing},
 		{Cause: causeTeams, Reason: reason, Scenario: scGraphQLShape, Steps: []int{12, 14, 16, 18, 20}, Where: "body.data.*reviewRequests.nodes[*", Kind: DivMissing},
+		// The teardown's close (pulls/update, now the twin's) answers with
+		// the pull request, its requested_teams included.
+		{Cause: causeTeams, Reason: reason, Scenario: scGraphQLShape, Steps: []int{68}, Where: "body.requested_teams[*", Kind: DivMissing},
 	}
 }

@@ -270,6 +270,12 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// Card 112: a fork.
 	"repos/create-fork":           {orgdomain.TypeRepoForked},
 	"repos/create-using-template": {orgdomain.TypeRepoGenerated},
+
+	// Milestone 4: a pull request edited, closed and reopened. The lab's
+	// acts of these types are each a pulls/update PATCH in every recording
+	// that sends one (pr-bumps, ties, edges, diffs, diff-lines, merge-gate,
+	// push-lag, review-extras, review-decision, forks, graphql-shape).
+	"pulls/update": {prdomain.TypePREdited, prdomain.TypePRClosed, prdomain.TypePRReopened},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

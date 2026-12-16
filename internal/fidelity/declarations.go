@@ -98,6 +98,8 @@ func Declarations() []Declared {
 		searchDeclarations(),
 		// card 116: declarations_116_pr_metadata.go
 		prMetadataDeclarations(),
+		// pulls/update: declarations_pr_update.go
+		pullUpdateDeclarations(),
 	)
 }
 

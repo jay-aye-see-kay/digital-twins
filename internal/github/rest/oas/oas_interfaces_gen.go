@@ -441,6 +441,10 @@ type PullsListRes interface {
 	pullsListRes()
 }
 
+type PullsUpdateRes interface {
+	pullsUpdateRes()
+}
+
 type RateLimitGetRes interface {
 	rateLimitGetRes()
 }

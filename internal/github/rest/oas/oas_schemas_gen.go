@@ -7419,6 +7419,7 @@ func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
 func (*BasicError) pullsListFilesRes()                              {}
+func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
@@ -35617,6 +35618,98 @@ func (o OptPullRequestReviewCommentSubjectType) Or(d PullRequestReviewCommentSub
 	return d
 }
 
+// NewOptPullsUpdateReq returns new OptPullsUpdateReq with value set to v.
+func NewOptPullsUpdateReq(v PullsUpdateReq) OptPullsUpdateReq {
+	return OptPullsUpdateReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsUpdateReq is optional PullsUpdateReq.
+type OptPullsUpdateReq struct {
+	Value PullsUpdateReq
+	Set   bool
+}
+
+// IsSet returns true if OptPullsUpdateReq was set.
+func (o OptPullsUpdateReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsUpdateReq) Reset() {
+	var v PullsUpdateReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsUpdateReq) SetTo(v PullsUpdateReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsUpdateReq) Get() (v PullsUpdateReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsUpdateReq) Or(d PullsUpdateReq) PullsUpdateReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsUpdateReqState returns new OptPullsUpdateReqState with value set to v.
+func NewOptPullsUpdateReqState(v PullsUpdateReqState) OptPullsUpdateReqState {
+	return OptPullsUpdateReqState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsUpdateReqState is optional PullsUpdateReqState.
+type OptPullsUpdateReqState struct {
+	Value PullsUpdateReqState
+	Set   bool
+}
+
+// IsSet returns true if OptPullsUpdateReqState was set.
+func (o OptPullsUpdateReqState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsUpdateReqState) Reset() {
+	var v PullsUpdateReqState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsUpdateReqState) SetTo(v PullsUpdateReqState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsUpdateReqState) Get() (v PullsUpdateReqState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsUpdateReqState) Or(d PullsUpdateReqState) PullsUpdateReqState {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRateLimit returns new OptRateLimit with value set to v.
 func NewOptRateLimit(v RateLimit) OptRateLimit {
 	return OptRateLimit{
@@ -43395,7 +43488,8 @@ func (s *PullRequest) SetChangedFiles(val int) {
 	s.ChangedFiles = val
 }
 
-func (*PullRequest) pullsGetRes() {}
+func (*PullRequest) pullsGetRes()    {}
+func (*PullRequest) pullsUpdateRes() {}
 
 type PullRequestBase struct {
 	Label string     `json:"label"`
@@ -45647,6 +45741,115 @@ func (s *PullsListReviewsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *PullsListReviewsOKHeaders) SetResponse(val []PullRequestReview) {
 	s.Response = val
+}
+
+type PullsUpdateReq struct {
+	// The title of the pull request.
+	Title OptString `json:"title"`
+	// The contents of the pull request.
+	Body OptString `json:"body"`
+	// State of this Pull Request. Either `open` or `closed`.
+	State OptPullsUpdateReqState `json:"state"`
+	// The name of the branch you want your changes pulled into. This should be an existing branch on the
+	// current repository. You cannot update the base branch on a pull request to point to another
+	// repository.
+	Base OptString `json:"base"`
+	// Indicates whether [maintainers can modify] the pull request.
+	//
+	// [maintainers can modify]: https://docs.github.com/articles/allowing-changes-to-a-pull-request-branch-created-from-a-fork/
+	MaintainerCanModify OptBool `json:"maintainer_can_modify"`
+}
+
+// GetTitle returns the value of Title.
+func (s *PullsUpdateReq) GetTitle() OptString {
+	return s.Title
+}
+
+// GetBody returns the value of Body.
+func (s *PullsUpdateReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetState returns the value of State.
+func (s *PullsUpdateReq) GetState() OptPullsUpdateReqState {
+	return s.State
+}
+
+// GetBase returns the value of Base.
+func (s *PullsUpdateReq) GetBase() OptString {
+	return s.Base
+}
+
+// GetMaintainerCanModify returns the value of MaintainerCanModify.
+func (s *PullsUpdateReq) GetMaintainerCanModify() OptBool {
+	return s.MaintainerCanModify
+}
+
+// SetTitle sets the value of Title.
+func (s *PullsUpdateReq) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetBody sets the value of Body.
+func (s *PullsUpdateReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetState sets the value of State.
+func (s *PullsUpdateReq) SetState(val OptPullsUpdateReqState) {
+	s.State = val
+}
+
+// SetBase sets the value of Base.
+func (s *PullsUpdateReq) SetBase(val OptString) {
+	s.Base = val
+}
+
+// SetMaintainerCanModify sets the value of MaintainerCanModify.
+func (s *PullsUpdateReq) SetMaintainerCanModify(val OptBool) {
+	s.MaintainerCanModify = val
+}
+
+// State of this Pull Request. Either `open` or `closed`.
+type PullsUpdateReqState string
+
+const (
+	PullsUpdateReqStateOpen   PullsUpdateReqState = "open"
+	PullsUpdateReqStateClosed PullsUpdateReqState = "closed"
+)
+
+// AllValues returns all PullsUpdateReqState values.
+func (PullsUpdateReqState) AllValues() []PullsUpdateReqState {
+	return []PullsUpdateReqState{
+		PullsUpdateReqStateOpen,
+		PullsUpdateReqStateClosed,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsUpdateReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsUpdateReqStateOpen:
+		return []byte(s), nil
+	case PullsUpdateReqStateClosed:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsUpdateReqState) UnmarshalText(data []byte) error {
+	switch PullsUpdateReqState(data) {
+	case PullsUpdateReqStateOpen:
+		*s = PullsUpdateReqStateOpen
+		return nil
+	case PullsUpdateReqStateClosed:
+		*s = PullsUpdateReqStateClosed
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Ref: #/components/schemas/rate-limit
@@ -58789,6 +58992,7 @@ func (*ValidationError) orgsUpdateRes()                                         
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}
+func (*ValidationError) pullsUpdateRes()                                        {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}

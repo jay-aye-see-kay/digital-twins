@@ -396,3 +396,8 @@ repos/get-hash-algorithm                       | repo                           
 repos/create-fork                              |                                          | -
 repos/create-using-template                    | public_repo, repo                        | -
 search/commits                                 |                                          | -
+# Pull request writes (milestone 4), captured: every pulls/update 200 (pr-bumps
+# 021, 029, 367 and 375, and the cleanup closes of ties, edges, diffs,
+# diff-lines, merge-gate, push-lag, review-extras, forks and graphql-shape)
+# sends "". No 404 was captured.
+pulls/update                                   |                                          | -

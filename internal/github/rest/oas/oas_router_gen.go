@@ -146,6 +146,9 @@ var (
 	rn179AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
+	rn157AllowedHeaders = map[string]string{
+		"PATCH": "Content-Type",
+	}
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
@@ -4566,12 +4569,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												args[1],
 												args[2],
 											}, elemIsEscaped, w, r)
+										case "PATCH":
+											s.handlePullsUpdateRequest([3]string{
+												args[0],
+												args[1],
+												args[2],
+											}, elemIsEscaped, w, r)
 										default:
 											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "GET",
-												allowedHeaders: nil,
+												allowedMethods: "GET,PATCH",
+												allowedHeaders: rn157AllowedHeaders,
 												acceptPost:     "",
-												acceptPatch:    "",
+												acceptPatch:    "application/json",
 											})
 										}
 
@@ -11146,6 +11155,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 											r.name = PullsGetOperation
 											r.summary = "Get a pull request"
 											r.operationID = "pulls/get"
+											r.operationGroup = ""
+											r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}"
+											r.args = args
+											r.count = 3
+											return r, true
+										case "PATCH":
+											r.name = PullsUpdateOperation
+											r.summary = "Update a pull request"
+											r.operationID = "pulls/update"
 											r.operationGroup = ""
 											r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}"
 											r.args = args

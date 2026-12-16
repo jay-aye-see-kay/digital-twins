@@ -150,7 +150,7 @@ func chapters() []struct {
 		name string
 		acts []act
 	}{
-		{Setup, slices.Concat(setup(), mojomboProfile(), restored())}, {"pr-bumps", prBumps()}, {"review-decision", reviewDecision()}, {"bump-timing", bumpTiming()},
+		{Setup, slices.Concat(setup(), mojomboProfile(), restored(), graphqlShapeEarlier())}, {"pr-bumps", prBumps()}, {"review-decision", reviewDecision()}, {"bump-timing", bumpTiming()},
 		{"ties", ties()}, {"edges", edges()}, {"diffs", diffs()}, {"diff-lines", diffLines()},
 		// 2026-12-02, one file each (card 029). validation and pr-orders only
 		// read, so they have no chapter.

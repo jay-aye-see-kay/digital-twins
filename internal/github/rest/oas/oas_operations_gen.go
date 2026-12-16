@@ -148,6 +148,7 @@ const (
 	PullsListReviewCommentsOperation                            OperationName = "PullsListReviewComments"
 	PullsListReviewCommentsForRepoOperation                     OperationName = "PullsListReviewCommentsForRepo"
 	PullsListReviewsOperation                                   OperationName = "PullsListReviews"
+	PullsUpdateOperation                                        OperationName = "PullsUpdate"
 	RateLimitGetOperation                                       OperationName = "RateLimitGet"
 	ReactionsCreateForIssueOperation                            OperationName = "ReactionsCreateForIssue"
 	ReactionsCreateForIssueCommentOperation                     OperationName = "ReactionsCreateForIssueComment"

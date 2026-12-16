@@ -136,6 +136,16 @@ The caps of 250 commits and 3000 files; label order; the reactions lists' `Link`
 
 Issue comments carry `performed_via_github_app` (`null`: no App comments through the API; a bot's comment answers not implemented rather than guess its App) and `minimized` (`null`: nothing minimises a comment), as GitHub sends them (observed). `pin` is sent always since card 094 (null while unpinned), and `minimized` is `{reason}` once a comment is hidden ([issue comments](domain-issues.md#issue-comments)).
 
+## Writes
+
+`PATCH /repos/{o}/{r}/pulls/{n}` (`pulls/update`, [`service_pr_write.go`](../internal/github/rest/service_pr_write.go)) is a command handler ([event log](event-log.md#writes)) on the events a seed tells: a changed `title` or `body` is one `pr_edited`, then `state` `closed` on an open pull request is `pr_closed` and `open` on a closed one `pr_reopened`, appended together at one second. Who may is the domain's rule: the author or someone with write. The 200 is the pull request exactly as `pulls/get` reads it straight after, in both API versions.
+
+- **Captured** (`pr-bumps` 021, 029, 367 and 375; the cleanup closes of `ties`, `edges`, `diffs`, `diff-lines`, `merge-gate`, `push-lag`, `review-extras`, `review-decision`, `forks` and `graphql-shape`): the author's retitle, body edit, close and reopen, and an admin's close, each a 200 with `pulls/get`'s keys, `X-Accepted-OAuth-Scopes: ""`, no `Last-Modified` and no `Deprecation` in 2022-11-28. `TestPullUpdateContract` checks the twin against capture 021 and the pinned description's body properties and documented responses (200, 403, 422).
+- **Believed**: a field sent at its current value, `{}` or no body appends nothing and bumps nothing (as `issues/update` is captured to); `state: closed` on a merged pull request changes nothing (its REST state is `closed`); an archived repository is the 403 the other writes give.
+- **Not implemented** (501, naming it, appending nothing): a `base` other than the current one (GitHub records a `base_ref_changed` event the twin's timelines don't model yet), a `maintainer_can_modify` other than the current value, a body the generated decoder refuses (`state` outside its enum, a non-string `title`, `body: null`), and every refusal, as no capture shows GitHub's answer: another user's pull request without write, an empty title, reopening a merged pull request or one whose head branch is gone or that another open pull request duplicates. An installation token's write is not implemented, as for the issue writes.
+
+To capture: the 403 for a reader editing someone else's pull request, the 422s for an empty title, a bad `state`, reopening a merged pull request and a deleted head branch, a base change (its 200 and its `base_ref_changed` event), `maintainer_can_modify` on a fork, and a 404.
+
 ## Deferred
 
 In [`tasks/backlog/rest-pull-request-extras.md`](../tasks/backlog/rest-pull-request-extras.md): `rebaseable`, and `stack`. Plain issues are the issues domain, not modelled.

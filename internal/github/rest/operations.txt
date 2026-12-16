@@ -332,3 +332,6 @@ repos/get-hash-algorithm
 repos/create-fork
 repos/create-using-template
 search/commits
+# Pull request writes (milestone 4): a pull request's title and body edited,
+# and the pull request closed and reopened (docs/rest-pull-requests.md#writes)
+pulls/update

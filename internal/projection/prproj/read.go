@@ -89,9 +89,11 @@ type Pull struct {
 	// the fork is gone (captured: true at forks 048).
 	IsCrossRepository bool
 	// MaintainerCanModify says the base's maintainers may push to a fork's
-	// head branch: what the opener allowed, while the fork exists (captured
-	// false after the fork was deleted, forks 047; believed: the deletion,
-	// not the close before it, turned it off).
+	// head branch: what the opener allowed, while the pull request is open
+	// and the fork exists (captured: true while open, forks 017 to 038, and
+	// false in the close's own answer, 045, with the fork still there, and
+	// after the fork was deleted, 047). Believed: a merged one is false too,
+	// and a reopened one has the opener's flag again (the flag is kept).
 	MaintainerCanModify bool
 	Author              orgproj.Account
 	// AuthorAssociation is computed on read (read_assoc.go).
@@ -503,7 +505,7 @@ func (e *env) head(ctx context.Context, p *Pull, x pullRow) error {
 	case err != nil:
 		return err
 	}
-	p.HeadRepository, p.MaintainerCanModify = &rp, x.maintainer != 0
+	p.HeadRepository, p.MaintainerCanModify = &rp, x.maintainer != 0 && p.State == prdomain.Open
 	return nil
 }
 

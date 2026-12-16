@@ -316,3 +316,6 @@ repos/get-hash-algorithm                       | metadata=read
 repos/create-fork                              | administration=write,contents=read
 repos/create-using-template                    | administration=write,contents=read
 search/commits                                 | allows_permissionless_access=true
+# Pull request writes (milestone 4), believed: GitHub's "Permissions
+# required for GitHub Apps" lists the update under pull requests.
+pulls/update                                   | pull_requests=write
