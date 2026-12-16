@@ -25,6 +25,7 @@ func registry() []contract {
 	return []contract{
 		{"Ingestion as a user", "TestReadOnlyIngestionWorkflow/user", pagination, "Offline seeded world; pagination under change is believed, not captured."},
 		{"Ingestion as an installation", "TestReadOnlyIngestionWorkflow/installation", pagination, "Offline seeded world; pagination under change is believed, not captured."},
+		{"Open a pull request", "TestConsumerOpensPullRequest", "https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request", "Same-repository branch, read back through REST and GraphQL; not issue conversion or App writes."},
 		{"Pull request lifecycle", "TestConsumerPullRequestLifecycle", "https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request", "One authorized actor and PR; REST/GraphQL agreement is not independent live evidence."},
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},

@@ -215,31 +215,7 @@ func (c ingestClient) reviews(id string) map[int]string {
 func TestReadOnlyIngestionWorkflow(t *testing.T) {
 	for _, viewer := range []struct{ name, token string }{{"user", world.Token(world.Alice)}, {"installation", world.AppToken}} {
 		t.Run(viewer.name, func(t *testing.T) {
-			seed, err := world.StoryJSONL("sync-window")
-			if err != nil {
-				t.Fatal(err)
-			}
-			clk, err := clock.NewStep(start(), 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := tw.Close(); err != nil {
-					t.Error(err)
-				}
-			})
-			h, err := New(tw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			srv := httptest.NewServer(h)
-			t.Cleanup(srv.Close)
-			f := &fixture{t: t, twin: tw, srv: srv}
-			c := ingestClient{t: t, f: f, token: viewer.token}
+			c := newIngestClient(t, viewer.token)
 			repos := c.discover()
 			repoID := repos[world.RepoSync]
 			if repoID == "" {
@@ -268,111 +244,156 @@ func TestReadOnlyIngestionWorkflow(t *testing.T) {
 					t.Fatalf("comment %d: %q", i, bodies[i])
 				}
 			}
-			if repos[world.RepoAPI] == "" {
-				t.Fatalf("discovery missed %s", world.RepoAPI)
-			}
-			var api3 ingestPull
-			for _, p := range c.pulls(repos[world.RepoAPI], "") {
-				if p.Number == 3 {
-					api3 = p
-				}
-			}
-			if api3.ID == "" {
-				t.Fatal("API pull request #3 missing")
-			}
-			reviewID := c.reviews(api3.ID)[85]
-			if reviewID == "" {
-				t.Fatal("review #85 missing")
-			}
-			const reviewQuery = `query($id: ID!) { node(id: $id) { ... on PullRequestReview { databaseId body comments(first: 10) { nodes { databaseId body path } } } } }`
-			var review struct {
-				Node *struct {
-					DatabaseID int `json:"databaseId"`
-					Body       string
-					Comments   struct {
-						Nodes []struct {
-							DatabaseID int `json:"databaseId"`
-							Body, Path string
-						}
-					}
-				}
-			}
-			c.query(reviewQuery, map[string]any{"id": reviewID}, &review)
-			if review.Node == nil || review.Node.DatabaseID != 85 {
-				t.Fatalf("review lookup: %+v", review.Node)
-			}
-			found := false
-			for _, comment := range review.Node.Comments.Nodes {
-				if comment.DatabaseID == 85001 && comment.Path == "config.go" && comment.Body != "" {
-					found = true
-				}
-			}
-			if !found {
-				t.Fatalf("review comments: %+v", review.Node.Comments.Nodes)
-			}
-			// Review comment edits do not bump the PR (observed in
-			// docs/raw-captures.md). A checkpoint on PRs alone cannot detect
-			// them; refresh children independently.
-			editComment := `{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Refreshed child"}}`
-			if r := f.do(http.MethodPost, "/_twin/events", "", editComment); r.status != http.StatusOK {
-				t.Fatalf("edit comment: %d %s", r.status, r.body)
-			}
-			for _, p := range c.pulls(repos[world.RepoAPI], "") {
-				if p.Number == 3 && p.UpdatedAt != api3.UpdatedAt {
-					t.Fatalf("review edit bumped pull: %s -> %s", api3.UpdatedAt, p.UpdatedAt)
-				}
-			}
-			c.query(reviewQuery, map[string]any{"id": reviewID}, &review)
-			found = false
-			for _, comment := range review.Node.Comments.Nodes {
-				if comment.DatabaseID == 85001 && comment.Body == "Refreshed child" {
-					found = true
-				}
-			}
-			if !found {
-				t.Fatalf("refreshed review comments: %+v", review.Node.Comments.Nodes)
-			}
-			watermark := initial[0].UpdatedAt
-			tied := c.pulls(repoID, watermark)
-			if len(tied) != 5 {
-				t.Fatalf("inclusive checkpoint missed ties: %+v", tied)
-			}
-			appendEdit := func(number int, body string) {
-				t.Helper()
-				event := fmt.Sprintf(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/sync","number":%d,"body":%q}}`, number, body)
-				if r := f.do(http.MethodPost, "/_twin/events", "", event); r.status != http.StatusOK {
-					t.Fatalf("append event: %d %s", r.status, r.body)
-				}
-			}
-			// Moving an unread item ahead of a keyset cursor can hide it for
-			// this traversal. The next inclusive pass must recover it. The
-			// under-change behavior is believed, not a live capture; capture a
-			// multi-page UPDATED_AT traversal with an intervening edit.
-			moving := c.pullsDuring(repoID, "", func() { appendEdit(1, "first change") })
-			for _, p := range moving {
-				if p.Number == 1 {
-					t.Fatalf("moved item unexpectedly remained behind cursor: %+v", p)
-				}
-			}
-			changed := c.pulls(repoID, watermark)
-			for _, p := range changed {
-				cache[p.Number] = p
-			}
-			if cache[1].Body != "first change" {
-				t.Fatalf("first incremental update: %+v", cache[1])
-			}
-			watermark = changed[0].UpdatedAt
-			appendEdit(2, "second change at checkpoint")
-			changed = c.pulls(repoID, watermark)
-			for _, p := range changed {
-				cache[p.Number] = p
-			}
-			if len(changed) != 2 || cache[2].Body != "second change at checkpoint" || cache[1].UpdatedAt != cache[2].UpdatedAt || len(cache) != 8 {
-				t.Fatalf("incremental tie: changed=%+v cache=%+v", changed, cache)
-			}
-			if len(c.comments(cache[6].ID)) != 5 {
-				t.Fatal("children changed unexpectedly")
-			}
+			c.checkReviewRefresh(repos[world.RepoAPI])
+			c.checkIncremental(repoID, initial[0].UpdatedAt, cache)
 		})
+	}
+}
+
+func newIngestClient(t *testing.T, token string) ingestClient {
+	t.Helper()
+	seed, err := world.StoryJSONL("sync-window")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk, err := clock.NewStep(start(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := tw.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	h, err := New(tw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, twin: tw, srv: srv}
+	return ingestClient{t: t, f: f, token: token}
+}
+
+func (c ingestClient) thirdPull(repoID string) ingestPull {
+	t := c.t
+	if repoID == "" {
+		t.Fatalf("discovery missed %s", world.RepoAPI)
+	}
+	var api3 ingestPull
+	for _, p := range c.pulls(repoID, "") {
+		if p.Number == 3 {
+			api3 = p
+		}
+	}
+	if api3.ID == "" {
+		t.Fatal("API pull request #3 missing")
+	}
+	return api3
+}
+
+func (c ingestClient) checkReviewRefresh(repoID string) {
+	t, f := c.t, c.f
+	api3 := c.thirdPull(repoID)
+	reviewID := c.reviews(api3.ID)[85]
+	if reviewID == "" {
+		t.Fatal("review #85 missing")
+	}
+	const reviewQuery = `query($id: ID!) { node(id: $id) { ... on PullRequestReview { databaseId body comments(first: 10) { nodes { databaseId body path } } } } }`
+	var review struct {
+		Node *struct {
+			DatabaseID int `json:"databaseId"`
+			Body       string
+			Comments   struct {
+				Nodes []struct {
+					DatabaseID int `json:"databaseId"`
+					Body, Path string
+				}
+			}
+		}
+	}
+	c.query(reviewQuery, map[string]any{"id": reviewID}, &review)
+	if review.Node == nil || review.Node.DatabaseID != 85 {
+		t.Fatalf("review lookup: %+v", review.Node)
+	}
+	found := false
+	for _, comment := range review.Node.Comments.Nodes {
+		if comment.DatabaseID == 85001 && comment.Path == "config.go" && comment.Body != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("review comments: %+v", review.Node.Comments.Nodes)
+	}
+	// Review comment edits do not bump the PR (observed in
+	// docs/raw-captures.md). A checkpoint on PRs alone cannot detect
+	// them; refresh children independently.
+	editComment := `{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Refreshed child"}}`
+	if r := f.do(http.MethodPost, "/_twin/events", "", editComment); r.status != http.StatusOK {
+		t.Fatalf("edit comment: %d %s", r.status, r.body)
+	}
+	if p := c.thirdPull(repoID); p.ID != api3.ID || p.UpdatedAt != api3.UpdatedAt {
+		t.Fatalf("review edit changed parent: %+v -> %+v", api3, p)
+	}
+	c.query(reviewQuery, map[string]any{"id": reviewID}, &review)
+	if review.Node == nil || review.Node.DatabaseID != 85 {
+		t.Fatalf("lost review after edit: %+v", review.Node)
+	}
+	found = false
+	for _, comment := range review.Node.Comments.Nodes {
+		if comment.DatabaseID == 85001 && comment.Body == "Refreshed child" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("refreshed review comments: %+v", review.Node.Comments.Nodes)
+	}
+}
+
+func (c ingestClient) checkIncremental(repoID, watermark string, cache map[int]ingestPull) {
+	t, f := c.t, c.f
+	tied := c.pulls(repoID, watermark)
+	if len(tied) != 5 {
+		t.Fatalf("inclusive checkpoint missed ties: %+v", tied)
+	}
+	appendEdit := func(number int, body string) {
+		t.Helper()
+		event := fmt.Sprintf(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/sync","number":%d,"body":%q}}`, number, body)
+		if r := f.do(http.MethodPost, "/_twin/events", "", event); r.status != http.StatusOK {
+			t.Fatalf("append event: %d %s", r.status, r.body)
+		}
+	}
+	// Moving an unread item ahead of a keyset cursor can hide it for
+	// this traversal. The next inclusive pass must recover it. The
+	// under-change behavior is believed, not a live capture; capture a
+	// multi-page UPDATED_AT traversal with an intervening edit.
+	moving := c.pullsDuring(repoID, "", func() { appendEdit(1, "first change") })
+	for _, p := range moving {
+		if p.Number == 1 {
+			t.Fatalf("moved item unexpectedly remained behind cursor: %+v", p)
+		}
+	}
+	changed := c.pulls(repoID, watermark)
+	for _, p := range changed {
+		cache[p.Number] = p
+	}
+	if cache[1].Body != "first change" {
+		t.Fatalf("first incremental update: %+v", cache[1])
+	}
+	watermark = changed[0].UpdatedAt
+	appendEdit(2, "second change at checkpoint")
+	changed = c.pulls(repoID, watermark)
+	for _, p := range changed {
+		cache[p.Number] = p
+	}
+	if len(changed) != 2 || cache[2].Body != "second change at checkpoint" || cache[1].UpdatedAt != cache[2].UpdatedAt || len(cache) != 8 {
+		t.Fatalf("incremental tie: changed=%+v cache=%+v", changed, cache)
+	}
+	if len(c.comments(cache[6].ID)) != 5 {
+		t.Fatal("children changed unexpectedly")
 	}
 }

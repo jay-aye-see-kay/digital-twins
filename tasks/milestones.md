@@ -1,6 +1,6 @@
 # Milestones
 
-> Where the twin is heading, one GitHub domain at a time, each taken to 100% fidelity for reads and writes over REST (both API versions), GraphQL and git before the next starts.
+> Where the twin is heading, 100% fidelity for reads and writes over REST (both API versions), GraphQL and git. Ship supported workflows across domains while independent verification continues.
 
 Decided by Jack on 2026-12-03. A milestone's scope and what "100%" means for it are written down in [milestones-scope](../docs/milestones-scope.md) (card [047](done/047-domain-scopes.md)): a milestone is at 100% when its block in `mise run fidelity` reads MET. When a card finishes, its agent updates its milestone's row: the cards, and the score from `mise run fidelity`.
 
@@ -17,6 +17,8 @@ The counts are `go run ./cmd/scope summary`'s; the full lists are in [docs/scope
 Later, not planned yet: Actions, packages, checks, webhooks, Copilot data, the Buildkite twin.
 
 ## Evidence and readiness
+
+Track readiness per scenario, separately from the historical milestone scores. [Contract examples](../docs/contracts.md) can be completed offline against documented behaviour. The implementation queue need not wait for a missing viewer (including the writer App) or an unrelated recording. Keep those prerequisites for their actual capture and verification cards. No offline pass promotes a milestone to MET.
 
 [117](done/117-graphql-query-coverage.md) added selection coverage and original-request scoring. The historical status rows above do not certify capture coverage. Use `mise run fidelity` for current results and `MILESTONE=N go run ./cmd/fidelity graphql-coverage` for missing coordinates. Prefer targeted read-only runs on existing fixtures. A believed implementation can proceed offline, but only real evidence closes the corresponding verification gap.
 

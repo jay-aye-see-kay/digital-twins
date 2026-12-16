@@ -74,6 +74,11 @@ Don't emulate git: write real repos and serve them with real git.
 
 ## Fidelity
 
+Implement from the contract. Verify against reality. Report the difference honestly.
+
+- **Contract conformant** (offline, per scenario): implement documented semantics and exercise them through public interfaces with source-linked expectations. Register consumer examples in [the contract suite](docs/contracts.md). A missing recording or unavailable persona isn't a blocker for shipping a supported path. Mark unobserved rules believed and track concrete verification gaps. Don't invent defaults for missing state; explicitly reject unsupported cases before changing the world.
+- **Empirically verified** (per observation): compare against real GitHub. Passing contracts, agreement or schema checks never counts as recorded evidence. A contradictory recording needs investigation, not a looser assertion. Milestone MET retains its existing meaning.
+
 No fidelity test enters the suite until it has passed against real GitHub.
 
 1. Features first: the human says which behaviours the twin must cover; each becomes scenarios, and that list is the coverage map.
@@ -121,7 +126,7 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 
 Work is tracked as cards in `tasks/`: `ready/` (numbered, in order), `done/`, and `backlog/` (unnumbered ideas). When asked to grab the next task, follow [the tasks README](tasks/README.md): take the lowest-numbered card in `ready/` whose dependencies are all in `done/`, do it, add an Outcome, and move it to `done/` in the same commit.
 
-The work is heading through the domain milestones in [tasks/milestones.md](tasks/milestones.md): one GitHub domain at a time to 100% fidelity, reads and writes. When a card finishes, update its milestone's row.
+The work is heading through the domain milestones in [tasks/milestones.md](tasks/milestones.md): toward 100% fidelity for reads and writes. Prioritise working consumer workflows across domains; a pending capture need not stall independent implementation. When a card finishes, update its milestone's row.
 
 ## Feedback loop
 

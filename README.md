@@ -27,6 +27,16 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 Flags (each also an environment variable) choose the listen address, the seed file, the clock (`step`, `manual` or `wall`), its start and step, the random seed, and where the served repositories are written. `github-twin -h` lists them, and [docs/server.md](docs/server.md) explains them and the control plane. Point a consumer at it by setting its API base URL (Octokit's `baseUrl`, for example).
 
+## What can I exercise?
+
+Run `mise run contracts` in the dev shell for [offline workflow checks](docs/contracts.md). Each example names a source and its limits. This is a count of working examples, not a percentage of GitHub's API.
+
+- **Ingestion:** discover repositories as a user or installation, page through pull requests and children, resume at a tied timestamp and refresh review comments independently of the parent.
+- **Automation:** open a pull request between branches, follow its links, edit, close and reopen it, and read the result through REST and GraphQL. These examples use user credentials, not a writer App.
+- **Downloads:** follow archive and private file links locally.
+
+These checks exercise a seeded twin, not a production integration. Unsupported cases such as converting an issue into a pull request or changing its base are explicit, not simulated successes.
+
 ## Measuring fidelity
 
 Run `mise run fidelity` in the dev shell to replay real GitHub recordings offline. Compare [whole requests, individual values and coverage](docs/fidelity.md#whole-requests-and-regressions) separately. An implemented field need not have been observed on GitHub; a matching redirect alone doesn't test a download. Use `MILESTONE=4 go run ./cmd/fidelity graphql-coverage` to see the pull request evidence gaps.
