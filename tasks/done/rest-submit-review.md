@@ -1,0 +1,19 @@
+# REST submit-review
+
+> `pulls/submit-review` over REST: a pending review submitted with a verdict, keeping its identity and comments, visible to its author alone before and to everyone after, replayed against the recorded POST.
+
+Before this card `pulls/submit-review` was unimplemented: a pending review made by `pulls/create-review` (no `event`) could only be submitted by a seeded `review_submitted` naming it. The domain (`prdomain.ReviewSubmitted` with `Review`) and the projection already modelled the submission (card 034), and `lab/review_sources.go` already attributed `review-extras`' submission (04:09:11) to this operation.
+
+## Outcome
+
+Implemented in `internal/github/rest/service_pr_review_submit.go` ([REST pull requests: writes](../../docs/rest-pull-requests.md#writes)). The command handler authenticates (`writeGate`), finds the pull request (404) and the review as the viewer sees it (the node 404 `pulls/get-review` gives for someone else's pending review, the plain 404 for an ID that is no review of this pull request), gives the archived 403, and checks the body before it appends one `review_submitted` naming the review. The 200 is read from the projection, as `pulls/get-review` shows it: the same `id`, `node_id`, commit and comments (their IDs and creation times kept), the verdict, the new body or the pending one when none is sent, and `submitted_at`. `X-Accepted-OAuth-Scopes` is the captured `public_repo, repo` (unlike create-review's `""`).
+
+Named 501s before mutation: a pending review started on an earlier head (whether GitHub moves its `commit_id` isn't captured), an empty `body` over a pending body, a request for changes with no body sent or pending, a team asked to review, and every refusal no capture shows (a review already submitted, the author's verdict on their own pull request, a locked pull request without write, an empty `COMMENT`). A missing `event` is the decoder's 422.
+
+Metadata: `operations.txt`, `accepted_scopes.txt` (captured), `accepted_permissions.txt` (`pull_requests=write`, believed), `botWrites` (unmodelled), generated ogen code and routes, and the write gate test's `{review_id}` and body. `WriteEffects` lists `pulls/submit-review` for `review_submitted`, which the source-aware ownership narrows to the one act attributed to it. `testdata/unsupported.txt` lost only `review-extras` 24. No recording or declaration changed.
+
+Tests: `TestPullRequestSubmitReview` (identity, author-only before and visible after, comments, the ended request, a second submission refused), `TestPullRequestSubmitReviewKeepsBody`, `TestPullRequestSubmitReviewRefusals` and `TestPullRequestSubmitReviewUnmodelled` (each appends nothing; the pending review stays pending and its author's), `TestPullRequestSubmitReviewSpec`, `TestPullRequestSubmitReviewContract` (captures 007 and 024), the agreement suite's `TestReviewSubmitReadsBackAcrossAPIs` (non-authors while pending, every viewer after), the HTTP workflow `TestConsumerSubmitsPendingReview`, and `TestReviewSubmitOwnership` and `TestReviewSubmitOwnershipReplay` (the lab leaves out only 04:09:11; the replay of `review-extras` on the real handler has no divergence at 024; claimed but unserved fails; told by both makes the twin refuse the second submission).
+
+Offline `mise run fidelity`: 95.6% overall and writes 97.3% (unchanged at one decimal), `review-extras` 97.7% → 98.0%, 0 unexplained; step 024 now matches with no divergence. No mutation testing, and no contract registration.
+
+Gaps: the agreement suite still doesn't compare a pending review as its author sees it (REST leaves out `submitted_at` where GraphQL has null, and lists no pending comment; neither is declared). GraphQL's `submitPullRequestReview` and `addPullRequestReview` are not implemented. Still to capture: the refusals above, an empty `body` over a pending one, no `body` (believed to keep the pending one), and a submission after a push.

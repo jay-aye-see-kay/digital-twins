@@ -457,6 +457,10 @@ type PullsRequestReviewersRes interface {
 	pullsRequestReviewersRes()
 }
 
+type PullsSubmitReviewRes interface {
+	pullsSubmitReviewRes()
+}
+
 type PullsUpdateRes interface {
 	pullsUpdateRes()
 }

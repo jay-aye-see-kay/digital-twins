@@ -44131,6 +44131,7 @@ func (s *PullRequestReview) SetAuthorAssociation(val AuthorAssociation) {
 
 func (*PullRequestReview) pullsCreateReviewRes() {}
 func (*PullRequestReview) pullsGetReviewRes()    {}
+func (*PullRequestReview) pullsSubmitReviewRes() {}
 
 // Pull Request Review Comments are comments on a portion of the Pull Request's diff.
 // Ref: #/components/schemas/pull-request-review-comment
@@ -46282,6 +46283,96 @@ func (s *PullsRequestReviewersReq) SetTeamReviewers(val []string) {
 type PullsRequestReviewersUnprocessableEntity struct{}
 
 func (*PullsRequestReviewersUnprocessableEntity) pullsRequestReviewersRes() {}
+
+type PullsSubmitReviewForbidden BasicError
+
+func (*PullsSubmitReviewForbidden) pullsSubmitReviewRes() {}
+
+type PullsSubmitReviewNotFound BasicError
+
+func (*PullsSubmitReviewNotFound) pullsSubmitReviewRes() {}
+
+type PullsSubmitReviewReq struct {
+	// The body text of the pull request review.
+	Body OptString `json:"body"`
+	// The review action you want to perform. The review actions include: `APPROVE`, `REQUEST_CHANGES`, or
+	// `COMMENT`. When you leave this blank, the API returns HTTP 422 (Unrecognizable entity) and sets the
+	// review action state to `PENDING`, which means you will need to re-submit the pull request review
+	// using a review action.
+	Event PullsSubmitReviewReqEvent `json:"event"`
+}
+
+// GetBody returns the value of Body.
+func (s *PullsSubmitReviewReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetEvent returns the value of Event.
+func (s *PullsSubmitReviewReq) GetEvent() PullsSubmitReviewReqEvent {
+	return s.Event
+}
+
+// SetBody sets the value of Body.
+func (s *PullsSubmitReviewReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetEvent sets the value of Event.
+func (s *PullsSubmitReviewReq) SetEvent(val PullsSubmitReviewReqEvent) {
+	s.Event = val
+}
+
+// The review action you want to perform. The review actions include: `APPROVE`, `REQUEST_CHANGES`, or
+// `COMMENT`. When you leave this blank, the API returns HTTP 422 (Unrecognizable entity) and sets the
+// review action state to `PENDING`, which means you will need to re-submit the pull request review
+// using a review action.
+type PullsSubmitReviewReqEvent string
+
+const (
+	PullsSubmitReviewReqEventAPPROVE        PullsSubmitReviewReqEvent = "APPROVE"
+	PullsSubmitReviewReqEventREQUESTCHANGES PullsSubmitReviewReqEvent = "REQUEST_CHANGES"
+	PullsSubmitReviewReqEventCOMMENT        PullsSubmitReviewReqEvent = "COMMENT"
+)
+
+// AllValues returns all PullsSubmitReviewReqEvent values.
+func (PullsSubmitReviewReqEvent) AllValues() []PullsSubmitReviewReqEvent {
+	return []PullsSubmitReviewReqEvent{
+		PullsSubmitReviewReqEventAPPROVE,
+		PullsSubmitReviewReqEventREQUESTCHANGES,
+		PullsSubmitReviewReqEventCOMMENT,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsSubmitReviewReqEvent) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsSubmitReviewReqEventAPPROVE:
+		return []byte(s), nil
+	case PullsSubmitReviewReqEventREQUESTCHANGES:
+		return []byte(s), nil
+	case PullsSubmitReviewReqEventCOMMENT:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsSubmitReviewReqEvent) UnmarshalText(data []byte) error {
+	switch PullsSubmitReviewReqEvent(data) {
+	case PullsSubmitReviewReqEventAPPROVE:
+		*s = PullsSubmitReviewReqEventAPPROVE
+		return nil
+	case PullsSubmitReviewReqEventREQUESTCHANGES:
+		*s = PullsSubmitReviewReqEventREQUESTCHANGES
+		return nil
+	case PullsSubmitReviewReqEventCOMMENT:
+		*s = PullsSubmitReviewReqEventCOMMENT
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type PullsUpdateReq struct {
 	// The title of the pull request.
@@ -59911,6 +60002,7 @@ func (*ValidationErrorSimple) orgsCreateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsDeleteIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsUpdateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) pullsCreateReviewRes()                     {}
+func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 
 // Ref: #/components/schemas/verification

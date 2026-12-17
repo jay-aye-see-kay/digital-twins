@@ -417,3 +417,6 @@ pulls/remove-requested-reviewers               |                                
 # and 063, review-extras 007, 066 and 093) and the 422 (pr-bumps 319) send "".
 # No 404 was captured.
 pulls/create-review                            |                                          | -
+# pulls/submit-review (milestone 4), captured: the 200 (review-extras 024)
+# sends "public_repo, repo", unlike pulls/create-review. No 404 was captured.
+pulls/submit-review                            | public_repo, repo                        | -

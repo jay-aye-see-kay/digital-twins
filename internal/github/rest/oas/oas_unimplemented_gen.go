@@ -2471,6 +2471,30 @@ func (UnimplementedHandler) PullsRequestReviewers(ctx context.Context, req OptPu
 	return r, ht.ErrNotImplemented
 }
 
+// PullsSubmitReview implements pulls/submit-review operation.
+//
+// Submits a pending review for a pull request. For more information about creating a pending review
+// for a pull request, see "[Create a review for a pull request]."
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events
+//
+// [Create a review for a pull request]: https://docs.github.com/rest/pulls/reviews#create-a-review-for-a-pull-request
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) PullsSubmitReview(ctx context.Context, req *PullsSubmitReviewReq, params PullsSubmitReviewParams) (r PullsSubmitReviewRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsUpdate implements pulls/update operation.
 //
 // Draft pull requests are available in public repositories with GitHub Free and GitHub Free for

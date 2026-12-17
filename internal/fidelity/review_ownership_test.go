@@ -184,3 +184,100 @@ func TestReviewSourceOwnershipReplay(t *testing.T) {
 		t.Errorf("told and replayed: %v, want replay failure", err)
 	}
 }
+
+// reviewSubmitUnserved takes pulls/submit-review away from the twin, as
+// reviewCreateUnserved does pulls/create-review.
+func reviewSubmitUnserved(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !reviewEventsPath.MatchString(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		const op = "pulls/submit-review"
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusNotImplemented)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"message": "not implemented: " + op, "documentation_url": "https://docs.github.com/rest", "status": "501", "operation": op,
+		})
+	})
+}
+
+var reviewEventsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews/\d+/events$`)
+
+// withoutSubmitReview is WriteEffects as it was before the twin implemented
+// pulls/submit-review.
+func withoutSubmitReview() map[string][]eventlog.Type {
+	out := maps.Clone(WriteEffects)
+	delete(out, "pulls/submit-review")
+	return out
+}
+
+// TestReviewSubmitOwnership: claiming pulls/submit-review moves only
+// review-extras' submission of its pending review (04:09:11, step 024) out
+// of the lab; its start (create-review, 007's review_started), the
+// standalone comments and the later create-review stay where their own
+// claims put them.
+func TestReviewSubmitOwnership(t *testing.T) {
+	plan, err := lab.NewPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/submit-review": {prdomain.TypeReviewSubmitted}}))
+	if !changed {
+		t.Fatal("nothing moved")
+	}
+	if removed := removedReviewTimes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"2026-12-02T04:09:11Z"}) {
+		t.Errorf("removed %v, want only the submission at 04:09:11", removed)
+	}
+}
+
+// TestReviewSubmitOwnershipReplay replays review-extras with the twin's own
+// pulls/submit-review: the lab leaves out the submission the recording
+// sends (024), the twin makes it on the pending review create-review
+// started (007), and the reads after it (alpha's and bravo's) see the
+// submitted review. Claiming it without serving it fails the replay, and
+// telling it in both places makes the twin refuse the recorded submission.
+func TestReviewSubmitOwnershipReplay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("replays review-extras")
+	}
+	results, err := replayScenarioWith(scReviewExtras, WriteEffects, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{7, 24} {
+		r := step(results, n)
+		if r.Step.N != n || r.Step.Kind != KindWrite {
+			t.Fatalf("step %d: not a replayed write", n)
+		}
+		for _, d := range r.Divergences {
+			if d.Where == "status" || d.NotImplemented != "" {
+				t.Errorf("step %d: %s", n, d)
+			}
+		}
+	}
+	for n := 25; n <= 36; n++ {
+		for _, d := range step(results, n).Divergences {
+			if d.Where == "status" {
+				t.Errorf("step %d after the submission: %s", n, d)
+			}
+		}
+	}
+	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, reviewSubmitUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/submit-review") {
+		t.Errorf("claimed but unimplemented: %v", err)
+	}
+	// Told by the lab too, the submission reaches the twin already made:
+	// the twin refuses the second (a review already submitted, 501), so the
+	// recorded 200 diverges rather than a second verdict being appended.
+	told, err := replayScenarioWith(scReviewExtras, withoutSubmitReview(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := false
+	for _, d := range step(told, 24).Divergences {
+		refused = refused || (d.NotImplemented == "pulls/submit-review" && strings.Contains(d.String(), "already submitted"))
+	}
+	if !refused {
+		t.Errorf("told and replayed: step 24 %v, want the twin's refusal of a submitted review", step(told, 24).Divergences)
+	}
+}

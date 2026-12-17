@@ -294,6 +294,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// attributes to pulls/create-review (claimed); every lab review_started
 	// act is review-extras' two POSTs without an event (007 and 066).
 	"pulls/create-review": {prdomain.TypeReviewSubmitted, prdomain.TypeReviewStarted},
+	// A pending review submitted: review_submitted naming it, claimed only
+	// for the acts lab/review_sources.go attributes to pulls/submit-review
+	// (review-extras 024).
+	"pulls/submit-review": {prdomain.TypeReviewSubmitted},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

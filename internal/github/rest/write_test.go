@@ -141,7 +141,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	// name gets its own here.
 	params := strings.NewReplacer("{org}", "acme", "{owner}", "acme", "{repo}", "api", "{username}", "dave",
 		"{invitation_id}", "1", "{installation_id}", "1", "{key_id}", "1", "{ssh_signing_key_id}", "1",
-		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1")
+		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1")
 	n := 0
 	for i, op := range operations {
 		if !op.generated || op.method == http.MethodGet || op.method == http.MethodHead {
@@ -185,6 +185,7 @@ func gateBodies() map[string]string {
 		"repos/delete-file":                    `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
 		"pulls/create":                         `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
 		"pulls/remove-requested-reviewers":     `{"reviewers":["x"]}`,                                              // milestone 4
+		"pulls/submit-review":                  `{"event":"COMMENT"}`,                                              // milestone 4
 	}
 }
 

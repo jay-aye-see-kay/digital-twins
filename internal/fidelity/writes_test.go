@@ -75,11 +75,16 @@ func withEffects(extra map[string][]eventlog.Type) map[string][]eventlog.Type {
 // As run's, only the writes pr-bumps sends claim their events (sent):
 // updateIssue's issue_labeled mustn't take the lab's REST label acts.
 func replayWith(claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
+	return replayScenarioWith(scPRBumps, claims, wrap)
+}
+
+// replayScenarioWith is replayWith on the named lab scenario.
+func replayScenarioWith(name string, claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
 	plan, err := lab.NewPlan()
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
-	f, err := os.Open(Scenario{Name: scPRBumps}.RecordingPath(root))
+	f, err := os.Open(Scenario{Name: name}.RecordingPath(root))
 	if err != nil {
 		return nil, fmt.Errorf("recording: %w", err)
 	}
@@ -88,12 +93,12 @@ func replayWith(claims map[string][]eventlog.Type, wrap func(http.Handler) http.
 	if err != nil {
 		return nil, err
 	}
-	rec.Header.Recording = scPRBumps
+	rec.Header.Recording = name
 	sf, err := loadScope(root)
 	if err != nil {
 		return nil, err
 	}
-	seed, left := plan.Without(scPRBumps, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
+	seed, left := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
 	world := World{
 		Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
 		Implements: func(op string) bool { _, ok := claims[op]; return ok },

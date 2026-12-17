@@ -345,3 +345,6 @@ pulls/remove-requested-reviewers
 # A review submitted with a verdict and inline comments at lines on the
 # current head (docs/rest-pull-requests.md#writes)
 pulls/create-review
+# A pending review submitted with a verdict, keeping its identity and its
+# comments (docs/rest-pull-requests.md#writes)
+pulls/submit-review

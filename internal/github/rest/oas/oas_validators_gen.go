@@ -9298,6 +9298,42 @@ func (s *PullsRemoveRequestedReviewersReq) Validate() error {
 	return nil
 }
 
+func (s *PullsSubmitReviewReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Event.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "event",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s PullsSubmitReviewReqEvent) Validate() error {
+	switch s {
+	case "APPROVE":
+		return nil
+	case "REQUEST_CHANGES":
+		return nil
+	case "COMMENT":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *PullsUpdateReq) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer

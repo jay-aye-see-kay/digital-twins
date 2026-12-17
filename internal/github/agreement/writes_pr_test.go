@@ -156,3 +156,33 @@ func TestReviewCreateReadsBackAcrossAPIs(t *testing.T) {
 	}
 	check("acme/api#7")
 }
+
+// TestReviewSubmitReadsBackAcrossAPIs (milestone 4, pulls/submit-review):
+// alice starts a pending review on acme/api#7 with an inline comment and
+// submits it. While it is pending, every viewer but its author reads the
+// same through both APIs (neither shows it; the author's view isn't
+// compared, as no difference is declared for a pending review). Once
+// submitted, the review, each by ID, its comments, the pull request's
+// review comments and the pull request read back the same for every kind
+// of viewer.
+func TestReviewSubmitReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	check := func(subject string, who ...string) {
+		t.Helper()
+		for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
+			entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
+		}
+	}
+	pending := w.send("pending review", http.MethodPost, "/repos/acme/api/pulls/7/reviews", `{"body":"Drafting.","comments":[`+
+		`{"path":"middleware.go","line":14,"body":"On the log line."}]}`, http.StatusOK)
+	if pending["state"] != "PENDING" {
+		t.Fatalf("the pending review: %v", pending)
+	}
+	check("acme/api#7", "owen", "dana", "erin", "")
+	r := w.send("submit", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/reviews/%v/events", pending["id"]), `{"event":"COMMENT","body":"Submitted."}`, http.StatusOK)
+	if r["state"] != "COMMENTED" || r["id"] != pending["id"] {
+		t.Fatalf("the submitted review: %v", r)
+	}
+	check("acme/api#7", "owen", "alice", "dana", "erin", "")
+}
