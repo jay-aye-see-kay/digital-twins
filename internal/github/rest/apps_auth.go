@@ -267,6 +267,7 @@ pulls/create-review                             unmodelled
 pulls/submit-review                             unmodelled
 pulls/dismiss-review                            unmodelled
 pulls/delete-pending-review                     unmodelled
+pulls/create-review-comment                     unmodelled
 issues/create-comment                           unmodelled
 issues/update-comment                           unmodelled
 issues/delete-comment                           unmodelled

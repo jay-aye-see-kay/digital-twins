@@ -8664,6 +8664,29 @@ func (s PullRequestReviewCommentCopilotCodeReviewSourcesItemKind) Validate() err
 	}
 }
 
+func (s *PullRequestReviewCommentHeaders) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Response.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "Response",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s PullRequestReviewCommentSide) Validate() error {
 	switch s {
 	case "LEFT":
@@ -8946,6 +8969,107 @@ func (s PullRequestState) Validate() error {
 	case "open":
 		return nil
 	case "closed":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s *PullsCreateReviewCommentReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if value, ok := s.Side.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "side",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.StartSide.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "start_side",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.SubjectType.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "subject_type",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s PullsCreateReviewCommentReqSide) Validate() error {
+	switch s {
+	case "LEFT":
+		return nil
+	case "RIGHT":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s PullsCreateReviewCommentReqStartSide) Validate() error {
+	switch s {
+	case "LEFT":
+		return nil
+	case "RIGHT":
+		return nil
+	case "side":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s PullsCreateReviewCommentReqSubjectType) Validate() error {
+	switch s {
+	case "line":
+		return nil
+	case "file":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)

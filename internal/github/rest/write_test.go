@@ -187,6 +187,7 @@ func gateBodies() map[string]string {
 		"pulls/remove-requested-reviewers":     `{"reviewers":["x"]}`,                                              // milestone 4
 		"pulls/submit-review":                  `{"event":"COMMENT"}`,                                              // milestone 4
 		"pulls/dismiss-review":                 `{"message":"x"}`,                                                  // milestone 4
+		"pulls/create-review-comment":          `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
 	}
 }
 

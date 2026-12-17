@@ -354,3 +354,6 @@ pulls/dismiss-review
 # A pending review deleted by its author, with its comments
 # (docs/rest-pull-requests.md#writes)
 pulls/delete-pending-review
+# A review comment on its own: a new thread at a line, range or file of the
+# diff, made a one-comment COMMENTED review (docs/rest-pull-requests.md#writes)
+pulls/create-review-comment

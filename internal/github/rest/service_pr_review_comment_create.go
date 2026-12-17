@@ -1,0 +1,157 @@
+package rest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+)
+
+// Creating a review comment over REST (milestone 4,
+// docs/rest-pull-requests.md#writes): POST
+// /repos/{owner}/{repo}/pulls/{pull_number}/comments as a command handler
+// (write.go) on the domain's review_submitted with one comment and no body,
+// the event a seed tells: GitHub makes a comment on its own a one-comment
+// COMMENTED review (captured: each 201 names a pull_request_review_id of
+// its own). Who may, and where a comment may go, are the domain's rules
+// (prdomain.ReviewSubmitted): anyone who can see the repository (write on
+// a locked pull request), the author too, at a line or range of a side of
+// the pull request's diff now, or on a file in it. With in_reply_to it is a
+// reply in that comment's thread, as pulls/create-reply-for-review-comment
+// makes ("all parameters other than body in the request body are ignored",
+// the description; believed, not captured).
+//
+// Captured (review-extras 038, a file-level comment, and 052, a range of
+// lines 3 to 5 with start_side and side RIGHT; both the admin's, with the
+// head's commit_id): 201 with the comment as pulls/get-review-comment shows
+// it, Location its url, X-Accepted-OAuth-Scopes "".
+//
+// Not implemented, as the twin doesn't model them or no capture shows
+// GitHub's answer, each before anything is appended:
+//
+//   - a commit_id other than the pull request's head (GitHub places the
+//     comment on that commit's diff; the event places it on the head's);
+//   - a comment by position, with no line (and not on a file), a start_side
+//     other than its side or "side", or a start_side without start_line;
+//   - a file-level comment that also names a line, a range or a side
+//     (whether GitHub ignores them isn't captured);
+//   - a comment while a team is asked to review (as for create-review);
+//   - a reply to a reply, or to a comment of a pending review (see
+//     replySent);
+//   - every refusal: a locked pull request without write, a blank body, a
+//     place off the diff, and a commenter with a pending review (believed:
+//     GitHub's 422 "User can only have one pending review per pull
+//     request").
+
+// PullsCreateReviewComment is POST
+// /repos/{owner}/{repo}/pulls/{pull_number}/comments: a review comment on
+// its own, a new thread or a reply, 201 with it as
+// pulls/get-review-comment shows it and its Location.
+func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCreateReviewCommentReq, params oas.PullsCreateReviewCommentParams) (oas.PullsCreateReviewCommentRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
+	if err != nil {
+		return nil, err
+	}
+	if err := x.issueWritable(p.Repository, false); err != nil {
+		return nil, err
+	}
+	var comment prdomain.InlineComment
+	if to, ok := req.InReplyTo.Get(); ok {
+		comment, err = s.replySent(ctx, x, v, p, int64(to), req.Body)
+	} else {
+		comment, err = threadSent(x, p, req)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.commentAlone(ctx, x, v, p, comment)
+}
+
+// threadSent is a new thread's comment as the event places it, or the
+// operation's answer to what of it the twin doesn't model.
+func threadSent(x *exchange, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
+	if !strings.EqualFold(b.CommitID, p.HeadSHA) {
+		return prdomain.InlineComment{}, x.notImplemented("a review comment on a commit other than the pull request's head")
+	}
+	position := b.Position //nolint:staticcheck // SA1019: the deprecated position is read only to refuse it (501)
+	if b.SubjectType.Value == oas.PullsCreateReviewCommentReqSubjectTypeFile {
+		if position.Set || b.Line.Set || b.StartLine.Set || b.Side.Set || b.StartSide.Set {
+			return prdomain.InlineComment{}, x.notImplemented("a file-level review comment that names a line, range, position or side")
+		}
+		return prdomain.InlineComment{Path: b.Path, SubjectType: prdomain.OnFile, Body: b.Body}, nil
+	}
+	if b.StartSide.Value == oas.PullsCreateReviewCommentReqStartSideSide {
+		return prdomain.InlineComment{}, x.notImplemented(`a review comment's start_side "side"`)
+	}
+	return inlineCommentSent(x, oas.PullsCreateReviewReqCommentsItem{
+		Path: b.Path, Body: b.Body, Position: position, Line: b.Line, StartLine: b.StartLine,
+		Side:      oas.OptString{Value: string(b.Side.Value), Set: b.Side.Set},
+		StartSide: oas.OptString{Value: string(b.StartSide.Value), Set: b.StartSide.Set},
+	})
+}
+
+// replySent is a reply to the review comment to, of the pull request p as
+// the viewer sees it: the plain 404 for one that isn't there, is hidden
+// from the viewer, or is on another pull request (believed: the
+// description documents a 404, its body isn't captured). A reply to a
+// reply is not implemented (the description: "Replies to replies are not
+// supported"; GitHub's answer isn't captured), and nor is one to a comment
+// of the viewer's own pending review (GitHub's isn't captured either; the
+// domain refuses it, as the twin doesn't model a reply joining a pending
+// review).
+func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, to int64, body string) (prdomain.InlineComment, error) {
+	c, err := s.pulls.ReviewCommentByID(ctx, v, to)
+	switch {
+	case errors.Is(err, prproj.ErrNotFound) || (err == nil && c.PullRef.ID != p.ID):
+		return prdomain.InlineComment{}, x.notFound()
+	case err != nil:
+		return prdomain.InlineComment{}, fmt.Errorf("review comment: %w", err)
+	case c.ReplyToID != 0:
+		return prdomain.InlineComment{}, x.notImplemented("a reply to a reply (the description says replies to replies are not supported)")
+	case c.PublishedAt == nil:
+		return prdomain.InlineComment{}, x.unrecorded("a reply to a comment of a pending review")()
+	}
+	return prdomain.InlineComment{ReplyTo: to, Body: body}, nil
+}
+
+// commentAlone appends comment as a one-comment COMMENTED review with no
+// body and answers 201 with it as pulls/get-review-comment shows it.
+func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
+	if err := s.noTeamAsked(ctx, x, v, p, "a review comment"); err != nil {
+		return nil, err
+	}
+	ev, err := s.commandEvent(x, v, prdomain.ReviewSubmitted{
+		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Comments: []prdomain.InlineComment{comment},
+	}, refusals{
+		notAllowed: x.unrecorded("a review comment on a locked pull request without write"),
+		invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),
+		reference:  x.unrecorded("a review comment naming something that isn't there"),
+		exists:     x.unrecorded("a review comment by someone with a pending review on the pull request"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.pulls.ReviewCommentByID(ctx, v, ids.Child(ev.Seq, 1))
+	if err != nil {
+		return nil, fmt.Errorf("the new review comment: %w", err)
+	}
+	o, err := s.reviewComment(ctx, x, v, c, true)
+	if err != nil {
+		return nil, err
+	}
+	var out oas.PullRequestReviewComment
+	if err := decodeInto(o, &out); err != nil {
+		return nil, err
+	}
+	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
+}

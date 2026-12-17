@@ -247,3 +247,48 @@ func TestReviewDeleteReadsBackAcrossAPIs(t *testing.T) {
 	}
 	reviewsAgree(t, w, "acme/api#7", "owen", "alice", "dana", "erin", "")
 }
+
+// reviewCommentsAgree compares subject's reviews, each by ID, their
+// comments, the pull request's review comments, each by ID, the
+// repository's review comments and the pull request as every kind of
+// viewer.
+func reviewCommentsAgree(t *testing.T, w *issueWriter, subject string) {
+	t.Helper()
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	reviewsAgree(t, w, subject, who...)
+	entityAgrees(t, w.en, entityNamed(t, "review comments by ID"), subject, who...)
+	entityAgrees(t, w.en, entityNamed(t, "repository review comments"), "acme/api", who...)
+}
+
+// head7 is acme/api#7's head SHA over REST.
+func (w *issueWriter) head7() string {
+	w.t.Helper()
+	return str(obj(w.send("head", http.MethodGet, "/repos/acme/api/pulls/7", "", http.StatusOK)["head"])["sha"])
+}
+
+// TestReviewCommentCreateReadsBackAcrossAPIs (milestone 4,
+// pulls/create-review-comment): alice comments on a range and on a line of
+// acme/api#7's middleware.go, each a comment on its own, and dana replies
+// to the range through in_reply_to. Every kind of viewer reads the reviews
+// each makes, each by ID, their comments, the pull request's review
+// comments, each by ID, the repository's and the pull request the same
+// through both APIs. A file-level comment isn't compared: its REST line and
+// original_line are 1 where GraphQL's are null (captured: review-extras 038
+// and 044), a difference the suite doesn't declare yet.
+func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	head := w.head7()
+	r := w.send("range", http.MethodPost, "/repos/acme/api/pulls/7/comments", `{"commit_id":"`+head+`","path":"middleware.go","start_line":11,"start_side":"RIGHT","line":13,"side":"RIGHT","body":"A range."}`, http.StatusCreated)
+	if r["subject_type"] != "line" || r["pull_request_review_id"] == nil {
+		t.Fatalf("the range: %v", r)
+	}
+	if l := w.send("line", http.MethodPost, "/repos/acme/api/pulls/7/comments", `{"commit_id":"`+head+`","path":"middleware.go","line":4,"body":"One line."}`, http.StatusCreated); l["start_line"] != nil {
+		t.Fatalf("the one-line comment: %v", l)
+	}
+	reply := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/comments", viewerNamed("dana").Token, "", fmt.Sprintf(`{"commit_id":"%s","path":"middleware.go","in_reply_to":%v,"body":"Agreed."}`, head, r["id"]))
+	if reply.status != http.StatusCreated || obj(reply.body)["in_reply_to_id"] != r["id"] {
+		t.Fatalf("dana's reply: %d %s", reply.status, reply.raw)
+	}
+	reviewCommentsAgree(t, w, "acme/api#7")
+}

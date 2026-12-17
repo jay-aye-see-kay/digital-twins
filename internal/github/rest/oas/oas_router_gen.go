@@ -152,14 +152,17 @@ var (
 	rn157AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn172AllowedHeaders = map[string]string{
+	rn162AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
+	}
+	rn174AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
 	rn161AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn164AllowedHeaders = map[string]string{
+	rn165AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn176AllowedHeaders = map[string]string{
@@ -4649,11 +4652,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															args[1],
 															args[2],
 														}, elemIsEscaped, w, r)
+													case "POST":
+														s.handlePullsCreateReviewCommentRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
 													default:
 														s.notAllowed(w, r, notAllowedParams{
-															allowedMethods: "GET",
-															allowedHeaders: nil,
-															acceptPost:     "",
+															allowedMethods: "GET,POST",
+															allowedHeaders: rn162AllowedHeaders,
+															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
 													}
@@ -4794,7 +4803,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,POST",
-															allowedHeaders: rn172AllowedHeaders,
+															allowedHeaders: rn174AllowedHeaders,
 															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
@@ -4945,7 +4954,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 																default:
 																	s.notAllowed(w, r, notAllowedParams{
 																		allowedMethods: "PUT",
-																		allowedHeaders: rn164AllowedHeaders,
+																		allowedHeaders: rn165AllowedHeaders,
 																		acceptPost:     "",
 																		acceptPatch:    "",
 																	})
@@ -11342,6 +11351,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 														r.name = PullsListReviewCommentsOperation
 														r.summary = "List review comments on a pull request"
 														r.operationID = "pulls/list-review-comments"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/comments"
+														r.args = args
+														r.count = 3
+														return r, true
+													case "POST":
+														r.name = PullsCreateReviewCommentOperation
+														r.summary = "Create a review comment for a pull request"
+														r.operationID = "pulls/create-review-comment"
 														r.operationGroup = ""
 														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/comments"
 														r.args = args

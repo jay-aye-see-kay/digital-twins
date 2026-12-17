@@ -52402,6 +52402,105 @@ func (s *OptPullRequestReviewCommentSubjectType) UnmarshalJSON(data []byte) erro
 	return s.Decode(d)
 }
 
+// Encode encodes PullsCreateReviewCommentReqSide as json.
+func (o OptPullsCreateReviewCommentReqSide) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes PullsCreateReviewCommentReqSide from json.
+func (o *OptPullsCreateReviewCommentReqSide) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPullsCreateReviewCommentReqSide to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPullsCreateReviewCommentReqSide) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPullsCreateReviewCommentReqSide) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PullsCreateReviewCommentReqStartSide as json.
+func (o OptPullsCreateReviewCommentReqStartSide) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes PullsCreateReviewCommentReqStartSide from json.
+func (o *OptPullsCreateReviewCommentReqStartSide) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPullsCreateReviewCommentReqStartSide to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPullsCreateReviewCommentReqStartSide) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPullsCreateReviewCommentReqStartSide) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PullsCreateReviewCommentReqSubjectType as json.
+func (o OptPullsCreateReviewCommentReqSubjectType) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes PullsCreateReviewCommentReqSubjectType from json.
+func (o *OptPullsCreateReviewCommentReqSubjectType) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPullsCreateReviewCommentReqSubjectType to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPullsCreateReviewCommentReqSubjectType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPullsCreateReviewCommentReqSubjectType) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes PullsCreateReviewReq as json.
 func (o OptPullsCreateReviewReq) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -66856,6 +66955,378 @@ func (s *PullsCreateReq) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PullsCreateReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PullsCreateReviewCommentReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PullsCreateReviewCommentReq) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("body")
+		e.Str(s.Body)
+	}
+	{
+		e.FieldStart("commit_id")
+		e.Str(s.CommitID)
+	}
+	{
+		e.FieldStart("path")
+		e.Str(s.Path)
+	}
+	{
+		if s.Position.Set {
+			e.FieldStart("position")
+			s.Position.Encode(e)
+		}
+	}
+	{
+		if s.Side.Set {
+			e.FieldStart("side")
+			s.Side.Encode(e)
+		}
+	}
+	{
+		if s.Line.Set {
+			e.FieldStart("line")
+			s.Line.Encode(e)
+		}
+	}
+	{
+		if s.StartLine.Set {
+			e.FieldStart("start_line")
+			s.StartLine.Encode(e)
+		}
+	}
+	{
+		if s.StartSide.Set {
+			e.FieldStart("start_side")
+			s.StartSide.Encode(e)
+		}
+	}
+	{
+		if s.InReplyTo.Set {
+			e.FieldStart("in_reply_to")
+			s.InReplyTo.Encode(e)
+		}
+	}
+	{
+		if s.SubjectType.Set {
+			e.FieldStart("subject_type")
+			s.SubjectType.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfPullsCreateReviewCommentReq = [10]string{
+	0: "body",
+	1: "commit_id",
+	2: "path",
+	3: "position",
+	4: "side",
+	5: "line",
+	6: "start_line",
+	7: "start_side",
+	8: "in_reply_to",
+	9: "subject_type",
+}
+
+// Decode decodes PullsCreateReviewCommentReq from json.
+func (s *PullsCreateReviewCommentReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsCreateReviewCommentReq to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "body":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Body = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body\"")
+			}
+		case "commit_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.CommitID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit_id\"")
+			}
+		case "path":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Path = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"path\"")
+			}
+		case "position":
+			if err := func() error {
+				s.Position.Reset()
+				if err := s.Position.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"position\"")
+			}
+		case "side":
+			if err := func() error {
+				s.Side.Reset()
+				if err := s.Side.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"side\"")
+			}
+		case "line":
+			if err := func() error {
+				s.Line.Reset()
+				if err := s.Line.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"line\"")
+			}
+		case "start_line":
+			if err := func() error {
+				s.StartLine.Reset()
+				if err := s.StartLine.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"start_line\"")
+			}
+		case "start_side":
+			if err := func() error {
+				s.StartSide.Reset()
+				if err := s.StartSide.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"start_side\"")
+			}
+		case "in_reply_to":
+			if err := func() error {
+				s.InReplyTo.Reset()
+				if err := s.InReplyTo.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"in_reply_to\"")
+			}
+		case "subject_type":
+			if err := func() error {
+				s.SubjectType.Reset()
+				if err := s.SubjectType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"subject_type\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PullsCreateReviewCommentReq")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00000111,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPullsCreateReviewCommentReq) {
+					name = jsonFieldsNameOfPullsCreateReviewCommentReq[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PullsCreateReviewCommentReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsCreateReviewCommentReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PullsCreateReviewCommentReqSide as json.
+func (s PullsCreateReviewCommentReqSide) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes PullsCreateReviewCommentReqSide from json.
+func (s *PullsCreateReviewCommentReqSide) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsCreateReviewCommentReqSide to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch PullsCreateReviewCommentReqSide(v) {
+	case PullsCreateReviewCommentReqSideLEFT:
+		*s = PullsCreateReviewCommentReqSideLEFT
+	case PullsCreateReviewCommentReqSideRIGHT:
+		*s = PullsCreateReviewCommentReqSideRIGHT
+	default:
+		*s = PullsCreateReviewCommentReqSide(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PullsCreateReviewCommentReqSide) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsCreateReviewCommentReqSide) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PullsCreateReviewCommentReqStartSide as json.
+func (s PullsCreateReviewCommentReqStartSide) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes PullsCreateReviewCommentReqStartSide from json.
+func (s *PullsCreateReviewCommentReqStartSide) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsCreateReviewCommentReqStartSide to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch PullsCreateReviewCommentReqStartSide(v) {
+	case PullsCreateReviewCommentReqStartSideLEFT:
+		*s = PullsCreateReviewCommentReqStartSideLEFT
+	case PullsCreateReviewCommentReqStartSideRIGHT:
+		*s = PullsCreateReviewCommentReqStartSideRIGHT
+	case PullsCreateReviewCommentReqStartSideSide:
+		*s = PullsCreateReviewCommentReqStartSideSide
+	default:
+		*s = PullsCreateReviewCommentReqStartSide(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PullsCreateReviewCommentReqStartSide) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsCreateReviewCommentReqStartSide) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PullsCreateReviewCommentReqSubjectType as json.
+func (s PullsCreateReviewCommentReqSubjectType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes PullsCreateReviewCommentReqSubjectType from json.
+func (s *PullsCreateReviewCommentReqSubjectType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PullsCreateReviewCommentReqSubjectType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch PullsCreateReviewCommentReqSubjectType(v) {
+	case PullsCreateReviewCommentReqSubjectTypeLine:
+		*s = PullsCreateReviewCommentReqSubjectTypeLine
+	case PullsCreateReviewCommentReqSubjectTypeFile:
+		*s = PullsCreateReviewCommentReqSubjectTypeFile
+	default:
+		*s = PullsCreateReviewCommentReqSubjectType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PullsCreateReviewCommentReqSubjectType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PullsCreateReviewCommentReqSubjectType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

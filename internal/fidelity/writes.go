@@ -305,6 +305,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// A pending review deleted: the lab's one review_deleted act is
 	// review-extras' DELETE (079), of the pending review 066 started.
 	"pulls/delete-pending-review": {prdomain.TypeReviewDeleted},
+	// A review comment on its own: review_submitted with one comment, claimed
+	// only for the acts lab/review_sources.go attributes to
+	// pulls/create-review-comment (review-extras 038 and 052).
+	"pulls/create-review-comment": {prdomain.TypeReviewSubmitted},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

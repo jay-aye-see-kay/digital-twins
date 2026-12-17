@@ -426,3 +426,6 @@ pulls/dismiss-review                           |                                
 # pulls/delete-pending-review (milestone 4), captured: the 200 (review-extras
 # 079) sends "public_repo, repo", as pulls/submit-review. No 404 was captured.
 pulls/delete-pending-review                    | public_repo, repo                        | -
+# pulls/create-review-comment (milestone 4), captured: both 201s
+# (review-extras 038 and 052) send "". No 404 was captured.
+pulls/create-review-comment                    |                                          | -

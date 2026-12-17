@@ -143,13 +143,24 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 	if state == prdomain.ChangesRequested && body == "" {
 		return nil, "", x.unrecorded("a request for changes without a body")()
 	}
-	switch team, err := s.pulls.TeamReviewRequested(ctx, v, p.ID); {
-	case err != nil:
-		return nil, "", fmt.Errorf("team review requests: %w", err)
-	case team:
-		return nil, "", x.notImplemented("a review while a team is asked to review (whether it ends the team's request isn't modelled)")
+	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
+		return nil, "", err
 	}
 	return prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Comments: comments}, state, nil
+}
+
+// noTeamAsked is the answer to what, a review submitted, while a team is
+// asked to review p: not implemented, as whether a member's review ends the
+// team's request isn't modelled (a user's own request ends, believed from
+// the description of pulls/list-requested-reviewers).
+func (s *service) noTeamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, what string) error {
+	switch team, err := s.pulls.TeamReviewRequested(ctx, v, p.ID); {
+	case err != nil:
+		return fmt.Errorf("team review requests: %w", err)
+	case team:
+		return x.notImplemented(what + " while a team is asked to review (whether it ends the team's request isn't modelled)")
+	}
+	return nil
 }
 
 // inlineCommentSent is one of a review's comments as the event places it: a

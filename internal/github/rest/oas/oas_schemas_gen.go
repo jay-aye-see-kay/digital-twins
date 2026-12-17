@@ -7416,6 +7416,7 @@ func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
 func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
 func (*BasicError) pullsCreateRes()                                 {}
+func (*BasicError) pullsCreateReviewCommentRes()                    {}
 func (*BasicError) pullsCreateReviewRes()                           {}
 func (*BasicError) pullsDeletePendingReviewRes()                    {}
 func (*BasicError) pullsDismissReviewRes()                          {}
@@ -35623,6 +35624,144 @@ func (o OptPullRequestReviewCommentSubjectType) Or(d PullRequestReviewCommentSub
 	return d
 }
 
+// NewOptPullsCreateReviewCommentReqSide returns new OptPullsCreateReviewCommentReqSide with value set to v.
+func NewOptPullsCreateReviewCommentReqSide(v PullsCreateReviewCommentReqSide) OptPullsCreateReviewCommentReqSide {
+	return OptPullsCreateReviewCommentReqSide{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsCreateReviewCommentReqSide is optional PullsCreateReviewCommentReqSide.
+type OptPullsCreateReviewCommentReqSide struct {
+	Value PullsCreateReviewCommentReqSide
+	Set   bool
+}
+
+// IsSet returns true if OptPullsCreateReviewCommentReqSide was set.
+func (o OptPullsCreateReviewCommentReqSide) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsCreateReviewCommentReqSide) Reset() {
+	var v PullsCreateReviewCommentReqSide
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsCreateReviewCommentReqSide) SetTo(v PullsCreateReviewCommentReqSide) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsCreateReviewCommentReqSide) Get() (v PullsCreateReviewCommentReqSide, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsCreateReviewCommentReqSide) Or(d PullsCreateReviewCommentReqSide) PullsCreateReviewCommentReqSide {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsCreateReviewCommentReqStartSide returns new OptPullsCreateReviewCommentReqStartSide with value set to v.
+func NewOptPullsCreateReviewCommentReqStartSide(v PullsCreateReviewCommentReqStartSide) OptPullsCreateReviewCommentReqStartSide {
+	return OptPullsCreateReviewCommentReqStartSide{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsCreateReviewCommentReqStartSide is optional PullsCreateReviewCommentReqStartSide.
+type OptPullsCreateReviewCommentReqStartSide struct {
+	Value PullsCreateReviewCommentReqStartSide
+	Set   bool
+}
+
+// IsSet returns true if OptPullsCreateReviewCommentReqStartSide was set.
+func (o OptPullsCreateReviewCommentReqStartSide) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsCreateReviewCommentReqStartSide) Reset() {
+	var v PullsCreateReviewCommentReqStartSide
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsCreateReviewCommentReqStartSide) SetTo(v PullsCreateReviewCommentReqStartSide) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsCreateReviewCommentReqStartSide) Get() (v PullsCreateReviewCommentReqStartSide, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsCreateReviewCommentReqStartSide) Or(d PullsCreateReviewCommentReqStartSide) PullsCreateReviewCommentReqStartSide {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsCreateReviewCommentReqSubjectType returns new OptPullsCreateReviewCommentReqSubjectType with value set to v.
+func NewOptPullsCreateReviewCommentReqSubjectType(v PullsCreateReviewCommentReqSubjectType) OptPullsCreateReviewCommentReqSubjectType {
+	return OptPullsCreateReviewCommentReqSubjectType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsCreateReviewCommentReqSubjectType is optional PullsCreateReviewCommentReqSubjectType.
+type OptPullsCreateReviewCommentReqSubjectType struct {
+	Value PullsCreateReviewCommentReqSubjectType
+	Set   bool
+}
+
+// IsSet returns true if OptPullsCreateReviewCommentReqSubjectType was set.
+func (o OptPullsCreateReviewCommentReqSubjectType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsCreateReviewCommentReqSubjectType) Reset() {
+	var v PullsCreateReviewCommentReqSubjectType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsCreateReviewCommentReqSubjectType) SetTo(v PullsCreateReviewCommentReqSubjectType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsCreateReviewCommentReqSubjectType) Get() (v PullsCreateReviewCommentReqSubjectType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsCreateReviewCommentReqSubjectType) Or(d PullsCreateReviewCommentReqSubjectType) PullsCreateReviewCommentReqSubjectType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullsCreateReviewReq returns new OptPullsCreateReviewReq with value set to v.
 func NewOptPullsCreateReviewReq(v PullsCreateReviewReq) OptPullsCreateReviewReq {
 	return OptPullsCreateReviewReq{
@@ -44688,6 +44827,34 @@ func (s *PullRequestReviewCommentCopilotCodeReviewSourcesItemKind) UnmarshalText
 	}
 }
 
+// PullRequestReviewCommentHeaders wraps PullRequestReviewComment with response headers.
+type PullRequestReviewCommentHeaders struct {
+	Location OptString
+	Response PullRequestReviewComment
+}
+
+// GetLocation returns the value of Location.
+func (s *PullRequestReviewCommentHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *PullRequestReviewCommentHeaders) GetResponse() PullRequestReviewComment {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *PullRequestReviewCommentHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PullRequestReviewCommentHeaders) SetResponse(val PullRequestReviewComment) {
+	s.Response = val
+}
+
+func (*PullRequestReviewCommentHeaders) pullsCreateReviewCommentRes() {}
+
 type PullRequestReviewCommentLinks struct {
 	Self        PullRequestReviewCommentLinksSelf        `json:"self"`
 	HTML        PullRequestReviewCommentLinksHTML        `json:"html"`
@@ -45874,6 +46041,302 @@ func (s *PullsCreateReq) SetDraft(val OptBool) {
 // SetIssue sets the value of Issue.
 func (s *PullsCreateReq) SetIssue(val OptInt64) {
 	s.Issue = val
+}
+
+type PullsCreateReviewCommentReq struct {
+	// The text of the review comment.
+	Body string `json:"body"`
+	// The SHA of the commit needing a comment. Not using the latest commit SHA may render your comment
+	// outdated if a subsequent commit modifies the line you specify as the `position`.
+	CommitID string `json:"commit_id"`
+	// The relative path to the file that necessitates a comment.
+	Path string `json:"path"`
+	// This parameter is closing down. Use `line` instead. The position in the diff where you want to add a
+	// review comment. Note this value is not the same as the line number in the file. The position value
+	// equals the number of lines down from the first "@@" hunk header in the file you want to add a
+	// comment. The line just below the "@@" line is position 1, the next line is position 2, and so on.
+	// The position in the diff continues to increase through lines of whitespace and additional hunks
+	// until the beginning of a new file.
+	//
+	// Deprecated: schema marks this property as deprecated.
+	Position OptInt `json:"position"`
+	// In a split diff view, the side of the diff that the pull request's changes appear on. Can be `LEFT`
+	// or `RIGHT`. Use `LEFT` for deletions that appear in red. Use `RIGHT` for additions that appear in
+	// green or unchanged lines that appear in white and are shown for context. For a multi-line comment,
+	// side represents whether the last line of the comment range is a deletion or addition. For more
+	// information, see "[Diff view options]" in the GitHub Help documentation.
+	//
+	// [Diff view options]: https://docs.github.com/articles/about-comparing-branches-in-pull-requests#diff-view-options
+	Side OptPullsCreateReviewCommentReqSide `json:"side"`
+	// Required unless using `subject_type:file`. The line of the blob in the pull request diff that the
+	// comment applies to. For a multi-line comment, the last line of the range that your comment applies
+	// to.
+	Line OptInt `json:"line"`
+	// Required when using multi-line comments unless using `in_reply_to`. The `start_line` is the first
+	// line in the pull request diff that your multi-line comment applies to. To learn more about
+	// multi-line comments, see "[Commenting on a pull request]" in the GitHub Help documentation.
+	//
+	// [Commenting on a pull request]: https://docs.github.com/articles/commenting-on-a-pull-request#adding-line-comments-to-a-pull-request
+	StartLine OptInt `json:"start_line"`
+	// Required when using multi-line comments unless using `in_reply_to`. The `start_side` is the starting
+	// side of the diff that the comment applies to. Can be `LEFT` or `RIGHT`. To learn more about
+	// multi-line comments, see "[Commenting on a pull request]" in the GitHub Help documentation. See
+	// `side` in this table for additional context.
+	//
+	// [Commenting on a pull request]: https://docs.github.com/articles/commenting-on-a-pull-request#adding-line-comments-to-a-pull-request
+	StartSide OptPullsCreateReviewCommentReqStartSide `json:"start_side"`
+	// The ID of the review comment to reply to. To find the ID of a review comment with
+	// ["List review comments on a pull request"]. When specified, all parameters other than `body` in the
+	// request body are ignored.
+	//
+	// ["List review comments on a pull request"]: #list-review-comments-on-a-pull-request
+	InReplyTo OptInt `json:"in_reply_to"`
+	// The level at which the comment is targeted.
+	SubjectType OptPullsCreateReviewCommentReqSubjectType `json:"subject_type"`
+}
+
+// GetBody returns the value of Body.
+func (s *PullsCreateReviewCommentReq) GetBody() string {
+	return s.Body
+}
+
+// GetCommitID returns the value of CommitID.
+func (s *PullsCreateReviewCommentReq) GetCommitID() string {
+	return s.CommitID
+}
+
+// GetPath returns the value of Path.
+func (s *PullsCreateReviewCommentReq) GetPath() string {
+	return s.Path
+}
+
+// GetPosition returns the value of Position.
+func (s *PullsCreateReviewCommentReq) GetPosition() OptInt {
+	return s.Position
+}
+
+// GetSide returns the value of Side.
+func (s *PullsCreateReviewCommentReq) GetSide() OptPullsCreateReviewCommentReqSide {
+	return s.Side
+}
+
+// GetLine returns the value of Line.
+func (s *PullsCreateReviewCommentReq) GetLine() OptInt {
+	return s.Line
+}
+
+// GetStartLine returns the value of StartLine.
+func (s *PullsCreateReviewCommentReq) GetStartLine() OptInt {
+	return s.StartLine
+}
+
+// GetStartSide returns the value of StartSide.
+func (s *PullsCreateReviewCommentReq) GetStartSide() OptPullsCreateReviewCommentReqStartSide {
+	return s.StartSide
+}
+
+// GetInReplyTo returns the value of InReplyTo.
+func (s *PullsCreateReviewCommentReq) GetInReplyTo() OptInt {
+	return s.InReplyTo
+}
+
+// GetSubjectType returns the value of SubjectType.
+func (s *PullsCreateReviewCommentReq) GetSubjectType() OptPullsCreateReviewCommentReqSubjectType {
+	return s.SubjectType
+}
+
+// SetBody sets the value of Body.
+func (s *PullsCreateReviewCommentReq) SetBody(val string) {
+	s.Body = val
+}
+
+// SetCommitID sets the value of CommitID.
+func (s *PullsCreateReviewCommentReq) SetCommitID(val string) {
+	s.CommitID = val
+}
+
+// SetPath sets the value of Path.
+func (s *PullsCreateReviewCommentReq) SetPath(val string) {
+	s.Path = val
+}
+
+// SetPosition sets the value of Position.
+func (s *PullsCreateReviewCommentReq) SetPosition(val OptInt) {
+	s.Position = val
+}
+
+// SetSide sets the value of Side.
+func (s *PullsCreateReviewCommentReq) SetSide(val OptPullsCreateReviewCommentReqSide) {
+	s.Side = val
+}
+
+// SetLine sets the value of Line.
+func (s *PullsCreateReviewCommentReq) SetLine(val OptInt) {
+	s.Line = val
+}
+
+// SetStartLine sets the value of StartLine.
+func (s *PullsCreateReviewCommentReq) SetStartLine(val OptInt) {
+	s.StartLine = val
+}
+
+// SetStartSide sets the value of StartSide.
+func (s *PullsCreateReviewCommentReq) SetStartSide(val OptPullsCreateReviewCommentReqStartSide) {
+	s.StartSide = val
+}
+
+// SetInReplyTo sets the value of InReplyTo.
+func (s *PullsCreateReviewCommentReq) SetInReplyTo(val OptInt) {
+	s.InReplyTo = val
+}
+
+// SetSubjectType sets the value of SubjectType.
+func (s *PullsCreateReviewCommentReq) SetSubjectType(val OptPullsCreateReviewCommentReqSubjectType) {
+	s.SubjectType = val
+}
+
+// In a split diff view, the side of the diff that the pull request's changes appear on. Can be `LEFT`
+// or `RIGHT`. Use `LEFT` for deletions that appear in red. Use `RIGHT` for additions that appear in
+// green or unchanged lines that appear in white and are shown for context. For a multi-line comment,
+// side represents whether the last line of the comment range is a deletion or addition. For more
+// information, see "[Diff view options]" in the GitHub Help documentation.
+//
+// [Diff view options]: https://docs.github.com/articles/about-comparing-branches-in-pull-requests#diff-view-options
+type PullsCreateReviewCommentReqSide string
+
+const (
+	PullsCreateReviewCommentReqSideLEFT  PullsCreateReviewCommentReqSide = "LEFT"
+	PullsCreateReviewCommentReqSideRIGHT PullsCreateReviewCommentReqSide = "RIGHT"
+)
+
+// AllValues returns all PullsCreateReviewCommentReqSide values.
+func (PullsCreateReviewCommentReqSide) AllValues() []PullsCreateReviewCommentReqSide {
+	return []PullsCreateReviewCommentReqSide{
+		PullsCreateReviewCommentReqSideLEFT,
+		PullsCreateReviewCommentReqSideRIGHT,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsCreateReviewCommentReqSide) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsCreateReviewCommentReqSideLEFT:
+		return []byte(s), nil
+	case PullsCreateReviewCommentReqSideRIGHT:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsCreateReviewCommentReqSide) UnmarshalText(data []byte) error {
+	switch PullsCreateReviewCommentReqSide(data) {
+	case PullsCreateReviewCommentReqSideLEFT:
+		*s = PullsCreateReviewCommentReqSideLEFT
+		return nil
+	case PullsCreateReviewCommentReqSideRIGHT:
+		*s = PullsCreateReviewCommentReqSideRIGHT
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Required when using multi-line comments unless using `in_reply_to`. The `start_side` is the starting
+// side of the diff that the comment applies to. Can be `LEFT` or `RIGHT`. To learn more about
+// multi-line comments, see "[Commenting on a pull request]" in the GitHub Help documentation. See
+// `side` in this table for additional context.
+//
+// [Commenting on a pull request]: https://docs.github.com/articles/commenting-on-a-pull-request#adding-line-comments-to-a-pull-request
+type PullsCreateReviewCommentReqStartSide string
+
+const (
+	PullsCreateReviewCommentReqStartSideLEFT  PullsCreateReviewCommentReqStartSide = "LEFT"
+	PullsCreateReviewCommentReqStartSideRIGHT PullsCreateReviewCommentReqStartSide = "RIGHT"
+	PullsCreateReviewCommentReqStartSideSide  PullsCreateReviewCommentReqStartSide = "side"
+)
+
+// AllValues returns all PullsCreateReviewCommentReqStartSide values.
+func (PullsCreateReviewCommentReqStartSide) AllValues() []PullsCreateReviewCommentReqStartSide {
+	return []PullsCreateReviewCommentReqStartSide{
+		PullsCreateReviewCommentReqStartSideLEFT,
+		PullsCreateReviewCommentReqStartSideRIGHT,
+		PullsCreateReviewCommentReqStartSideSide,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsCreateReviewCommentReqStartSide) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsCreateReviewCommentReqStartSideLEFT:
+		return []byte(s), nil
+	case PullsCreateReviewCommentReqStartSideRIGHT:
+		return []byte(s), nil
+	case PullsCreateReviewCommentReqStartSideSide:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsCreateReviewCommentReqStartSide) UnmarshalText(data []byte) error {
+	switch PullsCreateReviewCommentReqStartSide(data) {
+	case PullsCreateReviewCommentReqStartSideLEFT:
+		*s = PullsCreateReviewCommentReqStartSideLEFT
+		return nil
+	case PullsCreateReviewCommentReqStartSideRIGHT:
+		*s = PullsCreateReviewCommentReqStartSideRIGHT
+		return nil
+	case PullsCreateReviewCommentReqStartSideSide:
+		*s = PullsCreateReviewCommentReqStartSideSide
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The level at which the comment is targeted.
+type PullsCreateReviewCommentReqSubjectType string
+
+const (
+	PullsCreateReviewCommentReqSubjectTypeLine PullsCreateReviewCommentReqSubjectType = "line"
+	PullsCreateReviewCommentReqSubjectTypeFile PullsCreateReviewCommentReqSubjectType = "file"
+)
+
+// AllValues returns all PullsCreateReviewCommentReqSubjectType values.
+func (PullsCreateReviewCommentReqSubjectType) AllValues() []PullsCreateReviewCommentReqSubjectType {
+	return []PullsCreateReviewCommentReqSubjectType{
+		PullsCreateReviewCommentReqSubjectTypeLine,
+		PullsCreateReviewCommentReqSubjectTypeFile,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsCreateReviewCommentReqSubjectType) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsCreateReviewCommentReqSubjectTypeLine:
+		return []byte(s), nil
+	case PullsCreateReviewCommentReqSubjectTypeFile:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsCreateReviewCommentReqSubjectType) UnmarshalText(data []byte) error {
+	switch PullsCreateReviewCommentReqSubjectType(data) {
+	case PullsCreateReviewCommentReqSubjectTypeLine:
+		*s = PullsCreateReviewCommentReqSubjectTypeLine
+		return nil
+	case PullsCreateReviewCommentReqSubjectTypeFile:
+		*s = PullsCreateReviewCommentReqSubjectTypeFile
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type PullsCreateReviewReq struct {
@@ -59833,6 +60296,7 @@ func (*ValidationError) orgsSetMembershipForUserRes()                           
 func (*ValidationError) orgsUpdateMembershipForAuthenticatedUserRes()           {}
 func (*ValidationError) orgsUpdateRes()                                         {}
 func (*ValidationError) pullsCreateRes()                                        {}
+func (*ValidationError) pullsCreateReviewCommentRes()                           {}
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}

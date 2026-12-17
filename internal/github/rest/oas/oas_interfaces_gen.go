@@ -421,6 +421,10 @@ type PullsCreateRes interface {
 	pullsCreateRes()
 }
 
+type PullsCreateReviewCommentRes interface {
+	pullsCreateReviewCommentRes()
+}
+
 type PullsCreateReviewRes interface {
 	pullsCreateReviewRes()
 }
