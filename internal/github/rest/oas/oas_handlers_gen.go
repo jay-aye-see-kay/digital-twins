@@ -13613,6 +13613,135 @@ func (s *Server) handlePullsCreateReviewRequest(args [3]string, argsEscaped bool
 	}
 }
 
+// handlePullsDismissReviewRequest handles pulls/dismiss-review operation.
+//
+// Dismisses a specified review on a pull request.
+//
+//	[!NOTE] To dismiss a pull request review on a [protected branch], you must be a repository
+//	administrator or be included in the list of people or teams who can dismiss pull request reviews.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [protected branch]: https://docs.github.com/rest/branches/branch-protection
+func (s *Server) handlePullsDismissReviewRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PullsDismissReviewOperation,
+			ID:   "pulls/dismiss-review",
+		}
+	)
+	params, err := decodePullsDismissReviewParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodePullsDismissReviewRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response PullsDismissReviewRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PullsDismissReviewOperation,
+			OperationSummary: "Dismiss a review for a pull request",
+			OperationID:      "pulls/dismiss-review",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "pull_number",
+					In:   "path",
+				}: params.PullNumber,
+				{
+					Name: "review_id",
+					In:   "path",
+				}: params.ReviewID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *PullsDismissReviewReq
+			Params   = PullsDismissReviewParams
+			Response = PullsDismissReviewRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPullsDismissReviewParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PullsDismissReview(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PullsDismissReview(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePullsDismissReviewResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePullsGetRequest handles pulls/get operation.
 //
 // Draft pull requests are available in public repositories with GitHub Free and GitHub Free for

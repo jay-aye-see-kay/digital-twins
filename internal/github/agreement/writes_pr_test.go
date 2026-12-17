@@ -186,3 +186,33 @@ func TestReviewSubmitReadsBackAcrossAPIs(t *testing.T) {
 	}
 	check("acme/api#7", "owen", "alice", "dana", "erin", "")
 }
+
+// TestReviewDismissReadsBackAcrossAPIs (milestone 4, pulls/dismiss-review):
+// bob approves acme/api#7 with an inline comment and alice dismisses the
+// approval. Before and after, the reviews, each by ID, their comments, the
+// pull request's review comments and the pull request (whose reviewDecision
+// and REST state follow the dismissal) read back the same through both
+// APIs for every kind of viewer.
+func TestReviewDismissReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	who := []string{"owen", "alice", "bob", "dana", "erin", ""}
+	check := func(subject string) {
+		t.Helper()
+		for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
+			entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
+		}
+	}
+	r := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/reviews", viewerNamed("bob").Token, "",
+		`{"body":"Ship it.","event":"APPROVE","comments":[{"path":"middleware.go","line":14,"body":"Nice log line."}]}`)
+	approval := obj(r.body)
+	if r.status != http.StatusOK || approval["state"] != "APPROVED" {
+		t.Fatalf("bob's approval: %d %s", r.status, r.raw)
+	}
+	check("acme/api#7")
+	d := w.send("dismiss", http.MethodPut, fmt.Sprintf("/repos/acme/api/pulls/7/reviews/%v/dismissals", approval["id"]), `{"message":"Before the logging change.","event":"DISMISS"}`, http.StatusOK)
+	if d["state"] != "DISMISSED" || d["id"] != approval["id"] {
+		t.Fatalf("the dismissed review: %v", d)
+	}
+	check("acme/api#7")
+}

@@ -332,3 +332,6 @@ pulls/create-review                            | pull_requests=write
 # Believed, as for pulls/create-review: GitHub's "Permissions required for
 # GitHub Apps" lists submitting a review under pull requests.
 pulls/submit-review                            | pull_requests=write
+# Believed, as for pulls/create-review: GitHub's "Permissions required for
+# GitHub Apps" lists dismissing a review under pull requests.
+pulls/dismiss-review                           | pull_requests=write

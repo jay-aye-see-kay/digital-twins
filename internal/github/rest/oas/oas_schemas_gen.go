@@ -7417,6 +7417,7 @@ func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
 func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsCreateReviewRes()                           {}
+func (*BasicError) pullsDismissReviewRes()                          {}
 func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
@@ -35713,6 +35714,52 @@ func (o OptPullsCreateReviewReqEvent) Or(d PullsCreateReviewReqEvent) PullsCreat
 	return d
 }
 
+// NewOptPullsDismissReviewReqEvent returns new OptPullsDismissReviewReqEvent with value set to v.
+func NewOptPullsDismissReviewReqEvent(v PullsDismissReviewReqEvent) OptPullsDismissReviewReqEvent {
+	return OptPullsDismissReviewReqEvent{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsDismissReviewReqEvent is optional PullsDismissReviewReqEvent.
+type OptPullsDismissReviewReqEvent struct {
+	Value PullsDismissReviewReqEvent
+	Set   bool
+}
+
+// IsSet returns true if OptPullsDismissReviewReqEvent was set.
+func (o OptPullsDismissReviewReqEvent) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsDismissReviewReqEvent) Reset() {
+	var v PullsDismissReviewReqEvent
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsDismissReviewReqEvent) SetTo(v PullsDismissReviewReqEvent) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsDismissReviewReqEvent) Get() (v PullsDismissReviewReqEvent, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsDismissReviewReqEvent) Or(d PullsDismissReviewReqEvent) PullsDismissReviewReqEvent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullsRequestReviewersReq returns new OptPullsRequestReviewersReq with value set to v.
 func NewOptPullsRequestReviewersReq(v PullsRequestReviewersReq) OptPullsRequestReviewersReq {
 	return OptPullsRequestReviewersReq{
@@ -44129,9 +44176,10 @@ func (s *PullRequestReview) SetAuthorAssociation(val AuthorAssociation) {
 	s.AuthorAssociation = val
 }
 
-func (*PullRequestReview) pullsCreateReviewRes() {}
-func (*PullRequestReview) pullsGetReviewRes()    {}
-func (*PullRequestReview) pullsSubmitReviewRes() {}
+func (*PullRequestReview) pullsCreateReviewRes()  {}
+func (*PullRequestReview) pullsDismissReviewRes() {}
+func (*PullRequestReview) pullsGetReviewRes()     {}
+func (*PullRequestReview) pullsSubmitReviewRes()  {}
 
 // Pull Request Review Comments are comments on a portion of the Pull Request's diff.
 // Ref: #/components/schemas/pull-request-review-comment
@@ -46019,6 +46067,66 @@ func (s *PullsCreateReviewReqEvent) UnmarshalText(data []byte) error {
 		return nil
 	case PullsCreateReviewReqEventCOMMENT:
 		*s = PullsCreateReviewReqEventCOMMENT
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type PullsDismissReviewReq struct {
+	// The message for the pull request review dismissal.
+	Message string                        `json:"message"`
+	Event   OptPullsDismissReviewReqEvent `json:"event"`
+}
+
+// GetMessage returns the value of Message.
+func (s *PullsDismissReviewReq) GetMessage() string {
+	return s.Message
+}
+
+// GetEvent returns the value of Event.
+func (s *PullsDismissReviewReq) GetEvent() OptPullsDismissReviewReqEvent {
+	return s.Event
+}
+
+// SetMessage sets the value of Message.
+func (s *PullsDismissReviewReq) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetEvent sets the value of Event.
+func (s *PullsDismissReviewReq) SetEvent(val OptPullsDismissReviewReqEvent) {
+	s.Event = val
+}
+
+type PullsDismissReviewReqEvent string
+
+const (
+	PullsDismissReviewReqEventDISMISS PullsDismissReviewReqEvent = "DISMISS"
+)
+
+// AllValues returns all PullsDismissReviewReqEvent values.
+func (PullsDismissReviewReqEvent) AllValues() []PullsDismissReviewReqEvent {
+	return []PullsDismissReviewReqEvent{
+		PullsDismissReviewReqEventDISMISS,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsDismissReviewReqEvent) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsDismissReviewReqEventDISMISS:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsDismissReviewReqEvent) UnmarshalText(data []byte) error {
+	switch PullsDismissReviewReqEvent(data) {
+	case PullsDismissReviewReqEventDISMISS:
+		*s = PullsDismissReviewReqEventDISMISS
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -60002,6 +60110,7 @@ func (*ValidationErrorSimple) orgsCreateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsDeleteIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsUpdateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) pullsCreateReviewRes()                     {}
+func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 

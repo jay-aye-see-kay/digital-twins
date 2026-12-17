@@ -425,6 +425,10 @@ type PullsCreateReviewRes interface {
 	pullsCreateReviewRes()
 }
 
+type PullsDismissReviewRes interface {
+	pullsDismissReviewRes()
+}
+
 type PullsGetRes interface {
 	pullsGetRes()
 }

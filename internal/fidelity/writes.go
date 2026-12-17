@@ -298,6 +298,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// for the acts lab/review_sources.go attributes to pulls/submit-review
 	// (review-extras 024).
 	"pulls/submit-review": {prdomain.TypeReviewSubmitted},
+	// A review dismissed: every lab review_dismissed act in a recording that
+	// sends one is its PUT (pr-bumps 351, review-decision 088, review-extras
+	// 106); bump-timing's dismissal isn't replayed.
+	"pulls/dismiss-review": {prdomain.TypeReviewDismissed},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

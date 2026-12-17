@@ -420,3 +420,6 @@ pulls/create-review                            |                                
 # pulls/submit-review (milestone 4), captured: the 200 (review-extras 024)
 # sends "public_repo, repo", unlike pulls/create-review. No 404 was captured.
 pulls/submit-review                            | public_repo, repo                        | -
+# pulls/dismiss-review (milestone 4), captured: every 200 (pr-bumps 351,
+# review-decision 088, review-extras 106) sends "". No 404 was captured.
+pulls/dismiss-review                           |                                          | -

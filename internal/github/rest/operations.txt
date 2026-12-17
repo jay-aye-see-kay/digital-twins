@@ -348,3 +348,6 @@ pulls/create-review
 # A pending review submitted with a verdict, keeping its identity and its
 # comments (docs/rest-pull-requests.md#writes)
 pulls/submit-review
+# An approval or a request for changes dismissed with a message
+# (docs/rest-pull-requests.md#writes)
+pulls/dismiss-review

@@ -2159,6 +2159,33 @@ func (UnimplementedHandler) PullsCreateReview(ctx context.Context, req OptPullsC
 	return r, ht.ErrNotImplemented
 }
 
+// PullsDismissReview implements pulls/dismiss-review operation.
+//
+// Dismisses a specified review on a pull request.
+//
+//	[!NOTE] To dismiss a pull request review on a [protected branch], you must be a repository
+//	administrator or be included in the list of people or teams who can dismiss pull request reviews.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [protected branch]: https://docs.github.com/rest/branches/branch-protection
+func (UnimplementedHandler) PullsDismissReview(ctx context.Context, req *PullsDismissReviewReq, params PullsDismissReviewParams) (r PullsDismissReviewRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsGet implements pulls/get operation.
 //
 // Draft pull requests are available in public repositories with GitHub Free and GitHub Free for
