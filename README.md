@@ -37,6 +37,7 @@ Run `mise run contracts` in the dev shell for [offline workflow checks](docs/con
 | Ingestion | Page through PRs as a user or installation, resume at a tied timestamp and refresh comments independently of the PR | Seeded changes, not live sync timing |
 | Review threads | Follow independent cursors for threads and replies at 100 and 101 items | No concurrent edits |
 | PR automation | Open, edit, close and reopen a PR; switch between draft and ready; read through REST and GraphQL | User writes, not a writer App |
+| Review comments | Post a standalone comment and reply to a published thread through REST; read through both APIs | Current diff; no replies to replies |
 | Code review | Request and remove reviewers; submit directly, publish or discard a pending review, and dismiss an approval | Current diff; no team request clearing |
 | Downloads | Follow archive and private file links locally | Local routing, not GitHub's redirect host |
 

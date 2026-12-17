@@ -34,6 +34,8 @@ func registry() []contract {
 		{"Dismiss an approval", "TestConsumerDismissesApproval", "https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request", "Authorized dismissal and its effect on the review decision; not all branch policies."},
 		{"Submit a pending review", "TestConsumerSubmitsPendingReview", "https://docs.github.com/en/rest/pulls/reviews#submit-a-review-for-a-pull-request", "Author-only pending review becomes visible with stable IDs; no intervening push."},
 		{"Submit a review", "TestConsumerCreatesReview", "https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request", "Current diff and individual reviewer; not team request clearing or pending review submission."},
+		{"Post a review comment", "TestConsumerPostsReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Current diff; no previous commits or legacy positions."},
+		{"Reply to a review comment", "TestConsumerRepliesToReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment", "Reply to a published root comment, not another reply."},
 		{"Review thread sync (100)", "TestReviewThreadIngestionWorkflow/pull-1-100-items", pagination, "Seeded threads and replies, no concurrent changes."},
 		{"Review thread sync (101)", "TestReviewThreadIngestionWorkflow/pull-2-101-items", pagination, "Independent thread and reply cursors in a static world."},
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
