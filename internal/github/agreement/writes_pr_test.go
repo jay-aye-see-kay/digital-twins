@@ -168,23 +168,36 @@ func TestReviewCreateReadsBackAcrossAPIs(t *testing.T) {
 func TestReviewSubmitReadsBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newIssueWriter(t)
-	check := func(subject string, who ...string) {
-		t.Helper()
-		for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
-			entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
-		}
-	}
-	pending := w.send("pending review", http.MethodPost, "/repos/acme/api/pulls/7/reviews", `{"body":"Drafting.","comments":[`+
-		`{"path":"middleware.go","line":14,"body":"On the log line."}]}`, http.StatusOK)
-	if pending["state"] != "PENDING" {
-		t.Fatalf("the pending review: %v", pending)
-	}
-	check("acme/api#7", "owen", "dana", "erin", "")
+	pending := w.pendingOn7()
 	r := w.send("submit", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/reviews/%v/events", pending["id"]), `{"event":"COMMENT","body":"Submitted."}`, http.StatusOK)
 	if r["state"] != "COMMENTED" || r["id"] != pending["id"] {
 		t.Fatalf("the submitted review: %v", r)
 	}
-	check("acme/api#7", "owen", "alice", "dana", "erin", "")
+	reviewsAgree(t, w, "acme/api#7", "owen", "alice", "dana", "erin", "")
+}
+
+// reviewsAgree compares subject's reviews, each by ID, their comments, the
+// pull request's review comments and the pull request as each of who.
+func reviewsAgree(t *testing.T, w *issueWriter, subject string, who ...string) {
+	t.Helper()
+	for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
+		entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
+	}
+}
+
+// pendingOn7 has alice start a pending review on acme/api#7 with an inline
+// comment, checks that every viewer but its author reads the same through
+// both APIs (neither shows it; the author's view isn't compared, as no
+// difference is declared for a pending review), and returns it.
+func (w *issueWriter) pendingOn7() map[string]any {
+	w.t.Helper()
+	pending := w.send("pending review", http.MethodPost, "/repos/acme/api/pulls/7/reviews", `{"body":"Drafting.","comments":[`+
+		`{"path":"middleware.go","line":14,"body":"On the log line."}]}`, http.StatusOK)
+	if pending["state"] != "PENDING" {
+		w.t.Fatalf("the pending review: %v", pending)
+	}
+	reviewsAgree(w.t, w, "acme/api#7", "owen", "dana", "erin", "")
+	return pending
 }
 
 // TestReviewDismissReadsBackAcrossAPIs (milestone 4, pulls/dismiss-review):
@@ -215,4 +228,22 @@ func TestReviewDismissReadsBackAcrossAPIs(t *testing.T) {
 		t.Fatalf("the dismissed review: %v", d)
 	}
 	check("acme/api#7")
+}
+
+// TestReviewDeleteReadsBackAcrossAPIs (milestone 4,
+// pulls/delete-pending-review): alice starts a pending review on acme/api#7
+// with an inline comment and deletes it. While it is pending, every viewer
+// but its author reads the same through both APIs (neither shows it); once
+// deleted, every kind of viewer, its author too, reads the reviews, each by
+// ID, their comments, the pull request's review comments and the pull
+// request the same through both.
+func TestReviewDeleteReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	pending := w.pendingOn7()
+	r := w.send("delete", http.MethodDelete, fmt.Sprintf("/repos/acme/api/pulls/7/reviews/%v", pending["id"]), "", http.StatusOK)
+	if r["state"] != "PENDING" || r["id"] != pending["id"] {
+		t.Fatalf("the deleted review: %v", r)
+	}
+	reviewsAgree(t, w, "acme/api#7", "owen", "alice", "dana", "erin", "")
 }

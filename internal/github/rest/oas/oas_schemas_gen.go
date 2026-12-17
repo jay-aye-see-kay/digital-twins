@@ -7417,6 +7417,7 @@ func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
 func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsCreateReviewRes()                           {}
+func (*BasicError) pullsDeletePendingReviewRes()                    {}
 func (*BasicError) pullsDismissReviewRes()                          {}
 func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
@@ -44176,10 +44177,11 @@ func (s *PullRequestReview) SetAuthorAssociation(val AuthorAssociation) {
 	s.AuthorAssociation = val
 }
 
-func (*PullRequestReview) pullsCreateReviewRes()  {}
-func (*PullRequestReview) pullsDismissReviewRes() {}
-func (*PullRequestReview) pullsGetReviewRes()     {}
-func (*PullRequestReview) pullsSubmitReviewRes()  {}
+func (*PullRequestReview) pullsCreateReviewRes()        {}
+func (*PullRequestReview) pullsDeletePendingReviewRes() {}
+func (*PullRequestReview) pullsDismissReviewRes()       {}
+func (*PullRequestReview) pullsGetReviewRes()           {}
+func (*PullRequestReview) pullsSubmitReviewRes()        {}
 
 // Pull Request Review Comments are comments on a portion of the Pull Request's diff.
 // Ref: #/components/schemas/pull-request-review-comment
@@ -60110,6 +60112,7 @@ func (*ValidationErrorSimple) orgsCreateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsDeleteIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsUpdateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) pullsCreateReviewRes()                     {}
+func (*ValidationErrorSimple) pullsDeletePendingReviewRes()              {}
 func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}

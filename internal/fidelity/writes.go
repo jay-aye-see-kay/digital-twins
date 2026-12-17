@@ -302,6 +302,9 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// sends one is its PUT (pr-bumps 351, review-decision 088, review-extras
 	// 106); bump-timing's dismissal isn't replayed.
 	"pulls/dismiss-review": {prdomain.TypeReviewDismissed},
+	// A pending review deleted: the lab's one review_deleted act is
+	// review-extras' DELETE (079), of the pending review 066 started.
+	"pulls/delete-pending-review": {prdomain.TypeReviewDeleted},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

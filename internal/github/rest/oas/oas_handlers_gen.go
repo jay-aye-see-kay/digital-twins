@@ -13613,6 +13613,115 @@ func (s *Server) handlePullsCreateReviewRequest(args [3]string, argsEscaped bool
 	}
 }
 
+// handlePullsDeletePendingReviewRequest handles pulls/delete-pending-review operation.
+//
+// Deletes a pull request review that has not been submitted. Submitted reviews cannot be deleted.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// DELETE /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (s *Server) handlePullsDeletePendingReviewRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PullsDeletePendingReviewOperation,
+			ID:   "pulls/delete-pending-review",
+		}
+	)
+	params, err := decodePullsDeletePendingReviewParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PullsDeletePendingReviewRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PullsDeletePendingReviewOperation,
+			OperationSummary: "Delete a pending review for a pull request",
+			OperationID:      "pulls/delete-pending-review",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "pull_number",
+					In:   "path",
+				}: params.PullNumber,
+				{
+					Name: "review_id",
+					In:   "path",
+				}: params.ReviewID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PullsDeletePendingReviewParams
+			Response = PullsDeletePendingReviewRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPullsDeletePendingReviewParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PullsDeletePendingReview(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PullsDeletePendingReview(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePullsDeletePendingReviewResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePullsDismissReviewRequest handles pulls/dismiss-review operation.
 //
 // Dismisses a specified review on a pull request.

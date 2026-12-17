@@ -351,3 +351,6 @@ pulls/submit-review
 # An approval or a request for changes dismissed with a message
 # (docs/rest-pull-requests.md#writes)
 pulls/dismiss-review
+# A pending review deleted by its author, with its comments
+# (docs/rest-pull-requests.md#writes)
+pulls/delete-pending-review

@@ -4856,6 +4856,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 													if len(elem) == 0 {
 														switch r.Method {
+														case "DELETE":
+															s.handlePullsDeletePendingReviewRequest([4]string{
+																args[0],
+																args[1],
+																args[2],
+																args[3],
+															}, elemIsEscaped, w, r)
 														case "GET":
 															s.handlePullsGetReviewRequest([4]string{
 																args[0],
@@ -4865,7 +4872,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															}, elemIsEscaped, w, r)
 														default:
 															s.notAllowed(w, r, notAllowedParams{
-																allowedMethods: "GET",
+																allowedMethods: "DELETE,GET",
 																allowedHeaders: nil,
 																acceptPost:     "",
 																acceptPatch:    "",
@@ -11529,6 +11536,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 													if len(elem) == 0 {
 														switch method {
+														case "DELETE":
+															r.name = PullsDeletePendingReviewOperation
+															r.summary = "Delete a pending review for a pull request"
+															r.operationID = "pulls/delete-pending-review"
+															r.operationGroup = ""
+															r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}"
+															r.args = args
+															r.count = 4
+															return r, true
 														case "GET":
 															r.name = PullsGetReviewOperation
 															r.summary = "Get a review for a pull request"

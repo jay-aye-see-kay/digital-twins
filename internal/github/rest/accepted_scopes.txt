@@ -423,3 +423,6 @@ pulls/submit-review                            | public_repo, repo              
 # pulls/dismiss-review (milestone 4), captured: every 200 (pr-bumps 351,
 # review-decision 088, review-extras 106) sends "". No 404 was captured.
 pulls/dismiss-review                           |                                          | -
+# pulls/delete-pending-review (milestone 4), captured: the 200 (review-extras
+# 079) sends "public_repo, repo", as pulls/submit-review. No 404 was captured.
+pulls/delete-pending-review                    | public_repo, repo                        | -

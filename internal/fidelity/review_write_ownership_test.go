@@ -160,3 +160,72 @@ func dismissalReplays(t *testing.T, scenario string, n int) {
 		t.Errorf("told and replayed: %v, want the lab's dismissal refused", err)
 	}
 }
+
+// TestReviewDeleteOwnership: claiming pulls/delete-pending-review moves
+// exactly review-extras' one deletion (04:10:01) out of the lab; the
+// pending review it deletes (066's review_started, create-review's) stays
+// where its own claim puts it.
+func TestReviewDeleteOwnership(t *testing.T) {
+	plan, err := lab.NewPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/delete-pending-review": {prdomain.TypeReviewDeleted}}))
+	if !changed {
+		t.Fatal("nothing moved")
+	}
+	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"review_deleted 2026-12-02T04:10:01Z"}) {
+		t.Errorf("removed %v, want only the deletion at 04:10:01", removed)
+	}
+}
+
+var pendingReviewPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews/\d+$`)
+
+// TestReviewDeleteOwnershipReplay replays review-extras with the twin's own
+// pulls/create-review and pulls/delete-pending-review: the twin starts the
+// pending review (066) and deletes it (079) in the lab's place, answering
+// both with the recorded status and no not-implemented, and no later step's
+// status diverges but for operations the twin doesn't implement. Claiming
+// the deletion without serving it fails the replay, and so does telling it
+// in both places: the lab's deletion, fed after the twin's, names a review
+// that is gone.
+func TestReviewDeleteOwnershipReplay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("replays review-extras")
+	}
+	results, err := replayScenarioWith(scReviewExtras, WriteEffects, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{66, 79} {
+		r := step(results, n)
+		if r.Step.N != n || r.Step.Kind != KindWrite {
+			t.Fatalf("step %d: not a replayed write", n)
+		}
+		for _, d := range r.Divergences {
+			if d.Where == "status" || d.NotImplemented != "" {
+				t.Errorf("step %d: %s", n, d)
+			}
+		}
+	}
+	if step(results, 79).Step.Request.Method != http.MethodDelete {
+		t.Fatal("step 79 isn't the DELETE")
+	}
+	for _, later := range results {
+		if later.Step.N <= 79 {
+			continue
+		}
+		for _, d := range later.Divergences {
+			if d.Where == "status" && d.NotImplemented == "" {
+				t.Errorf("step %d after the deletion: %s", later.Step.N, d)
+			}
+		}
+	}
+	unserved := unservedREST(http.MethodDelete, pendingReviewPath, "pulls/delete-pending-review")
+	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/delete-pending-review") {
+		t.Errorf("claimed but unimplemented: %v", err)
+	}
+	if _, err := replayScenarioWith(scReviewExtras, without("pulls/delete-pending-review"), nil); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "review_deleted") {
+		t.Errorf("told and replayed: %v, want the lab's deletion refused", err)
+	}
+}

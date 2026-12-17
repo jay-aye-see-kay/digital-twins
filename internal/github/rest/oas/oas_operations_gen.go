@@ -139,6 +139,7 @@ const (
 	PullsCheckIfMergedOperation                                 OperationName = "PullsCheckIfMerged"
 	PullsCreateOperation                                        OperationName = "PullsCreate"
 	PullsCreateReviewOperation                                  OperationName = "PullsCreateReview"
+	PullsDeletePendingReviewOperation                           OperationName = "PullsDeletePendingReview"
 	PullsDismissReviewOperation                                 OperationName = "PullsDismissReview"
 	PullsGetOperation                                           OperationName = "PullsGet"
 	PullsGetReviewOperation                                     OperationName = "PullsGetReview"
