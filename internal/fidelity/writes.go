@@ -309,6 +309,11 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// only for the acts lab/review_sources.go attributes to
 	// pulls/create-review-comment (review-extras 038 and 052).
 	"pulls/create-review-comment": {prdomain.TypeReviewSubmitted},
+	// A reply in a review comment's thread: review_submitted with one
+	// comment answering it, claimed only for the acts lab/review_sources.go
+	// attributes to pulls/create-reply-for-review-comment (pr-bumps 247;
+	// bump-timing's 082 isn't replayed).
+	"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

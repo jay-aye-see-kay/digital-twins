@@ -341,3 +341,7 @@ pulls/delete-pending-review                    | pull_requests=write
 # Believed, as for pulls/create-review: GitHub's "Permissions required for
 # GitHub Apps" lists creating a review comment under pull requests.
 pulls/create-review-comment                    | pull_requests=write
+# Believed, as for pulls/create-review-comment: GitHub's "Permissions
+# required for GitHub Apps" lists replying to a review comment under pull
+# requests.
+pulls/create-reply-for-review-comment          | pull_requests=write

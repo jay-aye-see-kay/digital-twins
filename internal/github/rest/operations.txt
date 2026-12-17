@@ -357,3 +357,6 @@ pulls/delete-pending-review
 # A review comment on its own: a new thread at a line, range or file of the
 # diff, made a one-comment COMMENTED review (docs/rest-pull-requests.md#writes)
 pulls/create-review-comment
+# A reply in a review comment's thread, made a one-comment COMMENTED review
+# (docs/rest-pull-requests.md#writes)
+pulls/create-reply-for-review-comment

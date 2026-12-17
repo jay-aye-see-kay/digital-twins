@@ -292,3 +292,33 @@ func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
 	}
 	reviewCommentsAgree(t, w, "acme/api#7")
 }
+
+// TestReviewReplyReadsBackAcrossAPIs (milestone 4,
+// pulls/create-reply-for-review-comment): alice, the pull request's author,
+// replies to dana's comment on acme/api#7 from the base world, and to a
+// comment of her own on a range; each reply is a COMMENTED review of its
+// own in the comment's thread. Every kind of viewer reads the reviews, each
+// by ID, their comments, the pull request's review comments, each by ID,
+// the repository's and the pull request the same through both APIs.
+func TestReviewReplyReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	var danas any
+	list, _ := w.cl.send(http.MethodGet, "/repos/acme/api/pulls/7/comments", w.alice.Token, "", "").body.([]any)
+	for _, c := range list {
+		if obj(obj(c)["user"])["login"] == "dana" {
+			danas = obj(c)["id"]
+		}
+	}
+	if danas == nil {
+		t.Fatal("dana has no review comment on acme/api#7")
+	}
+	if r := w.send("reply to dana", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/comments/%v/replies", danas), `{"body":"Good idea."}`, http.StatusCreated); r["in_reply_to_id"] != danas {
+		t.Fatalf("the reply to dana: %v", r)
+	}
+	own := w.send("range", http.MethodPost, "/repos/acme/api/pulls/7/comments", `{"commit_id":"`+w.head7()+`","path":"middleware.go","start_line":11,"line":13,"body":"A range."}`, http.StatusCreated)
+	if r := w.send("reply to the range", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/comments/%v/replies", own["id"]), `{"body":"And another thing."}`, http.StatusCreated); r["in_reply_to_id"] != own["id"] || r["start_line"] != own["start_line"] {
+		t.Fatalf("the reply to the range: %v", r)
+	}
+	reviewCommentsAgree(t, w, "acme/api#7")
+}

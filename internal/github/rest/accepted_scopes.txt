@@ -429,3 +429,6 @@ pulls/delete-pending-review                    | public_repo, repo              
 # pulls/create-review-comment (milestone 4), captured: both 201s
 # (review-extras 038 and 052) send "". No 404 was captured.
 pulls/create-review-comment                    |                                          | -
+# pulls/create-reply-for-review-comment (milestone 4), captured: both 201s
+# (pr-bumps 247, bump-timing 082) send "". No 404 was captured.
+pulls/create-reply-for-review-comment          |                                          | -

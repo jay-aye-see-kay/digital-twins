@@ -138,6 +138,7 @@ const (
 	OrgsUpdateMembershipForAuthenticatedUserOperation           OperationName = "OrgsUpdateMembershipForAuthenticatedUser"
 	PullsCheckIfMergedOperation                                 OperationName = "PullsCheckIfMerged"
 	PullsCreateOperation                                        OperationName = "PullsCreate"
+	PullsCreateReplyForReviewCommentOperation                   OperationName = "PullsCreateReplyForReviewComment"
 	PullsCreateReviewOperation                                  OperationName = "PullsCreateReview"
 	PullsCreateReviewCommentOperation                           OperationName = "PullsCreateReviewComment"
 	PullsDeletePendingReviewOperation                           OperationName = "PullsDeletePendingReview"

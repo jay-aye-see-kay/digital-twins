@@ -7415,6 +7415,7 @@ func (*BasicError) orgsSetMembershipForUserRes()                    {}
 func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
 func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
+func (*BasicError) pullsCreateReplyForReviewCommentRes()            {}
 func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsCreateReviewCommentRes()                    {}
 func (*BasicError) pullsCreateReviewRes()                           {}
@@ -44853,7 +44854,8 @@ func (s *PullRequestReviewCommentHeaders) SetResponse(val PullRequestReviewComme
 	s.Response = val
 }
 
-func (*PullRequestReviewCommentHeaders) pullsCreateReviewCommentRes() {}
+func (*PullRequestReviewCommentHeaders) pullsCreateReplyForReviewCommentRes() {}
+func (*PullRequestReviewCommentHeaders) pullsCreateReviewCommentRes()         {}
 
 type PullRequestReviewCommentLinks struct {
 	Self        PullRequestReviewCommentLinksSelf        `json:"self"`
@@ -45933,6 +45935,21 @@ func (*PullsCheckIfMergedNoContent) pullsCheckIfMergedRes() {}
 type PullsCheckIfMergedNotFound struct{}
 
 func (*PullsCheckIfMergedNotFound) pullsCheckIfMergedRes() {}
+
+type PullsCreateReplyForReviewCommentReq struct {
+	// The text of the review comment.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *PullsCreateReplyForReviewCommentReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *PullsCreateReplyForReviewCommentReq) SetBody(val string) {
+	s.Body = val
+}
 
 type PullsCreateReq struct {
 	// The title of the new pull request. Required unless `issue` is specified.

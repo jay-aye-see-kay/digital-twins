@@ -179,15 +179,16 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 // gateBodies are the bodies of single operations gateBody gives its own.
 func gateBodies() map[string]string {
 	return map[string]string{
-		"repos/rename-branch":                  `{"new_name":"x"}`,                                                 // card 110
-		"repos/merge":                          `{"base":"main","head":"x"}`,                                       // card 110
-		"repos/create-or-update-file-contents": `{"message":"x","content":"eA=="}`,                                 // card 111
-		"repos/delete-file":                    `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
-		"pulls/create":                         `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
-		"pulls/remove-requested-reviewers":     `{"reviewers":["x"]}`,                                              // milestone 4
-		"pulls/submit-review":                  `{"event":"COMMENT"}`,                                              // milestone 4
-		"pulls/dismiss-review":                 `{"message":"x"}`,                                                  // milestone 4
-		"pulls/create-review-comment":          `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
+		"repos/rename-branch":                   `{"new_name":"x"}`,                                                 // card 110
+		"repos/merge":                           `{"base":"main","head":"x"}`,                                       // card 110
+		"repos/create-or-update-file-contents":  `{"message":"x","content":"eA=="}`,                                 // card 111
+		"repos/delete-file":                     `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
+		"pulls/create":                          `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
+		"pulls/remove-requested-reviewers":      `{"reviewers":["x"]}`,                                              // milestone 4
+		"pulls/submit-review":                   `{"event":"COMMENT"}`,                                              // milestone 4
+		"pulls/dismiss-review":                  `{"message":"x"}`,                                                  // milestone 4
+		"pulls/create-review-comment":           `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
+		"pulls/create-reply-for-review-comment": `{"body":"x"}`,                                                     // milestone 4
 	}
 }
 

@@ -2113,6 +2113,37 @@ func (UnimplementedHandler) PullsCreate(ctx context.Context, req *PullsCreateReq
 	return r, ht.ErrNotImplemented
 }
 
+// PullsCreateReplyForReviewComment implements pulls/create-reply-for-review-comment operation.
+//
+// Creates a reply to a review comment for a pull request. For the `comment_id`, provide the ID of the
+// review comment you are replying to. This must be the ID of a top-level review comment, not a reply
+// to that comment. Replies to replies are not supported.
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API]."
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies
+//
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) PullsCreateReplyForReviewComment(ctx context.Context, req *PullsCreateReplyForReviewCommentReq, params PullsCreateReplyForReviewCommentParams) (r PullsCreateReplyForReviewCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsCreateReview implements pulls/create-review operation.
 //
 // Creates a review on a specified pull request.

@@ -97,3 +97,83 @@ func TestReviewCommentOwnershipReplay(t *testing.T) {
 func moreDivergences(told, results []StepResult, n int) int {
 	return len(step(told, n).Divergences) - len(step(results, n).Divergences)
 }
+
+var repliesPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/comments/[^/]+/replies$`)
+
+// TestReviewReplyOwnership: claiming pulls/create-reply-for-review-comment
+// moves exactly pr-bumps' one reply (03:51:35) out of the lab, and nothing
+// of review-extras, whose standalone comments are
+// pulls/create-review-comment's.
+func TestReviewReplyOwnership(t *testing.T) {
+	plan, err := lab.NewPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := claimed(map[string][]eventlog.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
+	seed, changed := plan.Without(scPRBumps, claim)
+	if !changed {
+		t.Fatal("nothing moved")
+	}
+	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"review_submitted 2026-11-29T03:51:35Z"}) {
+		t.Errorf("removed %v, want only the reply at 03:51:35", removed)
+	}
+	if _, changed := plan.Without(scReviewExtras, claim); changed {
+		t.Error("review-extras lost an act to pulls/create-reply-for-review-comment")
+	}
+}
+
+// TestReviewReplyOwnershipReplay replays pr-bumps with the twin's own
+// pulls/create-review and pulls/create-reply-for-review-comment: the twin
+// makes bravo's review (239) and alpha's reply to its comment (247) in the
+// lab's place, answering each with the recorded status and no
+// not-implemented, and the reply keeps the lab's identity: the lab's later
+// deletion of it (303, an operation the twin doesn't implement) still
+// applies, and no later step's status diverges but for operations the twin
+// doesn't implement. Claiming the reply without serving it fails the
+// replay, and so does telling it in both places.
+func TestReviewReplyOwnershipReplay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("replays pr-bumps")
+	}
+	results, err := replayWith(WriteEffects, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{239, 247} {
+		r := step(results, n)
+		if r.Step.N != n || r.Step.Kind != KindWrite || r.Step.Request.Method != http.MethodPost {
+			t.Fatalf("step %d: not a replayed POST", n)
+		}
+		for _, d := range r.Divergences {
+			if d.Where == "status" || d.NotImplemented != "" {
+				t.Errorf("step %d: %s", n, d)
+			}
+		}
+	}
+	if !repliesPath.MatchString(step(results, 247).Step.Request.Path) {
+		t.Fatalf("step 247 is %s", step(results, 247).Step.Request.Path)
+	}
+	if step(results, 303).Step.N != 303 {
+		t.Fatal("did not reach the reply's deletion")
+	}
+	for _, later := range results {
+		if later.Step.N <= 247 {
+			continue
+		}
+		for _, d := range later.Divergences {
+			if d.Where == "status" && d.NotImplemented == "" {
+				t.Errorf("step %d after the reply: %s", later.Step.N, d)
+			}
+		}
+	}
+	unserved := unservedREST(http.MethodPost, repliesPath, "pulls/create-reply-for-review-comment")
+	if _, err := replayWith(WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-reply-for-review-comment") {
+		t.Errorf("claimed but unimplemented: %v", err)
+	}
+	// Told by the lab too, the twin's reply is a second one, which moves the
+	// IDs of everything after it: a later lab act (the dismissal at 339)
+	// names a review that isn't there, failing the replay.
+	if _, err := replayWith(without("pulls/create-reply-for-review-comment"), nil); !errors.Is(err, ErrReplay) {
+		t.Errorf("told and replayed: %v, want replay failure", err)
+	}
+}
