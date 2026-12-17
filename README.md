@@ -31,9 +31,14 @@ Flags (each also an environment variable) choose the listen address, the seed fi
 
 Run `mise run contracts` in the dev shell for [offline workflow checks](docs/contracts.md). Each example names a source and its limits. This is a count of working examples, not a percentage of GitHub's API.
 
-- **Ingestion:** discover repositories as a user or installation, page through pull requests and children, resume at a tied timestamp and refresh review comments independently of the parent.
-- **Automation:** open a pull request between branches, follow its links, edit, close and reopen it, and read the result through REST and GraphQL. These examples use user credentials, not a writer App.
-- **Downloads:** follow archive and private file links locally.
+| Workflow | What the examples check | Limits |
+| --- | --- | --- |
+| App startup | Discover installations, obtain a token, list private repositories and read PRs and files | No token renewal or App writes |
+| Ingestion | Page through PRs as a user or installation, resume at a tied timestamp and refresh comments independently of the PR | Seeded changes, not live sync timing |
+| Review threads | Follow independent cursors for threads and replies at 100 and 101 items | No concurrent edits |
+| PR automation | Open, edit, close and reopen a PR; switch between draft and ready; read through REST and GraphQL | User writes, not a writer App |
+| Code review | Request and remove reviewers; submit a review with an inline comment and check the request clears | Current diff; no team request clearing |
+| Downloads | Follow archive and private file links locally | Local routing, not GitHub's redirect host |
 
 These checks exercise a seeded twin, not a production integration. Unsupported cases such as converting an issue into a pull request or changing its base are explicit, not simulated successes.
 
