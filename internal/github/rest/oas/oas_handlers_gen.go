@@ -13469,6 +13469,150 @@ func (s *Server) handlePullsCreateRequest(args [2]string, argsEscaped bool, w ht
 	}
 }
 
+// handlePullsCreateReviewRequest handles pulls/create-review operation.
+//
+// Creates a review on a specified pull request.
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API]."
+//
+// Pull request reviews created in the `PENDING` state are not submitted and therefore do not include
+// the `submitted_at` property in the response. To create a pending review for a pull request, leave
+// the `event` parameter blank. For more information about submitting a `PENDING` review, see
+// "[Submit a review for a pull request]."
+//
+//	[!NOTE] To comment on a specific line in a file, you need to first determine the position of that
+//	line in the diff. To see a pull request diff, add the `application/vnd.github.v3.diff` media type
+//	to the `Accept` header of a call to the [Get a pull request] endpoint.
+//
+// The `position` value equals the number of lines down from the first "@@" hunk header in the file you
+// want to add a comment. The line just below the "@@" line is position 1, the next line is position 2,
+// and so on. The position in the diff continues to increase through lines of whitespace and additional
+// hunks until the beginning of a new file.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews
+//
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+// [Submit a review for a pull request]: https://docs.github.com/rest/pulls/reviews#submit-a-review-for-a-pull-request
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+//
+// [Get a pull request]: https://docs.github.com/rest/pulls/pulls#get-a-pull-request
+func (s *Server) handlePullsCreateReviewRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PullsCreateReviewOperation,
+			ID:   "pulls/create-review",
+		}
+	)
+	params, err := decodePullsCreateReviewParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodePullsCreateReviewRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response PullsCreateReviewRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PullsCreateReviewOperation,
+			OperationSummary: "Create a review for a pull request",
+			OperationID:      "pulls/create-review",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "pull_number",
+					In:   "path",
+				}: params.PullNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptPullsCreateReviewReq
+			Params   = PullsCreateReviewParams
+			Response = PullsCreateReviewRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPullsCreateReviewParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PullsCreateReview(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PullsCreateReview(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePullsCreateReviewResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePullsGetRequest handles pulls/get operation.
 //
 // Draft pull requests are available in public repositories with GitHub Free and GitHub Free for

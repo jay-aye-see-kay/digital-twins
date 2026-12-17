@@ -276,6 +276,26 @@ const reviewRequestsFrom = `FROM (SELECT pull_id, seq, user_id, NULL AS team_id 
 		UNION ALL SELECT pull_id, seq, NULL, team_id FROM pull_team_review_requests) rr
 	LEFT JOIN teams t ON t.id = rr.team_id`
 
+// TeamReviewRequested says whether any team is asked to review the pull
+// request, whether or not the viewer may see the team: for a write that
+// must know before it changes anything (pulls/create-review refuses while a
+// team is asked, as whether a member's review ends the team's request isn't
+// modelled). The pull request itself must be visible.
+func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64) (bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return false, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return false, err
+	}
+	var n int
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM pull_team_review_requests WHERE pull_id = ?`, pullID).Scan(&n); err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return n > 0, nil
+}
+
 // ReviewRequests lists the open requests for review on a pull request, users
 // and teams together by ID (observed: cursors are [id]; graphql-shape 012,
 // bravo asked before the team in one request, then the team). A team's

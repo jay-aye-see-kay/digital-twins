@@ -342,3 +342,6 @@ pulls/create
 # (docs/rest-pull-requests.md#writes)
 pulls/request-reviewers
 pulls/remove-requested-reviewers
+# A review submitted with a verdict and inline comments at lines on the
+# current head (docs/rest-pull-requests.md#writes)
+pulls/create-review

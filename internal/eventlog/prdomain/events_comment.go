@@ -1,6 +1,7 @@
 package prdomain
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -126,6 +127,11 @@ func (p IssueCommentDeleted) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
+// ErrOwnPull is the refusal of a verdict on the reviewer's own pull request
+// (an approval or a request for changes by its author), wrapped beside
+// eventlog.ErrNotAllowed so an API can answer it apart from other refusals.
+var ErrOwnPull = errors.New("a verdict on one's own pull request")
+
 // InlineComment is one comment of a review: a new thread at a place in the
 // diff, or a reply in an existing thread.
 //
@@ -185,7 +191,9 @@ func (c InlineComment) SideOrDefault() Side {
 // reviewDecision and latestReviews need.
 //
 // The pull request's author can't approve or request changes on it
-// (believed: GitHub refuses it). A review on a closed or merged pull request
+// (ErrOwnPull; captured for an approval, pr-bumps 319's 422, believed for a
+// request for changes). Submitting ends the reviewer's own review request,
+// not a team's (believed, from REST's description). A review on a closed or merged pull request
 // is allowed (believed: no source forbids it). A review that says nothing (no
 // body, no comments) is only valid as an approval.
 type ReviewSubmitted struct {
@@ -212,7 +220,7 @@ func (p ReviewSubmitted) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: review state %q (want approved, changes_requested or commented)", eventlog.ErrInvalid, p.State)
 	}
 	if p.State != Commented && pr.isAuthor(ev.Actor) {
-		return fmt.Errorf("%w: %q wrote #%d, so can't %s it", eventlog.ErrNotAllowed, ev.Actor, p.Number, map[ReviewState]string{Approved: "approve", ChangesRequested: "request changes on"}[p.State])
+		return fmt.Errorf("%w: %w: %q wrote #%d, so can't %s it", eventlog.ErrNotAllowed, ErrOwnPull, ev.Actor, p.Number, map[ReviewState]string{Approved: "approve", ChangesRequested: "request changes on"}[p.State])
 	}
 	if p.Review != 0 {
 		return p.checkPending(pr, ev)
@@ -336,6 +344,11 @@ func (c InlineComment) checkFile(pr *pull, files []gitmodel.FileDiff) error {
 
 func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]
+	// A requested reviewer who submits a review is no longer requested (the
+	// description of GET .../requested_reviewers: "Once a requested reviewer
+	// submits a review, they are no longer considered a requested
+	// reviewer"; believed, not captured). A team's request stays.
+	delete(pr.requested, fold(ev.Actor))
 	if p.Review != 0 {
 		r := pr.reviews[p.Review]
 		r.pending, r.state = false, p.State

@@ -131,3 +131,28 @@ func TestPullCreateReadsBackAcrossAPIs(t *testing.T) {
 	entityAgrees(t, w.en, entityNamed(t, "pull request files"), subject, who...)
 	entityAgrees(t, w.en, entityNamed(t, "repository pull requests"), "acme/api", who...)
 }
+
+// TestReviewCreateReadsBackAcrossAPIs (milestone 4, pulls/create-review):
+// a review alice submits on acme/api#7 with an inline comment and a range
+// reads back the same through both APIs for every kind of viewer: the
+// reviews, each by ID, the comments of each review, the pull request's
+// review comments and the pull request. A pending review isn't compared:
+// the suite declares no difference for one yet (REST leaves out
+// submitted_at where GraphQL has null, and lists no pending comment).
+func TestReviewCreateReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	check := func(subject string) {
+		t.Helper()
+		for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
+			entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
+		}
+	}
+	r := w.send("comment review", http.MethodPost, "/repos/acme/api/pulls/7/reviews", `{"body":"A review.","event":"COMMENT","comments":[`+
+		`{"path":"middleware.go","line":14,"body":"On the log line."},{"path":"middleware.go","start_line":11,"line":13,"side":"RIGHT","body":"A range."}]}`, http.StatusOK)
+	if r["state"] != "COMMENTED" {
+		t.Fatalf("the review: %v", r)
+	}
+	check("acme/api#7")
+}

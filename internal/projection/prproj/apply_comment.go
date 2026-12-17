@@ -49,11 +49,15 @@ func applyIssueCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 
 // applyReviewSubmitted makes the review, and for each comment either a new
 // thread (whose ID is the comment's) or a reply in the thread of the comment
-// it answers, on the head the pull request has now. A pending review's
+// it answers, on the head the pull request has now, and ends the reviewer's
+// own review request (endOwnReviewRequest). A pending review's
 // submission gives it its state, its body if one is given, and its submission
 // time, which its comments take as their updated and published times while
 // keeping their creation (captured 2026-12-02, review-extras).
 func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewSubmitted) error {
+	if err := endOwnReviewRequest(ctx, tx, ev, p.Repo, p.Number); err != nil {
+		return err
+	}
 	if p.Review != 0 {
 		if err := execOne(ctx, tx, `UPDATE reviews SET state = ?, body = coalesce(?, body), submitted_at = ?, updated_at = ? WHERE id = ?`,
 			string(p.State), null(p.Body), ts(ev), ts(ev), p.Review); err != nil {
@@ -62,6 +66,21 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		return exec(ctx, tx, `UPDATE review_comments SET updated_at = ?, published_at = ? WHERE review_id = ?`, ts(ev), ts(ev), p.Review)
 	}
 	return insertReview(ctx, tx, ev, p.Repo, p.Number, string(p.State), p.Body, p.Comments)
+}
+
+// endOwnReviewRequest removes the submitting reviewer's review request, if
+// any, as the domain does (ReviewSubmitted.apply): a requested reviewer who
+// submits a review is no longer requested. A team's request stays.
+func endOwnReviewRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int) error {
+	pull, err := pullIDOf(ctx, tx, repo, number)
+	if err != nil {
+		return err
+	}
+	user, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	return exec(ctx, tx, `DELETE FROM pull_review_requests WHERE pull_id = ? AND user_id = ?`, pull, user)
 }
 
 // applyReviewStarted makes a pending review and its comments, as

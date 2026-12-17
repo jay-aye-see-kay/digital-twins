@@ -219,7 +219,8 @@ func TestABotReviews(t *testing.T) {
 	}
 }
 
-// Every connection of a pull request, as the base world has them.
+// Every connection of a pull request, as the base world has them. bob was
+// asked to review #3 and then reviewed it, which ended the request.
 func TestPullRequestConnections(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -239,7 +240,7 @@ func TestPullRequestConnections(t *testing.T) {
 	}
 	pr := obj(lookup(r.Data, "repository", "pullRequest"))
 	total := func(k string) float64 { return num(lookup(pr, k, "totalCount")) }
-	for k, want := range map[string]float64{"labels": 1, "assignees": 1, "reviewRequests": 1, "files": 2, "commits": 5, "comments": 2, "reviews": 6, "reviewThreads": 4, "reactions": 1} {
+	for k, want := range map[string]float64{"labels": 1, "assignees": 1, "reviewRequests": 0, "files": 2, "commits": 5, "comments": 2, "reviews": 6, "reviewThreads": 4, "reactions": 1} {
 		if total(k) != want {
 			t.Errorf("%s.totalCount = %v, want %v", k, total(k), want)
 		}

@@ -114,7 +114,7 @@ Every repository has GitHub's ten default labels (`bug` among them); `acme/api` 
 | `acme/api#11` Serve /metrics | alice | open | A **force push** replaced its two commits with one; approved after; title edited |
 | `acme/api#12` Hotfix: answer the health check with JSON | bob | merged (merge commit) 05-19 | **Base is `release`**, not `main` |
 | `acme/ops#1` Add the deploy runbook | bob | merged (squash) 05-02 | A private repository |
-| `acme/ops#2` Update the on-call rota | alice | open | Review requested of bob, who approved with an inline comment |
+| `acme/ops#2` Update the on-call rota | alice | open | Review requested of bob, who approved with an inline comment (which ended the request) |
 | `acme/ops#3` Rotate the TLS certificates | bob | open, draft | dana comments (base read on a private repository), alice's inline review comment |
 | `acme/billing#1` Add invoice export | dave | open | An **outside collaborator's** pull request; alice (base read) comments inline, dave replies; the thread is unresolved |
 | `acme/billing#2` Fix rounding of totals | dave | merged (merge commit) 05-09 | Comment, merge and branch deletion **in one second** |

@@ -46,7 +46,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `issue_locked`, `issue_unlocked` | write | a locked pull request takes comments and reviews only from write |
 | `head_ref_deleted` | write | deletes the head branch, freezing the pull requests that had it |
 | `issue_comment_posted`, `_edited`, `_deleted` | read; author or admin; author or write | on a closed or merged pull request too (observed) |
-| `review_submitted` (state, body, comments; or review) | read; not the author for approve and request changes | a closed or merged pull request still takes one (believed). A reply in a thread is a one-comment `commented` review. With `review` it submits that pending review: its author only, no comments of its own, and a body replaces the pending one (card 034) |
+| `review_submitted` (state, body, comments; or review) | read; not the author for approve and request changes | a closed or merged pull request still takes one (believed). A reply in a thread is a one-comment `commented` review. With `review` it submits that pending review: its author only, no comments of its own, and a body replaces the pending one (card 034). Either way it ends the reviewer's own review request (believed, from REST's description; a team's stays) |
 | `review_started` (body, comments) | read | a `PENDING` review only its author sees; one per reviewer per pull request (believed) (card 034) |
 | `review_deleted` (review) | the pending review's author | removes it, its comments and their threads; a submitted review can't be deleted (card 034) |
 | `review_dismissed` | write | an approval or a request for changes, with a message |

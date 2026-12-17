@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"maps"
 	"net/http"
-	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,53 +17,32 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
-// reviewCreateForTest stands in for a future create handler, only for pr-bumps.
-// It appends through the control plane and reads the resulting review; it is
-// deliberately not a production implementation or a contract assertion.
-func reviewCreateForTest(next http.Handler) http.Handler {
+// reviewCreateUnserved takes pulls/create-review away from the twin: it
+// answers the operation as the route table answers one the twin doesn't
+// implement, 501 naming it, appending nothing.
+func reviewCreateUnserved(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/repos/ghtwin-lab/sandbox-a/pulls/1/reviews" {
+		if r.Method != http.MethodPost || !reviewsPath.MatchString(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		var body struct {
-			Event    string                   `json:"event"`
-			Body     string                   `json:"body"`
-			Comments []prdomain.InlineComment `json:"comments"`
-		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		actor := strings.TrimPrefix(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), "fake-token-")
-		if actor == lab.Alpha && body.Event == "APPROVE" {
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			return
-		}
-		states := map[string]string{"COMMENT": "commented", "APPROVE": "approved", "REQUEST_CHANGES": "changes_requested"}
-		event, _ := json.Marshal(map[string]any{"actor": actor, "type": "review_submitted", "payload": map[string]any{"repo": lab.SandboxA, "number": 1, "state": states[body.Event], "body": body.Body, "comments": body.Comments}})
-		req := httptest.NewRequestWithContext(r.Context(), http.MethodPost, "/_twin/events", bytes.NewReader(event))
-		res := httptest.NewRecorder()
-		next.ServeHTTP(res, req)
-		if res.Code != http.StatusOK {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write(res.Body.Bytes())
-			return
-		}
-		req = httptest.NewRequestWithContext(r.Context(), http.MethodGet, r.URL.Path, nil)
-		req.Header = r.Header.Clone()
-		res = httptest.NewRecorder()
-		next.ServeHTTP(res, req)
-		var reviews []json.RawMessage
-		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &reviews) != nil || len(reviews) == 0 {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = io.WriteString(w, res.Body.String())
-			return
-		}
+		const op = "pulls/create-review"
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(reviews[len(reviews)-1])
+		w.WriteHeader(http.StatusNotImplemented)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"message": "not implemented: " + op, "documentation_url": "https://docs.github.com/rest", "status": "501", "operation": op,
+		})
 	})
+}
+
+var reviewsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews$`)
+
+// withoutCreateReview is WriteEffects as it was before the twin implemented
+// pulls/create-review.
+func withoutCreateReview() map[string][]eventlog.Type {
+	out := maps.Clone(WriteEffects)
+	delete(out, "pulls/create-review")
+	return out
 }
 
 func TestReviewSourceRequiresRecordedOperation(t *testing.T) {
@@ -170,17 +149,25 @@ func removedReviewTimes(t *testing.T, full, seed []byte) []string {
 	return removed
 }
 
+// TestReviewSourceOwnershipReplay replays pr-bumps with the twin's own
+// pulls/create-review: the lab leaves out the four submissions the recording
+// sends, the twin makes them, and the acts that depend on them (the reply
+// to a review comment and its deletion at 303) still apply; the author's
+// refused approval (319) answers as GitHub did. Telling a submission in
+// both places, or in neither, fails the replay.
 func TestReviewSourceOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	claims := withEffects(map[string][]eventlog.Type{"pulls/create-review": {prdomain.TypeReviewSubmitted}})
-	results, err := replayWith(claims, reviewCreateForTest)
+	results, err := replayWith(WriteEffects, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []int{239, 311, 335, 343} {
+	for _, n := range []int{239, 311, 319, 335, 343} {
 		r := step(results, n)
+		if r.Step.N != n {
+			t.Fatalf("did not reach step %d", n)
+		}
 		for _, d := range r.Divergences {
 			if d.Where == "status" || d.NotImplemented != "" {
 				t.Errorf("step %d: %s", n, d)
@@ -190,15 +177,10 @@ func TestReviewSourceOwnershipReplay(t *testing.T) {
 	if step(results, 303).Step.N != 303 {
 		t.Fatal("did not reach dependent reply deletion")
 	}
-	for _, d := range step(results, 319).Divergences {
-		if d.Where == "status" || d.NotImplemented != "" {
-			t.Errorf("refused self-approval: %s", d)
-		}
-	}
-	if _, err := replayWith(claims, nil); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review") {
+	if _, err := replayWith(WriteEffects, reviewCreateUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
-	if _, err := replayWith(WriteEffects, reviewCreateForTest); !errors.Is(err, ErrReplay) {
+	if _, err := replayWith(withoutCreateReview(), nil); !errors.Is(err, ErrReplay) {
 		t.Errorf("told and replayed: %v, want replay failure", err)
 	}
 }

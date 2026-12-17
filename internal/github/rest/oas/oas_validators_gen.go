@@ -8952,6 +8952,49 @@ func (s PullRequestState) Validate() error {
 	}
 }
 
+func (s *PullsCreateReviewReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if value, ok := s.Event.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "event",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s PullsCreateReviewReqEvent) Validate() error {
+	switch s {
+	case "APPROVE":
+		return nil
+	case "REQUEST_CHANGES":
+		return nil
+	case "COMMENT":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *PullsListCommentsForReviewOKHeaders) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer

@@ -326,3 +326,6 @@ pulls/create                                   | pull_requests=write
 # Apps" lists requesting and removing reviewers under pull requests.
 pulls/request-reviewers                        | pull_requests=write
 pulls/remove-requested-reviewers               | pull_requests=write
+# Believed, as for pulls/update: GitHub's "Permissions required for GitHub
+# Apps" lists creating a review under pull requests.
+pulls/create-review                            | pull_requests=write

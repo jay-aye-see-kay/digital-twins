@@ -16,7 +16,8 @@ import (
 
 // Review requests asked and taken back over REST (milestone 4:
 // pulls/request-reviewers and pulls/remove-requested-reviewers), in the base
-// world: acme/api#7 is alice's, open, with nobody asked; #3 has bob asked.
+// world: acme/api#7 is alice's, open, with nobody asked; #3 had bob asked,
+// until his review ended the request.
 
 const reviewers7 = "/repos/acme/api/pulls/7/requested_reviewers"
 
@@ -156,7 +157,6 @@ func TestPullRequestReviewersRefusals(t *testing.T) {
 		{http.MethodPost, world.Alice, reviewers7, `{"reviewers":[]}`, "naming no reviewer"},
 		{http.MethodPost, world.Alice, reviewers7, `{"reviewers":["nobody-at-all"]}`, "isn't a user"},
 		{http.MethodPost, world.Alice, reviewers7, `{"reviewers":["bob","alice"]}`, "author"},
-		{http.MethodPost, world.Alice, "/repos/acme/api/pulls/3/requested_reviewers", bob, "already asked"},
 		{http.MethodPost, world.Dana, reviewers7, bob, "without write"},
 		{http.MethodDelete, world.Alice, reviewers7, bob, "isn't there"},
 		{http.MethodDelete, world.Alice, reviewers7, `{"reviewers":[]}`, "naming no reviewer"},
@@ -167,6 +167,14 @@ func TestPullRequestReviewersRefusals(t *testing.T) {
 		if msg := str(t, r.object(t), "message"); !strings.Contains(msg, c.says) {
 			t.Errorf("%s %s %s: %q, want it to say %q", c.method, c.login, c.body, msg, c.says)
 		}
+	}
+	// Asking again: the base world has no standing request (each reviewer
+	// asked reviewed, which ended the request), so ask bob first.
+	asked := newBase(t)
+	wantStatus(t, asked.send(http.MethodPost, world.Alice, reviewers7, bob), http.StatusCreated, "")
+	r = asked.refused(t, http.MethodPost, world.Alice, reviewers7, bob, http.StatusNotImplemented)
+	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "already asked") {
+		t.Errorf("asking bob twice: %q", msg)
 	}
 }
 

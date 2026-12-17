@@ -152,9 +152,12 @@ var (
 	rn157AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn169AllowedHeaders = map[string]string{
+	rn170AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
+	}
+	rn161AllowedHeaders = map[string]string{
+		"POST": "Content-Type",
 	}
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
@@ -4785,7 +4788,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,POST",
-															allowedHeaders: rn169AllowedHeaders,
+															allowedHeaders: rn170AllowedHeaders,
 															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
@@ -4810,11 +4813,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															args[1],
 															args[2],
 														}, elemIsEscaped, w, r)
+													case "POST":
+														s.handlePullsCreateReviewRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
 													default:
 														s.notAllowed(w, r, notAllowedParams{
-															allowedMethods: "GET",
-															allowedHeaders: nil,
-															acceptPost:     "",
+															allowedMethods: "GET,POST",
+															allowedHeaders: rn161AllowedHeaders,
+															acceptPost:     "application/json",
 															acceptPatch:    "",
 														})
 													}
@@ -11402,6 +11411,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 														r.name = PullsListReviewsOperation
 														r.summary = "List reviews for a pull request"
 														r.operationID = "pulls/list-reviews"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/reviews"
+														r.args = args
+														r.count = 3
+														return r, true
+													case "POST":
+														r.name = PullsCreateReviewOperation
+														r.summary = "Create a review for a pull request"
+														r.operationID = "pulls/create-review"
 														r.operationGroup = ""
 														r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/reviews"
 														r.args = args

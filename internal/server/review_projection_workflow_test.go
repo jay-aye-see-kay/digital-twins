@@ -3,14 +3,16 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // TestSubmittedReviewProjectionAcrossAPIs is a projection baseline, not a
-// create-review workflow: the control plane appends the same domain event a
-// future REST command must append. REST and GraphQL must expose the same
-// review and inline comment, including their identifiers.
+// create-review workflow (TestConsumerCreatesReview is): the control plane
+// appends the same domain event pulls/create-review appends. REST and
+// GraphQL must expose the same review and inline comment, including their
+// identifiers.
 func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
@@ -63,10 +65,10 @@ func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
 	}
 	c.graphql(`{ repository(owner:"acme",name:"api") { pullRequest(number:7) { reviews(first:100) { nodes { databaseId body state author { login } comments(first:100) { nodes { databaseId body path } } } } } } }`, &data)
 	for _, r := range data.Repository.PullRequest.Reviews.Nodes {
-		if fmt.Sprint(r.DatabaseID) != id {
+		if strconv.Itoa(r.DatabaseID) != id {
 			continue
 		}
-		if r.Body != "Review body" || r.State != "COMMENTED" || r.Author.Login != "bob" || len(r.Comments.Nodes) != 1 || fmt.Sprint(r.Comments.Nodes[0].DatabaseID) != commentID || r.Comments.Nodes[0].Body != "Inline body" || r.Comments.Nodes[0].Path != "middleware.go" {
+		if r.Body != "Review body" || r.State != "COMMENTED" || r.Author.Login != "bob" || len(r.Comments.Nodes) != 1 || strconv.Itoa(r.Comments.Nodes[0].DatabaseID) != commentID || r.Comments.Nodes[0].Body != "Inline body" || r.Comments.Nodes[0].Path != "middleware.go" {
 			t.Fatalf("GraphQL review: %+v", r)
 		}
 		return

@@ -412,3 +412,8 @@ pulls/create                                   |                                
 # 109) send "". No 404 was captured.
 pulls/request-reviewers                        |                                          | -
 pulls/remove-requested-reviewers               |                                          | -
+# pulls/create-review (milestone 4), captured: every 200 (pr-bumps 239, 311,
+# 335 and 343, review-decision's nine, diffs 061, merge-gate 111, merge-ok 014
+# and 063, review-extras 007, 066 and 093) and the 422 (pr-bumps 319) send "".
+# No 404 was captured.
+pulls/create-review                            |                                          | -

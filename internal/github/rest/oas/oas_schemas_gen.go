@@ -7416,6 +7416,7 @@ func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
 func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
 func (*BasicError) pullsCreateRes()                                 {}
+func (*BasicError) pullsCreateReviewRes()                           {}
 func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
@@ -35620,6 +35621,98 @@ func (o OptPullRequestReviewCommentSubjectType) Or(d PullRequestReviewCommentSub
 	return d
 }
 
+// NewOptPullsCreateReviewReq returns new OptPullsCreateReviewReq with value set to v.
+func NewOptPullsCreateReviewReq(v PullsCreateReviewReq) OptPullsCreateReviewReq {
+	return OptPullsCreateReviewReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsCreateReviewReq is optional PullsCreateReviewReq.
+type OptPullsCreateReviewReq struct {
+	Value PullsCreateReviewReq
+	Set   bool
+}
+
+// IsSet returns true if OptPullsCreateReviewReq was set.
+func (o OptPullsCreateReviewReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsCreateReviewReq) Reset() {
+	var v PullsCreateReviewReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsCreateReviewReq) SetTo(v PullsCreateReviewReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsCreateReviewReq) Get() (v PullsCreateReviewReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsCreateReviewReq) Or(d PullsCreateReviewReq) PullsCreateReviewReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsCreateReviewReqEvent returns new OptPullsCreateReviewReqEvent with value set to v.
+func NewOptPullsCreateReviewReqEvent(v PullsCreateReviewReqEvent) OptPullsCreateReviewReqEvent {
+	return OptPullsCreateReviewReqEvent{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsCreateReviewReqEvent is optional PullsCreateReviewReqEvent.
+type OptPullsCreateReviewReqEvent struct {
+	Value PullsCreateReviewReqEvent
+	Set   bool
+}
+
+// IsSet returns true if OptPullsCreateReviewReqEvent was set.
+func (o OptPullsCreateReviewReqEvent) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsCreateReviewReqEvent) Reset() {
+	var v PullsCreateReviewReqEvent
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsCreateReviewReqEvent) SetTo(v PullsCreateReviewReqEvent) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsCreateReviewReqEvent) Get() (v PullsCreateReviewReqEvent, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsCreateReviewReqEvent) Or(d PullsCreateReviewReqEvent) PullsCreateReviewReqEvent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullsRequestReviewersReq returns new OptPullsRequestReviewersReq with value set to v.
 func NewOptPullsRequestReviewersReq(v PullsRequestReviewersReq) OptPullsRequestReviewersReq {
 	return OptPullsRequestReviewersReq{
@@ -44036,7 +44129,8 @@ func (s *PullRequestReview) SetAuthorAssociation(val AuthorAssociation) {
 	s.AuthorAssociation = val
 }
 
-func (*PullRequestReview) pullsGetReviewRes() {}
+func (*PullRequestReview) pullsCreateReviewRes() {}
+func (*PullRequestReview) pullsGetReviewRes()    {}
 
 // Pull Request Review Comments are comments on a portion of the Pull Request's diff.
 // Ref: #/components/schemas/pull-request-review-comment
@@ -45729,6 +45823,205 @@ func (s *PullsCreateReq) SetDraft(val OptBool) {
 // SetIssue sets the value of Issue.
 func (s *PullsCreateReq) SetIssue(val OptInt64) {
 	s.Issue = val
+}
+
+type PullsCreateReviewReq struct {
+	// The SHA of the commit that needs a review. Not using the latest commit SHA may render your review
+	// comment outdated if a subsequent commit modifies the line you specify as the `position`. Defaults to
+	// the most recent commit in the pull request when you do not specify a value.
+	CommitID OptString `json:"commit_id"`
+	// Required when using `REQUEST_CHANGES` or `COMMENT` for the `event` parameter. The body text of the
+	// pull request review.
+	Body OptString `json:"body"`
+	// The review action you want to perform. The review actions include: `APPROVE`, `REQUEST_CHANGES`, or
+	// `COMMENT`. By leaving this blank, you set the review action state to `PENDING`, which means you will
+	// need to [submit the pull request review] when you are ready.
+	//
+	// [submit the pull request review]: https://docs.github.com/rest/pulls/reviews#submit-a-review-for-a-pull-request
+	Event OptPullsCreateReviewReqEvent `json:"event"`
+	// Use the following table to specify the location, destination, and contents of the draft review
+	// comment.
+	Comments []PullsCreateReviewReqCommentsItem `json:"comments"`
+}
+
+// GetCommitID returns the value of CommitID.
+func (s *PullsCreateReviewReq) GetCommitID() OptString {
+	return s.CommitID
+}
+
+// GetBody returns the value of Body.
+func (s *PullsCreateReviewReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetEvent returns the value of Event.
+func (s *PullsCreateReviewReq) GetEvent() OptPullsCreateReviewReqEvent {
+	return s.Event
+}
+
+// GetComments returns the value of Comments.
+func (s *PullsCreateReviewReq) GetComments() []PullsCreateReviewReqCommentsItem {
+	return s.Comments
+}
+
+// SetCommitID sets the value of CommitID.
+func (s *PullsCreateReviewReq) SetCommitID(val OptString) {
+	s.CommitID = val
+}
+
+// SetBody sets the value of Body.
+func (s *PullsCreateReviewReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetEvent sets the value of Event.
+func (s *PullsCreateReviewReq) SetEvent(val OptPullsCreateReviewReqEvent) {
+	s.Event = val
+}
+
+// SetComments sets the value of Comments.
+func (s *PullsCreateReviewReq) SetComments(val []PullsCreateReviewReqCommentsItem) {
+	s.Comments = val
+}
+
+type PullsCreateReviewReqCommentsItem struct {
+	// The relative path to the file that necessitates a review comment.
+	Path string `json:"path"`
+	// The position in the diff where you want to add a review comment. Note this value is not the same as
+	// the line number in the file. The `position` value equals the number of lines down from the first
+	// "@@" hunk header in the file you want to add a comment. The line just below the "@@" line is
+	// position 1, the next line is position 2, and so on. The position in the diff continues to increase
+	// through lines of whitespace and additional hunks until the beginning of a new file.
+	Position OptInt `json:"position"`
+	// Text of the review comment.
+	Body      string    `json:"body"`
+	Line      OptInt    `json:"line"`
+	Side      OptString `json:"side"`
+	StartLine OptInt    `json:"start_line"`
+	StartSide OptString `json:"start_side"`
+}
+
+// GetPath returns the value of Path.
+func (s *PullsCreateReviewReqCommentsItem) GetPath() string {
+	return s.Path
+}
+
+// GetPosition returns the value of Position.
+func (s *PullsCreateReviewReqCommentsItem) GetPosition() OptInt {
+	return s.Position
+}
+
+// GetBody returns the value of Body.
+func (s *PullsCreateReviewReqCommentsItem) GetBody() string {
+	return s.Body
+}
+
+// GetLine returns the value of Line.
+func (s *PullsCreateReviewReqCommentsItem) GetLine() OptInt {
+	return s.Line
+}
+
+// GetSide returns the value of Side.
+func (s *PullsCreateReviewReqCommentsItem) GetSide() OptString {
+	return s.Side
+}
+
+// GetStartLine returns the value of StartLine.
+func (s *PullsCreateReviewReqCommentsItem) GetStartLine() OptInt {
+	return s.StartLine
+}
+
+// GetStartSide returns the value of StartSide.
+func (s *PullsCreateReviewReqCommentsItem) GetStartSide() OptString {
+	return s.StartSide
+}
+
+// SetPath sets the value of Path.
+func (s *PullsCreateReviewReqCommentsItem) SetPath(val string) {
+	s.Path = val
+}
+
+// SetPosition sets the value of Position.
+func (s *PullsCreateReviewReqCommentsItem) SetPosition(val OptInt) {
+	s.Position = val
+}
+
+// SetBody sets the value of Body.
+func (s *PullsCreateReviewReqCommentsItem) SetBody(val string) {
+	s.Body = val
+}
+
+// SetLine sets the value of Line.
+func (s *PullsCreateReviewReqCommentsItem) SetLine(val OptInt) {
+	s.Line = val
+}
+
+// SetSide sets the value of Side.
+func (s *PullsCreateReviewReqCommentsItem) SetSide(val OptString) {
+	s.Side = val
+}
+
+// SetStartLine sets the value of StartLine.
+func (s *PullsCreateReviewReqCommentsItem) SetStartLine(val OptInt) {
+	s.StartLine = val
+}
+
+// SetStartSide sets the value of StartSide.
+func (s *PullsCreateReviewReqCommentsItem) SetStartSide(val OptString) {
+	s.StartSide = val
+}
+
+// The review action you want to perform. The review actions include: `APPROVE`, `REQUEST_CHANGES`, or
+// `COMMENT`. By leaving this blank, you set the review action state to `PENDING`, which means you will
+// need to [submit the pull request review] when you are ready.
+//
+// [submit the pull request review]: https://docs.github.com/rest/pulls/reviews#submit-a-review-for-a-pull-request
+type PullsCreateReviewReqEvent string
+
+const (
+	PullsCreateReviewReqEventAPPROVE        PullsCreateReviewReqEvent = "APPROVE"
+	PullsCreateReviewReqEventREQUESTCHANGES PullsCreateReviewReqEvent = "REQUEST_CHANGES"
+	PullsCreateReviewReqEventCOMMENT        PullsCreateReviewReqEvent = "COMMENT"
+)
+
+// AllValues returns all PullsCreateReviewReqEvent values.
+func (PullsCreateReviewReqEvent) AllValues() []PullsCreateReviewReqEvent {
+	return []PullsCreateReviewReqEvent{
+		PullsCreateReviewReqEventAPPROVE,
+		PullsCreateReviewReqEventREQUESTCHANGES,
+		PullsCreateReviewReqEventCOMMENT,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsCreateReviewReqEvent) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsCreateReviewReqEventAPPROVE:
+		return []byte(s), nil
+	case PullsCreateReviewReqEventREQUESTCHANGES:
+		return []byte(s), nil
+	case PullsCreateReviewReqEventCOMMENT:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsCreateReviewReqEvent) UnmarshalText(data []byte) error {
+	switch PullsCreateReviewReqEvent(data) {
+	case PullsCreateReviewReqEventAPPROVE:
+		*s = PullsCreateReviewReqEventAPPROVE
+		return nil
+	case PullsCreateReviewReqEventREQUESTCHANGES:
+		*s = PullsCreateReviewReqEventREQUESTCHANGES
+		return nil
+	case PullsCreateReviewReqEventCOMMENT:
+		*s = PullsCreateReviewReqEventCOMMENT
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type PullsGetInternalServerError BasicError
@@ -59617,6 +59910,7 @@ func (*ValidationErrorSimple) issuesReprioritizeSubIssueRes()            {}
 func (*ValidationErrorSimple) orgsCreateIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsDeleteIssueTypeRes()                   {}
 func (*ValidationErrorSimple) orgsUpdateIssueTypeRes()                   {}
+func (*ValidationErrorSimple) pullsCreateReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 
 // Ref: #/components/schemas/verification

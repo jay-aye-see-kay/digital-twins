@@ -95,6 +95,7 @@ func checkHiddenEverywhere(t *testing.T, r *prproj.Reader, v prproj.Viewer, p pr
 		{"Threads", func() error { return errOf(r.Threads(ctx, v, p.ID, page)) }},
 		{"Assignees", func() error { return errOf(r.Assignees(ctx, v, p.IssueID(), page)) }},
 		{"ReviewRequests", func() error { return errOf(r.ReviewRequests(ctx, v, p.ID, page)) }},
+		{"TeamReviewRequested", func() error { return errOf(r.TeamReviewRequested(ctx, v, p.ID)) }},
 		{"Reactions", func() error {
 			return errOf(r.Reactions(ctx, v, p.IssueID(), prdomain.OnIssue, 0, prproj.ReactionQuery{Page: page}))
 		}},

@@ -217,7 +217,7 @@ func firstPull(api *story.RepoRef, v1 *story.Milestone) {
 	pr1.By("alice").Resolve(thread)
 	changes.Dismiss("addressed")
 	pr1.By("alice").Approve("Good now.")
-	pr1.By("bob").Unlabel("feature").Demilestone().Unassign("bob").WithdrawReviewRequest("carol")
+	pr1.By("bob").Unlabel("feature").Demilestone().Unassign("bob").RequestReview("carol").WithdrawReviewRequest("carol") // carol's review ended the first request
 	pr1.By("bob").Edit(new("Add a greeting"), new("Says hello."), nil)
 	pr1.By("alice").Merge(gitmodel.MergeCommit)
 	pr1.By("carol").Comment("Thanks!").Delete()

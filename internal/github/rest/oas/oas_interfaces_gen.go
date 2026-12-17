@@ -421,6 +421,10 @@ type PullsCreateRes interface {
 	pullsCreateRes()
 }
 
+type PullsCreateReviewRes interface {
+	pullsCreateReviewRes()
+}
+
 type PullsGetRes interface {
 	pullsGetRes()
 }

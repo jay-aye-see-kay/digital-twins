@@ -241,11 +241,11 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 
 | Event | Actor needs | Effect |
 | --- | --- | --- |
-| `review_submitted` (PR, state `approved`, `changes_requested` or `commented`, body, commit, comments each with path, line, side, optional start line, body, optional `reply_to`) | Read on the repo. **Not the PR's author, for approve and request changes** (believed: the API refuses it). A review on a closed PR is allowed (believed) | Creates the review and its comments, each starting a thread or joining the one `reply_to` names |
+| `review_submitted` (PR, state `approved`, `changes_requested` or `commented`, body, commit, comments each with path, line, side, optional start line, body, optional `reply_to`) | Read on the repo. **Not the PR's author, for approve and request changes** (captured for an approval: `pr-bumps` 319's 422; believed for a request for changes). A review on a closed PR is allowed (believed) | Creates the review and its comments, each starting a thread or joining the one `reply_to` names, and ends the reviewer's own review request (believed, from REST's description of `requested_reviewers`; a team's request stays) |
 | `review_dismissed` (review, message) | Write | State becomes `DISMISSED`, and a dismissal message is kept |
 | `review_edited` (review, body) | The review's author | The body changes; `lastEditedAt` and the review's `updatedAt` become the edit's time at once (captured, card 027) |
 | `review_started` (PR, body, comments) | Read on the repo | A `PENDING` review only its author sees ([below](#pending-reviews-file-level-comments-and-dismissals)) |
-| `review_submitted` (review, state, body) | The pending review's author | Submits it ([below](#pending-reviews-file-level-comments-and-dismissals)) |
+| `review_submitted` (review, state, body) | The pending review's author | Submits it ([below](#pending-reviews-file-level-comments-and-dismissals)), ending the author's own review request as above |
 | `review_deleted` (review) | The pending review's author | Removes it and its comments ([below](#pending-reviews-file-level-comments-and-dismissals)) |
 | Stale approvals dismissed by a push | the projection, when `review_rule_set` says so | Same effect as a dismissal, with no actor; a system of the tick, not an event |
 
