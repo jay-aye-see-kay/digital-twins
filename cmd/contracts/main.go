@@ -30,6 +30,8 @@ func registry() []contract {
 		{"App reader startup", "TestAppReaderStartup", "https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app", "Installation discovery, scoped repository and file reads; no token renewal."},
 		{"Request and remove reviewers", "TestConsumerRequestsAndRemovesReviewers", "https://docs.github.com/en/rest/pulls/review-requests", "Seeded reviewers and authorized requester; not all refusal cases."},
 		{"Toggle draft status", "TestConsumerTogglesDraft", "https://docs.github.com/en/graphql/reference/mutations#convertpullrequesttodraft", "Open pull request; GraphQL transitions read back through both APIs."},
+		{"Discard a pending review", "TestConsumerDiscardsPendingReview", "https://docs.github.com/en/rest/pulls/reviews#delete-a-pending-review-for-a-pull-request", "Author deletes a draft and its comments; not deletion of a submitted review."},
+		{"Dismiss an approval", "TestConsumerDismissesApproval", "https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request", "Authorized dismissal and its effect on the review decision; not all branch policies."},
 		{"Submit a pending review", "TestConsumerSubmitsPendingReview", "https://docs.github.com/en/rest/pulls/reviews#submit-a-review-for-a-pull-request", "Author-only pending review becomes visible with stable IDs; no intervening push."},
 		{"Submit a review", "TestConsumerCreatesReview", "https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request", "Current diff and individual reviewer; not team request clearing or pending review submission."},
 		{"Review thread sync (100)", "TestReviewThreadIngestionWorkflow/pull-1-100-items", pagination, "Seeded threads and replies, no concurrent changes."},
