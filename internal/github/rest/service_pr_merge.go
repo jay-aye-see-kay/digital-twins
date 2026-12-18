@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -75,8 +76,8 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		}
 		return mergeResult(p.MergeCommit.SHA), nil
 	}
-	if err := mergeable(x, p); err != nil {
-		return nil, err
+	if u := pullwrite.Merge(p); u != nil {
+		return nil, x.unsupported(u)
 	}
 	required, err := s.pulls.RequiredApprovals(ctx, v, p)
 	if err != nil {
@@ -134,21 +135,4 @@ var errMergeUnread = errors.New("a merged pull request reads without its merge c
 // mergeResult is the merge's 200.
 func mergeResult(sha string) *oas.PullRequestMergeResult {
 	return &oas.PullRequestMergeResult{Sha: sha, Merged: true, Message: msgMerged}
-}
-
-// mergeable names, as not implemented, each merge of p the domain refuses
-// and no capture shows GitHub's answer to, before anything is appended; nil
-// for one the domain decides.
-func mergeable(x *exchange, p prproj.Pull) error {
-	switch {
-	case !p.Repository.Permission.AtLeast(orgdomain.Write):
-		return x.unrecorded("merging without write")()
-	case p.State == prdomain.Merged:
-		return x.unrecorded("merging a merged pull request whose merge commit isn't read")()
-	case p.State != prdomain.Open:
-		return x.unrecorded("merging a closed pull request")()
-	case p.IsDraft:
-		return x.unrecorded("merging a draft")()
-	}
-	return nil
 }

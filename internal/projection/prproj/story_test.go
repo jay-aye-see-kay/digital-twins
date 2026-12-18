@@ -267,7 +267,7 @@ func forcePushed(api *story.RepoRef) {
 }
 
 // mergedOtherWays are PRs 4 and 5: merged by rebase after main moved on, and
-// squashed after its base was edited.
+// squashed after its base was edited, then reverted.
 func mergedOtherWays(api *story.RepoRef) {
 	api.Branch("topic").From("main").By("bob").Push(story.Commit("Topic one").File("t1.txt", "1\n"), story.Commit("Topic two").File("t2.txt", "2\n"))
 	pr4 := api.OpenPR("bob", "Topic").Head("topic")
@@ -280,4 +280,6 @@ func mergedOtherWays(api *story.RepoRef) {
 	pr5 := api.OpenPR("bob", "Hotfix").Head("hotfix").Base("release")
 	pr5.By("bob").Edit(nil, nil, new("main"))
 	pr5.By("alice").Merge(gitmodel.Squash)
+	// The squash reverted onto main, on a branch of its own (card 124).
+	api.By("bob").Revert("main", "main", "revert-5-hotfix")
 }

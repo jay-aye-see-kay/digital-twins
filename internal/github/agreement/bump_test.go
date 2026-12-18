@@ -376,6 +376,13 @@ func refCases() []bumpCase {
 		{name: "a branch merged into a pull request's head", typ: "branches_merged",
 			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-side","from":"main","commits":[{"message":"Side","files":[{"path":"bump-side.txt","content":"side\n"}]}]}}`,
 			event: fixed(`{"actor":"alice","type":"branches_merged","payload":{"repo":"acme/api","base":"rework-config","head":"bump-side"}}`), want: pr3},
+		// Card 124: a revert's commit goes on a new branch, which no pull
+		// request is from yet (believed: docs/domain-git.md#branches).
+		{name: "a commit reverted onto a new branch", typ: "commit_reverted",
+			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-revert","from":"main","commits":[{"message":"To revert","files":[{"path":"bump-revert.txt","content":"revert\n"}]}]}}`,
+			event: func(b *bumpRun) string {
+				return `{"actor":"alice","type":"commit_reverted","payload":{"repo":"acme/api","commit":"` + b.refSHA("heads/bump-revert") + `","onto":"bump-revert","branch":"bump-reverted"}}`
+			}, want: nothing},
 
 		// Contents (card 111): a file written, a file deleted and
 		// createCommitOnBranch on a pull request's head are each a push to it

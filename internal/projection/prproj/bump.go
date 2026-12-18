@@ -193,7 +193,8 @@ func refBumpRules() map[eventlog.Type]rule {
 				return nil
 			}),
 		},
-		prdomain.TypeBranchRenamed: none(projection.Believed, "domain-git.md branches: no pull request names a branch renamed (the twin refuses it)"),
+		prdomain.TypeBranchRenamed:  none(projection.Believed, "domain-git.md branches: no pull request names a branch renamed (the twin refuses it)"),
+		prdomain.TypeCommitReverted: none(projection.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet"),
 		prdomain.TypeBranchesMerged: {
 			Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: projection.Believed,
 			Source: "domain-git.md branches: a merge moves its base as a push does",

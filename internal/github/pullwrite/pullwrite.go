@@ -15,9 +15,11 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // pageSize is how many forks a page of the fork walk reads.
@@ -101,4 +103,50 @@ func Rerequest(login string, reviewed, asked bool) *reviewwrite.Unsupported {
 // refuses while a team is asked), so there is no team review to ask again.
 func RerequestTeam() *reviewwrite.Unsupported {
 	return &reviewwrite.Unsupported{What: "rerequesting a team's review (a team's review isn't modelled)"}
+}
+
+// Merge names each merge of p the domain refuses and no capture shows
+// GitHub's answer to (REST's pulls/merge, GraphQL's mergePullRequest), so
+// both refuse it before appending; nil for one the domain decides. A merged
+// pull request is the caller's to answer: REST answers an empty merge again
+// with the first one's 200 (captured: merge-ok 034).
+func Merge(p prproj.Pull) *reviewwrite.Unsupported {
+	switch {
+	case !p.Repository.Permission.AtLeast(orgdomain.Write):
+		return &reviewwrite.Unsupported{What: "merging without write", Unrecorded: true}
+	case p.State == prdomain.Merged:
+		return &reviewwrite.Unsupported{What: "merging a merged pull request whose merge commit isn't read", Unrecorded: true}
+	case p.State != prdomain.Open:
+		return &reviewwrite.Unsupported{What: "merging a closed pull request", Unrecorded: true}
+	case p.IsDraft:
+		return &reviewwrite.Unsupported{What: "merging a draft", Unrecorded: true}
+	}
+	return nil
+}
+
+// UpdateBranch names each update of p's head branch (REST's
+// pulls/update-branch, GraphQL's updatePullRequestBranch) refused before
+// appending: a caller without write and a pull request that isn't open
+// (unrecorded), and a head in a fork (the domain merges within one
+// repository).
+func UpdateBranch(p prproj.Pull) *reviewwrite.Unsupported {
+	switch {
+	case !p.Repository.Permission.AtLeast(orgdomain.Write):
+		return &reviewwrite.Unsupported{What: "updating a pull request's branch without write", Unrecorded: true}
+	case p.State != prdomain.Open:
+		return &reviewwrite.Unsupported{What: "updating the branch of a pull request that isn't open", Unrecorded: true}
+	case p.IsCrossRepository:
+		return &reviewwrite.Unsupported{What: "updating a head branch in a fork"}
+	}
+	return nil
+}
+
+// UpdateBranchMerge is the domain's branches_merged an update of p's head
+// branch appends: the base's tip merged into the head, with git's message
+// "Merge branch '<base>' into <head>" (believed).
+func UpdateBranchMerge(p prproj.Pull) prdomain.BranchesMerged {
+	return prdomain.BranchesMerged{
+		Repo: p.Repository.FullName(), Base: p.HeadBranch, Head: p.BaseBranch,
+		CommitMessage: "Merge branch '" + p.BaseBranch + "' into " + p.HeadBranch,
+	}
 }

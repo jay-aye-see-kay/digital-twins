@@ -340,6 +340,12 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.requestReviews":        {prdomain.TypePRReviewRequested, prdomain.TypePRReviewRequestRemoved},
 	"Mutation.requestReviewsByLogin": {prdomain.TypePRReviewRequested, prdomain.TypePRReviewRequestRemoved},
 	"Mutation.rerequestReviews":      {prdomain.TypePRReviewRequested},
+	// Card 124: the merge mutations, on the events REST's pulls/merge and
+	// pulls/update-branch append, and a revert's commit_reverted with the
+	// pull request it opens. No recording sends one.
+	"Mutation.mergePullRequest":        {prdomain.TypePRMerged},
+	"Mutation.updatePullRequestBranch": {prdomain.TypeBranchesMerged},
+	"Mutation.revertPullRequest":       {prdomain.TypeCommitReverted, prdomain.TypePROpened},
 	// A pull request merged: every lab pr_merged act in a recording that
 	// sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388);
 	// merge-gate's merges are all refused, and merge-ok 034's second merge
@@ -351,6 +357,15 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// merge (card 121): no recording sends either.
 	"pulls/update-branch": {prdomain.TypeBranchesMerged},
 	"pulls/merge-async":   {prdomain.TypePRMerged},
+}
+
+// RefusingWrites are implemented writes that never append: they answer
+// only refusals (GitHub's words where the docs settle them, NOT_IMPLEMENTED
+// otherwise), so they have no line in WriteEffects: there is no event of
+// theirs for the lab to leave out. Each says why.
+var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
+	// Card 124: the twin has no auto-merge to enable (backlog: auto-merge.md).
+	"Mutation.enablePullRequestAutoMerge": "refuses where the docs settle it; enabling isn't modelled",
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST
@@ -458,6 +473,12 @@ func CheckWriteEffects(root string, effects map[string][]eventlog.Type) error {
 	}
 	var errs []error
 	for op := range implemented {
+		if _, ok := RefusingWrites[op]; ok {
+			if len(effects[op]) != 0 {
+				errs = append(errs, fmt.Errorf("%w: %s lists events but is a refusing write", ErrWriteEffects, op))
+			}
+			continue
+		}
 		if len(effects[op]) == 0 {
 			errs = append(errs, fmt.Errorf("%w: %s is implemented but lists no event it appends, so the lab would tell it as well (doubling it)", ErrWriteEffects, op))
 		}

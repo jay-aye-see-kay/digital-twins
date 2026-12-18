@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -111,6 +112,9 @@ type Pull struct {
 	HeadSHA, BaseSHA string
 	// MergeCommit is the commit a merge made, nil unless merged.
 	MergeCommit *Commit
+	// MergeMethod is how it was merged, "" unless merged (revertPullRequest
+	// reverts one commit, so it refuses a rebase's several).
+	MergeMethod gitmodel.MergeMethod
 	// TestMergeSHA is REST's merge_commit_sha while not merged: the test
 	// merge's SHA, "" for null (it conflicts, or none is readable yet). While
 	// mergeable is hidden it is the one readable before (captured: the old
@@ -276,7 +280,8 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	` + shownConflicting + `,
 	` + shownMergeSHA + `,
 	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
-	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id`
+	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
+	COALESCE(p.merge_method, '')`
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -321,7 +326,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &require,
-		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID); err != nil {
+		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview = require != 0

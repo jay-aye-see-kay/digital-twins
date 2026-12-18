@@ -262,25 +262,32 @@ func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen 
 // commandAll is command for several causes, appended all or none
 // (Writer.AppendAll), a refusal answered by the refused cause's refusals.
 func (r *Resolver) commandAll(ctx context.Context, field string, ps []eventlog.Payload, rfs []refusals) error {
+	_, err := r.commandAllEvents(ctx, field, ps, rfs)
+	return err
+}
+
+// commandAllEvents is commandAll that returns the events appended, in
+// order.
+func (r *Resolver) commandAllEvents(ctx context.Context, field string, ps []eventlog.Payload, rfs []refusals) ([]eventlog.Event, error) {
 	if len(ps) == 0 {
-		return nil
+		return nil, nil
 	}
 	if r.writer == nil {
-		return fmt.Errorf("%w: %s", errNoWriter, field)
+		return nil, fmt.Errorf("%w: %s", errNoWriter, field)
 	}
 	evs, failed, err := r.writer.AppendAll(auth.CredentialFrom(ctx), ps...)
 	switch {
 	case err == nil:
-		return nil
+		return evs, nil
 	case len(evs) > 0:
-		return fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
+		return nil, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused || failed < 0 || failed >= len(ps) {
-		return fmt.Errorf("twin: %w", err)
+		return nil, fmt.Errorf("twin: %w", err)
 	}
 	if answer := rfs[failed].answerTo(err, k); answer != nil {
-		return answer()
+		return nil, answer()
 	}
-	return fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
+	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
 }

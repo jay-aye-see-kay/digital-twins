@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
 
@@ -59,22 +59,14 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	switch {
-	case !p.Repository.Permission.AtLeast(orgdomain.Write):
-		return nil, x.unrecorded("updating a pull request's branch without write")()
-	case p.State != prdomain.Open:
-		return nil, x.unrecorded("updating the branch of a pull request that isn't open")()
-	case p.IsCrossRepository:
-		return nil, x.notImplemented("updating a head branch in a fork")
+	if u := pullwrite.UpdateBranch(p); u != nil {
+		return nil, x.unsupported(u)
 	}
 	body, _ := req.Get()
 	if want, ok := body.ExpectedHeadSha.Get(); ok && want != p.HeadSHA {
 		return nil, x.fail(http.StatusUnprocessableEntity, msgHeadSHAChanged)
 	}
-	merge := prdomain.BranchesMerged{
-		Repo: p.Repository.FullName(), Base: p.HeadBranch, Head: p.BaseBranch,
-		CommitMessage: "Merge branch '" + p.BaseBranch + "' into " + p.HeadBranch,
-	}
+	merge := pullwrite.UpdateBranchMerge(p)
 	if err := s.command(x, v, merge, refusals{
 		cases: []refusalCase{
 			{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},

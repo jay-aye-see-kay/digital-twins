@@ -18,3 +18,14 @@ func (r *RepoRef) MergeBranch(base, head, message string) *RepoRef {
 	r.w.emit(r.actor, prdomain.BranchesMerged{Repo: r.name, Base: base, Head: head, CommitMessage: message})
 	return r
 }
+
+// Revert reverts the commit target points at (a branch, a ref in full) onto
+// the tip of onto, on the new branch branch, as GitHub's revert of a merged
+// pull request does before it opens the revert's pull request (card 124).
+func (r *RepoRef) Revert(target, onto, branch string) *RepoRef {
+	r.w.settle()
+	if sha, ok := r.w.refSHA(r.name, target); ok {
+		r.w.emit(r.actor, prdomain.CommitReverted{Repo: r.name, Commit: sha, Onto: onto, Branch: branch})
+	}
+	return r
+}

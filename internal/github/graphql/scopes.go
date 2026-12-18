@@ -196,6 +196,10 @@ func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 		"Mutation.requestReviews":                  repoScopes,
 		"Mutation.requestReviewsByLogin":           repoScopes,
 		"Mutation.rerequestReviews":                repoScopes,
+		"Mutation.mergePullRequest":                repoScopes,
+		"Mutation.updatePullRequestBranch":         repoScopes,
+		"Mutation.revertPullRequest":               repoScopes,
+		"Mutation.enablePullRequestAutoMerge":      repoScopes,
 	}
 }
 

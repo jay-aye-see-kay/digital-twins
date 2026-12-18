@@ -243,6 +243,12 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"addPullRequestReviewThread":      {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewThreadReply": {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewComment":     {auth.BotUnmodelled, pullsWrite},
+	// Card 124: the merge mutations, as REST's pulls/merge and
+	// pulls/update-branch (a revert opens a pull request too).
+	"mergePullRequest":           {auth.BotUnmodelled, pullsWrite},
+	"updatePullRequestBranch":    {auth.BotUnmodelled, pullsWrite},
+	"revertPullRequest":          {auth.BotUnmodelled, pullsWrite},
+	"enablePullRequestAutoMerge": {auth.BotUnmodelled, pullsWrite},
 	// Card 123: the lifecycle and review request mutations, pull_requests=
 	// write as REST's pulls/create, pulls/update and reviewer writes
 	// (believed); a bot's isn't modelled.

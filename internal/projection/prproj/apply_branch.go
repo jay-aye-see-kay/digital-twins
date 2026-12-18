@@ -68,11 +68,41 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return recordPush(ctx, tx, repoID, ev)
 }
 
+// applyCommitReverted makes the revert commit and puts the new branch at it,
+// as the domain's apply does with the same PlanRevert (card 124). The
+// branch is new, so no pull request's head or base moves.
+func applyCommitReverted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitReverted) error {
+	repoID, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	reverter, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(ctx, tx, repoID)
+	if err != nil {
+		return err
+	}
+	c, err := prdomain.PlanRevert(store, p, prdomain.ActorIdentity(ev.Actor, reverter), ev)
+	if err != nil {
+		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+	}
+	if err := insertCommit(ctx, tx, repoID, c); err != nil {
+		return err
+	}
+	if err := setBranch(ctx, tx, repoID, p.Branch, c.SHA); err != nil {
+		return err
+	}
+	return recordPush(ctx, tx, repoID, ev)
+}
+
 // branchHandlers apply the branch events and the contents writes.
 func branchHandlers() map[eventlog.Type]handler {
 	return map[eventlog.Type]handler{
 		prdomain.TypeBranchRenamed:  handle(applyBranchRenamed),
 		prdomain.TypeBranchesMerged: handle(applyBranchesMerged),
+		prdomain.TypeCommitReverted: handle(applyCommitReverted),
 		// Contents writes (card 111), each the push of one commit.
 		prdomain.TypeFileCommitted: handle(applyFileWrite[prdomain.FileCommitted]),
 		prdomain.TypeFileDeleted:   handle(applyFileWrite[prdomain.FileDeleted]),
