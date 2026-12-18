@@ -1269,6 +1269,35 @@ AddPullRequestReviewCommentPayload.clientMutationId
 AddPullRequestReviewCommentPayload.comment
 AddPullRequestReviewCommentPayload.commentEdge
 
+# Card 123: the pull request lifecycle and review request mutations. A review
+# request payload's requestedReviewersEdge is not served: which reviewer's
+# edge it is, after a request naming several, isn't known.
+Mutation.createPullRequest
+CreatePullRequestPayload.clientMutationId
+CreatePullRequestPayload.pullRequest
+Mutation.updatePullRequest
+UpdatePullRequestPayload.actor
+UpdatePullRequestPayload.clientMutationId
+UpdatePullRequestPayload.pullRequest
+Mutation.closePullRequest
+ClosePullRequestPayload.clientMutationId
+ClosePullRequestPayload.pullRequest
+Mutation.reopenPullRequest
+ReopenPullRequestPayload.clientMutationId
+ReopenPullRequestPayload.pullRequest
+Mutation.requestReviews
+RequestReviewsPayload.actor
+RequestReviewsPayload.clientMutationId
+RequestReviewsPayload.pullRequest
+Mutation.requestReviewsByLogin
+RequestReviewsByLoginPayload.actor
+RequestReviewsByLoginPayload.clientMutationId
+RequestReviewsByLoginPayload.pullRequest
+Mutation.rerequestReviews
+RerequestReviewsPayload.actor
+RerequestReviewsPayload.clientMutationId
+RerequestReviewsPayload.pullRequest
+
 # Search for issues (card 098): search(type: ISSUE) over issues and pull
 # requests. The counts of the types not searched are 0 (believed); textMatches
 # is not served.

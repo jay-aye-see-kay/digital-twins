@@ -137,7 +137,7 @@ Issue comments carry `performed_via_github_app` (`null`: no App comments through
 
 ## Writes
 
-The review writes below share their not-implemented cases with GraphQL's review mutations through [`reviewwrite`](../internal/github/reviewwrite/reviewwrite.go), so both APIs refuse the same cases in the same words ([GraphQL reviews](graphql-pull-requests.md#reviews)).
+The review writes below share their not-implemented cases with GraphQL's review mutations through [`reviewwrite`](../internal/github/reviewwrite/reviewwrite.go), so both APIs refuse the same cases in the same words ([GraphQL reviews](graphql-pull-requests.md#reviews)). GraphQL's lifecycle and review request mutations (card 123) append the same events as `pulls/create`, `pulls/update` and the reviewer writes, and share the fork lookup of `pulls/create` through [`pullwrite`](../internal/github/pullwrite/pullwrite.go) ([GraphQL lifecycle](graphql-pull-requests.md#lifecycle-and-review-requests)).
 
 `PATCH /repos/{o}/{r}/pulls/{n}` (`pulls/update`, [`service_pr_write.go`](../internal/github/rest/service_pr_write.go)) is a command handler ([event log](event-log.md#writes)) on the events a seed tells: a changed `title` or `body` is one `pr_edited`, then `state` `closed` on an open pull request is `pr_closed` and `open` on a closed one `pr_reopened`, appended together at one second. Who may is the domain's rule: the author or someone with write. The 200 is the pull request exactly as `pulls/get` reads it straight after, in both API versions.
 

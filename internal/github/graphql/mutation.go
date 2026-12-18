@@ -243,6 +243,16 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"addPullRequestReviewThread":      {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewThreadReply": {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewComment":     {auth.BotUnmodelled, pullsWrite},
+	// Card 123: the lifecycle and review request mutations, pull_requests=
+	// write as REST's pulls/create, pulls/update and reviewer writes
+	// (believed); a bot's isn't modelled.
+	"createPullRequest":     {auth.BotUnmodelled, pullsWrite},
+	"updatePullRequest":     {auth.BotUnmodelled, pullsWrite},
+	"closePullRequest":      {auth.BotUnmodelled, pullsWrite},
+	"reopenPullRequest":     {auth.BotUnmodelled, pullsWrite},
+	"requestReviews":        {auth.BotUnmodelled, pullsWrite},
+	"requestReviewsByLogin": {auth.BotUnmodelled, pullsWrite},
+	"rerequestReviews":      {auth.BotUnmodelled, pullsWrite},
 }
 
 var (

@@ -167,7 +167,8 @@ func fieldScopes() map[string][]orgdomain.Scope {
 }
 
 // issueLinkAndDraftScopes are card 097's issue link mutations, the pull
-// request draft pair and card 122's review mutations; they need what issue
+// request draft pair, card 122's review mutations and card 123's lifecycle
+// and review request mutations; they need what issue
 // writes do (believed).
 func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 	return map[string][]orgdomain.Scope{
@@ -188,6 +189,13 @@ func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 		"Mutation.addPullRequestReviewThread":      repoScopes,
 		"Mutation.addPullRequestReviewThreadReply": repoScopes,
 		"Mutation.addPullRequestReviewComment":     repoScopes,
+		"Mutation.createPullRequest":               repoScopes,
+		"Mutation.updatePullRequest":               repoScopes,
+		"Mutation.closePullRequest":                repoScopes,
+		"Mutation.reopenPullRequest":               repoScopes,
+		"Mutation.requestReviews":                  repoScopes,
+		"Mutation.requestReviewsByLogin":           repoScopes,
+		"Mutation.rerequestReviews":                repoScopes,
 	}
 }
 

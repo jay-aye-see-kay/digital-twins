@@ -1,0 +1,104 @@
+// Package pullwrite is what REST's and GraphQL's pull request writes share
+// (milestone 4, docs/rest-pull-requests.md#writes,
+// docs/graphql-pull-requests.md#lifecycle-and-review-requests): finding the
+// fork a cross-repository head is in, and the cases of a review rerequest
+// the twin refuses before appending. As reviewwrite, it only names the cases
+// the domain can't hold, or that no capture shows GitHub answer, so both
+// APIs refuse the same cases with the same words; each answers a
+// reviewwrite.Unsupported its own way (REST a named 501, GraphQL
+// NOT_IMPLEMENTED).
+package pullwrite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+)
+
+// pageSize is how many forks a page of the fork walk reads.
+const pageSize = 100
+
+// HeadFork is owner's repository in base's fork network that the viewer can
+// see: the head repository of "owner:branch" (captured: forks 017, admin's
+// fork). None is unrecorded (GitHub's answer isn't captured), and more than
+// one isn't modelled (GitHub answers which it picks nowhere captured).
+func HeadFork(ctx context.Context, reader *orgproj.Reader, v orgproj.Viewer, base orgproj.Repo, owner string) (string, *reviewwrite.Unsupported, error) {
+	root := base
+	for root.Fork && root.ParentID != nil {
+		up, err := reader.RepoByID(ctx, v, *root.ParentID)
+		if errors.Is(err, orgproj.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return "", nil, fmt.Errorf("fork network: %w", err)
+		}
+		root = up
+	}
+	var found []string
+	queue := []orgproj.Repo{root}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if orgdomain.Fold(at.Owner.Login) == orgdomain.Fold(owner) {
+			found = append(found, at.FullName())
+		}
+		forks, err := allForks(ctx, reader, v, at.FullName())
+		if err != nil {
+			return "", nil, err
+		}
+		queue = append(queue, forks...)
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil, nil
+	case 0:
+		return "", &reviewwrite.Unsupported{What: "a head whose owner " + owner + " has no fork in the network", Unrecorded: true}, nil
+	}
+	return "", &reviewwrite.Unsupported{What: "a head whose owner " + owner + " has more than one fork in the network"}, nil
+}
+
+// allForks is every direct fork of the repository the viewer can see.
+func allForks(ctx context.Context, reader *orgproj.Reader, v orgproj.Viewer, fullName string) ([]orgproj.Repo, error) {
+	var out []orgproj.Repo
+	q := orgproj.RepoQuery{Sort: orgproj.SortCreated, Page: projection.PageArgs{Size: pageSize}}
+	for {
+		page, err := reader.Forks(ctx, v, fullName, q)
+		if err != nil {
+			return nil, fmt.Errorf("forks of %s: %w", fullName, err)
+		}
+		out = append(out, page.Items...)
+		if !page.HasNext || page.EndCursor == "" {
+			return out, nil
+		}
+		q.Page.After = page.EndCursor
+	}
+}
+
+// Rerequest is what a review rerequest of the user login refuses before
+// appending (GraphQL's rerequestReviews, REST's pulls/rerequest-reviewers):
+// a rerequest asks again someone who has reviewed, so it is the domain's
+// pr_review_requested of a user whose request their review ended (believed:
+// GitHub's docs describe it as asking for a fresh review; the timeline shows
+// a review request either way). A user who hasn't submitted a review of the
+// pull request, and one already asked, have answers no capture shows.
+func Rerequest(login string, reviewed, asked bool) *reviewwrite.Unsupported {
+	switch {
+	case asked:
+		return &reviewwrite.Unsupported{What: "rerequesting a review of " + login + ", who is already asked", Unrecorded: true}
+	case !reviewed:
+		return &reviewwrite.Unsupported{What: "rerequesting a review of " + login + ", who hasn't reviewed the pull request", Unrecorded: true}
+	}
+	return nil
+}
+
+// RerequestTeam refuses rerequesting a team's review: whether a member's
+// review ends a team's request isn't modelled (as pulls/create-review
+// refuses while a team is asked), so there is no team review to ask again.
+func RerequestTeam() *reviewwrite.Unsupported {
+	return &reviewwrite.Unsupported{What: "rerequesting a team's review (a team's review isn't modelled)"}
+}

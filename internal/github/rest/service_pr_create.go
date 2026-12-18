@@ -2,15 +2,14 @@ package rest
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -106,57 +105,15 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 	return &out, nil
 }
 
-// forkOf is owner's repository in r's fork network that the viewer can see:
-// the head repository of "owner:branch". None, or more than one (GitHub
-// answers which it picks nowhere captured), is not implemented.
+// forkOf is owner's repository in r's fork network that the viewer can see
+// (pullwrite.HeadFork, shared with GraphQL's createPullRequest).
 func (s *service) forkOf(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, owner string) (string, error) {
-	root := r
-	for root.Fork && root.ParentID != nil {
-		up, err := s.reader.RepoByID(ctx, v, *root.ParentID)
-		if errors.Is(err, orgproj.ErrNotFound) {
-			break
-		}
-		if err != nil {
-			return "", fmt.Errorf("fork network: %w", err)
-		}
-		root = up
+	found, u, err := pullwrite.HeadFork(ctx, s.reader, v, r, owner)
+	if err != nil {
+		return "", fmt.Errorf("the head's fork: %w", err)
 	}
-	var found []string
-	queue := []orgproj.Repo{root}
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		if orgdomain.Fold(at.Owner.Login) == orgdomain.Fold(owner) {
-			found = append(found, at.FullName())
-		}
-		forks, err := s.allForks(ctx, v, at.FullName())
-		if err != nil {
-			return "", err
-		}
-		queue = append(queue, forks...)
+	if u != nil {
+		return "", x.unsupported(u)
 	}
-	switch len(found) {
-	case 1:
-		return found[0], nil
-	case 0:
-		return "", x.unrecorded("a head whose owner " + owner + " has no fork in the network")()
-	}
-	return "", x.notImplemented("a head whose owner " + owner + " has more than one fork in the network")
-}
-
-// allForks is every direct fork of the repository the viewer can see.
-func (s *service) allForks(ctx context.Context, v auth.Viewer, fullName string) ([]orgproj.Repo, error) {
-	var out []orgproj.Repo
-	q := orgproj.RepoQuery{Sort: orgproj.SortCreated, Page: projection.PageArgs{Size: maxPerPage}}
-	for {
-		page, err := s.reader.Forks(ctx, v, fullName, q)
-		if err != nil {
-			return nil, fmt.Errorf("forks of %s: %w", fullName, err)
-		}
-		out = append(out, page.Items...)
-		if !page.HasNext || page.EndCursor == "" {
-			return out, nil
-		}
-		q.Page.After = page.EndCursor
-	}
+	return found, nil
 }

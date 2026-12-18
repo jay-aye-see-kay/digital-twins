@@ -396497,9 +396497,9 @@ func (ec *executionContext) unmarshalInputUpdatePullRequestInput(ctx context.Con
 				return it, graphql.ErrorOnPath(ctx, err)
 			}
 			if data, ok := tmp.(*string); ok {
-				it.MilestoneID = data
+				it.MilestoneID = graphql.OmittableOf(data)
 			} else if tmp == nil {
-				it.MilestoneID = nil
+				it.MilestoneID = graphql.OmittableOf[*string](nil)
 			} else {
 				err := fmt.Errorf(`unexpected type %T from directive, should be *string`, tmp)
 				return it, graphql.ErrorOnPath(ctx, err)

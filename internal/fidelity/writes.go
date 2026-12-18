@@ -325,6 +325,21 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.addPullRequestReviewThread":      {prdomain.TypeReviewStarted, prdomain.TypeReviewCommentDrafted},
 	"Mutation.addPullRequestReviewThreadReply": {prdomain.TypeReviewSubmitted, prdomain.TypeReviewCommentDrafted},
 	"Mutation.addPullRequestReviewComment":     {prdomain.TypeReviewSubmitted, prdomain.TypeReviewCommentDrafted},
+	// Card 123: the lifecycle and review request mutations, on the events
+	// REST's pulls/create, pulls/update and reviewer writes and updateIssue
+	// append. No recording sends one, so they claim no lab act (each type is
+	// claimed already by the REST operation or updateIssue).
+	"Mutation.createPullRequest": {prdomain.TypePROpened},
+	"Mutation.updatePullRequest": {
+		prdomain.TypePREdited, prdomain.TypePRClosed, prdomain.TypePRReopened, prdomain.TypeIssueLabeled,
+		prdomain.TypeIssueUnlabeled, prdomain.TypeIssueAssigned, prdomain.TypeIssueUnassigned,
+		prdomain.TypeIssueMilestoned, prdomain.TypeIssueDemilestoned,
+	},
+	"Mutation.closePullRequest":      {prdomain.TypePRClosed},
+	"Mutation.reopenPullRequest":     {prdomain.TypePRReopened},
+	"Mutation.requestReviews":        {prdomain.TypePRReviewRequested, prdomain.TypePRReviewRequestRemoved},
+	"Mutation.requestReviewsByLogin": {prdomain.TypePRReviewRequested, prdomain.TypePRReviewRequestRemoved},
+	"Mutation.rerequestReviews":      {prdomain.TypePRReviewRequested},
 	// A pull request merged: every lab pr_merged act in a recording that
 	// sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388);
 	// merge-gate's merges are all refused, and merge-ok 034's second merge

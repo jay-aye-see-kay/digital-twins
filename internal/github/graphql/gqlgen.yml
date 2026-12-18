@@ -279,6 +279,10 @@ models:
     fields:
       milestoneId: { omittable: true }
       issueTypeId: { omittable: true }
+  # Card 123: likewise updatePullRequest's milestoneId.
+  UpdatePullRequestInput:
+    fields:
+      milestoneId: { omittable: true }
   # The pull request domain (card 018). A connection, or a field that reads
   # another row (a back-pointer, a commit), is read when it is asked for: the
   # simple fields are set when the pull request is converted.

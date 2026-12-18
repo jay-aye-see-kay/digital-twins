@@ -32002,7 +32002,7 @@ type UpdatePullRequestInput struct {
 	// Indicates whether maintainers can modify the pull request.
 	MaintainerCanModify *bool `json:"maintainerCanModify,omitempty"`
 	// The Node ID of the milestone for this pull request.
-	MilestoneID *string `json:"milestoneId,omitempty"`
+	MilestoneID graphql.Omittable[*string] `json:"milestoneId,omitempty"`
 	// An array of Node IDs for projects associated with this pull request.
 	ProjectIds []string `json:"projectIds,omitempty"`
 	// The Node ID of the pull request.
