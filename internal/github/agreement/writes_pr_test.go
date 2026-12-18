@@ -354,3 +354,58 @@ func TestPullMergeReadsBackAcrossAPIs(t *testing.T) {
 		entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
 	}
 }
+
+// TestPullUpdateBranchReadsBackAcrossAPIs: alice updates acme/api#7's
+// branch with main (card 121): GraphQL's headRefOid is REST's new head, a
+// merge commit with two parents, and the pull request, its commits and
+// files, and the repository's refs and commits agree for every viewer.
+func TestPullUpdateBranchReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	w.send("update the branch", http.MethodPut, "/repos/acme/api/pulls/7/update-branch", `{}`, http.StatusAccepted)
+	head := obj(obj(w.cl.send(http.MethodGet, "/repos/acme/api/pulls/7", w.alice.Token, "", "").body)["head"])["sha"]
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { headRefOid commits(last: 1) { nodes { commit { oid parents { totalCount } } } } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	pr := obj(obj(g.data["repository"])["pullRequest"])
+	nodes, _ := obj(pr["commits"])["nodes"].([]any)
+	if pr["headRefOid"] != head || len(nodes) != 1 {
+		t.Fatalf("GraphQL after the update: %v, REST's head %v", pr, head)
+	}
+	if c := obj(obj(nodes[0])["commit"]); c["oid"] != head || fmt.Sprint(obj(c["parents"])["totalCount"]) != "2" {
+		t.Errorf("GraphQL's last commit: %v, want the merge commit %v with two parents", c, head)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request commits", "pull request files"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
+	}
+	for _, e := range []string{"repository refs", "repository commits"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
+	}
+}
+
+// TestPullMergeAsyncReadsBackAcrossAPIs: bob approves acme/api#7 and alice
+// merges it asynchronously (card 121): her result's sha is GraphQL's merge
+// commit, and the pull request agrees for every viewer.
+func TestPullMergeAsyncReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	if r := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/reviews", viewerNamed("bob").Token, "", `{"event":"APPROVE"}`); r.status != http.StatusOK {
+		t.Fatalf("bob's approval: %d %s", r.status, r.raw)
+	}
+	uuid := obj(w.send("merge async", http.MethodPut, "/repos/acme/api/pulls/7/merge-async", `{}`, http.StatusAccepted)["details"])["uuid"]
+	result := w.send("the result", http.MethodGet, fmt.Sprint("/repos/acme/api/pulls/7/merge-async/", uuid), "", http.StatusOK)
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { merged mergeCommit { oid } mergedBy { login } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	pr := obj(obj(g.data["repository"])["pullRequest"])
+	if sha := obj(result["details"])["sha"]; pr["merged"] != true || obj(pr["mergeCommit"])["oid"] != sha || obj(pr["mergedBy"])["login"] != "alice" {
+		t.Errorf("GraphQL after the merge: %v, the result's sha %v", pr, sha)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request as an issue"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
+	}
+}

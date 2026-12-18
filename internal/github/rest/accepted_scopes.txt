@@ -436,3 +436,9 @@ pulls/create-reply-for-review-comment          |                                
 # 034, 046 and 064) and every refusal (merge-gate's 405s, 409 and 422s) send
 # "". No 404 was captured.
 pulls/merge                                    |                                          | -
+# pulls/update-branch, pulls/merge-async and pulls/get-merge-async-result
+# (milestone 4, card 121): believed, not captured (backlog
+# update-branch-merge-async-captures): "", as pulls/merge sends.
+pulls/update-branch                            |                                          | -
+pulls/merge-async                              |                                          | -
+pulls/get-merge-async-result                   |                                          | -

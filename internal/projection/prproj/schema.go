@@ -326,6 +326,22 @@ func attachmentTables() []string {
 		seq INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, team_id)
 	) STRICT, WITHOUT ROWID`,
+		// Asynchronous merge requests (REST's merge-async, card 121), by
+		// the UUID from the sequence of the pr_merged that asked: what was
+		// sent, as its result echoes it, and the merge commit it made.
+		// at is the request's time, which is when it last changed: the
+		// twin merges in the same tick.
+		`CREATE TABLE merge_requests (
+		uuid TEXT NOT NULL PRIMARY KEY,
+		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
+		requester_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		method TEXT NOT NULL,
+		action TEXT NOT NULL,
+		expected_head_sha TEXT NOT NULL,
+		bypass_rules INTEGER NOT NULL,
+		merge_commit_sha TEXT NOT NULL,
+		at TEXT NOT NULL
+	) STRICT`,
 
 		// The commits of a pull request, oldest first (pos from 0), and its
 		// changed files by path, with the patch GitHub shows. Both derived by

@@ -12054,6 +12054,185 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/pulls/{pull_number}/merge-async": {
+      "put": {
+        "summary": "Merge a pull request asynchronously",
+        "description": "Merges a pull request into the base branch in the background or adds it to a merge queue. Background processing allows certain types of errors to be retried and reduces the risk of timeouts for complex merges.\n\nThis is the required API for merging stacked pull requests. For a stacked pull request, the operation includes all open downstack pull requests.\n\nA new asynchronous merge request returns a `202` response with a UUID that can be used to [fetch the result of the merge](https://docs.github.com/rest/pulls/pulls#get-the-result-of-an-asynchronous-merge). If another asynchronous merge request is already pending for this pull request, a `409` response returns that request's UUID and merge options instead.\n\nIf the pull request is already merged or already in a merge queue, a `200` response is returned immediately. A `merged` result includes the merge commit OID. An `enqueued` result means the pull request was added to the merge queue, not that it has merged.\n\nIf the pull request cannot be merged (e.g. because it is closed, or still a draft) this result will be returned immediately with a `400` response status. Branch protection rules and repository rules are not run at this stage, only basic pull request state checks are performed.",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/merge-async",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously"
+        },
+        "x-github": {
+          "triggersNotification": true,
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "pulls"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "commit_title": {
+                    "type": "string",
+                    "description": "Title for the automatic commit message. Only supported for direct merges."
+                  },
+                  "commit_message": {
+                    "type": "string",
+                    "description": "Extra detail to append to automatic commit message. Only supported for direct merges."
+                  },
+                  "sha": {
+                    "type": "string",
+                    "description": "SHA that pull request head must match to allow merge. If not provided, the current head of the PR at the time of the request will be used; if the PR is pushed in between the merge being requested and being executed, the merge will be cancelled."
+                  },
+                  "merge_method": {
+                    "type": "string",
+                    "description": "The merge method to use for a direct merge. Only supported for direct merges.",
+                    "enum": [
+                      "merge",
+                      "squash",
+                      "rebase"
+                    ]
+                  },
+                  "merge_action": {
+                    "type": "string",
+                    "description": "The action that will be taken to merge the pull request. `direct_merge` merges the pull request directly without using a merge queue; `merge_queue` adds the pull request to a merge queue; `default` uses a merge queue if one is configured for the target branch, or merges directly otherwise. If omitted, defaults to `default`.",
+                    "enum": [
+                      "default",
+                      "direct_merge",
+                      "merge_queue"
+                    ]
+                  },
+                  "bypass_rules": {
+                    "type": "boolean",
+                    "description": "Whether to bypass repository rules that the authenticated actor is permitted to bypass."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "if the merge request was accepted and will run in the background",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "200": {
+            "description": "if the pull request was already merged, or is already in a merge queue",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "if there is an existing merge request already enqueued for this pull request",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "if the pull request is not ready to be merged, e.g. because it is closed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}": {
+      "get": {
+        "summary": "Get the result of an asynchronous merge",
+        "description": "Fetches the current result of an asynchronous merge request, identified by the UUID that was returned when the merge was requested.\n\nWhile the request's status is `pending`, the response includes the UUID, merge method, merge action, and expected head SHA of the request. Once the asynchronous request completes, its status is one of:\n\n- `merged`: The pull request was merged into the base branch. The response includes the merge commit OID.\n- `enqueued`: The pull request was added to a merge queue.\n- `failed`: The request failed. The response includes a message describing the failure.\n\nAn `enqueued` result is final for the merge queue requests and does not mean the pull request has merged. This result does not change when the merge queue later merges the pull request. To get the eventual merge status, [check if a pull request has been merged](https://docs.github.com/rest/pulls/pulls#check-if-a-pull-request-has-been-merged).\n\nThe result of an asynchronous merge request is retained for 24 hours after its most recent update. After this window the request expires and this endpoint returns a `404` response for its UUID.",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/get-merge-async-result",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/pulls#get-the-result-of-an-asynchronous-merge"
+        },
+        "x-github": {
+          "triggersNotification": false,
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "pulls"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          },
+          {
+            "name": "uuid",
+            "description": "The UUID of the asynchronous merge request, as returned when the merge was requested.",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the current result of the asynchronous merge request",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        }
+      }
+    },
     "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers": {
       "get": {
         "summary": "Get all requested reviewers for a pull request",
@@ -12747,6 +12926,80 @@
           "enabledForGitHubApps": true,
           "category": "pulls",
           "subcategory": "reviews"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/pulls/{pull_number}/update-branch": {
+      "put": {
+        "summary": "Update a pull request branch",
+        "description": "Updates the pull request branch with the latest upstream changes by merging HEAD from the base branch into the pull request branch.\nNote: If making a request on behalf of a GitHub App you must also have permissions to write the contents of the head repository.",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/update-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/pulls#update-a-pull-request-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "expected_head_sha": {
+                    "type": "string",
+                    "description": "The expected SHA of the pull request's HEAD ref. This is the most recent commit on the pull request's branch. If the expected SHA does not match the pull request's HEAD, you will receive a `422 Unprocessable Entity` status. You can use the \"[List commits](https://docs.github.com/rest/commits/commits#list-commits)\" endpoint to find the most recent commit SHA. Default: SHA of the pull request's current HEAD ref."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "pulls",
+          "subcategory": "pulls"
         }
       }
     },

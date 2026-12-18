@@ -306,6 +306,11 @@ func enumMembers(op, field string) []string {
 		// captured: org-writes-profile-1 010, {"visibility":"bogus"}
 		// captured: merge-gate 043 and 152, {"merge_method":"nope"}
 		opPullsMerge: {"merge_method": members(oas.PullsMergeReqMergeMethod("").AllValues())},
+		// believed: merge-async's enums as merge's (card 121, not captured)
+		opPullsMergeAsync: {
+			"merge_method": members(oas.PullsMergeAsyncReqMergeMethod("").AllValues()),
+			"merge_action": members(oas.PullsMergeAsyncReqMergeAction("").AllValues()),
+		},
 		opSetEmailVisibility: {
 			"visibility": members(oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserReqVisibility("").AllValues()),
 		},

@@ -180,22 +180,34 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// A file, a directory's list, a symlink or a submodule (card 111),
 	// written past the encoder as its media type asks.
 	"repos/get-content",
+	// An asynchronous merge's result (card 121): an object whose details
+	// are an anyOf of four objects ogen can't generate ("complex anyOf"),
+	// in the 400 and 409 too (asyncMergeResponses).
+	"pulls/merge-async", "pulls/get-merge-async-result",
 }
+
+// asyncMergeResponses are the operations among anyResponses whose 4xx bodies
+// with their own content (merge-async's 400 and 409) are cut to any JSON too.
+var asyncMergeResponses = []string{"pulls/merge-async", "pulls/get-merge-async-result"} //nolint:gochecknoglobals // a constant list
 
 // anyResponse makes the successful body of one of anyResponses any JSON.
 func anyResponse(op *object) {
 	if !slices.Contains(anyResponses, op.str("operationId")) {
 		return
 	}
-	// get-content's description gives its GET a request body of examples
-	// and no schema, which ogen refuses ("empty schema in request body").
-	op.del("requestBody")
+	all := slices.Contains(asyncMergeResponses, op.str("operationId"))
+	if !all {
+		// get-content's description gives its GET a request body of examples
+		// and no schema, which ogen refuses ("empty schema in request body").
+		// merge-async's PUT keeps its body.
+		op.del("requestBody")
+	}
 	responses, err := op.child("responses")
 	if err != nil {
 		return
 	}
 	for _, code := range responses.keys {
-		if !strings.HasPrefix(code, "2") {
+		if !strings.HasPrefix(code, "2") && !all {
 			continue
 		}
 		resp, err := responses.child(code)

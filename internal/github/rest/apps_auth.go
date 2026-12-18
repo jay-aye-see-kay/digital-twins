@@ -270,6 +270,8 @@ pulls/delete-pending-review                     unmodelled
 pulls/create-review-comment                     unmodelled
 pulls/create-reply-for-review-comment           unmodelled
 pulls/merge                                     unmodelled
+pulls/update-branch                             unmodelled
+pulls/merge-async                               unmodelled
 issues/create-comment                           unmodelled
 issues/update-comment                           unmodelled
 issues/delete-comment                           unmodelled

@@ -363,3 +363,8 @@ pulls/create-reply-for-review-comment
 # A pull request merged by a merge commit, a squash or a rebase, through the
 # domain's merge (docs/rest-pull-requests.md#writes)
 pulls/merge
+# A pull request's branch updated with its base (a merge commit on the head),
+# and the asynchronous merge and its result (docs/rest-pull-requests.md#writes)
+pulls/update-branch
+pulls/merge-async
+pulls/get-merge-async-result

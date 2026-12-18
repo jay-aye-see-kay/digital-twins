@@ -64,7 +64,29 @@ type PRMerged struct {
 	// commit_message; a rebase keeps each commit's own).
 	CommitTitle   string  `json:"commit_title,omitempty"`
 	CommitMessage *string `json:"commit_message,omitempty"`
+	// Async, if set, says the merge was asked for asynchronously (REST's
+	// merge-async, card 121): the request the projection keeps, by a UUID
+	// from the event's sequence (ids.MergeRequestUUID), for its result.
+	Async *AsyncMerge `json:"async,omitempty"`
 }
+
+// AsyncMerge is how an asynchronous merge was asked for, as its result
+// echoes it: the merge_method sent ("default" when none was, the method
+// itself being PRMerged's), the merge_action ("default" or "direct_merge":
+// the twin has no merge queue) and bypass_rules.
+type AsyncMerge struct {
+	Method      string `json:"method"`
+	Action      string `json:"action"`
+	BypassRules bool   `json:"bypass_rules,omitempty"`
+}
+
+// The values an asynchronous merge's request takes: "default", for a
+// merge_method or merge_action not sent, and "direct_merge". A merge queue
+// ("merge_queue") isn't modelled, so "default" merges directly.
+const (
+	AsyncDefault      = "default"
+	AsyncActionDirect = "direct_merge"
+)
 
 // EventType implements eventlog.Payload.
 func (PRMerged) EventType() eventlog.Type { return TypePRMerged }
@@ -76,6 +98,9 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	}
 	if !p.Method.Valid() {
 		return fmt.Errorf("%w: %w: %q (want merge, squash or rebase)", eventlog.ErrInvalid, ErrMergeMethod, p.Method)
+	}
+	if err := p.Async.check(p.Method); err != nil {
+		return err
 	}
 	switch {
 	case pr.state == Merged:
@@ -104,6 +129,22 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	}
 	_, err = d.planMerge(a.rs, pr, p, ev)
 	return err
+}
+
+// check refuses an asynchronous request the twin can't make: a merge queue,
+// or a method sent that isn't the merge's.
+func (a *AsyncMerge) check(method gitmodel.MergeMethod) error {
+	switch {
+	case a == nil:
+		return nil
+	case a.Action != AsyncDefault && a.Action != AsyncActionDirect:
+		return fmt.Errorf("%w: merge_action %q (want default or direct_merge: no merge queue is modelled)", eventlog.ErrInvalid, a.Action)
+	case a.Method != AsyncDefault && a.Method != string(method):
+		return fmt.Errorf("%w: the merge_method sent, %q, isn't the merge's %q", eventlog.ErrInvalid, a.Method, method)
+	case a.Method == AsyncDefault && method != gitmodel.MergeCommit:
+		return fmt.Errorf("%w: no merge_method sent, so the merge is a merge commit, not %q", eventlog.ErrInvalid, method)
+	}
+	return nil
 }
 
 // MergeRefusal is GitHub's answer to PUT /repos/{o}/{r}/pulls/{n}/merge for a

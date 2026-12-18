@@ -127,3 +127,30 @@ func TestMergeGateAllows(t *testing.T) {
 		}
 	}
 }
+
+// An asynchronous merge (card 121) carries what was asked: an action of
+// default or direct_merge (no merge queue is modelled), and a method of
+// "default" (a merge commit) or the merge's own; anything else is invalid.
+func TestAsyncMergeChecks(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		method gitmodel.MergeMethod
+		async  prdomain.AsyncMerge
+		ok     bool
+	}{
+		{"default", gitmodel.MergeCommit, prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncDefault}, true},
+		{"a direct squash", gitmodel.Squash, prdomain.AsyncMerge{Method: "squash", Action: prdomain.AsyncActionDirect, BypassRules: true}, true},
+		{"a merge queue", gitmodel.MergeCommit, prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: "merge_queue"}, false},
+		{"a method that isn't the merge's", gitmodel.Squash, prdomain.AsyncMerge{Method: "rebase", Action: prdomain.AsyncDefault}, false},
+		{"no method sent but a squash", gitmodel.Squash, prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncDefault}, false},
+	} {
+		w := base()
+		a := c.async
+		w.Do("alice", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: c.method, Async: &a})
+		err := w.Err()
+		if c.ok && err != nil || !c.ok && !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s: %v, want ok %t", c.name, err, c.ok)
+		}
+	}
+}

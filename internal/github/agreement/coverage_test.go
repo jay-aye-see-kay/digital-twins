@@ -20,6 +20,8 @@ import (
 // (fidelity's WriteEffects) needs no line: a writes test sends it and reads
 // back what it did, which everyWriteSent (main_test.go) checks.
 var restUnmatched = []reasoned{
+	// card 121
+	{"pulls/get-merge-async-result", "an asynchronous merge request's result by its UUID: GraphQL has no merge requests; its sha is the merge commit the pull request entity compares, and TestPullMergeAsyncReadsBackAcrossAPIs reads it against GraphQL's mergeCommit; tested by TestPullRequestMergeAsync in internal/github/rest"},
 	// card 112
 	{"repos/list-tags", "tags in version order with archive URLs and legacy node IDs: GraphQL lists them as refs (Repository.refs with refs/tags/), which the ref entities compare; tested by TestTagsListed in internal/github/rest"},
 	{"repos/list-contributors", "commit counts per author: GraphQL has no contributors list; tested by TestContributors in internal/github/rest"},

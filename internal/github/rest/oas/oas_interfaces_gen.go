@@ -441,6 +441,10 @@ type PullsDismissReviewRes interface {
 	pullsDismissReviewRes()
 }
 
+type PullsGetMergeAsyncResultRes interface {
+	pullsGetMergeAsyncResultRes()
+}
+
 type PullsGetRes interface {
 	pullsGetRes()
 }
@@ -465,6 +469,10 @@ type PullsListRes interface {
 	pullsListRes()
 }
 
+type PullsMergeAsyncRes interface {
+	pullsMergeAsyncRes()
+}
+
 type PullsMergeRes interface {
 	pullsMergeRes()
 }
@@ -479,6 +487,10 @@ type PullsRequestReviewersRes interface {
 
 type PullsSubmitReviewRes interface {
 	pullsSubmitReviewRes()
+}
+
+type PullsUpdateBranchRes interface {
+	pullsUpdateBranchRes()
 }
 
 type PullsUpdateRes interface {

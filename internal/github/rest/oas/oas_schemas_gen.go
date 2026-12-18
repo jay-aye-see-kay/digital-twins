@@ -7426,6 +7426,7 @@ func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
 func (*BasicError) pullsListFilesRes()                              {}
 func (*BasicError) pullsRequestReviewersRes()                       {}
+func (*BasicError) pullsUpdateBranchRes()                           {}
 func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
@@ -34505,6 +34506,74 @@ func (o OptNilPullRequestReviewCommentStartSide) Or(d PullRequestReviewCommentSt
 	return d
 }
 
+// NewOptNilPullsMergeAsyncReq returns new OptNilPullsMergeAsyncReq with value set to v.
+func NewOptNilPullsMergeAsyncReq(v PullsMergeAsyncReq) OptNilPullsMergeAsyncReq {
+	return OptNilPullsMergeAsyncReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilPullsMergeAsyncReq is optional nullable PullsMergeAsyncReq.
+type OptNilPullsMergeAsyncReq struct {
+	Value PullsMergeAsyncReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilPullsMergeAsyncReq was set.
+func (o OptNilPullsMergeAsyncReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilPullsMergeAsyncReq) Reset() {
+	var v PullsMergeAsyncReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilPullsMergeAsyncReq) SetTo(v PullsMergeAsyncReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilPullsMergeAsyncReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilPullsMergeAsyncReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v PullsMergeAsyncReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilPullsMergeAsyncReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilPullsMergeAsyncReq) Get() (v PullsMergeAsyncReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilPullsMergeAsyncReq) Or(d PullsMergeAsyncReq) PullsMergeAsyncReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilPullsMergeReq returns new OptNilPullsMergeReq with value set to v.
 func NewOptNilPullsMergeReq(v PullsMergeReq) OptNilPullsMergeReq {
 	return OptNilPullsMergeReq{
@@ -34567,6 +34636,74 @@ func (o OptNilPullsMergeReq) Get() (v PullsMergeReq, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilPullsMergeReq) Or(d PullsMergeReq) PullsMergeReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilPullsUpdateBranchReq returns new OptNilPullsUpdateBranchReq with value set to v.
+func NewOptNilPullsUpdateBranchReq(v PullsUpdateBranchReq) OptNilPullsUpdateBranchReq {
+	return OptNilPullsUpdateBranchReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilPullsUpdateBranchReq is optional nullable PullsUpdateBranchReq.
+type OptNilPullsUpdateBranchReq struct {
+	Value PullsUpdateBranchReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilPullsUpdateBranchReq was set.
+func (o OptNilPullsUpdateBranchReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilPullsUpdateBranchReq) Reset() {
+	var v PullsUpdateBranchReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilPullsUpdateBranchReq) SetTo(v PullsUpdateBranchReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilPullsUpdateBranchReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilPullsUpdateBranchReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v PullsUpdateBranchReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilPullsUpdateBranchReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilPullsUpdateBranchReq) Get() (v PullsUpdateBranchReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilPullsUpdateBranchReq) Or(d PullsUpdateBranchReq) PullsUpdateBranchReq {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -35963,6 +36100,98 @@ func (o OptPullsDismissReviewReqEvent) Get() (v PullsDismissReviewReqEvent, ok b
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPullsDismissReviewReqEvent) Or(d PullsDismissReviewReqEvent) PullsDismissReviewReqEvent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsMergeAsyncReqMergeAction returns new OptPullsMergeAsyncReqMergeAction with value set to v.
+func NewOptPullsMergeAsyncReqMergeAction(v PullsMergeAsyncReqMergeAction) OptPullsMergeAsyncReqMergeAction {
+	return OptPullsMergeAsyncReqMergeAction{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsMergeAsyncReqMergeAction is optional PullsMergeAsyncReqMergeAction.
+type OptPullsMergeAsyncReqMergeAction struct {
+	Value PullsMergeAsyncReqMergeAction
+	Set   bool
+}
+
+// IsSet returns true if OptPullsMergeAsyncReqMergeAction was set.
+func (o OptPullsMergeAsyncReqMergeAction) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsMergeAsyncReqMergeAction) Reset() {
+	var v PullsMergeAsyncReqMergeAction
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsMergeAsyncReqMergeAction) SetTo(v PullsMergeAsyncReqMergeAction) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsMergeAsyncReqMergeAction) Get() (v PullsMergeAsyncReqMergeAction, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsMergeAsyncReqMergeAction) Or(d PullsMergeAsyncReqMergeAction) PullsMergeAsyncReqMergeAction {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsMergeAsyncReqMergeMethod returns new OptPullsMergeAsyncReqMergeMethod with value set to v.
+func NewOptPullsMergeAsyncReqMergeMethod(v PullsMergeAsyncReqMergeMethod) OptPullsMergeAsyncReqMergeMethod {
+	return OptPullsMergeAsyncReqMergeMethod{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsMergeAsyncReqMergeMethod is optional PullsMergeAsyncReqMergeMethod.
+type OptPullsMergeAsyncReqMergeMethod struct {
+	Value PullsMergeAsyncReqMergeMethod
+	Set   bool
+}
+
+// IsSet returns true if OptPullsMergeAsyncReqMergeMethod was set.
+func (o OptPullsMergeAsyncReqMergeMethod) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsMergeAsyncReqMergeMethod) Reset() {
+	var v PullsMergeAsyncReqMergeMethod
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsMergeAsyncReqMergeMethod) SetTo(v PullsMergeAsyncReqMergeMethod) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsMergeAsyncReqMergeMethod) Get() (v PullsMergeAsyncReqMergeMethod, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsMergeAsyncReqMergeMethod) Or(d PullsMergeAsyncReqMergeMethod) PullsMergeAsyncReqMergeMethod {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -46773,6 +47002,18 @@ type PullsGetInternalServerError BasicError
 
 func (*PullsGetInternalServerError) pullsGetRes() {}
 
+type PullsGetMergeAsyncResultForbidden BasicError
+
+func (*PullsGetMergeAsyncResultForbidden) pullsGetMergeAsyncResultRes() {}
+
+type PullsGetMergeAsyncResultNotFound BasicError
+
+func (*PullsGetMergeAsyncResultNotFound) pullsGetMergeAsyncResultRes() {}
+
+type PullsGetMergeAsyncResultOKApplicationJSON jx.Raw
+
+func (*PullsGetMergeAsyncResultOKApplicationJSON) pullsGetMergeAsyncResultRes() {}
+
 type PullsGetNotAcceptable BasicError
 
 func (*PullsGetNotAcceptable) pullsGetRes() {}
@@ -46967,6 +47208,211 @@ func (s *PullsListReviewsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *PullsListReviewsOKHeaders) SetResponse(val []PullRequestReview) {
 	s.Response = val
+}
+
+type PullsMergeAsyncAcceptedApplicationJSON jx.Raw
+
+func (*PullsMergeAsyncAcceptedApplicationJSON) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncBadRequestApplicationJSON jx.Raw
+
+func (*PullsMergeAsyncBadRequestApplicationJSON) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncConflictApplicationJSON jx.Raw
+
+func (*PullsMergeAsyncConflictApplicationJSON) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncForbidden BasicError
+
+func (*PullsMergeAsyncForbidden) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncNotFound BasicError
+
+func (*PullsMergeAsyncNotFound) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncOKApplicationJSON jx.Raw
+
+func (*PullsMergeAsyncOKApplicationJSON) pullsMergeAsyncRes() {}
+
+type PullsMergeAsyncReq struct {
+	// Title for the automatic commit message. Only supported for direct merges.
+	CommitTitle OptString `json:"commit_title"`
+	// Extra detail to append to automatic commit message. Only supported for direct merges.
+	CommitMessage OptString `json:"commit_message"`
+	// SHA that pull request head must match to allow merge. If not provided, the current head of the PR at
+	// the time of the request will be used; if the PR is pushed in between the merge being requested and
+	// being executed, the merge will be cancelled.
+	Sha OptString `json:"sha"`
+	// The merge method to use for a direct merge. Only supported for direct merges.
+	MergeMethod OptPullsMergeAsyncReqMergeMethod `json:"merge_method"`
+	// The action that will be taken to merge the pull request. `direct_merge` merges the pull request
+	// directly without using a merge queue; `merge_queue` adds the pull request to a merge queue;
+	// `default` uses a merge queue if one is configured for the target branch, or merges directly
+	// otherwise. If omitted, defaults to `default`.
+	MergeAction OptPullsMergeAsyncReqMergeAction `json:"merge_action"`
+	// Whether to bypass repository rules that the authenticated actor is permitted to bypass.
+	BypassRules OptBool `json:"bypass_rules"`
+}
+
+// GetCommitTitle returns the value of CommitTitle.
+func (s *PullsMergeAsyncReq) GetCommitTitle() OptString {
+	return s.CommitTitle
+}
+
+// GetCommitMessage returns the value of CommitMessage.
+func (s *PullsMergeAsyncReq) GetCommitMessage() OptString {
+	return s.CommitMessage
+}
+
+// GetSha returns the value of Sha.
+func (s *PullsMergeAsyncReq) GetSha() OptString {
+	return s.Sha
+}
+
+// GetMergeMethod returns the value of MergeMethod.
+func (s *PullsMergeAsyncReq) GetMergeMethod() OptPullsMergeAsyncReqMergeMethod {
+	return s.MergeMethod
+}
+
+// GetMergeAction returns the value of MergeAction.
+func (s *PullsMergeAsyncReq) GetMergeAction() OptPullsMergeAsyncReqMergeAction {
+	return s.MergeAction
+}
+
+// GetBypassRules returns the value of BypassRules.
+func (s *PullsMergeAsyncReq) GetBypassRules() OptBool {
+	return s.BypassRules
+}
+
+// SetCommitTitle sets the value of CommitTitle.
+func (s *PullsMergeAsyncReq) SetCommitTitle(val OptString) {
+	s.CommitTitle = val
+}
+
+// SetCommitMessage sets the value of CommitMessage.
+func (s *PullsMergeAsyncReq) SetCommitMessage(val OptString) {
+	s.CommitMessage = val
+}
+
+// SetSha sets the value of Sha.
+func (s *PullsMergeAsyncReq) SetSha(val OptString) {
+	s.Sha = val
+}
+
+// SetMergeMethod sets the value of MergeMethod.
+func (s *PullsMergeAsyncReq) SetMergeMethod(val OptPullsMergeAsyncReqMergeMethod) {
+	s.MergeMethod = val
+}
+
+// SetMergeAction sets the value of MergeAction.
+func (s *PullsMergeAsyncReq) SetMergeAction(val OptPullsMergeAsyncReqMergeAction) {
+	s.MergeAction = val
+}
+
+// SetBypassRules sets the value of BypassRules.
+func (s *PullsMergeAsyncReq) SetBypassRules(val OptBool) {
+	s.BypassRules = val
+}
+
+// The action that will be taken to merge the pull request. `direct_merge` merges the pull request
+// directly without using a merge queue; `merge_queue` adds the pull request to a merge queue;
+// `default` uses a merge queue if one is configured for the target branch, or merges directly
+// otherwise. If omitted, defaults to `default`.
+type PullsMergeAsyncReqMergeAction string
+
+const (
+	PullsMergeAsyncReqMergeActionDefault     PullsMergeAsyncReqMergeAction = "default"
+	PullsMergeAsyncReqMergeActionDirectMerge PullsMergeAsyncReqMergeAction = "direct_merge"
+	PullsMergeAsyncReqMergeActionMergeQueue  PullsMergeAsyncReqMergeAction = "merge_queue"
+)
+
+// AllValues returns all PullsMergeAsyncReqMergeAction values.
+func (PullsMergeAsyncReqMergeAction) AllValues() []PullsMergeAsyncReqMergeAction {
+	return []PullsMergeAsyncReqMergeAction{
+		PullsMergeAsyncReqMergeActionDefault,
+		PullsMergeAsyncReqMergeActionDirectMerge,
+		PullsMergeAsyncReqMergeActionMergeQueue,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsMergeAsyncReqMergeAction) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsMergeAsyncReqMergeActionDefault:
+		return []byte(s), nil
+	case PullsMergeAsyncReqMergeActionDirectMerge:
+		return []byte(s), nil
+	case PullsMergeAsyncReqMergeActionMergeQueue:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsMergeAsyncReqMergeAction) UnmarshalText(data []byte) error {
+	switch PullsMergeAsyncReqMergeAction(data) {
+	case PullsMergeAsyncReqMergeActionDefault:
+		*s = PullsMergeAsyncReqMergeActionDefault
+		return nil
+	case PullsMergeAsyncReqMergeActionDirectMerge:
+		*s = PullsMergeAsyncReqMergeActionDirectMerge
+		return nil
+	case PullsMergeAsyncReqMergeActionMergeQueue:
+		*s = PullsMergeAsyncReqMergeActionMergeQueue
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The merge method to use for a direct merge. Only supported for direct merges.
+type PullsMergeAsyncReqMergeMethod string
+
+const (
+	PullsMergeAsyncReqMergeMethodMerge  PullsMergeAsyncReqMergeMethod = "merge"
+	PullsMergeAsyncReqMergeMethodSquash PullsMergeAsyncReqMergeMethod = "squash"
+	PullsMergeAsyncReqMergeMethodRebase PullsMergeAsyncReqMergeMethod = "rebase"
+)
+
+// AllValues returns all PullsMergeAsyncReqMergeMethod values.
+func (PullsMergeAsyncReqMergeMethod) AllValues() []PullsMergeAsyncReqMergeMethod {
+	return []PullsMergeAsyncReqMergeMethod{
+		PullsMergeAsyncReqMergeMethodMerge,
+		PullsMergeAsyncReqMergeMethodSquash,
+		PullsMergeAsyncReqMergeMethodRebase,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsMergeAsyncReqMergeMethod) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsMergeAsyncReqMergeMethodMerge:
+		return []byte(s), nil
+	case PullsMergeAsyncReqMergeMethodSquash:
+		return []byte(s), nil
+	case PullsMergeAsyncReqMergeMethodRebase:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsMergeAsyncReqMergeMethod) UnmarshalText(data []byte) error {
+	switch PullsMergeAsyncReqMergeMethod(data) {
+	case PullsMergeAsyncReqMergeMethodMerge:
+		*s = PullsMergeAsyncReqMergeMethodMerge
+		return nil
+	case PullsMergeAsyncReqMergeMethodSquash:
+		*s = PullsMergeAsyncReqMergeMethodSquash
+		return nil
+	case PullsMergeAsyncReqMergeMethodRebase:
+		*s = PullsMergeAsyncReqMergeMethodRebase
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type PullsMergeConflict struct {
@@ -47278,6 +47724,53 @@ func (s *PullsSubmitReviewReqEvent) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type PullsUpdateBranchAccepted struct {
+	Message OptString `json:"message"`
+	URL     OptString `json:"url"`
+}
+
+// GetMessage returns the value of Message.
+func (s *PullsUpdateBranchAccepted) GetMessage() OptString {
+	return s.Message
+}
+
+// GetURL returns the value of URL.
+func (s *PullsUpdateBranchAccepted) GetURL() OptString {
+	return s.URL
+}
+
+// SetMessage sets the value of Message.
+func (s *PullsUpdateBranchAccepted) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetURL sets the value of URL.
+func (s *PullsUpdateBranchAccepted) SetURL(val OptString) {
+	s.URL = val
+}
+
+func (*PullsUpdateBranchAccepted) pullsUpdateBranchRes() {}
+
+type PullsUpdateBranchReq struct {
+	// The expected SHA of the pull request's HEAD ref. This is the most recent commit on the pull
+	// request's branch. If the expected SHA does not match the pull request's HEAD, you will receive a
+	// `422 Unprocessable Entity` status. You can use the "[List commits]" endpoint to find the most recent
+	// commit SHA. Default: SHA of the pull request's current HEAD ref.
+	//
+	// [List commits]: https://docs.github.com/rest/commits/commits#list-commits
+	ExpectedHeadSha OptString `json:"expected_head_sha"`
+}
+
+// GetExpectedHeadSha returns the value of ExpectedHeadSha.
+func (s *PullsUpdateBranchReq) GetExpectedHeadSha() OptString {
+	return s.ExpectedHeadSha
+}
+
+// SetExpectedHeadSha sets the value of ExpectedHeadSha.
+func (s *PullsUpdateBranchReq) SetExpectedHeadSha(val OptString) {
+	s.ExpectedHeadSha = val
 }
 
 type PullsUpdateReq struct {
@@ -60633,8 +61126,10 @@ func (*ValidationError) pullsCreateReviewCommentRes()                           
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}
+func (*ValidationError) pullsMergeAsyncRes()                                    {}
 func (*ValidationError) pullsMergeRes()                                         {}
 func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
+func (*ValidationError) pullsUpdateBranchRes()                                  {}
 func (*ValidationError) pullsUpdateRes()                                        {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}

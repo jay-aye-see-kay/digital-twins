@@ -37,6 +37,8 @@ func registry() []contract {
 		{"Post a review comment", "TestConsumerPostsReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Current diff; no previous commits or legacy positions."},
 		{"Reply to a review comment", "TestConsumerRepliesToReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment", "Reply to a published root comment, not another reply."},
 		{"Merge a pull request", "TestConsumerMergesPullRequest", "https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request", "Merge commit at the head SHA after the review rule; not squash or rebase, async merges, a non-writer or a closed or draft pull request."},
+		{"Update a pull request branch", "TestConsumerUpdatesPullRequestBranch", "https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch", "Base merged into a same-repository head at once; not a fork's head, conflicts, a non-writer or a closed pull request."},
+		{"Merge a pull request asynchronously", "TestConsumerMergesPullRequestAsync", "https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously", "Merged in the request's tick, so the result reads merged at once; not a merge queue, failed results or a draft."},
 		{"Review thread sync (100)", "TestReviewThreadIngestionWorkflow/pull-1-100-items", pagination, "Seeded threads and replies, no concurrent changes."},
 		{"Review thread sync (101)", "TestReviewThreadIngestionWorkflow/pull-2-101-items", pagination, "Independent thread and reply cursors in a static world."},
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},

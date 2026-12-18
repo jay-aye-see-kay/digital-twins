@@ -2339,6 +2339,33 @@ func (UnimplementedHandler) PullsGet(ctx context.Context, params PullsGetParams)
 	return r, ht.ErrNotImplemented
 }
 
+// PullsGetMergeAsyncResult implements pulls/get-merge-async-result operation.
+//
+// Fetches the current result of an asynchronous merge request, identified by the UUID that was
+// returned when the merge was requested.
+//
+// While the request's status is `pending`, the response includes the UUID, merge method, merge action,
+// and expected head SHA of the request. Once the asynchronous request completes, its status is one of:
+//
+//   - `merged`: The pull request was merged into the base branch. The response includes the merge
+//     commit OID.
+//   - `enqueued`: The pull request was added to a merge queue.
+//   - `failed`: The request failed. The response includes a message describing the failure.
+//
+// An `enqueued` result is final for the merge queue requests and does not mean the pull request has
+// merged. This result does not change when the merge queue later merges the pull request. To get the
+// eventual merge status, [check if a pull request has been merged].
+//
+// The result of an asynchronous merge request is retained for 24 hours after its most recent update.
+// After this window the request expires and this endpoint returns a `404` response for its UUID.
+//
+// GET /repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}
+//
+// [check if a pull request has been merged]: https://docs.github.com/rest/pulls/pulls#check-if-a-pull-request-has-been-merged
+func (UnimplementedHandler) PullsGetMergeAsyncResult(ctx context.Context, params PullsGetMergeAsyncResultParams) (r PullsGetMergeAsyncResultRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsGetReview implements pulls/get-review operation.
 //
 // Retrieves a pull request review by its ID.
@@ -2585,6 +2612,34 @@ func (UnimplementedHandler) PullsMerge(ctx context.Context, req OptNilPullsMerge
 	return r, ht.ErrNotImplemented
 }
 
+// PullsMergeAsync implements pulls/merge-async operation.
+//
+// Merges a pull request into the base branch in the background or adds it to a merge queue. Background
+// processing allows certain types of errors to be retried and reduces the risk of timeouts for complex
+// merges.
+//
+// This is the required API for merging stacked pull requests. For a stacked pull request, the
+// operation includes all open downstack pull requests.
+//
+// A new asynchronous merge request returns a `202` response with a UUID that can be used to
+// [fetch the result of the merge]. If another asynchronous merge request is already pending for this
+// pull request, a `409` response returns that request's UUID and merge options instead.
+//
+// If the pull request is already merged or already in a merge queue, a `200` response is returned
+// immediately. A `merged` result includes the merge commit OID. An `enqueued` result means the pull
+// request was added to the merge queue, not that it has merged.
+//
+// If the pull request cannot be merged (e.g. because it is closed, or still a draft) this result will
+// be returned immediately with a `400` response status. Branch protection rules and repository rules
+// are not run at this stage, only basic pull request state checks are performed.
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async
+//
+// [fetch the result of the merge]: https://docs.github.com/rest/pulls/pulls#get-the-result-of-an-asynchronous-merge
+func (UnimplementedHandler) PullsMergeAsync(ctx context.Context, req OptNilPullsMergeAsyncReq, params PullsMergeAsyncParams) (r PullsMergeAsyncRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsRemoveRequestedReviewers implements pulls/remove-requested-reviewers operation.
 //
 // Removes review requests from a pull request for a given set of users and/or teams.
@@ -2661,6 +2716,17 @@ func (UnimplementedHandler) PullsSubmitReview(ctx context.Context, req *PullsSub
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 func (UnimplementedHandler) PullsUpdate(ctx context.Context, req OptPullsUpdateReq, params PullsUpdateParams) (r PullsUpdateRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PullsUpdateBranch implements pulls/update-branch operation.
+//
+// Updates the pull request branch with the latest upstream changes by merging HEAD from the base
+// branch into the pull request branch. Note: If making a request on behalf of a GitHub App you must
+// also have permissions to write the contents of the head repository.
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch
+func (UnimplementedHandler) PullsUpdateBranch(ctx context.Context, req OptNilPullsUpdateBranchReq, params PullsUpdateBranchParams) (r PullsUpdateBranchRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

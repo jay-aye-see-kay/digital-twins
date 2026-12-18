@@ -60,7 +60,7 @@ func unserved(next http.Handler) http.Handler {
 
 // unimplementedEffects is a line for a write the twin doesn't implement.
 var unimplementedEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // a test table, never changed
-	"pulls/update-branch": {prdomain.TypeRefUpdated},
+	"repos/update-branch-protection": {prdomain.TypeRefUpdated},
 }
 
 // withEffects is WriteEffects, what the twin implements, and extra.
@@ -203,7 +203,7 @@ func TestWriteEffects(t *testing.T) {
 		t.Error(err)
 	}
 	err := CheckWriteEffects(root, withEffects(unimplementedEffects))
-	if !errors.Is(err, ErrWriteEffects) || !strings.Contains(err.Error(), "pulls/update-branch lists events but isn't an implemented write operation") {
+	if !errors.Is(err, ErrWriteEffects) || !strings.Contains(err.Error(), "repos/update-branch-protection lists events but isn't an implemented write operation") {
 		t.Errorf("a line for an operation the twin doesn't implement: %v", err)
 	}
 }

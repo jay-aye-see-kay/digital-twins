@@ -9438,6 +9438,80 @@ func (s *PullsListReviewsOKHeaders) Validate() error {
 	return nil
 }
 
+func (s *PullsMergeAsyncReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if value, ok := s.MergeMethod.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "merge_method",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.MergeAction.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "merge_action",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s PullsMergeAsyncReqMergeAction) Validate() error {
+	switch s {
+	case "default":
+		return nil
+	case "direct_merge":
+		return nil
+	case "merge_queue":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s PullsMergeAsyncReqMergeMethod) Validate() error {
+	switch s {
+	case "merge":
+		return nil
+	case "squash":
+		return nil
+	case "rebase":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *PullsMergeReq) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer

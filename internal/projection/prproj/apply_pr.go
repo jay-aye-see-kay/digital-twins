@@ -143,12 +143,11 @@ func applyPRReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdoma
 // pull request is frozen at the commits it spanned before the merge.
 func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
 	type pull struct {
-		id, repoID, author    int64
-		number                int
-		title                 string
-		body                  sql.NullString
-		base, head, authorLog string
-		headSHA               string
+		id, repoID, author             int64
+		number                         int
+		title                          string
+		body                           sql.NullString
+		base, head, authorLog, headSHA string
 	}
 	// headOwner is the head repository's owner: the base's own, or the fork's
 	// (as the domain's planMerge).
@@ -201,9 +200,23 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 	if err := markMerged(ctx, tx, ev, pr.id, merger, tip, p.Method); err != nil {
 		return err
 	}
+	if err := recordMergeRequest(ctx, tx, ev, p.Async, pr.id, merger, pr.headSHA, tip); err != nil {
+		return err
+	}
 	// believed: a merge counts as a push to the base (GitHub's pushed_at moves
 	// when the merge button is used).
 	return recordPush(ctx, tx, pr.repoID, ev)
+}
+
+// recordMergeRequest keeps an asynchronous merge's request (card 121) under
+// the UUID its event's sequence gives, for pulls/get-merge-async-result; a
+// merge that isn't one (a nil a) keeps nothing.
+func recordMergeRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) error {
+	if a == nil {
+		return nil
+	}
+	return execOne(ctx, tx, `INSERT INTO merge_requests (uuid, pull_id, requester_id, method, action, expected_head_sha, bypass_rules, merge_commit_sha, at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ids.MergeRequestUUID(ev.Seq), pullID, requester, a.Method, a.Action, head, b2i(a.BypassRules), tip, ts(ev))
 }
 
 // markMerged records the merge on the pull request and closes its issue as

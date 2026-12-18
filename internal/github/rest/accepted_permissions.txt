@@ -348,3 +348,10 @@ pulls/create-reply-for-review-comment          | pull_requests=write
 # Believed: GitHub's "Permissions required for GitHub Apps" lists merging a
 # pull request under contents, as for repos/merge.
 pulls/merge                                    | contents=write
+# Believed, as for pulls/merge: GitHub's "Permissions required for GitHub
+# Apps" lists updating a pull request's branch and the asynchronous merge
+# under contents, and their result under pull requests. update-branch's
+# description says it doesn't work with GitHub Apps at all.
+pulls/update-branch                            | contents=write
+pulls/merge-async                              | contents=write
+pulls/get-merge-async-result                   | pull_requests=read

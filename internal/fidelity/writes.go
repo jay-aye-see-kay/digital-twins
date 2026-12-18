@@ -321,6 +321,10 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// the replay sends them, so the twin's merge commits have the SHAs later
 	// lab acts name.
 	"pulls/merge": {prdomain.TypePRMerged},
+	// A pull request's branch updated with its base, and the asynchronous
+	// merge (card 121): no recording sends either.
+	"pulls/update-branch": {prdomain.TypeBranchesMerged},
+	"pulls/merge-async":   {prdomain.TypePRMerged},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST
