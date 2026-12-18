@@ -16092,6 +16092,120 @@ func (s *Server) handlePullsRequestReviewersRequest(args [3]string, argsEscaped 
 	}
 }
 
+// handlePullsRerequestReviewersRequest handles pulls/rerequest-reviewers operation.
+//
+// Rerequests reviews for a pull request from a given set of users and/or teams. This endpoint triggers
+// [notifications]. Creating content too quickly using this endpoint may result in secondary rate
+// limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API].".
+//
+// POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers/rerequest
+//
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+func (s *Server) handlePullsRerequestReviewersRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PullsRerequestReviewersOperation,
+			ID:   "pulls/rerequest-reviewers",
+		}
+	)
+	params, err := decodePullsRerequestReviewersParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodePullsRerequestReviewersRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response PullsRerequestReviewersRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PullsRerequestReviewersOperation,
+			OperationSummary: "Rerequest reviewers for a pull request",
+			OperationID:      "pulls/rerequest-reviewers",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "pull_number",
+					In:   "path",
+				}: params.PullNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptPullsRerequestReviewersReq
+			Params   = PullsRerequestReviewersParams
+			Response = PullsRerequestReviewersRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPullsRerequestReviewersParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PullsRerequestReviewers(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PullsRerequestReviewers(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePullsRerequestReviewersResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePullsSubmitReviewRequest handles pulls/submit-review operation.
 //
 // Submits a pending review for a pull request. For more information about creating a pending review
@@ -21659,6 +21773,111 @@ func (s *Server) handleReposListIssueTypesRequest(args [2]string, argsEscaped bo
 	}
 
 	if err := encodeReposListIssueTypesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListPullRequestsAssociatedWithCommitRequest handles repos/list-pull-requests-associated-with-commit operation.
+//
+// Lists the merged pull request that introduced the commit to the repository. If the commit is not
+// present in the default branch, it will return merged and open pull requests associated with the
+// commit.
+//
+// To list the open or merged pull requests associated with a branch, you can set the `commit_sha`
+// parameter to the branch name.
+//
+// GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls
+func (s *Server) handleReposListPullRequestsAssociatedWithCommitRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListPullRequestsAssociatedWithCommitOperation,
+			ID:   "repos/list-pull-requests-associated-with-commit",
+		}
+	)
+	params, err := decodeReposListPullRequestsAssociatedWithCommitParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposListPullRequestsAssociatedWithCommitRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListPullRequestsAssociatedWithCommitOperation,
+			OperationSummary: "List pull requests associated with a commit",
+			OperationID:      "repos/list-pull-requests-associated-with-commit",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "commit_sha",
+					In:   "path",
+				}: params.CommitSha,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListPullRequestsAssociatedWithCommitParams
+			Response = ReposListPullRequestsAssociatedWithCommitRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListPullRequestsAssociatedWithCommitParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListPullRequestsAssociatedWithCommit(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListPullRequestsAssociatedWithCommit(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListPullRequestsAssociatedWithCommitResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

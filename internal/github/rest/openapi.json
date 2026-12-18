@@ -4822,6 +4822,66 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/commits/{commit_sha}/pulls": {
+      "get": {
+        "summary": "List pull requests associated with a commit",
+        "description": "Lists the merged pull request that introduced the commit to the repository. If the commit is not present in the default branch, it will return merged and open pull requests associated with the commit.\n\nTo list the open or merged pull requests associated with a branch, you can set the `commit_sha` parameter to the branch name.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-pull-requests-associated-with-commit",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/commits/commits#list-pull-requests-associated-with-a-commit"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/commit-sha"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/pull-request-simple"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "commits",
+          "subcategory": "commits"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/commits/{ref}": {
       "get": {
         "summary": "Get a commit",
@@ -12521,6 +12581,82 @@
           }
         },
         "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "review-requests"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers/rerequest": {
+      "post": {
+        "summary": "Rerequest reviewers for a pull request",
+        "description": "Rerequests reviews for a pull request from a given set of users and/or teams.\nThis endpoint triggers [notifications](https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications). Creating content too quickly using this endpoint may result in secondary rate limiting. For more information, see \"[Rate limits for the API](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits)\" and \"[Best practices for using the REST API](https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api).\"",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/rerequest-reviewers",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/review-requests#rerequest-reviewers-for-a-pull-request"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewers": {
+                    "type": "array",
+                    "description": "An array of user `login`s whose reviews will be rerequested.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "team_reviewers": {
+                    "type": "array",
+                    "description": "An array of team `slug`s whose reviews will be rerequested.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pull-request-simple"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity if user is not a collaborator"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          }
+        },
+        "x-github": {
+          "triggersNotification": true,
           "githubCloudOnly": false,
           "enabledForGitHubApps": true,
           "category": "pulls",

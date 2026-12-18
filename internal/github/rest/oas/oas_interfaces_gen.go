@@ -489,6 +489,10 @@ type PullsRequestReviewersRes interface {
 	pullsRequestReviewersRes()
 }
 
+type PullsRerequestReviewersRes interface {
+	pullsRerequestReviewersRes()
+}
+
 type PullsSubmitReviewRes interface {
 	pullsSubmitReviewRes()
 }
@@ -647,6 +651,10 @@ type ReposListInvitationsForAuthenticatedUserRes interface {
 
 type ReposListIssueTypesRes interface {
 	reposListIssueTypesRes()
+}
+
+type ReposListPullRequestsAssociatedWithCommitRes interface {
+	reposListPullRequestsAssociatedWithCommitRes()
 }
 
 type ReposListTeamsRes interface {

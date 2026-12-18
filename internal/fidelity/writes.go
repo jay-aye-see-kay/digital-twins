@@ -288,6 +288,9 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// DELETE for bravo; graphql-shape's POST asks bravo and a team together.
 	"pulls/request-reviewers":          {prdomain.TypePRReviewRequested},
 	"pulls/remove-requested-reviewers": {prdomain.TypePRReviewRequestRemoved},
+	// A review asked again (card 127): no recording sends it; the type is
+	// claimed already by pulls/request-reviewers.
+	"pulls/rerequest-reviewers": {prdomain.TypePRReviewRequested},
 	// A review created: submitted with an event, pending without one.
 	// review_submitted is shared with replies, standalone comments and
 	// pending submissions, so it claims only the acts lab/review_sources.go

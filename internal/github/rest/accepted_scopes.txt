@@ -368,6 +368,8 @@ repos/get-commit                               |                                
 # (captured: git-rest 319, 322 and 323).
 repos/compare-commits                          |                                          | =
 repos/list-branches-for-head-commit            |                                          | -
+# Believed, not captured (card 127): "" as the other commit reads send.
+repos/list-pull-requests-associated-with-commit |                                         | -
 repos/list-branches                            |                                          | -
 # get-branch's 404 sent "" (captured: git-rest 302).
 repos/get-branch                               |                                          | =
@@ -439,6 +441,9 @@ pulls/create-reply-for-review-comment          |                                
 pulls/update-review-comment                    |                                          | -
 pulls/delete-review-comment                    |                                          | -
 pulls/update-review                            |                                          | -
+# pulls/rerequest-reviewers (card 127): believed, not captured (backlog
+# rest-rerequest-and-associated-captures): "", as pulls/request-reviewers.
+pulls/rerequest-reviewers                      |                                          | -
 # pulls/merge (milestone 4), captured: every 200 (pr-bumps 388, merge-ok 021,
 # 034, 046 and 064) and every refusal (merge-gate's 405s, 409 and 422s) send
 # "". No 404 was captured.

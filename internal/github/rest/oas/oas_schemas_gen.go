@@ -7427,6 +7427,7 @@ func (*BasicError) pullsGetReviewRes()                              {}
 func (*BasicError) pullsListCommentsForReviewRes()                  {}
 func (*BasicError) pullsListFilesRes()                              {}
 func (*BasicError) pullsRequestReviewersRes()                       {}
+func (*BasicError) pullsRerequestReviewersRes()                     {}
 func (*BasicError) pullsUpdateBranchRes()                           {}
 func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
@@ -7443,6 +7444,7 @@ func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
+func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
 func (*BasicError) reposListTeamsRes()                              {}
 func (*BasicError) reposMergeRes()                                  {}
 func (*BasicError) reposRemoveCollaboratorRes()                     {}
@@ -36291,6 +36293,52 @@ func (o OptPullsRequestReviewersReq) Or(d PullsRequestReviewersReq) PullsRequest
 	return d
 }
 
+// NewOptPullsRerequestReviewersReq returns new OptPullsRerequestReviewersReq with value set to v.
+func NewOptPullsRerequestReviewersReq(v PullsRerequestReviewersReq) OptPullsRerequestReviewersReq {
+	return OptPullsRerequestReviewersReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsRerequestReviewersReq is optional PullsRerequestReviewersReq.
+type OptPullsRerequestReviewersReq struct {
+	Value PullsRerequestReviewersReq
+	Set   bool
+}
+
+// IsSet returns true if OptPullsRerequestReviewersReq was set.
+func (o OptPullsRerequestReviewersReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsRerequestReviewersReq) Reset() {
+	var v PullsRerequestReviewersReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsRerequestReviewersReq) SetTo(v PullsRerequestReviewersReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsRerequestReviewersReq) Get() (v PullsRerequestReviewersReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsRerequestReviewersReq) Or(d PullsRerequestReviewersReq) PullsRerequestReviewersReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPullsUpdateReq returns new OptPullsUpdateReq with value set to v.
 func NewOptPullsUpdateReq(v PullsUpdateReq) OptPullsUpdateReq {
 	return OptPullsUpdateReq{
@@ -45957,6 +46005,7 @@ func (s *PullRequestSimple) SetDraft(val OptBool) {
 
 func (*PullRequestSimple) pullsRemoveRequestedReviewersRes() {}
 func (*PullRequestSimple) pullsRequestReviewersRes()         {}
+func (*PullRequestSimple) pullsRerequestReviewersRes()       {}
 
 type PullRequestSimpleBase struct {
 	Label string                `json:"label"`
@@ -47642,6 +47691,38 @@ func (s *PullsRequestReviewersReq) SetTeamReviewers(val []string) {
 type PullsRequestReviewersUnprocessableEntity struct{}
 
 func (*PullsRequestReviewersUnprocessableEntity) pullsRequestReviewersRes() {}
+
+type PullsRerequestReviewersReq struct {
+	// An array of user `login`s whose reviews will be rerequested.
+	Reviewers []string `json:"reviewers"`
+	// An array of team `slug`s whose reviews will be rerequested.
+	TeamReviewers []string `json:"team_reviewers"`
+}
+
+// GetReviewers returns the value of Reviewers.
+func (s *PullsRerequestReviewersReq) GetReviewers() []string {
+	return s.Reviewers
+}
+
+// GetTeamReviewers returns the value of TeamReviewers.
+func (s *PullsRerequestReviewersReq) GetTeamReviewers() []string {
+	return s.TeamReviewers
+}
+
+// SetReviewers sets the value of Reviewers.
+func (s *PullsRerequestReviewersReq) SetReviewers(val []string) {
+	s.Reviewers = val
+}
+
+// SetTeamReviewers sets the value of TeamReviewers.
+func (s *PullsRerequestReviewersReq) SetTeamReviewers(val []string) {
+	s.TeamReviewers = val
+}
+
+// PullsRerequestReviewersUnprocessableEntity is response for PullsRerequestReviewers operation.
+type PullsRerequestReviewersUnprocessableEntity struct{}
+
+func (*PullsRerequestReviewersUnprocessableEntity) pullsRerequestReviewersRes() {}
 
 type PullsSubmitReviewForbidden BasicError
 
@@ -52111,6 +52192,35 @@ func (s *ReposListInvitationsOKHeaders) SetResponse(val []RepositoryInvitation) 
 type ReposListIssueTypesOKApplicationJSON []NilIssueType
 
 func (*ReposListIssueTypesOKApplicationJSON) reposListIssueTypesRes() {}
+
+// ReposListPullRequestsAssociatedWithCommitOKHeaders wraps []PullRequestSimple with response headers.
+type ReposListPullRequestsAssociatedWithCommitOKHeaders struct {
+	Link     OptString
+	Response []PullRequestSimple
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) GetResponse() []PullRequestSimple {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) SetResponse(val []PullRequestSimple) {
+	s.Response = val
+}
+
+func (*ReposListPullRequestsAssociatedWithCommitOKHeaders) reposListPullRequestsAssociatedWithCommitRes() {
+}
 
 // ReposListTagsOKHeaders wraps []Tag with response headers.
 type ReposListTagsOKHeaders struct {

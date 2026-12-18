@@ -2199,6 +2199,19 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers
 	PullsRequestReviewers(ctx context.Context, req OptPullsRequestReviewersReq, params PullsRequestReviewersParams) (PullsRequestReviewersRes, error)
+	// PullsRerequestReviewers implements pulls/rerequest-reviewers operation.
+	//
+	// Rerequests reviews for a pull request from a given set of users and/or teams. This endpoint triggers
+	// [notifications]. Creating content too quickly using this endpoint may result in secondary rate
+	// limiting. For more information, see "[Rate limits for the API]" and
+	// "[Best practices for using the REST API].".
+	//
+	// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+	// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+	// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+	//
+	// POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers/rerequest
+	PullsRerequestReviewers(ctx context.Context, req OptPullsRerequestReviewersReq, params PullsRerequestReviewersParams) (PullsRerequestReviewersRes, error)
 	// PullsSubmitReview implements pulls/submit-review operation.
 	//
 	// Submits a pending review for a pull request. For more information about creating a pending review
@@ -3052,6 +3065,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/issue-types
 	ReposListIssueTypes(ctx context.Context, params ReposListIssueTypesParams) (ReposListIssueTypesRes, error)
+	// ReposListPullRequestsAssociatedWithCommit implements repos/list-pull-requests-associated-with-commit operation.
+	//
+	// Lists the merged pull request that introduced the commit to the repository. If the commit is not
+	// present in the default branch, it will return merged and open pull requests associated with the
+	// commit.
+	//
+	// To list the open or merged pull requests associated with a branch, you can set the `commit_sha`
+	// parameter to the branch name.
+	//
+	// GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls
+	ReposListPullRequestsAssociatedWithCommit(ctx context.Context, params ReposListPullRequestsAssociatedWithCommitParams) (ReposListPullRequestsAssociatedWithCommitRes, error)
 	// ReposListTags implements repos/list-tags operation.
 	//
 	// List repository tags.

@@ -272,6 +272,7 @@ pulls/create-reply-for-review-comment           unmodelled
 pulls/update-review-comment                     unmodelled
 pulls/delete-review-comment                     unmodelled
 pulls/update-review                             unmodelled
+pulls/rerequest-reviewers                       unmodelled
 pulls/merge                                     unmodelled
 pulls/update-branch                             unmodelled
 pulls/merge-async                               unmodelled

@@ -92,6 +92,10 @@ func TestReviewRequestsReadBackAcrossAPIs(t *testing.T) {
 	check()
 	w.send("remove review request", http.MethodDelete, path, `{"reviewers":["bob"]}`, http.StatusOK)
 	check()
+	// pulls/rerequest-reviewers (card 127): dana reviewed #7, so she can be
+	// asked again.
+	w.send("rerequest review", http.MethodPost, path+"/rerequest", `{"reviewers":["dana"]}`, http.StatusCreated)
+	check()
 }
 
 // TestPullCreateReadsBackAcrossAPIs (milestone 4, pulls/create): a pull

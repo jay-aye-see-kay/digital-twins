@@ -311,6 +311,8 @@ repos/list-commits
 repos/get-commit
 repos/compare-commits
 repos/list-branches-for-head-commit
+# The pull requests that brought a commit in, or hold it (card 127)
+repos/list-pull-requests-associated-with-commit
 
 # Branches (card 110): listed, read, renamed and merged
 repos/list-branches
@@ -374,3 +376,6 @@ pulls/get-merge-async-result
 pulls/update-review-comment
 pulls/delete-review-comment
 pulls/update-review
+# Reviews asked again of users who have reviewed (card 127,
+# docs/rest-pull-requests.md#writes)
+pulls/rerequest-reviewers

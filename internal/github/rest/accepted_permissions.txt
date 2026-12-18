@@ -295,6 +295,9 @@ repos/list-commits                             | contents=read
 repos/get-commit                               | contents=read
 repos/compare-commits                          | contents=read
 repos/list-branches-for-head-commit            | contents=read
+# Believed (card 127): GitHub's "Permissions required for GitHub Apps"
+# lists it with the other commit reads under contents.
+repos/list-pull-requests-associated-with-commit | contents=read
 repos/list-branches                            | contents=read
 repos/get-branch                               | contents=read
 repos/rename-branch                            | contents=write
@@ -351,6 +354,8 @@ pulls/create-reply-for-review-comment          | pull_requests=write
 pulls/update-review-comment                    | pull_requests=write
 pulls/delete-review-comment                    | pull_requests=write
 pulls/update-review                            | pull_requests=write
+# Believed, as pulls/request-reviewers (card 127).
+pulls/rerequest-reviewers                      | pull_requests=write
 # Believed: GitHub's "Permissions required for GitHub Apps" lists merging a
 # pull request under contents, as for repos/merge.
 pulls/merge                                    | contents=write

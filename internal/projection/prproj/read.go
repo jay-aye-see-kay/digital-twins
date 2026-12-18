@@ -268,6 +268,10 @@ type PullQuery struct {
 	// milestone or type, by database ID (GraphQL's Label.issues,
 	// Milestone.issues and IssueType.issues); 0 keeps all.
 	LabelID, MilestoneID, TypeID int64
+	// Commit keeps the pull requests whose commits, as a read sees them
+	// (shownTables), include the commit with that SHA, or whose merge made
+	// it (REST's repos/list-pull-requests-associated-with-commit, card 127).
+	Commit string
 }
 
 // pullColumns is the pulls row a read takes, in scanPull's order, from a query
@@ -604,6 +608,12 @@ func (q PullQuery) filters() (conds []string, args []any) {
 	}
 	if q.HeadOwner != "" {
 		conds, args = append(conds, `p.head_owner_id IN (SELECT id FROM actors WHERE login_key = ?)`), append(args, key(q.HeadOwner))
+	}
+	if q.Commit != "" {
+		conds = append(conds, `(p.merge_commit_sha = ? OR CASE WHEN `+lagPending+`
+			THEN EXISTS (SELECT 1 FROM pull_commits_before c WHERE c.pull_id = p.id AND c.sha = ?)
+			ELSE EXISTS (SELECT 1 FROM pull_commits c WHERE c.pull_id = p.id AND c.sha = ?) END)`)
+		args = append(args, q.Commit, q.Commit, q.Commit)
 	}
 	c, a := q.issueFilters()
 	return append(conds, c...), append(args, a...)
