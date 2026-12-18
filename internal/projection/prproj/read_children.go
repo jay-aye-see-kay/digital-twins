@@ -359,41 +359,83 @@ type File struct {
 	// A submodule's is the commit it pins, as git's index line shows it
 	// (believed, not observed).
 	BlobSHA string
+	// ViewedState is the viewer's mark on the file (card 125): "VIEWED" if
+	// they marked it at the blob it shows now, "DISMISSED" if it has changed
+	// since, "UNVIEWED" if they never marked it or took the mark back
+	// (believed, from FileViewedState's words). An anonymous viewer's is
+	// UNVIEWED.
+	ViewedState string
 }
 
 // Files lists the changed files of a pull request by path, by position (a
 // push between pages shifts the next page). A viewer who can see the pull
 // request sees every file.
 func (r *Reader) Files(ctx context.Context, v Viewer, pullID int64, page projection.PageArgs) (projection.Paged[File], error) {
-	e, err := r.env(ctx, v)
+	all, err := r.files(ctx, v, pullID)
 	if err != nil {
 		return projection.Paged[File]{}, err
+	}
+	return paginatePositions(all, page)
+}
+
+// FileAt is the changed file of a pull request at path (its path at the
+// head), ErrNotFound if the pull request shows none there.
+func (r *Reader) FileAt(ctx context.Context, v Viewer, pullID int64, path string) (File, error) {
+	all, err := r.files(ctx, v, pullID)
+	if err != nil {
+		return File{}, err
+	}
+	for _, f := range all {
+		if f.Path == path {
+			return f, nil
+		}
+	}
+	return File{}, fmt.Errorf("%w: changed file %q of pull request %d", ErrNotFound, path, pullID)
+}
+
+// files is every changed file of a pull request, by path.
+func (r *Reader) files(ctx context.Context, v Viewer, pullID int64) ([]File, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return nil, err
 	}
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
-		return projection.Paged[File]{}, err
+		return nil, err
 	}
 	_, files, err := e.shownTables(ctx, pullID)
 	if err != nil {
-		return projection.Paged[File]{}, err
+		return nil, err
 	}
 	all, err := queryAll(ctx, e.db, func(rows *sql.Rows) (File, error) {
 		f := File{PullRef: ref}
-		return f, scanErr(rows.Scan(&f.Path, &f.Status, &f.PreviousPath, &f.Additions, &f.Deletions, &f.Patch, &f.BlobSHA))
+		var viewed sql.NullString
+		if err := rows.Scan(&f.Path, &f.Status, &f.PreviousPath, &f.Additions, &f.Deletions, &f.Patch, &f.BlobSHA, &viewed); err != nil {
+			return f, scanErr(err)
+		}
+		switch {
+		case !viewed.Valid:
+			f.ViewedState = "UNVIEWED"
+		case viewed.String == f.BlobSHA:
+			f.ViewedState = "VIEWED"
+		default:
+			f.ViewedState = "DISMISSED"
+		}
+		return f, nil
 	}, `SELECT f.path, f.status, COALESCE(f.previous_path, ''), f.additions, f.deletions, f.patch,
-		COALESCE((SELECT CASE g.mode WHEN '160000' THEN (SELECT b.content FROM git_blobs b WHERE b.sha = g.blob_sha) ELSE g.blob_sha END
-			FROM git_files g WHERE g.repo_id = p.repo_id AND g.path = f.path
-			AND g.sha = CASE f.status WHEN 'removed' THEN `+shownMergeBaseSHA+` ELSE `+shownHeadSHA+` END), '')
-		FROM `+files+` f JOIN pulls p ON p.id = f.pull_id WHERE f.pull_id = ? ORDER BY f.path`, pullID)
+		`+fileBlobSHA(shownHeadSHA, shownMergeBaseSHA)+`,
+		(SELECT w.blob_sha FROM pull_file_views w WHERE w.pull_id = f.pull_id AND w.path = f.path
+			AND w.user_id = (SELECT id FROM actors WHERE login_key = ?))
+		FROM `+files+` f JOIN pulls p ON p.id = f.pull_id WHERE f.pull_id = ? ORDER BY f.path`, key(string(v)), pullID)
 	if err != nil {
-		return projection.Paged[File]{}, err
+		return nil, err
 	}
 	for _, f := range all {
 		if f.BlobSHA == "" {
-			return projection.Paged[File]{}, fmt.Errorf("%w: changed file %s of pull request %d has no blob", ErrInconsistent, f.Path, pullID)
+			return nil, fmt.Errorf("%w: changed file %s of pull request %d has no blob", ErrInconsistent, f.Path, pullID)
 		}
 	}
-	return paginatePositions(all, page)
+	return all, nil
 }
 
 // GitIdentity is an author or committer of a commit.

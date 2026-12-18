@@ -208,6 +208,10 @@ func firstPull(api *story.RepoRef, v1 *story.Milestone) {
 	pr1.By("carol").Unreact(prdomain.OnReviewComment, thread, prdomain.ThumbsUp)
 	comment.Edit("Looks good to me, thanks.")
 	pr1.By("alice").EditReviewComment(changes.Comment(1), "why this signature, exactly?")
+	// Card 125: carol marks both files viewed and takes README.md back; the
+	// push below changes greet.go, so her mark on it is dismissed.
+	pr1.By("carol").ViewFile("greet.go").ViewFile("README.md").UnviewFile("README.md")
+	pr1.By("erin").ViewFile("README.md")
 	api.Branch("feature-a").By("bob").Push(
 		story.Commit("Say hello").File("greet.go", greetV2).
 			AuthoredAt(time.Date(2020, 2, 3, 4, 5, 6, 0, time.UTC)),

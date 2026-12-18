@@ -202,6 +202,9 @@ func rejections6() []rejection {
 		{"a reaction on a pull request with an id", nil, "alice", prdomain.ReactionAdded{Repo: "acme/api", Number: 1, Subject: prdomain.OnIssue, ID: 5, Content: prdomain.Heart}, eventlog.ErrReference},
 		{"a reaction twice", func(w *story.World) { w.Repo("acme/api").PR(1).By("alice").React(prdomain.Heart) }, "alice", prdomain.ReactionAdded{Repo: "acme/api", Number: 1, Subject: prdomain.OnIssue, Content: prdomain.Heart}, eventlog.ErrExists},
 		{"taking back a reaction that isn't there", nil, "alice", prdomain.ReactionRemoved{Repo: "acme/api", Number: 1, Subject: prdomain.OnIssue, Content: prdomain.Heart}, eventlog.ErrReference},
+		{"marking a file viewed that isn't a changed file", nil, "carol", prdomain.PRFileViewed{Repo: "acme/api", Number: 1, Path: "README.md"}, eventlog.ErrReference},
+		{"unmarking a file that isn't a changed file", nil, "carol", prdomain.PRFileUnviewed{Repo: "acme/api", Number: 1, Path: "b.txt"}, eventlog.ErrReference},
+		{"marking a file of a pull request that doesn't exist", nil, "carol", prdomain.PRFileViewed{Repo: "acme/api", Number: 9, Path: "a.txt"}, eventlog.ErrReference},
 	}
 }
 

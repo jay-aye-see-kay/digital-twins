@@ -115,23 +115,38 @@ func repoNode(field, id string, kind ids.Kind, what string) (int64, int64, error
 // request, as the viewer sees them: someone else's pending review is
 // NOT_FOUND, as REST's 404 (prproj.ErrHidden).
 func (r *Resolver) reviewSubject(ctx context.Context, field, id string) (prproj.Review, prproj.Pull, error) {
-	repoID, n, err := repoNode(field, id, ids.PullRequestReview, "pull request review")
+	return pullChild(ctx, r, field, id, ids.PullRequestReview, "pull request review", r.pulls.ReviewByID,
+		func(rv prproj.Review) (int64, int64) { return rv.RepoID, rv.PullRef.ID })
+}
+
+// pullChild is the review or review comment of kind a node ID names, read
+// by byID, and its pull request (refs gives both's repository and pull
+// request), as the viewer sees them: what names nothing the viewer can see
+// is NOT_FOUND, and the pull request is refused where reviewPull refuses it.
+func pullChild[T any](ctx context.Context, r *Resolver, field, id string, kind ids.Kind, what string,
+	byID func(context.Context, prproj.Viewer, int64) (T, error), refs func(T) (repoID, pullID int64),
+) (T, prproj.Pull, error) {
+	var zero T
+	repoID, n, err := repoNode(field, id, kind, what)
 	if err != nil {
-		return prproj.Review{}, prproj.Pull{}, err
+		return zero, prproj.Pull{}, err
 	}
 	v := viewerOf(ctx)
-	rv, err := r.pulls.ReviewByID(ctx, v, n)
-	if err == nil && rv.RepoID != repoID {
-		err = prproj.ErrNotFound
+	x, err := byID(ctx, v, n)
+	if err == nil {
+		if got, _ := refs(x); got != repoID {
+			err = prproj.ErrNotFound
+		}
 	}
 	if err != nil {
-		return prproj.Review{}, prproj.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return zero, prproj.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
-	p, err := r.pulls.PullByID(ctx, v, rv.PullRef.ID)
+	_, pullID := refs(x)
+	p, err := r.pulls.PullByID(ctx, v, pullID)
 	if err != nil {
-		return prproj.Review{}, prproj.Pull{}, fmt.Errorf("twin: the review's pull request: %w", err)
+		return zero, prproj.Pull{}, fmt.Errorf("twin: the %s's pull request: %w", what, err)
 	}
-	return rv, p, r.reviewPull(ctx, field, p)
+	return x, p, r.reviewPull(ctx, field, p)
 }
 
 // reviewRead is the review id as the viewer sees it now, for a payload.

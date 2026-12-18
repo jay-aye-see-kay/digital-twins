@@ -259,6 +259,19 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"requestReviews":        {auth.BotUnmodelled, pullsWrite},
 	"requestReviewsByLogin": {auth.BotUnmodelled, pullsWrite},
 	"rerequestReviews":      {auth.BotUnmodelled, pullsWrite},
+	// Card 125: threads, review comments, viewed files and the refusing
+	// archive pair and disablePullRequestAutoMerge, pull_requests=write as
+	// REST's review comment writes (believed); a bot's isn't modelled (nor
+	// what a bot's viewed files would be).
+	"resolveReviewThread":            {auth.BotUnmodelled, pullsWrite},
+	"unresolveReviewThread":          {auth.BotUnmodelled, pullsWrite},
+	"updatePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
+	"deletePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
+	"markFileAsViewed":               {auth.BotUnmodelled, pullsWrite},
+	"unmarkFileAsViewed":             {auth.BotUnmodelled, pullsWrite},
+	"archivePullRequest":             {auth.BotUnmodelled, pullsWrite},
+	"unarchivePullRequest":           {auth.BotUnmodelled, pullsWrite},
+	"disablePullRequestAutoMerge":    {auth.BotUnmodelled, pullsWrite},
 }
 
 var (

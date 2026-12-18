@@ -231,7 +231,10 @@ func fileModel(f prproj.File) (*model.PullRequestChangedFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &model.PullRequestChangedFile{Path: f.Path, ChangeType: ct, Additions: f.Additions, Deletions: f.Deletions}, nil
+	return &model.PullRequestChangedFile{
+		Path: f.Path, ChangeType: ct, Additions: f.Additions, Deletions: f.Deletions,
+		ViewerViewedState: model.FileViewedState(f.ViewedState),
+	}, nil
 }
 
 // headline is a commit message's first line, cut as GitHub cuts it: 69

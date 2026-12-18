@@ -592,6 +592,12 @@ func commentTailCases() []bumpCase {
 		{name: "reaction on a review comment", typ: "reaction_added", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"erin","type":"reaction_added","payload":{`+p3+`,"subject":"review_comment","id":%d,"content":"eyes"}}`, b.ids["bob's comment"])
 		}, want: nothing},
+		{name: "file marked viewed", typ: "pr_file_viewed", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"erin","type":"pr_file_viewed","payload":{`+p3+`,"path":%q}}`, firstFile(b))
+		}, want: nothing},
+		{name: "file unmarked viewed", typ: "pr_file_unviewed", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"erin","type":"pr_file_unviewed","payload":{`+p3+`,"path":%q}}`, firstFile(b))
+		}, want: nothing},
 		{name: "review comment deleted", typ: "review_comment_deleted", event: func(b *bumpRun) string {
 			reply := b.restList("/repos/acme/api/pulls/3/comments?per_page=100")
 			for _, x := range reply {
@@ -770,4 +776,15 @@ func issueTypeBumpCases() []bumpCase {
 			return fmt.Sprintf(`{"actor":"owen","type":"issue_type_deleted","payload":{"org":"acme","id":%d}}`, b.issueType("Saga"))
 		}, want: nothing},
 	}
+}
+
+// firstFile is the first changed file of acme/api#3, which file view events
+// name.
+func firstFile(b *bumpRun) string {
+	files := b.restList("/repos/acme/api/pulls/3/files?per_page=100")
+	if len(files) == 0 {
+		b.t.Fatal("acme/api#3 has no changed files")
+	}
+	name, _ := files[0]["filename"].(string)
+	return name
 }

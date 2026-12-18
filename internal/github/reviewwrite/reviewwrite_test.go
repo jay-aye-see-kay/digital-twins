@@ -2,8 +2,10 @@ package reviewwrite_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -32,4 +34,64 @@ func TestDraft(t *testing.T) {
 			t.Errorf("%s: unrecorded %v, want %v (%s)", c.name, u.Unrecorded, c.unrecorded, u.What)
 		}
 	}
+}
+
+// verdict checks one case of a reviewwrite refusal: refused or not, and
+// whether GitHub's answer is what is unrecorded.
+func verdict(t *testing.T, name string, u *reviewwrite.Unsupported, refused, unrecorded bool) {
+	t.Helper()
+	switch {
+	case (u != nil) != refused:
+		t.Errorf("%s: refused %v, want %v", name, u != nil, refused)
+	case u != nil && u.Unrecorded != unrecorded:
+		t.Errorf("%s: unrecorded %v, want %v (%s)", name, u.Unrecorded, unrecorded, u.What)
+	}
+}
+
+// TestResolution: a published thread resolves when unresolved and back
+// (card 125); a pending one isn't modelled, one already as asked unrecorded.
+func TestResolution(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	published, pending := prproj.ReviewComment{PublishedAt: &at}, prproj.ReviewComment{}
+	open, resolved := prproj.Thread{}, prproj.Thread{IsResolved: true}
+	verdict(t, "resolve open", reviewwrite.Resolution(open, published, true), false, false)
+	verdict(t, "unresolve resolved", reviewwrite.Resolution(resolved, published, false), false, false)
+	verdict(t, "resolve resolved", reviewwrite.Resolution(resolved, published, true), true, true)
+	verdict(t, "unresolve open", reviewwrite.Resolution(open, published, false), true, true)
+	verdict(t, "resolve pending", reviewwrite.Resolution(open, pending, true), true, false)
+}
+
+// TestCommentEdit: the author edits a published comment (cards 125, 126);
+// a pending comment and an admin's edit of another's aren't modelled, a
+// blank body is unrecorded, and anyone else is left to the domain.
+func TestCommentEdit(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c := prproj.ReviewComment{Author: orgproj.Account{Login: "Alpha"}, PublishedAt: &at}
+	pending := c
+	pending.PublishedAt = nil
+	verdict(t, "author", reviewwrite.CommentEdit("alpha", false, c, "new"), false, false)
+	verdict(t, "author with admin", reviewwrite.CommentEdit("alpha", true, c, "new"), false, false)
+	verdict(t, "other without admin", reviewwrite.CommentEdit("bravo", false, c, "new"), false, false)
+	verdict(t, "other with admin", reviewwrite.CommentEdit("bravo", true, c, "new"), true, false)
+	verdict(t, "pending", reviewwrite.CommentEdit("alpha", false, pending, "new"), true, false)
+	verdict(t, "blank", reviewwrite.CommentEdit("alpha", false, c, " \n"), true, true)
+}
+
+// TestCommentDeletion: a published reply, or a thread's only comment,
+// deletes (cards 125, 126); a pending comment, or a first comment with
+// replies, isn't modelled.
+func TestCommentDeletion(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	root := prproj.ReviewComment{ID: 1, PublishedAt: &at}
+	reply := prproj.ReviewComment{ID: 2, ReplyToID: 1, PublishedAt: &at}
+	verdict(t, "only comment", reviewwrite.CommentDeletion(root, false), false, false)
+	verdict(t, "reply", reviewwrite.CommentDeletion(reply, false), false, false)
+	verdict(t, "root with replies", reviewwrite.CommentDeletion(root, true), true, false)
+	verdict(t, "pending", reviewwrite.CommentDeletion(prproj.ReviewComment{ID: 3}, false), true, false)
 }

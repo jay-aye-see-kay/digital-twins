@@ -775,6 +775,21 @@ func (p *PR) DeleteReviewComment(comment int64) *PR {
 	return p
 }
 
+// ViewFile marks a changed file viewed by the actor, at what it is at the
+// head now (GraphQL's markFileAsViewed).
+func (p *PR) ViewFile(path string) *PR {
+	p.w.settle()
+	p.w.emit(p.actor, prdomain.PRFileViewed{Repo: p.repo, Number: p.number, Path: path})
+	return p
+}
+
+// UnviewFile takes back the actor's viewed mark on a changed file.
+func (p *PR) UnviewFile(path string) *PR {
+	p.w.settle()
+	p.w.emit(p.actor, prdomain.PRFileUnviewed{Repo: p.repo, Number: p.number, Path: path})
+	return p
+}
+
 // React adds a reaction to the pull request itself.
 func (p *PR) React(content prdomain.Content) *PR {
 	p.react(prdomain.OnIssue, 0, content)

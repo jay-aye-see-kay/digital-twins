@@ -176,7 +176,7 @@ The files the PR changes: the diff of the head against the merge base. **Derived
 | Counts | `additions`, `deletions` | `additions`, `deletions`, `changes` (their sum) |
 | Patch | none | `patch`: omitted for a binary or empty file and from 3000 changes or 102,400 bytes (**captured**; [diffs](diffs.md)) |
 | Blob | none | `sha` (the blob), `blob_url`, `raw_url`, `contents_url` |
-| Viewer state | `viewerViewedState` (not implemented) | none |
+| Viewer state | `viewerViewedState` (the viewer's own marks, `pr_file_viewed` and `pr_file_unviewed`: card 125) | none |
 
 GraphQL: `PullRequest.files(first, after)` (cursors are positions). REST: `GET /repos/{o}/{r}/pulls/{n}/files`.
 
@@ -323,6 +323,7 @@ A thread is the discussion at one place in the diff: a root review comment and i
 | a comment in `review_submitted` with `reply_to` | as a review; the thread must exist | Joins that thread |
 | `review_thread_resolved`, `review_thread_unresolved` | The PR's author, or write (believed) | `isResolved`, `resolvedBy` |
 | `review_comment_edited`, `review_comment_deleted` | The author (edit), write (delete) | The comment's `updatedAt`, or removal (a thread that loses its last comment goes) |
+| `pr_file_viewed`, `pr_file_unviewed` | Read (believed) | The actor's `viewerViewedState` for a changed file: `VIEWED`, `DISMISSED` once a push changes its blob, `UNVIEWED` (card 125) |
 | `commits_pushed`, `pr_edited` (base) |  | Re-evaluates `isOutdated` and `line` |
 
 **Derived state**
@@ -454,6 +455,7 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `review_comment_deleted` | Yes, delayed | **Captured** (a reply deleted) |
 | `head_ref_deleted` | Yes, at once | **Captured**; also observed in the sample |
 | `reaction_added`, `reaction_removed` on the PR, an issue comment, a review comment or a review | **No**, and not the comment's own `updatedAt` either | **Captured** for all four (the review by GraphQL `addReaction`), adding, adding again and removing; also observed in the sample |
+| `pr_file_viewed`, `pr_file_unviewed` | No | Believed: it is the reader's own state |
 | A branch protection change (required approvals, dismiss stale reviews) | **No** | **Captured** |
 | A cross-reference from another issue or PR (a mention elsewhere) | No | **Observed**: `CrossReferencedEvent`s dated up to two days after PR 15100's `updatedAt`, and 417 timeline items after `updatedAt` in the bulk read |
 | Comment or review on another PR, a check run or status | No | Believed; checks and statuses are out of v1 |

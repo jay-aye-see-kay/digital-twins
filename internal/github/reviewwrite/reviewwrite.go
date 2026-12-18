@@ -216,3 +216,53 @@ func Reply(c prproj.ReviewComment) *Unsupported {
 	}
 	return nil
 }
+
+// Resolution refuses resolving (resolve true) or unresolving thread t, whose
+// first comment is root, in the cases no capture shows GitHub's answer to
+// (card 125): a thread of the viewer's own pending review (the domain keeps
+// it the author's alone), and a thread already as asked.
+func Resolution(t prproj.Thread, root prproj.ReviewComment, resolve bool) *Unsupported {
+	switch {
+	case root.PublishedAt == nil:
+		return notModelled("a thread of a pending review")
+	case resolve && t.IsResolved:
+		return unrecorded("resolving a thread already resolved")
+	case !resolve && !t.IsResolved:
+		return unrecorded("unresolving a thread that isn't resolved")
+	}
+	return nil
+}
+
+// CommentEdit refuses editing review comment c's body in the cases the twin
+// doesn't model or no capture shows GitHub's answer to (cards 125 and 126):
+// a comment of a pending review, someone else's comment by a viewer with
+// admin (admin may edit someone else's issue comment, captured; whether the
+// same holds for a review comment isn't), and an empty or blank body.
+// Someone else's comment by anyone else is the domain's refusal (only the
+// author edits; believed, as issue comments' captured FORBIDDEN).
+func CommentEdit(viewer string, admin bool, c prproj.ReviewComment, body string) *Unsupported {
+	switch {
+	case c.PublishedAt == nil:
+		return notModelled("editing a comment of a pending review")
+	case !strings.EqualFold(c.Author.Login, viewer) && admin:
+		return notModelled("an admin editing someone else's review comment")
+	case strings.TrimSpace(body) == "":
+		return unrecorded("a review comment edit with an empty or blank body")
+	}
+	return nil
+}
+
+// CommentDeletion refuses deleting review comment c in the cases the twin
+// doesn't model (cards 125 and 126): a comment of a pending review (deleting
+// the review removes it whole), and a thread's first comment while the
+// thread has replies (what becomes of them isn't documented). Someone else's
+// comment by a viewer without write is the domain's refusal.
+func CommentDeletion(c prproj.ReviewComment, hasReplies bool) *Unsupported {
+	switch {
+	case c.PublishedAt == nil:
+		return notModelled("deleting a comment of a pending review")
+	case c.ReplyToID == 0 && hasReplies:
+		return notModelled("deleting a thread's first comment while it has replies (what becomes of them isn't documented)")
+	}
+	return nil
+}

@@ -214,6 +214,6 @@ func TestEnablePullRequestAutoMergeGraphQL(t *testing.T) {
 	} {
 		wantNI(t, f, c.login, fmt.Sprintf(enableMut, c.id, c.more), "enablePullRequestAutoMerge", c.why)
 	}
-	// disablePullRequestAutoMerge is outside the field gate.
+	// disablePullRequestAutoMerge has nothing to disable (card 125).
 	wantNI(t, f, bobTok, `mutation { disablePullRequestAutoMerge(input: {pullRequestId: "`+pr4+`"}) { clientMutationId } }`, "disablePullRequestAutoMerge", "nothing to disable")
 }

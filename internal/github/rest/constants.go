@@ -123,6 +123,8 @@ func prSafe() []string {
 		"issue_comment_posted", "issue_comment_edited", "issue_comment_deleted",
 		"review_submitted", "review_started", "review_deleted", "review_comment_drafted", "review_dismissed", "review_edited", "review_thread_resolved", "review_thread_unresolved",
 		"review_comment_edited", "review_comment_deleted", "reaction_added", "reaction_removed",
+		// Card 125: a viewer's mark on a changed file is their own state.
+		"pr_file_viewed", "pr_file_unviewed",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

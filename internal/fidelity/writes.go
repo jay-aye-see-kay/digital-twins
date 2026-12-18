@@ -346,6 +346,19 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"Mutation.mergePullRequest":        {prdomain.TypePRMerged},
 	"Mutation.updatePullRequestBranch": {prdomain.TypeBranchesMerged},
 	"Mutation.revertPullRequest":       {prdomain.TypeCommitReverted, prdomain.TypePROpened},
+	// Card 125: thread resolution, review comment edits and deletes, and
+	// files marked viewed. Every lab review_thread_resolved and
+	// review_thread_unresolved act is a mutation's (no REST operation
+	// resolves a thread): pr-bumps 287 and 295; bump-timing's 152 isn't
+	// replayed. The review comment mutations' types are claimed also by REST
+	// (pulls/update-review-comment, pulls/delete-review-comment) once card
+	// 126 implements them; no recording sends these mutations.
+	"Mutation.resolveReviewThread":            {prdomain.TypeReviewThreadResolved},
+	"Mutation.unresolveReviewThread":          {prdomain.TypeReviewThreadUnresolved},
+	"Mutation.updatePullRequestReviewComment": {prdomain.TypeReviewCommentEdited},
+	"Mutation.deletePullRequestReviewComment": {prdomain.TypeReviewCommentDeleted},
+	"Mutation.markFileAsViewed":               {prdomain.TypePRFileViewed},
+	"Mutation.unmarkFileAsViewed":             {prdomain.TypePRFileUnviewed},
 	// A pull request merged: every lab pr_merged act in a recording that
 	// sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388);
 	// merge-gate's merges are all refused, and merge-ok 034's second merge
@@ -366,6 +379,11 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
 	// Card 124: the twin has no auto-merge to enable (backlog: auto-merge.md).
 	"Mutation.enablePullRequestAutoMerge": "refuses where the docs settle it; enabling isn't modelled",
+	// Card 125: nothing reads a pull request's archive (no schema field),
+	// and auto-merge is never enabled, so there is none to disable.
+	"Mutation.archivePullRequest":          "refuses below triage (documented); archiving isn't modelled",
+	"Mutation.unarchivePullRequest":        "refuses below triage (documented); no pull request is ever archived",
+	"Mutation.disablePullRequestAutoMerge": "the twin never enables auto-merge, so there is none to disable",
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

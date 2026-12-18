@@ -200,6 +200,17 @@ func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 		"Mutation.updatePullRequestBranch":         repoScopes,
 		"Mutation.revertPullRequest":               repoScopes,
 		"Mutation.enablePullRequestAutoMerge":      repoScopes,
+		// Card 125: resolve and unresolve captured (x-accepted-oauth-scopes:
+		// repo, pr-bumps 287 and 295); the rest believed alike.
+		"Mutation.resolveReviewThread":            repoScopes,
+		"Mutation.unresolveReviewThread":          repoScopes,
+		"Mutation.updatePullRequestReviewComment": repoScopes,
+		"Mutation.deletePullRequestReviewComment": repoScopes,
+		"Mutation.markFileAsViewed":               repoScopes,
+		"Mutation.unmarkFileAsViewed":             repoScopes,
+		"Mutation.archivePullRequest":             repoScopes,
+		"Mutation.unarchivePullRequest":           repoScopes,
+		"Mutation.disablePullRequestAutoMerge":    repoScopes,
 	}
 }
 
