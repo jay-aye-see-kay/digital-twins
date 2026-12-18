@@ -432,3 +432,7 @@ pulls/create-review-comment                    |                                
 # pulls/create-reply-for-review-comment (milestone 4), captured: both 201s
 # (pr-bumps 247, bump-timing 082) send "". No 404 was captured.
 pulls/create-reply-for-review-comment          |                                          | -
+# pulls/merge (milestone 4), captured: every 200 (pr-bumps 388, merge-ok 021,
+# 034, 046 and 064) and every refusal (merge-gate's 405s, 409 and 422s) send
+# "". No 404 was captured.
+pulls/merge                                    |                                          | -

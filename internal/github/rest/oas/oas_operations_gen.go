@@ -154,6 +154,7 @@ const (
 	PullsListReviewCommentsOperation                            OperationName = "PullsListReviewComments"
 	PullsListReviewCommentsForRepoOperation                     OperationName = "PullsListReviewCommentsForRepo"
 	PullsListReviewsOperation                                   OperationName = "PullsListReviews"
+	PullsMergeOperation                                         OperationName = "PullsMerge"
 	PullsRemoveRequestedReviewersOperation                      OperationName = "PullsRemoveRequestedReviewers"
 	PullsRequestReviewersOperation                              OperationName = "PullsRequestReviewers"
 	PullsSubmitReviewOperation                                  OperationName = "PullsSubmitReview"

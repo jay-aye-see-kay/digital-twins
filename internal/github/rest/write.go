@@ -304,6 +304,8 @@ func enumMembers(op, field string) []string {
 	return map[string]map[string][]string{
 		opOrgsUpdate: {"default_repository_permission": members(oas.OrgsUpdateReqDefaultRepositoryPermission("").AllValues())},
 		// captured: org-writes-profile-1 010, {"visibility":"bogus"}
+		// captured: merge-gate 043 and 152, {"merge_method":"nope"}
+		opPullsMerge: {"merge_method": members(oas.PullsMergeReqMergeMethod("").AllValues())},
 		opSetEmailVisibility: {
 			"visibility": members(oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserReqVisibility("").AllValues()),
 		},

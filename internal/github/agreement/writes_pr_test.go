@@ -322,3 +322,35 @@ func TestReviewReplyReadsBackAcrossAPIs(t *testing.T) {
 	}
 	reviewCommentsAgree(t, w, "acme/api#7")
 }
+
+// TestPullMergeReadsBackAcrossAPIs (milestone 4, pulls/merge): bob approves
+// acme/api#7 and alice merges it with a merge commit over REST. Every kind
+// of viewer reads the pull request (merged, its merge commit, merged by
+// alice), its issue facet, the repository's pull requests, and
+// the base branch moved to the merge commit through its refs, branches and
+// history the same through both APIs.
+func TestPullMergeReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	if r := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/reviews", viewerNamed("bob").Token, "", `{"event":"APPROVE"}`); r.status != http.StatusOK {
+		t.Fatalf("bob's approval: %d %s", r.status, r.raw)
+	}
+	r := w.send("merge", http.MethodPut, "/repos/acme/api/pulls/7/merge", `{"commit_title":"Add request logging (#7)"}`, http.StatusOK)
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { merged state mergeCommit { oid } mergedBy { login } } ref(qualifiedName: "refs/heads/main") { target { oid } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	repo := obj(g.data["repository"])
+	pr := obj(repo["pullRequest"])
+	if pr["merged"] != true || pr["state"] != "MERGED" || obj(pr["mergeCommit"])["oid"] != r["sha"] || obj(pr["mergedBy"])["login"] != "alice" ||
+		obj(obj(repo["ref"])["target"])["oid"] != r["sha"] {
+		t.Errorf("GraphQL after the merge: %v, REST's sha %v", repo, r["sha"])
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request as an issue"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
+	}
+	for _, e := range []string{"repository pull requests", "repository refs", "repository branches", "repository commits"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
+	}
+}

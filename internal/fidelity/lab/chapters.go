@@ -113,7 +113,10 @@ func prBumps() []act {
 		{at29(3, 53, 13), func(w *story.World) { comment.By(Bravo).Delete() }},
 		{at29(3, 53, 19), func(w *story.World) { pr(w, Alpha).Close() }},
 		{at29(3, 53, 27), func(w *story.World) { pr(w, Alpha).Reopen() }},
-		{at29(3, 53, 54), func(w *story.World) { pr(w, Alpha).Merge(gitmodel.Squash) }},
+		// At the merge response's Date, a second after merged_at, where the
+		// replay sends the recorded PUT (card 120): later chapters name the
+		// squash's SHA.
+		{at29(3, 53, 55), func(w *story.World) { pr(w, Alpha).Merge(gitmodel.Squash) }},
 		{at29(3, 54, 2), func(w *story.World) { pr(w, Alpha).DeleteHeadBranch() }},
 		{at29(3, 54, 8), func(w *story.World) { pr(w, Bravo).Comment("A comment after the merge.") }},
 		// 03:54:13 the milestone is deleted (card 095): the replay of this

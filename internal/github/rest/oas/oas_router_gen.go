@@ -158,6 +158,9 @@ var (
 	rn163AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
+	rn158AllowedHeaders = map[string]string{
+		"PUT": "Content-Type",
+	}
 	rn177AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
@@ -4804,10 +4807,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														args[1],
 														args[2],
 													}, elemIsEscaped, w, r)
+												case "PUT":
+													s.handlePullsMergeRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
 												default:
 													s.notAllowed(w, r, notAllowedParams{
-														allowedMethods: "GET",
-														allowedHeaders: nil,
+														allowedMethods: "GET,PUT",
+														allowedHeaders: rn158AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -11543,6 +11552,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 													r.name = PullsCheckIfMergedOperation
 													r.summary = "Check if a pull request has been merged"
 													r.operationID = "pulls/check-if-merged"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/merge"
+													r.args = args
+													r.count = 3
+													return r, true
+												case "PUT":
+													r.name = PullsMergeOperation
+													r.summary = "Merge a pull request"
+													r.operationID = "pulls/merge"
 													r.operationGroup = ""
 													r.pathPattern = "/repos/{owner}/{repo}/pulls/{pull_number}/merge"
 													r.args = args

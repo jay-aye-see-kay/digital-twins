@@ -34505,6 +34505,74 @@ func (o OptNilPullRequestReviewCommentStartSide) Or(d PullRequestReviewCommentSt
 	return d
 }
 
+// NewOptNilPullsMergeReq returns new OptNilPullsMergeReq with value set to v.
+func NewOptNilPullsMergeReq(v PullsMergeReq) OptNilPullsMergeReq {
+	return OptNilPullsMergeReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilPullsMergeReq is optional nullable PullsMergeReq.
+type OptNilPullsMergeReq struct {
+	Value PullsMergeReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilPullsMergeReq was set.
+func (o OptNilPullsMergeReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilPullsMergeReq) Reset() {
+	var v PullsMergeReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilPullsMergeReq) SetTo(v PullsMergeReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilPullsMergeReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilPullsMergeReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v PullsMergeReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilPullsMergeReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilPullsMergeReq) Get() (v PullsMergeReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilPullsMergeReq) Or(d PullsMergeReq) PullsMergeReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposCreateForkReq returns new OptNilReposCreateForkReq with value set to v.
 func NewOptNilReposCreateForkReq(v ReposCreateForkReq) OptNilReposCreateForkReq {
 	return OptNilReposCreateForkReq{
@@ -35895,6 +35963,52 @@ func (o OptPullsDismissReviewReqEvent) Get() (v PullsDismissReviewReqEvent, ok b
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPullsDismissReviewReqEvent) Or(d PullsDismissReviewReqEvent) PullsDismissReviewReqEvent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPullsMergeReqMergeMethod returns new OptPullsMergeReqMergeMethod with value set to v.
+func NewOptPullsMergeReqMergeMethod(v PullsMergeReqMergeMethod) OptPullsMergeReqMergeMethod {
+	return OptPullsMergeReqMergeMethod{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPullsMergeReqMergeMethod is optional PullsMergeReqMergeMethod.
+type OptPullsMergeReqMergeMethod struct {
+	Value PullsMergeReqMergeMethod
+	Set   bool
+}
+
+// IsSet returns true if OptPullsMergeReqMergeMethod was set.
+func (o OptPullsMergeReqMergeMethod) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPullsMergeReqMergeMethod) Reset() {
+	var v PullsMergeReqMergeMethod
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPullsMergeReqMergeMethod) SetTo(v PullsMergeReqMergeMethod) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPullsMergeReqMergeMethod) Get() (v PullsMergeReqMergeMethod, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPullsMergeReqMergeMethod) Or(d PullsMergeReqMergeMethod) PullsMergeReqMergeMethod {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -44159,6 +44273,46 @@ func (s *PullRequestLinks) SetSelf(val Link) {
 	s.Self = val
 }
 
+// Pull Request Merge Result.
+// Ref: #/components/schemas/pull-request-merge-result
+type PullRequestMergeResult struct {
+	Sha     string `json:"sha"`
+	Merged  bool   `json:"merged"`
+	Message string `json:"message"`
+}
+
+// GetSha returns the value of Sha.
+func (s *PullRequestMergeResult) GetSha() string {
+	return s.Sha
+}
+
+// GetMerged returns the value of Merged.
+func (s *PullRequestMergeResult) GetMerged() bool {
+	return s.Merged
+}
+
+// GetMessage returns the value of Message.
+func (s *PullRequestMergeResult) GetMessage() string {
+	return s.Message
+}
+
+// SetSha sets the value of Sha.
+func (s *PullRequestMergeResult) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetMerged sets the value of Merged.
+func (s *PullRequestMergeResult) SetMerged(val bool) {
+	s.Merged = val
+}
+
+// SetMessage sets the value of Message.
+func (s *PullRequestMergeResult) SetMessage(val string) {
+	s.Message = val
+}
+
+func (*PullRequestMergeResult) pullsMergeRes() {}
+
 // Pull Request Reviews are reviews on pull requests.
 // Ref: #/components/schemas/pull-request-review
 type PullRequestReview struct {
@@ -46813,6 +46967,168 @@ func (s *PullsListReviewsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *PullsListReviewsOKHeaders) SetResponse(val []PullRequestReview) {
 	s.Response = val
+}
+
+type PullsMergeConflict struct {
+	Message          OptString `json:"message"`
+	DocumentationURL OptString `json:"documentation_url"`
+}
+
+// GetMessage returns the value of Message.
+func (s *PullsMergeConflict) GetMessage() OptString {
+	return s.Message
+}
+
+// GetDocumentationURL returns the value of DocumentationURL.
+func (s *PullsMergeConflict) GetDocumentationURL() OptString {
+	return s.DocumentationURL
+}
+
+// SetMessage sets the value of Message.
+func (s *PullsMergeConflict) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetDocumentationURL sets the value of DocumentationURL.
+func (s *PullsMergeConflict) SetDocumentationURL(val OptString) {
+	s.DocumentationURL = val
+}
+
+func (*PullsMergeConflict) pullsMergeRes() {}
+
+type PullsMergeForbidden BasicError
+
+func (*PullsMergeForbidden) pullsMergeRes() {}
+
+type PullsMergeMethodNotAllowed struct {
+	Message          OptString `json:"message"`
+	DocumentationURL OptString `json:"documentation_url"`
+}
+
+// GetMessage returns the value of Message.
+func (s *PullsMergeMethodNotAllowed) GetMessage() OptString {
+	return s.Message
+}
+
+// GetDocumentationURL returns the value of DocumentationURL.
+func (s *PullsMergeMethodNotAllowed) GetDocumentationURL() OptString {
+	return s.DocumentationURL
+}
+
+// SetMessage sets the value of Message.
+func (s *PullsMergeMethodNotAllowed) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetDocumentationURL sets the value of DocumentationURL.
+func (s *PullsMergeMethodNotAllowed) SetDocumentationURL(val OptString) {
+	s.DocumentationURL = val
+}
+
+func (*PullsMergeMethodNotAllowed) pullsMergeRes() {}
+
+type PullsMergeNotFound BasicError
+
+func (*PullsMergeNotFound) pullsMergeRes() {}
+
+type PullsMergeReq struct {
+	// Title for the automatic commit message.
+	CommitTitle OptString `json:"commit_title"`
+	// Extra detail to append to automatic commit message.
+	CommitMessage OptString `json:"commit_message"`
+	// SHA that pull request head must match to allow merge.
+	Sha OptString `json:"sha"`
+	// The merge method to use.
+	MergeMethod OptPullsMergeReqMergeMethod `json:"merge_method"`
+}
+
+// GetCommitTitle returns the value of CommitTitle.
+func (s *PullsMergeReq) GetCommitTitle() OptString {
+	return s.CommitTitle
+}
+
+// GetCommitMessage returns the value of CommitMessage.
+func (s *PullsMergeReq) GetCommitMessage() OptString {
+	return s.CommitMessage
+}
+
+// GetSha returns the value of Sha.
+func (s *PullsMergeReq) GetSha() OptString {
+	return s.Sha
+}
+
+// GetMergeMethod returns the value of MergeMethod.
+func (s *PullsMergeReq) GetMergeMethod() OptPullsMergeReqMergeMethod {
+	return s.MergeMethod
+}
+
+// SetCommitTitle sets the value of CommitTitle.
+func (s *PullsMergeReq) SetCommitTitle(val OptString) {
+	s.CommitTitle = val
+}
+
+// SetCommitMessage sets the value of CommitMessage.
+func (s *PullsMergeReq) SetCommitMessage(val OptString) {
+	s.CommitMessage = val
+}
+
+// SetSha sets the value of Sha.
+func (s *PullsMergeReq) SetSha(val OptString) {
+	s.Sha = val
+}
+
+// SetMergeMethod sets the value of MergeMethod.
+func (s *PullsMergeReq) SetMergeMethod(val OptPullsMergeReqMergeMethod) {
+	s.MergeMethod = val
+}
+
+// The merge method to use.
+type PullsMergeReqMergeMethod string
+
+const (
+	PullsMergeReqMergeMethodMerge  PullsMergeReqMergeMethod = "merge"
+	PullsMergeReqMergeMethodSquash PullsMergeReqMergeMethod = "squash"
+	PullsMergeReqMergeMethodRebase PullsMergeReqMergeMethod = "rebase"
+)
+
+// AllValues returns all PullsMergeReqMergeMethod values.
+func (PullsMergeReqMergeMethod) AllValues() []PullsMergeReqMergeMethod {
+	return []PullsMergeReqMergeMethod{
+		PullsMergeReqMergeMethodMerge,
+		PullsMergeReqMergeMethodSquash,
+		PullsMergeReqMergeMethodRebase,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PullsMergeReqMergeMethod) MarshalText() ([]byte, error) {
+	switch s {
+	case PullsMergeReqMergeMethodMerge:
+		return []byte(s), nil
+	case PullsMergeReqMergeMethodSquash:
+		return []byte(s), nil
+	case PullsMergeReqMergeMethodRebase:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PullsMergeReqMergeMethod) UnmarshalText(data []byte) error {
+	switch PullsMergeReqMergeMethod(data) {
+	case PullsMergeReqMergeMethodMerge:
+		*s = PullsMergeReqMergeMethodMerge
+		return nil
+	case PullsMergeReqMergeMethodSquash:
+		*s = PullsMergeReqMergeMethodSquash
+		return nil
+	case PullsMergeReqMergeMethodRebase:
+		*s = PullsMergeReqMergeMethodRebase
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type PullsRemoveRequestedReviewersReq struct {
@@ -60317,6 +60633,7 @@ func (*ValidationError) pullsCreateReviewCommentRes()                           
 func (*ValidationError) pullsGetRes()                                           {}
 func (*ValidationError) pullsListFilesRes()                                     {}
 func (*ValidationError) pullsListRes()                                          {}
+func (*ValidationError) pullsMergeRes()                                         {}
 func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
 func (*ValidationError) pullsUpdateRes()                                        {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}

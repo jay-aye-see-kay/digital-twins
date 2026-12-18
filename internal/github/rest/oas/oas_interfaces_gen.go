@@ -465,6 +465,10 @@ type PullsListRes interface {
 	pullsListRes()
 }
 
+type PullsMergeRes interface {
+	pullsMergeRes()
+}
+
 type PullsRemoveRequestedReviewersRes interface {
 	pullsRemoveRequestedReviewersRes()
 }

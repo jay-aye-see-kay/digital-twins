@@ -360,3 +360,6 @@ pulls/create-review-comment
 # A reply in a review comment's thread, made a one-comment COMMENTED review
 # (docs/rest-pull-requests.md#writes)
 pulls/create-reply-for-review-comment
+# A pull request merged by a merge commit, a squash or a rebase, through the
+# domain's merge (docs/rest-pull-requests.md#writes)
+pulls/merge

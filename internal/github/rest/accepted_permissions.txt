@@ -345,3 +345,6 @@ pulls/create-review-comment                    | pull_requests=write
 # required for GitHub Apps" lists replying to a review comment under pull
 # requests.
 pulls/create-reply-for-review-comment          | pull_requests=write
+# Believed: GitHub's "Permissions required for GitHub Apps" lists merging a
+# pull request under contents, as for repos/merge.
+pulls/merge                                    | contents=write

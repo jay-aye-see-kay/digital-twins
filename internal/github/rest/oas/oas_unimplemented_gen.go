@@ -2563,6 +2563,28 @@ func (UnimplementedHandler) PullsListReviews(ctx context.Context, params PullsLi
 	return r, ht.ErrNotImplemented
 }
 
+// PullsMerge implements pulls/merge operation.
+//
+//	[!NOTE] We recommend using the [asynchronous merge API] instead. This endpoint does not support
+//	stacked pull requests or merging with a merge queue.
+//
+// Merges a pull request into the base branch.
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API].".
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge
+//
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+//
+// [asynchronous merge API]: https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously
+func (UnimplementedHandler) PullsMerge(ctx context.Context, req OptNilPullsMergeReq, params PullsMergeParams) (r PullsMergeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsRemoveRequestedReviewers implements pulls/remove-requested-reviewers operation.
 //
 // Removes review requests from a pull request for a given set of users and/or teams.

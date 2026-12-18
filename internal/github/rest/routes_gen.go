@@ -995,7 +995,7 @@ var operations = []operation{
 	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review", id: "pulls/request-copilot-code-review", docs: "https://docs.github.com/rest/pulls/copilot-code-review#request-a-copilot-code-review-for-a-pull-request", generated: false},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/{pull_number}/files", id: "pulls/list-files", docs: "https://docs.github.com/rest/pulls/pulls#list-pull-requests-files", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge", id: "pulls/check-if-merged", docs: "https://docs.github.com/rest/pulls/pulls#check-if-a-pull-request-has-been-merged", generated: true},
-	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge", id: "pulls/merge", docs: "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request", generated: false},
+	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge", id: "pulls/merge", docs: "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request", generated: true},
 	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge-async", id: "pulls/merge-async", docs: "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously", generated: false},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}", id: "pulls/get-merge-async-result", docs: "https://docs.github.com/rest/pulls/pulls#get-the-result-of-an-asynchronous-merge", generated: false},
 	{method: "GET", path: "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers", id: "pulls/list-requested-reviewers", docs: "https://docs.github.com/rest/pulls/review-requests#get-all-requested-reviewers-for-a-pull-request", generated: true},

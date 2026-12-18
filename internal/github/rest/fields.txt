@@ -198,6 +198,10 @@ review-comment.copilot_code_review_sources: kind name path
 review-comment._links: self html pull_request
 reaction: id node_id user content created_at
 pull-request-review-request: users teams
+# PUT .../pulls/{pull_number}/merge's 200 (pulls/merge): the merge commit's
+# SHA, merged true and GitHub's message, every field (captured: merge-ok 021,
+# 046, 064; pr-bumps 388).
+pull-request-merge-result: sha merged message
 
 # GET / (meta/root): URL templates, every one derived from the API's origin
 # (or, for current_user_authorizations_html_url, GitHub's web origin), so all

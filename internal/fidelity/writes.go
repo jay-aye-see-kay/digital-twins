@@ -314,6 +314,13 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// attributes to pulls/create-reply-for-review-comment (pr-bumps 247;
 	// bump-timing's 082 isn't replayed).
 	"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted},
+	// A pull request merged: every lab pr_merged act in a recording that
+	// sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388);
+	// merge-gate's merges are all refused, and merge-ok 034's second merge
+	// appends nothing. The lab's merges stand at the responses' Dates, where
+	// the replay sends them, so the twin's merge commits have the SHAs later
+	// lab acts name.
+	"pulls/merge": {prdomain.TypePRMerged},
 }
 
 // sent is effects narrowed to the write operations a recording sends: a REST

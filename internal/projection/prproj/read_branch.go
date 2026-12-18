@@ -51,3 +51,21 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	}
 	return b, nil
 }
+
+// RequiredApprovals is the number of approving reviews the review rule on
+// the base branch of p, a pull request the viewer has read, requires: 0 when
+// the branch has no rule. pulls/merge words its refusal by it.
+func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return 0, err
+	}
+	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
+		var n int
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT required_approvals FROM review_rules WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
+	if err != nil || len(n) == 0 {
+		return 0, err
+	}
+	return n[0], nil
+}

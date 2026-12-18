@@ -11931,6 +11931,127 @@
           "category": "pulls",
           "subcategory": "pulls"
         }
+      },
+      "put": {
+        "summary": "Merge a pull request",
+        "description": "> [!NOTE]\n> We recommend using the [asynchronous merge API](https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously) instead. This endpoint does not support stacked pull requests or merging with a merge queue.\n\nMerges a pull request into the base branch.\n\nThis endpoint triggers [notifications](https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications).\nCreating content too quickly using this endpoint may result in secondary rate limiting.\nFor more information, see \"[Rate limits for the API](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits)\" and \"[Best practices for using the REST API](https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api).\"\n",
+        "tags": [
+          "pulls"
+        ],
+        "operationId": "pulls/merge",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/pull-number"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "commit_title": {
+                    "type": "string",
+                    "description": "Title for the automatic commit message."
+                  },
+                  "commit_message": {
+                    "type": "string",
+                    "description": "Extra detail to append to automatic commit message."
+                  },
+                  "sha": {
+                    "type": "string",
+                    "description": "SHA that pull request head must match to allow merge."
+                  },
+                  "merge_method": {
+                    "type": "string",
+                    "description": "The merge method to use.",
+                    "enum": [
+                      "merge",
+                      "squash",
+                      "rebase"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "if merge was successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pull-request-merge-result"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed if merge cannot be performed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "documentation_url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict if sha was provided and pull request head did not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "documentation_url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "triggersNotification": true,
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "pulls",
+          "subcategory": "pulls"
+        }
       }
     },
     "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers": {
@@ -24930,6 +25051,27 @@
           "maintainer_can_modify",
           "merged_by",
           "review_comments"
+        ]
+      },
+      "pull-request-merge-result": {
+        "title": "Pull Request Merge Result",
+        "description": "Pull Request Merge Result",
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "merged",
+          "message",
+          "sha"
         ]
       },
       "pull-request-review": {
