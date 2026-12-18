@@ -13,11 +13,12 @@ import (
 // real HTTP server (not a fidelity recording), as a GraphQL review tool
 // (gh pr review, or an agent drafting comments) reviews alice's acme/api#7:
 // bob starts a pending review at the head with a thread, which alice
-// doesn't see; he submits it with a request for changes; alice replies in
+// doesn't see, and adds a second thread to it; he submits it with a request for changes; alice replies in
 // the thread; bob edits his review's body and alice dismisses it. After
 // each step a REST consumer reads the same review, comment and reply.
 //
-// Sources: the mutations addPullRequestReview, submitPullRequestReview,
+// Sources: the mutations addPullRequestReview, addPullRequestReviewThread,
+// submitPullRequestReview,
 // addPullRequestReviewThreadReply, updatePullRequestReview and
 // dismissPullRequestReview,
 // https://docs.github.com/en/graphql/reference/mutations#addpullrequestreview;
@@ -58,6 +59,9 @@ func TestConsumerReviewsOverGraphQL(t *testing.T) {
 		t.Fatalf("the pending review: %+v; bob sees %q, alice %q", pending, seen(bob, id), seen(alice, id))
 	}
 
+	// He adds a second thread to it by the review's ID (card 122b).
+	bob.graphql(fmt.Sprintf(`mutation { addPullRequestReviewThread(input: {pullRequestReviewId: %q, path: "middleware.go", line: 11, body: "And name this."}) { thread { id } } }`, pending.ID), &struct{}{})
+
 	var submitted struct {
 		SubmitPullRequestReview struct{ PullRequestReview review }
 	}
@@ -69,7 +73,7 @@ func TestConsumerReviewsOverGraphQL(t *testing.T) {
 		t.Fatalf("the submitted review: GraphQL %+v, REST %v", got, rest)
 	}
 	comments := reviewComments(alice, id)
-	if len(comments) != 1 || comments[0]["body"] != "Use a structured logger." {
+	if len(comments) != 2 || comments[0]["body"] != "Use a structured logger." || comments[1]["body"] != "And name this." {
 		t.Fatalf("the review's comments over REST: %v", comments)
 	}
 	root := fmt.Sprint(comments[0]["id"])

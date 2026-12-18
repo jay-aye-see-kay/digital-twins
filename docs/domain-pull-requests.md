@@ -247,6 +247,7 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 | `review_started` (PR, body, comments) | Read on the repo | A `PENDING` review only its author sees ([below](#pending-reviews-file-level-comments-and-dismissals)) |
 | `review_submitted` (review, state, body) | The pending review's author | Submits it ([below](#pending-reviews-file-level-comments-and-dismissals)), ending the author's own review request as above |
 | `review_deleted` (review) | The pending review's author | Removes it and its comments ([below](#pending-reviews-file-level-comments-and-dismissals)) |
+| `review_comment_drafted` (review, comment) | The pending review's author | Adds one thread or reply to the pending review, pending with it (card 122b, believed) |
 | Stale approvals dismissed by a push | the projection, when `review_rule_set` says so | Same effect as a dismissal, with no actor; a system of the tick, not an event |
 
 **Pending reviews** (`PENDING`: started, unsubmitted, visible only to their author) are modelled since card 034: [below](#pending-reviews-file-level-comments-and-dismissals).
@@ -386,7 +387,7 @@ Card 034, from the `review-extras` capture (2026-12-02, [raw captures](raw-captu
 
 **A dismissal** of bravo's `CHANGES_REQUESTED` by admin made it `DISMISSED` on both APIs (`submitted_at` kept, `updatedAt` the dismissal's) and `reviewDecision` null again (no rule on sandbox-a), as [rule 3](#review-decision) says; `latestReviews` listed it `DISMISSED`.
 
-What the twin doesn't copy, declared in the [replay](fidelity.md): REST's `review_comments` counted bravo's pending comment in alpha's read a second after it was made (and not bravo's own at 5 s, nor admin's later pending comment), and lagged admin's file-level comment by a read; the file-level comment's delayed bump was still unseen 10 s after it; after the change request `latestReviews` put the older review first ([review decision](#review-decision)). believed, not captured: one pending review per reviewer per pull request (GitHub's 422), and no other review or reply from them beside it (the same 422); an empty one may be started; a pending review can't be edited, nor its comments answered, deleted alone, resolved or reacted to (the twin models it started, submitted or deleted whole).
+What the twin doesn't copy, declared in the [replay](fidelity.md): REST's `review_comments` counted bravo's pending comment in alpha's read a second after it was made (and not bravo's own at 5 s, nor admin's later pending comment), and lagged admin's file-level comment by a read; the file-level comment's delayed bump was still unseen 10 s after it; after the change request `latestReviews` put the older review first ([review decision](#review-decision)). believed, not captured: one pending review per reviewer per pull request (GitHub's 422), and no other review or reply from them beside it (the same 422); an empty one may be started; a comment may be added to it after it starts, a new thread or a reply to a published comment (`review_comment_drafted`, card 122b, over GraphQL: REST's comment endpoints can't name it, and the twin believes they answer the same 422 to its author); a pending review can't be edited, nor its comments answered, deleted alone, resolved or reacted to.
 
 ## Reactions
 
@@ -443,7 +444,7 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `issue_comment_posted` | Yes, at once, on an open, closed or merged PR | **Captured**, including after the merge; also observed in the sample |
 | `issue_comment_edited`, `issue_comment_deleted` | Yes, at once | **Captured** |
 | `review_submitted` (any state, with or without a body or comments) | Yes, **delayed** | **Captured**: `COMMENTED` with inline comments, `APPROVED` with no body, `CHANGES_REQUESTED`, and a pending review submitted (2026-12-02) |
-| `review_started`, `review_deleted` (a pending review) | **No** | **Captured** (2026-12-02: 12 s and 13 s) |
+| `review_started`, `review_deleted` (a pending review); `review_comment_drafted` (believed, as `review_started`) | **No** | **Captured** (2026-12-02: 12 s and 13 s) |
 | A reply in a thread (a `COMMENTED` review with one comment) | Yes, delayed | **Captured** |
 | A review's body edited | Yes, delayed | **Captured** |
 | `review_dismissed` | Yes, delayed; the review's own `updatedAt` becomes the dismissal's time | **Captured** (the review at once, the PR delayed) |
@@ -553,7 +554,7 @@ Declared differences for the [agreement tests](api-agreement.md#adding-a-domain)
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): comments added to a pending review after it is started, and editing one; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; the timeline and issue events; auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; the timeline and issue events; auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
 
 ## Open questions
 

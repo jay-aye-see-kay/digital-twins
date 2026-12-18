@@ -578,7 +578,7 @@ func TestChildUpdatedAtFollowsTheDoc(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o := &childOracle{updated: map[string]string{}, repo: map[string]string{}, labels: map[string]int64{}, milestones: map[string]int64{}, opened: map[string]int{}, emptiable: map[int64]int{}, pending: map[int64]int{}, numbered: map[string]int{}, inMilestone: map[string]string{}}
+		o := &childOracle{updated: map[string]string{}, repo: map[string]string{}, labels: map[string]int64{}, milestones: map[string]int64{}, opened: map[string]int{}, emptiable: map[int64]int{}, pending: map[int64][]int64{}, numbered: map[string]int{}, inMilestone: map[string]string{}}
 		w := newTwin(t)
 		w.replay(events, func(i int, ev eventlog.Event) {
 			o.apply(ev)
@@ -608,8 +608,8 @@ type childOracle struct {
 	// emptiable is, per comment-only review with no body, how many comments
 	// it has left: at none GitHub deletes it (observed 2026-11-29).
 	emptiable map[int64]int
-	// pending is, per pending review, how many comments it has.
-	pending map[int64]int
+	// pending is, per pending review, its comments' IDs.
+	pending map[int64][]int64
 	// numbered is, per repo, the issue and pull request numbers taken, and
 	// inMilestone the milestone ("repo number") each issue ("repo number") is
 	// in, for the milestones an event moves the updated_at of.
@@ -680,29 +680,41 @@ func (o *childOracle) applyReviews(ev eventlog.Event, set func(repo, k string), 
 	switch p := ev.Payload.(type) {
 	case prdomain.ReviewStarted:
 		set(p.Repo, id("review", ev.Seq))
+		o.pending[ev.Seq] = nil
 		for i := range p.Comments {
-			set(p.Repo, id("review comment", ev.Seq*1000+int64(i)+1))
+			c := ev.Seq*1000 + int64(i) + 1
+			set(p.Repo, id("review comment", c))
+			o.pending[ev.Seq] = append(o.pending[ev.Seq], c)
 		}
-		o.pending[ev.Seq] = len(p.Comments)
+	case prdomain.ReviewCommentDrafted:
+		// A comment added to a pending review is made now; the review is
+		// left alone (card 122b, believed).
+		c := ev.Seq*1000 + 1
+		set(p.Repo, id("review comment", c))
+		o.pending[p.Review] = append(o.pending[p.Review], c)
 	case prdomain.ReviewSubmitted:
 		// Submitting a pending review moves it and its comments to the
 		// submission (captured 2026-12-02).
-		review, n := ev.Seq, len(p.Comments)
+		review := ev.Seq
+		comments := make([]int64, len(p.Comments))
+		for i := range p.Comments {
+			comments[i] = ev.Seq*1000 + int64(i) + 1
+		}
 		if p.Review != 0 {
-			review, n = p.Review, o.pending[p.Review]
+			review, comments = p.Review, o.pending[p.Review]
 			delete(o.pending, p.Review)
 		}
 		set(p.Repo, id("review", review))
-		for i := range n {
-			set(p.Repo, id("review comment", review*1000+int64(i)+1))
+		for _, c := range comments {
+			set(p.Repo, id("review comment", c))
 		}
 		if p.Review == 0 && p.State == prdomain.Commented && p.Body == "" {
 			o.emptiable[ev.Seq] = len(p.Comments)
 		}
 	case prdomain.ReviewDeleted:
 		delete(o.updated, id("review", p.Review))
-		for i := range o.pending[p.Review] {
-			delete(o.updated, id("review comment", p.Review*1000+int64(i)+1))
+		for _, c := range o.pending[p.Review] {
+			delete(o.updated, id("review comment", c))
 		}
 		delete(o.pending, p.Review)
 	default:

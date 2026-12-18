@@ -11,6 +11,8 @@ import (
 const (
 	TypeReviewStarted eventlog.Type = "review_started"
 	TypeReviewDeleted eventlog.Type = "review_deleted"
+	// TypeReviewCommentDrafted is card 122b's.
+	TypeReviewCommentDrafted eventlog.Type = "review_comment_drafted"
 )
 
 // ReviewStarted is someone who can see the repository starting a review
@@ -52,7 +54,7 @@ func (p ReviewStarted) check(d *Domain, ev eventlog.Event) error {
 func (p ReviewStarted) apply(d *Domain, ev eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]
 	pr.reviews[ev.Seq] = &review{author: ev.Actor, body: p.Body, pending: true}
-	pr.addComments(ev, p.Comments)
+	pr.addComments(ev, ev.Seq, p.Comments)
 }
 
 // pendingOf is the actor's pending review on the pull request, if any.
@@ -63,6 +65,52 @@ func (pr *pull) pendingOf(actor string) (int64, bool) {
 		}
 	}
 	return 0, false
+}
+
+// ReviewCommentDrafted is a pending review's author adding one comment to it
+// after it started (card 122b): a new thread, or a reply in a published
+// thread, as GraphQL's addPullRequestReviewThread and
+// addPullRequestReviewThreadReply do for a viewer with a pending review
+// (believed: the schema's "Adds a new thread to a pending Pull Request
+// Review" and "the pending review to which the reply will belong"; no
+// capture sends either). The comment is as a started review's: pending,
+// seen only by its author, published when the review is submitted and
+// removed when it is deleted. Its ID is ids.Child(sequence, 1), and a new
+// thread's ID is its comment's, as for any review comment.
+//
+// A reply to a pending comment, the author's own included, is refused as
+// for any review (InlineComment.check): GitHub's UI lets a reviewer answer
+// their own pending thread, which the twin doesn't model.
+type ReviewCommentDrafted struct {
+	Repo    string        `json:"repo"`
+	Number  int           `json:"number"`
+	Review  int64         `json:"review"`
+	Comment InlineComment `json:"comment"`
+}
+
+// EventType implements eventlog.Payload.
+func (ReviewCommentDrafted) EventType() eventlog.Type { return TypeReviewCommentDrafted }
+
+func (p ReviewCommentDrafted) check(d *Domain, ev eventlog.Event) error {
+	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	if err != nil {
+		return err
+	}
+	if err := a.canComment(pr.issue, ev); err != nil {
+		return err
+	}
+	r := pr.reviews[p.Review]
+	switch {
+	case r == nil || (r.pending && fold(r.author) != fold(ev.Actor)): // someone else's pending review is hidden
+		return fmt.Errorf("%w: review %d on #%d", eventlog.ErrReference, p.Review, p.Number)
+	case !r.pending:
+		return fmt.Errorf("%w: review %d is submitted, and only a pending review takes a drafted comment", eventlog.ErrInvalid, p.Review)
+	}
+	return d.checkComments(a, pr, []InlineComment{p.Comment})
+}
+
+func (p ReviewCommentDrafted) apply(d *Domain, ev eventlog.Event) {
+	d.state(p.Repo).prs[p.Number].addComments(ev, p.Review, []InlineComment{p.Comment})
 }
 
 // ReviewDeleted is a pending review's author deleting it, with its comments,
@@ -95,7 +143,8 @@ func (p ReviewDeleted) check(d *Domain, ev eventlog.Event) error {
 
 // apply removes the review, its comments and the threads they started. Its
 // comments can only start threads or answer published ones (a pending comment
-// can't be answered), so a thread one started holds only its comments.
+// can't be answered), so a thread one started holds only its comments, and a
+// reply it drafted in a published thread leaves that thread's other comments.
 func (p ReviewDeleted) apply(d *Domain, _ eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]
 	for id, c := range pr.reviewCmts {

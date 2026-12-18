@@ -283,7 +283,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		IssueCommentPosted{}, IssueCommentEdited{}, IssueCommentDeleted{},
 		IssueCommentPinned{}, IssueCommentUnpinned{}, CommentMinimized{}, CommentUnminimized{},
 		ReviewSubmitted{}, ReviewDismissed{}, ReviewEdited{}, ReviewThreadResolved{}, ReviewThreadUnresolved{},
-		ReviewStarted{}, ReviewDeleted{},
+		ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{},
 		ReviewCommentEdited{}, ReviewCommentDeleted{},
 		ReactionAdded{}, ReactionRemoved{},
 		SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{},

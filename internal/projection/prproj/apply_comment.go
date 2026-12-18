@@ -89,6 +89,26 @@ func applyReviewStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	return insertReview(ctx, tx, ev, p.Repo, p.Number, pendingState, p.Body, p.Comments)
 }
 
+// applyReviewCommentDrafted adds one pending comment to the actor's pending
+// review, on the head the pull request has now (card 122b): created now,
+// published when the review is submitted (applyReviewSubmitted publishes
+// every comment of the review).
+func applyReviewCommentDrafted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewCommentDrafted) error {
+	pull, err := pullIDOf(ctx, tx, p.Repo, p.Number)
+	if err != nil {
+		return err
+	}
+	author, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	head, err := one[string](ctx, tx, `SELECT head_sha FROM pulls WHERE id = ?`, pull)
+	if err != nil {
+		return err
+	}
+	return insertComments(ctx, tx, ev, reviewRow{id: p.Review, pull: pull, author: author, head: head}, []prdomain.InlineComment{p.Comment})
+}
+
 // pendingState is reviews.state for a review not yet submitted.
 const pendingState = "pending"
 
@@ -142,11 +162,29 @@ func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo strin
 		ev.Seq, pull, author, state, null(body), head, ts(ev), submitted, ts(ev)); err != nil {
 		return err
 	}
+	return insertComments(ctx, tx, ev, reviewRow{id: ev.Seq, pull: pull, author: author, head: head, submitted: submitted}, comments)
+}
+
+// reviewRow is what a review's new comments take from it and the pull
+// request: the review, the pull request, the author, the head they are on,
+// and the publication time (nil while pending).
+type reviewRow struct {
+	id, pull, author int64
+	head             string
+	submitted        any
+}
+
+// insertComments makes the event's comments in review r: each starts a
+// thread (whose ID is the comment's) or replies in the thread of the comment
+// it answers. Their IDs are ids.Child(the event's sequence, 1), (.., 2), ...
+func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r reviewRow, comments []prdomain.InlineComment) error {
+	pull, head := r.pull, r.head
 	for i, c := range comments {
 		id := ids.Child(ev.Seq, i+1)
 		var thread int64
 		var replyTo any
 		if c.ReplyTo != 0 {
+			var err error
 			if thread, err = one[int64](ctx, tx, `SELECT thread_id FROM review_comments WHERE id = ? AND pull_id = ?`, c.ReplyTo, pull); err != nil {
 				return err
 			}
@@ -158,7 +196,7 @@ func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo strin
 			}
 		}
 		if err := execOne(ctx, tx, `INSERT INTO review_comments (id, thread_id, pull_id, review_id, author_id, reply_to_id, body, commit_sha, created_at, updated_at, published_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, thread, pull, ev.Seq, author, replyTo, c.Body, head, ts(ev), ts(ev), submitted); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, thread, pull, r.id, r.author, replyTo, c.Body, head, ts(ev), ts(ev), r.submitted); err != nil {
 			return err
 		}
 	}

@@ -189,10 +189,24 @@ func Edit(viewer string, r prproj.Review, body string) *Unsupported {
 	return nil
 }
 
+// Draft refuses adding a comment, a new thread or a reply, to r, the
+// pending review a caller names or has on p (card 122b): a submitted review
+// (no capture shows GitHub's answer), and one started on an earlier head
+// (which commit the new comment is on isn't modelled, as for Submission).
+func Draft(p prproj.Pull, r prproj.Review) *Unsupported {
+	switch {
+	case r.State != prproj.ReviewPending:
+		return unrecorded("adding a comment to a review that is already submitted")
+	case !strings.EqualFold(r.CommitSHA, p.HeadSHA):
+		return notModelled("adding a comment to a pending review started on an earlier head (which commit it is on isn't modelled)")
+	}
+	return nil
+}
+
 // Reply refuses a reply to c: to a reply (REST's description: "Replies to
 // replies are not supported"; GitHub's answer isn't captured), and to a
-// comment of the viewer's own pending review (the domain refuses it, as a
-// reply joining a pending review isn't modelled).
+// comment of a pending review, the viewer's own included (the domain
+// refuses it: answering one's own pending thread isn't modelled).
 func Reply(c prproj.ReviewComment) *Unsupported {
 	switch {
 	case c.ReplyToID != 0:

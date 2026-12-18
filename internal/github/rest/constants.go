@@ -121,7 +121,7 @@ func prSafe() []string {
 		"issue_labeled", "issue_unlabeled", "issue_milestoned", "issue_demilestoned", "issue_assigned", "issue_unassigned",
 		"pr_review_requested", "pr_review_request_removed", "issue_locked", "issue_unlocked", "head_ref_deleted",
 		"issue_comment_posted", "issue_comment_edited", "issue_comment_deleted",
-		"review_submitted", "review_started", "review_deleted", "review_dismissed", "review_edited", "review_thread_resolved", "review_thread_unresolved",
+		"review_submitted", "review_started", "review_deleted", "review_comment_drafted", "review_dismissed", "review_edited", "review_thread_resolved", "review_thread_unresolved",
 		"review_comment_edited", "review_comment_deleted", "reaction_added", "reaction_removed",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",

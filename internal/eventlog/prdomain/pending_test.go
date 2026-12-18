@@ -90,6 +90,25 @@ func TestPendingReviewRejections(t *testing.T) {
 		{"a reaction on a pending review", start, other("carol", func(id int64) eventlog.Payload {
 			return prdomain.ReactionAdded{Repo: "acme/api", Number: 1, Subject: prdomain.OnReview, ID: id, Content: prdomain.Eyes}
 		}), eventlog.ErrReference},
+		// Card 122b: a comment added to a pending review after it started.
+		{"a comment added to someone else's pending review", start, other("alice", func(id int64) eventlog.Payload {
+			return prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: id, Comment: story.Inline("a.txt", 1, "mine")}
+		}), eventlog.ErrReference},
+		{"a comment added to a submitted review", func(w *story.World) { start(w); pending.Submit(prdomain.Commented, "") }, other("carol", func(id int64) eventlog.Payload {
+			return prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: id, Comment: story.Inline("a.txt", 1, "late")}
+		}), eventlog.ErrInvalid},
+		{"a comment added to no review", nil, func() (string, eventlog.Payload) {
+			return "carol", prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: 999, Comment: story.Inline("a.txt", 1, "where")}
+		}, eventlog.ErrReference},
+		{"a reply to its own pending comment", start, other("carol", func(id int64) eventlog.Payload {
+			return prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: id, Comment: prdomain.InlineComment{ReplyTo: id*1000 + 1, Body: "and"}}
+		}), eventlog.ErrReference},
+		{"a comment added off the diff", start, other("carol", func(id int64) eventlog.Payload {
+			return prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: id, Comment: story.Inline("README.md", 1, "off")}
+		}), eventlog.ErrInvalid},
+		{"a comment added with no body", start, other("carol", func(id int64) eventlog.Payload {
+			return prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 1, Review: id, Comment: story.Inline("a.txt", 1, "")}
+		}), eventlog.ErrInvalid},
 		{"a file-level comment on a file not in the diff", nil, func() (string, eventlog.Payload) {
 			return "carol", reviewOf(prdomain.Commented, "", file("README.md"))
 		}, eventlog.ErrInvalid},
@@ -119,8 +138,9 @@ func TestPendingReviewRejections(t *testing.T) {
 }
 
 // What is allowed: a pending review submitted with a new body and deleted
-// ones replaced, a file-level comment answered, and a reply from a pending
-// review to a published thread.
+// ones replaced, a file-level comment answered, a reply from a pending
+// review to a published thread, and a thread and a reply added to a pending
+// review after it started.
 func TestPendingReviewsAllowed(t *testing.T) {
 	t.Parallel()
 
@@ -131,6 +151,9 @@ func TestPendingReviewsAllowed(t *testing.T) {
 	gone := carolsPending(w)
 	gone.Delete()
 	again := pr.By("carol").StartReview("", prdomain.InlineComment{ReplyTo: fileThread, Body: "agreed"})
+	// Card 122b: a thread and a reply added to it after it started.
+	again.Add(story.Inline("a.txt", 2, "and here"))
+	again.Add(prdomain.InlineComment{ReplyTo: fileThread, Body: "also"})
 	again.Submit(prdomain.Approved, "")
 	pr.By("carol").StartReview("", story.Inline("a.txt", 3, "unused")) // a new one after the submission
 	if err := w.Err(); err != nil {

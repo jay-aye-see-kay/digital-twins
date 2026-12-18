@@ -682,6 +682,16 @@ func (r *Review) Submit(state prdomain.ReviewState, body string) *Review {
 	return r
 }
 
+// Add adds one comment to a pending review after it started (its author;
+// card 122b): a new thread, or a reply (prdomain.InlineComment's ReplyTo) in
+// a published thread. It returns the comment's database ID, which a new
+// thread's is too.
+func (r *Review) Add(c prdomain.InlineComment) int64 {
+	r.pr.w.settle()
+	ev := r.pr.w.emitEvent(r.pr.actor, prdomain.ReviewCommentDrafted{Repo: r.pr.repo, Number: r.pr.number, Review: r.id, Comment: c})
+	return ids.Child(ev.Seq, 1)
+}
+
 // Delete deletes a pending review (its author).
 func (r *Review) Delete() {
 	r.pr.w.settle()

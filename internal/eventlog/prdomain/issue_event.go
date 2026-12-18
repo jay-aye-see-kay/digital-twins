@@ -89,6 +89,9 @@ func (p ReviewSubmitted) Issue() (string, int) { return p.Repo, p.Number }
 func (p ReviewStarted) Issue() (string, int) { return p.Repo, p.Number }
 
 // Issue implements IssueEvent.
+func (p ReviewCommentDrafted) Issue() (string, int) { return p.Repo, p.Number }
+
+// Issue implements IssueEvent.
 func (p ReviewDeleted) Issue() (string, int) { return p.Repo, p.Number }
 
 // Issue implements IssueEvent.
@@ -142,6 +145,7 @@ var (
 	_ IssueEvent = ReviewSubmitted{}
 	_ IssueEvent = ReviewStarted{}
 	_ IssueEvent = ReviewDeleted{}
+	_ IssueEvent = ReviewCommentDrafted{}
 	_ IssueEvent = ReviewDismissed{}
 	_ IssueEvent = ReviewEdited{}
 	_ IssueEvent = ReviewThreadResolved{}

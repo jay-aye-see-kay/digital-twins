@@ -250,9 +250,15 @@ func forcePushed(api *story.RepoRef) {
 	// A pending review submitted later, around a file-level comment, and
 	// one started and deleted (card 034).
 	pending := pr3.By("dave").StartReview("Draft thoughts", story.Inline("d.txt", 1, "why d?"))
-	pr3.By("carol").ReviewComment("", story.FileComment("c.txt", "The whole file"))
+	file := pr3.By("carol").ReviewComment("", story.FileComment("c.txt", "The whole file")).Comment(0)
+	// Comments added to it after it started, a thread and a reply in
+	// carol's published thread (card 122b).
+	pending.Add(story.Inline("c.txt", 1, "and c?"))
+	pending.Add(prdomain.InlineComment{ReplyTo: file, Body: "agreed"})
 	pending.Submit(prdomain.Approved, "")
-	pr3.By("erin").StartReview("", story.Inline("c.txt", 1, "never sent")).Delete()
+	never := pr3.By("erin").StartReview("", story.Inline("c.txt", 1, "never sent"))
+	never.Add(prdomain.InlineComment{ReplyTo: file, Body: "nor this"})
+	never.Delete()
 	// main adds c.txt too, differently: pr3 conflicts.
 	api.Branch("main").By("alice").Push(story.Commit("Clash").File("c.txt", "main\n"))
 	// A label on an open pull request, deleted from the repository.

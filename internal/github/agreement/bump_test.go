@@ -604,6 +604,12 @@ func commentTailCases() []bumpCase {
 func pendingCases() []bumpCase {
 	return []bumpCase{
 		{name: "review started", typ: "review_started", event: fixed(`{"actor":"owen","type":"review_started","payload":{` + p3 + `,"body":"Draft.","comments":[{"path":"config.go","subject_type":"file","body":"About the file."}]}}`), want: nothing},
+		// A comment added to it bumps nothing either (believed, as starting it;
+		// card 122b).
+		{name: "review comment drafted", typ: "review_comment_drafted", event: func(b *bumpRun) string {
+			id := b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "PENDING" })
+			return fmt.Sprintf(`{"actor":"owen","type":"review_comment_drafted","payload":{`+p3+`,"review":%d,"comment":{"path":"config.go","subject_type":"file","body":"And this."}}}`, id)
+		}, want: nothing},
 		{name: "review deleted", typ: "review_deleted", event: func(b *bumpRun) string {
 			id := b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "PENDING" })
 			return fmt.Sprintf(`{"actor":"owen","type":"review_deleted","payload":{`+p3+`,"review":%d}}`, id)

@@ -32,7 +32,7 @@ func (w *issueWriter) reviewReadsBack(login string, gql map[string]any) {
 
 const reviewSelection = `id databaseId state body submittedAt commit { oid }`
 
-// TestReviewMutationsReadBackAcrossAPIs (card 122): each GraphQL review
+// TestReviewMutationsReadBackAcrossAPIs (cards 122 and 122b): each GraphQL review
 // mutation's payload is what REST reads of the same review, and after each
 // the reviews, each by ID, their comments, the pull request's review
 // comments and the pull request read back the same through both APIs for
@@ -76,6 +76,18 @@ func TestReviewMutationsReadBackAcrossAPIs(t *testing.T) {
 	root := str(obj(nodes[0])["id"])
 	w.reviewMutation("bob", "addPullRequestReviewComment", fmt.Sprintf(`inReplyTo: %q, body: "Also."`, root), "comment", `id`)
 	reviewCommentsAgree(t, w)
+
+	// Dana starts a pending review, adds a thread to it and a reply in
+	// alice's thread (card 122b), and submits it.
+	draft := w.reviewMutation("dana", "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, body: "Reading."`, pr), "pullRequestReview", reviewSelection)
+	w.reviewMutation("dana", "addPullRequestReviewThread", fmt.Sprintf(`pullRequestReviewId: %q, path: "middleware.go", line: 13, body: "Drafted thread."`, draft["id"]), "thread", `id`)
+	reviewsAgree(t, w, "owen", "alice", "bob", "erin", "")
+	w.reviewMutation("dana", "addPullRequestReviewThreadReply", fmt.Sprintf(`pullRequestReviewId: %q, pullRequestReviewThreadId: %q, body: "Drafted reply."`, draft["id"], thread["id"]), "comment", `id`)
+	reviewsAgree(t, w, "owen", "alice", "bob", "erin", "")
+	done := w.reviewMutation("dana", "submitPullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, event: COMMENT`, draft["id"]), "pullRequestReview", reviewSelection)
+	w.reviewReadsBack("dana", done)
+	reviewCommentsAgree(t, w)
+	reviewsAgree(t, w, everyone...)
 
 	// Bob starts a pending review and deletes it.
 	pending := w.reviewMutation("bob", "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, body: "Drafting."`, pr), "pullRequestReview", reviewSelection)

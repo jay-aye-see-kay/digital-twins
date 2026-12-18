@@ -68,6 +68,8 @@ func mentionTexts(ev eventlog.Event) (repo string, number int, opened bool, text
 		return p.Repo, p.Number, false, []string{p.Body}, true
 	case prdomain.ReviewStarted:
 		return p.Repo, p.Number, false, append([]string{p.Body}, inlineBodies(p.Comments)...), true
+	case prdomain.ReviewCommentDrafted:
+		return p.Repo, p.Number, false, []string{p.Comment.Body}, true
 	case prdomain.ReviewSubmitted:
 		return p.Repo, p.Number, false, append([]string{p.Body}, inlineBodies(p.Comments)...), true
 	case prdomain.ReviewEdited:

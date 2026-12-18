@@ -57,17 +57,14 @@ func TestReviewMutationsGraphQL(t *testing.T) {
 	id := str(review["id"])
 	pendingID := int64(num(review["databaseId"]))
 
-	// A thread while it is pending isn't modelled.
-	twintest.WantNothingAppended(t, f.tw, func() {
-		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThread(input: {pullRequestId: %q, path: "middleware.go", line: 4, body: "x"}) { thread { id } } }`, pr7))
-	})
-	wantNotImplemented(t, r, "addPullRequestReviewThread")
+	pendingThreads(t, f, pr7, id, pendingID)
 
-	// Submitted by the pull request's ID: the viewer's pending review.
+	// Submitted by the pull request's ID: the viewer's pending review, with
+	// the comments added to it.
 	twintest.WantAppended(t, f.tw, func() {
-		r = f.ask(world.Bob, fmt.Sprintf(`mutation { submitPullRequestReview(input: {pullRequestId: %q, event: COMMENT, body: "Some notes."}) { pullRequestReview { id state body } } }`, pr7))
+		r = f.ask(world.Bob, fmt.Sprintf(`mutation { submitPullRequestReview(input: {pullRequestId: %q, event: COMMENT, body: "Some notes."}) { pullRequestReview { id state body comments(first: 5) { totalCount } } } }`, pr7))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, Review: pendingID, State: prdomain.Commented, Body: "Some notes."}})
-	r.want(t, fmt.Sprintf(`{"submitPullRequestReview":{"pullRequestReview":{"id":%q,"state":"COMMENTED","body":"Some notes."}}}`, id))
+	r.want(t, fmt.Sprintf(`{"submitPullRequestReview":{"pullRequestReview":{"id":%q,"state":"COMMENTED","body":"Some notes.","comments":{"totalCount":3}}}}`, id))
 
 	// Bob edits it.
 	twintest.WantAppended(t, f.tw, func() {
@@ -92,14 +89,48 @@ func TestReviewMutationsGraphQL(t *testing.T) {
 	reviewRefusalsGraphQL(t, f, pr7, id)
 }
 
-// reviewThreadMutations: a thread that starts a pending review (then
-// deleted), and replies in a thread both ways.
+// pendingThreads: a thread and a reply added to bob's pending review id
+// (card 122b), the thread found by the pull request, the reply by the
+// review; both pending, seen by bob alone.
+func pendingThreads(t *testing.T, f *fixture, pr7, id string, pendingID int64) {
+	t.Helper()
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThread(input: {pullRequestId: %q, path: "middleware.go", line: 11, body: "And here."}) {
+			thread { path line comments(first: 1) { nodes { body publishedAt pullRequestReview { id state } } } } } }`, pr7))
+	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 7, Review: pendingID,
+		Comment: prdomain.InlineComment{Path: "middleware.go", Line: 11, Side: prdomain.Right, Body: "And here."}}})
+	r.want(t, fmt.Sprintf(`{"addPullRequestReviewThread":{"thread":{"path":"middleware.go","line":11,"comments":{"nodes":[{"body":"And here.","publishedAt":null,"pullRequestReview":{"id":%q,"state":"PENDING"}}]}}}}`, id))
+
+	thread, root := danaThread(t, f)
+	rootID, err := entityIDOf(root, ids.ReviewComment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(who string) int {
+		r := f.ask(who, fmt.Sprintf(`{ node(id: %q) { ... on PullRequestReviewThread { comments(first: 1) { totalCount } } } }`, thread))
+		return int(num(obj(obj(obj(r.Data)["node"])["comments"])["totalCount"]))
+	}
+	before := count(world.Alice)
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewId: %q, pullRequestReviewThreadId: %q, body: "Pending reply."}) {
+			comment { body publishedAt replyTo { id } pullRequestReview { id state } } } }`, id, thread))
+	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 7, Review: pendingID,
+		Comment: prdomain.InlineComment{ReplyTo: rootID, Body: "Pending reply."}}})
+	r.want(t, fmt.Sprintf(`{"addPullRequestReviewThreadReply":{"comment":{"body":"Pending reply.","publishedAt":null,"replyTo":{"id":%q},"pullRequestReview":{"id":%q,"state":"PENDING"}}}}`, root, id))
+	if a, b := count(world.Alice), count(world.Bob); a != before || b != before+1 {
+		t.Errorf("dana's thread's comments: alice %d, bob %d; want %d and %d", a, b, before, before+1)
+	}
+}
+
+// reviewThreadMutations: a thread that starts a pending review, a reply
+// joining it (then deleted), and replies in a thread both ways.
 func reviewThreadMutations(t *testing.T, f *fixture, pr7 string) {
 	t.Helper()
 	var r reply
 	evs := twintest.WantAppended(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThread(input: {pullRequestId: %q, path: "middleware.go", line: 13, startLine: 11, body: "This block."}) {
-			thread { path line startLine isResolved comments(first: 2) { nodes { body pullRequestReview { id state } } } } } }`, pr7))
+			thread { id path line startLine isResolved comments(first: 2) { nodes { body pullRequestReview { id state } } } } } }`, pr7))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewStarted{Repo: "acme/api", Number: 7,
 		Comments: []prdomain.InlineComment{{Path: "middleware.go", Line: 13, StartLine: 11, Side: prdomain.Right, Body: "This block."}}}})
 	th := field(r, "addPullRequestReviewThread", "thread")
@@ -109,16 +140,29 @@ func reviewThreadMutations(t *testing.T, f *fixture, pr7 string) {
 		t.Fatalf("the new thread: %s", r.Raw)
 	}
 	pending := str(obj(obj(cs[0])["pullRequestReview"])["id"])
-	twintest.WantAppended(t, f.tw, func() {
-		r = f.ask(world.Bob, fmt.Sprintf(`mutation { deletePullRequestReview(input: {pullRequestReviewId: %q}) { pullRequestReview { id state } } }`, pending))
-	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewDeleted{Repo: "acme/api", Number: 7, Review: evs[0].Seq}})
-	r.want(t, fmt.Sprintf(`{"deletePullRequestReview":{"pullRequestReview":{"id":%q,"state":"PENDING"}}}`, pending))
 
+	// The deprecated mutation's reply, while bob has a pending review, joins
+	// it (card 122b, believed).
 	thread, root := danaThread(t, f)
 	rootID, err := entityIDOf(root, ids.ReviewComment)
 	if err != nil {
 		t.Fatal(err)
 	}
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewComment(input: {inReplyTo: %q, body: "Drafted."}) {
+			comment { id pullRequestReview { id } } commentEdge { node { id } } } }`, root))
+	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 7, Review: evs[0].Seq,
+		Comment: prdomain.InlineComment{ReplyTo: rootID, Body: "Drafted."}}})
+	if c, e := field(r, "addPullRequestReviewComment", "comment"), field(r, "addPullRequestReviewComment", "commentEdge"); str(obj(c["pullRequestReview"])["id"]) != pending ||
+		str(obj(e["node"])["id"]) != str(c["id"]) {
+		t.Errorf("the drafted deprecated reply: %s", r.Raw)
+	}
+	pendingRefusals(t, f, pending, str(th["id"]))
+
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.ask(world.Bob, fmt.Sprintf(`mutation { deletePullRequestReview(input: {pullRequestReviewId: %q}) { pullRequestReview { id state } } }`, pending))
+	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewDeleted{Repo: "acme/api", Number: 7, Review: evs[0].Seq}})
+	r.want(t, fmt.Sprintf(`{"deletePullRequestReview":{"pullRequestReview":{"id":%q,"state":"PENDING"}}}`, pending))
 	twintest.WantAppended(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: %q, body: "Sampling is planned."}) {
 			comment { body path replyTo { id } pullRequestReview { state } } } }`, thread))
@@ -143,6 +187,27 @@ func reviewThreadMutations(t *testing.T, f *fixture, pr7 string) {
 	wantNotImplemented(t, r, "addPullRequestReviewComment")
 }
 
+// pendingRefusals: what the twin refuses of a thread or reply added to bob's
+// pending review appends nothing: someone else naming it (NOT_FOUND), a
+// pull request other than the review's, and a reply in bob's own pending
+// thread.
+func pendingRefusals(t *testing.T, f *fixture, pending, ownThread string) {
+	t.Helper()
+	var r reply
+	twintest.WantNothingAppended(t, f.tw, func() {
+		r = f.ask(world.Alice, fmt.Sprintf(`mutation { addPullRequestReviewThread(input: {pullRequestReviewId: %q, path: "middleware.go", line: 11, body: "x"}) { clientMutationId } }`, pending))
+	})
+	r.wantError(t, typeNotFound, `["addPullRequestReviewThread"]`, "Could not resolve to a node with the global id of '"+pending+"'.")
+	for _, c := range []struct{ mutation, query string }{
+		{"addPullRequestReviewThread", fmt.Sprintf(`addPullRequestReviewThread(input: {pullRequestReviewId: %q, pullRequestId: %q, path: "middleware.go", line: 11, body: "x"}) { clientMutationId }`,
+			pending, pullNodeID(t, f, "api", 3))},
+		{"addPullRequestReviewThreadReply", fmt.Sprintf(`addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: %q, body: "x"}) { clientMutationId }`, ownThread)},
+	} {
+		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Bob, "mutation { "+c.query+" }") })
+		wantNotImplemented(t, r, c.mutation)
+	}
+}
+
 // reviewRefusalsGraphQL: what the twin refuses appends nothing.
 func reviewRefusalsGraphQL(t *testing.T, f *fixture, pr7, submitted string) {
 	t.Helper()
@@ -161,6 +226,7 @@ func reviewRefusalsGraphQL(t *testing.T, f *fixture, pr7, submitted string) {
 	})
 	r.wantError(t, typeNotFound, `["deletePullRequestReview"]`, "Could not resolve to a node with the global id of 'nope'")
 
+	thread, root := danaThread(t, f)
 	for _, c := range []struct{ who, mutation, query string }{
 		{world.Bob, "addPullRequestReview", fmt.Sprintf(`addPullRequestReview(input: {pullRequestId: %q, event: DISMISS}) { clientMutationId }`, pr7)},
 		{world.Bob, "addPullRequestReview", fmt.Sprintf(`addPullRequestReview(input: {pullRequestId: %q, event: REQUEST_CHANGES}) { clientMutationId }`, pr7)},
@@ -176,7 +242,8 @@ func reviewRefusalsGraphQL(t *testing.T, f *fixture, pr7, submitted string) {
 		{world.Bob, "updatePullRequestReview", fmt.Sprintf(`updatePullRequestReview(input: {pullRequestReviewId: %q, body: " "}) { clientMutationId }`, submitted)},
 		{world.Alice, "dismissPullRequestReview", fmt.Sprintf(`dismissPullRequestReview(input: {pullRequestReviewId: %q, message: "No."}) { clientMutationId }`, submitted)},
 		{world.Bob, "addPullRequestReviewThread", fmt.Sprintf(`addPullRequestReviewThread(input: {pullRequestReviewId: %q, path: "middleware.go", line: 4, body: "x"}) { clientMutationId }`, submitted)},
-		{world.Bob, "addPullRequestReviewThreadReply", fmt.Sprintf(`addPullRequestReviewThreadReply(input: {pullRequestReviewId: %q, pullRequestReviewThreadId: "x", body: "x"}) { clientMutationId }`, submitted)},
+		{world.Bob, "addPullRequestReviewThreadReply", fmt.Sprintf(`addPullRequestReviewThreadReply(input: {pullRequestReviewId: %q, pullRequestReviewThreadId: %q, body: "x"}) { clientMutationId }`, submitted, thread)},
+		{world.Bob, "addPullRequestReviewComment", fmt.Sprintf(`addPullRequestReviewComment(input: {pullRequestReviewId: %q, inReplyTo: %q, body: "x"}) { clientMutationId }`, submitted, root)},
 		{world.Bob, "addPullRequestReviewComment", fmt.Sprintf(`addPullRequestReviewComment(input: {pullRequestId: %q, path: "middleware.go", position: 1, body: "x"}) { clientMutationId }`, pr7)},
 		{world.Bob, "addPullRequestReview", fmt.Sprintf(`addPullRequestReview(input: {pullRequestId: %q}) { clientMutationId }`, issueID(t, f, "api", 14))},
 	} {

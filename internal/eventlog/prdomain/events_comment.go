@@ -358,12 +358,12 @@ func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
 		return
 	}
 	pr.reviews[ev.Seq] = &review{author: ev.Actor, state: p.State, body: p.Body}
-	pr.addComments(ev, p.Comments)
+	pr.addComments(ev, ev.Seq, p.Comments)
 }
 
-// addComments makes a new review's comments: each starts a thread or joins
-// the thread of the comment it answers.
-func (pr *pull) addComments(ev eventlog.Event, comments []InlineComment) {
+// addComments makes the event's comments in review: each starts a thread or
+// joins the thread of the comment it answers.
+func (pr *pull) addComments(ev eventlog.Event, review int64, comments []InlineComment) {
 	for i, c := range comments {
 		id := ids.Child(ev.Seq, i+1)
 		threadID := id
@@ -372,7 +372,7 @@ func (pr *pull) addComments(ev eventlog.Event, comments []InlineComment) {
 		} else {
 			pr.threads[id] = &thread{path: c.Path}
 		}
-		pr.reviewCmts[id] = &reviewComment{author: ev.Actor, thread: threadID, review: ev.Seq}
+		pr.reviewCmts[id] = &reviewComment{author: ev.Actor, thread: threadID, review: review}
 		pr.threads[threadID].comments = append(pr.threads[threadID].comments, id)
 	}
 }

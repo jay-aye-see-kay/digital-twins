@@ -186,6 +186,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReviewSubmitted:        handle(applyReviewSubmitted),
 		prdomain.TypeReviewStarted:          handle(applyReviewStarted),
 		prdomain.TypeReviewDeleted:          handle(applyReviewDeleted),
+		prdomain.TypeReviewCommentDrafted:   handle(applyReviewCommentDrafted),
 		prdomain.TypeReviewDismissed:        handle(applyReviewDismissed),
 		prdomain.TypeReviewEdited:           handle(applyReviewEdited),
 		prdomain.TypeReviewThreadResolved:   handle(applyThreadResolved),

@@ -382,6 +382,9 @@ func commentBumpRules() map[eventlog.Type]rule {
 		prdomain.TypeReviewSubmitted:      pull(true, "review_submitted, any state, and a reply in a thread"),
 		prdomain.TypeReviewStarted:        none(projection.Captured, "domain-pull-requests.md updatedAt: review_started (a pending review, 12 s)"),
 		prdomain.TypeReviewDeleted:        none(projection.Captured, "domain-pull-requests.md updatedAt: review_deleted (a pending review, 13 s)"),
+		// Card 122b. Believed: a comment added to a pending review bumps
+		// nothing, as starting one doesn't (captured); no capture adds one.
+		prdomain.TypeReviewCommentDrafted: none(projection.Believed, "domain-pull-requests.md updatedAt: review_comment_drafted (believed, as review_started)"),
 		prdomain.TypeReviewDismissed: {
 			Bumps: "the pull request (delayed) and the review", Delayed: true, Status: projection.Captured,
 			Source: "domain-pull-requests.md updatedAt: review_dismissed; the review's updatedAt becomes the dismissal's time",

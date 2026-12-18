@@ -22,7 +22,7 @@ Editing or deleting individual review comments, thread resolution (card 125); li
 
 ## Outcome
 
-Done 2026-12-18, except adding a thread or reply to a review that is already pending, left to [122b](../ready/122b-pending-review-threads.md).
+Done 2026-12-18, except adding a thread or reply to a review that is already pending, left to [122b](122b-pending-review-threads.md).
 
 - The eight mutations are in [`mutation_pr_review.go`](../../internal/github/graphql/mutation_pr_review.go): command handlers on the events REST's review writes append (`review_started`, `review_submitted`, `review_deleted`, `review_dismissed`, `review_edited`; a thread reply is a comment-only `review_submitted`, as REST's reply). Payloads come from the projection, including `reviewEdge` and `commentEdge` cursors.
 - Shared validation: the new [`internal/github/reviewwrite`](../../internal/github/reviewwrite/reviewwrite.go) holds every not-implemented case REST's review writes had (other commit, request for changes without a body, team asked, places, submission, dismissal, deletion, edit, reply). The REST handlers now use it with their wording unchanged; GraphQL turns the same cases into `NOT_IMPLEMENTED`.
