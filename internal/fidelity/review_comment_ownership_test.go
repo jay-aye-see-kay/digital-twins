@@ -126,9 +126,9 @@ func TestReviewReplyOwnership(t *testing.T) {
 // pulls/create-review and pulls/create-reply-for-review-comment: the twin
 // makes bravo's review (239) and alpha's reply to its comment (247) in the
 // lab's place, answering each with the recorded status and no
-// not-implemented, and the reply keeps the lab's identity: the lab's later
-// deletion of it (303, an operation the twin doesn't implement) still
-// applies, and no later step's status diverges but for operations the twin
+// not-implemented, and the reply keeps the lab's identity: the twin's own
+// deletion of it (303, pulls/delete-review-comment since card 126) finds
+// it, and no later step's status diverges but for operations the twin
 // doesn't implement. Claiming the reply without serving it fails the
 // replay, and so does telling it in both places.
 func TestReviewReplyOwnershipReplay(t *testing.T) {
@@ -175,5 +175,94 @@ func TestReviewReplyOwnershipReplay(t *testing.T) {
 	// names a review that isn't there, failing the replay.
 	if _, err := replayWith(without("pulls/create-reply-for-review-comment"), nil); !errors.Is(err, ErrReplay) {
 		t.Errorf("told and replayed: %v, want replay failure", err)
+	}
+}
+
+// The review comment edit and deletion and the review edit (card 126):
+// pulls/update-review-comment, pulls/delete-review-comment and
+// pulls/update-review each claim their type wherever a recording sends
+// them; pr-bumps is the one replayed recording that does.
+
+var (
+	reviewCommentPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/comments/[^/]+$`)
+	reviewPath        = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews/[^/]+$`)
+)
+
+// reviewEditOps are card 126's operations, with the type each claims.
+func reviewEditOps() map[string][]eventlog.Type {
+	return map[string][]eventlog.Type{
+		"pulls/update-review-comment": {prdomain.TypeReviewCommentEdited},
+		"pulls/delete-review-comment": {prdomain.TypeReviewCommentDeleted},
+		"pulls/update-review":         {prdomain.TypeReviewEdited},
+	}
+}
+
+// TestReviewEditOwnership: claiming card 126's operations moves exactly
+// pr-bumps' three acts out of the lab (bravo's comment edit at 03:51:57,
+// its review edit at 03:52:04, alpha's deletion of its reply at 03:52:24)
+// and nothing of review-extras.
+func TestReviewEditOwnership(t *testing.T) {
+	plan, err := lab.NewPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := claimed(reviewEditOps())
+	seed, changed := plan.Without(scPRBumps, claim)
+	if !changed {
+		t.Fatal("nothing moved")
+	}
+	want := []string{
+		"review_comment_deleted 2026-11-29T03:52:24Z",
+		"review_comment_edited 2026-11-29T03:51:57Z",
+		"review_edited 2026-11-29T03:52:04Z",
+	}
+	removed := removedTypes(t, plan.Seed(), seed)
+	slices.Sort(removed)
+	if !slices.Equal(removed, want) {
+		t.Errorf("removed %v, want %v", removed, want)
+	}
+	if _, changed := plan.Without(scReviewExtras, claim); changed {
+		t.Error("review-extras lost an act to card 126's operations")
+	}
+}
+
+// TestReviewEditOwnershipReplay replays pr-bumps with the twin's own
+// review comment edit (271), review edit (279) and reply deletion (303):
+// each answers with the recorded status and no not-implemented. Claiming
+// them without serving them fails the replay; telling the deletion in both
+// places leaves the twin's DELETE nothing to delete, which 303 shows.
+func TestReviewEditOwnershipReplay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("replays pr-bumps")
+	}
+	results, err := replayWith(WriteEffects, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		n      int
+		method string
+		path   *regexp.Regexp
+	}{{271, http.MethodPatch, reviewCommentPath}, {279, http.MethodPut, reviewPath}, {303, http.MethodDelete, reviewCommentPath}} {
+		r := step(results, c.n)
+		if r.Step.N != c.n || r.Step.Kind != KindWrite || r.Step.Request.Method != c.method || !c.path.MatchString(r.Step.Request.Path) {
+			t.Fatalf("step %d: not a replayed %s of %s", c.n, c.method, c.path)
+		}
+		for _, d := range r.Divergences {
+			if d.Where == "status" || d.NotImplemented != "" {
+				t.Errorf("step %d: %s", c.n, d)
+			}
+		}
+	}
+	unserved := unservedREST(http.MethodPatch, reviewCommentPath, "pulls/update-review-comment")
+	if _, err := replayWith(WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/update-review-comment") {
+		t.Errorf("claimed but unimplemented: %v", err)
+	}
+	told, err := replayWith(without("pulls/delete-review-comment"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moreDivergences(told, results, 303) == 0 {
+		t.Error("told and replayed: the twin's deletion at 303 matches, want it to find the comment gone")
 	}
 }

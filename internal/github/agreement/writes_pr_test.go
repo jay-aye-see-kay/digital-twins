@@ -325,6 +325,29 @@ func TestReviewReplyReadsBackAcrossAPIs(t *testing.T) {
 	reviewCommentsAgree(t, w)
 }
 
+// TestReviewCommentEditsReadBackAcrossAPIs (milestone 4, card 126:
+// pulls/update-review-comment, pulls/delete-review-comment,
+// pulls/update-review): alice comments on a range of acme/api#7 and edits
+// it, replies to it and deletes the reply (its comment-only review goes
+// with it), and submits a comment-only review with a body and edits that.
+// Every kind of viewer reads the reviews, their comments and the review
+// comments the same through both APIs.
+func TestReviewCommentEditsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	own := w.send("range", http.MethodPost, "/repos/acme/api/pulls/7/comments", `{"commit_id":"`+w.head7()+`","path":"middleware.go","start_line":11,"line":13,"body":"A range."}`, http.StatusCreated)
+	if r := w.send("edit the range", http.MethodPatch, fmt.Sprint("/repos/acme/api/pulls/comments/", own["id"]), `{"body":"A range, edited."}`, http.StatusOK); r["body"] != "A range, edited." {
+		t.Fatalf("the edit: %v", r)
+	}
+	reply := w.send("reply", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/comments/%v/replies", own["id"]), `{"body":"Gone soon."}`, http.StatusCreated)
+	w.send("delete the reply", http.MethodDelete, fmt.Sprint("/repos/acme/api/pulls/comments/", reply["id"]), "", http.StatusNoContent)
+	review := w.send("review", http.MethodPost, "/repos/acme/api/pulls/7/reviews", `{"event":"COMMENT","body":"Review body."}`, http.StatusOK)
+	if r := w.send("edit the review", http.MethodPut, fmt.Sprint("/repos/acme/api/pulls/7/reviews/", review["id"]), `{"body":"Review body, edited."}`, http.StatusOK); r["body"] != "Review body, edited." {
+		t.Fatalf("the review's edit: %v", r)
+	}
+	reviewCommentsAgree(t, w)
+}
+
 // TestPullMergeReadsBackAcrossAPIs (milestone 4, pulls/merge): bob approves
 // acme/api#7 and alice merges it with a merge commit over REST. Every kind
 // of viewer reads the pull request (merged, its merge commit, merged by

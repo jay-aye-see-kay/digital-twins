@@ -437,6 +437,10 @@ type PullsDeletePendingReviewRes interface {
 	pullsDeletePendingReviewRes()
 }
 
+type PullsDeleteReviewCommentRes interface {
+	pullsDeleteReviewCommentRes()
+}
+
 type PullsDismissReviewRes interface {
 	pullsDismissReviewRes()
 }
@@ -495,6 +499,10 @@ type PullsUpdateBranchRes interface {
 
 type PullsUpdateRes interface {
 	pullsUpdateRes()
+}
+
+type PullsUpdateReviewRes interface {
+	pullsUpdateReviewRes()
 }
 
 type RateLimitGetRes interface {

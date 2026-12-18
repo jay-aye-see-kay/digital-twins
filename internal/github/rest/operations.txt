@@ -368,3 +368,9 @@ pulls/merge
 pulls/update-branch
 pulls/merge-async
 pulls/get-merge-async-result
+# A review comment's body edited, and a review comment deleted, by its author
+# (or, deleting, someone with write); a submitted review's body edited by its
+# author (docs/rest-pull-requests.md#writes)
+pulls/update-review-comment
+pulls/delete-review-comment
+pulls/update-review

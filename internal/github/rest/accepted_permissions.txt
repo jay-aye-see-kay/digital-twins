@@ -345,6 +345,12 @@ pulls/create-review-comment                    | pull_requests=write
 # required for GitHub Apps" lists replying to a review comment under pull
 # requests.
 pulls/create-reply-for-review-comment          | pull_requests=write
+# Believed, as for pulls/create-review-comment: GitHub's "Permissions
+# required for GitHub Apps" lists editing and deleting a review comment, and
+# updating a review, under pull requests (card 126).
+pulls/update-review-comment                    | pull_requests=write
+pulls/delete-review-comment                    | pull_requests=write
+pulls/update-review                            | pull_requests=write
 # Believed: GitHub's "Permissions required for GitHub Apps" lists merging a
 # pull request under contents, as for repos/merge.
 pulls/merge                                    | contents=write

@@ -2249,6 +2249,15 @@ func (UnimplementedHandler) PullsDeletePendingReview(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// PullsDeleteReviewComment implements pulls/delete-review-comment operation.
+//
+// Deletes a review comment.
+//
+// DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}
+func (UnimplementedHandler) PullsDeleteReviewComment(ctx context.Context, params PullsDeleteReviewCommentParams) (r PullsDeleteReviewCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PullsDismissReview implements pulls/dismiss-review operation.
 //
 // Dismisses a specified review on a pull request.
@@ -2727,6 +2736,50 @@ func (UnimplementedHandler) PullsUpdate(ctx context.Context, req OptPullsUpdateR
 //
 // PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch
 func (UnimplementedHandler) PullsUpdateBranch(ctx context.Context, req OptNilPullsUpdateBranchReq, params PullsUpdateBranchParams) (r PullsUpdateBranchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PullsUpdateReview implements pulls/update-review operation.
+//
+// Updates the contents of a specified review summary comment.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) PullsUpdateReview(ctx context.Context, req *PullsUpdateReviewReq, params PullsUpdateReviewParams) (r PullsUpdateReviewRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PullsUpdateReviewComment implements pulls/update-review-comment operation.
+//
+// Edits the content of a specified review comment.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// PATCH /repos/{owner}/{repo}/pulls/comments/{comment_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) PullsUpdateReviewComment(ctx context.Context, req *PullsUpdateReviewCommentReq, params PullsUpdateReviewCommentParams) (r *PullRequestReviewComment, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

@@ -314,6 +314,14 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// attributes to pulls/create-reply-for-review-comment (pr-bumps 247;
 	// bump-timing's 082 isn't replayed).
 	"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted},
+	// Card 126: a review comment edited and deleted, and a review's body
+	// edited. Each lab act of these types in a recording that sends the
+	// operation is its request: review_comment_edited is pr-bumps' PATCH
+	// (271), review_edited its PUT (279) and review_comment_deleted its
+	// DELETE of alpha's reply (303); bump-timing's edit (117) isn't replayed.
+	"pulls/update-review-comment": {prdomain.TypeReviewCommentEdited},
+	"pulls/delete-review-comment": {prdomain.TypeReviewCommentDeleted},
+	"pulls/update-review":         {prdomain.TypeReviewEdited},
 	// Card 122: the review mutations, on the same events as REST's review
 	// writes. No recording sends one, so they claim no lab act.
 	"Mutation.addPullRequestReview":     {prdomain.TypeReviewSubmitted, prdomain.TypeReviewStarted},
@@ -351,8 +359,8 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// review_thread_unresolved act is a mutation's (no REST operation
 	// resolves a thread): pr-bumps 287 and 295; bump-timing's 152 isn't
 	// replayed. The review comment mutations' types are claimed also by REST
-	// (pulls/update-review-comment, pulls/delete-review-comment) once card
-	// 126 implements them; no recording sends these mutations.
+	// (pulls/update-review-comment, pulls/delete-review-comment, card 126);
+	// no recording sends these mutations.
 	"Mutation.resolveReviewThread":            {prdomain.TypeReviewThreadResolved},
 	"Mutation.unresolveReviewThread":          {prdomain.TypeReviewThreadUnresolved},
 	"Mutation.updatePullRequestReviewComment": {prdomain.TypeReviewCommentEdited},

@@ -82,7 +82,7 @@ No capture sends one of these mutations, so all of it is **believed**, from the 
 
 ## Threads, comments and viewed files
 
-Card 125's mutations ([`mutation_pr_thread.go`](../internal/github/graphql/mutation_pr_thread.go)) finish milestone 4's 30: each is implemented or refuses every case by name. The refusals card 126's REST writes of the same causes will share are in [`reviewwrite`](../internal/github/reviewwrite/reviewwrite.go) (`Resolution`, `CommentEdit`, `CommentDeletion`).
+Card 125's mutations ([`mutation_pr_thread.go`](../internal/github/graphql/mutation_pr_thread.go)) finish milestone 4's 30: each is implemented or refuses every case by name. The refusals they share with card 126's REST writes of the same causes (`pulls/update-review-comment`, `pulls/delete-review-comment`, `pulls/update-review`, [REST writes](rest-pull-requests.md#writes)) are in [`reviewwrite`](../internal/github/reviewwrite/reviewwrite.go) (`Resolution`, `CommentEdit`, `CommentDeletion`, `Edit`).
 
 | Mutation | Event | Payload |
 | --- | --- | --- |

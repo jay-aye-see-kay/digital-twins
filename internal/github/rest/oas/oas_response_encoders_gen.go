@@ -6425,6 +6425,30 @@ func encodePullsDeletePendingReviewResponse(response PullsDeletePendingReviewRes
 	}
 }
 
+func encodePullsDeleteReviewCommentResponse(response PullsDeleteReviewCommentRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *PullsDeleteReviewCommentNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *BasicError:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(404)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodePullsDismissReviewResponse(response PullsDismissReviewRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *PullRequestReview:
@@ -7425,6 +7449,50 @@ func encodePullsUpdateBranchResponse(response PullsUpdateBranchRes, w http.Respo
 	default:
 		return errors.Errorf("unexpected response type: %T", response)
 	}
+}
+
+func encodePullsUpdateReviewResponse(response PullsUpdateReviewRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *PullRequestReview:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ValidationErrorSimple:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(422)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodePullsUpdateReviewCommentResponse(response *PullRequestReviewComment, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
 }
 
 func encodeRateLimitGetResponse(response RateLimitGetRes, w http.ResponseWriter) error {

@@ -7420,6 +7420,7 @@ func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsCreateReviewCommentRes()                    {}
 func (*BasicError) pullsCreateReviewRes()                           {}
 func (*BasicError) pullsDeletePendingReviewRes()                    {}
+func (*BasicError) pullsDeleteReviewCommentRes()                    {}
 func (*BasicError) pullsDismissReviewRes()                          {}
 func (*BasicError) pullsGetReviewCommentRes()                       {}
 func (*BasicError) pullsGetReviewRes()                              {}
@@ -44705,6 +44706,7 @@ func (*PullRequestReview) pullsDeletePendingReviewRes() {}
 func (*PullRequestReview) pullsDismissReviewRes()       {}
 func (*PullRequestReview) pullsGetReviewRes()           {}
 func (*PullRequestReview) pullsSubmitReviewRes()        {}
+func (*PullRequestReview) pullsUpdateReviewRes()        {}
 
 // Pull Request Review Comments are comments on a portion of the Pull Request's diff.
 // Ref: #/components/schemas/pull-request-review-comment
@@ -46938,6 +46940,11 @@ func (s *PullsCreateReviewReqEvent) UnmarshalText(data []byte) error {
 	}
 }
 
+// PullsDeleteReviewCommentNoContent is response for PullsDeleteReviewComment operation.
+type PullsDeleteReviewCommentNoContent struct{}
+
+func (*PullsDeleteReviewCommentNoContent) pullsDeleteReviewCommentRes() {}
+
 type PullsDismissReviewReq struct {
 	// The message for the pull request review dismissal.
 	Message string                        `json:"message"`
@@ -47880,6 +47887,36 @@ func (s *PullsUpdateReqState) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type PullsUpdateReviewCommentReq struct {
+	// The text of the reply to the review comment.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *PullsUpdateReviewCommentReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *PullsUpdateReviewCommentReq) SetBody(val string) {
+	s.Body = val
+}
+
+type PullsUpdateReviewReq struct {
+	// The body text of the pull request review.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *PullsUpdateReviewReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *PullsUpdateReviewReq) SetBody(val string) {
+	s.Body = val
 }
 
 // Ref: #/components/schemas/rate-limit
@@ -61408,6 +61445,7 @@ func (*ValidationErrorSimple) pullsCreateReviewRes()                     {}
 func (*ValidationErrorSimple) pullsDeletePendingReviewRes()              {}
 func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
+func (*ValidationErrorSimple) pullsUpdateReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 
 // Ref: #/components/schemas/verification

@@ -189,6 +189,8 @@ func gateBodies() map[string]string {
 		"pulls/dismiss-review":                  `{"message":"x"}`,                                                  // milestone 4
 		"pulls/create-review-comment":           `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
 		"pulls/create-reply-for-review-comment": `{"body":"x"}`,                                                     // milestone 4
+		"pulls/update-review-comment":           `{"body":"x"}`,                                                     // card 126
+		"pulls/update-review":                   `{"body":"x"}`,                                                     // card 126
 	}
 }
 
