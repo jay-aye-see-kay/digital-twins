@@ -3,12 +3,12 @@ package rest
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -92,26 +92,14 @@ func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitRev
 // r, or the operation's answer to what of it the twin doesn't model, before
 // anything is appended.
 func (s *service) submissionSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, r prproj.Review, b *oas.PullsSubmitReviewReq) (eventlog.Payload, error) {
-	if r.State != prproj.ReviewPending {
-		return nil, x.unrecorded("submitting a review that is already submitted")()
-	}
-	if !strings.EqualFold(r.CommitSHA, p.HeadSHA) {
-		return nil, x.notImplemented("submitting a pending review started on an earlier head (whether its commit_id moves to the head isn't modelled)")
-	}
 	body, sent := b.Body.Get()
-	if sent && body == "" && r.Body != "" {
-		return nil, x.notImplemented("an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)")
-	}
 	// The two operations' events are the same enum, generated twice.
 	state := reviewState(oas.PullsCreateReviewReqEvent(b.Event))
-	if state == prdomain.ChangesRequested && body == "" && r.Body == "" {
-		return nil, x.unrecorded("a request for changes without a body")()
+	if u := reviewwrite.Submission(p, r, state, body, sent); u != nil {
+		return nil, x.unsupported(u)
 	}
-	switch team, err := s.pulls.TeamReviewRequested(ctx, v, p.ID); {
-	case err != nil:
-		return nil, fmt.Errorf("team review requests: %w", err)
-	case team:
-		return nil, x.notImplemented("a review while a team is asked to review (whether it ends the team's request isn't modelled)")
+	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
+		return nil, err
 	}
 	return prdomain.ReviewSubmitted{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, State: state, Body: body}, nil
 }

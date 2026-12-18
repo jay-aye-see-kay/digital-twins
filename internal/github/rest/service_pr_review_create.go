@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -61,14 +61,19 @@ const msgOwnApproval = "Review Can not approve your own pull request"
 
 // reviewState is the domain's verdict for a review's event.
 func reviewState(e oas.PullsCreateReviewReqEvent) prdomain.ReviewState {
-	switch e {
-	case oas.PullsCreateReviewReqEventAPPROVE:
-		return prdomain.Approved
-	case oas.PullsCreateReviewReqEventREQUESTCHANGES:
-		return prdomain.ChangesRequested
-	case oas.PullsCreateReviewReqEventCOMMENT:
+	if state, ok := reviewwrite.Verdict(string(e)); ok {
+		return state
 	}
 	return prdomain.Commented
+}
+
+// unsupported is a review write's answer to what the twin refuses before
+// appending (reviewwrite, shared with GraphQL): a named 501.
+func (x *exchange) unsupported(u *reviewwrite.Unsupported) error {
+	if u.Unrecorded {
+		return x.unrecorded(u.What)()
+	}
+	return x.notImplemented(u.What)
 }
 
 // PullsCreateReview is POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews:
@@ -123,8 +128,10 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 // it the twin doesn't model, before anything is appended. state is "" for
 // a pending review.
 func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b oas.PullsCreateReviewReq) (eventlog.Payload, prdomain.ReviewState, error) {
-	if c, ok := b.CommitID.Get(); ok && !strings.EqualFold(c, p.HeadSHA) {
-		return nil, "", x.notImplemented("a review of a commit other than the pull request's head")
+	if c, ok := b.CommitID.Get(); ok {
+		if u := reviewwrite.OtherCommit("a review of", &c, p.HeadSHA); u != nil {
+			return nil, "", x.unsupported(u)
+		}
 	}
 	comments := make([]prdomain.InlineComment, len(b.Comments))
 	for i, c := range b.Comments {
@@ -140,8 +147,8 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 		return prdomain.ReviewStarted{Repo: repo, Number: p.Number, Body: body, Comments: comments}, "", nil
 	}
 	state := reviewState(event)
-	if state == prdomain.ChangesRequested && body == "" {
-		return nil, "", x.unrecorded("a request for changes without a body")()
+	if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
+		return nil, "", x.unsupported(u)
 	}
 	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
 		return nil, "", err
@@ -154,11 +161,12 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 // team's request isn't modelled (a user's own request ends, believed from
 // the description of pulls/list-requested-reviewers).
 func (s *service) noTeamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, what string) error {
-	switch team, err := s.pulls.TeamReviewRequested(ctx, v, p.ID); {
-	case err != nil:
+	team, err := s.pulls.TeamReviewRequested(ctx, v, p.ID)
+	if err != nil {
 		return fmt.Errorf("team review requests: %w", err)
-	case team:
-		return x.notImplemented(what + " while a team is asked to review (whether it ends the team's request isn't modelled)")
+	}
+	if u := reviewwrite.TeamAsked(team, what); u != nil {
+		return x.unsupported(u)
 	}
 	return nil
 }
@@ -166,23 +174,13 @@ func (s *service) noTeamAsked(ctx context.Context, x *exchange, v auth.Viewer, p
 // inlineCommentSent is one of a review's comments as the event places it: a
 // line (or a range ending at it) on a side of the diff now.
 func inlineCommentSent(x *exchange, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
-	switch {
-	case c.Position.Set:
-		return prdomain.InlineComment{}, x.notImplemented("a review comment by diff position (give line and side)")
-	case !c.Line.Set:
-		return prdomain.InlineComment{}, x.unrecorded("a review comment with neither line nor position")()
+	ic, u := reviewwrite.Place{
+		Path: c.Path, Body: c.Body, Position: c.Position.Set,
+		Line: c.Line.Value, LineSet: c.Line.Set, StartLine: c.StartLine.Value, StartLineSet: c.StartLine.Set,
+		Side: c.Side.Or(""), StartSide: c.StartSide.Or(""),
+	}.Comment()
+	if u != nil {
+		return prdomain.InlineComment{}, x.unsupported(u)
 	}
-	if c.StartLine.Set && c.StartLine.Value < 1 {
-		return prdomain.InlineComment{}, x.unrecorded("a review comment's start_line below 1")()
-	}
-	side := prdomain.Side(c.Side.Or(""))
-	if ss, ok := c.StartSide.Get(); ok {
-		switch {
-		case !c.StartLine.Set:
-			return prdomain.InlineComment{}, x.unrecorded("a review comment's start_side without start_line")()
-		case prdomain.Side(ss) != (prdomain.InlineComment{Side: side}).SideOrDefault():
-			return prdomain.InlineComment{}, x.notImplemented("a review comment's range across the diff's sides (start_side other than side)")
-		}
-	}
-	return prdomain.InlineComment{Path: c.Path, Line: c.Line.Value, StartLine: c.StartLine.Or(0), Side: side, Body: c.Body}, nil
+	return ic, nil
 }

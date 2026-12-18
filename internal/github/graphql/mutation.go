@@ -233,6 +233,16 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	// list for an App (believed); a bot's toggle isn't modelled.
 	"convertPullRequestToDraft":     {auth.BotUnmodelled, pullsWrite},
 	"markPullRequestReadyForReview": {auth.BotUnmodelled, pullsWrite},
+	// Card 122: the review mutations, pull_requests=write as REST's review
+	// writes (believed); a bot's review isn't modelled.
+	"addPullRequestReview":            {auth.BotUnmodelled, pullsWrite},
+	"submitPullRequestReview":         {auth.BotUnmodelled, pullsWrite},
+	"deletePullRequestReview":         {auth.BotUnmodelled, pullsWrite},
+	"dismissPullRequestReview":        {auth.BotUnmodelled, pullsWrite},
+	"updatePullRequestReview":         {auth.BotUnmodelled, pullsWrite},
+	"addPullRequestReviewThread":      {auth.BotUnmodelled, pullsWrite},
+	"addPullRequestReviewThreadReply": {auth.BotUnmodelled, pullsWrite},
+	"addPullRequestReviewComment":     {auth.BotUnmodelled, pullsWrite},
 }
 
 var (

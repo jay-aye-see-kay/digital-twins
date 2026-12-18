@@ -1240,6 +1240,35 @@ Mutation.markPullRequestReadyForReview
 MarkPullRequestReadyForReviewPayload.clientMutationId
 MarkPullRequestReadyForReviewPayload.pullRequest
 
+# The review mutations (card 122, mutation_pr_review.go): on REST's review
+# writes' events; no capture sends one (believed).
+Mutation.addPullRequestReview
+AddPullRequestReviewPayload.clientMutationId
+AddPullRequestReviewPayload.pullRequestReview
+AddPullRequestReviewPayload.reviewEdge
+Mutation.submitPullRequestReview
+SubmitPullRequestReviewPayload.clientMutationId
+SubmitPullRequestReviewPayload.pullRequestReview
+Mutation.deletePullRequestReview
+DeletePullRequestReviewPayload.clientMutationId
+DeletePullRequestReviewPayload.pullRequestReview
+Mutation.dismissPullRequestReview
+DismissPullRequestReviewPayload.clientMutationId
+DismissPullRequestReviewPayload.pullRequestReview
+Mutation.updatePullRequestReview
+UpdatePullRequestReviewPayload.clientMutationId
+UpdatePullRequestReviewPayload.pullRequestReview
+Mutation.addPullRequestReviewThread
+AddPullRequestReviewThreadPayload.clientMutationId
+AddPullRequestReviewThreadPayload.thread
+Mutation.addPullRequestReviewThreadReply
+AddPullRequestReviewThreadReplyPayload.clientMutationId
+AddPullRequestReviewThreadReplyPayload.comment
+Mutation.addPullRequestReviewComment
+AddPullRequestReviewCommentPayload.clientMutationId
+AddPullRequestReviewCommentPayload.comment
+AddPullRequestReviewCommentPayload.commentEdge
+
 # Search for issues (card 098): search(type: ISSUE) over issues and pull
 # requests. The counts of the types not searched are 0 (believed); textMatches
 # is not served.

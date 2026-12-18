@@ -1,0 +1,204 @@
+// Package reviewwrite is what REST's and GraphQL's review writes share
+// (milestone 4, docs/rest-pull-requests.md#writes,
+// docs/graphql-pull-requests.md#reviews): which of what a caller sends, or of
+// the state it is sent in, the twin doesn't model, or has no capture of
+// GitHub's answer to, decided before anything is appended. Each API answers
+// an Unsupported its own way: REST a named 501, GraphQL NOT_IMPLEMENTED.
+//
+// The domain (prdomain.ReviewSubmitted, ReviewStarted, ReviewDismissed,
+// ReviewEdited, ReviewDeleted) holds the rules; this package only names the
+// cases it can't hold, or that no capture shows GitHub answer, so both APIs
+// refuse the same cases with the same words.
+package reviewwrite
+
+import (
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+)
+
+// Unsupported is a review write the twin refuses before appending: What it
+// is, and whether GitHub has an answer no capture shows (Unrecorded, REST's
+// "GitHub's answer to ...") or the twin doesn't model the case at all.
+type Unsupported struct {
+	What       string
+	Unrecorded bool
+}
+
+func notModelled(what string) *Unsupported { return &Unsupported{What: what} }
+
+func unrecorded(what string) *Unsupported { return &Unsupported{What: what, Unrecorded: true} }
+
+// Verdict is the review state an event names ("APPROVE", "REQUEST_CHANGES"
+// or "COMMENT", as both APIs spell them). ok is false for anything else:
+// GraphQL's DISMISS, which isn't modelled as a submission.
+func Verdict(event string) (prdomain.ReviewState, bool) {
+	switch event {
+	case "APPROVE":
+		return prdomain.Approved, true
+	case "REQUEST_CHANGES":
+		return prdomain.ChangesRequested, true
+	case "COMMENT":
+		return prdomain.Commented, true
+	}
+	return "", false
+}
+
+// OtherCommit refuses what ("a review of", "a review comment on") a commit
+// sent other than the pull request's head: GitHub places its comments on
+// that commit's diff, the event on the head's. A nil commit wasn't sent,
+// and is the head.
+func OtherCommit(what string, sent *string, head string) *Unsupported {
+	if sent == nil || strings.EqualFold(*sent, head) {
+		return nil
+	}
+	return notModelled(what + " a commit other than the pull request's head")
+}
+
+// ChangesWithoutBody refuses a request for changes with no body sent or
+// pending: create-review's description requires one, and GitHub's answer
+// isn't captured.
+func ChangesWithoutBody(state prdomain.ReviewState, body string) *Unsupported {
+	if state == prdomain.ChangesRequested && body == "" {
+		return unrecorded("a request for changes without a body")
+	}
+	return nil
+}
+
+// TeamAsked refuses what, a review submitted, while a team is asked to
+// review: whether it ends the team's request isn't modelled (a user's own
+// request ends, believed from the description of
+// pulls/list-requested-reviewers).
+func TeamAsked(team bool, what string) *Unsupported {
+	if team {
+		return notModelled(what + " while a team is asked to review (whether it ends the team's request isn't modelled)")
+	}
+	return nil
+}
+
+// Place is a new thread's first comment as a caller sends it: a line, or a
+// range ending at it, on a side of the diff now. The *Set fields say what
+// was sent.
+type Place struct {
+	Path, Body string
+	// Position is a diff position sent (REST's position), which the twin
+	// doesn't place.
+	Position              bool
+	Line, StartLine       int
+	LineSet, StartLineSet bool
+	// Side and StartSide are "" when not sent.
+	Side, StartSide string
+}
+
+// Comment is the place as the event holds it, or what of it the twin
+// refuses.
+func (c Place) Comment() (prdomain.InlineComment, *Unsupported) {
+	switch {
+	case c.Position:
+		return prdomain.InlineComment{}, notModelled("a review comment by diff position (give line and side)")
+	case !c.LineSet:
+		return prdomain.InlineComment{}, unrecorded("a review comment with neither line nor position")
+	case c.StartLineSet && c.StartLine < 1:
+		return prdomain.InlineComment{}, unrecorded("a review comment's start_line below 1")
+	}
+	side := prdomain.Side(c.Side)
+	if c.StartSide != "" {
+		switch {
+		case !c.StartLineSet:
+			return prdomain.InlineComment{}, unrecorded("a review comment's start_side without start_line")
+		case prdomain.Side(c.StartSide) != (prdomain.InlineComment{Side: side}).SideOrDefault():
+			return prdomain.InlineComment{}, notModelled("a review comment's range across the diff's sides (start_side other than side)")
+		}
+	}
+	start := 0
+	if c.StartLineSet {
+		start = c.StartLine
+	}
+	return prdomain.InlineComment{Path: c.Path, Line: c.Line, StartLine: start, Side: side, Body: c.Body}, nil
+}
+
+// FileComment is a file-level comment on path, refused if it also names a
+// place in the file (whether GitHub ignores it isn't captured).
+func FileComment(path, body string, namesPlace bool) (prdomain.InlineComment, *Unsupported) {
+	if namesPlace {
+		return prdomain.InlineComment{}, notModelled("a file-level review comment that names a line, range, position or side")
+	}
+	return prdomain.InlineComment{Path: path, SubjectType: prdomain.OnFile, Body: body}, nil
+}
+
+// Submission refuses submitting the pending review r of p with state and
+// the body sent (bodySent: one was sent, maybe empty) where the twin
+// doesn't model it or no capture shows GitHub's answer. The team check is
+// TeamAsked's.
+func Submission(p prproj.Pull, r prproj.Review, state prdomain.ReviewState, body string, bodySent bool) *Unsupported {
+	switch {
+	case r.State != prproj.ReviewPending:
+		return unrecorded("submitting a review that is already submitted")
+	case !strings.EqualFold(r.CommitSHA, p.HeadSHA):
+		return notModelled("submitting a pending review started on an earlier head (whether its commit_id moves to the head isn't modelled)")
+	case bodySent && body == "" && r.Body != "":
+		return notModelled("an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)")
+	}
+	if body == "" {
+		return ChangesWithoutBody(state, r.Body)
+	}
+	return nil
+}
+
+// Dismissal refuses each dismissal of r the domain refuses and no capture
+// shows GitHub's answer to.
+func Dismissal(p prproj.Pull, r prproj.Review, message string) *Unsupported {
+	switch {
+	case !p.Repository.Permission.AtLeast(orgdomain.Write):
+		return unrecorded("dismissing a review without write")
+	case r.State == prproj.ReviewPending:
+		return unrecorded("dismissing a pending review")
+	case r.State == prproj.ReviewCommented:
+		return unrecorded("dismissing a comment-only review")
+	case r.State == prproj.ReviewDismissed:
+		return unrecorded("dismissing a review already dismissed")
+	case strings.TrimSpace(message) == "":
+		return unrecorded("a dismissal with an empty or blank message")
+	}
+	return nil
+}
+
+// Deletion refuses deleting a submitted review (the description documents
+// a 422 with no body; no capture shows it).
+func Deletion(r prproj.Review) *Unsupported {
+	if r.State != prproj.ReviewPending {
+		return unrecorded("deleting a submitted review")
+	}
+	return nil
+}
+
+// Edit refuses each edit of r's body the domain refuses and no capture shows
+// GitHub's answer to: someone else's review, a pending one (the twin gives a
+// pending review its body when it is submitted) and an empty or blank body.
+func Edit(viewer string, r prproj.Review, body string) *Unsupported {
+	switch {
+	case !strings.EqualFold(r.Author.Login, viewer):
+		return unrecorded("editing someone else's review")
+	case r.State == prproj.ReviewPending:
+		return notModelled("editing a pending review's body (submit it with the body instead)")
+	case strings.TrimSpace(body) == "":
+		return unrecorded("a review edit with an empty or blank body")
+	}
+	return nil
+}
+
+// Reply refuses a reply to c: to a reply (REST's description: "Replies to
+// replies are not supported"; GitHub's answer isn't captured), and to a
+// comment of the viewer's own pending review (the domain refuses it, as a
+// reply joining a pending review isn't modelled).
+func Reply(c prproj.ReviewComment) *Unsupported {
+	switch {
+	case c.ReplyToID != 0:
+		return notModelled("a reply to a reply (the description says replies to replies are not supported)")
+	case c.PublishedAt == nil:
+		return unrecorded("a reply to a comment of a pending review")
+	}
+	return nil
+}

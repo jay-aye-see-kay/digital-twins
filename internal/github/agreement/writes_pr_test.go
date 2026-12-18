@@ -173,13 +173,14 @@ func TestReviewSubmitReadsBackAcrossAPIs(t *testing.T) {
 	if r["state"] != "COMMENTED" || r["id"] != pending["id"] {
 		t.Fatalf("the submitted review: %v", r)
 	}
-	reviewsAgree(t, w, "acme/api#7", "owen", "alice", "dana", "erin", "")
+	reviewsAgree(t, w, "owen", "alice", "dana", "erin", "")
 }
 
-// reviewsAgree compares subject's reviews, each by ID, their comments, the
-// pull request's review comments and the pull request as each of who.
-func reviewsAgree(t *testing.T, w *issueWriter, subject string, who ...string) {
+// reviewsAgree compares acme/api#7's reviews, each by ID, their comments,
+// the pull request's review comments and the pull request as each of who.
+func reviewsAgree(t *testing.T, w *issueWriter, who ...string) {
 	t.Helper()
+	const subject = "acme/api#7"
 	for _, e := range []string{"pull request reviews", "pull request reviews by ID", "comments of each review", "pull request review comments", "pull request"} {
 		entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
 	}
@@ -196,7 +197,7 @@ func (w *issueWriter) pendingOn7() map[string]any {
 	if pending["state"] != "PENDING" {
 		w.t.Fatalf("the pending review: %v", pending)
 	}
-	reviewsAgree(w.t, w, "acme/api#7", "owen", "dana", "erin", "")
+	reviewsAgree(w.t, w, "owen", "dana", "erin", "")
 	return pending
 }
 
@@ -245,17 +246,18 @@ func TestReviewDeleteReadsBackAcrossAPIs(t *testing.T) {
 	if r["state"] != "PENDING" || r["id"] != pending["id"] {
 		t.Fatalf("the deleted review: %v", r)
 	}
-	reviewsAgree(t, w, "acme/api#7", "owen", "alice", "dana", "erin", "")
+	reviewsAgree(t, w, "owen", "alice", "dana", "erin", "")
 }
 
-// reviewCommentsAgree compares subject's reviews, each by ID, their
+// reviewCommentsAgree compares acme/api#7's reviews, each by ID, their
 // comments, the pull request's review comments, each by ID, the
 // repository's review comments and the pull request as every kind of
 // viewer.
-func reviewCommentsAgree(t *testing.T, w *issueWriter, subject string) {
+func reviewCommentsAgree(t *testing.T, w *issueWriter) {
 	t.Helper()
+	const subject = "acme/api#7"
 	who := []string{"owen", "alice", "dana", "erin", ""}
-	reviewsAgree(t, w, subject, who...)
+	reviewsAgree(t, w, who...)
 	entityAgrees(t, w.en, entityNamed(t, "review comments by ID"), subject, who...)
 	entityAgrees(t, w.en, entityNamed(t, "repository review comments"), "acme/api", who...)
 }
@@ -290,7 +292,7 @@ func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
 	if reply.status != http.StatusCreated || obj(reply.body)["in_reply_to_id"] != r["id"] {
 		t.Fatalf("dana's reply: %d %s", reply.status, reply.raw)
 	}
-	reviewCommentsAgree(t, w, "acme/api#7")
+	reviewCommentsAgree(t, w)
 }
 
 // TestReviewReplyReadsBackAcrossAPIs (milestone 4,
@@ -320,7 +322,7 @@ func TestReviewReplyReadsBackAcrossAPIs(t *testing.T) {
 	if r := w.send("reply to the range", http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/7/comments/%v/replies", own["id"]), `{"body":"And another thing."}`, http.StatusCreated); r["in_reply_to_id"] != own["id"] || r["start_line"] != own["start_line"] {
 		t.Fatalf("the reply to the range: %v", r)
 	}
-	reviewCommentsAgree(t, w, "acme/api#7")
+	reviewCommentsAgree(t, w)
 }
 
 // TestPullMergeReadsBackAcrossAPIs (milestone 4, pulls/merge): bob approves

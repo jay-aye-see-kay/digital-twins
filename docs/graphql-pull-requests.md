@@ -30,6 +30,25 @@ flowchart LR
 
 A closed or merged pull request, a redundant toggle, an archived repository, a viewer blocked by the repository owner, or a node of another type is `NOT_IMPLEMENTED` before any event is appended. Invisible or missing IDs are `NOT_FOUND`. The [capture task](../tasks/backlog/pr-draft-transitions.md) tracks the unobserved cases.
 
+## Reviews
+
+Card 122's mutations (`mutation_pr_review.go`) append the events REST's review writes do, and the cases the twin refuses before appending are shared with REST (`internal/github/reviewwrite`), so both APIs refuse the same cases with the same words (REST a named 501, GraphQL `NOT_IMPLEMENTED`).
+
+| Mutation | Event | Payload |
+| --- | --- | --- |
+| `addPullRequestReview` | `review_started` without `event`, else `review_submitted`, with `threads` as its comments | the review, and `reviewEdge` (its cursor in `reviews`) |
+| `submitPullRequestReview` | `review_submitted` of the pending review named, or of the viewer's pending review on `pullRequestId` | the review |
+| `deletePullRequestReview` | `review_deleted` (pending only) | the review as it was |
+| `dismissPullRequestReview` | `review_dismissed` | the review |
+| `updatePullRequestReview` | `review_edited` (its author, a submitted review) | the review |
+| `addPullRequestReviewThread` | `review_started` with the one thread, when the viewer has no pending review | the thread |
+| `addPullRequestReviewThreadReply` | `review_submitted`, a comment-only review of the one reply, published at once (as REST's reply) | the reply |
+| `addPullRequestReviewComment` (deprecated) | as `addPullRequestReviewThreadReply`, for `inReplyTo` | the reply and `commentEdge` |
+
+No capture sends a review mutation, so all of it is **believed**: the events from REST's captured review writes, the payloads from the schema. The author's own approval or request for changes is `UNPROCESSABLE` "Review Can not approve your own pull request" (the text REST's 422 carries, captured) or "Review Can not request changes on your own pull request"; gh reports both as GraphQL errors. A review node the viewer can't see, someone else's pending review included, is `NOT_FOUND`. Token scopes are `repo` or `public_repo`, and an App's installation token is `NOT_IMPLEMENTED` (a bot's review isn't modelled).
+
+`NOT_IMPLEMENTED` before anything is appended: what `reviewwrite` refuses for REST (a commit other than the head, a request for changes without a body, a team asked to review, a range across sides, a reply to a reply, deleting a submitted review, dismissing a comment-only, pending or dismissed review or without write, editing someone else's or a pending review, a blank body or message); `event: DISMISS`; the deprecated position-based `comments` and a new `addPullRequestReviewComment` by position; a thread without a path; an archived repository; a viewer the owner blocked; another type's node; and every domain refusal no capture shows. Adding a thread or a reply to a review that is already pending isn't modelled, because the domain gives a pending review its comments when it starts. So `addPullRequestReviewThread` for a viewer with a pending review, and any `pullRequestReviewId` on the three thread and comment mutations, are `NOT_IMPLEMENTED` ([card 122b](../tasks/ready/122b-pending-review-threads.md)). The [capture task](../tasks/backlog/capture-graphql-review-mutations.md) lists what to record.
+
 ## Pull request and review metadata
 
 Card 116 read all 20 fields once on real GitHub (`pr-metadata`, 2026-12-16, alpha reading `ghtwin-lab/sandbox-a` #10, which was closed with its branch deleted). Replayed, every value the lab tells matched. That one read, from one viewer, makes these **known for the states #10 shows**: a pull request's `publishedAt` equal to its `createdAt`, with `createdViaEmail`, `includesCreatedEdit` and `isInMergeQueue` false and `editor` null when it was never edited. It also covers reviews' and review comments' `fullDatabaseId` as the decimal string of `databaseId`, `authorCanPushToRepository` true for an author with write access, both on a `COMMENTED` and on a `DISMISSED` review, and a submitted line comment's `state` `SUBMITTED` and `subjectType` `LINE`. GitHub now hides `ghtwin-admin`'s two reviews, with their file-level and multi-line comments, because it flagged the account on 2026-12-13. So a file-level comment's `subjectType` `FILE` is still only believed, and the 2 reviews are a declared divergence (`causeHiddenAccounts`). `editor` and `minimizedReason` were only ever null. Everything else stays **believed**: an edit's `editor` and `includesCreatedEdit` (including an edit by someone else), pending visibility and a pending comment's state, minimization, email creation, merge queue membership, and a review author without push access. Those states can't be made without new accounts or writes, so they are not captured. One page of 20 with no next page shows nothing about pagination or permissions.

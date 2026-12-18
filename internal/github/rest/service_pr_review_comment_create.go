@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -80,15 +80,16 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 // threadSent is a new thread's comment as the event places it, or the
 // operation's answer to what of it the twin doesn't model.
 func threadSent(x *exchange, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
-	if !strings.EqualFold(b.CommitID, p.HeadSHA) {
-		return prdomain.InlineComment{}, x.notImplemented("a review comment on a commit other than the pull request's head")
+	if u := reviewwrite.OtherCommit("a review comment on", &b.CommitID, p.HeadSHA); u != nil {
+		return prdomain.InlineComment{}, x.unsupported(u)
 	}
 	position := b.Position //nolint:staticcheck // SA1019: the deprecated position is read only to refuse it (501)
 	if b.SubjectType.Value == oas.PullsCreateReviewCommentReqSubjectTypeFile {
-		if position.Set || b.Line.Set || b.StartLine.Set || b.Side.Set || b.StartSide.Set {
-			return prdomain.InlineComment{}, x.notImplemented("a file-level review comment that names a line, range, position or side")
+		c, u := reviewwrite.FileComment(b.Path, b.Body, position.Set || b.Line.Set || b.StartLine.Set || b.Side.Set || b.StartSide.Set)
+		if u != nil {
+			return prdomain.InlineComment{}, x.unsupported(u)
 		}
-		return prdomain.InlineComment{Path: b.Path, SubjectType: prdomain.OnFile, Body: b.Body}, nil
+		return c, nil
 	}
 	if b.StartSide.Value == oas.PullsCreateReviewCommentReqStartSideSide {
 		return prdomain.InlineComment{}, x.notImplemented(`a review comment's start_side "side"`)
@@ -116,10 +117,9 @@ func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p p
 		return prdomain.InlineComment{}, x.notFound()
 	case err != nil:
 		return prdomain.InlineComment{}, fmt.Errorf("review comment: %w", err)
-	case c.ReplyToID != 0:
-		return prdomain.InlineComment{}, x.notImplemented("a reply to a reply (the description says replies to replies are not supported)")
-	case c.PublishedAt == nil:
-		return prdomain.InlineComment{}, x.unrecorded("a reply to a comment of a pending review")()
+	}
+	if u := reviewwrite.Reply(c); u != nil {
+		return prdomain.InlineComment{}, x.unsupported(u)
 	}
 	return prdomain.InlineComment{ReplyTo: to, Body: body}, nil
 }

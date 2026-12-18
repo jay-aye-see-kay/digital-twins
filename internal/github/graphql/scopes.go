@@ -166,19 +166,28 @@ func fieldScopes() map[string][]orgdomain.Scope {
 	return m
 }
 
-// issueLinkAndDraftScopes are card 097's issue link mutations and the
-// pull request draft pair; they need what issue writes do (believed).
+// issueLinkAndDraftScopes are card 097's issue link mutations, the pull
+// request draft pair and card 122's review mutations; they need what issue
+// writes do (believed).
 func issueLinkAndDraftScopes() map[string][]orgdomain.Scope {
 	return map[string][]orgdomain.Scope{
-		"Mutation.convertPullRequestToDraft":     repoScopes,
-		"Mutation.markPullRequestReadyForReview": repoScopes,
-		"Mutation.addSubIssue":                   repoScopes,
-		"Mutation.removeSubIssue":                repoScopes,
-		"Mutation.reprioritizeSubIssue":          repoScopes,
-		"Mutation.addBlockedBy":                  repoScopes,
-		"Mutation.removeBlockedBy":               repoScopes,
-		"Mutation.pinIssue":                      repoScopes,
-		"Mutation.unpinIssue":                    repoScopes,
+		"Mutation.convertPullRequestToDraft":       repoScopes,
+		"Mutation.markPullRequestReadyForReview":   repoScopes,
+		"Mutation.addSubIssue":                     repoScopes,
+		"Mutation.removeSubIssue":                  repoScopes,
+		"Mutation.reprioritizeSubIssue":            repoScopes,
+		"Mutation.addBlockedBy":                    repoScopes,
+		"Mutation.removeBlockedBy":                 repoScopes,
+		"Mutation.pinIssue":                        repoScopes,
+		"Mutation.unpinIssue":                      repoScopes,
+		"Mutation.addPullRequestReview":            repoScopes,
+		"Mutation.submitPullRequestReview":         repoScopes,
+		"Mutation.deletePullRequestReview":         repoScopes,
+		"Mutation.dismissPullRequestReview":        repoScopes,
+		"Mutation.updatePullRequestReview":         repoScopes,
+		"Mutation.addPullRequestReviewThread":      repoScopes,
+		"Mutation.addPullRequestReviewThreadReply": repoScopes,
+		"Mutation.addPullRequestReviewComment":     repoScopes,
 	}
 }
 

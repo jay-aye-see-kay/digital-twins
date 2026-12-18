@@ -3,13 +3,11 @@ package rest
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 )
 
 // Dismissing a review over REST (milestone 4,
@@ -62,8 +60,8 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 	if err != nil {
 		return nil, err
 	}
-	if err := dismissible(x, p, r, req.Message); err != nil {
-		return nil, err
+	if u := reviewwrite.Dismissal(p, r, req.Message); u != nil {
+		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewDismissed{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, Message: req.Message}, refusals{
 		notAllowed: x.unrecorded("dismissing a review the domain refuses (without write, or a comment-only review)"),
@@ -81,23 +79,4 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 		return nil, err
 	}
 	return &out, nil
-}
-
-// dismissible names, as not implemented, each dismissal of r the domain
-// refuses and no capture shows GitHub's answer to, before anything is
-// appended; nil for one the domain takes.
-func dismissible(x *exchange, p prproj.Pull, r prproj.Review, message string) error {
-	switch {
-	case !p.Repository.Permission.AtLeast(orgdomain.Write):
-		return x.unrecorded("dismissing a review without write")()
-	case r.State == prproj.ReviewPending:
-		return x.unrecorded("dismissing a pending review")()
-	case r.State == prproj.ReviewCommented:
-		return x.unrecorded("dismissing a comment-only review")()
-	case r.State == prproj.ReviewDismissed:
-		return x.unrecorded("dismissing a review already dismissed")()
-	case strings.TrimSpace(message) == "":
-		return x.unrecorded("a dismissal with an empty or blank message")()
-	}
-	return nil
 }

@@ -137,6 +137,8 @@ Issue comments carry `performed_via_github_app` (`null`: no App comments through
 
 ## Writes
 
+The review writes below share their not-implemented cases with GraphQL's review mutations through [`reviewwrite`](../internal/github/reviewwrite/reviewwrite.go), so both APIs refuse the same cases in the same words ([GraphQL reviews](graphql-pull-requests.md#reviews)).
+
 `PATCH /repos/{o}/{r}/pulls/{n}` (`pulls/update`, [`service_pr_write.go`](../internal/github/rest/service_pr_write.go)) is a command handler ([event log](event-log.md#writes)) on the events a seed tells: a changed `title` or `body` is one `pr_edited`, then `state` `closed` on an open pull request is `pr_closed` and `open` on a closed one `pr_reopened`, appended together at one second. Who may is the domain's rule: the author or someone with write. The 200 is the pull request exactly as `pulls/get` reads it straight after, in both API versions.
 
 - **Captured** (`pr-bumps` 021, 029, 367 and 375; the cleanup closes of `ties`, `edges`, `diffs`, `diff-lines`, `merge-gate`, `push-lag`, `review-extras`, `review-decision`, `forks` and `graphql-shape`): the author's retitle, body edit, close and reopen, and an admin's close, each a 200 with `pulls/get`'s keys, `X-Accepted-OAuth-Scopes: ""`, no `Last-Modified` and no `Deprecation` in 2022-11-28. `TestPullUpdateContract` checks the twin against capture 021 and the pinned description's body properties and documented responses (200, 403, 422).

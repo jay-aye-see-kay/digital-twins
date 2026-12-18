@@ -6,7 +6,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 )
 
 // Deleting a pending review over REST (milestone 4,
@@ -54,8 +54,8 @@ func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.Pulls
 	if err != nil {
 		return nil, err
 	}
-	if r.State != prproj.ReviewPending {
-		return nil, x.unrecorded("deleting a submitted review")()
+	if u := reviewwrite.Deletion(r); u != nil {
+		return nil, x.unsupported(u)
 	}
 	// Read before the deletion: afterwards there is nothing to read.
 	var out oas.PullRequestReview

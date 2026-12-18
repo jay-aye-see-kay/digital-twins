@@ -314,6 +314,16 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// attributes to pulls/create-reply-for-review-comment (pr-bumps 247;
 	// bump-timing's 082 isn't replayed).
 	"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted},
+	// Card 122: the review mutations, on the same events as REST's review
+	// writes. No recording sends one, so they claim no lab act.
+	"Mutation.addPullRequestReview":            {prdomain.TypeReviewSubmitted, prdomain.TypeReviewStarted},
+	"Mutation.submitPullRequestReview":         {prdomain.TypeReviewSubmitted},
+	"Mutation.deletePullRequestReview":         {prdomain.TypeReviewDeleted},
+	"Mutation.dismissPullRequestReview":        {prdomain.TypeReviewDismissed},
+	"Mutation.updatePullRequestReview":         {prdomain.TypeReviewEdited},
+	"Mutation.addPullRequestReviewThread":      {prdomain.TypeReviewStarted},
+	"Mutation.addPullRequestReviewThreadReply": {prdomain.TypeReviewSubmitted},
+	"Mutation.addPullRequestReviewComment":     {prdomain.TypeReviewSubmitted},
 	// A pull request merged: every lab pr_merged act in a recording that
 	// sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388);
 	// merge-gate's merges are all refused, and merge-ok 034's second merge
