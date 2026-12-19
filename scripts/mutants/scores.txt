@@ -1,8 +1,8 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
-The exhaustive matrix is 521940 cells. Requests after a change, by tier (the base world, 83513, runs whole in every tier):
-  exhaustive 1214396, verify 351119, check at seed 1 63316
-After a change check compares verify's cells but the 134274 of 161499 whose read traces held, of which the canary compares 4143 at seed 1.
+The exhaustive matrix is 529932 cells. Requests after a change, by tier (the base world, 85426, runs whole in every tier):
+  exhaustive 1237757, verify 358055, check at seed 1 64715
+After a change check compares verify's cells but the 137141 of 164967 whose read traces held, of which the canary compares 4254 at seed 1.
 
 Killed of 30 realistic: exhaustive 27, verify 27, check at seed 1 27, check over 200 seeds 27.0 expected
 Killed of 3 adversarial: exhaustive 3, verify 2, check at seed 1 2, check over 200 seeds 2.0 expected
