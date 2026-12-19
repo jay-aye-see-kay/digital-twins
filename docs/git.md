@@ -98,6 +98,6 @@ sequenceDiagram
 ## Not yet
 
 - GitHub's own wording for a refused push, a protected branch's refusal and what the API shows after a push (`pushed_at`, the commits) as recorded: `git-push` (card 051 part 2).
-- `refs/pull/<n>/merge` ([test-merge-refs](../tasks/backlog/test-merge-refs.md)), and SSH.
+- `refs/pull/<n>/merge` ([card 137](../tasks/ready/137-test-merge-refs.md)), and SSH.
 - Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.

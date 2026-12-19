@@ -1,3 +1,0 @@
-# Test merge refs
-
-Card 031 made GitHub's test merge (`test_merges` in prproj, `gitmodel.Store.TestMergeCommit`), served as REST's `merge_commit_sha` and GraphQL's `potentialMergeCommit`, but a clone doesn't advertise `refs/pull/<n>/merge` and doesn't hold the commit (it isn't in `git_commits`, and the merged tree isn't kept). GitHub advertises the ref for open pull requests that merge cleanly (observed on `octocat/Hello-World`). Serving it needs the merged tree's blobs and trees written by `gitrepo`, and a rule for when the ref goes (a conflict, a close, a merge). The twin's SHAs are its own (GitHub's test merges hash from no unsigned candidate), so a clone would agree with the twin's APIs, not GitHub's.

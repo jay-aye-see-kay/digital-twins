@@ -13,7 +13,7 @@ import (
 // REST's repos/rename-branch and repos/merge, and GraphQL's mergeBranch.
 // A merge moves its base as a push does (BranchMove); a rename moves no
 // commit, and refuses a branch a pull request or a rule names, whose moves
-// the twin doesn't model yet (backlog: branch-rename-retargets.md).
+// the twin doesn't model yet (card 135, tasks/ready/135-branch-rename-retargets.md).
 
 // The branch event types.
 const (

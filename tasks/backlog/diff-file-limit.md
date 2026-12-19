@@ -1,3 +1,0 @@
-# The diff's file limit
-
-Card 042 found GitHub serves a pull request's diff and patch whole at 66,598 lines of diff (17 files; `sandbox-a` #8) and 23,212 added lines in 27 files (#7), so the twin's 20,000-line 501 was removed. The 300-file limit ("Sorry, the diff exceeded the maximum number of files (300)", as gh users report) is still believed, not captured, and the twin still answers 501 from 300 files. Record it with a pull request of 299, 300 and 301 tiny files (a Git Data API tree), reading the diff, the patch and `/files`, and the status and body GitHub answers past it (406 is believed).

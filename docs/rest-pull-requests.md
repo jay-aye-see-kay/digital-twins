@@ -108,7 +108,7 @@ GitHub builds the media type header from the whole `Accept`: the version, every 
 **Believed, and 501 rather than guessed:**
 
 - **A binary file's patch.** format-patch writes a changed binary file as a `GIT binary patch`, zlib-deflated and base85-encoded. GitHub does (observed on cli/cli #12866), but its deflated bytes aren't local git's, and Go's zlib differs again, so the patch of a commit that changes a binary file is a 501. The diff shows binary files as git does (`Binary files /dev/null and b/x.pdf differ`).
-- **The file limit.** GitHub refuses a pull request's diff of 300 files or more with a 406 (believed: "Sorry, the diff exceeded the maximum number of files (300)", as gh users report; not captured, the largest lab pull request has 27 files: [diff-file-limit](../tasks/backlog/diff-file-limit.md)), so the twin answers 501 from 300 files. **There is no line limit** at the sizes captured: #8's 66,598 lines were served whole, so the 20,000-line 501 of card 038 was removed.
+- **The file limit.** GitHub refuses a pull request's diff of 300 files or more with a 406 (believed: "Sorry, the diff exceeded the maximum number of files (300)", as gh users report; not captured, the largest lab pull request has 27 files: [card 136](../tasks/ready/136-pull-request-extras.md)), so the twin answers 501 from 300 files. **There is no line limit** at the sizes captured: #8's 66,598 lines were served whole, so the 20,000-line 501 of card 038 was removed.
 
 **Recording**: [`scripts/capture/media-types.sh`](../scripts/capture/media-types.sh) (read-only, alpha and anonymous) reads the pull requests above and every variation in the table; the `media-types` scenario replays it, with 501s counted as not implemented where the twin doesn't serve a type GitHub does (a commit's and a compare's text, the body types).
 
@@ -252,4 +252,4 @@ To capture (backlog `rest-rerequest-and-associated-captures`): see that card.
 
 ## Deferred
 
-In [`tasks/backlog/rest-pull-request-extras.md`](../tasks/backlog/rest-pull-request-extras.md): `rebaseable`, and `stack`. Plain issues are the issues domain, not modelled.
+In [card 136](../tasks/ready/136-pull-request-extras.md): `rebaseable`, and `stack`. Plain issues are the issues domain, not modelled.

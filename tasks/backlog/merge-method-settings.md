@@ -1,3 +1,0 @@
-# Merge method settings
-
-`allow_merge_commit`, `allow_squash_merge` and `allow_rebase_merge` (GraphQL `mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`) are always true (`orgproj.Repo.MergeMethods`). Cards 072 and 073 answer a create or update that turns one off as "not implemented". Modelling them means three more `RepoSettings` fields (and `RepoSettingsChange`), a pull request merge by a method not allowed refused (REST 405 "Merge method … is not allowed", GraphQL's error, both to capture), GitHub's rule that at least one stays on (422, believed), and GraphQL's `updateRepository` has no input for them (REST only).

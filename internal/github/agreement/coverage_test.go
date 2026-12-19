@@ -210,7 +210,7 @@ var gqlUnmatched = []reasoned{
 	{"User.organizationVerifiedDomainEmails", "GraphQL only: empty, no organisation on Free verifies a domain; tested in internal/github/graphql"},
 	{"User.canReceiveOrganizationEmailsWhenNotificationsRestricted", "GraphQL only: false, no verified domains; tested in internal/github/graphql"},
 	{"User.viewerCanFollow", "GraphQL only: whether the viewer may follow the user (REST's follow is card 079's write); tested in internal/github/graphql"},
-	{"PullRequest.reactionGroups", "REST's counterpart is the reactions rollup of GET /issues/{n}, which the twin doesn't serve yet (backlog: rest-pull-request-extras); the comments' rollups are compared with GraphQL's reactions(content:) counts by the comment entities"},
+	{"PullRequest.reactionGroups", "REST's counterpart is the reactions rollup of GET /issues/{n}, which the twin doesn't serve yet (card 136); the comments' rollups are compared with GraphQL's reactions(content:) counts by the comment entities"},
 	// card 083
 	{"Query.id", "GraphQL only: the query root's fixed legacy ID; tested in internal/github/graphql"},
 	{"Query.relay", "GraphQL only: the query root again, whose fields are compared where they are served; tested in internal/github/graphql"},

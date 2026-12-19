@@ -5,7 +5,7 @@
 - A reader's and a non-member's merge, on a public and a private repository (403 or 404, and the message).
 - A closed pull request and a draft (405? the messages).
 - Merging a merged pull request again with a `sha` (the old head, another) or a different `merge_method`.
-- A deleted head branch; a method the repository disallows (with [merge-method-settings](merge-method-settings.md)).
+- A deleted head branch; a method the repository disallows (with [card 133](../ready/133-merge-method-settings.md)).
 - The review rule needing two approvals (the plural wording `prdomain.MergeRefusal` believes).
 - An archived repository (the 403 the other writes give is believed).
 - `commit_message` and `commit_title` on a rebase (ignored?).
