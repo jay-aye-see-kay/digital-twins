@@ -10,9 +10,10 @@ Card 128 serves `PullRequest.timelineItems` and REST's `issues/list-events-for-t
 - `head_ref_force_pushed` and `base_ref_force_pushed` over REST: `commit_id` (the twin answers null) and anything else; and over GraphQL: `beforeCommit`, `afterCommit`, `ref` once the branch is gone.
 - `base_ref_changed` over REST (its fields) and `BaseRefChangedEvent`'s `previousRefName` and `currentRefName`.
 - The node ID prefixes of `BaseRefChangedEvent`, `HeadRefForcePushedEvent` and `BaseRefForcePushedEvent` (the twin believes BRCE, HRFPE and BRFPE).
-- A review thread: where `PullRequestReviewThread` and REST's `line-commented` sit, and what they hold (the twin answers NOT_IMPLEMENTED for a pull request with threads).
-- The viewer's own pending review: listed or not, and where.
-- An approval dismissed as stale by a push under a rule that dismisses them: its `review_dismissed` event's actor, message and place (the twin answers NOT_IMPLEMENTED).
+- A review thread (card 128b): where `PullRequestReviewThread` and REST's `line-commented` sit (the twin: just after its root comment's review, threads in their root comments' order), what `line-commented` holds (the twin: `event`, the thread's `node_id`, `comments` as `pulls/list-review-comments` gives them, replies included) and whether it has an `id`, `actor` or `created_at`; a reply in a later review: does the thread move?
+- The viewer's own pending review and its threads: listed or not (the twin: listed, to its author only, at the cause that started it), and their REST `state`.
+- An approval dismissed as stale by a push under a rule that dismisses them (card 128b): its `review_dismissed` event's actor (the twin: who pushed), message (null), `created_at` (the dismissal, after the push's lag), place (with the push), REST `commit_id` (the twin: null) and `dismissed_review.dismissal_commit_id` (the twin: the new head), and GraphQL's `pullRequestCommit`.
+- `ReviewDismissedEvent.dismissalMessageHTML` for a message with Markdown; `itemTypes: []` (every type, or none?); `PullRequestTimelineItemsConnection.updatedAt` (the pull request's `updatedAt`, or its latest item's?). The twin answers NOT_IMPLEMENTED for the last two.
 - `MergedEvent.mergeRef` and `HeadRefDeletedEvent.headRef` after the branch is deleted; an event's `url`.
 
 Then turn each believed rule in docs/domain-pull-requests.md#the-timeline into a replayed recording, or fix the twin.

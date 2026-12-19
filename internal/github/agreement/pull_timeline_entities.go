@@ -12,9 +12,9 @@ import (
 // A pull request's timeline (card 128): REST's issues/list-events-for-timeline
 // on a pull request against PullRequest.timelineItems, read as the issue
 // timeline is (timeline_entities.go) with what a pull request adds: its
-// reviews ("reviewed"), its commits ("committed") and its own events. A pull
-// request with review threads, or with the viewer's pending review, is not
-// implemented on both sides, and is compared as such.
+// reviews ("reviewed"), its commits ("committed"), its review threads
+// ("line-commented", card 128b, compared by their comments' IDs) and its own
+// events, a stale approval's dismissal with the commit that made it stale.
 
 // pullTimelineKinds are the REST kind of each GraphQL type the twin puts on
 // a pull request's timeline: an issue's, and a pull request's own.
@@ -26,6 +26,7 @@ var pullTimelineKinds = func() map[string]string {
 		"ReviewDismissedEvent": "review_dismissed", "ReadyForReviewEvent": "ready_for_review", "ConvertToDraftEvent": "convert_to_draft",
 		"BaseRefChangedEvent": "base_ref_changed", "HeadRefForcePushedEvent": "head_ref_force_pushed",
 		"BaseRefForcePushedEvent": "base_ref_force_pushed", "HeadRefDeletedEvent": "head_ref_deleted",
+		"PullRequestReviewThread": "line-commented",
 	})
 	return m
 }()
@@ -36,7 +37,7 @@ var pullTimelineExtras = map[string]string{
 	"MergedEvent":               "commit { oid }",
 	"ReviewRequestedEvent":      "requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } }",
 	"ReviewRequestRemovedEvent": "requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } }",
-	"ReviewDismissedEvent":      "dismissalMessage previousReviewState review { databaseId }",
+	"ReviewDismissedEvent":      "dismissalMessage previousReviewState review { databaseId } pullRequestCommit { commit { oid } }",
 }
 
 // pullTimelineSelection is the GraphQL selection of a pull request's
@@ -52,6 +53,8 @@ func pullTimelineSelection() string {
 			b.WriteString(" ... on PullRequestReview { id submittedAt databaseId body state author { login } }")
 		case "PullRequestCommit":
 			b.WriteString(" ... on PullRequestCommit { commit { id oid } }")
+		case "PullRequestReviewThread":
+			b.WriteString(" ... on PullRequestReviewThread { id comments(first: 100) { nodes { databaseId } } }")
 		default:
 			extra := timelineExtras[typ]
 			if e, ok := pullTimelineExtras[typ]; ok {
@@ -80,6 +83,14 @@ func pullTimelineRESTFact(o map[string]any) fact {
 			"body": o["body"], "state": o["state"], "review_id": o["id"]}
 	case "committed":
 		return fact{"event": kind, "node_id": o["node_id"], "sha": o["sha"]}
+	case "line-commented":
+		cs, _ := o["comments"].([]any)
+		ids := make([]any, len(cs))
+		for i, c := range cs {
+			m, _ := c.(map[string]any)
+			ids[i] = m["id"]
+		}
+		return fact{"event": kind, "node_id": o["node_id"], "comments": fmt.Sprint(ids)}
 	}
 	f := timelineRESTFact(o)
 	switch f["event"] {
@@ -90,6 +101,7 @@ func pullTimelineRESTFact(o map[string]any) fact {
 	case "review_dismissed":
 		f["state"], _ = upper(pathOf(o, "dismissed_review.state"), true)
 		f["review_id"], f["message"] = pathOf(o, "dismissed_review.review_id"), pathOf(o, "dismissed_review.dismissal_message")
+		f["dismissal_commit"] = pathOf(o, "dismissed_review.dismissal_commit_id")
 	}
 	return f
 }
@@ -102,6 +114,14 @@ func pullTimelineGQLFact(n map[string]any) fact {
 			"body": n["body"], "state": n["state"], "review_id": n["databaseId"]}
 	case "PullRequestCommit":
 		return fact{"event": "committed", "node_id": pathOf(n, "commit.id"), "sha": pathOf(n, "commit.oid")}
+	case "PullRequestReviewThread":
+		cs, _ := pathOf(n, "comments.nodes").([]any)
+		ids := make([]any, len(cs))
+		for i, c := range cs {
+			m, _ := c.(map[string]any)
+			ids[i] = m["databaseId"]
+		}
+		return fact{"event": "line-commented", "node_id": n["id"], "comments": fmt.Sprint(ids)}
 	}
 	typ, _ := n["__typename"].(string)
 	kind, ok := pullTimelineKinds[typ]
@@ -116,6 +136,7 @@ func pullTimelineGQLFact(n map[string]any) fact {
 		f["reviewer"] = requestedOf(n, "requestedReviewer", "requestedReviewer")
 	case "review_dismissed":
 		f["state"], f["review_id"], f["message"] = n["previousReviewState"], pathOf(n, "review.databaseId"), n["dismissalMessage"]
+		f["dismissal_commit"] = pathOf(n, "pullRequestCommit.commit.oid")
 	}
 	return f
 }
@@ -136,7 +157,7 @@ var pullTimelineOnlyREST = append(slices.DeleteFunc(slices.Clone(timelineOnlyRES
 
 func pullTimelineEntities() []entity {
 	keys := []string{"event", "node_id", "actor", "created_at", "body", "label", "milestone", "assignee", "rename", "lock_reason", "state_reason",
-		"issue_type", "prev_issue_type", "parent_issue", "blocked_by", "commit_id", "requested_reviewer", "requested_team", "dismissed_review", "state", "sha"}
+		"issue_type", "prev_issue_type", "parent_issue", "blocked_by", "commit_id", "requested_reviewer", "requested_team", "dismissed_review", "state", "sha", "comments"}
 	cols := make([]column, len(keys))
 	for i, k := range keys {
 		cols[i] = column{name: k, rest: k}
@@ -151,6 +172,6 @@ func pullTimelineEntities() []entity {
 			root, inner := pullRoots(s)
 			return timelineGraphQLWith(c, v, s, root, inner, pullTimelineSelection(), pullTimelineGQLFact)
 		},
-		differences: []difference{completedIsNull},
+		differences: []difference{completedIsNull, botLogin},
 	}}
 }

@@ -1769,9 +1769,11 @@ ReviewDismissedEvent.actor
 ReviewDismissedEvent.createdAt
 ReviewDismissedEvent.databaseId
 ReviewDismissedEvent.dismissalMessage
+ReviewDismissedEvent.dismissalMessageHTML
 ReviewDismissedEvent.id
 ReviewDismissedEvent.previousReviewState
 ReviewDismissedEvent.pullRequest
+ReviewDismissedEvent.pullRequestCommit
 ReviewDismissedEvent.resourcePath
 ReviewDismissedEvent.review
 ReviewDismissedEvent.url

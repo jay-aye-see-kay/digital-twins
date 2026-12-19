@@ -12,7 +12,8 @@ import (
 // and its commits as "committed" among the issue's events and comments, as
 // GraphQL's PullRequest.timelineItems orders them (the agreement suite
 // checks the two agree), in the base world's acme/api#11, which has a
-// force push and a review; acme/api#7's review threads are not implemented.
+// force push and a review; and its review threads as "line-commented"
+// items (card 128b) in every threaded pull request of the base world.
 func TestPullRequestTimeline(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -40,8 +41,9 @@ func TestPullRequestTimeline(t *testing.T) {
 		}
 	}
 
-	if r := f.get(world.Alice, "/repos/acme/api/issues/7/timeline"); r.Status != http.StatusNotImplemented {
-		t.Errorf("a pull request with review threads: status %d, want 501", r.Status)
+	// Every threaded pull request of the base world (card 128b).
+	for _, n := range []string{"1", "2", "3", "7", "9", "10"} {
+		wantLineCommented(t, n, f.get(world.Alice, "/repos/acme/api/issues/"+n+"/timeline?per_page=100").list(t))
 	}
 
 	// A review submitted later is the last item.
@@ -52,5 +54,25 @@ func TestPullRequestTimeline(t *testing.T) {
 	}
 	if len(after) != len(items)+1 {
 		t.Errorf("%d items after one review, want %d", len(after), len(items)+1)
+	}
+}
+
+// wantLineCommented checks that pull request n's timeline items have a
+// review thread, each with its node ID and comments.
+func wantLineCommented(t *testing.T, n string, items []map[string]any) {
+	t.Helper()
+	threads := 0
+	for _, it := range items {
+		if it["event"] != "line-commented" {
+			continue
+		}
+		threads++
+		comments, ok := it["comments"].([]any)
+		if _, hasNode := it["node_id"]; !ok || len(comments) == 0 || !hasNode {
+			t.Errorf("#%s: line-commented item %v", n, it)
+		}
+	}
+	if threads == 0 {
+		t.Errorf("#%s: no line-commented item", n)
 	}
 }

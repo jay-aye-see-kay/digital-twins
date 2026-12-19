@@ -394,8 +394,9 @@ func conversationTables() []string {
 		// only the author sees a pending review); dismissed says a dismissal
 		// followed: a review_dismissed event (with its message and who), or a
 		// push that made an approval stale under a rule that dismisses them
-		// (the reviews system: no message or actor, and updated_at the push's
-		// time). created_at is when it was started (the submission, for a
+		// (the reviews system: no message or dismisser here, updated_at the
+		// push's time, and a derived review_dismissed timeline event by
+		// whoever moved the head, card 128b). created_at is when it was started (the submission, for a
 		// review submitted at once), and is also GraphQL's publishedAt
 		// (captured); submitted_at is NULL while pending. updated_at starts at
 		// creation and the submission and the bump rules move it (a dismissal,

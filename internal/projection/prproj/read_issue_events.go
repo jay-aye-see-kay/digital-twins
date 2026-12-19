@@ -191,11 +191,13 @@ func (r *Reader) IssueEventByID(ctx context.Context, v Viewer, repo string, id i
 }
 
 // TimelineItem is one entry of an issue's timeline: an event, or a comment,
-// or on a pull request's a submitted review or a commit (card 128).
+// or on a pull request's a review, a review thread (card 128b) or a commit
+// (card 128).
 type TimelineItem struct {
 	Event   *IssueEvent
 	Comment *IssueComment
 	Review  *Review
+	Thread  *Thread
 	Commit  *PullCommit
 }
 

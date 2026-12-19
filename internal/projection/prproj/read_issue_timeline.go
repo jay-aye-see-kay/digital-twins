@@ -26,32 +26,41 @@ import (
 // meanwhile.
 
 // A pull request's timeline (card 128, docs/domain-pull-requests.md#the-timeline)
-// is its issue's, with its submitted reviews and its commits besides. A
-// review sits at the cause that submitted it, its key that cause's
-// sequence scaled as a comment's is; a commit at the cause that first brought
-// it into the pull request, after that cause's events: the cause's key plus
-// commitSlot and its place among the commits the cause brought. Believed: no
-// capture has a pull request's timeline.
+// is its issue's, with its reviews, review threads and commits besides. A
+// submitted review sits at the cause that submitted it, its key that cause's
+// sequence scaled as a comment's is; the viewer's own pending review (card
+// 128b) at the cause that started it, which is its ID. A review thread sits
+// just after the review its first comment is in, after that cause's events:
+// the key plus threadSlot and its place among that review's threads. A
+// commit sits at the cause that first brought it into the pull request,
+// after that cause's events and threads: the cause's key plus commitSlot
+// and its place among the commits the cause brought. Believed: no capture
+// has a pull request's timeline.
 
-// commitSlot is where a cause's commits start among the keys of its items:
-// after any events it made, which are fewer.
-const commitSlot = ids.ChildrenPerSequence / 2
+// threadSlot and commitSlot are where a cause's threads and commits start
+// among the keys of its items: after any events it made, which are fewer.
+const (
+	threadSlot = ids.ChildrenPerSequence / 4
+	commitSlot = ids.ChildrenPerSequence / 2
+)
 
 // ErrUnmodelled is a timeline the twin can't key: a cause that brought more
-// commits into a pull request than its keys have room for (commitSlot).
+// commits into a pull request than its keys have room for (commitSlot), or
+// a review with more threads than threadSlot leaves room for.
 var ErrUnmodelled = errors.New("not modelled")
 
 // TimelineQuery is a read of an issue's timeline.
 type TimelineQuery struct {
-	// Filter says only Kinds, Comments, Reviews and Commits are wanted;
-	// without it every item is.
+	// Filter says only Kinds, Comments, Reviews, Threads and Commits are
+	// wanted; without it every item is.
 	Filter bool
 	// Kinds are the event kinds wanted (REST's names), and Comments whether
-	// the issue's comments are, Reviews a pull request's submitted reviews
-	// and Commits its commits.
+	// the issue's comments are, Reviews a pull request's reviews, Threads
+	// its review threads and Commits its commits.
 	Kinds    []string
 	Comments bool
 	Reviews  bool
+	Threads  bool
 	Commits  bool
 	// Since, if set, keeps the items created at or after it (believed).
 	Since *time.Time
@@ -87,8 +96,8 @@ func TimelineCursor(comment int64) string {
 
 // timelineKey is one item's place: the ordering key and which row it is.
 type timelineKey struct {
-	ord, event, comment, review int64
-	commit                      string
+	ord, event, comment, review, thread int64
+	commit                              string
 }
 
 // IssueTimelineItems reads an issue's timeline as the viewer sees it, or
@@ -235,6 +244,9 @@ func (e *env) timelineItem(ctx context.Context, r *Reader, v Viewer, pull *pullI
 	case k.review != 0:
 		rv, err := r.ReviewByID(ctx, v, k.review)
 		return TimelineItem{Review: &rv}, err
+	case k.thread != 0:
+		t, err := r.ThreadByID(ctx, v, k.thread)
+		return TimelineItem{Thread: &t}, err
 	case k.commit != "":
 		c, err := e.commit(ctx, pull.ref.RepoID, k.commit)
 		c.NodeRepoID = pull.nodeRepo
@@ -271,97 +283,117 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 	if q.Since != nil {
 		since = projection.FormatTime(*q.Since)
 	}
-	if err := e.unkeyable(ctx, pullID, q); err != nil {
-		return nil, err
-	}
+	viewer := orgproj.ViewerKey(e.v)
 	if !q.Filter || q.Reviews {
-		reviews, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
-			var x [2]int64
-			return x, scanErr(rows.Scan(&x[0], &x[1]))
-		}, `SELECT id, submitted_seq FROM reviews WHERE pull_id = ? AND submitted_seq IS NOT NULL AND submitted_at >= ? ORDER BY submitted_seq`, pullID, since)
+		reviews, err := e.reviewKeys(ctx, pullID, since, viewer, scaled)
 		if err != nil {
 			return nil, err
 		}
-		for _, rv := range reviews {
-			out.keys = append(out.keys, timelineKey{ord: scaled(rv[1]), review: rv[0]})
+		out.keys = append(out.keys, reviews...)
+	}
+	if !q.Filter || q.Threads {
+		threads, err := e.threadKeys(ctx, pullID, since, viewer, scaled)
+		if err != nil {
+			return nil, err
 		}
+		out.keys = append(out.keys, threads...)
 	}
 	if !q.Filter || q.Commits {
-		commits, _, err := e.shownTables(ctx, pullID)
+		commits, err := e.commitKeys(ctx, pullID, since, scaled)
 		if err != nil {
 			return nil, err
 		}
-		type arrival struct {
-			seq int64
-			sha string
-		}
-		// The arrivals of the commits the pull request has, by cause and
-		// then by their place in its list.
-		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (arrival, error) {
-			var a arrival
-			return a, scanErr(rows.Scan(&a.seq, &a.sha))
-		}, `SELECT a.seq, a.sha FROM `+commits+` c JOIN pull_commit_arrivals a ON a.pull_id = c.pull_id AND a.sha = c.sha
-			WHERE c.pull_id = ? AND a.created_at >= ? ORDER BY a.seq, c.pos`, pullID, since)
-		if err != nil {
-			return nil, err
-		}
-		var last int64
-		n := 0
-		for _, a := range rows {
-			if a.seq != last {
-				last, n = a.seq, 0
-			}
-			if n >= commitSlot-1 {
-				return nil, fmt.Errorf("%w: more than %d commits brought into a pull request at once", ErrUnmodelled, commitSlot-1)
-			}
-			n++
-			out.keys = append(out.keys, timelineKey{ord: scaled(a.seq) + commitSlot + int64(n), commit: a.sha})
-		}
+		out.keys = append(out.keys, commits...)
 	}
 	slices.SortFunc(out.keys, func(a, b timelineKey) int { return cmp.Compare(a.ord, b.ord) })
 	return out, nil
 }
 
-// unkeyable is ErrUnmodelled for a timeline with items whose place isn't
-// known (card 128, believed): the review threads of a pull request that
-// has any, when every item is wanted (GraphQL's PullRequestReviewThread,
-// REST's line-commented), the viewer's own pending review when reviews
-// are, and an approval a push dismissed as stale when dismissals are.
-func (e *env) unkeyable(ctx context.Context, pullID int64, q TimelineQuery) error {
-	if !q.Filter {
-		var n int
-		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM review_threads WHERE pull_id = ?`, pullID).Scan(&n); err != nil {
-			return fmt.Errorf("count the review threads: %w", err)
-		}
-		if n > 0 {
-			return fmt.Errorf("%w: where review threads sit in a pull request's timeline", ErrUnmodelled)
-		}
+// commitKeys are the keys of the commits a pull request has now, each at
+// the cause that first brought it in, after that cause's events (believed).
+func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled func(int64) int64) ([]timelineKey, error) {
+	commits, _, err := e.shownTables(ctx, pullID)
+	if err != nil {
+		return nil, err
 	}
-	if !q.Filter || q.Reviews {
-		var n int
-		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM reviews r WHERE r.pull_id = ? AND r.state = 'pending' AND `+reviewVisible,
-			pullID, orgproj.ViewerKey(e.v)).Scan(&n); err != nil {
-			return fmt.Errorf("count the pending reviews: %w", err)
-		}
-		if n > 0 {
-			return fmt.Errorf("%w: where the viewer's pending review sits in a pull request's timeline", ErrUnmodelled)
-		}
+	type arrival struct {
+		seq int64
+		sha string
 	}
-	if !q.Filter || slices.Contains(q.Kinds, evReviewDismissed) {
-		// An approval a push made stale is dismissed by the reviews system
-		// with no event: GitHub's (its actor, message and place) isn't
-		// recorded, so leaving it out would be a silent gap.
-		var n int
-		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM reviews r WHERE r.pull_id = ? AND r.dismissed = 1
-			AND NOT EXISTS (SELECT 1 FROM issue_events ev WHERE ev.kind = ? AND ev.review_id = r.id)`,
-			pullID, evReviewDismissed).Scan(&n); err != nil {
-			return fmt.Errorf("count the stale dismissals: %w", err)
-		}
-		if n > 0 {
-			return fmt.Errorf("%w: the event of an approval a push dismissed as stale", ErrUnmodelled)
-		}
+	// The arrivals of the commits the pull request has, by cause and
+	// then by their place in its list.
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (arrival, error) {
+		var a arrival
+		return a, scanErr(rows.Scan(&a.seq, &a.sha))
+	}, `SELECT a.seq, a.sha FROM `+commits+` c JOIN pull_commit_arrivals a ON a.pull_id = c.pull_id AND a.sha = c.sha
+		WHERE c.pull_id = ? AND a.created_at >= ? ORDER BY a.seq, c.pos`, pullID, since)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	keys := make([]timelineKey, 0, len(rows))
+	var last int64
+	n := 0
+	for _, a := range rows {
+		if a.seq != last {
+			last, n = a.seq, 0
+		}
+		if n >= commitSlot-1 {
+			return nil, fmt.Errorf("%w: more than %d commits brought into a pull request at once", ErrUnmodelled, commitSlot-1)
+		}
+		n++
+		keys = append(keys, timelineKey{ord: scaled(a.seq) + commitSlot + int64(n), commit: a.sha})
+	}
+	return keys, nil
+}
+
+// reviewKeys are the keys of a pull request's reviews since since: a
+// submitted review at the cause that submitted it, and a pending review,
+// its author's alone, at the cause that started it (its ID), with the time
+// it was started (believed).
+func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
+	reviews, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
+		var x [2]int64
+		return x, scanErr(rows.Scan(&x[0], &x[1]))
+	}, `SELECT r.id, coalesce(r.submitted_seq, r.id) FROM reviews r WHERE r.pull_id = ? AND coalesce(r.submitted_at, r.created_at) >= ? AND `+reviewVisible+`
+		ORDER BY 2`, pullID, since, viewer)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]timelineKey, 0, len(reviews))
+	for _, rv := range reviews {
+		keys = append(keys, timelineKey{ord: scaled(rv[1]), review: rv[0]})
+	}
+	return keys, nil
+}
+
+// threadKeys are the keys of a pull request's review threads since since:
+// a thread is where its first comment's review is, the threads of one
+// review in the order they were started; one whose first comment is pending
+// is its author's alone (as reviewThreads).
+func (e *env) threadKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
+	threads, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
+		var x [2]int64
+		return x, scanErr(rows.Scan(&x[0], &x[1]))
+	}, `SELECT t.id, coalesce(r.submitted_seq, r.id) FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
+		WHERE t.pull_id = ? AND coalesce(r.submitted_at, c.created_at) >= ? AND `+commentVisible+`
+		ORDER BY 2, c.created_at, t.id`, pullID, since, viewer)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]timelineKey, 0, len(threads))
+	var last int64
+	n := 0
+	for _, t := range threads {
+		if t[1] != last {
+			last, n = t[1], 0
+		}
+		if n >= commitSlot-threadSlot-1 {
+			return nil, fmt.Errorf("%w: more than %d review threads started by one review", ErrUnmodelled, commitSlot-threadSlot-1)
+		}
+		n++
+		keys = append(keys, timelineKey{ord: scaled(t[1]) + threadSlot + int64(n), thread: t[0]})
+	}
+	return keys, nil
 }
 
 // mergeKeys merges two lists of keys, each in order, into one.
@@ -370,4 +402,38 @@ func mergeKeys(a, b []timelineKey) []timelineKey {
 	out = append(append(out, a...), b...)
 	slices.SortStableFunc(out, func(x, y timelineKey) int { return cmp.Compare(x.ord, y.ord) })
 	return out
+}
+
+// PullCommitOf is a commit of a pull request as its timeline gives it (a
+// stale dismissal's, card 128b), or ErrNotFound if the pull request doesn't
+// have it now (believed: one a force push took away).
+func (r *Reader) PullCommitOf(ctx context.Context, v Viewer, pullID int64, sha string) (PullCommit, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return PullCommit{}, err
+	}
+	ref, err := e.requirePull(ctx, pullID)
+	if err != nil {
+		return PullCommit{}, err
+	}
+	commits, _, err := e.shownTables(ctx, pullID)
+	if err != nil {
+		return PullCommit{}, err
+	}
+	var has int
+	// commits is one of this package's table names.
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+commits+` WHERE pull_id = ? AND sha = ?)`, pullID, sha).Scan(&has); err != nil {
+		return PullCommit{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	if has == 0 {
+		return PullCommit{}, fmt.Errorf("%w: commit %s of pull request %d", ErrNotFound, sha, pullID)
+	}
+	c, err := e.commit(ctx, ref.RepoID, sha)
+	if err != nil {
+		return PullCommit{}, err
+	}
+	if c.NodeRepoID, err = e.commitNodeRepo(ctx, pullID); err != nil {
+		return PullCommit{}, err
+	}
+	return PullCommit{PullRef: ref, Commit: c}, nil
 }

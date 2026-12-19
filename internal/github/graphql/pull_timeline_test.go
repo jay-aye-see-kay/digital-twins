@@ -146,51 +146,102 @@ func TestPullTimelineFilters(t *testing.T) {
 	}
 	ask("first: 10, itemTypes: [AUTO_MERGE_ENABLED_EVENT, BASE_REF_DELETED_EVENT, HEAD_REF_RESTORED_EVENT, PULL_REQUEST_REVISION_MARKER]").
 		want(t, `{"repository":{"pullRequest":{"timelineItems":{"totalCount":0,"nodes":[]}}}}`)
-	ask("first: 10, itemTypes: [PULL_REQUEST_REVIEW_THREAD]").wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","timelineItems"]`,
-		"not implemented: PullRequest.timelineItems(itemTypes: PULL_REQUEST_REVIEW_THREAD)")
+	ask("first: 10, itemTypes: []").wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","timelineItems"]`,
+		"not implemented: PullRequest.timelineItems(itemTypes: [])")
 	if got := pullTypenames(t, ask(`first: 5, skip: 13`)); !slices.Equal(got, []string{"ClosedEvent", "HeadRefDeletedEvent"}) {
 		t.Errorf("skip = %v", got)
 	}
 }
 
-// TestPullTimelineUnkeyable: a pull request with a review thread, or a
-// viewer with a pending review, can't be placed whole.
-func TestPullTimelineUnkeyable(t *testing.T) {
-	t.Parallel()
-	f := newBase(t)
-	n := pullTimelineStory(t, f)
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"review_started","payload":{"repo":"acme/api","number":%d}}`, n))
-	r := f.ask("bob", pullTimelineQuery2(n, "first: 50", "totalCount"))
-	r.wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","timelineItems"]`,
-		"not implemented: PullRequest.timelineItems: not modelled: where the viewer's pending review sits in a pull request's timeline")
-	// Another viewer, and a filter without reviews, are served.
-	if got := pullTypenames(t, f.ask("alice", pullTimelineQuery2(n, "first: 50", "nodes { __typename }"))); len(got) != 15 {
-		t.Errorf("alice's = %v", got)
-	}
-	if got := pullTypenames(t, f.ask("bob", pullTimelineQuery2(n, "first: 50, itemTypes: [MERGED_EVENT]", "nodes { __typename }"))); len(got) != 1 {
-		t.Errorf("bob's merges = %v", got)
-	}
-}
-
-// TestPullTimelineStaleDismissal: an approval a push dismissed as stale has
-// no event in the model, so a timeline that would show it is
-// NOT_IMPLEMENTED, and one filtered to other types is served.
-func TestPullTimelineStaleDismissal(t *testing.T) {
-	t.Parallel()
-	f := newBase(t)
+// reviewedStory opens a pull request in acme/api whose base dismisses stale
+// approvals: bob reviews it with two threads and approves, dana starts a
+// review with a thread, and alice pushes. It returns the number.
+func reviewedStory(t *testing.T, f *fixture) int {
+	t.Helper()
 	ev := func(actor, typ, payload string) string {
 		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
 	}
 	push := func(file, extra string) string {
-		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":"stale"%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\n"}]}]`, extra, file, file))
+		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":"stale"%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\ny\n"}]}]`, extra, file, file))
 	}
 	f.append(push("one.txt", `,"from":"main"`) + ev("alice", "pr_opened", `,"title":"Stale","base":"main","head":"stale"`))
 	n := int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
-	f.append(ev("bob", "review_submitted", fmt.Sprintf(`,"number":%d,"state":"approved"`, n)) + push("two.txt", ""))
-	f.ask("alice", pullTimelineQuery2(n, "first: 50", "totalCount")).wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","timelineItems"]`,
-		"not implemented: PullRequest.timelineItems: not modelled: the event of an approval a push dismissed as stale")
-	if got := pullTypenames(t, f.ask("alice", pullTimelineQuery2(n, "first: 50, itemTypes: [PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT]", "nodes { __typename }"))); len(got) != 3 {
-		t.Errorf("reviews and commits = %v", got)
+	pr := func(actor, typ, payload string) string {
+		return ev(actor, typ, fmt.Sprintf(`,"number":%d%s`, n, payload))
 	}
+	f.append(pr("bob", "review_submitted", `,"state":"commented","comments":[{"path":"one.txt","line":1,"body":"first"},{"path":"one.txt","line":2,"body":"second"}]`) +
+		pr("bob", "review_submitted", `,"state":"approved"`) +
+		pr("dana", "review_started", `,"comments":[{"path":"one.txt","line":2,"body":"pending"}]`) +
+		push("two.txt", ""))
+	return n
+}
+
+const reviewedFields = `__typename
+	... on PullRequestCommit { commit { message } }
+	... on PullRequestReview { state author { login } }
+	... on PullRequestReviewThread { path line comments(first: 5) { nodes { body } } }
+	... on ReviewDismissedEvent { actor { login } previousReviewState dismissalMessage dismissalMessageHTML review { state } pullRequestCommit { commit { message } } }`
+
+// TestPullTimelineThreads (card 128b): review threads sit after the review
+// their first comment is in, the viewer's own pending review and its
+// threads are its author's alone, and a push dismisses a stale approval
+// with an event naming the commit.
+func TestPullTimelineThreads(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	n := reviewedStory(t, f)
+	alice := f.ask("alice", pullTimelineQuery2(n, "first: 50", "totalCount nodes { "+reviewedFields+" }"))
+	want := []string{
+		"PullRequestCommit", "PullRequestReview", "PullRequestReviewThread", "PullRequestReviewThread", "PullRequestReview",
+		"ReviewDismissedEvent", "PullRequestCommit",
+	}
+	if got := pullTypenames(t, alice); !slices.Equal(got, want) {
+		t.Fatalf("alice's items = %v, want %v", got, want)
+	}
+	nodes := lookup(alice.Data, "repository", "pullRequest", "timelineItems", "nodes").([]any) //nolint:forcetypeassert // checked above
+	at := func(i int, key string) any { return lookup(nodes[i], anys(strings.Split(key, "."))...) }
+	for _, c := range []struct {
+		i    int
+		key  string
+		want any
+	}{
+		{3, "line", float64(2)},
+		{4, "state", "DISMISSED"}, {5, "actor.login", "alice"}, {5, "previousReviewState", "APPROVED"},
+		{5, "dismissalMessage", nil}, {5, "dismissalMessageHTML", nil}, {5, "review.state", "DISMISSED"},
+		{5, "pullRequestCommit.commit.message", "Change two.txt"}, {6, "commit.message", "Change two.txt"},
+	} {
+		if got := at(c.i, c.key); got != c.want {
+			t.Errorf("item %d (%s) %s = %v, want %v", c.i, want[c.i], c.key, got, c.want)
+		}
+	}
+	for i, body := range []string{2: "first", 3: "second"} {
+		if body == "" {
+			continue
+		}
+		if got := lookup(nodes[i], "comments", "nodes", 0, "body"); got != body {
+			t.Errorf("thread %d's comment = %v, want %s", i, got, body)
+		}
+	}
+	dana := pullTypenames(t, f.ask("dana", pullTimelineQuery2(n, "first: 50", "nodes { __typename ... on PullRequestReview { state } }")))
+	wantDana := slices.Insert(slices.Clone(want), 5, "PullRequestReview", "PullRequestReviewThread")
+	if !slices.Equal(dana, wantDana) {
+		t.Errorf("dana's items = %v, want %v", dana, wantDana)
+	}
+	if got := pullTypenames(t, f.ask("dana", pullTimelineQuery2(n, "first: 10, itemTypes: [PULL_REQUEST_REVIEW_THREAD]", "nodes { __typename }"))); len(got) != 3 {
+		t.Errorf("dana's threads = %v", got)
+	}
+	if got := pullTypenames(t, f.ask("alice", pullTimelineQuery2(n, "first: 10, itemTypes: [REVIEW_DISMISSED_EVENT]", "nodes { __typename }"))); len(got) != 1 {
+		t.Errorf("alice's dismissals = %v", got)
+	}
+}
+
+// TestPullTimelineDismissalMessageHTML: a plain message is rendered, one
+// with Markdown is not implemented.
+func TestPullTimelineDismissalMessageHTML(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	n := pullTimelineStory(t, f)
+	q := pullTimelineQuery2(n, "first: 10, itemTypes: [REVIEW_DISMISSED_EVENT]", "nodes { ... on ReviewDismissedEvent { dismissalMessageHTML } }")
+	f.ask("alice", q).want(t, `{"repository":{"pullRequest":{"timelineItems":{"nodes":[{"dismissalMessageHTML":"<p dir=\"auto\">stale</p>"}]}}}}`)
 }

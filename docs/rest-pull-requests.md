@@ -239,7 +239,7 @@ To capture: the 403 for a reader editing someone else's pull request, the 422s f
 
 ## The timeline
 
-`issues/list-events-for-timeline` on a pull request (card 128) lists its events, comments, `reviewed` reviews and `committed` commits in GraphQL's `timelineItems` order; a pull request with review threads, or with the caller's pending review, is 501. See [the timeline](domain-pull-requests.md#the-timeline).
+`issues/list-events-for-timeline` on a pull request (card 128) lists its events, comments, `reviewed` reviews (the caller's pending one included), `line-commented` review threads and `committed` commits in GraphQL's `timelineItems` order (threads since card 128b, believed). See [the timeline](domain-pull-requests.md#the-timeline).
 
 ## A commit's pull requests
 

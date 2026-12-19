@@ -50,3 +50,31 @@ func TestPullTimelineWritesReadBackAcrossAPIs(t *testing.T) {
 	en.appendEvents(pr("alice", "pr_merged", `,"method":"merge"`) + pr("alice", "head_ref_deleted", ``))
 	entityAgrees(t, en, timeline, subject, who...)
 }
+
+// TestPullTimelineThreadsReadBackAcrossAPIs (card 128b): review threads, a
+// pending review with a thread (its author's alone) and a stale approval a
+// push dismissed read the same over REST and GraphQL, for each kind of
+// viewer, the pending review's author among them.
+func TestPullTimelineThreadsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	timeline := pullTimelineEntities()[0]
+	ev := func(actor, typ, payload string) string {
+		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
+	}
+	push := func(file, extra string) string {
+		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":"stale"%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\ny\n"}]}]`, extra, file, file))
+	}
+	en.appendEvents(push("one.txt", `,"from":"main"`) + ev("alice", "pr_opened", `,"title":"Stale","base":"main","head":"stale"`))
+	c := readCast(en)
+	subject := c.pulls[len(c.pulls)-1]
+	_, number, _ := strings.Cut(subject, "#")
+	pr := func(actor, typ, payload string) string { return ev(actor, typ, `,"number":`+number+payload) }
+	en.appendEvents(pr("bob", "review_submitted", `,"state":"commented","comments":[{"path":"one.txt","line":1,"body":"first"},{"path":"one.txt","line":2,"body":"second"}]`) +
+		pr("bob", "review_submitted", `,"state":"approved"`) +
+		pr("dana", "review_started", `,"comments":[{"path":"one.txt","line":2,"body":"pending"}]`))
+	entityAgrees(t, en, timeline, subject, who...)
+	en.appendEvents(push("two.txt", ""))
+	entityAgrees(t, en, timeline, subject, who...)
+}

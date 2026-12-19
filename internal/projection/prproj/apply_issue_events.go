@@ -100,6 +100,9 @@ type issueEventRow struct {
 	name, color, prev, reason   string
 	typeID, review, ref         int64
 	sha                         string
+	// at is the event's time when it isn't the cause's (a stale dismissal
+	// the push lag delays).
+	at string
 }
 
 // eventWriter writes the events of one cause.
@@ -125,9 +128,13 @@ func (w *eventWriter) add(r issueEventRow) error {
 		r.actor = w.actor
 	}
 	w.n++
+	at := r.at
+	if at == "" {
+		at = ts(w.ev)
+	}
 	return exec(w.ctx, w.tx, `INSERT INTO issue_events (id, seq, issue_id, kind, actor_id, created_at, user_id, other_id, name, color, prev, type_id, state_reason, commit_sha, review_id, ref_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ids.EventID(w.ev.Seq, w.n), w.ev.Seq, r.issueID, r.kind, r.actor, ts(w.ev), nullID(r.user), nullID(r.other),
+		ids.EventID(w.ev.Seq, w.n), w.ev.Seq, r.issueID, r.kind, r.actor, at, nullID(r.user), nullID(r.other),
 		null(r.name), null(r.color), null(r.prev), nullID(r.typeID), null(r.reason), null(r.sha), nullID(r.review), nullID(r.ref))
 }
 

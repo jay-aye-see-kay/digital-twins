@@ -167,6 +167,14 @@ func (Unimplemented) RepositoryInvitation() exec.RepositoryInvitationResolver {
 // UnimplementedRepositoryInvitation answers "not implemented" for every field of RepositoryInvitation.
 type UnimplementedRepositoryInvitation struct{}
 
+// ReviewDismissedEvent returns exec.ReviewDismissedEventResolver implementation.
+func (Unimplemented) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
+	return UnimplementedReviewDismissedEvent{}
+}
+
+// UnimplementedReviewDismissedEvent answers "not implemented" for every field of ReviewDismissedEvent.
+type UnimplementedReviewDismissedEvent struct{}
+
 // Tag returns exec.TagResolver implementation.
 func (Unimplemented) Tag() exec.TagResolver { return UnimplementedTag{} }
 
@@ -2233,6 +2241,10 @@ func (UnimplementedRepository) Watchers(ctx context.Context, obj *model.Reposito
 }
 func (UnimplementedRepositoryInvitation) Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error) {
 	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
+	var zero *string
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedTag) Target(ctx context.Context, obj *model.Tag) (model.GitObject, error) {

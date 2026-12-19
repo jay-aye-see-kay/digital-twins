@@ -52,6 +52,7 @@ type ResolverRoot interface {
 	Ref() RefResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
+	ReviewDismissedEvent() ReviewDismissedEventResolver
 	Tag() TagResolver
 	Team() TeamResolver
 	Topic() TopicResolver
@@ -10552,6 +10553,9 @@ type RepositoryResolver interface {
 }
 type RepositoryInvitationResolver interface {
 	Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error)
+}
+type ReviewDismissedEventResolver interface {
+	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
 }
 type TagResolver interface {
 	Target(ctx context.Context, obj *model.Tag) (model.GitObject, error)
@@ -328743,7 +328747,7 @@ func (ec *executionContext) _ReviewDismissedEvent_dismissalMessageHTML(ctx conte
 			return ec.fieldContext_ReviewDismissedEvent_dismissalMessageHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.DismissalMessageHTML, nil
+			return ec.Resolvers.ReviewDismissedEvent().DismissalMessageHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -328754,7 +328758,7 @@ func (ec *executionContext) _ReviewDismissedEvent_dismissalMessageHTML(ctx conte
 	)
 }
 func (ec *executionContext) fieldContext_ReviewDismissedEvent_dismissalMessageHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ReviewDismissedEvent", field, false, false, "String")
+	return graphql.NewScalarFieldContext("ReviewDismissedEvent", field, true, true, "String")
 }
 
 func (ec *executionContext) _ReviewDismissedEvent_id(ctx context.Context, field graphql.CollectedField, obj *model.ReviewDismissedEvent) (ret graphql.Marshaler) {
@@ -458701,62 +458705,63 @@ func (ec *executionContext) _ReviewDismissedEvent(ctx context.Context, sel ast.S
 		case "actor":
 			out.Values[i] = ec._ReviewDismissedEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._ReviewDismissedEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._ReviewDismissedEvent_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dismissalMessage":
 			out.Values[i] = ec._ReviewDismissedEvent_dismissalMessage(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dismissalMessageHTML":
-			out.Values[i] = ec._ReviewDismissedEvent_dismissalMessageHTML(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReviewDismissedEvent_dismissalMessageHTML(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._ReviewDismissedEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "previousReviewState":
 			out.Values[i] = ec._ReviewDismissedEvent_previousReviewState(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._ReviewDismissedEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequestCommit":
 			out.Values[i] = ec._ReviewDismissedEvent_pullRequestCommit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._ReviewDismissedEvent_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "review":
 			out.Values[i] = ec._ReviewDismissedEvent_review(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._ReviewDismissedEvent_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

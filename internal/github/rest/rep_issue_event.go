@@ -65,7 +65,7 @@ func (s *service) eventObj(ctx context.Context, x *exchange, ev prproj.IssueEven
 	// A force push's commits are the event's own in GraphQL (before and
 	// after), and REST's commit_id is believed null for it, as for every
 	// event that isn't about one commit.
-	if ev.CommitSHA != "" && ev.Kind != eventHeadForcePushed && ev.Kind != eventBaseForcePushed {
+	if ev.CommitSHA != "" && ev.Kind != eventHeadForcePushed && ev.Kind != eventBaseForcePushed && ev.Kind != eventReviewDismissed {
 		commitID, commitURL = ev.CommitSHA, x.repoAPI(ev.Issue.Repo)+"/commits/"+ev.CommitSHA
 	}
 	// An assignment's actor is the assignee in an events list and the
@@ -118,7 +118,11 @@ func (s *service) eventKind(ctx context.Context, x *exchange, o *obj, ev prproj.
 		}
 		o.set("requested_reviewer", x.simpleUser(ev.User.Actor))
 	case eventReviewDismissed:
-		o.set("dismissed_review", newObj().set("state", ev.Reason).set("review_id", ev.ReviewID).set("dismissal_message", ev.Name))
+		// A stale approval's dismissal names the commit that made it stale
+		// (card 128b, believed: the description's dismissal_commit_id), with
+		// no message.
+		d := newObj().set("state", ev.Reason).set("review_id", ev.ReviewID).set("dismissal_message", nullIf(ev.Name))
+		o.set("dismissed_review", d.setIf(ev.CommitSHA != "", "dismissal_commit_id", ev.CommitSHA))
 	}
 	return nil
 }

@@ -248,7 +248,7 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 | `review_submitted` (review, state, body) | The pending review's author | Submits it ([below](#pending-reviews-file-level-comments-and-dismissals)), ending the author's own review request as above |
 | `review_deleted` (review) | The pending review's author | Removes it and its comments ([below](#pending-reviews-file-level-comments-and-dismissals)) |
 | `review_comment_drafted` (review, comment) | The pending review's author | Adds one thread or reply to the pending review, pending with it (card 122b, believed) |
-| Stale approvals dismissed by a push | the projection, when `review_rule_set` says so | Same effect as a dismissal, with no actor; a system of the tick, not an event |
+| Stale approvals dismissed by a push | the projection, when `review_rule_set` says so | Same effect as a dismissal, with no message; a system of the tick, not an event in the log, that writes a derived `review_dismissed` timeline event by whoever moved the head (card 128b, believed) |
 
 **Pending reviews** (`PENDING`: started, unsubmitted, visible only to their author) are modelled since card 034: [below](#pending-reviews-file-level-comments-and-dismissals).
 
@@ -535,13 +535,15 @@ REST: `GET .../pulls` with `sort=created` (default) newest first, `sort=updated`
 
 ## The timeline
 
-Card 128: `PullRequest.timelineItems` (`resolver_pull_timeline.go`) and REST's `issues/list-events-for-timeline` on a pull request (`service_issue_events.go`) serve one list, `prproj.Reader.IssueTimelineItems`: the issue timeline of [card 100](domain-issues.md#the-timeline-over-graphql) (the `issue_events` rows and the issue comments) with the pull request's submitted reviews and its commits merged in. Every item has a key in one order, so a GraphQL cursor is keyed (`cursor:v2:`) and REST pages by offset over the same order.
+Card 128: `PullRequest.timelineItems` (`resolver_pull_timeline.go`) and REST's `issues/list-events-for-timeline` on a pull request (`service_issue_events.go`) serve one list, `prproj.Reader.IssueTimelineItems`: the issue timeline of [card 100](domain-issues.md#the-timeline-over-graphql) (the `issue_events` rows and the issue comments) with the pull request's reviews, review threads and commits merged in (threads, pending reviews and stale dismissals since card 128b). Every item has a key in one order, so a GraphQL cursor is keyed (`cursor:v2:`) and REST pages by offset over the same order.
 
 | Item | Key: where it sits | Evidence |
 | --- | --- | --- |
 | An event | its cause's sequence and its place among the cause's events (`ids.EventID`) | the issue timeline's (captured) |
 | A comment | its ID, scaled into the event keys | captured (card 100) |
 | A submitted review | the sequence of the cause that submitted it, before that cause's events | believed |
+| The viewer's own pending review (its author's alone) | the sequence of the cause that started it | believed |
+| A review thread (`PullRequestReviewThread`, REST `line-commented`) | its root comment's review's key, then after it in the root comments' order (created, then ID), before the cause's events; a pending thread only for its author | believed |
 | A commit | the sequence of the push (or opening) that first brought it into the pull request, after that cause's events, so a force push's event comes before the commits it brought | believed |
 
 Only the pull request's current commits are listed (a force push takes the replaced ones out, as `commits` does), and only once its push is visible ([consistency](consistency.md)).
@@ -557,6 +559,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 | `head_ref_deleted` | `head_ref_deleted` | believed (card 099) |
 | `base_ref_changed` (previous and current names) | `pr_edited` with a new base | believed: no capture |
 | `head_ref_force_pushed`, `base_ref_force_pushed` (before and after commits, the branch) | a push to the head or base branch whose old tip isn't an ancestor of the new one (`git_parents`) | believed: no capture |
+| `review_dismissed` for a stale approval (actor: who moved the head; no message; the new head as its commit; dated at the dismissal, the push's lag included) | the reviews system, when a push dismisses an approval (`decision.go`) | believed: no capture |
 
 Deleting a branch that is another open pull request's base is refused (`events_meta.go`): GitHub would close those pull requests or retarget them, which isn't modelled.
 
@@ -564,13 +567,13 @@ Deleting a branch that is another open pull request's base is refused (`events_m
 
 **Not implemented, each with its reason** (`prproj.ErrUnmodelled`, `NOT_IMPLEMENTED` over GraphQL, 501 over REST):
 
-- A pull request with review threads, unfiltered, and `itemTypes: [PULL_REQUEST_REVIEW_THREAD]`: where GitHub puts a thread (at its first comment, its review, or both) isn't recorded. REST has no filter, so its timeline of such a pull request is always 501.
-- The viewer's own pending review, wherever reviews are asked for: whether and where it appears isn't recorded.
-- An approval a push dismissed as stale, wherever `REVIEW_DISMISSED_EVENT` is asked for: the reviews system dismisses it with no event, and GitHub's event for it (actor, message, place) isn't recorded.
-- `itemTypes` naming a type with no cause in any milestone (projects, merge queue, deployments, cross-references and the like), and an empty list.
-- The legacy `PullRequest.timeline` (deprecated), `PullRequestTimelineItemsConnection.updatedAt`, `ReviewDismissedEvent.dismissalMessageHTML` and `pullRequestCommit`, and `AddCommentPayload.timelineEdge` for a pull request.
+- More than 249 threads in one review: the key leaves room for 249 between a cause's review and its events.
+- `itemTypes` naming a type with no cause in any milestone (projects, merge queue, deployments, cross-references and the like), and an empty list (whether GitHub reads it as every type or none isn't recorded).
+- The legacy `PullRequest.timeline` (deprecated), `PullRequestTimelineItemsConnection.updatedAt` (whether it is the pull request's `updatedAt` or the latest item's isn't recorded), `ReviewDismissedEvent.dismissalMessageHTML` for a message the twin's renderer can't render as plain text, and `AddCommentPayload.timelineEdge` for a pull request.
 
-**REST's items.** A review is a `reviewed` item (the review as `pulls/list-reviews` gives it, without the Copilot fields `timeline-reviewed-event` lacks, the state upper case as the spec's example has it: believed); a commit a `committed` item (the Git Data API's commit, `timeline-committed-event`); a force push's `commit_id` is null (believed); a `base_ref_changed` has no fields beyond the common ones. The agreement suite's `pull request timeline` entity compares the two APIs item by item, in the base world and through every event above (`writes_pull_timeline_test.go`).
+`ReviewDismissedEvent.dismissalMessageHTML` is the message rendered as a comment body is; `pullRequestCommit` is the dismissal's commit as a `PullRequestCommit` while the pull request still has it, else null (believed). Captures to take: [backlog](../tasks/backlog/capture-pull-timeline.md).
+
+**REST's items.** A review is a `reviewed` item (the review as `pulls/list-reviews` gives it, without the Copilot fields `timeline-reviewed-event` lacks, the state upper case as the spec's example has it: believed); a commit a `committed` item (the Git Data API's commit, `timeline-committed-event`); a force push's `commit_id` is null (believed); a thread a `line-commented` item, `{event, node_id, comments}` with the thread's node ID and its comments as `pulls/list-review-comments` gives them, its replies after its root (believed, from `timeline-line-commented-event`); a stale dismissal has a null top-level `commit_id` and its commit at `dismissed_review.dismissal_commit_id` (believed); a `base_ref_changed` has no fields beyond the common ones. The agreement suite's `pull request timeline` entity compares the two APIs item by item, in the base world (every pull request, threaded ones included) and through every event above (`writes_pull_timeline_test.go`).
 
 ## Where REST and GraphQL disagree
 

@@ -304,6 +304,10 @@ models:
       headRepositoryOwner: { resolver: true }
       # Card 128: the timeline.
       timelineItems: { resolver: true }
+  # Card 128b: a dismissal's message, rendered only when it is plain text.
+  ReviewDismissedEvent:
+    fields:
+      dismissalMessageHTML: { resolver: true }
   IssueComment:
     fields:
       reactions: { resolver: true }

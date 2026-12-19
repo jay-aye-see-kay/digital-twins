@@ -62,12 +62,40 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 		return err
 	}
 	at := projection.FormatTime(movedAt(ev, lag))
-	return exec(ctx, tx, `UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ?
-		WHERE state = 'approved' AND dismissed = 0 AND pull_id IN (
-			SELECT p.id FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN review_rules rr ON rr.repo_id = p.repo_id AND rr.branch = p.base_branch
-			WHERE i.state = 'open' AND p.head_branch = ? AND rr.dismiss_stale = 1
-				AND p.head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?))`,
-		at, at, branch, key(repo))
+	type stale struct{ review, issue int64 }
+	reviews, err := queryAll(ctx, tx, func(r *sql.Rows) (stale, error) {
+		var x stale
+		return x, scanErr(r.Scan(&x.review, &x.issue))
+	}, `SELECT r.id, i.id FROM reviews r JOIN pulls p ON p.id = r.pull_id JOIN issues i ON i.pull_id = p.id
+		JOIN review_rules rr ON rr.repo_id = p.repo_id AND rr.branch = p.base_branch
+		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND rr.dismiss_stale = 1
+			AND p.head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
+		ORDER BY r.id`, branch, key(repo))
+	if err != nil || len(reviews) == 0 {
+		return err
+	}
+	tip, err := one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE name = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
+	if err != nil {
+		return err
+	}
+	// The events go after those the cause made already.
+	made, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, ev.Seq)
+	if err != nil {
+		return err
+	}
+	w := &eventWriter{ctx: ctx, tx: tx, ev: ev, n: made}
+	for _, rv := range reviews {
+		if err := execOne(ctx, tx, `UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, at, rv.review); err != nil {
+			return err
+		}
+		// Card 128b, believed: GitHub shows "dismissed X's stale review via
+		// <commit>", so the event's actor is who moved the head, with no
+		// message, and the commit it was dismissed by.
+		if err := w.add(issueEventRow{issueID: rv.issue, kind: evReviewDismissed, review: rv.review, reason: string(prdomain.Approved), sha: tip, at: at}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeDecisions recomputes reviewDecision for every pull request (brute

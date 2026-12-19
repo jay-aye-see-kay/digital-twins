@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -18,11 +20,12 @@ import (
 // reviews and its commits, oldest first, with Issue.timelineItems' cursors
 // and filters. Believed, nothing of it captured: where a review and a commit
 // sit (the cause that submitted or brought it), every pull request event's
-// fields, and the force-push and base-change events' causes. Not served: the
-// connection's updatedAt, review threads (where they sit isn't known: a pull
-// request with any answers NOT_IMPLEMENTED unless itemTypes leaves them
-// out), the viewer's own pending review, and the legacy timeline field
-// (out of scope). The item types the twin can prove never happened (auto
+// fields, and the force-push and base-change events' causes. Card 128b adds
+// review threads (just after the review their first comment is in), the
+// viewer's own pending review (at the cause that started it) and the
+// dismissal a push makes of a stale approval, all believed. Not served: the
+// connection's updatedAt, an empty itemTypes (what GitHub selects for it
+// isn't known), and the legacy timeline field (out of scope). The item types the twin can prove never happened (auto
 // merge, rebase and squash, automatic base changes, a base ref deleted, a
 // head ref restored, revision markers, commit comment threads, a project
 // draft converted) select nothing.
@@ -82,6 +85,9 @@ func pullTimelineQuery(itemTypes []model.PullRequestTimelineItemsItemType, since
 			continue
 		case model.PullRequestTimelineItemsItemTypePullRequestCommit:
 			q.Commits = true
+			continue
+		case model.PullRequestTimelineItemsItemTypePullRequestReviewThread:
+			q.Threads = true
 			continue
 		}
 		kinds, ok := pullTimelineKinds[t]
@@ -156,6 +162,8 @@ func (c *timelineConverter) pullItem(it prproj.TimelineItem) (model.PullRequestT
 		return reviewModel(*it.Review)
 	case it.Commit != nil:
 		return pullCommitModel(*it.Commit), nil
+	case it.Thread != nil:
+		return threadModel(*it.Thread)
 	}
 	n, err := c.event(*it.Event)
 	if err != nil {
@@ -236,6 +244,17 @@ func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, ur
 	}
 	if ev.Name != "" {
 		out.DismissalMessage = &ev.Name
+	}
+	if ev.CommitSHA != "" {
+		// A stale approval's, dismissed by the push of this commit (card
+		// 128b); null once the pull request no longer has it (believed).
+		pc, err := c.r.pulls.PullCommitOf(c.ctx, viewerOf(c.ctx), c.pr.ID, ev.CommitSHA)
+		switch {
+		case err == nil:
+			out.PullRequestCommit = pullCommitModel(pc)
+		case !errors.Is(err, prproj.ErrNotFound):
+			return nil, fmt.Errorf("twin: the dismissal's commit: %w", err)
+		}
 	}
 	rv, err := c.r.pulls.ReviewByID(c.ctx, viewerOf(c.ctx), ev.ReviewID)
 	if err != nil {
@@ -321,4 +340,26 @@ func (c *timelineConverter) branchRef(repo *orgproj.Repo, branch string) (*model
 		return nil, nil //nolint:nilnil // null: the branch is gone
 	}
 	return ref, err
+}
+
+// reviewDismissedEventResolver resolves what a dismissal reads besides its
+// own fields (card 128b).
+type reviewDismissedEventResolver struct{ r *Resolver }
+
+// ReviewDismissedEvent resolves a dismissal's fields.
+func (r *Resolver) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
+	return reviewDismissedEventResolver{r}
+}
+
+// DismissalMessageHTML is the message rendered as a comment's body is: null
+// without one, and not implemented for a message that isn't plain
+// single-line text.
+func (reviewDismissedEventResolver) DismissalMessageHTML(_ context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
+	if obj.DismissalMessage == nil {
+		return nil, nil //nolint:nilnil // null: no message
+	}
+	if !render.Plain(*obj.DismissalMessage) {
+		return nil, notImplementedArg("ReviewDismissedEvent.dismissalMessageHTML of a message with Markdown, a mention, a link or more than one line")
+	}
+	return new(render.HTML(*obj.DismissalMessage)), nil
 }

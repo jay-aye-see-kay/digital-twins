@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -151,10 +152,9 @@ func (s *service) IssuesGetEvent(ctx context.Context, params oas.IssuesGetEventP
 // IssuesListEventsForTimeline is GET /repos/{owner}/{repo}/issues/{issue_number}/timeline:
 // the issue's events and comments in the order they happened, and a pull
 // request's submitted reviews ("reviewed") and commits ("committed") among
-// them (card 128, believed: where they sit is GraphQL's timelineItems'). A
-// pull request with review threads, or with the viewer's pending review, is
-// not implemented: where GitHub puts line-commented items and a pending
-// review isn't known.
+// them (card 128, believed: where they sit is GraphQL's timelineItems'),
+// with its review threads as "line-commented" items and the viewer's own
+// pending review (card 128b, believed, as GraphQL's).
 func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.IssuesListEventsForTimelineParams) (oas.IssuesListEventsForTimelineRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	is, err := s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
@@ -205,6 +205,8 @@ func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, g
 		return x.reviewedItem(*it.Review), nil
 	case it.Commit != nil:
 		return x.committedItem(git, *it.Commit)
+	case it.Thread != nil:
+		return s.lineCommentedItem(ctx, x, v, *it.Thread)
 	}
 	o, err := s.issueComment(ctx, x, v, *it.Comment)
 	if err != nil {
@@ -275,4 +277,31 @@ func (x *exchange) committedItem(git *prproj.GitObjects, c prproj.PullCommit) (*
 		set("verification", newObj().set("verified", ver.Verified).set("reason", ver.Reason).
 			set("signature", nilStr(ver.Signature)).set("payload", nilStr(ver.Payload)).set("verified_at", nilStr(ver.VerifiedAt))).
 		set("event", "committed"), nil
+}
+
+// lineCommentedItem is a review thread as a "line-commented" item
+// (timeline-line-commented-event; card 128b, believed, none captured): the
+// event's name, the thread's node ID, and its comments the viewer can read
+// as pulls/list-review-comments gives them, oldest first.
+func (s *service) lineCommentedItem(ctx context.Context, x *exchange, v auth.Viewer, t prproj.Thread) (*obj, error) {
+	comments := []*obj{}
+	page := projection.PageArgs{Size: 100}
+	for {
+		got, err := s.pulls.ThreadComments(ctx, v, t.ID, page)
+		if err != nil {
+			return nil, fmt.Errorf("a thread's comments: %w", err)
+		}
+		for _, c := range got.Items {
+			o, err := s.reviewComment(ctx, x, v, c, true)
+			if err != nil {
+				return nil, err
+			}
+			comments = append(comments, o)
+		}
+		if !got.HasNext {
+			break
+		}
+		page.After = got.EndCursor
+	}
+	return newObj().set("event", "line-commented").set("node_id", t.NodeID()).set("comments", comments), nil
 }

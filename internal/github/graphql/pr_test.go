@@ -970,7 +970,7 @@ func TestPullRequestNotImplemented(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	for _, tc := range []struct{ name, query, path, message string }{
-		{"the timeline of a pull request with review threads", `{ ` + api3 + `{ timelineItems(first: 1) { totalCount } } } }`, `["repository","pullRequest","timelineItems"]`, "not implemented: PullRequest.timelineItems: not modelled: where review threads sit in a pull request's timeline"},
+		{"the timeline's updatedAt", `{ ` + api3 + `{ timelineItems(first: 1) { updatedAt } } } }`, `["repository","pullRequest","timelineItems","updatedAt"]`, "not implemented: PullRequestTimelineItemsConnection.updatedAt"},
 		{"viewerCanClose", `{ ` + api3 + `{ viewerCanClose } } }`, `["repository","pullRequest","viewerCanClose"]`, "not implemented: PullRequest.viewerCanClose"},
 		{"a commit's checks", `{ ` + api3 + `{ commits(first: 1) { nodes { commit { statusCheckRollup { state } } } } } } }`, `["repository","pullRequest","commits","nodes",0,"commit","statusCheckRollup"]`, "not implemented: Commit.statusCheckRollup"},
 		{"the users of a group", `{ ` + api3 + `{ reactionGroups { users(first: 1) { nodes { login } } } } } }`, `["repository","pullRequest","reactionGroups",0,"users","nodes"]`, "not implemented: ReactingUserConnection.nodes"},
