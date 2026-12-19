@@ -133,11 +133,11 @@ The work is heading through the domain milestones in [tasks/milestones.md](tasks
     mise run check    # while working, report-only: go test, golangci-lint, gofmt via golangci-lint, oxfmt on the docs
     mise run verify   # before handing off, may auto-fix: regenerate (mise run gen), gofmt, go mod tidy, lint --fix, oxfmt on the docs, tests
     mise run fidelity # the replay against real GitHub's recordings: fidelity per area, divergences by root cause
-    mise run mutants  # the agreement suite's mutation gate: minutes per mutant, so in neither check nor verify
+    mise run mutants  # the agreement suite's mutation gate: about 50 minutes and most of the machine; main session only, every 10 to 20 cards
 
 Tools come from the Nix flake's dev shell (`nix develop`, or direnv with `.envrc`), pinned by `flake.lock`; [mise](https://mise.jdx.dev) is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`. There is no CI yet.
 
-A card that changes what the agreement suite selects, samples or skips runs `mise run mutants` and records its table in the Outcome: `check` must keep killing every mutant `verify` kills ([agreement meters](docs/mutation.md)).
+`mise run mutants` is expensive (about 50 minutes, most of the machine's cores) and is never run per card. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate in batches, every 10 to 20 cards (sooner if several such cards pile up), and commits `scores.txt`: `check` must keep killing every mutant `verify` kills ([agreement meters](docs/mutation.md)). **A subagent never runs it**, not even `-only`. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set.
 
 Codegen and cold builds are slow (gqlgen's output takes minutes to compile and lint): run long commands in the background and keep working. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
 

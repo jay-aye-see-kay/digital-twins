@@ -33,14 +33,14 @@ The scores are of `check` at the shipped seed (`-agreement.seed`'s default, the 
 
 ## Running it
 
-    mise run mutants                   # everything: about 34 runs, under a minute each
-    mise run mutants -- -j 1           # fewer at once (each run is nine processes of 2 Ps, about 9 cores)
-    mise run mutants -- -only baseline,rest-fork-false   # re-run some, score with the rest's last results
-    mise run mutants -- -score         # run nothing: re-score what .mutants/ holds
+    MUTANTS_I_AM_MAIN=1 mise run mutants   # everything: about 34 runs of about 90 s each, about 50 minutes
+    MUTANTS_I_AM_MAIN=1 mise run mutants -- -j 1   # fewer at once (each run is nine processes of 2 Ps, about 9 cores)
+    MUTANTS_I_AM_MAIN=1 mise run mutants -- -only baseline,rest-fork-false   # re-run some, score with the rest's last results
+    MUTANTS_I_AM_MAIN=1 mise run mutants -- -score   # run nothing: re-score what .mutants/ holds
 
 The runs go to `.mutants/` (ignored by git): per run, its packages' cells in `<id>.cells/`, `go test`'s output in `<id>.out`, and the mutated source with its overlay under `src/`. It prints each run's time, then the table, and writes the table to [`scripts/mutants/scores.txt`](../scripts/mutants/scores.txt), which is checked in, so a fall in what the suite catches shows in review. It exits 1 if the gate fails.
 
-The whole run takes minutes per mutant, so it is in neither `check` nor `verify`.
+The whole run takes about 50 minutes on most of the machine's cores, so it is in neither `check` nor `verify`, and it is run rarely: by the main session (the human, or the orchestrating agent), every 10 to 20 cards, never per card and never by a subagent. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set, so a run is a deliberate choice.
 
 ## The gate
 
@@ -58,11 +58,11 @@ The gate doesn't fail when `check`'s rate over other seeds falls, or when `verif
 1. Add an entry to `mutants()` in `scripts/mutants/mutants.go`: an `id`, its `class` (`rest` or `graphql` for one API's rendering, `proj-rest` for a projection read only REST uses, `proj-shared` for one both use, `adversarial` for a bug built to sit where a tier's selection is thin), the `file`, the exact `old` text (it must occur once) and its `new` text, and `bug`: one line naming the class of real bug it stands for.
    - Model it on a bug this project had or could plausibly have, in the twin's code, not the tests'.
    - If no agreement run can kill it by design, give the `gap` too.
-2. Run `mise run mutants -- -only <id>` (it reuses the other runs' last results in `.mutants/`, or run everything), and commit `scores.txt` with it.
+2. Leave the scoring to the next batch run. The main session may run just the new one (`MUTANTS_I_AM_MAIN=1 mise run mutants -- -only <id>`, which reuses the other runs' last results in `.mutants/`) and commit `scores.txt` with it.
 
 ## The rule for cards
 
-A card that changes what the agreement suite selects, samples or skips (sampling, memos, sharding, skipped steps, read traces) runs `mise run mutants` and records its table in the card's Outcome. If it changes how `check` decides what to run, it also makes the recorder say what `check` would run (as `Skip`, `Carried` and `Missed` do), so the scores stay true.
+A card never runs `mise run mutants` itself. A card that changes what the agreement suite selects, samples or skips (sampling, memos, sharding, skipped steps, read traces) says so in its Outcome, and the main session's next batch run (every 10 to 20 cards, sooner if several such cards pile up) scores it and commits `scores.txt`; if that run's gate fails, the fix is a new card. If it changes how `check` decides what to run, it also makes the recorder say what `check` would run (as `Skip`, `Carried` and `Missed` do), so the scores stay true.
 
 Card 058's changes keep the scores true this way: the memo answers a repeated read with the bytes the server gave, so every comparison and every cell still happens; a `thenOnly` step is compared only under `-agreement.exhaustive`, with its cells marked as not `verify`'s (and so not `check`'s); and the step actors were part of the viewer sample, which `-agreement.samples` recorded until card 060.
 
