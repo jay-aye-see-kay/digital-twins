@@ -59,8 +59,8 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		return err
 	}
 	if p.Review != 0 {
-		if err := execOne(ctx, tx, `UPDATE reviews SET state = ?, body = coalesce(?, body), submitted_at = ?, updated_at = ? WHERE id = ?`,
-			string(p.State), null(p.Body), ts(ev), ts(ev), p.Review); err != nil {
+		if err := execOne(ctx, tx, `UPDATE reviews SET state = ?, body = coalesce(?, body), submitted_at = ?, submitted_seq = ?, updated_at = ? WHERE id = ?`,
+			string(p.State), null(p.Body), ts(ev), ev.Seq, ts(ev), p.Review); err != nil {
 			return err
 		}
 		return exec(ctx, tx, `UPDATE review_comments SET updated_at = ?, published_at = ? WHERE review_id = ?`, ts(ev), ts(ev), p.Review)
@@ -154,12 +154,12 @@ func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo strin
 	if err != nil {
 		return err
 	}
-	var submitted any = ts(ev)
+	var submitted, submittedSeq any = ts(ev), ev.Seq
 	if state == pendingState {
-		submitted = nil
+		submitted, submittedSeq = nil, nil
 	}
-	if err := execOne(ctx, tx, `INSERT INTO reviews (id, pull_id, author_id, state, body, commit_sha, created_at, submitted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, pull, author, state, null(body), head, ts(ev), submitted, ts(ev)); err != nil {
+	if err := execOne(ctx, tx, `INSERT INTO reviews (id, pull_id, author_id, state, body, commit_sha, created_at, submitted_at, submitted_seq, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.Seq, pull, author, state, null(body), head, ts(ev), submitted, submittedSeq, ts(ev)); err != nil {
 		return err
 	}
 	return insertComments(ctx, tx, ev, reviewRow{id: ev.Seq, pull: pull, author: author, head: head, submitted: submitted}, comments)

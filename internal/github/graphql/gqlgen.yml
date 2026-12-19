@@ -302,6 +302,8 @@ models:
       latestReviews: { resolver: true }
       latestOpinionatedReviews: { resolver: true }
       headRepositoryOwner: { resolver: true }
+      # Card 128: the timeline.
+      timelineItems: { resolver: true }
   IssueComment:
     fields:
       reactions: { resolver: true }

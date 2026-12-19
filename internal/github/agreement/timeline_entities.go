@@ -138,6 +138,12 @@ func timelineGQLFact(n map[string]any) fact {
 
 // timelineREST reads an issue's whole timeline over REST.
 func timelineREST(c *client, v world.Viewer, s string, _ variant) result {
+	return timelineRESTWith(c, v, s, timelineRESTFact)
+}
+
+// timelineRESTWith reads a whole timeline over REST, each item through
+// factOf.
+func timelineRESTWith(c *client, v world.Viewer, s string, factOf func(map[string]any) fact) result {
 	c.t.Helper()
 	first, items := c.getPages(v, issueREST(s, "/timeline"), "")
 	if out := restOutcome(c.t, first); out != answered {
@@ -146,18 +152,24 @@ func timelineREST(c *client, v world.Viewer, s string, _ variant) result {
 	out := result{outcome: answered, rows: []fact{}, detail: first.raw}
 	for _, it := range items {
 		o := obj(it)
-		out.rows = append(out.rows, timelineRESTFact(o))
+		out.rows = append(out.rows, factOf(o))
 		out.keys = append(out.keys, keysOf(o)...)
 	}
 	out.keys = dedupe(out.keys)
 	return out
 }
 
-// timelineGraphQL reads an issue's whole timeline over GraphQL, a page at a
-// time with cursors, and checks what any connection promises.
+// timelineGraphQL reads an issue's whole timeline over GraphQL.
 func timelineGraphQL(c *client, v world.Viewer, s string, _ variant) result {
-	c.t.Helper()
 	root, inner := issueRoots(s)
+	return timelineGraphQLWith(c, v, s, root, inner, timelineSelection(), timelineGQLFact)
+}
+
+// timelineGraphQLWith reads a whole timeline over GraphQL, a page at a time
+// with cursors, each node selected by selection and read through factOf, and
+// checks what any connection promises.
+func timelineGraphQLWith(c *client, v world.Viewer, s, root, inner, selection string, factOf func(map[string]any) fact) result {
+	c.t.Helper()
 	out := result{outcome: answered, rows: []fact{}}
 	after := ""
 	var total int
@@ -170,7 +182,7 @@ func timelineGraphQL(c *client, v world.Viewer, s string, _ variant) result {
 			args += fmt.Sprintf(", after: %q", after)
 		}
 		r := c.graphql(v, fmt.Sprintf(`{ %s { %s { timelineItems(%s) { totalCount filteredCount pageCount pageInfo { hasNextPage endCursor } edges { cursor node { %s } } } } } }`,
-			root, inner, args, timelineSelection()))
+			root, inner, args, selection))
 		if o := gqlOutcome(c.t, r); o != answered {
 			return result{outcome: o, detail: r.raw}
 		}
@@ -180,7 +192,7 @@ func timelineGraphQL(c *client, v world.Viewer, s string, _ variant) result {
 			if str(edge["cursor"]) == "" {
 				c.t.Errorf("%s timelineItems: an edge without a cursor: %s", s, r.raw)
 			}
-			out.rows = append(out.rows, timelineGQLFact(obj(edge["node"])))
+			out.rows = append(out.rows, factOf(obj(edge["node"])))
 		}
 		if int(num(cn["pageCount"])) != len(list(cn["edges"])) || (after == "" && num(cn["filteredCount"]) != num(cn["totalCount"])) || num(cn["filteredCount"]) > num(cn["totalCount"]) {
 			c.t.Errorf("%s timelineItems: counts %s", s, r.raw)

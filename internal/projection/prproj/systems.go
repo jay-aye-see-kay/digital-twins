@@ -69,14 +69,14 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		if tip, ok := store.Tip(p.base); ok {
 			baseSHA = tip.SHA
 		}
-		if err := writePullGit(ctx, tx, p.id, store, baseSHA, mergeBase, head); err != nil {
+		if err := writePullGit(ctx, tx, ev, p.id, store, baseSHA, mergeBase, head); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writePullGit(ctx context.Context, tx *sql.Tx, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
+func writePullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
 	commits := store.Between(mergeBase, head)
 	files := store.DiffRange(mergeBase, head)
 	var additions, deletions int
@@ -93,6 +93,9 @@ func writePullGit(ctx context.Context, tx *sql.Tx, id int64, store *gitmodel.Sto
 	}
 	for i, sha := range commits {
 		if err := exec(ctx, tx, `INSERT INTO pull_commits (pull_id, pos, sha) VALUES (?, ?, ?)`, id, i, sha); err != nil {
+			return err
+		}
+		if err := exec(ctx, tx, `INSERT OR IGNORE INTO pull_commit_arrivals (pull_id, sha, seq, created_at) VALUES (?, ?, ?, ?)`, id, sha, ev.Seq, ts(ev)); err != nil {
 			return err
 		}
 	}

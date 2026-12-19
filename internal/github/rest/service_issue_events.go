@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
@@ -148,7 +149,12 @@ func (s *service) IssuesGetEvent(ctx context.Context, params oas.IssuesGetEventP
 }
 
 // IssuesListEventsForTimeline is GET /repos/{owner}/{repo}/issues/{issue_number}/timeline:
-// the issue's events and comments in the order they happened.
+// the issue's events and comments in the order they happened, and a pull
+// request's submitted reviews ("reviewed") and commits ("committed") among
+// them (card 128, believed: where they sit is GraphQL's timelineItems'). A
+// pull request with review threads, or with the viewer's pending review, is
+// not implemented: where GitHub puts line-commented items and a pending
+// review isn't known.
 func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.IssuesListEventsForTimelineParams) (oas.IssuesListEventsForTimelineRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	is, err := s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
@@ -158,20 +164,28 @@ func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.Is
 	if !is.IsPull() && plainIssuesHidden(ctx) {
 		return nil, x.fail(http.StatusForbidden, msgIntegration)
 	}
-	if is.IsPull() {
-		return nil, x.notImplemented("the timeline of a pull request (its commits, reviews and line comments aren't served as items)")
-	}
 	pg, err := x.paginate(params.PerPage.Value, params.Page.Value)
 	if err != nil {
 		return nil, err
 	}
 	page, err := s.pulls.IssueTimeline(ctx, v, is.ID, pg.args())
+	if errors.Is(err, prproj.ErrUnmodelled) {
+		return nil, x.notImplemented("this pull request's timeline: " + err.Error())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("timeline: %w", err)
 	}
 	items := make([]*obj, len(page.Items))
+	var git *prproj.GitObjects
 	for i, it := range page.Items {
-		if items[i], err = s.timelineObj(ctx, x, v, it); err != nil {
+		if it.Commit != nil && git == nil {
+			g, err := s.gitObjects(ctx, x, v, is.Repository.FullName())
+			if err != nil {
+				return nil, err
+			}
+			git = &g
+		}
+		if items[i], err = s.timelineObj(ctx, x, v, git, it); err != nil {
 			return nil, err
 		}
 	}
@@ -179,15 +193,86 @@ func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.Is
 	return nil, x.eventsJSON(items, x.link(path, pg, page.Total))
 }
 
-// timelineObj is one item of a timeline: an event, or a comment as a
-// "commented" item (its fields, with who wrote it as the actor).
-func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, it prproj.TimelineItem) (*obj, error) {
-	if it.Event != nil {
+// timelineObj is one item of a timeline: an event, a comment as a
+// "commented" item (its fields, with who wrote it as the actor), or a pull
+// request's review or commit (git holds the pull request's repository's
+// objects).
+func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, git *prproj.GitObjects, it prproj.TimelineItem) (*obj, error) {
+	switch {
+	case it.Event != nil:
 		return s.eventObj(ctx, x, *it.Event, true)
+	case it.Review != nil:
+		return x.reviewedItem(*it.Review), nil
+	case it.Commit != nil:
+		return x.committedItem(git, *it.Commit)
 	}
 	o, err := s.issueComment(ctx, x, v, *it.Comment)
 	if err != nil {
 		return nil, err
 	}
 	return o.set("actor", x.simpleUser(it.Comment.Author.Actor)).set("event", "commented"), nil
+}
+
+// reviewedItem is a submitted review as a "reviewed" item: the review's
+// fields with the event's name first (timeline-reviewed-event; believed,
+// none captured). The spec has no is_copilot_code_review or
+// copilot_code_review_effort here, so they are left out; its optional
+// updated_at, body_html and body_text are left out as pulls/list-reviews
+// leaves them out.
+func (x *exchange) reviewedItem(r prproj.Review) *obj {
+	o := newObj().set("event", "reviewed")
+	rv := x.review(r)
+	rv.without("is_copilot_code_review", "copilot_code_review_effort")
+	for _, k := range rv.keys {
+		o.set(k, rv.vals[k])
+	}
+	// The state is upper case, as pulls/list-reviews' is (believed: the
+	// spec's example is "CHANGES_REQUESTED"; it may be lower case on GitHub,
+	// a capture task in tasks/backlog/).
+	return o
+}
+
+// errMissingObject is a commit a pull request has that its repository's
+// git database doesn't.
+var errMissingObject = errors.New("a pull request's commit is missing from git")
+
+// committedItem is a commit as a "committed" item: the Git Data API's commit
+// with the event's name (timeline-committed-event; believed, none
+// captured), its node ID the one the pull request's commits give it.
+func (x *exchange) committedItem(git *prproj.GitObjects, c prproj.PullCommit) (*obj, error) {
+	o, ok := git.Store.Object(c.Commit.SHA)
+	if !ok {
+		return nil, fmt.Errorf("%w: commit %s of a pull request's timeline", errMissingObject, c.Commit.SHA)
+	}
+	nodeRepo := c.Commit.NodeRepoID
+	if nodeRepo == 0 {
+		nodeRepo = c.Commit.RepoID
+	}
+	g, err := x.gitCommit(c.Repo, nodeRepo, o)
+	if err != nil {
+		return nil, err
+	}
+	person := func(name, email string, at time.Time) *obj {
+		return newObj().set("name", name).set("email", email).set("date", timestamp(at))
+	}
+	parents := make([]*obj, len(g.Parents))
+	for i, p := range g.Parents {
+		parents[i] = newObj().set("sha", p.Sha).set("url", p.URL).set("html_url", p.HTMLURL)
+	}
+	nilStr := func(s oas.NilString) any {
+		if s.Null {
+			return nil
+		}
+		return s.Value
+	}
+	ver := g.Verification
+	return newObj().
+		set("sha", g.Sha).set("node_id", g.NodeID).set("url", g.URL).set("html_url", g.HTMLURL).
+		set("author", person(g.Author.Name, g.Author.Email, g.Author.Date)).
+		set("committer", person(g.Committer.Name, g.Committer.Email, g.Committer.Date)).
+		set("tree", newObj().set("sha", g.Tree.Sha).set("url", g.Tree.URL)).
+		set("message", g.Message).set("parents", parents).
+		set("verification", newObj().set("verified", ver.Verified).set("reason", ver.Reason).
+			set("signature", nilStr(ver.Signature)).set("payload", nilStr(ver.Payload)).set("verified_at", nilStr(ver.VerifiedAt))).
+		set("event", "committed"), nil
 }

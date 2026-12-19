@@ -237,6 +237,10 @@ To capture for the create: the 422s for no commits, a duplicate, a missing branc
 
 To capture: the 403 for a reader editing someone else's pull request, the 422s for an empty title, a bad `state`, reopening a merged pull request and a deleted head branch, a base change (its 200 and its `base_ref_changed` event), `maintainer_can_modify` on a fork, and a 404.
 
+## The timeline
+
+`issues/list-events-for-timeline` on a pull request (card 128) lists its events, comments, `reviewed` reviews and `committed` commits in GraphQL's `timelineItems` order; a pull request with review threads, or with the caller's pending review, is 501. See [the timeline](domain-pull-requests.md#the-timeline).
+
 ## A commit's pull requests
 
 `GET /repos/{o}/{r}/commits/{sha}/pulls` (`repos/list-pull-requests-associated-with-commit`, [`service_commit_pulls.go`](../internal/github/rest/service_commit_pulls.go), card 127) follows GitHub's description, believed (no capture sends it): a commit the default branch holds lists the merged pull requests that brought it in, any other commit the open and merged ones associated with it, never a closed one. A pull request is associated with a commit when its commits (as `pulls/list-commits` reads them, `prproj.PullQuery.Commit`) hold it or its merge made it: the merge commit, the squash, or any of a rebase's commits (walked back by first parents from `merge_commit_sha`, as many as the pull request had). Each item is the pull request as `pulls/list` shows it, oldest first (by ID, believed), paginated as the other lists, with a `Link` on `/repositories/{id}/commits/{sha}/pulls` (believed). `{sha}` may be a branch name or an abbreviated SHA, as for `repos/get-commit`. GraphQL's `Commit.associatedPullRequests` isn't served, so the agreement suite lists it as REST-only.

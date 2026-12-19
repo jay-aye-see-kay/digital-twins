@@ -410,6 +410,8 @@ func conversationTables() []string {
 		created_at TEXT NOT NULL,
 		submitted_at TEXT CHECK ((state = 'pending') = (submitted_at IS NULL)),
 		updated_at TEXT NOT NULL,
+		-- the cause that submitted it, which places it on the timeline
+		submitted_seq INTEGER CHECK ((state = 'pending') = (submitted_seq IS NULL)),
 		dismissed INTEGER NOT NULL DEFAULT 0,
 		dismissal_message TEXT,
 		dismissed_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,

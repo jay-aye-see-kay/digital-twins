@@ -149,9 +149,13 @@ Keyed cursors are made by `projection.Paginate` (now with an optional second key
 
 `Query.search(type: ISSUE)` (card 098) answers over issues and pull requests (an `Issue` or a `PullRequest` node each) with the query syntax of REST's `GET /search/issues` ([issues: search](domain-issues.md#search)), plus `sort:` as the only way to sort. `issueCount` counts every match, `issueSearchType` is `LEXICAL`, `lexicalFallbackReason` is null and the counts of the other types 0 (believed). Cursors are positions in the first 1,000 results, base64 of `cursor:N` (believed); a bad one has the position cursors' untyped error. Recorded in `issues-graphql` 155 and 156, where GitHub counted six issues and listed none (declared: `causeSearchNodes`). The other types (`REPOSITORY`, `USER`, `DISCUSSION`, the `ISSUE_*` variants), an empty or unsupported query and `textMatches` are `NOT_IMPLEMENTED`.
 
+## The timeline
+
+`PullRequest.timelineItems` (card 128, `resolver_pull_timeline.go`) serves the issue timeline's events and comments with the pull request's reviews, commits and own events (merged, review requested and removed, review dismissed, ready for review, convert to draft, base ref changed, head and base ref force-pushed, head ref deleted), with the issue timeline's arguments (`itemTypes`, `since`, `skip`, keyed cursors) and counts. Where each item sits, which types are provably never there (empty under `itemTypes`) and what answers `NOT_IMPLEMENTED` (a pull request with review threads, the viewer's pending review): [the timeline](domain-pull-requests.md#the-timeline). Ref fields (`MergedEvent.mergeRef`, the force pushes' `ref`, `HeadRefDeletedEvent.headRef`) read the ref as it is now, null if it is gone; event `url`s are the pull request's web URL with `#event-<id>` (believed).
+
 ## Not implemented
 
-Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: `timelineItems`, the `viewer*` fields, reaction group users and reactors beyond `totalCount`, commit stats, signatures and checks, and node IDs of labels, milestones, review requests, reactions and commits.
+Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, the `viewer*` fields, reaction group users and reactors beyond `totalCount`, commit stats, signatures and checks, and node IDs of labels, milestones, review requests, reactions and commits.
 
 ## What is observed, what is believed
 

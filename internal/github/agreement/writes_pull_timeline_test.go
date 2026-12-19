@@ -1,0 +1,52 @@
+package agreement
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// TestPullTimelineWritesReadBackAcrossAPIs (card 128): a pull request taken
+// through every pull request event the twin causes (review requests of a
+// user and a team, a review, a comment, a dismissal, pushes and force pushes
+// to its head and base, a base change, draft and ready, the merge and the
+// head branch's deletion) has the same timeline over REST and GraphQL, for
+// each kind of viewer, at each step.
+func TestPullTimelineWritesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	who := []string{"owen", "alice", "erin", "dave", ""}
+	timeline := pullTimelineEntities()[0]
+	ev := func(actor, typ, payload string) string {
+		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
+	}
+	push := func(branch, extra, file string) string {
+		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":%q%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\n"}]}]`, branch, extra, file, file))
+	}
+	en.appendEvents(push("tl-base", `,"from":"main"`, "base.txt") + push("tl", `,"from":"main"`, "one.txt") +
+		ev("alice", "pr_opened", `,"title":"Timeline","base":"main","head":"tl"`))
+	c := readCast(en)
+	subject := c.pulls[len(c.pulls)-1]
+	_, number, _ := strings.Cut(subject, "#")
+	pr := func(actor, typ, payload string) string { return ev(actor, typ, `,"number":`+number+payload) }
+	entityAgrees(t, en, timeline, subject, who...)
+	en.appendEvents(pr("alice", "pr_review_requested", `,"reviewer":"bob"`) +
+		pr("alice", "pr_review_requested", `,"team":"engineering"`) +
+		pr("alice", "pr_review_request_removed", `,"team":"engineering"`) +
+		pr("bob", "review_submitted", `,"state":"approved","body":"ok"`) +
+		pr("bob", "issue_comment_posted", `,"body":"a comment"`))
+	entityAgrees(t, en, timeline, subject, who...)
+	reviews := en.client(t, "", 100).get(viewerNamed("alice"), pullREST(subject, "/reviews"))
+	review := int64(num(obj(list(reviews.body)[0])["id"]))
+	en.appendEvents(pr("alice", "review_dismissed", fmt.Sprintf(`,"review":%d,"message":"stale"`, review)) +
+		push("tl", ``, "two.txt") +
+		push("tl", `,"from":"main","force":true`, "three.txt") +
+		pr("alice", "pr_edited", `,"base":"tl-base"`) +
+		push("tl-base", ``, "four.txt") +
+		push("tl-base", `,"from":"main","force":true`, "five.txt") +
+		pr("alice", "pr_converted_to_draft", ``) +
+		pr("alice", "pr_ready_for_review", ``))
+	entityAgrees(t, en, timeline, subject, who...)
+	en.appendEvents(pr("alice", "pr_merged", `,"method":"merge"`) + pr("alice", "head_ref_deleted", ``))
+	entityAgrees(t, en, timeline, subject, who...)
+}

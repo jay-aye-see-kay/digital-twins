@@ -62,6 +62,9 @@ const (
 	evHeadRefDeleted       = "head_ref_deleted"
 	evReviewDismissed      = "review_dismissed"
 	evTransferred          = "transferred"
+	evBaseRefChanged       = "base_ref_changed"
+	evHeadRefForcePushed   = "head_ref_force_pushed"
+	evBaseRefForcePushed   = "base_ref_force_pushed"
 )
 
 // eventPre is what an event's cause is about to change that its events name:
@@ -76,6 +79,18 @@ type eventPre struct {
 	typeID, parent   int64
 	// commentAuthor is the author of the comment a cause deletes.
 	commentAuthor int64
+	// base is a pull request's base branch before an edit that names one.
+	base string
+	// moved is the branch a push or another ref update moves, with its tip
+	// before (card 128): a move that isn't a fast-forward is a force push.
+	moved movedBranch
+}
+
+// movedBranch is a branch a cause moves and its tip before the move ("" for
+// a branch that didn't exist).
+type movedBranch struct {
+	repoID      int64
+	branch, tip string
 }
 
 // issueEventRow is one event to write.
@@ -127,6 +142,12 @@ func nullID(id int64) any {
 // name. A cause that makes an issue has none.
 func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPre, error) {
 	var pre eventPre
+	if repo, branch, ok := prdomain.MovedBranchOf(ev.Payload); ok {
+		var err error
+		if pre.moved, err = preMove(ctx, tx, repo, branch); err != nil {
+			return pre, err
+		}
+	}
 	p, ok := ev.Payload.(prdomain.IssueEvent)
 	if !ok {
 		return pre, nil
@@ -135,6 +156,11 @@ func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPr
 	var err error
 	if pre.issueID, err = issueIDOf(ctx, tx, repo, number); err != nil {
 		return pre, err
+	}
+	if e, ok := ev.Payload.(prdomain.PREdited); ok && e.Base != nil {
+		if pre.base, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE id = (SELECT pull_id FROM issues WHERE id = ?)`, pre.issueID); err != nil {
+			return pre, err
+		}
 	}
 	if d, ok := ev.Payload.(prdomain.IssueCommentDeleted); ok {
 		if pre.commentAuthor, err = one[int64](ctx, tx, `SELECT author_id FROM issue_comments WHERE id = ?`, d.Comment); err != nil {
@@ -162,7 +188,7 @@ func recordIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre e
 	if err := r.stateChanger(); err != nil {
 		return err
 	}
-	for _, step := range []func() (bool, error){r.opening, r.lifecycle, r.facets, r.people, r.subscriptions, r.links, r.pullEvents, r.repoWide} {
+	for _, step := range []func() (bool, error){r.opening, r.lifecycle, r.facets, r.people, r.subscriptions, r.links, r.pullEvents, r.repoWide, r.forcePushes} {
 		done, err := step()
 		if err != nil || done {
 			return err
@@ -415,7 +441,10 @@ func (r *eventRecorder) lifecycle() (bool, error) {
 	case prdomain.IssueEdited:
 		return true, r.edited(p.Title, p.Body)
 	case prdomain.PREdited:
-		return true, r.edited(p.Title, p.Body)
+		if err := r.edited(p.Title, p.Body); err != nil {
+			return true, err
+		}
+		return true, r.baseChanged(p.Base)
 	default:
 		return false, nil
 	}

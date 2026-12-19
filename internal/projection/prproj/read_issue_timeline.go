@@ -1,15 +1,19 @@
 package prproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // GraphQL's Issue.timelineItems (card 100, docs/domain-issues.md#events-and-the-timeline):
@@ -21,14 +25,34 @@ import (
 // made is one a later read can continue from, whatever has been added
 // meanwhile.
 
+// A pull request's timeline (card 128, docs/domain-pull-requests.md#the-timeline)
+// is its issue's, with its submitted reviews and its commits besides. A
+// review sits at the cause that submitted it, its key that cause's
+// sequence scaled as a comment's is; a commit at the cause that first brought
+// it into the pull request, after that cause's events: the cause's key plus
+// commitSlot and its place among the commits the cause brought. Believed: no
+// capture has a pull request's timeline.
+
+// commitSlot is where a cause's commits start among the keys of its items:
+// after any events it made, which are fewer.
+const commitSlot = ids.ChildrenPerSequence / 2
+
+// ErrUnmodelled is a timeline the twin can't key: a cause that brought more
+// commits into a pull request than its keys have room for (commitSlot).
+var ErrUnmodelled = errors.New("not modelled")
+
 // TimelineQuery is a read of an issue's timeline.
 type TimelineQuery struct {
-	// Filter says only Kinds and Comments are wanted; without it every item is.
+	// Filter says only Kinds, Comments, Reviews and Commits are wanted;
+	// without it every item is.
 	Filter bool
 	// Kinds are the event kinds wanted (REST's names), and Comments whether
-	// the issue's comments are.
+	// the issue's comments are, Reviews a pull request's submitted reviews
+	// and Commits its commits.
 	Kinds    []string
 	Comments bool
+	Reviews  bool
+	Commits  bool
 	// Since, if set, keeps the items created at or after it (believed).
 	Since *time.Time
 	// Skip drops this many items from the start of the window the cursors
@@ -62,7 +86,10 @@ func TimelineCursor(comment int64) string {
 }
 
 // timelineKey is one item's place: the ordering key and which row it is.
-type timelineKey struct{ ord, event, comment int64 }
+type timelineKey struct {
+	ord, event, comment, review int64
+	commit                      string
+}
 
 // IssueTimelineItems reads an issue's timeline as the viewer sees it, or
 // ErrNotFound if the viewer can't read the issue. Cursors that can't be read
@@ -72,13 +99,14 @@ func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64
 	if err != nil {
 		return TimelinePage{}, err
 	}
-	if _, err := e.requireIssue(ctx, issueID); err != nil {
+	ref, err := e.requireIssue(ctx, issueID)
+	if err != nil {
 		return TimelinePage{}, err
 	}
 	if q.Page.Size < 0 {
 		return TimelinePage{}, fmt.Errorf("%w: %d", projection.ErrPageSize, q.Page.Size)
 	}
-	keys, err := e.timelineKeys(ctx, issueID, q)
+	keys, pull, err := e.allTimelineKeys(ctx, issueID, ref.PullID, q)
 	if err != nil {
 		return TimelinePage{}, err
 	}
@@ -97,10 +125,9 @@ func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64
 			keys = keys[:q.Page.Size]
 		}
 	}
-	out := TimelinePage{Window: window,
-		Total: total}
+	out := TimelinePage{Window: window, Total: total}
 	for _, k := range keys {
-		item, err := e.timelineItem(ctx, r, v, k)
+		item, err := e.timelineItem(ctx, r, v, pull, k)
 		if err != nil {
 			return TimelinePage{}, err
 		}
@@ -119,6 +146,20 @@ func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64
 		out.HasNext, out.HasPrevious = more, (q.Page.After != "" && !bothBounds) || q.Skip > 0
 	}
 	return out, nil
+}
+
+// allTimelineKeys is the keys of an issue's events and comments, and, for a
+// pull request (pullID not 0), its reviews and commits merged in.
+func (e *env) allTimelineKeys(ctx context.Context, issueID, pullID int64, q TimelineQuery) ([]timelineKey, *pullItems, error) {
+	keys, err := e.timelineKeys(ctx, issueID, q)
+	if err != nil || pullID == 0 {
+		return keys, nil, err
+	}
+	pull, err := e.pullTimeline(ctx, pullID, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	return mergeKeys(keys, pull.keys), pull, nil
 }
 
 // boundBy is the keys the cursors bound: after the After cursor's key and
@@ -187,12 +228,146 @@ func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) 
 	return keys, nil
 }
 
-// timelineItem reads the event or the comment a key names.
-func (e *env) timelineItem(ctx context.Context, r *Reader, v Viewer, k timelineKey) (TimelineItem, error) {
-	if k.comment != 0 {
+// timelineItem reads the event, the comment, the review or the commit a key
+// names.
+func (e *env) timelineItem(ctx context.Context, r *Reader, v Viewer, pull *pullItems, k timelineKey) (TimelineItem, error) {
+	switch {
+	case k.review != 0:
+		rv, err := r.ReviewByID(ctx, v, k.review)
+		return TimelineItem{Review: &rv}, err
+	case k.commit != "":
+		c, err := e.commit(ctx, pull.ref.RepoID, k.commit)
+		c.NodeRepoID = pull.nodeRepo
+		return TimelineItem{Commit: &PullCommit{PullRef: pull.ref, Commit: c}}, err
+	case k.comment != 0:
 		c, err := r.IssueCommentByID(ctx, v, k.comment)
 		return TimelineItem{Comment: &c}, err
 	}
 	ev, err := e.eventByID(ctx, k.event)
 	return TimelineItem{Event: &ev}, err
+}
+
+// pullItems are a pull request's own timeline items, with what reading
+// them needs.
+type pullItems struct {
+	ref      PullRef
+	nodeRepo int64
+	keys     []timelineKey
+}
+
+// pullTimeline keys a pull request's submitted reviews and its commits as
+// a read sees them (shownTables), oldest first.
+func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (*pullItems, error) {
+	ref, err := e.requirePull(ctx, pullID)
+	if err != nil {
+		return nil, err
+	}
+	out := &pullItems{ref: ref}
+	if out.nodeRepo, err = e.commitNodeRepo(ctx, pullID); err != nil {
+		return nil, err
+	}
+	scaled := func(seq int64) int64 { return seq*int64(ids.ChildrenPerSequence) + ids.EventBase }
+	var since string
+	if q.Since != nil {
+		since = projection.FormatTime(*q.Since)
+	}
+	if err := e.unkeyable(ctx, pullID, q); err != nil {
+		return nil, err
+	}
+	if !q.Filter || q.Reviews {
+		reviews, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
+			var x [2]int64
+			return x, scanErr(rows.Scan(&x[0], &x[1]))
+		}, `SELECT id, submitted_seq FROM reviews WHERE pull_id = ? AND submitted_seq IS NOT NULL AND submitted_at >= ? ORDER BY submitted_seq`, pullID, since)
+		if err != nil {
+			return nil, err
+		}
+		for _, rv := range reviews {
+			out.keys = append(out.keys, timelineKey{ord: scaled(rv[1]), review: rv[0]})
+		}
+	}
+	if !q.Filter || q.Commits {
+		commits, _, err := e.shownTables(ctx, pullID)
+		if err != nil {
+			return nil, err
+		}
+		type arrival struct {
+			seq int64
+			sha string
+		}
+		// The arrivals of the commits the pull request has, by cause and
+		// then by their place in its list.
+		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (arrival, error) {
+			var a arrival
+			return a, scanErr(rows.Scan(&a.seq, &a.sha))
+		}, `SELECT a.seq, a.sha FROM `+commits+` c JOIN pull_commit_arrivals a ON a.pull_id = c.pull_id AND a.sha = c.sha
+			WHERE c.pull_id = ? AND a.created_at >= ? ORDER BY a.seq, c.pos`, pullID, since)
+		if err != nil {
+			return nil, err
+		}
+		var last int64
+		n := 0
+		for _, a := range rows {
+			if a.seq != last {
+				last, n = a.seq, 0
+			}
+			if n >= commitSlot-1 {
+				return nil, fmt.Errorf("%w: more than %d commits brought into a pull request at once", ErrUnmodelled, commitSlot-1)
+			}
+			n++
+			out.keys = append(out.keys, timelineKey{ord: scaled(a.seq) + commitSlot + int64(n), commit: a.sha})
+		}
+	}
+	slices.SortFunc(out.keys, func(a, b timelineKey) int { return cmp.Compare(a.ord, b.ord) })
+	return out, nil
+}
+
+// unkeyable is ErrUnmodelled for a timeline with items whose place isn't
+// known (card 128, believed): the review threads of a pull request that
+// has any, when every item is wanted (GraphQL's PullRequestReviewThread,
+// REST's line-commented), the viewer's own pending review when reviews
+// are, and an approval a push dismissed as stale when dismissals are.
+func (e *env) unkeyable(ctx context.Context, pullID int64, q TimelineQuery) error {
+	if !q.Filter {
+		var n int
+		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM review_threads WHERE pull_id = ?`, pullID).Scan(&n); err != nil {
+			return fmt.Errorf("count the review threads: %w", err)
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: where review threads sit in a pull request's timeline", ErrUnmodelled)
+		}
+	}
+	if !q.Filter || q.Reviews {
+		var n int
+		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM reviews r WHERE r.pull_id = ? AND r.state = 'pending' AND `+reviewVisible,
+			pullID, orgproj.ViewerKey(e.v)).Scan(&n); err != nil {
+			return fmt.Errorf("count the pending reviews: %w", err)
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: where the viewer's pending review sits in a pull request's timeline", ErrUnmodelled)
+		}
+	}
+	if !q.Filter || slices.Contains(q.Kinds, evReviewDismissed) {
+		// An approval a push made stale is dismissed by the reviews system
+		// with no event: GitHub's (its actor, message and place) isn't
+		// recorded, so leaving it out would be a silent gap.
+		var n int
+		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM reviews r WHERE r.pull_id = ? AND r.dismissed = 1
+			AND NOT EXISTS (SELECT 1 FROM issue_events ev WHERE ev.kind = ? AND ev.review_id = r.id)`,
+			pullID, evReviewDismissed).Scan(&n); err != nil {
+			return fmt.Errorf("count the stale dismissals: %w", err)
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: the event of an approval a push dismissed as stale", ErrUnmodelled)
+		}
+	}
+	return nil
+}
+
+// mergeKeys merges two lists of keys, each in order, into one.
+func mergeKeys(a, b []timelineKey) []timelineKey {
+	out := make([]timelineKey, 0, len(a)+len(b))
+	out = append(append(out, a...), b...)
+	slices.SortStableFunc(out, func(x, y timelineKey) int { return cmp.Compare(x.ord, y.ord) })
+	return out
 }

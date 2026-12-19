@@ -142,7 +142,7 @@ func (ir issueResolver) TimelineItems(ctx context.Context, obj *model.Issue, aft
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	conv := timelineConverter{ctx: ctx, r: ir.r, issue: obj}
+	conv := timelineConverter{ctx: ctx, r: ir.r, issue: obj, subject: obj}
 	return serve(ctx, prArgs(first, last, after, before, "timelineItems"), false,
 		func(p projection.PageArgs) (projection.Paged[prproj.TimelineItem], error) {
 			q.Page = p
@@ -174,19 +174,43 @@ func (ir issueResolver) TimelineItems(ctx context.Context, obj *model.Issue, aft
 		})
 }
 
-// timelineConverter turns the items of one timeline into GraphQL's.
+// timelineSubject is what an issue's or a pull request's events name as
+// the thing labeled, closed, assigned and so on: both are each of these.
+type timelineSubject interface {
+	model.Labelable
+	model.Closable
+	model.Assignable
+	model.MilestoneItem
+	model.Lockable
+	model.RenamedTitleSubject
+	model.Subscribable
+}
+
+// timelineConverter turns the items of one timeline into GraphQL's: an
+// issue's (issue set) or a pull request's (pull set).
 type timelineConverter struct {
-	ctx    context.Context //nolint:containedctx // lives for one field's resolution
-	r      *Resolver
-	issue  *model.Issue
-	window int
+	ctx     context.Context //nolint:containedctx // lives for one field's resolution
+	r       *Resolver
+	issue   *model.Issue
+	pull    *model.PullRequest
+	pr      *prproj.Pull
+	subject timelineSubject
+	window  int
 }
 
 func (c *timelineConverter) item(it prproj.TimelineItem) (model.IssueTimelineItems, error) {
 	if it.Comment != nil {
 		return issueCommentModel(*it.Comment), nil
 	}
-	return c.event(*it.Event)
+	n, err := c.event(*it.Event)
+	if err != nil {
+		return nil, err
+	}
+	item, ok := n.(model.IssueTimelineItems)
+	if !ok {
+		return nil, notImplementedArg("Issue.timelineItems of a " + it.Event.Kind + " event")
+	}
+	return item, nil
 }
 
 // eventURL is the page of an event on its issue, where it is linked.
@@ -215,7 +239,9 @@ type eventHead struct {
 	actor  model.Actor
 }
 
-func (c *timelineConverter) event(ev prproj.IssueEvent) (model.IssueTimelineItems, error) {
+// event is an event as GraphQL's item type for it, which is an item of an
+// issue's timeline, a pull request's, or both.
+func (c *timelineConverter) event(ev prproj.IssueEvent) (any, error) {
 	h := eventHead{id: ev.NodeID(), at: timestamp(ev.At), actor: actorModel(ev.Actor)}
 	switch ev.Kind {
 	case evClosed, evReopened:
@@ -226,9 +252,9 @@ func (c *timelineConverter) event(ev prproj.IssueEvent) (model.IssueTimelineItem
 			return nil, err
 		}
 		if ev.Kind == evLabeled {
-			return &model.LabeledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Label: label, Labelable: c.issue}, nil
+			return &model.LabeledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Label: label, Labelable: c.subject}, nil
 		}
-		return &model.UnlabeledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Label: label, Labelable: c.issue}, nil
+		return &model.UnlabeledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Label: label, Labelable: c.subject}, nil
 	case evMilestoned, evDemilestoned, evRenamed, evLocked, evUnlocked, evPinned, evUnpinned, evAssigned, evUnassigned:
 		return c.facetEvent(ev, h)
 	case evMentioned, evSubscribed, evUnsubscribed, evCommentDeleted, evCommentPinned, evCommentUnpinned:
@@ -238,14 +264,17 @@ func (c *timelineConverter) event(ev prproj.IssueEvent) (model.IssueTimelineItem
 	case evSubIssueAdded, evSubIssueRemoved, evParentAdded, evParentRemoved, evBlockedByAdded, evBlockedByRemoved, evBlockingAdded, evBlockingRemoved:
 		return c.linkEvent(ev, h.id, h.at, h.actor)
 	}
+	if c.pull != nil {
+		return c.pullEvent(ev, h)
+	}
 	return nil, notImplementedArg("Issue.timelineItems of a " + ev.Kind + " event")
 }
 
 // stateEvent is a close or a reopen.
-func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (model.IssueTimelineItems, error) {
+func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
 	if ev.Kind == evReopened {
 		reason := model.IssueStateReasonReopened
-		return &model.ReopenedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Closable: c.issue, StateReason: &reason}, nil
+		return &model.ReopenedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Closable: c.subject, StateReason: &reason}, nil
 	}
 	reason := model.IssueStateReasonCompleted
 	switch ev.Reason {
@@ -255,7 +284,7 @@ func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (model
 		reason = model.IssueStateReasonDuplicate
 	}
 	url, path := eventURL(ev)
-	out := &model.ClosedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Closable: c.issue, StateReason: &reason, URL: url, ResourcePath: path}
+	out := &model.ClosedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Closable: c.subject, StateReason: &reason, URL: url, ResourcePath: path}
 	if ev.RefID != 0 {
 		dup, err := c.duplicate(ev.RefID)
 		if err != nil {
@@ -268,8 +297,8 @@ func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (model
 
 // facetEvent is an event of the issue's milestone, title, lock, pin or
 // assignee.
-func (c *timelineConverter) facetEvent(ev prproj.IssueEvent, h eventHead) (model.IssueTimelineItems, error) {
-	is := c.issue
+func (c *timelineConverter) facetEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+	is := c.subject
 	switch ev.Kind {
 	case evMilestoned:
 		return &model.MilestonedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, MilestoneTitle: ev.Name, Subject: is}, nil
@@ -293,22 +322,26 @@ func (c *timelineConverter) facetEvent(ev prproj.IssueEvent, h eventHead) (model
 		return &model.UnlockedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Lockable: is}, nil
 	case evRenamed:
 		return &model.RenamedTitleEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, CurrentTitle: ev.Name, PreviousTitle: ev.Prev, Subject: is}, nil
-	case evPinned:
-		return &model.PinnedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Issue: is}, nil
 	}
-	return &model.UnpinnedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Issue: is}, nil
+	if c.issue == nil {
+		return nil, notImplementedArg("PullRequest.timelineItems of a " + ev.Kind + " event")
+	}
+	if ev.Kind == evPinned {
+		return &model.PinnedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Issue: c.issue}, nil
+	}
+	return &model.UnpinnedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Issue: c.issue}, nil
 }
 
 // discussionEvent is a mention, a subscription, a comment deleted, or a
 // comment pinned or unpinned.
-func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (model.IssueTimelineItems, error) {
+func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
 	switch ev.Kind {
 	case evMentioned:
 		return &model.MentionedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, DatabaseID: intp(ev.ID)}, nil
 	case evSubscribed:
-		return &model.SubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.issue}, nil
+		return &model.SubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.subject}, nil
 	case evUnsubscribed:
-		return &model.UnsubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.issue}, nil
+		return &model.UnsubscribedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Subscribable: c.subject}, nil
 	case evCommentDeleted:
 		out := &model.CommentDeletedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, DatabaseID: intp(ev.ID)}
 		if ev.User != nil {

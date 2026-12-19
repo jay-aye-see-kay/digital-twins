@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -64,6 +63,7 @@ var nodeKinds = map[string]ids.Kind{ //nolint:gochecknoglobals // a constant tab
 	evMerged: ids.EventMerged, evPinned: ids.EventPinned, evUnpinned: ids.EventUnpinned, evReviewRequested: ids.EventReviewRequested,
 	evReviewRequestRemoved: ids.EventReviewRequestRemoved, evReadyForReview: ids.EventReadyForReview, evConvertToDraft: ids.EventConvertToDraft,
 	evHeadRefDeleted: ids.EventHeadRefDeleted, evReviewDismissed: ids.EventReviewDismissed,
+	evBaseRefChanged: ids.EventBaseRefChanged, evHeadRefForcePushed: ids.EventHeadRefForcePushed, evBaseRefForcePushed: ids.EventBaseRefForcePushed,
 }
 
 // NodeID is the event's node ID, "" for a kind the twin doesn't give one
@@ -190,50 +190,21 @@ func (r *Reader) IssueEventByID(ctx context.Context, v Viewer, repo string, id i
 	return page.Items[0], nil
 }
 
-// TimelineItem is one entry of an issue's timeline: an event, or a comment.
+// TimelineItem is one entry of an issue's timeline: an event, or a comment,
+// or on a pull request's a submitted review or a commit (card 128).
 type TimelineItem struct {
 	Event   *IssueEvent
 	Comment *IssueComment
+	Review  *Review
+	Commit  *PullCommit
 }
 
-// IssueTimeline lists an issue's events and issue comments together, oldest
-// first, ordered by the sequence of the cause that made each (a comment's ID
-// is its sequence), or ErrNotFound if the viewer can't read the issue.
+// IssueTimeline lists an issue's timeline (IssueTimelineItems) a page at
+// REST's offset at a time, oldest first, or ErrNotFound if the viewer can't
+// read the issue.
 func (r *Reader) IssueTimeline(ctx context.Context, v Viewer, issueID int64, page projection.PageArgs) (projection.Paged[TimelineItem], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return projection.Paged[TimelineItem]{}, err
-	}
-	if _, err := e.requireIssue(ctx, issueID); err != nil {
-		return projection.Paged[TimelineItem]{}, err
-	}
-	// issueID is a number the twin made, so it is safe in the text: the
-	// statement has no bind arguments, and the ordering key is the event's ID
-	// or a comment's sequence times the events a cause can make.
-	n := strconv.FormatInt(issueID, 10)
-	type item struct{ event, comment int64 }
-	spec := projection.Spec[item]{
-		Select: `t.event, t.comment`,
-		From: `FROM (SELECT e.id AS ord, e.id AS event, 0 AS comment FROM issue_events e WHERE e.issue_id = ` + n + `
-			UNION ALL SELECT c.id * ` + strconv.Itoa(ids.ChildrenPerSequence) + ` + ` + strconv.FormatInt(ids.EventBase, 10) + `, 0, c.id FROM issue_comments c WHERE c.issue_id = ` + n + `) t`,
-		ID: "t.ord", Page: page,
-		Scan: func(scan func(dest ...any) error) (item, error) {
-			var x item
-			return x, scanErr(scan(&x.event, &x.comment))
-		},
-	}
-	paged, err := projection.Paginate(ctx, e.db, spec)
-	if err != nil {
-		return projection.Paged[TimelineItem]{}, fmt.Errorf("list the timeline: %w", err)
-	}
-	return mapPaged(paged, func(x item) (TimelineItem, error) {
-		if x.comment != 0 {
-			c, err := r.IssueCommentByID(ctx, v, x.comment)
-			return TimelineItem{Comment: &c}, err
-		}
-		ev, err := e.eventByID(ctx, x.event)
-		return TimelineItem{Event: &ev}, err
-	})
+	p, err := r.IssueTimelineItems(ctx, v, issueID, TimelineQuery{Skip: page.Offset, Page: projection.PageArgs{Size: page.Size}})
+	return p.Paged, err
 }
 
 // eventByID reads one event of an issue the caller has checked.

@@ -23,7 +23,10 @@ func issueEventTables() []string {
 		// foreign key so that deleting it later leaves the event: the label
 		// of a labeled or unlabeled event, the issue a close as duplicate
 		// names, the comment a pin or unpin is of and the previous type of
-		// a type change (card 100). For a comment_deleted event user_id is
+		// a type change (card 100). Card 128's base_ref_changed has the old
+		// base in prev and the new in name; head_ref_force_pushed and
+		// base_ref_force_pushed the old tip in prev, the new in commit_sha and
+		// the branch in name. For a comment_deleted event user_id is
 		// the author of the comment deleted. A label, a milestone or a type
 		// deleted later keeps its name here (believed).
 		`CREATE TABLE issue_events (
@@ -45,5 +48,17 @@ func issueEventTables() []string {
 		ref_id INTEGER
 	) STRICT`,
 		`CREATE INDEX issue_events_by_issue ON issue_events (issue_id, id)`,
+		// When each commit of a pull request first came into it (card 128):
+		// the cause that brought it (seq) and its time, which place a
+		// PullRequestCommit or REST's committed item on the timeline. A
+		// commit that leaves (a force push) and comes back keeps its first
+		// arrival (believed). Written by the pull_git system.
+		`CREATE TABLE pull_commit_arrivals (
+		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL,
+		seq INTEGER NOT NULL,
+		created_at TEXT NOT NULL,
+		PRIMARY KEY (pull_id, sha)
+	) STRICT, WITHOUT ROWID`,
 	}
 }

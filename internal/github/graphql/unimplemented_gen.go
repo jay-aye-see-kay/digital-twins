@@ -1863,6 +1863,10 @@ func (UnimplementedPullRequest) Reviews(ctx context.Context, obj *model.PullRequ
 	var zero *model.PullRequestReviewConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error) {
+	var zero *model.PullRequestTimelineItemsConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReview) Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error) {
 	var zero *model.PullRequestReviewCommentConnection
 	return zero, notImplemented(ctx)

@@ -10408,6 +10408,8 @@ type PullRequestResolver interface {
 	ReviewRequests(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.ReviewRequestConnection, error)
 	ReviewThreads(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewThreadConnection, error)
 	Reviews(ctx context.Context, obj *model.PullRequest, after *string, author *string, before *string, first *int, last *int, states []model.PullRequestReviewState) (*model.PullRequestReviewConnection, error)
+
+	TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error)
 }
 type PullRequestReviewResolver interface {
 	Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error)
@@ -290715,7 +290717,8 @@ func (ec *executionContext) _PullRequest_timelineItems(ctx context.Context, fiel
 			return ec.fieldContext_PullRequest_timelineItems(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TimelineItems, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().TimelineItems(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["itemTypes"].([]model.PullRequestTimelineItemsItemType), fc.Args["last"].(*int), fc.Args["since"].(*string), fc.Args["skip"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestTimelineItemsConnection) graphql.Marshaler {
@@ -290729,8 +290732,8 @@ func (ec *executionContext) fieldContext_PullRequest_timelineItems(ctx context.C
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestTimelineItemsConnection(ctx, field)
 		},
@@ -446676,10 +446679,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "timelineItems":
-			out.Values[i] = ec._PullRequest_timelineItems(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_timelineItems(ctx, field, obj)
+				})
 		case "title":
 			out.Values[i] = ec._PullRequest_title(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

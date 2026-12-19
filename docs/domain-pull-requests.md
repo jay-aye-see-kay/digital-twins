@@ -127,7 +127,7 @@ Repository-level causes the PR domain needs: `label_created` (name, colour, desc
 | Decision | `reviewDecision` | **none** |
 | URLs | `url`, `resourcePath`, `permalink` | `html_url`, `url`, `diff_url`, `patch_url`, `issue_url`, `commits_url`, `comments_url`, `review_comments_url`, `review_comment_url`, `statuses_url`, `_links` (each a function of repository and number, as the repository's) |
 
-The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: auto-merge, merge queue, `stack`, projects, `participants`, hovercards, the `viewerCan*` and `viewerCannot*` fields, suggestions, `isReadByViewer`, timeline, `rebaseable`. REST fields the schema requires that the twin has no cause for (`auto_merge`) follow the policy of [card 011](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
+The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: auto-merge, merge queue, `stack`, projects, `participants`, hovercards, the `viewerCan*` and `viewerCannot*` fields, suggestions, `isReadByViewer`, the legacy `timeline`, `rebaseable`. REST fields the schema requires that the twin has no cause for (`auto_merge`) follow the policy of [card 011](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
 
 **Endpoints**
 
@@ -184,7 +184,7 @@ GraphQL: `PullRequest.files(first, after)` (cursors are positions). REST: `GET /
 
 The commits between the merge base and the head, oldest first (observed: committer date ascending on 7 commits; GitHub orders by topology and then date, believed).
 
-**Causes.** `commits_pushed` and `pr_opened` (the head commits). A force push replaces the list (believed: the old commits leave `commits` and a `HeadRefForcePushedEvent` appears in the timeline).
+**Causes.** `commits_pushed` and `pr_opened` (the head commits). A force push replaces the list (believed: the old commits leave `commits` and a `HeadRefForcePushedEvent` appears in the timeline, [the timeline](#the-timeline)).
 
 **Derived state.** The list, `commits.totalCount`, `headRefOid`. Caps, believed: REST lists at most **250** commits (documented), GraphQL's is unconfirmed.
 
@@ -533,6 +533,45 @@ REST: `GET .../pulls` with `sort=created` (default) newest first, `sort=updated`
 - **Not on the repository-wide comment lists (captured 2026-11-29, `edges`).** `GET /repos/{o}/{r}/issues/comments` sorted by `created` or `updated` returned same-second comments in no ID order, not reversed by `direction`, and differently from one second to the next. The twin breaks those ties by ID too (a declared divergence in the [fidelity replay](fidelity.md)); a consumer can't rely on any tie order there. The same capture showed REST pages are offsets (a delete on page 1 skips an item; an edit under `sort=updated` skips one and repeats the edited one) and GraphQL cursors keysets (no gap), as the twin does; see [raw captures](raw-captures.md).
 - **The sort key lags the PR's `updatedAt`.** Read a few seconds after the bump, GraphQL `DESC` put #5 last, its cursor holding `2026-11-29T04:01:34Z` (its creation time) while its `updatedAt` read `04:01:39`; REST `direction=asc` put #5 first for the same reason. A few seconds later both agreed with `updatedAt`. So a list ordered by `updated` is briefly ordered by a stale value, and the cursor carries the stale value. This is the "search lagging writes" inconsistency of [AGENTS.md](../AGENTS.md): the twin orders by the true `updatedAt` by default, and `updated_at_delay` sorts on the stale value for the delay ([consistency](consistency.md)). This partial lag (only #5) is not reproduced: no deterministic rule picks which PR lags.
 
+## The timeline
+
+Card 128: `PullRequest.timelineItems` (`resolver_pull_timeline.go`) and REST's `issues/list-events-for-timeline` on a pull request (`service_issue_events.go`) serve one list, `prproj.Reader.IssueTimelineItems`: the issue timeline of [card 100](domain-issues.md#the-timeline-over-graphql) (the `issue_events` rows and the issue comments) with the pull request's submitted reviews and its commits merged in. Every item has a key in one order, so a GraphQL cursor is keyed (`cursor:v2:`) and REST pages by offset over the same order.
+
+| Item | Key: where it sits | Evidence |
+| --- | --- | --- |
+| An event | its cause's sequence and its place among the cause's events (`ids.EventID`) | the issue timeline's (captured) |
+| A comment | its ID, scaled into the event keys | captured (card 100) |
+| A submitted review | the sequence of the cause that submitted it, before that cause's events | believed |
+| A commit | the sequence of the push (or opening) that first brought it into the pull request, after that cause's events, so a force push's event comes before the commits it brought | believed |
+
+Only the pull request's current commits are listed (a force push takes the replaced ones out, as `commits` does), and only once its push is visible ([consistency](consistency.md)).
+
+**Events.** The projection writes them as it applies each cause (`apply_issue_events.go`, `apply_pull_timeline.go`), never from the log:
+
+| Event | Cause | Evidence |
+| --- | --- | --- |
+| `merged`, `closed` | `pr_merged` | captured (card 099) |
+| `review_requested`, `review_request_removed` (a user, bot or team) | `pr_review_requested`, `pr_review_request_removed` | believed (card 099) |
+| `review_dismissed` (the previous state, the message, the review) | `review_dismissed` | believed (card 099) |
+| `ready_for_review`, `convert_to_draft` | `pr_ready_for_review`, `pr_converted_to_draft` | believed (card 099) |
+| `head_ref_deleted` | `head_ref_deleted` | believed (card 099) |
+| `base_ref_changed` (previous and current names) | `pr_edited` with a new base | believed: no capture |
+| `head_ref_force_pushed`, `base_ref_force_pushed` (before and after commits, the branch) | a push to the head or base branch whose old tip isn't an ancestor of the new one (`git_parents`) | believed: no capture |
+
+Deleting a branch that is another open pull request's base is refused (`events_meta.go`): GitHub would close those pull requests or retarget them, which isn't modelled.
+
+**Never written, so `itemTypes` naming only them is empty, as no cause in the model can produce them:** `AutoMergeEnabledEvent`, `AutoMergeDisabledEvent`, `AutoRebaseEnabledEvent`, `AutoSquashEnabledEvent` (no auto-merge), `AutomaticBaseChangeSucceededEvent`, `AutomaticBaseChangeFailedEvent` (no base deletion retargets), `BaseRefDeletedEvent` (a base can't be deleted, above), `HeadRefRestoredEvent` (no restore cause), `ConvertedFromDraftEvent`, `PullRequestRevisionMarker` (a per-viewer "since your last visit" marker; no visits are modelled), and `PullRequestCommitCommentThread` (no commit comments). Each type's fields are implemented, so a fragment on it is valid.
+
+**Not implemented, each with its reason** (`prproj.ErrUnmodelled`, `NOT_IMPLEMENTED` over GraphQL, 501 over REST):
+
+- A pull request with review threads, unfiltered, and `itemTypes: [PULL_REQUEST_REVIEW_THREAD]`: where GitHub puts a thread (at its first comment, its review, or both) isn't recorded. REST has no filter, so its timeline of such a pull request is always 501.
+- The viewer's own pending review, wherever reviews are asked for: whether and where it appears isn't recorded.
+- An approval a push dismissed as stale, wherever `REVIEW_DISMISSED_EVENT` is asked for: the reviews system dismisses it with no event, and GitHub's event for it (actor, message, place) isn't recorded.
+- `itemTypes` naming a type with no cause in any milestone (projects, merge queue, deployments, cross-references and the like), and an empty list.
+- The legacy `PullRequest.timeline` (deprecated), `PullRequestTimelineItemsConnection.updatedAt`, `ReviewDismissedEvent.dismissalMessageHTML` and `pullRequestCommit`, and `AddCommentPayload.timelineEdge` for a pull request.
+
+**REST's items.** A review is a `reviewed` item (the review as `pulls/list-reviews` gives it, without the Copilot fields `timeline-reviewed-event` lacks, the state upper case as the spec's example has it: believed); a commit a `committed` item (the Git Data API's commit, `timeline-committed-event`); a force push's `commit_id` is null (believed); a `base_ref_changed` has no fields beyond the common ones. The agreement suite's `pull request timeline` entity compares the two APIs item by item, in the base world and through every event above (`writes_pull_timeline_test.go`).
+
 ## Where REST and GraphQL disagree
 
 Declared differences for the [agreement tests](api-agreement.md#adding-a-domain), so card 018 and 019 don't have to rediscover them:
@@ -552,11 +591,11 @@ Declared differences for the [agreement tests](api-agreement.md#adding-a-domain)
 | REST issues include PRs: `GET /issues` lists them with a `pull_request` object, `open_issues_count` counts them (observed on `cli/cli`: 1142 open issues and PRs, GraphQL 1084 and 58), `GET /issues/{n}` for a PR has the issue `id`, the PR's `node_id` and its `comments` count. GraphQL keeps issues and PRs apart | A toggle: consistent by default |
 | REST `comments` is issue comments, GraphQL `comments.totalCount` the same, and `review_comments` has no connection of its own (count it from threads' comments) | Counts |
 | `merge_commit_sha`, `assignee` | `2022-11-28` only |
-| Timeline: GraphQL `timelineItems`, REST `GET /issues/{n}/timeline` and `/events`, whose item kinds are the causes above (`closed`, `merged`, `labeled`, `review_requested`, `head_ref_deleted`, `cross-referenced`, ...) | Not implemented in v1 |
+| Timeline: a review is a GraphQL `PullRequestReview` and a REST `reviewed` item with `submitted_at` as its time; a commit a `PullRequestCommit` (its own node ID, the commit's under `commit`) and a `committed` item with the commit's node ID | [The timeline](#the-timeline) |
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; the timeline and issue events; auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimised and hidden comments; edit history; locked-conversation rules beyond posting; review threads in the timeline ([the timeline](#the-timeline)); auto-merge, merge queue and the merge endpoint; check runs, statuses and required checks; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; token scopes; PR search. Writes and webhooks come later, and each cause above is one write endpoint or one webhook.
 
 ## Open questions
 

@@ -2,6 +2,8 @@ package prdomain
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -205,7 +207,8 @@ func (d *Domain) teamOf(repo, slug string) (int64, bool) {
 // repository and, when it is a fork, upstream in its network (believed:
 // GitHub's upstream pull request shows its head deleted). Deleting a head
 // branch in a fork (which needs write on the fork) through the upstream pull
-// request is not modelled, so it is refused.
+// request is not modelled, so it is refused, as is deleting a branch that is
+// another pull request's base (GitHub's automatic base change, card 128).
 type HeadRefDeleted struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
@@ -227,6 +230,14 @@ func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
 	}
 	if pr.head == a.info.DefaultBranch {
 		return fmt.Errorf("%w: %q is the default branch", eventlog.ErrNotAllowed, pr.head)
+	}
+	// GitHub moves an open pull request onto the base of the one whose head
+	// it was, or records its base deleted (automatic_base_change_succeeded
+	// or failed, base_ref_deleted): not modelled (card 128).
+	for _, n := range slices.Sorted(maps.Keys(a.rs.prs)) {
+		if a.rs.prs[n].base == pr.head {
+			return fmt.Errorf("%w: %w: branch %q is #%d's base", eventlog.ErrInvalid, ErrRefUnmodelled, pr.head, n)
+		}
 	}
 	return nil
 }

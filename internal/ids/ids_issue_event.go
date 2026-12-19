@@ -7,7 +7,8 @@ import "github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
 // 74 and 75): CE, REE, LE, UNLE, MIE, DEME, AE, UNE, LOE, UNLOE, RTE, MEE, SE,
 // UE, CDE, ICPE, ICUPE, ITAE, ITRE, BBAE, BBRE, BAE, BRE, SIAE, SIRE, PIAE,
 // PIRE and ME. Believed (GraphQL's names for the same events, no capture
-// lists them): ITCE, PE, UPE, RRE, RRRE, RFRE, CTDE, HRDE and RDE.
+// lists them): ITCE, PE, UPE, RRE, RRRE, RFRE, CTDE, HRDE and RDE, and card
+// 128's BRCE, HRFPE and BRFPE.
 const (
 	EventClosed               Kind = "CE"
 	EventReopened             Kind = "REE"
@@ -46,6 +47,11 @@ const (
 	EventConvertToDraft       Kind = "CTDE"
 	EventHeadRefDeleted       Kind = "HRDE"
 	EventReviewDismissed      Kind = "RDE"
+	// EventBaseRefChanged and the force pushes are card 128's, believed:
+	// the initials of GraphQL's type names, as the others are.
+	EventBaseRefChanged     Kind = "BRCE"
+	EventHeadRefForcePushed Kind = "HRFPE"
+	EventBaseRefForcePushed Kind = "BRFPE"
 )
 
 // NodeEvent is an issue event's node ID: the kind's prefix and the
