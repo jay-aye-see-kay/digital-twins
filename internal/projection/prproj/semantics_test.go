@@ -395,6 +395,38 @@ func TestThreadsFollowTheCodeUnderThem(t *testing.T) {
 	}
 }
 
+// A range across the diff's sides follows each end on its own side: the
+// old side's start stays where it is, the new side's end moves with the
+// code, and the thread is outdated once the code under the end changes
+// (card 134; believed, as for a range on one side).
+func TestARangeAcrossTheSidesFollowsEachEnd(t *testing.T) {
+	t.Parallel()
+
+	w := mini(time.Second)
+	api := w.Repo("acme/api").By("bob")
+	api.Branch("main").Push(story.Commit("Add a").File("a.txt", "one\ntwo\nthree\nfour\n"))
+	api.Branch("edit").From("main").Push(story.Commit("Shout two").File("a.txt", "one\nTWO\nthree\nfour\n"))
+	pr := api.OpenPR("bob", "Shout two").Head("edit")
+	pr.Number()
+	// @@ -1,4 +1,4 @@: one (1), -two (2), +TWO (3), three (4), four (5).
+	review := pr.By("alice").Review(prdomain.Commented, "",
+		prdomain.InlineComment{Path: "a.txt", StartLine: 2, StartSide: prdomain.Left, Line: 3, Side: prdomain.Right, Body: "across"})
+	thread := func(tw *twin) string {
+		return tw.value(`SELECT is_outdated || ':' || COALESCE(current_start_line, 'null') || ':' || COALESCE(current_line, 'null') || ':' || start_side || ':' || side FROM review_threads WHERE id = ?`, review.Comment(0))
+	}
+	if got := thread(load(t, w)); got != "0:2:3:LEFT:RIGHT" {
+		t.Errorf("the thread: %s", got)
+	}
+	api.Branch("edit").Push(story.Commit("Add zero").File("a.txt", "zero\none\nTWO\nthree\nfour\n"))
+	if got := thread(load(t, w)); got != "0:2:4:LEFT:RIGHT" {
+		t.Errorf("after a line above: %s", got)
+	}
+	api.Branch("edit").Push(story.Commit("Shout three").File("a.txt", "zero\none\nTWO\nTHREE\nfour\n"))
+	if got := thread(load(t, w)); got != "1:null:null:LEFT:RIGHT" {
+		t.Errorf("after the end's line changed: %s", got)
+	}
+}
+
 func TestPushedAtAndTheRootCommit(t *testing.T) {
 	t.Parallel()
 

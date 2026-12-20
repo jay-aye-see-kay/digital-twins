@@ -441,6 +441,7 @@ func reviewTables() []string {
 		side TEXT NOT NULL CHECK (side IN ('LEFT', 'RIGHT')),
 		line INTEGER NOT NULL,
 		start_line INTEGER,
+		start_side TEXT CHECK (start_side IN ('LEFT', 'RIGHT')),
 		original_commit_sha TEXT NOT NULL,
 		original_merge_base_sha TEXT,
 		is_resolved INTEGER NOT NULL DEFAULT 0,

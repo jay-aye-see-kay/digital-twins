@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -41,9 +42,10 @@ import (
 //
 //   - a commit_id other than the pull request's head (GitHub places the
 //     comments on that commit's diff; the event places them on the head's);
-//   - a comment by position (a diff position, not a line), with no line, or
-//     a start_side other than its side (a range across the sides), or a
-//     start_side without start_line;
+//   - a comment with neither line nor position, or a start_side without
+//     start_line; a comment by position that also names a line, range or
+//     side, or a position that names no line of the file's diff (positions
+//     and ranges across the sides are served, card 134, believed);
 //   - a request for changes without a body (the description requires one;
 //     GitHub's answer isn't captured);
 //   - a review while a team is asked to review (whether it ends the team's
@@ -135,7 +137,7 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 	}
 	comments := make([]prdomain.InlineComment, len(b.Comments))
 	for i, c := range b.Comments {
-		ic, err := inlineCommentSent(x, c)
+		ic, err := inlineCommentSent(x, s.positionAt(ctx, v, p), c)
 		if err != nil {
 			return nil, "", err
 		}
@@ -172,15 +174,27 @@ func (s *service) noTeamAsked(ctx context.Context, x *exchange, v auth.Viewer, p
 }
 
 // inlineCommentSent is one of a review's comments as the event places it: a
-// line (or a range ending at it) on a side of the diff now.
-func inlineCommentSent(x *exchange, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
-	ic, u := reviewwrite.Place{
-		Path: c.Path, Body: c.Body, Position: c.Position.Set,
+// line (or a range ending at it) on a side of the diff now, or the line a
+// position names in it (at).
+func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
+	ic, u, err := reviewwrite.Place{
+		Path: c.Path, Body: c.Body, Position: c.Position.Value, PositionSet: c.Position.Set,
 		Line: c.Line.Value, LineSet: c.Line.Set, StartLine: c.StartLine.Value, StartLineSet: c.StartLine.Set,
 		Side: c.Side.Or(""), StartSide: c.StartSide.Or(""),
-	}.Comment()
+	}.Comment(at)
+	if err != nil {
+		return prdomain.InlineComment{}, fmt.Errorf("review comment position: %w", err)
+	}
 	if u != nil {
 		return prdomain.InlineComment{}, x.unsupported(u)
 	}
 	return ic, nil
+}
+
+// positionAt places a comment by position in p's diff now, as the viewer
+// sees it.
+func (s *service) positionAt(ctx context.Context, v auth.Viewer, p prproj.Pull) reviewwrite.PositionAt {
+	return func(path string, position int) (gitmodel.DiffPlace, bool, error) {
+		return s.pulls.DiffPlaceAt(ctx, v, p.ID, path, position)
+	}
 }

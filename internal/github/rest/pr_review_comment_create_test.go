@@ -137,23 +137,7 @@ func TestPullRequestCreateReviewCommentRefusals(t *testing.T) {
 	f.refused(t, http.MethodPost, world.Bob, "/repos/acme/api/pulls/999/comments", ok, http.StatusNotFound)
 	f.refused(t, http.MethodPost, world.Frank, "/repos/acme/ops/pulls/2/comments", ok, http.StatusNotFound)
 	f.refused(t, http.MethodPost, world.Bob, comments7, `{"commit_id":"`+head+`","path":"middleware.go","in_reply_to":99999,"body":"x"}`, http.StatusNotFound)
-	file := `{"commit_id":"` + head + `","path":"middleware.go","subject_type":"file","body":"x"`
-	for _, c := range []struct{ login, body, says string }{
-		{world.Bob, lineComment("0123456789abcdef0123456789abcdef01234567", "x", 14, ""), "other than the pull request's head"},
-		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":3,"body":"x"}`, "diff position"},
-		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","body":"x"}`, "neither line nor position"},
-		{world.Bob, lineComment(head, "x", 14, `,"start_line":12,"start_side":"LEFT"`), "across the diff's sides"},
-		{world.Bob, lineComment(head, "x", 14, `,"start_line":12,"start_side":"side"`), `start_side "side"`},
-		{world.Bob, lineComment(head, "x", 14, `,"start_side":"RIGHT"`), "start_side without start_line"},
-		{world.Bob, lineComment(head, "x", 14, `,"start_line":0`), "start_line below 1"},
-		{world.Bob, file + `,"line":3}`, "file-level"},
-		{world.Bob, file + `,"side":"RIGHT"}`, "file-level"},
-		{world.Bob, lineComment(head, "x", 40, ""), "refuses"},
-		{world.Bob, lineComment(head, "x", 4, `,"side":"LEFT"`), "refuses"},
-		{world.Bob, lineComment(head, "", 14, ""), "refuses"},
-		{world.Bob, `{"commit_id":"` + head + `","path":"nothing.go","line":1,"body":"x"}`, "refuses"},
-		{world.Bob, `{"commit_id":"` + head + `","path":"nothing.go","subject_type":"file","body":"x"}`, "refuses"},
-	} {
+	for _, c := range reviewCommentRefusals(head) {
 		r := f.refused(t, http.MethodPost, c.login, comments7, c.body, http.StatusNotImplemented)
 		if msg := str(t, r.object(t), "message"); !strings.Contains(msg, c.says) || str(t, r.object(t), "operation") != "pulls/create-review-comment" {
 			t.Errorf("%s %s: %s, want it to say %q", c.login, c.body, r.Raw, c.says)
@@ -316,5 +300,30 @@ func TestPullRequestCreateReviewCommentContract(t *testing.T) {
 		if r.Header.Get("Location") != got["url"] {
 			t.Errorf("Location %q, url %v", r.Header.Get("Location"), got["url"])
 		}
+	}
+}
+
+// reviewCommentRefusals are what pulls/create-review-comment refuses by
+// name on acme/api#7 at head, each with what its message says.
+func reviewCommentRefusals(head string) []struct{ login, body, says string } {
+	file := `{"commit_id":"` + head + `","path":"middleware.go","subject_type":"file","body":"x"`
+	return []struct{ login, body, says string }{
+		{world.Bob, lineComment("0123456789abcdef0123456789abcdef01234567", "x", 14, ""), "other than the pull request's head"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":3,"side":"RIGHT","body":"x"}`, "also names a line, range or side"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":-1,"body":"x"}`, "position below 1"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":17,"body":"x"}`, "names no line"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"nothing.go","position":1,"body":"x"}`, "names no line"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","body":"x"}`, "neither line nor position"},
+		{world.Bob, lineComment(head, "x", 14, `,"start_line":12,"start_side":"LEFT"`), "refuses"}, // an added file has no old side
+		{world.Bob, lineComment(head, "x", 14, `,"start_line":12,"start_side":"side"`), `start_side "side"`},
+		{world.Bob, lineComment(head, "x", 14, `,"start_side":"RIGHT"`), "start_side without start_line"},
+		{world.Bob, lineComment(head, "x", 14, `,"start_line":0`), "start_line below 1"},
+		{world.Bob, file + `,"line":3}`, "file-level"},
+		{world.Bob, file + `,"side":"RIGHT"}`, "file-level"},
+		{world.Bob, lineComment(head, "x", 40, ""), "refuses"},
+		{world.Bob, lineComment(head, "x", 4, `,"side":"LEFT"`), "refuses"},
+		{world.Bob, lineComment(head, "", 14, ""), "refuses"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"nothing.go","line":1,"body":"x"}`, "refuses"},
+		{world.Bob, `{"commit_id":"` + head + `","path":"nothing.go","subject_type":"file","body":"x"}`, "refuses"},
 	}
 }

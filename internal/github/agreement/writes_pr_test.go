@@ -278,7 +278,8 @@ func (w *issueWriter) head7() string {
 // to the range through in_reply_to. Every kind of viewer reads the reviews
 // each makes, each by ID, their comments, the pull request's review
 // comments, each by ID, the repository's and the pull request the same
-// through both APIs. A file-level comment isn't compared: its REST line and
+// through both APIs; so do a comment by diff position and a range across
+// the sides (card 134). A file-level comment isn't compared: its REST line and
 // original_line are 1 where GraphQL's are null (captured: review-extras 038
 // and 044), a difference the suite doesn't declare yet.
 func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
@@ -295,6 +296,17 @@ func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
 	reply := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/comments", viewerNamed("dana").Token, "", fmt.Sprintf(`{"commit_id":"%s","path":"middleware.go","in_reply_to":%v,"body":"Agreed."}`, head, r["id"]))
 	if reply.status != http.StatusCreated || obj(reply.body)["in_reply_to_id"] != r["id"] {
 		t.Fatalf("dana's reply: %d %s", reply.status, reply.raw)
+	}
+	// Card 134: a comment by diff position on #7 (middleware.go is an added
+	// file, so position 6 is line 6), and a range across the sides on #11
+	// (routes.go's old line 6 to its added line 8), read back through the
+	// repository's review comments.
+	if p := w.send("by position", http.MethodPost, "/repos/acme/api/pulls/7/comments", `{"commit_id":"`+head+`","path":"middleware.go","position":6,"body":"By position."}`, http.StatusCreated); fmt.Sprintf("%v %v", p["line"], p["position"]) != "6 6" {
+		t.Fatalf("the comment by position: %v", p)
+	}
+	head11 := str(obj(w.send("head of #11", http.MethodGet, "/repos/acme/api/pulls/11", "", http.StatusOK)["head"])["sha"])
+	if a := w.send("across the sides", http.MethodPost, "/repos/acme/api/pulls/11/comments", `{"commit_id":"`+head11+`","path":"routes.go","start_line":6,"start_side":"LEFT","line":8,"side":"RIGHT","body":"Across."}`, http.StatusCreated); a["start_side"] != "LEFT" {
+		t.Fatalf("the range across the sides: %v", a)
 	}
 	reviewCommentsAgree(t, w)
 }

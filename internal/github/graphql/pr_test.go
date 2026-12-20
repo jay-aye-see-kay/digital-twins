@@ -997,7 +997,6 @@ func TestPullRequestConstants(t *testing.T) {
 	t.Parallel()
 	forbidden := map[string]string{
 		"Default": "a default label: Label.isDefault", "IsDefault": "a default label: Label.isDefault",
-		"StartSide": "a start side of its own: startDiffSide",
 	}
 	for _, payload := range prPayloads() {
 		for _, field := range payload.fields {

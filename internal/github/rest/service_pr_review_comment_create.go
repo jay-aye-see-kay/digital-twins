@@ -37,8 +37,14 @@ import (
 //
 //   - a commit_id other than the pull request's head (GitHub places the
 //     comment on that commit's diff; the event places it on the head's);
-//   - a comment by position, with no line (and not on a file), a start_side
-//     other than its side or "side", or a start_side without start_line;
+//   - a comment with neither line nor position (and not on a file), a
+//     start_side that is neither LEFT nor RIGHT, or a start_side without
+//     start_line;
+//   - a comment by position that also names a line, range or side, or a
+//     position that names no line of the file's diff (card 134: a position
+//     counts lines from the one below the first @@, each later hunk header
+//     and "\ No newline" line counting too; an added or context line is the
+//     RIGHT side's, a removed line the LEFT's; believed, not captured);
 //   - a file-level comment that also names a line, a range or a side
 //     (whether GitHub ignores them isn't captured);
 //   - a comment while a team is asked to review (as for create-review);
@@ -69,7 +75,7 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 	if to, ok := req.InReplyTo.Get(); ok {
 		comment, err = s.replySent(ctx, x, v, p, int64(to), req.Body)
 	} else {
-		comment, err = threadSent(x, p, req)
+		comment, err = threadSent(x, s.positionAt(ctx, v, p), p, req)
 	}
 	if err != nil {
 		return nil, err
@@ -79,11 +85,11 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 
 // threadSent is a new thread's comment as the event places it, or the
 // operation's answer to what of it the twin doesn't model.
-func threadSent(x *exchange, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
+func threadSent(x *exchange, at reviewwrite.PositionAt, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
 	if u := reviewwrite.OtherCommit("a review comment on", &b.CommitID, p.HeadSHA); u != nil {
 		return prdomain.InlineComment{}, x.unsupported(u)
 	}
-	position := b.Position //nolint:staticcheck // SA1019: the deprecated position is read only to refuse it (501)
+	position := b.Position //nolint:staticcheck // SA1019: GitHub still takes the deprecated position (card 134)
 	if b.SubjectType.Value == oas.PullsCreateReviewCommentReqSubjectTypeFile {
 		c, u := reviewwrite.FileComment(b.Path, b.Body, position.Set || b.Line.Set || b.StartLine.Set || b.Side.Set || b.StartSide.Set)
 		if u != nil {
@@ -94,7 +100,7 @@ func threadSent(x *exchange, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) 
 	if b.StartSide.Value == oas.PullsCreateReviewCommentReqStartSideSide {
 		return prdomain.InlineComment{}, x.notImplemented(`a review comment's start_side "side"`)
 	}
-	return inlineCommentSent(x, oas.PullsCreateReviewReqCommentsItem{
+	return inlineCommentSent(x, at, oas.PullsCreateReviewReqCommentsItem{
 		Path: b.Path, Body: b.Body, Position: position, Line: b.Line, StartLine: b.StartLine,
 		Side:      oas.OptString{Value: string(b.Side.Value), Set: b.Side.Set},
 		StartSide: oas.OptString{Value: string(b.StartSide.Value), Set: b.StartSide.Set},

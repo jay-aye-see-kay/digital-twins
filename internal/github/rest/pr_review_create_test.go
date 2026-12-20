@@ -173,9 +173,11 @@ func TestPullRequestCreateReviewRefusals(t *testing.T) {
 		{world.Bob, reviews7, `{"commit_id":"0123456789abcdef0123456789abcdef01234567"}`, "other than the pull request's head"},
 		{world.Bob, reviews7, `{"event":"REQUEST_CHANGES"}`, "without a body"},
 		{world.Bob, reviews7, `{"event":"COMMENT"}`, "refuses"},
-		{world.Bob, reviews7, line(`,"position":3`), "diff position"},
+		{world.Bob, reviews7, line(`,"position":3,"line":3`), "also names a line"},
+		{world.Bob, reviews7, line(`,"position":0`), "position below 1"},
+		{world.Bob, reviews7, line(`,"position":17`), "names no line"},
 		{world.Bob, reviews7, line(``), "neither line nor position"},
-		{world.Bob, reviews7, line(`,"line":14,"start_line":12,"start_side":"LEFT"`), "across the diff's sides"},
+		{world.Bob, reviews7, line(`,"line":14,"start_line":12,"start_side":"LEFT"`), "refuses"}, // an added file has no old side
 		{world.Bob, reviews7, line(`,"line":14,"start_side":"RIGHT"`), "start_side without start_line"},
 		{world.Bob, reviews7, line(`,"line":14,"start_line":0`), "start_line below 1"},
 		{world.Bob, reviews7, line(`,"line":40`), "refuses"},

@@ -137,8 +137,13 @@ var ErrOwnPull = errors.New("a verdict on one's own pull request")
 //
 // A new thread names a Path and a Line (the last line of the range, on Side:
 // RIGHT, the new file, unless it says LEFT), and optionally a StartLine for a
-// range. The place must be in the pull request's diff, as GitHub requires
-// ("Line could not be resolved"; believed). A file-level comment names
+// range, on StartSide (Side's unless it says otherwise). A range on one side
+// starts on an earlier line; one across the sides (a removed line to an
+// added one, say) starts at an earlier position of the file's diff (card
+// 134, believed: the description of pulls/create-review-comment's
+// start_side, "the starting side of the diff that the comment applies to").
+// The place must be in the pull request's diff, as GitHub requires ("Line
+// could not be resolved"; believed). A file-level comment names
 // SubjectType file and a Path in the diff, and no line or side (captured
 // 2026-12-02, review-extras). A reply names ReplyTo, the ID of a published
 // comment in the thread, and nothing about the place, which it inherits.
@@ -147,6 +152,7 @@ type InlineComment struct {
 	Line        int            `json:"line,omitempty"`
 	StartLine   int            `json:"start_line,omitempty"`
 	Side        Side           `json:"side,omitempty"`
+	StartSide   Side           `json:"start_side,omitempty"`
 	SubjectType CommentSubject `json:"subject_type,omitempty"`
 	Body        string         `json:"body"`
 	ReplyTo     int64          `json:"reply_to,omitempty"`
@@ -167,6 +173,15 @@ func (c InlineComment) SideOrDefault() Side {
 		return Right
 	}
 	return c.Side
+}
+
+// StartSideOrDefault is the side a range starts on: its side unless it says
+// otherwise.
+func (c InlineComment) StartSideOrDefault() Side {
+	if c.StartSide == "" {
+		return c.SideOrDefault()
+	}
+	return c.StartSide
 }
 
 // ReviewSubmitted is someone who can see the repository submitting a review:
@@ -288,7 +303,7 @@ func (c InlineComment) check(pr *pull, files []gitmodel.FileDiff) error {
 		if to := pr.reviewCmts[c.ReplyTo]; to == nil || pr.reviews[to.review].pending {
 			return fmt.Errorf("%w: reply to comment %d, which is not a published review comment on #%d", eventlog.ErrReference, c.ReplyTo, pr.number)
 		}
-		if c.Path != "" || c.Line != 0 || c.StartLine != 0 || c.Side != "" || c.SubjectType != "" {
+		if c.Path != "" || c.Line != 0 || c.StartLine != 0 || c.Side != "" || c.StartSide != "" || c.SubjectType != "" {
 			return fmt.Errorf("%w: a reply takes its place from the thread, so names no path, line, side or subject", eventlog.ErrInvalid)
 		}
 		return nil
@@ -300,15 +315,28 @@ func (c InlineComment) check(pr *pull, files []gitmodel.FileDiff) error {
 	default:
 		return fmt.Errorf("%w: subject type %q (want line or file)", eventlog.ErrInvalid, c.SubjectType)
 	}
-	if c.Side != "" && c.Side != Left && c.Side != Right {
-		return fmt.Errorf("%w: side %q (want LEFT or RIGHT)", eventlog.ErrInvalid, c.Side)
+	for _, s := range []Side{c.Side, c.StartSide} {
+		if s != "" && s != Left && s != Right {
+			return fmt.Errorf("%w: side %q (want LEFT or RIGHT)", eventlog.ErrInvalid, s)
+		}
 	}
 	if c.Path == "" || c.Line < 1 {
 		return fmt.Errorf("%w: a comment needs a path and a line from 1, or reply_to", eventlog.ErrInvalid)
 	}
-	if c.StartLine != 0 && (c.StartLine < 1 || c.StartLine >= c.Line) {
+	across := c.StartSideOrDefault() != c.SideOrDefault()
+	switch {
+	case c.StartSide != "" && c.StartLine == 0:
+		return fmt.Errorf("%w: a start side with no start line", eventlog.ErrInvalid)
+	case c.StartLine != 0 && c.StartLine < 1, c.StartLine != 0 && !across && c.StartLine >= c.Line:
 		return fmt.Errorf("%w: start line %d must be above 0 and before line %d", eventlog.ErrInvalid, c.StartLine, c.Line)
 	}
+	return c.checkPlace(pr, files, across)
+}
+
+// checkPlace checks a line comment's place is in its file's diff: its line
+// on its side, and a range's start on its own, before the end when the
+// range is across the sides.
+func (c InlineComment) checkPlace(pr *pull, files []gitmodel.FileDiff, across bool) error {
 	var f *gitmodel.FileDiff
 	for i := range files {
 		if files[i].Path == c.Path {
@@ -318,11 +346,20 @@ func (c InlineComment) check(pr *pull, files []gitmodel.FileDiff) error {
 	if f == nil {
 		return fmt.Errorf("%w: %s is not in the diff of #%d", eventlog.ErrInvalid, c.Path, pr.number)
 	}
-	right := c.SideOrDefault() == Right
-	for _, line := range []int{c.Line, c.StartLine} {
-		if line != 0 && !f.Covers(line, right) {
-			return fmt.Errorf("%w: line %d of %s (%s) is not part of the diff of #%d", eventlog.ErrInvalid, line, c.Path, c.SideOrDefault(), pr.number)
-		}
+	end, ok := f.PlaceOf(c.Line, c.SideOrDefault() == Right)
+	if !ok {
+		return fmt.Errorf("%w: line %d of %s (%s) is not part of the diff of #%d", eventlog.ErrInvalid, c.Line, c.Path, c.SideOrDefault(), pr.number)
+	}
+	if c.StartLine == 0 {
+		return nil
+	}
+	start, ok := f.PlaceOf(c.StartLine, c.StartSideOrDefault() == Right)
+	switch {
+	case !ok:
+		return fmt.Errorf("%w: line %d of %s (%s) is not part of the diff of #%d", eventlog.ErrInvalid, c.StartLine, c.Path, c.StartSideOrDefault(), pr.number)
+	case across && start.Position >= end.Position:
+		return fmt.Errorf("%w: a range across the sides must start at an earlier position of the diff (line %d %s is at %d, line %d %s at %d)",
+			eventlog.ErrInvalid, c.StartLine, c.StartSideOrDefault(), start.Position, c.Line, c.SideOrDefault(), end.Position)
 	}
 	return nil
 }
@@ -331,7 +368,7 @@ func (c InlineComment) check(pr *pull, files []gitmodel.FileDiff) error {
 // it (believed: GitHub's REST takes a line with subject_type file and ignores
 // it; the event says only what is meant).
 func (c InlineComment) checkFile(pr *pull, files []gitmodel.FileDiff) error {
-	if c.Line != 0 || c.StartLine != 0 || c.Side != "" {
+	if c.Line != 0 || c.StartLine != 0 || c.Side != "" || c.StartSide != "" {
 		return fmt.Errorf("%w: a file-level comment names a path and no line or side", eventlog.ErrInvalid)
 	}
 	for _, f := range files {

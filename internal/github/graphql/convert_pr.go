@@ -421,7 +421,8 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 	}
 	// A one-line thread reports a start line equal to its line (observed: 30,
 	// 30), and a range its own; both null when outdated. A range also names its
-	// start side, which a one-line thread leaves null.
+	// start side (its own across the sides, card 134), which a one-line thread
+	// leaves null.
 	if t.CurrentLine != nil {
 		m.StartLine = t.CurrentStartLine
 		if m.StartLine == nil {
@@ -429,7 +430,11 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 		}
 	}
 	if t.StartLine != nil {
-		m.StartDiffSide = &side
+		start, err := diffSide(t.StartSide)
+		if err != nil {
+			return nil, err
+		}
+		m.StartDiffSide = &start
 	}
 	if t.ResolvedBy != nil {
 		if m.ResolvedBy = userOnly(*t.ResolvedBy); m.ResolvedBy == nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -221,15 +222,20 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 	if err := m.r.reviewPull(ctx, field, p); err != nil {
 		return nil, err
 	}
-	if len(input.Comments) > 0 {
-		return nil, notImplementedArg("Mutation." + field + " with comments by diff position (deprecated; give threads)")
+	if len(input.Comments) > 0 && len(input.Threads) > 0 {
+		return nil, notImplementedArg("Mutation." + field + " with both comments and threads (the order GitHub makes them in isn't known)")
 	}
 	if u := reviewwrite.OtherCommit("a review of", input.CommitOid, p.HeadSHA); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	comments, err := reviewThreads(field, input.Threads)
+	comments, err := reviewThreads(field, m.r.positionAt(ctx, p), input.Threads)
 	if err != nil {
 		return nil, err
+	}
+	if len(input.Comments) > 0 {
+		if comments, err = positionComments(field, m.r.positionAt(ctx, p), input.Comments); err != nil {
+			return nil, err
+		}
 	}
 	body := deref(input.Body)
 	var ev eventlog.Payload = prdomain.ReviewStarted{Repo: p.Repo, Number: p.Number, Body: body, Comments: comments}
@@ -268,19 +274,58 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 
 // reviewThreads are addPullRequestReview's threads as the comments of the
 // review it appends.
-func reviewThreads(field string, threads []*model.DraftPullRequestReviewThread) ([]prdomain.InlineComment, error) {
+func reviewThreads(field string, at reviewwrite.PositionAt, threads []*model.DraftPullRequestReviewThread) ([]prdomain.InlineComment, error) {
 	comments := make([]prdomain.InlineComment, len(threads))
 	for i, t := range threads {
 		if t == nil || t.Path == nil {
 			return nil, notImplementedArg("Mutation." + field + " with a thread without a path")
 		}
-		c, u := threadPlace(t.Path, t.Body, t.Line, t.StartLine, t.Side, t.StartSide).Comment()
-		if u != nil {
-			return nil, unsupportedArg(field, u)
+		c, err := placed(field, at, threadPlace(t.Path, t.Body, t.Line, t.StartLine, t.Side, t.StartSide))
+		if err != nil {
+			return nil, err
 		}
 		comments[i] = c
 	}
 	return comments, nil
+}
+
+// positionComments are addPullRequestReview's deprecated comments, each at
+// a position of a file's diff (card 134), as the comments of the review it
+// appends, in the order given.
+func positionComments(field string, at reviewwrite.PositionAt, drafts []*model.DraftPullRequestReviewComment) ([]prdomain.InlineComment, error) {
+	comments := make([]prdomain.InlineComment, len(drafts))
+	for i, d := range drafts {
+		if d == nil {
+			return nil, notImplementedArg("Mutation." + field + " with a null comment")
+		}
+		c, err := placed(field, at, reviewwrite.Place{Path: d.Path, Body: d.Body, Position: d.Position, PositionSet: true})
+		if err != nil {
+			return nil, err
+		}
+		comments[i] = c
+	}
+	return comments, nil
+}
+
+// placed is a place as the event holds it, or the mutation's
+// NOT_IMPLEMENTED for what of it reviewwrite refuses.
+func placed(field string, at reviewwrite.PositionAt, c reviewwrite.Place) (prdomain.InlineComment, error) {
+	ic, u, err := c.Comment(at)
+	if err != nil {
+		return prdomain.InlineComment{}, fmt.Errorf("twin: placing a review comment: %w", err)
+	}
+	if u != nil {
+		return prdomain.InlineComment{}, unsupportedArg(field, u)
+	}
+	return ic, nil
+}
+
+// positionAt places a comment by position in p's diff now, as the viewer
+// sees it.
+func (r *Resolver) positionAt(ctx context.Context, p prproj.Pull) reviewwrite.PositionAt {
+	return func(path string, position int) (gitmodel.DiffPlace, bool, error) {
+		return r.pulls.DiffPlaceAt(ctx, viewerOf(ctx), p.ID, path, position)
+	}
 }
 
 // lastReviewCursor is the cursor of review id in the pull request's
@@ -457,14 +502,13 @@ func (m mutationResolver) AddPullRequestReviewThread(ctx context.Context, input 
 		return nil, err
 	}
 	var c prdomain.InlineComment
-	var u *reviewwrite.Unsupported
 	if input.SubjectType != nil && *input.SubjectType == model.PullRequestReviewThreadSubjectTypeFile {
-		c, u = reviewwrite.FileComment(*input.Path, input.Body, input.Line != nil || input.StartLine != nil)
-	} else {
-		c, u = threadPlace(input.Path, input.Body, input.Line, input.StartLine, input.Side, input.StartSide).Comment()
-	}
-	if u != nil {
-		return nil, unsupportedArg(field, u)
+		var u *reviewwrite.Unsupported
+		if c, u = reviewwrite.FileComment(*input.Path, input.Body, input.Line != nil || input.StartLine != nil); u != nil {
+			return nil, unsupportedArg(field, u)
+		}
+	} else if c, err = placed(field, m.r.positionAt(ctx, p), threadPlace(input.Path, input.Body, input.Line, input.StartLine, input.Side, input.StartSide)); err != nil {
+		return nil, err
 	}
 	var ev eventlog.Payload = prdomain.ReviewStarted{Repo: p.Repo, Number: p.Number, Comments: []prdomain.InlineComment{c}}
 	if ok {
@@ -628,10 +672,13 @@ func (r *Resolver) replyPending(ctx context.Context, field string, p prproj.Pull
 }
 
 // AddPullRequestReviewComment is the deprecated way to comment in a
-// review: only a reply (inReplyTo, as addPullRequestReviewThreadReply's:
-// into the pending review named or the viewer's, else published at once) is
-// modelled; a new comment is placed by diff position, which the twin
-// doesn't place.
+// review: a reply (inReplyTo, as addPullRequestReviewThreadReply's: into
+// the pending review named or the viewer's, else published at once), or a
+// new thread at a position of a file's diff (card 134), added to the
+// pending review named or the viewer's (believed: the schema's "The Node
+// ID of the review to modify"; without one, whether GitHub starts a
+// pending review or publishes the comment isn't known, so it is
+// NOT_IMPLEMENTED).
 func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input model.AddPullRequestReviewCommentInput) (*model.AddPullRequestReviewCommentPayload, error) {
 	const field = "addPullRequestReviewComment"
 	if err := m.r.writeGate(ctx); err != nil {
@@ -639,7 +686,7 @@ func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input
 	}
 	switch {
 	case input.InReplyTo == nil:
-		return nil, notImplementedArg("Mutation." + field + " of a new comment by diff position (deprecated; use addPullRequestReviewThread)")
+		return m.positionComment(ctx, field, input)
 	case input.Position != nil || input.Path != nil:
 		return nil, notImplementedArg("Mutation." + field + " of a reply that also names a path or position")
 	case input.Body == nil || strings.TrimSpace(*input.Body) == "":
@@ -664,7 +711,50 @@ func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input
 	if err != nil {
 		return nil, err
 	}
-	edge, err := m.r.pulls.ReviewComments(ctx, v, c.ReviewID, projection.PageArgs{Size: 1, Backward: true})
+	return m.r.reviewCommentPayload(ctx, input.ClientMutationID, c)
+}
+
+// positionComment is addPullRequestReviewComment's new thread at a
+// position, drafted into the viewer's pending review.
+func (m mutationResolver) positionComment(ctx context.Context, field string, input model.AddPullRequestReviewCommentInput) (*model.AddPullRequestReviewCommentPayload, error) {
+	switch {
+	case input.PullRequestReviewID == nil && input.PullRequestID == nil:
+		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to neither pullRequestId nor pullRequestReviewId")
+	case input.Path == nil || input.Position == nil:
+		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a new comment without a path and a position")
+	case input.Body == nil || strings.TrimSpace(*input.Body) == "":
+		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a comment without a body")
+	}
+	p, pending, ok, err := m.r.draftTarget(ctx, field, input.PullRequestReviewID, input.PullRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notImplementedArg("Mutation." + field + " of a new comment without a pending review (whether GitHub starts one or publishes the comment isn't known; use addPullRequestReviewThread)")
+	}
+	if u := reviewwrite.OtherCommit("a review comment on", input.CommitOid, p.HeadSHA); u != nil {
+		return nil, unsupportedArg(field, u)
+	}
+	c, err := placed(field, m.r.positionAt(ctx, p), reviewwrite.Place{Path: *input.Path, Body: *input.Body, Position: *input.Position, PositionSet: true})
+	if err != nil {
+		return nil, err
+	}
+	ev := prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Comment: c}
+	appended, err := m.r.commandEvent(ctx, "Mutation."+field, ev, reviewRefusals(field, ""))
+	if err != nil {
+		return nil, err
+	}
+	got, err := m.r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), ids.Child(appended.Seq, 1))
+	if err != nil {
+		return nil, fmt.Errorf("twin: the comment just written: %w", err)
+	}
+	return m.r.reviewCommentPayload(ctx, input.ClientMutationID, got)
+}
+
+// reviewCommentPayload is addPullRequestReviewComment's answer: the comment
+// and its edge, the last of its review's comments.
+func (r *Resolver) reviewCommentPayload(ctx context.Context, clientMutationID *string, c prproj.ReviewComment) (*model.AddPullRequestReviewCommentPayload, error) {
+	edge, err := r.pulls.ReviewComments(ctx, viewerOf(ctx), c.ReviewID, projection.PageArgs{Size: 1, Backward: true})
 	if err != nil {
 		return nil, fmt.Errorf("twin: the comment's edge: %w", err)
 	}
@@ -673,7 +763,7 @@ func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input
 	}
 	node := reviewCommentModel(c)
 	return &model.AddPullRequestReviewCommentPayload{
-		ClientMutationID: input.ClientMutationID,
+		ClientMutationID: clientMutationID,
 		Comment:          node,
 		CommentEdge:      &model.PullRequestReviewCommentEdge{Cursor: edge.Cursors[0], Node: node},
 	}, nil

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -79,44 +80,75 @@ func TeamAsked(team bool, what string) *Unsupported {
 }
 
 // Place is a new thread's first comment as a caller sends it: a line, or a
-// range ending at it, on a side of the diff now. The *Set fields say what
-// was sent.
+// range ending at it, on a side of the diff now, or a position in the
+// file's diff (REST's deprecated position, GraphQL's deprecated comments).
+// The *Set fields say what was sent.
 type Place struct {
-	Path, Body string
-	// Position is a diff position sent (REST's position), which the twin
-	// doesn't place.
-	Position              bool
+	Path, Body            string
+	Position              int
+	PositionSet           bool
 	Line, StartLine       int
 	LineSet, StartLineSet bool
 	// Side and StartSide are "" when not sent.
 	Side, StartSide string
 }
 
+// PositionAt is the line a position names in a file of the pull request's
+// diff now, false if it names none: prproj.Reader.DiffPlaceAt for the pull
+// request written to.
+type PositionAt func(path string, position int) (gitmodel.DiffPlace, bool, error)
+
 // Comment is the place as the event holds it, or what of it the twin
-// refuses.
-func (c Place) Comment() (prdomain.InlineComment, *Unsupported) {
+// refuses. A range may start on the other side (start_side, card 134); the
+// domain checks it starts earlier in the diff. A position is placed by at
+// on the line it names (believed, from the description of
+// pulls/create-review-comment: "the number of lines down from the first
+// "@@" hunk header"): an added or context line on the RIGHT, a removed line
+// on the LEFT, as GitHub's own comments by position read back.
+func (c Place) Comment(at PositionAt) (prdomain.InlineComment, *Unsupported, error) {
+	if c.PositionSet {
+		return c.byPosition(at)
+	}
 	switch {
-	case c.Position:
-		return prdomain.InlineComment{}, notModelled("a review comment by diff position (give line and side)")
 	case !c.LineSet:
-		return prdomain.InlineComment{}, unrecorded("a review comment with neither line nor position")
+		return prdomain.InlineComment{}, unrecorded("a review comment with neither line nor position"), nil
 	case c.StartLineSet && c.StartLine < 1:
-		return prdomain.InlineComment{}, unrecorded("a review comment's start_line below 1")
+		return prdomain.InlineComment{}, unrecorded("a review comment's start_line below 1"), nil
+	case c.StartSide != "" && !c.StartLineSet:
+		return prdomain.InlineComment{}, unrecorded("a review comment's start_side without start_line"), nil
 	}
-	side := prdomain.Side(c.Side)
-	if c.StartSide != "" {
-		switch {
-		case !c.StartLineSet:
-			return prdomain.InlineComment{}, unrecorded("a review comment's start_side without start_line")
-		case prdomain.Side(c.StartSide) != (prdomain.InlineComment{Side: side}).SideOrDefault():
-			return prdomain.InlineComment{}, notModelled("a review comment's range across the diff's sides (start_side other than side)")
-		}
-	}
-	start := 0
+	ic := prdomain.InlineComment{Path: c.Path, Line: c.Line, Side: prdomain.Side(c.Side), Body: c.Body}
 	if c.StartLineSet {
-		start = c.StartLine
+		ic.StartLine = c.StartLine
 	}
-	return prdomain.InlineComment{Path: c.Path, Line: c.Line, StartLine: start, Side: side, Body: c.Body}, nil
+	// A range on one side says no start side: the event names one only
+	// across the sides, as a seed would.
+	if s := prdomain.Side(c.StartSide); s != "" && s != ic.SideOrDefault() {
+		ic.StartSide = s
+	}
+	return ic, nil, nil
+}
+
+// byPosition is a comment by position on the line it names.
+func (c Place) byPosition(at PositionAt) (prdomain.InlineComment, *Unsupported, error) {
+	switch {
+	case c.LineSet || c.StartLineSet || c.Side != "" || c.StartSide != "":
+		return prdomain.InlineComment{}, unrecorded("a review comment by position that also names a line, range or side"), nil
+	case c.Position < 1:
+		return prdomain.InlineComment{}, unrecorded("a review comment at a position below 1"), nil
+	}
+	p, ok, err := at(c.Path, c.Position)
+	if err != nil {
+		return prdomain.InlineComment{}, nil, err
+	}
+	if !ok {
+		return prdomain.InlineComment{}, unrecorded("a review comment at a position that names no line of the file's diff (a later hunk's header, a \"No newline\" line, past the diff, or a file not in it)"), nil
+	}
+	side := prdomain.Left
+	if p.Right {
+		side = prdomain.Right
+	}
+	return prdomain.InlineComment{Path: c.Path, Line: p.Line, Side: side, Body: c.Body}, nil, nil
 }
 
 // FileComment is a file-level comment on path, refused if it also names a

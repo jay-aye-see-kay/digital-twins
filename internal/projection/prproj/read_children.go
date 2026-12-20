@@ -1226,9 +1226,12 @@ type Thread struct {
 	SubjectType prdomain.CommentSubject
 	// Side is "LEFT" or "RIGHT". Line and StartLine are where the thread was
 	// made, on OriginalCommitSHA.
-	Side              string
-	Line              int
-	StartLine         *int
+	Side      string
+	Line      int
+	StartLine *int
+	// StartSide is a range's start's side ("LEFT" or "RIGHT", Side's unless
+	// the range is across the sides, card 134), "" for one line.
+	StartSide         string
 	OriginalCommitSHA string
 	IsResolved        bool
 	ResolvedBy        *orgproj.Account
@@ -1241,7 +1244,7 @@ type Thread struct {
 // NodeID is the thread's node ID.
 func (t Thread) NodeID() string { return ids.NodeInRepo(ids.ReviewThread, t.RepoID, t.ID) }
 
-const threadColumns = `t.id, t.path, t.subject_type, t.side, t.line, t.start_line, t.original_commit_sha, t.is_resolved, t.resolved_by_id,
+const threadColumns = `t.id, t.path, t.subject_type, t.side, t.line, t.start_line, COALESCE(t.start_side, ''), t.original_commit_sha, t.is_resolved, t.resolved_by_id,
 	t.is_outdated, t.current_line, t.current_start_line`
 
 // rootCreated is a thread's order key: its root comment's creation time.
@@ -1285,7 +1288,7 @@ func (e *env) threads(ctx context.Context, ref PullRef, cond string, args []any,
 		Key:   rootCreated, ID: `t.id`, CheckKey: isTimestamp, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{t: Thread{PullRef: ref}}
-			return x, scanErr(scan(&x.t.ID, &x.t.Path, &x.t.SubjectType, &x.t.Side, &x.t.Line, &x.start, &x.t.OriginalCommitSHA,
+			return x, scanErr(scan(&x.t.ID, &x.t.Path, &x.t.SubjectType, &x.t.Side, &x.t.Line, &x.start, &x.t.StartSide, &x.t.OriginalCommitSHA,
 				&x.resolved, &x.resolver, &x.outdated, &x.curLine, &x.curStart))
 		},
 	})
@@ -1332,7 +1335,9 @@ type ReviewComment struct {
 	// Side is "LEFT" or "RIGHT". OriginalLine and OriginalStartLine are where
 	// the comment was made; Line and StartLine where it is now (nil when
 	// outdated; StartLine is nil for a one-line comment).
-	Side                         string
+	Side string
+	// StartSide is a range's start's side, "" for one line (Thread's).
+	StartSide                    string
 	OriginalLine                 int
 	OriginalStartLine, Line      *int
 	StartLine                    *int
@@ -1433,14 +1438,14 @@ func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQu
 	conds, args := q.where(sc)
 	spec := projection.Spec[row]{
 		Select: `c.id, c.pull_id, c.thread_id, c.review_id, c.author_id, c.reply_to_id, c.body, c.created_at, c.updated_at,
-			t.path, t.subject_type, t.side, t.line, t.start_line, t.original_commit_sha, t.is_outdated, t.current_line, t.current_start_line,
+			t.path, t.subject_type, t.side, t.line, t.start_line, COALESCE(t.start_side, ''), t.original_commit_sha, t.is_outdated, t.current_line, t.current_start_line,
 			p.merge_base_sha, p.head_sha, c.last_edited_at, c.published_at, c.editor_id, t.original_merge_base_sha`,
 		From:  `FROM review_comments c JOIN review_threads t ON t.id = c.thread_id JOIN pulls p ON p.id = c.pull_id`,
 		Where: conds, Args: args, ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
 			err := scan(&x.c.ID, &x.pull, &x.c.ThreadID, &x.c.ReviewID, &x.author, &x.replyTo, &x.c.Body, &x.created, &x.updated,
-				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.start, &x.c.OriginalCommitSHA, &x.outdated, &x.curLine, &x.curStart, &x.mergeBase, &x.head, &x.edited, &x.published, &x.editor, &x.originalMergeBase)
+				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.start, &x.c.StartSide, &x.c.OriginalCommitSHA, &x.outdated, &x.curLine, &x.curStart, &x.mergeBase, &x.head, &x.edited, &x.published, &x.editor, &x.originalMergeBase)
 			return x, scanErr(err)
 		},
 	}

@@ -448,7 +448,7 @@ func (s *service) reviewComment(ctx context.Context, x *exchange, v auth.Viewer,
 	}
 	var startSide any
 	if c.OriginalStartLine != nil {
-		startSide = c.Side // a thread has one side (believed: GitHub allows a range across sides)
+		startSide = c.StartSide // its range's start's side (captured RIGHT, review-extras 052; across the sides believed, card 134)
 	}
 	return o.set("start_line", optInt(c.StartLine)).set("original_start_line", optInt(c.OriginalStartLine)).
 		set("start_side", startSide).set("line", optInt(c.Line)).set("original_line", c.OriginalLine).

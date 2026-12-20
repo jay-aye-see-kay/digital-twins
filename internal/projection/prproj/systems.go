@@ -170,7 +170,7 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	type threadRow struct {
 		id, pullID, repoID, line int64
 		path, side, origin, head string
-		mergeBase                sql.NullString
+		mergeBase, startSide     sql.NullString
 		startLine                sql.NullInt64
 		inDiff, wholeFile        bool
 	}
@@ -178,17 +178,17 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		var x threadRow
 		var inDiff int
 		var subject string
-		err := r.Scan(&x.id, &x.pullID, &x.repoID, &x.path, &subject, &x.side, &x.line, &x.startLine, &x.origin, &x.head, &inDiff, &x.mergeBase)
+		err := r.Scan(&x.id, &x.pullID, &x.repoID, &x.path, &subject, &x.side, &x.line, &x.startLine, &x.startSide, &x.origin, &x.head, &inDiff, &x.mergeBase)
 		x.inDiff, x.wholeFile = inDiff == 1, subject == string(prdomain.OnFile)
 		return x, scanErr(err)
-	}, `SELECT t.id, t.pull_id, p.repo_id, t.path, t.subject_type, t.side, t.line, t.start_line, t.original_commit_sha, p.head_sha,
+	}, `SELECT t.id, t.pull_id, p.repo_id, t.path, t.subject_type, t.side, t.line, t.start_line, t.start_side, t.original_commit_sha, p.head_sha,
 			EXISTS (SELECT 1 FROM pull_files f WHERE f.pull_id = p.id AND f.path = t.path), p.merge_base_sha
 		FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where+` ORDER BY t.id`, scope.args...)
 	if err != nil {
 		return err
 	}
 	for _, t := range threads {
-		outdated, line, start, err := threadNow(ctx, tx, t.repoID, t.path, t.side, t.origin, t.head, int(t.line), t.startLine, t.inDiff, t.wholeFile)
+		outdated, line, start, err := threadNow(ctx, tx, t.repoID, t.path, t.side, t.startSide.String, t.origin, t.head, int(t.line), t.startLine, t.inDiff, t.wholeFile)
 		if err != nil {
 			return err
 		}
@@ -197,7 +197,7 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 			// 132, can take the lines around it into the base) is outdated
 			// too (believed: GitHub shows a comment only where its line is
 			// in the diff, else as outdated).
-			if outdated, err = leftDiff(ctx, tx, t.repoID, t.mergeBase.String, t.head, t.path, t.side, line, start); err != nil {
+			if outdated, err = leftDiff(ctx, tx, t.repoID, t.mergeBase.String, t.head, t.path, t.side, t.startSide.String, line, start); err != nil {
 				return err
 			}
 			if outdated {
@@ -212,15 +212,15 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return nil
 }
 
-// leftDiff reports whether a thread's current line, or its start line, is
-// in no hunk of its file's diff from the merge base to the head.
-func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, path, side string, line, start any) (bool, error) {
+// leftDiff reports whether a thread's current line, or its start line (on
+// startSide, a range's own), is in no hunk of its file's diff from the merge
+// base to the head.
+func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) (bool, error) {
 	fd, err := fileDiffOf(ctx, tx, repoID, mergeBase, head, path)
 	if err != nil {
 		return false, err
 	}
-	right := side == string(prdomain.Right)
-	for _, l := range []any{line, start} {
+	for i, l := range []any{line, start} {
 		n, ok := l.(int)
 		if !ok {
 			if n64, ok64 := l.(int64); ok64 {
@@ -230,7 +230,11 @@ func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, pa
 		if !ok {
 			continue
 		}
-		if _, _, in := locate(fd, right, n); !in {
+		s := side
+		if i == 1 && startSide != "" {
+			s = startSide
+		}
+		if _, _, in := locate(fd, s == string(prdomain.Right), n); !in {
 			return true, nil
 		}
 	}
@@ -240,19 +244,23 @@ func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, pa
 // threadNow works out where a thread is at the head: whether it is outdated
 // and the line and start line it sits on, NULL if outdated (or unset). A
 // file-level thread (wholeFile) keeps its line while its file is in the diff.
-func threadNow(ctx context.Context, tx *sql.Tx, repoID int64, path, side, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any, err error) {
-	keep := func() (bool, any, any, error) {
+// Each end of a range is placed by its own side (startSide is a range's
+// start's, card 134): a line on the old side (LEFT) stays, one on the new
+// side (RIGHT) follows its line from the commit it was made on to the head,
+// and the thread is outdated if that line changed or went.
+func threadNow(ctx context.Context, tx *sql.Tx, repoID int64, path, side, startSide, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any, err error) {
+	if !inDiff {
+		return true, nil, nil, nil
+	}
+	if startSide == "" {
+		startSide = side
+	}
+	if wholeFile || origin == head || (side == string(prdomain.Left) && startSide == side) {
 		var start any
 		if startLine.Valid {
 			start = startLine.Int64
 		}
 		return false, line, start, nil
-	}
-	switch {
-	case !inDiff:
-		return true, nil, nil, nil
-	case wholeFile || side == string(prdomain.Left) || origin == head:
-		return keep()
 	}
 	was, okWas, err := fileAt(ctx, tx, repoID, origin, path)
 	if err != nil {
@@ -262,16 +270,23 @@ func threadNow(ctx context.Context, tx *sql.Tx, repoID int64, path, side, origin
 	if err != nil {
 		return false, nil, nil, err
 	}
-	if !okWas || !okNow {
-		return true, nil, nil, nil
+	// follow is where a line on side s is now, false if it went.
+	follow := func(s string, n int) (int, bool) {
+		if s == string(prdomain.Left) {
+			return n, true
+		}
+		if !okWas || !okNow {
+			return 0, false
+		}
+		return gitmodel.MapLine(was, now, n)
 	}
-	mapped, ok := gitmodel.MapLine(was, now, line)
+	mapped, ok := follow(side, line)
 	if !ok {
 		return true, nil, nil, nil
 	}
 	var start any
 	if startLine.Valid {
-		s, ok := gitmodel.MapLine(was, now, int(startLine.Int64))
+		s, ok := follow(startSide, int(startLine.Int64))
 		if !ok {
 			return true, nil, nil, nil
 		}

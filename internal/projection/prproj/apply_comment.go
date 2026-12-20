@@ -217,16 +217,16 @@ func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, head string, 
 	if c.SubjectOrDefault() == prdomain.OnFile {
 		line, side = fileThreadLine, string(prdomain.Right)
 	}
-	var startLine any
+	var startLine, startSide any
 	if c.StartLine != 0 {
-		startLine = c.StartLine
+		startLine, startSide = c.StartLine, string(c.StartSideOrDefault())
 	}
 	// The merge base its original diff is against: the pull request's now,
 	// which a later base change (card 132) or a merge of the base into the
 	// head moves.
-	return execOne(ctx, tx, `INSERT INTO review_threads (id, pull_id, path, subject_type, side, line, start_line, original_commit_sha, original_merge_base_sha, current_line, current_start_line)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT merge_base_sha FROM pulls WHERE id = ?), ?, ?)`,
-		id, pull, c.Path, string(c.SubjectOrDefault()), side, line, startLine, head, pull, line, startLine)
+	return execOne(ctx, tx, `INSERT INTO review_threads (id, pull_id, path, subject_type, side, line, start_line, start_side, original_commit_sha, original_merge_base_sha, current_line, current_start_line)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT merge_base_sha FROM pulls WHERE id = ?), ?, ?)`,
+		id, pull, c.Path, string(c.SubjectOrDefault()), side, line, startLine, startSide, head, pull, line, startLine)
 }
 
 func applyReviewDismissed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewDismissed) error {

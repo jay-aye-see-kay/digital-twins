@@ -2,8 +2,8 @@ package prproj
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -113,36 +113,34 @@ func fileAtOrNone(ctx context.Context, q rowQuerier, repoID int64, sha, path str
 // locate finds a line of the file (on the new side if right, else the old) in
 // the diff, and returns its position and the hunk's text up to it.
 func locate(fd gitmodel.FileDiff, right bool, line int) (position int, hunk string, ok bool) {
-	pos := 0
-	for hi, h := range fd.Hunks {
-		if hi > 0 {
-			pos++ // a later hunk's header is a line of the diff
-		}
-		oldN, newN := h.OldStart, h.NewStart
-		for li, l := range h.Lines {
-			pos++
-			hit := false
-			switch l[0] {
-			case ' ':
-				hit = (right && newN == line) || (!right && oldN == line)
-				oldN++
-				newN++
-			case '-':
-				hit = !right && oldN == line
-				oldN++
-			case '+':
-				hit = right && newN == line
-				newN++
-			}
-			if hit {
-				cut := h
-				cut.Lines = h.Lines[:li+1]
-				return pos, gitmodel.FileDiff{Hunks: []gitmodel.Hunk{cut}}.Patch(), true
-			}
-			if !strings.HasSuffix(l, "\n") {
-				pos++ // "\ No newline at end of file" is a line of the diff too
-			}
-		}
+	p, ok := fd.PlaceOf(line, right)
+	if !ok {
+		return 0, "", false
 	}
-	return 0, "", false
+	return p.Position, fd.HunkTo(p), true
+}
+
+// DiffPlaceAt is the line a diff position names in a file of a pull
+// request's diff now (from its merge base to its head), as a review comment
+// by position is placed (card 134; gitmodel.FileDiff.AtPosition): false if
+// the position names no line of it.
+func (r *Reader) DiffPlaceAt(ctx context.Context, v Viewer, pullID int64, path string, position int) (gitmodel.DiffPlace, bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return gitmodel.DiffPlace{}, false, err
+	}
+	ref, err := e.requirePull(ctx, pullID)
+	if err != nil {
+		return gitmodel.DiffPlace{}, false, err
+	}
+	var mergeBase, head sql.NullString
+	if err := e.db.QueryRowContext(ctx, `SELECT merge_base_sha, head_sha FROM pulls WHERE id = ?`, pullID).Scan(&mergeBase, &head); err != nil {
+		return gitmodel.DiffPlace{}, false, scanErr(err)
+	}
+	fd, err := e.fileDiff(ctx, ref.RepoID, mergeBase.String, head.String, path)
+	if err != nil {
+		return gitmodel.DiffPlace{}, false, err
+	}
+	p, ok := fd.AtPosition(position)
+	return p, ok, nil
 }
