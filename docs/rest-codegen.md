@@ -47,6 +47,8 @@ Generating the whole description would still not give "everything returns not im
 - no OpenAPI example maps (most of the description's size; ogen ignores them)
 - **query parameters loosened to optional plain strings.** GitHub ignores malformed or out-of-range query values (observed 2026-11-29: `per_page=abc`, `page=abc` and `type=bogus` return 200 with the defaults, and `per_page=1000` is capped at 100). ogen would reject them with a 400, so handlers parse query values and apply GitHub's defaults themselves.
 
+Path parameters keep their types. One that doesn't decode (`pulls/abc`, a number past 64 bits) names nothing, so `apiError` answers the operation's 404, as GitHub does (captured: `media-types` 041), not ogen's decoding error.
+
 Key order is kept from GitHub's description, so the generated types list fields in GitHub's order.
 
 **Fields the twin doesn't model** are left out of responses, never zero-filled (see "Decisions left open" in [domain.md](domain.md)). ogen makes required fields non-optional, so its encoder would write zeros. Built in card 011: [`fields.txt`](../internal/github/rest/fields.txt) lists, per schema, the properties the twin serves, and `gen` cuts each listed schema down to them (and its `required` list to match), so the others aren't in the generated type at all. Besides that, for the properties it keeps:

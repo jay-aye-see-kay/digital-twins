@@ -20,6 +20,8 @@ import (
 	"time"
 
 	ht "github.com/ogen-go/ogen/http"
+	"github.com/ogen-go/ogen/ogenerrors"
+	"github.com/ogen-go/ogen/openapi"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -352,9 +354,22 @@ func (h *Handler) apiError(ctx context.Context, w http.ResponseWriter, _ *http.R
 		x.problem.write(w, x)
 	case errors.Is(err, ErrProblem) && x.problem != nil:
 		x.problem.write(w, x)
+	case badPathParam(err):
+		// A path segment that can't be the parameter's type names nothing:
+		// GitHub's 404 for the operation (captured: media-types 041,
+		// GET /pulls/abc; observed for a number past 64 bits too).
+		_ = x.notFound()
+		x.problem.write(w, x)
 	default:
 		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
 	}
+}
+
+// badPathParam reports whether err is the generated server failing to decode
+// a path parameter (a number that isn't one, or doesn't fit).
+func badPathParam(err error) bool {
+	var param *ogenerrors.DecodeParamError
+	return errors.As(err, &param) && param.In == openapi.LocationPath
 }
 
 // routingBug answers a request the route table sent to ogen but ogen's router

@@ -1,3 +1,0 @@
-# REST malformed path parameters
-
-Found by card 038 (dry-running `scripts/capture/media-types.sh` against the twin): `GET /repos/acme/api/pulls/abc` is a 500 "twin error: operation PullsGet: decode params: path: \"pull_number\": strconv.Atoi: parsing \"abc\"", with or without a media type. [REST pull requests](../../docs/rest-pull-requests.md) says GitHub answers 404 (observed for `pulls/abc`, `pulls/0` and a number past 64 bits). ogen's parameter decoding fails before the handler, and `apiError` has no case for it. Map ogen's decode errors on path parameters to the operation's 404, and check the other integer path parameters (`comment_id`, `review_id`) the same way; the `media-types` capture records `pulls/abc` under the diff type.
