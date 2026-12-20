@@ -10413,24 +10413,26 @@ type PullRequestResolver interface {
 
 	TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error)
 
+	ViewerCanApplySuggestion(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanClose(ctx context.Context, obj *model.PullRequest) (bool, error)
-
+	ViewerCanDeleteHeadRef(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanDisableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error)
-
+	ViewerCanEditFiles(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanEnableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error)
 	ViewerCanLabel(ctx context.Context, obj *model.PullRequest) (bool, error)
-
+	ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanReact(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanReopen(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanSubscribe(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanUpdate(ctx context.Context, obj *model.PullRequest) (bool, error)
-
+	ViewerCanUpdateBranch(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequest) ([]model.CommentCannotUpdateReason, error)
 	ViewerDidAuthor(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerLatestReview(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReview, error)
 	ViewerLatestReviewRequest(ctx context.Context, obj *model.PullRequest) (*model.ReviewRequest, error)
-
+	ViewerMergeBodyText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (string, error)
+	ViewerMergeHeadlineText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (string, error)
 	ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error)
 }
 type PullRequestReviewResolver interface {
@@ -290964,7 +290966,7 @@ func (ec *executionContext) _PullRequest_viewerCanApplySuggestion(ctx context.Co
 			return ec.fieldContext_PullRequest_viewerCanApplySuggestion(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanApplySuggestion, nil
+			return ec.Resolvers.PullRequest().ViewerCanApplySuggestion(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -290975,7 +290977,7 @@ func (ec *executionContext) _PullRequest_viewerCanApplySuggestion(ctx context.Co
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanApplySuggestion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanAssign(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291033,7 +291035,7 @@ func (ec *executionContext) _PullRequest_viewerCanDeleteHeadRef(ctx context.Cont
 			return ec.fieldContext_PullRequest_viewerCanDeleteHeadRef(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanDeleteHeadRef, nil
+			return ec.Resolvers.PullRequest().ViewerCanDeleteHeadRef(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291044,7 +291046,7 @@ func (ec *executionContext) _PullRequest_viewerCanDeleteHeadRef(ctx context.Cont
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanDeleteHeadRef(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanDisableAutoMerge(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291100,7 +291102,7 @@ func (ec *executionContext) _PullRequest_viewerCanEditFiles(ctx context.Context,
 			return ec.fieldContext_PullRequest_viewerCanEditFiles(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanEditFiles, nil
+			return ec.Resolvers.PullRequest().ViewerCanEditFiles(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291111,7 +291113,7 @@ func (ec *executionContext) _PullRequest_viewerCanEditFiles(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanEditFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanEnableAutoMerge(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291190,7 +291192,7 @@ func (ec *executionContext) _PullRequest_viewerCanMergeAsAdmin(ctx context.Conte
 			return ec.fieldContext_PullRequest_viewerCanMergeAsAdmin(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanMergeAsAdmin, nil
+			return ec.Resolvers.PullRequest().ViewerCanMergeAsAdmin(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291201,7 +291203,7 @@ func (ec *executionContext) _PullRequest_viewerCanMergeAsAdmin(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanMergeAsAdmin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanReact(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291305,7 +291307,7 @@ func (ec *executionContext) _PullRequest_viewerCanUpdateBranch(ctx context.Conte
 			return ec.fieldContext_PullRequest_viewerCanUpdateBranch(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdateBranch, nil
+			return ec.Resolvers.PullRequest().ViewerCanUpdateBranch(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291316,7 +291318,7 @@ func (ec *executionContext) _PullRequest_viewerCanUpdateBranch(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanUpdateBranch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCannotUpdateReasons(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291438,7 +291440,8 @@ func (ec *executionContext) _PullRequest_viewerMergeBodyText(ctx context.Context
 			return ec.fieldContext_PullRequest_viewerMergeBodyText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerMergeBodyText, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ViewerMergeBodyText(ctx, obj, fc.Args["mergeType"].(*model.PullRequestMergeMethod))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -291452,8 +291455,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerMergeBodyText(ctx con
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
 		},
@@ -291481,7 +291484,8 @@ func (ec *executionContext) _PullRequest_viewerMergeHeadlineText(ctx context.Con
 			return ec.fieldContext_PullRequest_viewerMergeHeadlineText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerMergeHeadlineText, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ViewerMergeHeadlineText(ctx, obj, fc.Args["mergeType"].(*model.PullRequestMergeMethod))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -291495,8 +291499,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerMergeHeadlineText(ctx
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
 		},
@@ -446763,10 +446767,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanApplySuggestion":
-			out.Values[i] = ec._PullRequest_viewerCanApplySuggestion(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanApplySuggestion(ctx, field, obj)
+				})
 		case "viewerCanAssign":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446780,10 +446785,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 					return ec._PullRequest_viewerCanClose(ctx, field, obj)
 				})
 		case "viewerCanDeleteHeadRef":
-			out.Values[i] = ec._PullRequest_viewerCanDeleteHeadRef(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanDeleteHeadRef(ctx, field, obj)
+				})
 		case "viewerCanDisableAutoMerge":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446791,10 +446797,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 					return ec._PullRequest_viewerCanDisableAutoMerge(ctx, field, obj)
 				})
 		case "viewerCanEditFiles":
-			out.Values[i] = ec._PullRequest_viewerCanEditFiles(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanEditFiles(ctx, field, obj)
+				})
 		case "viewerCanEnableAutoMerge":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446808,10 +446815,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 					return ec._PullRequest_viewerCanLabel(ctx, field, obj)
 				})
 		case "viewerCanMergeAsAdmin":
-			out.Values[i] = ec._PullRequest_viewerCanMergeAsAdmin(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanMergeAsAdmin(ctx, field, obj)
+				})
 		case "viewerCanReact":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446837,10 +446845,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 					return ec._PullRequest_viewerCanUpdate(ctx, field, obj)
 				})
 		case "viewerCanUpdateBranch":
-			out.Values[i] = ec._PullRequest_viewerCanUpdateBranch(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanUpdateBranch(ctx, field, obj)
+				})
 		case "viewerCannotUpdateReasons":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446866,15 +446875,17 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 					return ec._PullRequest_viewerLatestReviewRequest(ctx, field, obj)
 				})
 		case "viewerMergeBodyText":
-			out.Values[i] = ec._PullRequest_viewerMergeBodyText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerMergeBodyText(ctx, field, obj)
+				})
 		case "viewerMergeHeadlineText":
-			out.Values[i] = ec._PullRequest_viewerMergeHeadlineText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerMergeHeadlineText(ctx, field, obj)
+				})
 		case "viewerSubscription":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,

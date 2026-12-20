@@ -321,6 +321,14 @@ models:
       viewerLatestReviewRequest: { resolver: true }
       viewerCanEnableAutoMerge: { resolver: true }
       viewerCanDisableAutoMerge: { resolver: true }
+      # Card 129b: the merge texts and the branch fields.
+      viewerMergeHeadlineText: { resolver: true }
+      viewerMergeBodyText: { resolver: true }
+      viewerCanUpdateBranch: { resolver: true }
+      viewerCanMergeAsAdmin: { resolver: true }
+      viewerCanEditFiles: { resolver: true }
+      viewerCanApplySuggestion: { resolver: true }
+      viewerCanDeleteHeadRef: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
   ReviewDismissedEvent:
     fields:

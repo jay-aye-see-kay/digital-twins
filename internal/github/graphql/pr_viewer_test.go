@@ -19,29 +19,34 @@ import (
 // pullViewerIDs are the subjects the ask-then-try sweep writes to, looked
 // up once (IDs are deterministic, so every fresh world has the same).
 type pullViewerIDs struct {
-	pr7, pr5, pr3, release, alice string
+	pr7, pr5, pr3, pr8, release, alice string
 	// resolved and open are #3's resolved thread and an unresolved one with
 	// a reply; lone is an unresolved thread of one comment.
 	resolved, open, lone string
 	// review is bob's submitted review of #3; reply is alice's reply in
 	// open, and root lone's only comment.
 	review, reply, root string
+	// head7 and head3 are #7's and #3's head oids, and ref8 merged #8's
+	// head branch, still there.
+	head7, head3, ref8 string
 }
 
 func lookupPullViewerIDs(t *testing.T, f *fixture) pullViewerIDs {
 	t.Helper()
 	r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") {
 		label(name: "release") { id }
-		pr7: pullRequest(number: 7) { id } pr5: pullRequest(number: 5) { id }
-		pr3: pullRequest(number: 3) { id
+		pr7: pullRequest(number: 7) { id headRefOid } pr5: pullRequest(number: 5) { id }
+		pr8: pullRequest(number: 8) { id } ref8: ref(qualifiedName: "refs/heads/fix-typo") { id }
+		pr3: pullRequest(number: 3) { id headRefOid
 			reviewThreads(first: 20) { nodes { id isResolved comments(first: 5) { nodes { id author { login } } } } }
 			reviews(first: 20) { nodes { id author { login } state } } } }
 		user(login: "alice") { id } }`)
 	repo := obj(obj(r.Data)["repository"])
 	pr3 := obj(repo["pr3"])
 	ids := pullViewerIDs{
-		pr7: str(obj(repo["pr7"])["id"]), pr5: str(obj(repo["pr5"])["id"]), pr3: str(pr3["id"]),
+		pr7: str(obj(repo["pr7"])["id"]), pr5: str(obj(repo["pr5"])["id"]), pr3: str(pr3["id"]), pr8: str(obj(repo["pr8"])["id"]),
 		release: str(obj(repo["label"])["id"]), alice: str(obj(obj(r.Data)["user"])["id"]),
+		head7: str(obj(repo["pr7"])["headRefOid"]), head3: str(pr3["headRefOid"]), ref8: str(obj(repo["ref8"])["id"]),
 	}
 	for _, n := range arr(obj(pr3["reviewThreads"])["nodes"]) {
 		th := obj(n)
@@ -61,7 +66,7 @@ func lookupPullViewerIDs(t *testing.T, f *fixture) pullViewerIDs {
 			break
 		}
 	}
-	for name, id := range map[string]string{"resolved": ids.resolved, "open": ids.open, "lone": ids.lone, "review": ids.review, "reply": ids.reply} {
+	for name, id := range map[string]string{"resolved": ids.resolved, "open": ids.open, "lone": ids.lone, "review": ids.review, "reply": ids.reply, "ref8": ids.ref8} {
 		if id == "" {
 			t.Fatalf("no %s subject on acme/api#3: %s", name, r.Raw)
 		}
@@ -96,10 +101,19 @@ func pullViewerCases() []askThenTry {
 	review := func(x pullViewerIDs) string { return x.review }
 	reply := func(x pullViewerIDs) string { return x.reply }
 	root := func(x pullViewerIDs) string { return x.root }
+	pr3 := func(x pullViewerIDs) string { return x.pr3 }
+	head7 := func(x pullViewerIDs) string { return x.head7 }
+	head3 := func(x pullViewerIDs) string { return x.head3 }
+	ref8 := func(x pullViewerIDs) string { return x.ref8 }
+	pr8 := func(x pullViewerIDs) string { return x.pr8 }
+	branch := func(name string) func(pullViewerIDs) string { return func(pullViewerIDs) string { return name } }
+	const push = `createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "acme/api", branchName: %q}, expectedHeadOid: %q, message: {headline: "Edit"}, fileChanges: {additions: [{path: "viewer.txt", contents: "dmlld2VyCg=="}]}}) { clientMutationId }`
 	const react = `addReaction(input: {subjectId: %q, content: HOORAY}) { clientMutationId }`
 	// In the order one viewer tries them in one world: no write changes
 	// what a later case asks about (#7 is closed last of its cases, and
-	// the reply is deleted after it is edited and reacted to).
+	// the reply is deleted after it is edited and reacted to; a push to
+	// #7's head comes before bringing it up to date, and one to #3's
+	// before merging it).
 	return []askThenTry{
 		{field: "viewerCanReact", typ: "PullRequest", on: pr7, try: m(react, pr7)},
 		{field: "viewerCanLabel", typ: "PullRequest", on: pr7, try: m(`addLabelsToLabelable(input: {labelableId: %q, labelIds: [%q]}) { clientMutationId }`, pr7, release)},
@@ -117,8 +131,13 @@ func pullViewerCases() []askThenTry {
 		{field: "viewerCanUnresolve", typ: "PullRequestReviewThread", on: resolved, try: m(`unresolveReviewThread(input: {threadId: %q}) { clientMutationId }`, resolved)},
 		{field: "viewerCanDelete", typ: "PullRequestReviewComment", on: root, try: m(`deletePullRequestReviewComment(input: {id: %q}) { clientMutationId }`, root)},
 		{field: "viewerCanDelete", typ: "PullRequestReviewComment", on: reply, try: m(`deletePullRequestReviewComment(input: {id: %q}) { clientMutationId }`, reply)},
+		{field: "viewerCanEditFiles", typ: "PullRequest", on: pr7, try: m(push, branch("request-logging"), head7)},
+		{field: "viewerCanUpdateBranch", typ: "PullRequest", on: pr7, try: m(`updatePullRequestBranch(input: {pullRequestId: %q}) { clientMutationId }`, pr7)},
+		{field: "viewerCanApplySuggestion", typ: "PullRequest", on: pr3, try: m(push, branch("rework-config"), head3)},
+		{field: "viewerCanDeleteHeadRef", typ: "PullRequest", on: pr8, try: m(`deleteRef(input: {refId: %q}) { clientMutationId }`, ref8)},
 		{field: "viewerCanClose", typ: "PullRequest", on: pr7, try: m(`closePullRequest(input: {pullRequestId: %q}) { clientMutationId }`, pr7)},
 		{field: "viewerCanReopen", typ: "PullRequest", on: pr5, try: m(`reopenPullRequest(input: {pullRequestId: %q}) { clientMutationId }`, pr5)},
+		{field: "viewerCanMergeAsAdmin", typ: "PullRequest", on: pr3, try: m(`mergePullRequest(input: {pullRequestId: %q}) { clientMutationId }`, pr3)},
 	}
 }
 
@@ -234,6 +253,12 @@ func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPull
 		"PullRequest.viewerCanReact": {world.Dana: true, world.Erin: true},
 		"PullRequest.viewerCanClose": {world.Dana: false, world.Bob: true, world.Erin: false},
 		"PullRequest.viewerCanLabel": {world.Mia: true, world.Dana: false},
+		// Card 129b: only an admin bypasses #3's review rule; read can't push.
+		"PullRequest.viewerCanMergeAsAdmin":    {world.Owner: true, world.Alice: false, world.Mia: false},
+		"PullRequest.viewerCanEditFiles":       {world.Alice: true, world.Dana: false},
+		"PullRequest.viewerCanApplySuggestion": {world.Bob: true, world.Erin: false},
+		"PullRequest.viewerCanUpdateBranch":    {world.Mia: true, world.Dana: false},
+		"PullRequest.viewerCanDeleteHeadRef":   {world.Alice: true, world.Tom: false},
 	}
 	for key, by := range got {
 		field, _, _ := strings.Cut(key, "@")
@@ -358,4 +383,43 @@ func wantFieldNI(t *testing.T, f *fixture, login, query, root, why string) {
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || !strings.HasPrefix(jsonString(t, r.Errors[0]["path"]), `["`+root+`"`) {
 		t.Errorf("%s: want NOT_IMPLEMENTED under %s: %s", why, root, r.Raw)
 	}
+}
+
+// TestPullViewerMergeText (card 129b): the headline and body a merge would
+// write are the merge commit's, for a merge commit and a squash; a rebase,
+// no mergeType and a viewer who can't merge are NOT_IMPLEMENTED.
+func TestPullViewerMergeText(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		login, method string
+		number        int
+	}{{world.Owner, "MERGE", 7}, {world.Owner, "SQUASH", 3}} {
+		t.Run(tc.method, func(t *testing.T) {
+			t.Parallel()
+			f := newBase(t)
+			r := f.ask(tc.login, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { pullRequest(number: %d) { id
+				viewerMergeHeadlineText(mergeType: %s) viewerMergeBodyText(mergeType: %s) } } }`, tc.number, tc.method, tc.method))
+			pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
+			if len(r.Errors) != 0 || str(pr["viewerMergeHeadlineText"]) == "" {
+				t.Fatalf("asking the merge text: %s", r.Raw)
+			}
+			m := f.ask(tc.login, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q, mergeMethod: %s}) {
+				pullRequest { mergeCommit { messageHeadline messageBody } } } }`, str(pr["id"]), tc.method))
+			commit := obj(lookup(obj(m.Data)["mergePullRequest"], "pullRequest", "mergeCommit"))
+			if len(m.Errors) != 0 || commit["messageHeadline"] != pr["viewerMergeHeadlineText"] || commit["messageBody"] != pr["viewerMergeBodyText"] {
+				t.Errorf("asked %s, merged: %s", r.Raw, m.Raw)
+			}
+		})
+	}
+	f := newBase(t)
+	for _, tc := range []struct{ login, args, why string }{
+		{world.Alice, "(mergeType: REBASE)", "a rebase"},
+		{world.Alice, "", "no mergeType"},
+		{world.Dana, "(mergeType: MERGE)", "a reader"},
+	} {
+		wantFieldNI(t, f, tc.login, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerMergeHeadlineText`+tc.args+` } } }`, "repository", tc.why)
+	}
+	// Merged, it is NOT_IMPLEMENTED (GitHub's answer after a merge isn't
+	// captured).
+	wantFieldNI(t, f, world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 8) { viewerMergeBodyText(mergeType: MERGE) } } }`, "repository", "merged")
 }

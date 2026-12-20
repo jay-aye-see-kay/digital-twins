@@ -1870,10 +1870,8 @@ PullRequestRevisionMarker.pullRequest
 # Card 129: what the viewer can do on a pull request, its reviews, review
 # comments and threads, from the rules the writes check
 # (resolver_pr_viewer.go); the viewer's latest review and review request,
-# their subscription, and isReadByViewer (null: no notifications). The
-# merge texts, viewerCanUpdateBranch, viewerCanMergeAsAdmin,
-# viewerCanEditFiles, viewerCanApplySuggestion and viewerCanDeleteHeadRef
-# are card 129b's; PullRequestThread is reached by no field the twin serves.
+# their subscription, and isReadByViewer (null: no notifications).
+# PullRequestThread is reached by no field the twin serves.
 PullRequest.viewerDidAuthor
 PullRequest.viewerCanUpdate
 PullRequest.viewerCannotUpdateReasons
@@ -1906,3 +1904,14 @@ PullRequestReviewComment.viewerCanUnminimize
 PullRequestReviewThread.viewerCanReply
 PullRequestReviewThread.viewerCanResolve
 PullRequestReviewThread.viewerCanUnresolve
+
+# Card 129b: the viewer's merge and branch fields, from the rules of the
+# merge, branch update, commit and ref deletion writes
+# (resolver_pr_viewer_merge.go).
+PullRequest.viewerMergeHeadlineText
+PullRequest.viewerMergeBodyText
+PullRequest.viewerCanUpdateBranch
+PullRequest.viewerCanMergeAsAdmin
+PullRequest.viewerCanEditFiles
+PullRequest.viewerCanApplySuggestion
+PullRequest.viewerCanDeleteHeadRef

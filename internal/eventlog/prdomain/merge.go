@@ -352,17 +352,12 @@ func PlanMerge(g *gitmodel.Store, in MergeInput) ([]*gitmodel.Commit, error) {
 	switch in.Method {
 	case gitmodel.MergeCommit:
 		spec.Author = in.Merger
-		spec.Message = message(in, "Merge pull request #"+strconv.Itoa(in.Number)+" from "+in.HeadLabel, in.Title)
 	case gitmodel.Squash:
 		spec.Author = in.Author
-		title, body := in.Title+fmt.Sprintf(" (#%d)", in.Number), squashBody(g, in)
-		if commits := g.Between(in.Base, in.Head); len(commits) == 1 {
-			c, _ := g.Commit(commits[0])
-			first, rest, _ := strings.Cut(c.Message, "\n")
-			title, body = first+fmt.Sprintf(" (#%d)", in.Number), strings.TrimLeft(rest, "\n")
-		}
-		spec.Message = message(in, title, body)
 	case gitmodel.Rebase:
+	}
+	if title, body, ok := MergeText(g, in); ok {
+		spec.Message = joinMessage(title, body)
 	}
 	commits, err := g.PlanMerge(spec)
 	if err != nil {
@@ -383,15 +378,56 @@ func squashBody(g *gitmodel.Store, in MergeInput) string {
 	return strings.Join(items, "\n\n")
 }
 
-// message is a merge's commit message: the title and body given with the
-// merge, or the defaults.
-func message(in MergeInput, title, body string) string {
+// MergeText is the title and body of the commit a merge commit or a squash
+// makes (PlanMerge's conventions): the title and body given with the merge,
+// else the defaults. ok is false for a rebase, which keeps each commit's
+// own. GraphQL's viewerMergeHeadlineText and viewerMergeBodyText read it,
+// so the field and the merge have one source.
+func MergeText(g *gitmodel.Store, in MergeInput) (title, body string, ok bool) {
+	switch in.Method {
+	case gitmodel.MergeCommit:
+		title, body = "Merge pull request #"+strconv.Itoa(in.Number)+" from "+in.HeadLabel, in.Title
+	case gitmodel.Squash:
+		title, body = in.Title+fmt.Sprintf(" (#%d)", in.Number), squashBody(g, in)
+		if commits := g.Between(in.Base, in.Head); len(commits) == 1 {
+			c, _ := g.Commit(commits[0])
+			first, rest, _ := strings.Cut(c.Message, "\n")
+			title, body = first+fmt.Sprintf(" (#%d)", in.Number), strings.TrimLeft(rest, "\n")
+		}
+	case gitmodel.Rebase:
+		return "", "", false
+	default:
+		return "", "", false
+	}
 	if in.CommitTitle != "" {
 		title = in.CommitTitle
 	}
 	if in.CommitMessage != nil {
 		body = *in.CommitMessage
 	}
+	return title, body, true
+}
+
+// SquashCoAuthors are the authors of the commits a squash of in folds
+// together other than the pull request's author, by email (case folded),
+// in commit order without repeats: whom GitHub would credit with
+// Co-authored-by trailers, which the twin's squash doesn't write.
+func SquashCoAuthors(g *gitmodel.Store, in MergeInput) []gitmodel.Identity {
+	var out []gitmodel.Identity
+	seen := map[string]bool{strings.ToLower(in.Author.Email): true}
+	for _, sha := range g.Between(in.Base, in.Head) {
+		c, ok := g.Commit(sha)
+		if !ok || seen[strings.ToLower(c.Author.Email)] {
+			continue
+		}
+		seen[strings.ToLower(c.Author.Email)] = true
+		out = append(out, c.Author.Identity)
+	}
+	return out
+}
+
+// joinMessage is a commit message of a title and a body.
+func joinMessage(title, body string) string {
 	if body == "" {
 		return title
 	}

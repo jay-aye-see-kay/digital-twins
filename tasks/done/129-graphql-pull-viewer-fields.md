@@ -38,7 +38,7 @@ Done 2026-12-20 ([what the viewer can do](../../docs/graphql-pull-requests.md#wh
     - a team's review request, for `viewerLatestReviewRequest` and for a member's `viewerSubscription`.
 - `updateSubscription` now takes a pull request (its issue thread).
 - Projection: a submitted review subscribes its author, and a review request by name subscribes the reviewer. `Pull.HeadDeleted` is read, for `viewerCanReopen`.
-- Left to card [129b](../ready/129b-graphql-pull-merge-viewer-fields.md): `viewerMergeHeadlineText`, `viewerMergeBodyText`, `viewerCanUpdateBranch`, `viewerCanMergeAsAdmin`, `viewerCanEditFiles`, `viewerCanApplySuggestion` and `viewerCanDeleteHeadRef`. `PullRequestThread` is reached by no served field; it is noted in card 130.
+- Left to card [129b](129b-graphql-pull-merge-viewer-fields.md): `viewerMergeHeadlineText`, `viewerMergeBodyText`, `viewerCanUpdateBranch`, `viewerCanMergeAsAdmin`, `viewerCanEditFiles`, `viewerCanApplySuggestion` and `viewerCanDeleteHeadRef`. `PullRequestThread` is reached by no served field; it is noted in card 130.
 - Tests:
   - `TestPullViewerCanAskThenTry`, `TestPullViewerCanArchived` and `TestPullViewerCanLocked`: 8 personas × 18 field and write pairs, each asked and then tried in its own world, in the base world, in an archived repository and in locked conversations. The answer and the write agreed in every case.
   - `TestPullViewerFields`.

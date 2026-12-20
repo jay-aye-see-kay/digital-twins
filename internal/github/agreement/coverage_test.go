@@ -257,6 +257,14 @@ var gqlUnmatched = []reasoned{
 	{"PullRequest.isReadByViewer", "GraphQL only: null, as the twin has no notifications (card 129); tested by TestPullViewerFields in internal/github/graphql"},
 	{"PullRequest.viewerLatestReview", "GraphQL only: the viewer's latest submitted review, a row the reviews entity compares (card 129); tested by TestPullViewerFields in internal/github/graphql"},
 	{"PullRequest.viewerLatestReviewRequest", "GraphQL only: the request of the viewer, a row the review requests entity compares (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	// Card 129b: the merge and branch viewer fields.
+	{"PullRequest.viewerCanUpdateBranch", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanMergeAsAdmin", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanEditFiles", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanApplySuggestion", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanDeleteHeadRef", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerMergeHeadlineText", "GraphQL only: the merge commit's headline a merge would write (card 129b), REST has no such field; tested by TestPullViewerMergeText in internal/github/graphql"},
+	{"PullRequest.viewerMergeBodyText", "GraphQL only: the merge commit's body a merge would write (card 129b), REST has no such field; tested by TestPullViewerMergeText in internal/github/graphql"},
 	// Card 085: GraphQL-only fields, and the invitations found by node ID,
 	// on types gqlChecked doesn't check (Team.invitations is the team
 	// invitations entity's), named for the record.

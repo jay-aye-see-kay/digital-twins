@@ -1879,6 +1879,10 @@ func (UnimplementedPullRequest) TimelineItems(ctx context.Context, obj *model.Pu
 	var zero *model.PullRequestTimelineItemsConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) ViewerCanApplySuggestion(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	var zero bool
 	return zero, notImplemented(ctx)
@@ -1887,7 +1891,15 @@ func (UnimplementedPullRequest) ViewerCanClose(ctx context.Context, obj *model.P
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) ViewerCanDeleteHeadRef(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) ViewerCanDisableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanEditFiles(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	var zero bool
 	return zero, notImplemented(ctx)
 }
@@ -1896,6 +1908,10 @@ func (UnimplementedPullRequest) ViewerCanEnableAutoMerge(ctx context.Context, ob
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) ViewerCanLabel(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	var zero bool
 	return zero, notImplemented(ctx)
 }
@@ -1915,6 +1931,10 @@ func (UnimplementedPullRequest) ViewerCanUpdate(ctx context.Context, obj *model.
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) ViewerCanUpdateBranch(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequest) ([]model.CommentCannotUpdateReason, error) {
 	var zero []model.CommentCannotUpdateReason
 	return zero, notImplemented(ctx)
@@ -1929,6 +1949,14 @@ func (UnimplementedPullRequest) ViewerLatestReview(ctx context.Context, obj *mod
 }
 func (UnimplementedPullRequest) ViewerLatestReviewRequest(ctx context.Context, obj *model.PullRequest) (*model.ReviewRequest, error) {
 	var zero *model.ReviewRequest
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerMergeBodyText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerMergeHeadlineText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (string, error) {
+	var zero string
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error) {
