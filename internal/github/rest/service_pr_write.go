@@ -5,6 +5,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -28,17 +29,20 @@ import (
 //
 // A field at its current value causes nothing, so a client restating the
 // pull request appends nothing and bumps nothing (believed, as issues/update
-// is captured to: issues-rest 036 and 049). A changed title and body are one
-// pr_edited, and a state change follows it, in one request (commandAll).
-// state "closed" on a merged pull request is its REST state already, so it
-// changes nothing (believed).
+// is captured to: issues-rest 036 and 049). A changed title, body and base
+// are one pr_edited, and a state change follows it, in one request
+// (commandAll). state "closed" on a merged pull request is its REST state
+// already, so it changes nothing (believed). A base change (card 132,
+// believed) moves an open pull request onto another branch of the
+// repository; the projection derives its commits, files, outdated threads,
+// test merge and base_ref_changed item.
 //
 // Not implemented, as the twin doesn't model them or no capture shows
-// GitHub's answer: a base branch other than the current one (GitHub records
-// a base_ref_changed event the twin's timelines don't have yet), a
-// maintainer_can_modify other than the current value, and every refusal
-// (another user's pull request without write, an empty title, reopening a
-// merged pull request or one whose head branch is gone).
+// GitHub's answer: a maintainer_can_modify other than the current value, a
+// base change under an approval a stale-approval rule might dismiss, and
+// every refusal (another user's pull request without write, an empty title,
+// reopening a merged pull request or one whose head branch is gone, a base
+// change pullwrite.BaseChange or the domain refuses).
 func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, params oas.PullsUpdateParams) (oas.PullsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -53,7 +57,9 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	}
 	b := req.Value
 	if base, ok := b.Base.Get(); ok && base != p.BaseBranch {
-		return nil, x.notImplemented("a change of base branch (base_ref_changed)")
+		if u := pullwrite.BaseChange(p, base); u != nil {
+			return nil, x.unsupported(u)
+		}
 	}
 	if m, ok := b.MaintainerCanModify.Get(); ok && m != p.MaintainerCanModify {
 		return nil, x.notImplemented("a change of maintainer_can_modify")
@@ -83,20 +89,35 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 func pullUpdateCauses(x *exchange, p prproj.Pull, b oas.PullsUpdateReq) []cause {
 	repo := p.Repository.FullName()
 	var causes []cause
-	var title, body *string
+	var title, body, base *string
 	if t, ok := b.Title.Get(); ok && t != p.Title {
 		title = &t
 	}
 	if s, ok := b.Body.Get(); ok && s != deref(p.Body) {
 		body = &s
 	}
-	if title != nil || body != nil {
+	if s, ok := b.Base.Get(); ok && s != p.BaseBranch {
+		base = &s
+	}
+	if title != nil || body != nil || base != nil {
+		rf := refusals{
+			notAllowed: x.unrecorded("a pull request edit by someone who may not edit it"),
+			invalid:    x.unrecorded("a pull request title it refuses"),
+		}
+		if base != nil {
+			// One edit, so one base_ref_changed and one bump, as one request
+			// is (believed).
+			rf = refusals{
+				notAllowed: x.unrecorded(pullwrite.BaseNotAllowed),
+				invalid:    x.unrecorded("a pull request title or " + pullwrite.BaseInvalid),
+				reference:  x.unrecorded(pullwrite.BaseMissing),
+				exists:     x.unrecorded(pullwrite.BaseDuplicate),
+				cases:      []refusalCase{{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.BaseUnmodelled) }}},
+			}
+		}
 		causes = append(causes, cause{
-			payload: prdomain.PREdited{Repo: repo, Number: p.Number, Title: title, Body: body},
-			refusals: refusals{
-				notAllowed: x.unrecorded("a pull request edit by someone who may not edit it"),
-				invalid:    x.unrecorded("a pull request title it refuses"),
-			},
+			payload:  prdomain.PREdited{Repo: repo, Number: p.Number, Title: title, Body: body, Base: base},
+			refusals: rf,
 		})
 	}
 	st, ok := b.State.Get()

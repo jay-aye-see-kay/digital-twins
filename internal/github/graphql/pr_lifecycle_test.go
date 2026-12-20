@@ -134,7 +134,7 @@ func TestUpdatePullRequestGraphQL(t *testing.T) {
 	r.want(t, `{"updatePullRequest":{"actor":{"login":"alice"},"pullRequest":{"title":"Rework config","state":"OPEN","labels":{"nodes":[{"name":"feature"},{"name":"docs"}]}}}}`)
 
 	for _, c := range []struct{ more, why string }{
-		{`, baseRefName: "drop-v1"`, "a change of base"},
+		{`, baseRefName: "release"`, "a change of base under an approval a stale-approval rule might dismiss"},
 		{`, maintainerCanModify: true`, "a change of maintainerCanModify"},
 		{`, projectIds: ["x"]`, "projects"},
 		{`, title: ""`, "a blank title"},
@@ -242,4 +242,43 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 	}
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"], union: true`)) })
 	r.wantError(t, typeForbidden, `["requestReviews"]`, "dana does not have the correct permissions to execute `RequestReviews`")
+}
+
+const updateBase = `mutation { updatePullRequest(input: {pullRequestId: %q, baseRefName: %q}) { pullRequest { baseRefName commits { totalCount } changedFiles
+	timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT]) { nodes { ... on BaseRefChangedEvent { actor { login } previousRefName currentRefName } } } } } }`
+
+// TestUpdatePullRequestBaseGraphQL (card 132): a new baseRefName is one
+// pr_edited, read back with the base_ref_changed item the projection
+// derives; what isn't recorded or modelled is NOT_IMPLEMENTED, appending
+// nothing.
+func TestUpdatePullRequestBaseGraphQL(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	pr7 := pullNodeID(t, f, "api", 7) // alice's, open, no approval
+	var r reply
+	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "release")) },
+		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Base: new("release")}})
+	r.want(t, `{"updatePullRequest":{"pullRequest":{"baseRefName":"release","commits":{"totalCount":1},"changedFiles":1,"timelineItems":{"nodes":[{"actor":{"login":"alice"},"previousRefName":"main","currentRefName":"release"}]}}}}`)
+	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Bob, fmt.Sprintf(updateBase, pr7, "main")) },
+		twintest.Want{Actor: world.Bob, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Base: new("main")}})
+	r.want(t, `{"updatePullRequest":{"pullRequest":{"baseRefName":"main","commits":{"totalCount":1},"changedFiles":1,"timelineItems":{"nodes":[{"actor":{"login":"bob"},"previousRefName":"release","currentRefName":"main"}]}}}}`)
+	// The same base again: nothing.
+	twintest.WantNothingAppended(t, f.tw, func() { f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "main")) })
+
+	for _, c := range []struct {
+		number    int
+		base, why string
+	}{
+		{3, "release", "dana's approval under main's stale-approval rule"},
+		{5, "release", "closed"},
+		{1, "release", "merged"},
+		{7, "nowhere", "no such branch"},
+		{7, "request-logging", "the head branch"},
+		{7, "alice:main", "another repository"},
+	} {
+		wantNI(t, f, world.Alice, fmt.Sprintf(updateBase, pullNodeID(t, f, "api", c.number), c.base), "updatePullRequest", c.why)
+	}
+	// Dana reads and isn't the author: FORBIDDEN, as for any edit.
+	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(updateBase, pr7, "release")) })
+	r.wantError(t, typeForbidden, `["updatePullRequest"]`, "dana does not have the correct permissions to execute `UpdatePullRequest`")
 }

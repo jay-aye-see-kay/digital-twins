@@ -30,21 +30,24 @@ const filePosition = 1
 //   - position is the same at the head while the comment is current, and 1
 //     when outdated.
 //
-// The merge base is the pull request's now (frozen once it closes), not the
-// one the comment was made against: believed to differ only when the base
-// branch moved. A comment in no diff is ErrInconsistent: the log refuses one
-// when it is made, so a base that moved under it is the only way, and the
-// twin says so rather than invent a hunk.
+// The original diff is against the merge base the thread was made against
+// (originalMergeBase), and the current one against the pull request's now
+// (mergeBase, frozen once it closes): believed, as GitHub's originalPosition
+// is the comment's place in the diff it was written on, which a base change
+// (card 132) or merging the base into the head moves. A comment in no diff
+// is ErrInconsistent: the log refuses one when it is made, and the threads
+// system marks one outdated whose line has left the current diff, so it is a
+// bug, and the twin says so rather than invent a hunk.
 //
 // A file-level comment has no hunk and reads position and originalPosition 1
 // (captured 2026-12-02, review-extras: diff_hunk "", both positions 1).
-func (e *env) place(ctx context.Context, c *ReviewComment, mergeBase, head string) error {
+func (e *env) place(ctx context.Context, c *ReviewComment, originalMergeBase, mergeBase, head string) error {
 	if c.SubjectType == prdomain.OnFile {
 		c.DiffHunk, c.Position, c.OriginalPosition = "", filePosition, filePosition
 		return nil
 	}
 	right := c.Side == "RIGHT"
-	fd, err := e.fileDiff(ctx, c.RepoID, mergeBase, c.OriginalCommitSHA, c.Path)
+	fd, err := e.fileDiff(ctx, c.RepoID, originalMergeBase, c.OriginalCommitSHA, c.Path)
 	if err != nil {
 		return err
 	}
@@ -70,11 +73,17 @@ func (e *env) place(ctx context.Context, c *ReviewComment, mergeBase, head strin
 
 // fileDiff is one file's diff between two commits, empty if it doesn't differ.
 func (e *env) fileDiff(ctx context.Context, repoID int64, from, to, path string) (gitmodel.FileDiff, error) {
-	old, inOld, err := e.fileAtOrNone(ctx, repoID, from, path)
+	return fileDiffOf(ctx, e.db, repoID, from, to, path)
+}
+
+// fileDiffOf is fileDiff on any querier, the threads system's transaction
+// included.
+func fileDiffOf(ctx context.Context, q rowQuerier, repoID int64, from, to, path string) (gitmodel.FileDiff, error) {
+	old, inOld, err := fileAtOrNone(ctx, q, repoID, from, path)
 	if err != nil {
 		return gitmodel.FileDiff{}, err
 	}
-	cur, inNew, err := e.fileAtOrNone(ctx, repoID, to, path)
+	cur, inNew, err := fileAtOrNone(ctx, q, repoID, to, path)
 	if err != nil {
 		return gitmodel.FileDiff{}, err
 	}
@@ -94,11 +103,11 @@ func (e *env) fileDiff(ctx context.Context, repoID int64, from, to, path string)
 }
 
 // fileAtOrNone is fileAt, with an empty SHA (no merge base) as a missing file.
-func (e *env) fileAtOrNone(ctx context.Context, repoID int64, sha, path string) (string, bool, error) {
+func fileAtOrNone(ctx context.Context, q rowQuerier, repoID int64, sha, path string) (string, bool, error) {
 	if sha == "" {
 		return "", false, nil
 	}
-	return fileAt(ctx, e.db, repoID, sha, path)
+	return fileAt(ctx, q, repoID, sha, path)
 }
 
 // locate finds a line of the file (on the new side if right, else the old) in

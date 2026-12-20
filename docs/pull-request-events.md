@@ -37,7 +37,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `milestone_deleted` (repo, number; card 095) | triage | every issue and pull request in it leaves it; the projection tombstones the number (`gone_milestones`) and the `deleted_milestones` system purges the row |
 | `review_rule_set` (branch, required approvals, dismiss stale) | admin | read by the `reviews` system (`reviewDecision`, stale approvals) |
 | `pr_opened` (base, head, title, body, draft) | write (the head is in the repository) | the head must have commits the base hasn't (`No commits between`), and no open pull request may join the two |
-| `pr_edited` (title, body, base) | author or write |  |
+| `pr_edited` (title, body, base) | author or write | a base change: open only, to a branch of the repository that isn't the head, that the head has commits beyond, that no other open pull request joins to the head; refused as not modelled (`ErrBaseChangeUnmodelled`) under an undismissed approval while either base's rule dismisses stale reviews ([base changes](domain-pull-requests.md#base-changes)) |
 | `pr_closed`, `pr_reopened` | author or write | a merged one can't be reopened, nor one whose head branch is gone |
 | `pr_merged` (method, `sha`, commit title and message) | write | a known method; open, not a draft; `sha`, if given, the head; no conflict with the base (an admin too); the base's review rule met unless an admin. Refused in GitHub's order with its answers (`prdomain.MergeRefusal`, [Mergeability](domain-pull-requests.md#mergeability)); makes the merge in git |
 | `pr_ready_for_review`, `pr_converted_to_draft` | author or write |  |

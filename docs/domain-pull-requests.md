@@ -78,7 +78,7 @@ A proposal to merge a head branch into a base branch of one repository, with its
 | Event | Actor needs | Effect |
 | --- | --- | --- |
 | `pr_opened` (base branch, head branch and commit, title, body, draft; `head_repo` and `maintainer_can_modify` for a [fork's head](#pull-requests-from-forks)) | Read on the base repo. Same-repo head needs write; a fork head needs read on the fork | Creates the PR with the next number, state `open`, `createdAt` the event's time |
-| `pr_edited` (title, body, base branch) | The author, or write | Changes the fields. A base change can change the diff and the merge base |
+| `pr_edited` (title, body, base branch) | The author, or write | Changes the fields. A base change can change the diff and the merge base: see [base changes](#base-changes) |
 | `pr_closed`, `pr_reopened` | The author, or write | `closed`, `closedAt`. Reopening clears `closedAt` (believed) |
 | `pr_merged` (method: merge, squash, rebase; the merge commit's SHA) | Write, and the rules in [mergeability](#mergeability) | `merged`, `mergedAt` equal to `closedAt` (observed: `MergedEvent` and `ClosedEvent` in the same second), `mergedBy`, `mergeCommit`. The twin makes the merge in git (card 031). A base that is another open PR's head moves that PR's head, as a push would for its test merge and stale approvals (believed) |
 | `pr_ready_for_review`, `pr_converted_to_draft` | The author, or write | `isDraft` |
@@ -142,6 +142,15 @@ The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`,
 - GraphQL `pullRequests` with **no `orderBy` is oldest first**, by database ID, with cursors `[id]`. `states` omitted means every state. So does an empty `states: []`. `labels` keeps a PR with **any** of the names, ignoring case, and `labels: []` keeps **none** (observed 2026-11-29 on `cli/cli`: `dependencies` 411 and `enhancement` 26 gave 437 together, `labels: []` 0, `states: []` all 4892). `orderBy` takes `IssueOrder` (`CREATED_AT`, `UPDATED_AT`, `COMMENTS`), a direction required; cursors are `[timestamp, id]`, and for `COMMENTS` (by the issue comment count) `[null, id]`, after which GitHub's next page is empty (captured 2026-12-02, `pr-orders`: [GraphQL pull requests](graphql-pull-requests.md#orders-captured)).
 - REST `pulls`: `state` defaults to `open`; an unknown `state` is ignored and gives the default (200, observed, as the other lists); `sort` is `created` (default), `updated`, `popularity` (the issue comment count) or `long-running` (`created`'s order, captured). **`direction` defaults to `desc` for `created` and when `sort` is absent, and `asc` for the other sorts** (documented, and observed: `sort=updated` alone returned the oldest-updated first, `popularity` page 2 continued ascending). The twin serves all four ([REST pull requests](rest-pull-requests.md#sorts-and-the-deep-page-cap)).
 - `head` is `user:ref-name` or `org:ref-name`, `base` a branch name. GraphQL has `headRefName` and `baseRefName` only.
+
+### Base changes
+
+`pr_edited` with a base (REST's `pulls/update` with `base`, GraphQL's `updatePullRequest(baseRefName:)`, card 132) is the one cause; the projection derives the rest in the same tick: the merge base, commits, changed files, outdated threads, the test merge and the `base_ref_changed` timeline item (`BaseRefChangedEvent` from the old to the new branch). None of it is captured: every rule here is **believed**, from GitHub's docs ([changing the base branch](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-base-branch-of-a-pull-request)) and the pinned specs.
+
+- Who may: the domain's `pr_edited` rule, the author or write.
+- Only an **open** pull request's base changes, to a branch of the base repository that exists, isn't the head branch, isn't already the base of another open pull request from the same head, and is missing at least one of the head's commits. Each refusal answers not implemented, naming it, as no capture shows GitHub's answer; `owner:branch` (a base in another repository) is refused the same way.
+- **Approvals are not guessed at.** GitHub's docs don't say whether a base change dismisses an approval under `dismiss_stale_reviews`; the twin refuses (not implemented) a base change while the pull request has an undismissed approval and the old or the new base has a rule that dismisses stale reviews. Without such a rule, reviews and the decision are untouched.
+- Threads: [after a base change](#review-threads-and-comments).
 
 ## Pull requests from forks
 
@@ -340,6 +349,8 @@ A thread is the discussion at one place in the diff: a root review comment and i
 | `comment.outdated` | The thread's `isOutdated` |
 | `comment.diffHunk` | The hunk of the diff on the original commit that ends at the comment's line |
 | Thread's `startLine` for a one-line comment | **Set, equal to `line`** on the thread, while REST `start_line` and the comment's own `startLine` are null (observed: 30, 30 and null). A multi-line thread has `startLine` below `line` and `originalStartLine` set |
+
+**After a base change** (card 132, believed): a thread keeps the merge base it was written against, so its `originalPosition` and `diffHunk` stay those of the diff it was made on, and a line thread whose line is no longer in the diff from the new merge base to the head goes outdated, with `line` and `startLine` null, as a file-level thread does when its file leaves the diff.
 
 Computing `isOutdated`, `line` and `diffHunk` needs the diff at each commit, so it is **derived from git**, not from the event. The twin has the commit contents (see [commits](#commits-on-a-pr)), so it can: a story with a push after a review comment is how the outdated paths are exercised.
 

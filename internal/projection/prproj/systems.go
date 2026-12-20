@@ -170,6 +170,7 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	type threadRow struct {
 		id, pullID, repoID, line int64
 		path, side, origin, head string
+		mergeBase                sql.NullString
 		startLine                sql.NullInt64
 		inDiff, wholeFile        bool
 	}
@@ -177,11 +178,11 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		var x threadRow
 		var inDiff int
 		var subject string
-		err := r.Scan(&x.id, &x.pullID, &x.repoID, &x.path, &subject, &x.side, &x.line, &x.startLine, &x.origin, &x.head, &inDiff)
+		err := r.Scan(&x.id, &x.pullID, &x.repoID, &x.path, &subject, &x.side, &x.line, &x.startLine, &x.origin, &x.head, &inDiff, &x.mergeBase)
 		x.inDiff, x.wholeFile = inDiff == 1, subject == string(prdomain.OnFile)
 		return x, scanErr(err)
 	}, `SELECT t.id, t.pull_id, p.repo_id, t.path, t.subject_type, t.side, t.line, t.start_line, t.original_commit_sha, p.head_sha,
-			EXISTS (SELECT 1 FROM pull_files f WHERE f.pull_id = p.id AND f.path = t.path)
+			EXISTS (SELECT 1 FROM pull_files f WHERE f.pull_id = p.id AND f.path = t.path), p.merge_base_sha
 		FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where+` ORDER BY t.id`, scope.args...)
 	if err != nil {
 		return err
@@ -191,12 +192,49 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		if err != nil {
 			return err
 		}
+		if !outdated && !t.wholeFile {
+			// A line that has left the current diff (a base change, card
+			// 132, can take the lines around it into the base) is outdated
+			// too (believed: GitHub shows a comment only where its line is
+			// in the diff, else as outdated).
+			if outdated, err = leftDiff(ctx, tx, t.repoID, t.mergeBase.String, t.head, t.path, t.side, line, start); err != nil {
+				return err
+			}
+			if outdated {
+				line, start = nil, nil
+			}
+		}
 		if err := exec(ctx, tx, `UPDATE review_threads SET is_outdated = ?, current_line = ?, current_start_line = ? WHERE id = ?`,
 			b2i(outdated), line, start, t.id); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// leftDiff reports whether a thread's current line, or its start line, is
+// in no hunk of its file's diff from the merge base to the head.
+func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, path, side string, line, start any) (bool, error) {
+	fd, err := fileDiffOf(ctx, tx, repoID, mergeBase, head, path)
+	if err != nil {
+		return false, err
+	}
+	right := side == string(prdomain.Right)
+	for _, l := range []any{line, start} {
+		n, ok := l.(int)
+		if !ok {
+			if n64, ok64 := l.(int64); ok64 {
+				n, ok = int(n64), true
+			}
+		}
+		if !ok {
+			continue
+		}
+		if _, _, in := locate(fd, right, n); !in {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // threadNow works out where a thread is at the head: whether it is outdated

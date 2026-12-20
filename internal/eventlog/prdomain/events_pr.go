@@ -1,6 +1,7 @@
 package prdomain
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -209,14 +210,41 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if *p.Base == pr.head && !pr.cross() {
 		return fmt.Errorf("%w: the base can't be the head %q", eventlog.ErrInvalid, pr.head)
 	}
-	if _, ok := d.git(a.rs).Tip(*p.Base); !ok {
+	g := d.git(a.rs)
+	if _, ok := g.Tip(*p.Base); !ok {
 		return fmt.Errorf("%w: base branch %q in %s", eventlog.ErrReference, *p.Base, p.Repo)
 	}
-	if pr.state == Open {
-		return a.rs.checkNoOpenPull(*p.Base, pr.head, pr.headRepoID, p.Number)
+	if pr.state != Open {
+		return nil
 	}
-	return nil
+	// The head must still have commits the new base doesn't, as opening
+	// needs (believed: GitHub's "There are no new commits between" refusal).
+	head, _, ok := d.span(a.rs, pr)
+	if !ok {
+		return fmt.Errorf("%w: #%d's head branch %q is gone", eventlog.ErrNotAllowed, p.Number, pr.head)
+	}
+	if base, _ := g.Tip(*p.Base); base != nil {
+		if mb, _ := g.MergeBase(base.SHA, head); len(g.Between(mb, head)) == 0 {
+			return fmt.Errorf("%w: no commits between %s and %s", eventlog.ErrInvalid, *p.Base, pr.head)
+		}
+	}
+	// Whether a base change dismisses approvals under a rule that dismisses
+	// stale ones isn't documented or captured, so the case is refused rather
+	// than guessed (card 132).
+	if a.rs.rules[pr.base].DismissStale || a.rs.rules[*p.Base].DismissStale {
+		for _, r := range pr.reviews {
+			if r.state == Approved && !r.dismissed {
+				return fmt.Errorf("%w: %w: #%d has an approval a stale-approval rule might dismiss", eventlog.ErrInvalid, ErrBaseChangeUnmodelled, p.Number)
+			}
+		}
+	}
+	return a.rs.checkNoOpenPull(*p.Base, pr.head, pr.headRepoID, p.Number)
 }
+
+// ErrBaseChangeUnmodelled is a change of base branch whose effects the twin
+// doesn't model: an open pull request's approval under a base branch rule
+// that dismisses stale approvals, the old base's or the new one's.
+var ErrBaseChangeUnmodelled = errors.New("base change not modelled")
 
 func (p PREdited) apply(d *Domain, _ eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]

@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -150,3 +151,35 @@ func UpdateBranchMerge(p prproj.Pull) prdomain.BranchesMerged {
 		CommitMessage: "Merge branch '" + p.BaseBranch + "' into " + p.HeadBranch,
 	}
 }
+
+// BaseChange is the case of a change of p's base branch to base that the
+// twin refuses before appending (card 132), or nil if the domain decides it.
+// All unrecorded: GitHub's docs say only that the base can be changed to
+// another branch of the repository ("Changing the base branch of a pull
+// request"), and no capture shows a refusal. A pull request that isn't open
+// (GitHub's web UI offers no base change once it is closed), a base in
+// another repository ("owner:branch", which REST's base and GraphQL's
+// baseRefName don't take: they name a branch of the base repository), and
+// the head branch itself.
+func BaseChange(p prproj.Pull, base string) *reviewwrite.Unsupported {
+	switch {
+	case p.State != prdomain.Open:
+		return &reviewwrite.Unsupported{What: "a change of base branch of a " + string(p.State) + " pull request", Unrecorded: true}
+	case strings.Contains(base, ":"):
+		return &reviewwrite.Unsupported{What: "a base branch in another repository", Unrecorded: true}
+	case base == p.HeadBranch && !p.IsCrossRepository:
+		return &reviewwrite.Unsupported{What: "a base branch that is the head branch", Unrecorded: true}
+	}
+	return nil
+}
+
+// Words for the domain's refusals of a base change, which both APIs answer
+// as unrecorded (REST a named 501, GraphQL NOT_IMPLEMENTED), and the one
+// case the twin doesn't model (prdomain.ErrBaseChangeUnmodelled).
+const (
+	BaseMissing    = "a base branch that isn't there"
+	BaseInvalid    = "a base branch it refuses (a bad name, or one that has every commit of the head)"
+	BaseDuplicate  = "a base an open pull request from the same head already has"
+	BaseNotAllowed = "a change of base branch by someone who may not edit the pull request"
+	BaseUnmodelled = "a change of base branch of a pull request with an approval a stale-approval rule might dismiss"
+)

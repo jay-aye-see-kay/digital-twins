@@ -178,9 +178,12 @@ func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prproj.
 // labels and assignees replaced and the milestone set or removed (the
 // issue facet's events, as updateIssue's), then the state (pr_closed,
 // pr_reopened; CLOSED on a merged pull request changes nothing, as REST's).
-// All or nothing. Not implemented: a change of base branch or of
-// maintainerCanModify (as REST's), projects, a blank title, and reopening a
-// merged pull request.
+// A new baseRefName goes in the same pr_edited (card 132, believed, as
+// REST's pulls/update): the projection derives the base_ref_changed item,
+// the commits, files, mergeability and outdated threads; pullwrite.BaseChange
+// and the domain name what is refused. All or nothing. Not implemented: a
+// change of maintainerCanModify (as REST's), projects, a blank title, and
+// reopening a merged pull request.
 func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.UpdatePullRequestInput) (*model.UpdatePullRequestPayload, error) {
 	const mutation, field = "UpdatePullRequest", "updatePullRequest"
 	if len(input.ProjectIds) > 0 {
@@ -191,8 +194,8 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 		return nil, err
 	}
 	switch {
-	case input.BaseRefName != nil && *input.BaseRefName != p.BaseBranch:
-		return nil, notImplementedArg("Mutation." + field + " with a change of base branch (base_ref_changed)")
+	case input.BaseRefName != nil && *input.BaseRefName != p.BaseBranch && pullwrite.BaseChange(p, *input.BaseRefName) != nil:
+		return nil, unsupportedArg(field, pullwrite.BaseChange(p, *input.BaseRefName))
 	case input.MaintainerCanModify != nil && *input.MaintainerCanModify != p.MaintainerCanModify:
 		return nil, notImplementedArg("Mutation." + field + " with a change of maintainerCanModify")
 	case input.Title != nil && strings.TrimSpace(*input.Title) == "":
@@ -208,6 +211,9 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	rfs := make([]refusals, len(events))
 	for i := range rfs {
 		rfs[i] = rf
+		if e, ok := events[i].(prdomain.PREdited); ok && e.Base != nil {
+			rfs[i] = baseRefusals(rf, field)
+		}
 	}
 	if err := m.r.commandAll(ctx, "Mutation."+field, events, rfs); err != nil {
 		return nil, err
@@ -223,6 +229,23 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	return &model.UpdatePullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
 }
 
+// baseRefusals are updatePullRequest's answers to the domain's refusals of
+// an edit that changes the base branch, in REST's words (pullwrite):
+// NOT_IMPLEMENTED, as no capture shows GitHub's answer, bar who may not edit
+// it, FORBIDDEN as for any edit.
+func baseRefusals(rf refusals, field string) refusals {
+	ni := func(what string) func() error {
+		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
+	}
+	rf.invalid = ni("a pull request title or " + pullwrite.BaseInvalid)
+	rf.reference = ni(pullwrite.BaseMissing)
+	rf.exists = ni(pullwrite.BaseDuplicate)
+	rf.cases = append(rf.cases, refusalCase{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error {
+		return notImplementedArg("Mutation." + field + " with " + pullwrite.BaseUnmodelled)
+	}})
+	return rf
+}
+
 // pullUpdates are the events updatePullRequest's input makes of the pull
 // request as it is, in updateIssue's order.
 func (r *Resolver) pullUpdates(ctx context.Context, p prproj.Pull, input model.UpdatePullRequestInput) ([]eventlog.Payload, error) {
@@ -235,7 +258,10 @@ func (r *Resolver) pullUpdates(ctx context.Context, p prproj.Pull, input model.U
 	if input.Body != nil && *input.Body != deref(p.Body) {
 		edit.Body = input.Body
 	}
-	if edit.Title != nil || edit.Body != nil {
+	if input.BaseRefName != nil && *input.BaseRefName != p.BaseBranch {
+		edit.Base = input.BaseRefName
+	}
+	if edit.Title != nil || edit.Body != nil || edit.Base != nil {
 		events = append(events, edit)
 	}
 	if input.LabelIds != nil || input.AssigneeIds != nil || input.MilestoneID.IsSet() {

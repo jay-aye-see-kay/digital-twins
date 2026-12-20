@@ -442,6 +442,7 @@ func reviewTables() []string {
 		line INTEGER NOT NULL,
 		start_line INTEGER,
 		original_commit_sha TEXT NOT NULL,
+		original_merge_base_sha TEXT,
 		is_resolved INTEGER NOT NULL DEFAULT 0,
 		resolved_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
 		is_outdated INTEGER NOT NULL DEFAULT 0,

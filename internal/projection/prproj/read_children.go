@@ -1428,18 +1428,19 @@ func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQu
 		start, curLine, curStart sql.NullInt64
 		outdated                 int
 		mergeBase, head          sql.NullString
+		originalMergeBase        sql.NullString
 	}
 	conds, args := q.where(sc)
 	spec := projection.Spec[row]{
 		Select: `c.id, c.pull_id, c.thread_id, c.review_id, c.author_id, c.reply_to_id, c.body, c.created_at, c.updated_at,
 			t.path, t.subject_type, t.side, t.line, t.start_line, t.original_commit_sha, t.is_outdated, t.current_line, t.current_start_line,
-			p.merge_base_sha, p.head_sha, c.last_edited_at, c.published_at, c.editor_id`,
+			p.merge_base_sha, p.head_sha, c.last_edited_at, c.published_at, c.editor_id, t.original_merge_base_sha`,
 		From:  `FROM review_comments c JOIN review_threads t ON t.id = c.thread_id JOIN pulls p ON p.id = c.pull_id`,
 		Where: conds, Args: args, ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
 			err := scan(&x.c.ID, &x.pull, &x.c.ThreadID, &x.c.ReviewID, &x.author, &x.replyTo, &x.c.Body, &x.created, &x.updated,
-				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.start, &x.c.OriginalCommitSHA, &x.outdated, &x.curLine, &x.curStart, &x.mergeBase, &x.head, &x.edited, &x.published, &x.editor)
+				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.start, &x.c.OriginalCommitSHA, &x.outdated, &x.curLine, &x.curStart, &x.mergeBase, &x.head, &x.edited, &x.published, &x.editor, &x.originalMergeBase)
 			return x, scanErr(err)
 		},
 	}
@@ -1481,7 +1482,7 @@ func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQu
 		if err = e.reviewCommentMetadata(ctx, &c, x.created, x.updated, x.edited, x.published, x.editor); err != nil {
 			return ReviewComment{}, err
 		}
-		return c, e.place(ctx, &c, x.mergeBase.String, x.head.String)
+		return c, e.place(ctx, &c, x.originalMergeBase.String, x.mergeBase.String, x.head.String)
 	})
 }
 
