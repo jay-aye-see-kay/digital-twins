@@ -62,8 +62,8 @@ func (pr pullRequestResolver) ViewerMergeBodyText(ctx context.Context, obj *mode
 // while it is open. Not implemented: a null mergeType (GitHub's choice of
 // the repository's default method isn't modelled), REBASE (whose text GitHub
 // shows for its several commits isn't known), a method the repository
-// doesn't allow (believed: GitHub's answer for one isn't known), a squash of commits by other authors (GitHub's Co-authored-by trailers
-// aren't written), a viewer who can't merge (what GitHub shows them isn't
+// doesn't allow (believed: GitHub's answer for one isn't known), a viewer
+// who can't merge (what GitHub shows them isn't
 // known), and a pull request that isn't open or whose head branch is gone.
 func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (title, body string, err error) {
 	if mergeType == nil {
@@ -100,9 +100,6 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 		Method: method, Base: base.SHA, Head: p.HeadSHA, Number: p.Number, Title: p.Title, Body: deref(p.Body),
 		HeadLabel: p.HeadOwner.Login + "/" + p.HeadBranch, Settings: p.Repository.Settings,
 		Author: prdomain.ActorIdentity(p.Author.Login, p.Author.ID),
-	}
-	if method == gitmodel.Squash && len(prdomain.SquashCoAuthors(br.Store, in)) > 0 {
-		return "", "", viewerNI(ctx, "for a squash of commits by other authors (GitHub's Co-authored-by trailers aren't modelled)")
 	}
 	title, body, _ = prdomain.MergeText(br.Store, in)
 	return title, body, nil

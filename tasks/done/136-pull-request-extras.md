@@ -34,4 +34,29 @@ Left by card 019 ([REST pull requests](../../docs/rest-pull-requests.md#deferred
 
 ## Done when
 
-- [ ] Served over both APIs where GitHub serves it, agreeing (agreement suite where REST and GraphQL overlap); refusals that remain are named; tests and contract registered; docs updated; `mise run verify` passes; fidelity 0 unexplained; milestone 4 row updated.
+- [x] Served over both APIs where GitHub serves it, agreeing (agreement suite where REST and GraphQL overlap); refusals that remain are named; tests and contract registered; docs updated; `mise run verify` passes; fidelity 0 unexplained; milestone 4 row updated.
+
+## Outcome
+
+Squash trailers, the diff's file limit and `rebaseable` are served. `long-running` over open pull requests is now refused by name. The rest is named in [capture-pull-extras](../backlog/capture-pull-extras.md).
+
+- **`rebaseable` and `canBeRebased`** come from a real test rebase, made in the tick with the test merge ([mergeability](../../docs/domain-pull-requests.md#mergeability)).
+  - `gitmodel.Store.TestRebase` replays each commit onto the base by the three-way merge. It answers false if a commit conflicts, if the result isn't the merge's tree, or if the merge conflicts (believed).
+  - The value is hidden with `mergeable` (null; captured), including during the push lag through `before_rebaseable`. It is null once merged.
+  - It is false after a base move until the head moves (captured: merge-gate 049 to 076, cause unknown), and false a moment after a close (captured: pr-bumps 367 and 368).
+  - `canBeRebased` is false where REST says null (believed).
+  - A rebase merge that can't rebase is refused with REST 405 "This branch can't be rebased" or GraphQL `UNPROCESSABLE` (believed).
+- **Squash merges** end the generated body with a `Co-authored-by:` trailer for each other commit author, once per email in commit order, after `---------` (believed). `viewerMergeBodyText`'s `NOT_IMPLEMENTED` for co-authored squashes is gone.
+- **The diff and patch** of more than 300 files answer GitHub's 406 body as gh users report it (believed). 300 files are served.
+- **`sort=long-running`** answers 501 while the list could include an open pull request. Closed ones are kept as captured.
+- **Still refused or left out, waiting on a capture:** `stack` (in `X-Twin-Omitted-Fields`), and the deep-page cap beyond `issues/comments`. Label `archived_at` was already served through `overlay.txt`.
+- **Fidelity:** 0 unexplained. The [unsupported request baseline](../../docs/fidelity.md#whole-requests-and-regressions) only shrank, by about 300 steps across 20 scenarios: those were single pull request GETs that had omitted `rebaseable`. No step was added. `body.rebaseable` joins five existing mergeable-window declarations. The offline total is 95.8% (was 95.7%), writes 98.1%.
+- **Tests:**
+  - `TestTestRebase`.
+  - `TestPullRebaseable`.
+  - `TestPullDiffPastThreeHundredFiles`.
+  - `TestPullsLongRunning`.
+  - `TestSquashCoAuthors`.
+  - The workflow `TestConsumerChoosesMergeMethod`, registered as a contract.
+
+The agreement suite gains one compared column on the pull request entity (`rebaseable` against `canBeRebased`). It is left out of REST list rows (pull-request-simple) like `mergeable`. Its selection, sampling and skipping are unchanged.

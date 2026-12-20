@@ -80,6 +80,7 @@ var pullCols = []column{
 	// REST says the test merge in merge_commit_sha too: testMergeSHA.
 	{name: "potential_merge_commit", gql: "potentialMergeCommit.oid"},
 	{name: "mergeable", rest: "mergeable", gql: "mergeable", restMap: mergeable},
+	{name: "rebaseable", rest: "rebaseable", gql: "canBeRebased", restMap: rebaseable},
 	{name: "merge_state", rest: "mergeable_state", gql: "mergeStateStatus", restMap: upper},
 	{name: "milestone", rest: "milestone.number", gql: "milestone.number"},
 	{name: "milestone_title", rest: "milestone.title", gql: "milestone.title"},
@@ -436,11 +437,11 @@ var bodyNullIsEmpty = difference{
 }
 
 // listWithoutCounts is the pull-request-simple of a REST list: no counts,
-// merged, mergeable or maintainer_can_modify (observed, as the schema says).
+// merged, mergeable, rebaseable or maintainer_can_modify (observed, as the schema says).
 var listWithoutCounts = difference{
-	reason: "REST lists give pull-request-simple, without merged, mergeable, mergeable_state, merged_by, maintainer_can_modify or the counts, which only the single GET has (observed). Only when REST's row lacks every one of them: a row missing some is no pull-request-simple.",
+	reason: "REST lists give pull-request-simple, without merged, mergeable, rebaseable, mergeable_state, merged_by, maintainer_can_modify or the counts, which only the single GET has (observed). Only when REST's row lacks every one of them: a row missing some is no pull-request-simple.",
 	reconcile: func(_ situation, rest, gql *result) bool {
-		keys := []string{"merged", "mergeable", "merge_state", "merged_by", "maintainer_can_modify", "additions", "deletions", "changed_files", "commits", "comments"}
+		keys := []string{"merged", "mergeable", "rebaseable", "merge_state", "merged_by", "maintainer_can_modify", "additions", "deletions", "changed_files", "commits", "comments"}
 		return eachRow(rest, gql, func(r, g fact) bool {
 			for _, k := range keys {
 				if _, ok := r[k]; ok {
@@ -723,6 +724,15 @@ func mergeable(v any, present bool) (any, bool) {
 		return "CONFLICTING", true
 	}
 	return "UNKNOWN", true
+}
+
+// rebaseable reads REST's rebaseable as GraphQL's canBeRebased, which is
+// false where REST's is null (convert_pr.go canBeRebased).
+func rebaseable(v any, present bool) (any, bool) {
+	if !present {
+		return nil, false
+	}
+	return v == true, true
 }
 
 // isClosed reads REST's state as GraphQL's closed.

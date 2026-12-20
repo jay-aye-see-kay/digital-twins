@@ -194,7 +194,11 @@ func (x *exchange) fullPull(o *obj, p prproj.Pull) *obj {
 	if p.MergedBy != nil {
 		mergedBy = x.simpleUser(p.MergedBy.Actor)
 	}
-	return o.set("merged", p.State == prdomain.Merged).set("mergeable", mergeable).
+	var rebaseable any
+	if known, ok := p.Rebaseable(); known {
+		rebaseable = ok
+	}
+	return o.set("merged", p.State == prdomain.Merged).set("mergeable", mergeable).set("rebaseable", rebaseable).
 		set("mergeable_state", strings.ToLower(p.MergeState())).set("merged_by", mergedBy).set("comments", p.Comments).set("review_comments", p.ReviewComments).
 		set("maintainer_can_modify", p.MaintainerCanModify).set("commits", p.Commits).
 		set("additions", p.Additions).set("deletions", p.Deletions).set("changed_files", p.ChangedFiles)

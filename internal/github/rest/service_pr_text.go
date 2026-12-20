@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -15,14 +16,27 @@ import (
 // `gh pr diff` reads. They are git's own text for the same range as the
 // pull request's files and commits (gitmodel's Diff and FormatPatch).
 
-// GitHub refuses a pull request's diff past 300 files (believed: the 406
-// "Sorry, the diff exceeded the maximum number of files (300)" that gh users
-// report; not recorded, the largest lab pull request has 27 files). It does
-// not refuse one for its lines: the lab's diff-lines pull request, 17 files
-// and 66,598 lines of diff, was served whole (card 042). Where exactly the
-// file cut is and whether the patch has the same limit aren't recorded, so
-// the twin answers 501 from 300 files on rather than guess.
+// GitHub refuses a pull request's diff past 300 files: a 406 whose body
+// tells the caller to list the files instead (tooManyFiles). It does not
+// refuse one for its lines: the lab's diff-lines pull request, 17 files and
+// 66,598 lines of diff, was served whole (card 042). Believed, card 136:
+// the message, errors entry and documentation_url as gh users report them
+// (cli/cli's "diff exceeded the maximum number of files" issues), the cut
+// after 300 rather than at it (the message's "exceeded"), and the patch
+// refused alike; not recorded, the largest lab pull request has 27 files.
 const maxDiffFiles = 300
+
+// tooManyFiles is GitHub's 406 for a diff or patch of more than maxDiffFiles
+// files (believed, above).
+func (x *exchange) tooManyFiles() error {
+	x.problem = &problem{
+		status:  http.StatusNotAcceptable,
+		message: "Sorry, the diff exceeded the maximum number of files (300). Consider using 'List pull requests files' API or locally cloning the repository instead.",
+		docs:    "https://docs.github.com/rest/pulls/pulls#list-pull-requests-files",
+		entries: []*obj{newObj().set("resource", "PullRequest").set("field", "diff").set("code", "too_large")},
+	}
+	return ErrProblem
+}
 
 // pullText answers the pull request with its diff or patch, on the exchange
 // for apiError to write.
@@ -32,8 +46,8 @@ func (s *service) pullText(ctx context.Context, x *exchange, v auth.Viewer, p pr
 		return fmt.Errorf("pull request git: %w", err)
 	}
 	diff := g.Diff()
-	if p.ChangedFiles >= maxDiffFiles {
-		return x.notImplemented("the " + x.media + " of a pull request of 300 files or more (GitHub refuses one past about that size)")
+	if p.ChangedFiles > maxDiffFiles {
+		return x.tooManyFiles()
 	}
 	body := diff
 	if x.media == mediaPatch {

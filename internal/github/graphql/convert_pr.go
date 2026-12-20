@@ -92,6 +92,15 @@ func mergeable(p prproj.Pull) model.MergeableState {
 	return model.MergeableStateConflicting
 }
 
+// canBeRebased is REST's rebaseable (prproj.Pull.Rebaseable) as GraphQL's
+// non-null Boolean: false while REST's reads null, while mergeable is
+// UNKNOWN and once merged (believed: no capture asks for it, and the
+// schema leaves no null).
+func canBeRebased(p prproj.Pull) bool {
+	known, ok := p.Rebaseable()
+	return known && ok
+}
+
 // mergeStateStatus is what the twin models of GitHub's merge state
 // (prproj.Pull.MergeState, whose values are the enum's).
 func mergeStateStatus(p prproj.Pull) model.MergeStateStatus {
@@ -146,7 +155,7 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		ClosedAt: optionalTimestamp(p.ClosedAt), MergedAt: optionalTimestamp(p.MergedAt),
 		HeadRefName: p.HeadBranch, HeadRefOid: p.HeadSHA, BaseRefName: p.BaseBranch, BaseRefOid: p.BaseSHA,
 		Repository: repo, BaseRepository: repo, HeadRepository: head, IsCrossRepository: p.IsCrossRepository,
-		MaintainerCanModify: p.MaintainerCanModify, Mergeable: mergeable(p), MergeStateStatus: mergeStateStatus(p),
+		MaintainerCanModify: p.MaintainerCanModify, Mergeable: mergeable(p), CanBeRebased: canBeRebased(p), MergeStateStatus: mergeStateStatus(p),
 		LastEditedAt: optionalTimestamp(p.LastEditedAt), IncludesCreatedEdit: p.LastEditedAt != nil,
 		PublishedAt: new(timestamp(p.CreatedAt)), TotalCommentsCount: intp(int64(p.TotalComments)),
 		AutoMergeRequest: autoMergeRequest(p),

@@ -370,3 +370,46 @@ func TestRootCommit(t *testing.T) {
 		t.Errorf("README %q", got)
 	}
 }
+
+// TestTestRebase: a pull request rebases when its commits replay cleanly onto
+// the base and make the test merge's tree, and not when one conflicts though
+// the merge doesn't, when the replay makes another tree ("unsafe"), when
+// the merge conflicts, or with nothing to rebase.
+func TestTestRebase(t *testing.T) {
+	t.Parallel()
+
+	m := newMergeWorld(t)
+	if ok, err := m.s.TestRebase(m.mainMore.SHA, m.topic[1].SHA); err != nil || !ok {
+		t.Errorf("a clean rebase: %t, %v", ok, err)
+	}
+	if ok, err := m.s.TestRebase(m.mainMore.SHA, m.mainMore.SHA); err != nil || ok {
+		t.Errorf("nothing to rebase: %t, %v", ok, err)
+	}
+	if _, err := m.s.TestRebase("nope", m.mainMore.SHA); !errors.Is(err, gitmodel.ErrCommit) {
+		t.Errorf("a missing base: %v", err)
+	}
+
+	s := gitmodel.NewStore()
+	record(t, s, "main", "", false, spec("alice", day(1), "root", "a", "one\ntwo\nthree\n", "b", "x\n"))
+	// The topic changes a and changes it back: the merge takes main's a, but
+	// replaying the first commit onto main's a conflicts.
+	back := record(t, s, "topic", "main", false,
+		spec("bob", day(2), "t1", "a", "one\nTWO\nthree\n"), spec("bob", day(3), "t2", "a", "one\ntwo\nthree\n"))[1]
+	// The other topic makes main's change to b, then undoes it: the merge
+	// keeps main's b, the replay ends with the topic's.
+	undo := record(t, s, "undo", "main", false, spec("bob", day(2), "u1", "b", "y\n"), spec("bob", day(3), "u2", "b", "x\n"))[1]
+	topic := record(t, s, "clash", "main", false, spec("bob", day(3), "c", "b", "z\n"))[0]
+	main := record(t, s, "main", "", false, spec("alice", day(4), "m", "a", "one\n2\nthree\n", "b", "y\n"))[0]
+	if _, conflicts, err := s.TestMerge(main.SHA, back.SHA); err != nil || len(conflicts) != 0 {
+		t.Fatalf("the merge conflicts: %v %v", conflicts, err)
+	}
+	if ok, err := s.TestRebase(main.SHA, back.SHA); err != nil || ok {
+		t.Errorf("a rebase that conflicts where the merge doesn't: %t, %v", ok, err)
+	}
+	if ok, err := s.TestRebase(main.SHA, undo.SHA); err != nil || ok {
+		t.Errorf("an unsafe rebase: %t, %v", ok, err)
+	}
+	if ok, err := s.TestRebase(main.SHA, topic.SHA); err != nil || ok {
+		t.Errorf("a merge that conflicts: %t, %v", ok, err)
+	}
+}

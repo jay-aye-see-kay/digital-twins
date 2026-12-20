@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -158,9 +159,11 @@ func (x *exchange) commentQuery(sort, direction, since string, directionNeedsSor
 //   - popularity is by the issue comment count (review comments don't
 //     count), long-running by created_at, each then by ID in the same
 //     direction (captured 2026-12-02, pr-orders). believed: long-running
-//     keeps every pull request; GitHub's docs say it keeps those open more
-//     than a month with activity in the last month, but the capture's
-//     closed ones, a few days old, were all listed, and it had none open;
+//     keeps every closed pull request (the capture's, a few days old, were
+//     all listed). GitHub's docs say it keeps those open more than a month
+//     with activity in the last month, which no capture shows (it had none
+//     open), so while the list could include an open one it is not
+//     implemented (card 136) rather than a guess;
 //   - head is "owner:branch", the owner being the head repository's (a
 //     fork's, captured 2026-12-02 forks 033; kept after the fork is
 //     deleted, believed); a value without a colon is ignored;
@@ -177,6 +180,17 @@ func (s *service) PullsList(ctx context.Context, params oas.PullsListParams) (oa
 		return nil, err
 	}
 	q.Page = p.args()
+	if params.Sort.Value == "long-running" && (len(q.States) == 0 || slices.Contains(q.States, prdomain.Open)) {
+		open := q
+		open.States = []prdomain.State{prdomain.Open}
+		some, err := s.pulls.Pulls(ctx, v, r.FullName(), open)
+		if err != nil {
+			return nil, fmt.Errorf("pull requests: %w", err)
+		}
+		if some.Total > 0 {
+			return nil, x.notImplemented("sort=long-running over open pull requests (GitHub's docs keep only some; not recorded)")
+		}
+	}
 	page, err := s.pulls.Pulls(ctx, v, r.FullName(), q)
 	if err != nil {
 		return nil, fmt.Errorf("pull requests: %w", err)

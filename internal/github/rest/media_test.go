@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -200,5 +201,41 @@ func TestPullDiffAndPatchOfABinaryFile(t *testing.T) {
 	p := f.get(alice, "/repos/acme/api/pulls/15", accept("application/vnd.github.patch")...)
 	if p.Status != http.StatusNotImplemented || p.object(t)["message"] != "not implemented: the patch of a commit that changes a binary file" {
 		t.Errorf("patch: %d %s", p.Status, p.Raw)
+	}
+}
+
+// TestPullDiffPastThreeHundredFiles: GitHub refuses a pull request's diff
+// and patch past 300 files with a 406 that says to list the files instead
+// (believed, service_pr_text.go), and serves one of 300; the file list
+// still pages through them all.
+func TestPullDiffPastThreeHundredFiles(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	files := func(n int) string {
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = fmt.Sprintf(`{"path":"many/f%03d.txt","content":"%d\n"}`, i, i)
+		}
+		return strings.Join(parts, ",")
+	}
+	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"three-hundred","from":"main","commits":[{"message":"Add 300 files","files":[` + files(300) + `]}]}}
+{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"300 files","base":"main","head":"three-hundred"}}
+{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"three-hundred-one","from":"main","commits":[{"message":"Add 301 files","files":[` + files(301) + `]}]}}
+{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"301 files","base":"main","head":"three-hundred-one"}}`)
+	for _, media := range []string{"diff", "patch"} {
+		if r := f.get(alice, "/repos/acme/api/pulls/15", accept("application/vnd.github."+media)...); r.Status != http.StatusOK ||
+			strings.Count(r.Raw, "diff --git ") != 300 {
+			t.Errorf("the %s of 300 files: %d, %d files", media, r.Status, strings.Count(r.Raw, "diff --git "))
+		}
+		r := f.get(alice, "/repos/acme/api/pulls/16", accept("application/vnd.github."+media)...)
+		want := `{"message":"Sorry, the diff exceeded the maximum number of files (300). Consider using 'List pull requests files' API or locally cloning the repository instead.",` +
+			`"errors":[{"resource":"PullRequest","field":"diff","code":"too_large"}],` +
+			`"documentation_url":"https://docs.github.com/rest/pulls/pulls#list-pull-requests-files","status":"406"}`
+		if r.Status != http.StatusNotAcceptable || strings.TrimSpace(r.Raw) != want {
+			t.Errorf("the %s of 301 files: %d %s", media, r.Status, r.Raw)
+		}
+	}
+	if got := f.get(alice, "/repos/acme/api/pulls/16/files?per_page=100&page=4").list(t); len(got) != 1 {
+		t.Errorf("the 301st file is listed: %d on page 4", len(got))
 	}
 }

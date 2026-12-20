@@ -114,8 +114,8 @@ func TestPullRequestShape(t *testing.T) {
 	if links := sub(t, p, "_links"); sub(t, links, "self")["href"] != p["url"] || sub(t, links, "html")["href"] != p["html_url"] {
 		t.Errorf("_links %v", links)
 	}
-	if got := r.Header.Get("X-Twin-Omitted-Fields"); !strings.Contains(got, "rebaseable") || strings.Contains(got, "mergeable_state") {
-		t.Errorf("rebaseable is not served and says so, mergeable_state is served: %q", got)
+	if got := r.Header.Get("X-Twin-Omitted-Fields"); !strings.Contains(got, "stack") || strings.Contains(got, "rebaseable") {
+		t.Errorf("stack is not served and says so, rebaseable is served: %q", got)
 	}
 
 	merged := f.get(alice, "/repos/acme/api/pulls/1").object(t)

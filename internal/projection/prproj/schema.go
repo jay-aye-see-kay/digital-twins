@@ -242,6 +242,7 @@ func pullTables() []string {
 		-- the test merge (mergeable.go): hidden until mergeable_hidden_until,
 		-- with REST's merge_commit_sha showing shown_merge_sha meanwhile
 		conflicting INTEGER,
+		rebaseable INTEGER, -- the test rebase (mergeable.go)
 		test_merge_sha TEXT,
 		shown_merge_sha TEXT,
 		mergeable_hidden_until TEXT,

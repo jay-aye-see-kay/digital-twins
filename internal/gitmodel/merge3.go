@@ -245,3 +245,39 @@ func modeIn(c *Commit, p string) Mode {
 	}
 	return c.ModeOf(p)
 }
+
+// TestRebase says whether GitHub's "Rebase and merge" can rebase head onto
+// base: it can't when the pull request conflicts, when replaying the
+// commits one at a time onto base conflicts (each against its first
+// parent, as the rebase merge makes them: planRebase), or when the
+// rebase is "unsafe", making a different tree from the test merge, and it
+// can't with nothing to rebase. believed, from GitHub's docs ("About merge
+// methods on GitHub": a rebase that conflicts, or "would produce a
+// different result than a merge would"); not captured. Modes are not
+// compared.
+func (s *Store) TestRebase(base, head string) (bool, error) {
+	merged, conflicts, err := s.TestMerge(base, head)
+	if err != nil || len(conflicts) > 0 {
+		return false, err
+	}
+	between := s.Between(base, head)
+	if len(between) == 0 {
+		return false, nil
+	}
+	files := s.commits[base].Files
+	for _, sha := range between {
+		c := s.commits[sha]
+		var parentFiles map[string]string
+		if len(c.Parents) > 0 {
+			if p, ok := s.commits[c.Parents[0]]; ok {
+				parentFiles = p.Files
+			}
+		}
+		next, conflicts := MergeTrees(parentFiles, files, c.Files)
+		if len(conflicts) > 0 {
+			return false, nil
+		}
+		files = next
+	}
+	return maps.Equal(files, merged), nil
+}

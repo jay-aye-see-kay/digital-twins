@@ -12,10 +12,9 @@ import (
 // The pulls sorts and the deep-page cap captured in pr-orders (card 035,
 // docs/rest-pull-requests.md).
 
-// TestPullsPopularityAndLongRunning: popularity is by the issue comment count
-// (not review comments), long-running by created_at, each then by number
-// (ID) in the same direction, and both ascending by default.
-func TestPullsPopularityAndLongRunning(t *testing.T) {
+// TestPullsPopularity: popularity is by the issue comment count (not review
+// comments), then by number (ID) in the same direction, ascending by default.
+func TestPullsPopularity(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	type pr struct{ number, comments, reviewComments int }
@@ -41,9 +40,6 @@ func TestPullsPopularityAndLongRunning(t *testing.T) {
 	}
 	reversed := slices.Clone(want)
 	slices.Reverse(reversed)
-	created := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=all&sort=created&direction=asc&per_page=100"))
-	createdDesc := slices.Clone(created)
-	slices.Reverse(createdDesc)
 	for _, tc := range []struct {
 		query string
 		want  []int
@@ -51,8 +47,6 @@ func TestPullsPopularityAndLongRunning(t *testing.T) {
 		{"sort=popularity", want}, // ascending by default (captured: page 2 without a direction)
 		{"sort=popularity&direction=asc", want},
 		{"sort=popularity&direction=desc", reversed},
-		{"sort=long-running", created},
-		{"sort=long-running&direction=desc", createdDesc},
 	} {
 		if got := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=all&per_page=100&"+tc.query)); !slices.Equal(got, tc.want) {
 			t.Errorf("?%s: %v, want %v", tc.query, got, tc.want)
@@ -65,6 +59,40 @@ func TestPullsPopularityAndLongRunning(t *testing.T) {
 	}
 	if !slices.Equal(paged, want) {
 		t.Errorf("popularity in pages of 3: %v, want %v", paged, want)
+	}
+}
+
+// TestPullsLongRunning: long-running orders closed pull requests by
+// created_at, then number, ascending by default (captured); a list that
+// could hold an open one answers 501 (believed, card 136).
+func TestPullsLongRunning(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	created := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=all&sort=created&direction=asc&per_page=100"))
+	closed := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=closed&sort=created&direction=asc&per_page=100"))
+	closedDesc := slices.Clone(closed)
+	slices.Reverse(closedDesc)
+	if len(closed) < 2 || len(closed) == len(created) {
+		t.Fatalf("the base world needs closed and open pull requests: %v of %v", closed, created)
+	}
+	for _, tc := range []struct {
+		query string
+		want  []int
+	}{
+		{"sort=long-running", closed},
+		{"sort=long-running&direction=desc", closedDesc},
+	} {
+		if got := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=closed&per_page=100&"+tc.query)); !slices.Equal(got, tc.want) {
+			t.Errorf("?%s: %v, want %v", tc.query, got, tc.want)
+		}
+	}
+	for _, state := range []string{"all", "open"} {
+		if r := f.get(alice, "/repos/acme/api/pulls?sort=long-running&state="+state); r.Status != http.StatusNotImplemented {
+			t.Errorf("long-running with state=%s: %d", state, r.Status)
+		}
+	}
+	if r := f.get(alice, "/repos/acme/api/pulls?sort=long-running&state=open&base=no-such-branch"); r.Status != http.StatusOK {
+		t.Errorf("long-running with no open pull request to keep: %d", r.Status)
 	}
 }
 

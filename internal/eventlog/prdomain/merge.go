@@ -33,6 +33,9 @@ var (
 	// ErrMethodNotAllowed means the repository's settings don't allow the
 	// merge method (orgdomain.RepoSettings, card 133).
 	ErrMethodNotAllowed = errors.New("the repository doesn't allow the merge method")
+	// ErrNotRebaseable means a rebase merge can't rebase the pull request's
+	// commits onto its base (gitmodel.Store.TestRebase, card 136).
+	ErrNotRebaseable = errors.New("the pull request can't be rebased")
 )
 
 // GitHubIdentity is who commits what GitHub's merge button makes: a merge
@@ -136,6 +139,11 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if len(conflicts) > 0 {
 		return fmt.Errorf("%w: %w: #%d: %s", eventlog.ErrNotAllowed, ErrMergeConflicts, p.Number, strings.Join(conflicts, ", "))
 	}
+	if p.Method == gitmodel.Rebase {
+		if err := d.rebaseable(a.rs, pr, p.Number); err != nil {
+			return err
+		}
+	}
 	if err := d.reviewGate(a, pr, p.Repo); err != nil {
 		return err
 	}
@@ -190,6 +198,8 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusConflict, "Head branch was modified. Review and try the merge again.", true
 	case errors.Is(err, ErrMergeConflicts):
 		return http.StatusMethodNotAllowed, "Pull Request has merge conflicts", true
+	case errors.Is(err, ErrNotRebaseable): // believed: the words GitHub's merge endpoint is reported to give
+		return http.StatusMethodNotAllowed, MsgNotRebaseable, true
 	case errors.Is(err, ErrReviewRequired) && required > 1: // believed: the plural
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
 	case errors.Is(err, ErrReviewRequired):
@@ -197,6 +207,10 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 	}
 	return 0, "", false
 }
+
+// MsgNotRebaseable is GitHub's message for a rebase merge it can't make,
+// REST's 405 and GraphQL's error (believed, not captured).
+const MsgNotRebaseable = "This branch can't be rebased"
 
 // MethodNotAllowed is GitHub's message for a merge by a method the
 // repository doesn't allow, REST's 405 and GraphQL's error (believed: not captured; the words GitHub's
@@ -231,6 +245,28 @@ func (d *Domain) conflicts(rs *repoState, pr *pull) ([]string, error) {
 		return nil, fmt.Errorf("test merge of #%d: %w", pr.number, err)
 	}
 	return conflicts, nil
+}
+
+// rebaseable refuses a rebase merge that can't rebase: its commits conflict
+// one at a time with the base, or would make another tree than the merge
+// (gitmodel.Store.TestRebase, the test REST's rebaseable reads; believed:
+// GitHub's docs, not captured). It is checked after a conflict, as a
+// conflict refuses every method first.
+func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
+	g := d.git(rs)
+	base, ok := g.Tip(pr.base)
+	head, _, okHead := d.span(rs, pr)
+	if !ok || !okHead {
+		return nil
+	}
+	can, err := g.TestRebase(base.SHA, head)
+	switch {
+	case err != nil:
+		return fmt.Errorf("test rebase of #%d: %w", number, err)
+	case !can:
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrNotRebaseable, number)
+	}
+	return nil
 }
 
 // reviewGate refuses a merge into a branch whose review rule isn't met: a
@@ -536,13 +572,34 @@ func squashText(g *gitmodel.Store, in MergeInput) (title, body string, ok bool) 
 	default:
 		return "", "", false
 	}
-	return title, body, true
+	return title, withCoAuthors(body, SquashCoAuthors(g, in)), true
+}
+
+// withCoAuthors ends a squash's body with a Co-authored-by trailer for each
+// co-author, after a "---------" line when there is a body: GitHub's
+// default squash message (believed: its docs on squash merging and the
+// squash commits it is reported to make; the separator, the order and
+// whether a BLANK message keeps them aren't captured). A body given with
+// the merge replaces all of it (MergeText).
+func withCoAuthors(body string, coAuthors []gitmodel.Identity) string {
+	if len(coAuthors) == 0 {
+		return body
+	}
+	lines := make([]string, len(coAuthors))
+	for i, c := range coAuthors {
+		lines[i] = "Co-authored-by: " + c.Name + " <" + c.Email + ">"
+	}
+	trailers := strings.Join(lines, "\n")
+	if body == "" {
+		return trailers
+	}
+	return body + "\n\n---------\n\n" + trailers
 }
 
 // SquashCoAuthors are the authors of the commits a squash of in folds
 // together other than the pull request's author, by email (case folded),
-// in commit order without repeats: whom GitHub would credit with
-// Co-authored-by trailers, which the twin's squash doesn't write.
+// in commit order without repeats: whom GitHub credits with
+// Co-authored-by trailers (withCoAuthors).
 func SquashCoAuthors(g *gitmodel.Store, in MergeInput) []gitmodel.Identity {
 	var out []gitmodel.Identity
 	seen := map[string]bool{strings.ToLower(in.Author.Email): true}

@@ -25525,6 +25525,11 @@
             "example": true,
             "nullable": true
           },
+          "rebaseable": {
+            "type": "boolean",
+            "example": true,
+            "nullable": true
+          },
           "mergeable_state": {
             "type": "string",
             "example": "clean"

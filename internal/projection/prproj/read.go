@@ -153,6 +153,9 @@ type Pull struct {
 	// conflicting is whether the test merge conflicts, nil while mergeable is
 	// hidden at the clock's now (mergeable.go).
 	conflicting *bool
+	// rebaseable is the test rebase's answer, nil while mergeable is
+	// hidden (mergeable.go testRebase).
+	rebaseable *bool
 	// RequiresReview says the base branch has a review rule requiring at
 	// least one approval.
 	RequiresReview bool
@@ -167,6 +170,17 @@ func (p Pull) Mergeable() (known, mergeable bool) {
 		return false, false
 	}
 	return true, !*p.conflicting
+}
+
+// Rebaseable is REST's rebaseable: known is false (null) while mergeable
+// is unknown and once merged (captured); otherwise whether a rebase merge
+// can be made (mergeable.go testRebase), false once closed. GraphQL's
+// canBeRebased is the value, false when unknown (believed).
+func (p Pull) Rebaseable() (known, rebaseable bool) {
+	if p.State == prdomain.Merged || p.rebaseable == nil {
+		return false, false
+	}
+	return true, *p.rebaseable
 }
 
 // The merge states the twin models: GraphQL's MergeStateStatus values, and
@@ -296,7 +310,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	` + shownCounts + `, i.comment_count, p.review_count, p.review_comment_count,
 	i.total_comment_count, i.closed_by_id, i.last_edited_at, COALESCE(p.review_decision, ''),
 	` + shownConflicting + `,
-	` + shownMergeSHA + `,
+	` + shownMergeSHA + `, ` + shownRebaseable + `,
 	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted`
@@ -329,6 +343,7 @@ type pullRow struct {
 	draft, locked           int
 	conflictKnown           sql.NullInt64
 	testMergeSHA            sql.NullString
+	rebaseable              sql.NullInt64
 	headRepoID              sql.NullInt64
 	headOwnerID             int64
 	cross, maintainer       int
@@ -344,7 +359,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.draft, &x.locked, &x.lockReason, &x.BaseBranch, &x.HeadBranch, &x.headSHA, &x.baseSHA,
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
-		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &require,
+		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted); err != nil {
 		return pullRow{}, scanErr(err)
 	}
@@ -464,6 +479,10 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
 	if x.conflictKnown.Valid {
 		c := x.conflictKnown.Int64 != 0
 		p.conflicting = &c
+	}
+	if x.rebaseable.Valid {
+		r := x.rebaseable.Int64 != 0
+		p.rebaseable = &r
 	}
 	if p.Repository, err = e.repo(ctx, p.RepoID); err != nil {
 		return Pull{}, err

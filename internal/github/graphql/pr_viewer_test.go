@@ -423,3 +423,32 @@ func TestPullViewerMergeText(t *testing.T) {
 	// captured).
 	wantFieldNI(t, f, world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 8) { viewerMergeBodyText(mergeType: MERGE) } } }`, "repository", "merged")
 }
+
+// TestSquashCoAuthors (card 136): a squash of commits by other authors ends
+// its body with a Co-authored-by trailer for each, after a "---------" line,
+// once per email in commit order and never the pull request's author, so
+// the squash commit's authors list them (believed: GitHub's docs on squash
+// merging).
+func TestSquashCoAuthors(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"paired","from":"main","commits":[` +
+		`{"message":"One","author":{"name":"Sam","email":"sam@example.com","date":"2020-01-02T03:04:05Z"},"files":[{"path":"one.txt","content":"1\n"}]},` +
+		`{"message":"Two","files":[{"path":"two.txt","content":"2\n"}]},` +
+		`{"message":"Three","author":{"name":"Sam again","email":"SAM@example.com","date":"2020-01-02T03:04:06Z"},"files":[{"path":"three.txt","content":"3\n"}]},` +
+		`{"message":"Four","author":{"name":"Kim","email":"kim@example.com","date":"2020-01-02T03:04:07Z"},"files":[{"path":"four.txt","content":"4\n"}]}]}}
+{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Paired","base":"main","head":"paired"}}`)
+	r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 15) { id viewerMergeBodyText(mergeType: SQUASH) } } }`)
+	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
+	want := "* One\n\n* Two\n\n* Three\n\n* Four\n\n---------\n\nCo-authored-by: Sam <sam@example.com>\nCo-authored-by: Kim <kim@example.com>"
+	if len(r.Errors) != 0 || pr["viewerMergeBodyText"] != want {
+		t.Fatalf("the squash body: %s\nwant %q", r.Raw, want)
+	}
+	m := f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q, mergeMethod: SQUASH}) {
+		pullRequest { mergeCommit { messageBody authors(first: 5) { nodes { name email } } } } } }`, str(pr["id"])))
+	commit := obj(lookup(obj(m.Data)["mergePullRequest"], "pullRequest", "mergeCommit"))
+	if len(m.Errors) != 0 || commit["messageBody"] != want ||
+		!strings.Contains(m.Raw, `{"name":"Sam","email":"sam@example.com"},{"name":"Kim","email":"kim@example.com"}`) {
+		t.Errorf("the squash commit: %s", m.Raw)
+	}
+}

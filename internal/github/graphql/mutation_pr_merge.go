@@ -93,6 +93,8 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
 		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
 		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
+		// believed: REST's words for a rebase that can't be made (card 136)
+		{err: prdomain.ErrNotRebaseable, answer: func() error { return unprocessable("%s", prdomain.MsgNotRebaseable) }},
 		{err: prdomain.ErrReviewRequired, answer: func() error {
 			_, message, _ := prdomain.MergeRefusal(prdomain.ErrReviewRequired, merge.Method, required)
 			return unprocessable("%s", message)

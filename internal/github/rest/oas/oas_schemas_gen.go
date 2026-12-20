@@ -43727,6 +43727,7 @@ type PullRequest struct {
 	Draft          OptBool               `json:"draft"`
 	Merged         bool                  `json:"merged"`
 	Mergeable      NilBool               `json:"mergeable"`
+	Rebaseable     OptNilBool            `json:"rebaseable"`
 	MergeableState string                `json:"mergeable_state"`
 	MergedBy       NilNullableSimpleUser `json:"merged_by"`
 	Comments       int                   `json:"comments"`
@@ -43927,6 +43928,11 @@ func (s *PullRequest) GetMerged() bool {
 // GetMergeable returns the value of Mergeable.
 func (s *PullRequest) GetMergeable() NilBool {
 	return s.Mergeable
+}
+
+// GetRebaseable returns the value of Rebaseable.
+func (s *PullRequest) GetRebaseable() OptNilBool {
+	return s.Rebaseable
 }
 
 // GetMergeableState returns the value of MergeableState.
@@ -44162,6 +44168,11 @@ func (s *PullRequest) SetMerged(val bool) {
 // SetMergeable sets the value of Mergeable.
 func (s *PullRequest) SetMergeable(val NilBool) {
 	s.Mergeable = val
+}
+
+// SetRebaseable sets the value of Rebaseable.
+func (s *PullRequest) SetRebaseable(val OptNilBool) {
+	s.Rebaseable = val
 }
 
 // SetMergeableState sets the value of MergeableState.

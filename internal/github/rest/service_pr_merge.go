@@ -39,7 +39,9 @@ import (
 // gives; the review rule's plural wording; a method the repository's
 // settings turn off, 405 "Merge commits are not allowed on this
 // repository." and its squash and rebase words (prdomain.MergeRefusal,
-// card 133).
+// card 133); a rebase merge that can't rebase (rebaseable false from a
+// conflict or an unsafe rebase, not a base move: card 136), 405 "This
+// branch can't be rebased".
 //
 // Not implemented, as no capture shows GitHub's answer: a caller without
 // write, a closed pull request, a draft, a head branch that is gone, and
@@ -106,6 +108,7 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
 			refusal(prdomain.ErrHeadModified, x.op.docs),
 			refusal(prdomain.ErrMergeConflicts, x.op.docs),
+			refusal(prdomain.ErrNotRebaseable, x.op.docs),
 			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
 		},
 	})

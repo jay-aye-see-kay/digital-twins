@@ -466,6 +466,7 @@ PullRequest.maintainerCanModify
 PullRequest.mergedBy
 PullRequest.mergeCommit
 PullRequest.mergeable
+PullRequest.canBeRebased
 PullRequest.reviewDecision
 PullRequest.milestone
 PullRequest.additions

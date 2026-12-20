@@ -38,7 +38,7 @@ func lagTables() []string {
 	columns := []string{
 		"before_visible_at TEXT", "before_head_sha TEXT", "before_merge_base_sha TEXT",
 		"before_additions INTEGER", "before_deletions INTEGER", "before_changed_files INTEGER", "before_commit_count INTEGER",
-		"before_conflicting INTEGER", "before_merge_sha TEXT",
+		"before_conflicting INTEGER", "before_merge_sha TEXT", "before_rebaseable INTEGER",
 	}
 	out := make([]string, 0, len(columns)+2)
 	for _, c := range columns {
@@ -94,7 +94,8 @@ func holdBefore(ctx context.Context, tx *sql.Tx, id int64, ev eventlog.Event, re
 		if err := exec(ctx, tx, `UPDATE pulls SET before_head_sha = head_sha, before_merge_base_sha = merge_base_sha,
 				before_additions = additions, before_deletions = deletions, before_changed_files = changed_files, before_commit_count = commit_count,
 				before_conflicting = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE conflicting END,
-				before_merge_sha = CASE WHEN mergeable_hidden_until > ?1 THEN shown_merge_sha ELSE test_merge_sha END
+				before_merge_sha = CASE WHEN mergeable_hidden_until > ?1 THEN shown_merge_sha ELSE test_merge_sha END,
+				before_rebaseable = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE rebaseable END
 			WHERE id = ?2`, now, id); err != nil {
 			return err
 		}
@@ -131,6 +132,14 @@ const (
 		WHEN p.mergeable_hidden_until > ` + projection.ReadNow + ` THEN NULL ELSE p.conflicting END`
 	shownMergeSHA = `CASE WHEN ` + lagPending + ` THEN p.before_merge_sha
 		WHEN p.mergeable_hidden_until > ` + projection.ReadNow + ` THEN p.shown_merge_sha ELSE p.test_merge_sha END`
+	// shownRebaseable is REST's rebaseable for an unmerged pull request: NULL
+	// while mergeable is, and false once it has been closed for a moment
+	// (captured: pr-bumps 367 and 368, review-decision 129 and 130, forks 045
+	// and 047: the close's own answer keeps the value, a read a second later
+	// says false).
+	shownRebaseable = `CASE WHEN ` + lagPending + ` THEN p.before_rebaseable
+		WHEN p.mergeable_hidden_until > ` + projection.ReadNow + ` THEN NULL
+		WHEN i.state = 'closed' AND i.closed_at < ` + projection.ReadNow + ` THEN 0 ELSE p.rebaseable END`
 )
 
 // shownTables are the tables of a pull request's commits and files a read

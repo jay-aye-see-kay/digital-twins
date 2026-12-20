@@ -118,9 +118,9 @@ repository-subscription: subscribed ignored reason created_at url repository_url
 stargazer-history: week total days
 
 # The pull request domain (docs/rest-pull-requests.md). Not served: a pull
-# request's `stack` and `rebaseable` (no rule found in the captures), the body_html/body_text media types, a
+# request's `stack` (no rule found in the captures), the body_html/body_text media types, a
 # commit's `stats` and `files`.
-pull-request: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft merged mergeable mergeable_state merged_by comments review_comments maintainer_can_modify commits additions deletions changed_files
+pull-request: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft merged mergeable rebaseable mergeable_state merged_by comments review_comments maintainer_can_modify commits additions deletions changed_files
 pull-request.labels: id node_id url name description color default archived_at archived_by
 pull-request.head: label ref repo? sha user
 pull-request.base: label ref repo sha user

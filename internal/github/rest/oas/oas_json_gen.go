@@ -61999,6 +61999,12 @@ func (s *PullRequest) encodeFields(e *jx.Encoder) {
 		s.Mergeable.Encode(e)
 	}
 	{
+		if s.Rebaseable.Set {
+			e.FieldStart("rebaseable")
+			s.Rebaseable.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("mergeable_state")
 		e.Str(s.MergeableState)
 	}
@@ -62036,7 +62042,7 @@ func (s *PullRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPullRequest = [47]string{
+var jsonFieldsNameOfPullRequest = [48]string{
 	0:  "url",
 	1:  "id",
 	2:  "node_id",
@@ -62075,15 +62081,16 @@ var jsonFieldsNameOfPullRequest = [47]string{
 	35: "draft",
 	36: "merged",
 	37: "mergeable",
-	38: "mergeable_state",
-	39: "merged_by",
-	40: "comments",
-	41: "review_comments",
-	42: "maintainer_can_modify",
-	43: "commits",
-	44: "additions",
-	45: "deletions",
-	46: "changed_files",
+	38: "rebaseable",
+	39: "mergeable_state",
+	40: "merged_by",
+	41: "comments",
+	42: "review_comments",
+	43: "maintainer_can_modify",
+	44: "commits",
+	45: "additions",
+	46: "deletions",
+	47: "changed_files",
 }
 
 // Decode decodes PullRequest from json.
@@ -62540,8 +62547,18 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"mergeable\"")
 			}
+		case "rebaseable":
+			if err := func() error {
+				s.Rebaseable.Reset()
+				if err := s.Rebaseable.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rebaseable\"")
+			}
 		case "mergeable_state":
-			requiredBitSet[4] |= 1 << 6
+			requiredBitSet[4] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.MergeableState = string(v)
@@ -62553,7 +62570,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"mergeable_state\"")
 			}
 		case "merged_by":
-			requiredBitSet[4] |= 1 << 7
+			requiredBitSet[5] |= 1 << 0
 			if err := func() error {
 				if err := s.MergedBy.Decode(d); err != nil {
 					return err
@@ -62563,7 +62580,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"merged_by\"")
 			}
 		case "comments":
-			requiredBitSet[5] |= 1 << 0
+			requiredBitSet[5] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int()
 				s.Comments = int(v)
@@ -62575,7 +62592,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"comments\"")
 			}
 		case "review_comments":
-			requiredBitSet[5] |= 1 << 1
+			requiredBitSet[5] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int()
 				s.ReviewComments = int(v)
@@ -62587,7 +62604,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"review_comments\"")
 			}
 		case "maintainer_can_modify":
-			requiredBitSet[5] |= 1 << 2
+			requiredBitSet[5] |= 1 << 3
 			if err := func() error {
 				v, err := d.Bool()
 				s.MaintainerCanModify = bool(v)
@@ -62599,7 +62616,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"maintainer_can_modify\"")
 			}
 		case "commits":
-			requiredBitSet[5] |= 1 << 3
+			requiredBitSet[5] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int()
 				s.Commits = int(v)
@@ -62611,7 +62628,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"commits\"")
 			}
 		case "additions":
-			requiredBitSet[5] |= 1 << 4
+			requiredBitSet[5] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int()
 				s.Additions = int(v)
@@ -62623,7 +62640,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"additions\"")
 			}
 		case "deletions":
-			requiredBitSet[5] |= 1 << 5
+			requiredBitSet[5] |= 1 << 6
 			if err := func() error {
 				v, err := d.Int()
 				s.Deletions = int(v)
@@ -62635,7 +62652,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"deletions\"")
 			}
 		case "changed_files":
-			requiredBitSet[5] |= 1 << 6
+			requiredBitSet[5] |= 1 << 7
 			if err := func() error {
 				v, err := d.Int()
 				s.ChangedFiles = int(v)
@@ -62660,8 +62677,8 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11101111,
 		0b11000001,
-		0b11110111,
-		0b01111111,
+		0b10110111,
+		0b11111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

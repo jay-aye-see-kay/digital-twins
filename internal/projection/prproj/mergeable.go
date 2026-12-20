@@ -213,8 +213,32 @@ func testMerge(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPu
 			return err
 		}
 	}
-	return exec(ctx, tx, `UPDATE pulls SET conflicting = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ? WHERE id = ?`,
-		b2i(len(conflicts) > 0), sha, shown, until, m.id)
+	rebaseable, err := testRebase(ctx, tx, store, m, ev, tip.SHA, headSHA)
+	if err != nil {
+		return err
+	}
+	return exec(ctx, tx, `UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ? WHERE id = ?`,
+		b2i(len(conflicts) > 0), b2i(rebaseable), sha, shown, until, m.id)
+}
+
+// testRebase is REST's rebaseable (GraphQL's canBeRebased) with the test
+// merge: whether GitHub's "Rebase and merge" can replay the pull request's
+// commits onto its base (gitmodel.Store.TestRebase; believed: GitHub's docs,
+// as a conflict reads false in the captures). After its base moves it is
+// false until its head moves or it is reopened or retargeted, whether the
+// new base conflicts or not (captured: merge-gate 049 to 076, rebaseable
+// false beside mergeable true after a push to the base that touched another
+// file; why isn't known), the new value read before the push reaches the
+// pull request, as the new test merge is.
+func testRebase(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPull, ev eventlog.Event, base, head string) (bool, error) {
+	if m.move == moveBase {
+		return false, exec(ctx, tx, `UPDATE pulls SET before_rebaseable = 0 WHERE id = ? AND before_visible_at > ? AND before_rebaseable IS NOT NULL`, m.id, ts(ev))
+	}
+	ok, err := store.TestRebase(base, head)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+	}
+	return ok, nil
 }
 
 // headPullsWhere is the open pull requests whose head is a branch (its first
