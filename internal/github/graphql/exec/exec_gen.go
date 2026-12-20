@@ -9924,6 +9924,7 @@ type BotResolver interface {
 }
 type CommitResolver interface {
 	Additions(ctx context.Context, obj *model.Commit) (int, error)
+	AssociatedPullRequests(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int, orderBy *model.PullRequestOrder) (*model.PullRequestConnection, error)
 
 	Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error)
 	Blame(ctx context.Context, obj *model.Commit, path string) (*model.Blame, error)
@@ -9963,6 +9964,7 @@ type IssueResolver interface {
 
 	BodyText(ctx context.Context, obj *model.Issue) (string, error)
 
+	ClosedByPullRequestsReferences(ctx context.Context, obj *model.Issue, after *string, before *string, excludeUserLinked *bool, first *int, includeClosedPrs *bool, last *int, orderByState *bool, userLinkedOnly *bool) (*model.PullRequestConnection, error)
 	Comments(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error)
 
 	DuplicateOf(ctx context.Context, obj *model.Issue) (*model.Issue, error)
@@ -10046,6 +10048,7 @@ type LabelResolver interface {
 	IsDefault(ctx context.Context, obj *model.Label) (bool, error)
 	Issues(ctx context.Context, obj *model.Label, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
 
+	PullRequests(ctx context.Context, obj *model.Label, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
 	Repository(ctx context.Context, obj *model.Label) (*model.Repository, error)
 
 	UpdatedAt(ctx context.Context, obj *model.Label) (*string, error)
@@ -10058,6 +10061,7 @@ type MilestoneResolver interface {
 
 	Issues(ctx context.Context, obj *model.Milestone, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error)
 
+	PullRequests(ctx context.Context, obj *model.Milestone, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
 	Repository(ctx context.Context, obj *model.Milestone) (*model.Repository, error)
 
 	ViewerCanClose(ctx context.Context, obj *model.Milestone) (bool, error)
@@ -10388,12 +10392,21 @@ type OrganizationInvitationResolver interface {
 	Organization(ctx context.Context, obj *model.OrganizationInvitation) (*model.Organization, error)
 }
 type PullRequestResolver interface {
+	AssignedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error)
 	Assignees(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error)
 
+	BaseRef(ctx context.Context, obj *model.PullRequest) (*model.Ref, error)
+
+	BodyHTML(ctx context.Context, obj *model.PullRequest) (string, error)
+	BodyText(ctx context.Context, obj *model.PullRequest) (string, error)
+
+	ClosingIssuesReferences(ctx context.Context, obj *model.PullRequest, after *string, before *string, excludeUserLinked *bool, first *int, last *int, orderBy *model.IssueOrder, userLinkedOnly *bool) (*model.IssueConnection, error)
 	Comments(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error)
 	Commits(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestCommitConnection, error)
 
 	Files(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestChangedFileConnection, error)
+
+	HeadRef(ctx context.Context, obj *model.PullRequest) (*model.Ref, error)
 
 	HeadRepositoryOwner(ctx context.Context, obj *model.PullRequest) (model.RepositoryOwner, error)
 
@@ -10403,6 +10416,8 @@ type PullRequestResolver interface {
 	LatestOpinionatedReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, writersOnly *bool) (*model.PullRequestReviewConnection, error)
 	LatestReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewConnection, error)
 
+	Participants(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error)
+
 	ReactionGroups(ctx context.Context, obj *model.PullRequest) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequest, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
 
@@ -10411,8 +10426,13 @@ type PullRequestResolver interface {
 	ReviewThreads(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewThreadConnection, error)
 	Reviews(ctx context.Context, obj *model.PullRequest, after *string, author *string, before *string, first *int, last *int, states []model.PullRequestReviewState) (*model.PullRequestReviewConnection, error)
 
+	SuggestedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error)
+
 	TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error)
 
+	TitleHTML(ctx context.Context, obj *model.PullRequest) (string, error)
+
+	UserContentEdits(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error)
 	ViewerCanApplySuggestion(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error)
 	ViewerCanClose(ctx context.Context, obj *model.PullRequest) (bool, error)
@@ -10436,13 +10456,19 @@ type PullRequestResolver interface {
 	ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error)
 }
 type PullRequestReviewResolver interface {
+	BodyHTML(ctx context.Context, obj *model.PullRequestReview) (string, error)
+	BodyText(ctx context.Context, obj *model.PullRequestReview) (string, error)
 	Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error)
 	Commit(ctx context.Context, obj *model.PullRequestReview) (*model.Commit, error)
+
+	OnBehalfOf(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.TeamConnection, error)
 
 	PullRequest(ctx context.Context, obj *model.PullRequestReview) (*model.PullRequest, error)
 	ReactionGroups(ctx context.Context, obj *model.PullRequestReview) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
+	Repository(ctx context.Context, obj *model.PullRequestReview) (*model.Repository, error)
 
+	UserContentEdits(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error)
 	ViewerCanDelete(ctx context.Context, obj *model.PullRequestReview) (bool, error)
 	ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReview) (bool, error)
 	ViewerCanReact(ctx context.Context, obj *model.PullRequestReview) (bool, error)
@@ -10452,6 +10478,8 @@ type PullRequestReviewResolver interface {
 	ViewerDidAuthor(ctx context.Context, obj *model.PullRequestReview) (bool, error)
 }
 type PullRequestReviewCommentResolver interface {
+	BodyHTML(ctx context.Context, obj *model.PullRequestReviewComment) (string, error)
+	BodyText(ctx context.Context, obj *model.PullRequestReviewComment) (string, error)
 	Commit(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Commit, error)
 
 	OriginalCommit(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Commit, error)
@@ -10461,7 +10489,9 @@ type PullRequestReviewCommentResolver interface {
 	ReactionGroups(ctx context.Context, obj *model.PullRequestReviewComment) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequestReviewComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
 	ReplyTo(ctx context.Context, obj *model.PullRequestReviewComment) (*model.PullRequestReviewComment, error)
+	Repository(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Repository, error)
 
+	UserContentEdits(ctx context.Context, obj *model.PullRequestReviewComment, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error)
 	ViewerCanDelete(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
 	ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
 	ViewerCanReact(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
@@ -10474,6 +10504,7 @@ type PullRequestReviewThreadResolver interface {
 	Comments(ctx context.Context, obj *model.PullRequestReviewThread, after *string, before *string, first *int, last *int, skip *int) (*model.PullRequestReviewCommentConnection, error)
 
 	PullRequest(ctx context.Context, obj *model.PullRequestReviewThread) (*model.PullRequest, error)
+	Repository(ctx context.Context, obj *model.PullRequestReviewThread) (*model.Repository, error)
 
 	ViewerCanReply(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
 	ViewerCanResolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
@@ -10516,6 +10547,8 @@ type ReactionGroupResolver interface {
 	Reactors(ctx context.Context, obj *model.ReactionGroup, after *string, before *string, first *int, last *int) (*model.ReactorConnection, error)
 }
 type RefResolver interface {
+	AssociatedPullRequests(ctx context.Context, obj *model.Ref, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
+
 	Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error)
 
 	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
@@ -10669,6 +10702,7 @@ type UserResolver interface {
 
 	Pronouns(ctx context.Context, obj *model.User) (*string, error)
 	PublicKeys(ctx context.Context, obj *model.User, after *string, before *string, first *int, last *int) (*model.PublicKeyConnection, error)
+	PullRequests(ctx context.Context, obj *model.User, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
 
 	Repositories(ctx context.Context, obj *model.User, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isArchived *bool, isFork *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
 	RepositoriesContributedTo(ctx context.Context, obj *model.User, after *string, before *string, contributionTypes []*model.RepositoryContributionType, first *int, hasIssues *bool, includeUserRepositories *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, privacy *model.RepositoryPrivacy) (*model.RepositoryConnection, error)
@@ -182273,7 +182307,8 @@ func (ec *executionContext) _Commit_associatedPullRequests(ctx context.Context, 
 			return ec.fieldContext_Commit_associatedPullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.AssociatedPullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().AssociatedPullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.PullRequestOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -182287,8 +182322,8 @@ func (ec *executionContext) fieldContext_Commit_associatedPullRequests(ctx conte
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -216808,7 +216843,8 @@ func (ec *executionContext) _Issue_closedByPullRequestsReferences(ctx context.Co
 			return ec.fieldContext_Issue_closedByPullRequestsReferences(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ClosedByPullRequestsReferences, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Issue().ClosedByPullRequestsReferences(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["excludeUserLinked"].(*bool), fc.Args["first"].(*int), fc.Args["includeClosedPrs"].(*bool), fc.Args["last"].(*int), fc.Args["orderByState"].(*bool), fc.Args["userLinkedOnly"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -216822,8 +216858,8 @@ func (ec *executionContext) fieldContext_Issue_closedByPullRequestsReferences(ct
 	fc = &graphql.FieldContext{
 		Object:     "Issue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -225031,7 +225067,8 @@ func (ec *executionContext) _Label_pullRequests(ctx context.Context, field graph
 			return ec.fieldContext_Label_pullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Label().PullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["baseRefName"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["headRefName"].(*string), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.PullRequestState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -225045,8 +225082,8 @@ func (ec *executionContext) fieldContext_Label_pullRequests(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Label",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -233052,7 +233089,8 @@ func (ec *executionContext) _Milestone_pullRequests(ctx context.Context, field g
 			return ec.fieldContext_Milestone_pullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Milestone().PullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["baseRefName"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["headRefName"].(*string), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.PullRequestState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -233066,8 +233104,8 @@ func (ec *executionContext) fieldContext_Milestone_pullRequests(ctx context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Milestone",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -288213,7 +288251,8 @@ func (ec *executionContext) _PullRequest_assignedActors(ctx context.Context, fie
 			return ec.fieldContext_PullRequest_assignedActors(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.AssignedActors, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().AssignedActors(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.AssigneeConnection) graphql.Marshaler {
@@ -288227,8 +288266,8 @@ func (ec *executionContext) fieldContext_PullRequest_assignedActors(ctx context.
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_AssigneeConnection(ctx, field)
 		},
@@ -288398,7 +288437,7 @@ func (ec *executionContext) _PullRequest_baseRef(ctx context.Context, field grap
 			return ec.fieldContext_PullRequest_baseRef(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BaseRef, nil
+			return ec.Resolvers.PullRequest().BaseRef(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -288412,8 +288451,8 @@ func (ec *executionContext) fieldContext_PullRequest_baseRef(_ context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -288531,7 +288570,7 @@ func (ec *executionContext) _PullRequest_bodyHTML(ctx context.Context, field gra
 			return ec.fieldContext_PullRequest_bodyHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyHTML, nil
+			return ec.Resolvers.PullRequest().BodyHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -288542,7 +288581,7 @@ func (ec *executionContext) _PullRequest_bodyHTML(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_bodyHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "HTML")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "HTML")
 }
 
 func (ec *executionContext) _PullRequest_bodyText(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -288554,7 +288593,7 @@ func (ec *executionContext) _PullRequest_bodyText(ctx context.Context, field gra
 			return ec.fieldContext_PullRequest_bodyText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyText, nil
+			return ec.Resolvers.PullRequest().BodyText(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -288565,7 +288604,7 @@ func (ec *executionContext) _PullRequest_bodyText(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_bodyText(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "String")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "String")
 }
 
 func (ec *executionContext) _PullRequest_canBeRebased(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -288715,7 +288754,8 @@ func (ec *executionContext) _PullRequest_closingIssuesReferences(ctx context.Con
 			return ec.fieldContext_PullRequest_closingIssuesReferences(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ClosingIssuesReferences, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ClosingIssuesReferences(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["excludeUserLinked"].(*bool), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["userLinkedOnly"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.IssueConnection) graphql.Marshaler {
@@ -288729,8 +288769,8 @@ func (ec *executionContext) fieldContext_PullRequest_closingIssuesReferences(ctx
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_IssueConnection(ctx, field)
 		},
@@ -289037,7 +289077,7 @@ func (ec *executionContext) _PullRequest_headRef(ctx context.Context, field grap
 			return ec.fieldContext_PullRequest_headRef(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.HeadRef, nil
+			return ec.Resolvers.PullRequest().HeadRef(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -289051,8 +289091,8 @@ func (ec *executionContext) fieldContext_PullRequest_headRef(_ context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -289859,7 +289899,8 @@ func (ec *executionContext) _PullRequest_participants(ctx context.Context, field
 			return ec.fieldContext_PullRequest_participants(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Participants, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().Participants(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserConnection) graphql.Marshaler {
@@ -289873,8 +289914,8 @@ func (ec *executionContext) fieldContext_PullRequest_participants(ctx context.Co
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserConnection(ctx, field)
 		},
@@ -290603,7 +290644,8 @@ func (ec *executionContext) _PullRequest_suggestedActors(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_suggestedActors(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.SuggestedActors, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().SuggestedActors(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["query"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.AssigneeConnection) graphql.Marshaler {
@@ -290617,8 +290659,8 @@ func (ec *executionContext) fieldContext_PullRequest_suggestedActors(ctx context
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_AssigneeConnection(ctx, field)
 		},
@@ -290831,7 +290873,7 @@ func (ec *executionContext) _PullRequest_titleHTML(ctx context.Context, field gr
 			return ec.fieldContext_PullRequest_titleHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TitleHTML, nil
+			return ec.Resolvers.PullRequest().TitleHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -290842,7 +290884,7 @@ func (ec *executionContext) _PullRequest_titleHTML(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_titleHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "HTML")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "HTML")
 }
 
 func (ec *executionContext) _PullRequest_totalCommentsCount(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -290923,7 +290965,8 @@ func (ec *executionContext) _PullRequest_userContentEdits(ctx context.Context, f
 			return ec.fieldContext_PullRequest_userContentEdits(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.UserContentEdits, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().UserContentEdits(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserContentEditConnection) graphql.Marshaler {
@@ -290937,8 +290980,8 @@ func (ec *executionContext) fieldContext_PullRequest_userContentEdits(ctx contex
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserContentEditConnection(ctx, field)
 		},
@@ -292973,7 +293016,7 @@ func (ec *executionContext) _PullRequestReview_bodyHTML(ctx context.Context, fie
 			return ec.fieldContext_PullRequestReview_bodyHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyHTML, nil
+			return ec.Resolvers.PullRequestReview().BodyHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -292984,7 +293027,7 @@ func (ec *executionContext) _PullRequestReview_bodyHTML(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_bodyHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "HTML")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "HTML")
 }
 
 func (ec *executionContext) _PullRequestReview_bodyText(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -292996,7 +293039,7 @@ func (ec *executionContext) _PullRequestReview_bodyText(ctx context.Context, fie
 			return ec.fieldContext_PullRequestReview_bodyText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyText, nil
+			return ec.Resolvers.PullRequestReview().BodyText(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -293007,7 +293050,7 @@ func (ec *executionContext) _PullRequestReview_bodyText(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_bodyText(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "String")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "String")
 }
 
 func (ec *executionContext) _PullRequestReview_comments(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293380,7 +293423,8 @@ func (ec *executionContext) _PullRequestReview_onBehalfOf(ctx context.Context, f
 			return ec.fieldContext_PullRequestReview_onBehalfOf(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.OnBehalfOf, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequestReview().OnBehalfOf(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.TeamConnection) graphql.Marshaler {
@@ -293394,8 +293438,8 @@ func (ec *executionContext) fieldContext_PullRequestReview_onBehalfOf(ctx contex
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReview",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TeamConnection(ctx, field)
 		},
@@ -293554,7 +293598,7 @@ func (ec *executionContext) _PullRequestReview_repository(ctx context.Context, f
 			return ec.fieldContext_PullRequestReview_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.PullRequestReview().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -293568,8 +293612,8 @@ func (ec *executionContext) fieldContext_PullRequestReview_repository(_ context.
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReview",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -293701,7 +293745,8 @@ func (ec *executionContext) _PullRequestReview_userContentEdits(ctx context.Cont
 			return ec.fieldContext_PullRequestReview_userContentEdits(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.UserContentEdits, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequestReview().UserContentEdits(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserContentEditConnection) graphql.Marshaler {
@@ -293715,8 +293760,8 @@ func (ec *executionContext) fieldContext_PullRequestReview_userContentEdits(ctx 
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReview",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserContentEditConnection(ctx, field)
 		},
@@ -293983,7 +294028,7 @@ func (ec *executionContext) _PullRequestReviewComment_bodyHTML(ctx context.Conte
 			return ec.fieldContext_PullRequestReviewComment_bodyHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyHTML, nil
+			return ec.Resolvers.PullRequestReviewComment().BodyHTML(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -293994,7 +294039,7 @@ func (ec *executionContext) _PullRequestReviewComment_bodyHTML(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_bodyHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "HTML")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "HTML")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_bodyText(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -294006,7 +294051,7 @@ func (ec *executionContext) _PullRequestReviewComment_bodyText(ctx context.Conte
 			return ec.fieldContext_PullRequestReviewComment_bodyText(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BodyText, nil
+			return ec.Resolvers.PullRequestReviewComment().BodyText(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -294017,7 +294062,7 @@ func (ec *executionContext) _PullRequestReviewComment_bodyText(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_bodyText(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "String")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "String")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_commit(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -294812,7 +294857,7 @@ func (ec *executionContext) _PullRequestReviewComment_repository(ctx context.Con
 			return ec.fieldContext_PullRequestReviewComment_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.PullRequestReviewComment().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -294826,8 +294871,8 @@ func (ec *executionContext) fieldContext_PullRequestReviewComment_repository(_ c
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReviewComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -294982,7 +295027,8 @@ func (ec *executionContext) _PullRequestReviewComment_userContentEdits(ctx conte
 			return ec.fieldContext_PullRequestReviewComment_userContentEdits(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.UserContentEdits, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequestReviewComment().UserContentEdits(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserContentEditConnection) graphql.Marshaler {
@@ -294996,8 +295042,8 @@ func (ec *executionContext) fieldContext_PullRequestReviewComment_userContentEdi
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReviewComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserContentEditConnection(ctx, field)
 		},
@@ -295892,7 +295938,7 @@ func (ec *executionContext) _PullRequestReviewThread_repository(ctx context.Cont
 			return ec.fieldContext_PullRequestReviewThread_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.PullRequestReviewThread().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -295906,8 +295952,8 @@ func (ec *executionContext) fieldContext_PullRequestReviewThread_repository(_ co
 	fc = &graphql.FieldContext{
 		Object:     "PullRequestReviewThread",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -300669,7 +300715,8 @@ func (ec *executionContext) _Ref_associatedPullRequests(ctx context.Context, fie
 			return ec.fieldContext_Ref_associatedPullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.AssociatedPullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Ref().AssociatedPullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["baseRefName"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["headRefName"].(*string), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.PullRequestState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -300683,8 +300730,8 @@ func (ec *executionContext) fieldContext_Ref_associatedPullRequests(ctx context.
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -354215,7 +354262,8 @@ func (ec *executionContext) _User_pullRequests(ctx context.Context, field graphq
 			return ec.fieldContext_User_pullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.User().PullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["baseRefName"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["headRefName"].(*string), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.PullRequestState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -354229,8 +354277,8 @@ func (ec *executionContext) fieldContext_User_pullRequests(ctx context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "User",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -412967,10 +413015,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_additions(ctx, field, obj)
 				})
 		case "associatedPullRequests":
-			out.Values[i] = ec._Commit_associatedPullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_associatedPullRequests(ctx, field, obj)
+				})
 		case "author":
 			out.Values[i] = ec._Commit_author(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -426547,10 +426596,11 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "closedByPullRequestsReferences":
-			out.Values[i] = ec._Issue_closedByPullRequestsReferences(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_closedByPullRequestsReferences(ctx, field, obj)
+				})
 		case "comments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -429309,10 +429359,11 @@ func (ec *executionContext) _Label(ctx context.Context, sel ast.SelectionSet, ob
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequests":
-			out.Values[i] = ec._Label_pullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Label_pullRequests(ctx, field, obj)
+				})
 		case "repository":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -432177,10 +432228,11 @@ func (ec *executionContext) _Milestone(ctx context.Context, sel ast.SelectionSet
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequests":
-			out.Values[i] = ec._Milestone_pullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Milestone_pullRequests(ctx, field, obj)
+				})
 		case "repository":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446301,10 +446353,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "assignedActors":
-			out.Values[i] = ec._PullRequest_assignedActors(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_assignedActors(ctx, field, obj)
+				})
 		case "assignees":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446327,10 +446380,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "baseRef":
-			out.Values[i] = ec._PullRequest_baseRef(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_baseRef(ctx, field, obj)
+				})
 		case "baseRefName":
 			out.Values[i] = ec._PullRequest_baseRefName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446352,15 +446406,17 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyHTML":
-			out.Values[i] = ec._PullRequest_bodyHTML(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_bodyHTML(ctx, field, obj)
+				})
 		case "bodyText":
-			out.Values[i] = ec._PullRequest_bodyText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_bodyText(ctx, field, obj)
+				})
 		case "canBeRebased":
 			out.Values[i] = ec._PullRequest_canBeRebased(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446392,10 +446448,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "closingIssuesReferences":
-			out.Values[i] = ec._PullRequest_closingIssuesReferences(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_closingIssuesReferences(ctx, field, obj)
+				})
 		case "comments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446445,10 +446502,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "headRef":
-			out.Values[i] = ec._PullRequest_headRef(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_headRef(ctx, field, obj)
+				})
 		case "headRefName":
 			out.Values[i] = ec._PullRequest_headRefName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446595,10 +446653,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "participants":
-			out.Values[i] = ec._PullRequest_participants(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_participants(ctx, field, obj)
+				})
 		case "permalink":
 			out.Values[i] = ec._PullRequest_permalink(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446711,10 +446770,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "suggestedActors":
-			out.Values[i] = ec._PullRequest_suggestedActors(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_suggestedActors(ctx, field, obj)
+				})
 		case "suggestedReviewerActors":
 			out.Values[i] = ec._PullRequest_suggestedReviewerActors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446742,10 +446802,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "titleHTML":
-			out.Values[i] = ec._PullRequest_titleHTML(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_titleHTML(ctx, field, obj)
+				})
 		case "totalCommentsCount":
 			out.Values[i] = ec._PullRequest_totalCommentsCount(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -446762,10 +446823,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userContentEdits":
-			out.Values[i] = ec._PullRequest_userContentEdits(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_userContentEdits(ctx, field, obj)
+				})
 		case "viewerCanApplySuggestion":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -447512,15 +447574,17 @@ func (ec *executionContext) _PullRequestReview(ctx context.Context, sel ast.Sele
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyHTML":
-			out.Values[i] = ec._PullRequestReview_bodyHTML(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_bodyHTML(ctx, field, obj)
+				})
 		case "bodyText":
-			out.Values[i] = ec._PullRequestReview_bodyText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_bodyText(ctx, field, obj)
+				})
 		case "comments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -447594,10 +447658,11 @@ func (ec *executionContext) _PullRequestReview(ctx context.Context, sel ast.Sele
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "onBehalfOf":
-			out.Values[i] = ec._PullRequestReview_onBehalfOf(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_onBehalfOf(ctx, field, obj)
+				})
 		case "publishedAt":
 			out.Values[i] = ec._PullRequestReview_publishedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -447622,10 +447687,11 @@ func (ec *executionContext) _PullRequestReview(ctx context.Context, sel ast.Sele
 					return ec._PullRequestReview_reactions(ctx, field, obj)
 				})
 		case "repository":
-			out.Values[i] = ec._PullRequestReview_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._PullRequestReview_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -447652,10 +447718,11 @@ func (ec *executionContext) _PullRequestReview(ctx context.Context, sel ast.Sele
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userContentEdits":
-			out.Values[i] = ec._PullRequestReview_userContentEdits(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_userContentEdits(ctx, field, obj)
+				})
 		case "viewerCanDelete":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -447742,15 +447809,17 @@ func (ec *executionContext) _PullRequestReviewComment(ctx context.Context, sel a
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyHTML":
-			out.Values[i] = ec._PullRequestReviewComment_bodyHTML(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_bodyHTML(ctx, field, obj)
+				})
 		case "bodyText":
-			out.Values[i] = ec._PullRequestReviewComment_bodyText(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_bodyText(ctx, field, obj)
+				})
 		case "commit":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -447909,10 +447978,11 @@ func (ec *executionContext) _PullRequestReviewComment(ctx context.Context, sel a
 					return ec._PullRequestReviewComment_replyTo(ctx, field, obj)
 				})
 		case "repository":
-			out.Values[i] = ec._PullRequestReviewComment_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._PullRequestReviewComment_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -447944,10 +448014,11 @@ func (ec *executionContext) _PullRequestReviewComment(ctx context.Context, sel a
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userContentEdits":
-			out.Values[i] = ec._PullRequestReviewComment_userContentEdits(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_userContentEdits(ctx, field, obj)
+				})
 		case "viewerCanDelete":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -448286,10 +448357,11 @@ func (ec *executionContext) _PullRequestReviewThread(ctx context.Context, sel as
 					return ec._PullRequestReviewThread_pullRequest(ctx, field, obj)
 				})
 		case "repository":
-			out.Values[i] = ec._PullRequestReviewThread_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewThread_repository(ctx, field, obj)
+				})
 		case "resolutionReason":
 			out.Values[i] = ec._PullRequestReviewThread_resolutionReason(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -449950,10 +450022,11 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Ref")
 		case "associatedPullRequests":
-			out.Values[i] = ec._Ref_associatedPullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_associatedPullRequests(ctx, field, obj)
+				})
 		case "branchProtectionRule":
 			out.Values[i] = ec._Ref_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -469281,10 +469354,11 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 					return ec._User_publicKeys(ctx, field, obj)
 				})
 		case "pullRequests":
-			out.Values[i] = ec._User_pullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_pullRequests(ctx, field, obj)
+				})
 		case "recentProjects":
 			out.Values[i] = ec._User_recentProjects(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

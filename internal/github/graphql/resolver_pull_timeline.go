@@ -161,7 +161,7 @@ func (c *timelineConverter) pullItem(it prproj.TimelineItem) (model.PullRequestT
 	case it.Review != nil:
 		return reviewModel(*it.Review)
 	case it.Commit != nil:
-		return pullCommitModel(*it.Commit), nil
+		return pullCommitModel(*it.Commit, c.pull), nil
 	case it.Thread != nil:
 		return threadModel(*it.Thread)
 	}
@@ -251,7 +251,7 @@ func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, ur
 		pc, err := c.r.pulls.PullCommitOf(c.ctx, viewerOf(c.ctx), c.pr.ID, ev.CommitSHA)
 		switch {
 		case err == nil:
-			out.PullRequestCommit = pullCommitModel(pc)
+			out.PullRequestCommit = pullCommitModel(pc, c.pull)
 		case !errors.Is(err, prproj.ErrNotFound):
 			return nil, fmt.Errorf("twin: the dismissal's commit: %w", err)
 		}

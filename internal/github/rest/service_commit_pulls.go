@@ -4,15 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // ReposListPullRequestsAssociatedWithCommit is GET
@@ -37,6 +31,9 @@ import (
 // Not implemented: a revision that names no commit (GitHub's answer isn't
 // captured), and a fork (GitHub may list the pull requests a fork's head
 // branch opened on its parent; the twin doesn't know).
+//
+// The rule is prproj.Reader.AssociatedPulls, which GraphQL's
+// Commit.associatedPullRequests shares (card 130).
 func (s *service) ReposListPullRequestsAssociatedWithCommit(ctx context.Context, params oas.ReposListPullRequestsAssociatedWithCommitParams) (oas.ReposListPullRequestsAssociatedWithCommitRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
@@ -61,13 +58,9 @@ func (s *service) ReposListPullRequestsAssociatedWithCommit(ctx context.Context,
 	if !ok {
 		return nil, x.unrecorded("a commit_sha that names no commit")()
 	}
-	onDefault := false
-	if tip, ok := g.Store.Tip(r.DefaultBranch); ok {
-		onDefault = g.Store.IsAncestor(c.SHA, tip.SHA)
-	}
-	pulls, err := s.associatedPulls(ctx, v, r, g.Store, c.SHA, onDefault)
+	pulls, err := s.pulls.AssociatedPulls(ctx, v, g, r.DefaultBranch, c.SHA)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("associated pull requests: %w", err)
 	}
 	args := pg.args()
 	var objs []*obj
@@ -84,68 +77,4 @@ func (s *service) ReposListPullRequestsAssociatedWithCommit(ctx context.Context,
 	}
 	path := fmt.Sprintf("/repositories/%d/commits/%s/pulls", r.ID, params.CommitSha)
 	return &oas.ReposListPullRequestsAssociatedWithCommitOKHeaders{Link: optLink(x.link(path, pg, len(pulls))), Response: items}, nil
-}
-
-// associatedPulls are the pull requests of r associated with the commit
-// sha, by ID (oldest first): the merged ones when the default branch holds
-// it, else the open and merged ones.
-func (s *service) associatedPulls(ctx context.Context, v auth.Viewer, r orgproj.Repo, store *gitmodel.Store, sha string, onDefault bool) ([]prproj.Pull, error) {
-	states := []prdomain.State{prdomain.Open, prdomain.Merged}
-	if onDefault {
-		states = []prdomain.State{prdomain.Merged}
-	}
-	found, err := s.allPulls(ctx, v, r, prproj.PullQuery{States: states, Commit: sha})
-	if err != nil {
-		return nil, err
-	}
-	// A rebase's commits other than the last (its merge_commit_sha) are in
-	// no pull request's commits: walk each rebase back from its last.
-	merged, err := s.allPulls(ctx, v, r, prproj.PullQuery{States: []prdomain.State{prdomain.Merged}})
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range merged {
-		if p.MergeMethod != gitmodel.Rebase || p.MergeCommit == nil || slices.ContainsFunc(found, func(q prproj.Pull) bool { return q.ID == p.ID }) {
-			continue
-		}
-		if rebased(store, p.MergeCommit.SHA, p.Commits, sha) {
-			found = append(found, p)
-		}
-	}
-	slices.SortFunc(found, func(a, b prproj.Pull) int { return int(a.ID - b.ID) })
-	return found, nil
-}
-
-// rebased says whether sha is one of the n commits a rebase made, the last
-// of which is last: last and its first parents, n in all.
-func rebased(store *gitmodel.Store, last string, n int, sha string) bool {
-	cur := last
-	for range n {
-		if cur == sha {
-			return true
-		}
-		c, ok := store.Commit(cur)
-		if !ok || len(c.Parents) == 0 {
-			return false
-		}
-		cur = c.Parents[0]
-	}
-	return false
-}
-
-// allPulls is every pull request of r the query keeps, in ID order.
-func (s *service) allPulls(ctx context.Context, v auth.Viewer, r orgproj.Repo, q prproj.PullQuery) ([]prproj.Pull, error) {
-	var out []prproj.Pull
-	q.Page = projection.PageArgs{Size: maxPerPage}
-	for {
-		page, err := s.pulls.Pulls(ctx, v, r.FullName(), q)
-		if err != nil {
-			return nil, fmt.Errorf("pull requests: %w", err)
-		}
-		out = append(out, page.Items...)
-		if !page.HasNext || page.EndCursor == "" {
-			return out, nil
-		}
-		q.Page.After = page.EndCursor
-	}
 }

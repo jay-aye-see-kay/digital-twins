@@ -505,12 +505,13 @@ func checkPullList(g *ghViewer, out string) {
 // (search(type: ISSUE_ADVANCED), advanced_search=true), which the twin doesn't
 // implement; gh issue list reads Repository.issues, which milestone 2 does.
 // gh pr status reads the checks, a base branch's protection rule
-// (PullRequest.baseRef) and the review-requested: qualifier.
+// (Ref.branchProtectionRule, through PullRequest.baseRef since card 130) and
+// the review-requested: qualifier.
 func notImplementedCases() []ghCase {
 	return []ghCase{
 		{args: []string{"pr", "list", "-R", "acme/api", "--author", "alice"}, notImplemented: []string{advancedSearch}},
 		{args: []string{"pr", "checks", "1", "-R", "acme/api"}, notImplemented: []string{checksField}},
-		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Commit.statusCheckRollup", "PullRequest.baseRef"}},
+		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Commit.statusCheckRollup", "Ref.branchProtectionRule"}},
 		{args: []string{"issue", "list", "-R", "acme/api"}},
 		{args: []string{"search", "prs", "health"}, notImplemented: []string{"/search/issues"}},
 	}

@@ -152,6 +152,13 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		AutoMergeRequest: autoMergeRequest(p),
 		Additions:        p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
 		URL: webURL + strings.TrimPrefix(p.WebPath(), "/"), ResourcePath: p.WebPath(), Permalink: webURL + strings.TrimPrefix(p.WebPath(), "/"),
+		// Card 130: the web pages of its checks and of reverting it (the
+		// pull request's page and /checks or /revert, believed: GitHub's web
+		// routes, which no capture read through GraphQL), and no merge queue,
+		// which the twin doesn't model (no cause enables one).
+		ChecksURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/checks", ChecksResourcePath: p.WebPath() + "/checks",
+		RevertURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/revert", RevertResourcePath: p.WebPath() + "/revert",
+		IsMergeQueueEnabled: false,
 	}
 	if p.Body != nil {
 		m.Body = *p.Body // GraphQL's body is non-null: empty for none
@@ -300,10 +307,14 @@ func commitModel(c prproj.Commit) *model.Commit {
 	}
 }
 
-func pullCommitModel(c prproj.PullCommit) *model.PullRequestCommit {
+// pullCommitModel is an entry of a pull request's commits. pull is the pull
+// request it is an entry of, which every caller has read
+// already (card 130).
+func pullCommitModel(c prproj.PullCommit, pull *model.PullRequest) *model.PullRequestCommit {
 	path := fmt.Sprintf("%s/commits/%s", c.WebPath(), c.Commit.SHA)
 	return &model.PullRequestCommit{
 		ID: c.NodeID(), Commit: commitModel(c.Commit), URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
+		PullRequest: pull,
 	}
 }
 
@@ -374,6 +385,9 @@ func reviewModel(rv prproj.Review) (*model.PullRequestReview, error) {
 		State:                     state, Body: rv.Body, SubmittedAt: optionalTimestamp(rv.SubmittedAt), CreatedAt: created, UpdatedAt: timestamp(rv.UpdatedAt), PublishedAt: &created,
 		LastEditedAt: optionalTimestamp(rv.LastEditedAt), IncludesCreatedEdit: rv.LastEditedAt != nil,
 		URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
+		// No cause makes a Copilot code review (card 130): false, and no
+		// effort.
+		IsCopilotCodeReview: false, CopilotCodeReviewEffort: nil,
 	}
 	if rv.Editor != nil {
 		m.Editor = actorModel(*rv.Editor)
@@ -400,6 +414,10 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 		ID: t.NodeID(), IsResolved: t.IsResolved, IsOutdated: t.IsOutdated, IsCollapsed: isCollapsed(t),
 		Path: t.Path, OriginalLine: &t.Line, OriginalStartLine: t.StartLine, DiffSide: side,
 		SubjectType: threadSubjectType(t), Line: t.CurrentLine,
+		// Only a Copilot code review's thread records a reason (the
+		// schema's description), and resolveReviewThread refuses one: null
+		// (card 130).
+		ResolutionReason: nil,
 	}
 	// A one-line thread reports a start line equal to its line (observed: 30,
 	// 30), and a range its own; both null when outdated. A range also names its
@@ -435,6 +453,11 @@ func reviewCommentModel(c prproj.ReviewComment) *model.PullRequestReviewComment 
 		CreatedAt: timestamp(c.CreatedAt), UpdatedAt: timestamp(c.UpdatedAt),
 		PublishedAt: optionalTimestamp(c.PublishedAt), LastEditedAt: optionalTimestamp(c.LastEditedAt),
 		URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
+		// Card 130: a comment is made in a draft, its review, when it is
+		// created (believed: draftedAt is "when the comment was created in a
+		// draft state", and every review comment starts in its review); no
+		// cause makes a Copilot code review's comment.
+		DraftedAt: timestamp(c.CreatedAt), IsCopilotCodeReview: false, CopilotCodeReviewSeverity: nil,
 	}
 	if c.Editor != nil {
 		m.Editor = actorModel(*c.Editor)
@@ -504,8 +527,12 @@ func reactionGroupModels(groups []prproj.ReactionGroup, subject model.Reactable)
 	return out, nil
 }
 
-func reviewRequestModel(q prproj.ReviewRequest) *model.ReviewRequest {
-	rr := &model.ReviewRequest{ID: q.NodeID(), DatabaseID: intp(q.ID)}
+// reviewRequestModel is a request for a review. pull is the pull request it
+// was made on, which every caller has read
+// already; asCodeOwner is false, as the twin models no CODEOWNERS file and
+// no cause makes a code owner's request (card 130, a documented constant).
+func reviewRequestModel(q prproj.ReviewRequest, pull *model.PullRequest) *model.ReviewRequest {
+	rr := &model.ReviewRequest{ID: q.NodeID(), DatabaseID: intp(q.ID), PullRequest: pull, AsCodeOwner: false}
 	switch {
 	case q.Team != nil:
 		rr.RequestedReviewer = teamModel(*q.Team)

@@ -54,7 +54,7 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh pr view --json …` (all but `statusCheckRollup`, `closingIssuesReferences`, `projectCards`, `projectItems`) | works |
 | `gh pr view`, `--comments`, `gh pr checks`, `--json statusCheckRollup` | not implemented: `Commit.statusCheckRollup` (checks aren't a domain yet) |
 | `gh pr diff`, `--patch` | works |
-| `gh pr status` | not implemented: `Query.search`, `Commit.statusCheckRollup`, `PullRequest.baseRef` |
+| `gh pr status` | not implemented: `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` |
 | `gh issue list` | not implemented: `Repository.issues` |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json` (card 039), and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world for card 045 (below).
@@ -66,7 +66,7 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | Declared | Twin says | Root cause |
 | --- | --- | --- |
 | `repo view` (default) | `repos/get-readme` not implemented | backlog: repository-contents-api |
-| `pr status` | `Query.search`, `Commit.statusCheckRollup`, `PullRequest.baseRef` | search and checks aren't domains |
+| `pr status` | `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` | search and checks aren't domains |
 | `pr view`, `--comments` (default forms) | `Commit.statusCheckRollup` | checks aren't a domain ([checks-domain](../tasks/backlog/checks-domain.md)) |
 | `pr checks` | `Commit.statusCheckRollup`; GitHub says "no checks reported", both exit 1 | the same |
 

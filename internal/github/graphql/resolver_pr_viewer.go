@@ -380,7 +380,7 @@ func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj
 		}
 		for _, q := range got.Items {
 			if q.Team == nil && authored(v, q.Reviewer.Login) {
-				return reviewRequestModel(q), nil
+				return reviewRequestModel(q, obj), nil
 			}
 		}
 		if !got.HasNext {

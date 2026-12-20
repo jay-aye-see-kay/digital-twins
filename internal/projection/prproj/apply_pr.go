@@ -87,7 +87,15 @@ func applyPREdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE issues SET editor_id = ? WHERE pull_id = ?`, editor, id)
+	if err := execOne(ctx, tx, `UPDATE issues SET editor_id = ? WHERE pull_id = ?`, editor, id); err != nil {
+		return err
+	}
+	// The edit goes in the body's history, as a plain issue's (card 130).
+	issue, err := one[int64](ctx, tx, `SELECT id FROM issues WHERE pull_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	return recordEdit(ctx, tx, ev, issue, nil)
 }
 
 // freeze pins a pull request to the commits it spans now, which the

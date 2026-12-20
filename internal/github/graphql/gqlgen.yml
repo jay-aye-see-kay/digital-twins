@@ -74,6 +74,8 @@ models:
     fields:
       avatarUrl: { resolver: true }
       repositories: { resolver: true }
+      # Card 130: the pull requests the user opened.
+      pullRequests: { resolver: true }
       organizations: { resolver: true }
       company: { resolver: true }
       companyHTML: { resolver: true }
@@ -174,12 +176,16 @@ models:
     fields:
       target: { resolver: true }
       repository: { resolver: true }
+      # Card 130: the pull requests whose head it is.
+      associatedPullRequests: { resolver: true }
       # Card 109: the comparison with another ref.
       compare: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:
       issues: { resolver: true }
+      # Card 130: the pull requests with it.
+      pullRequests: { resolver: true }
       # Card 095: the repository it is in.
       repository: { resolver: true }
       # Card 100: a deleted label an event still names has these no more.
@@ -190,6 +196,8 @@ models:
   Milestone:
     fields:
       issues: { resolver: true }
+      # Card 130: the pull requests in it.
+      pullRequests: { resolver: true }
       # Card 095: the repository it is in, and what the viewer may do to it.
       repository: { resolver: true }
       descriptionHTML: { resolver: true }
@@ -254,6 +262,8 @@ models:
       viewerSubscription: { resolver: true }
       viewerThreadSubscriptionFormAction: { resolver: true }
       viewerThreadSubscriptionStatus: { resolver: true }
+      # Card 130: the pull requests that would close it.
+      closedByPullRequestsReferences: { resolver: true }
   # Card 101: the actor of a lock, an unlock or an update is the viewer.
   LockLockablePayload:
     fields:
@@ -329,6 +339,19 @@ models:
       viewerCanEditFiles: { resolver: true }
       viewerCanApplySuggestion: { resolver: true }
       viewerCanDeleteHeadRef: { resolver: true }
+      # Card 130: the rendered title and body, the history of edits, the
+      # participants, who is and could be assigned, the two branches' refs,
+      # and the issues it would close.
+      titleHTML: { resolver: true }
+      bodyHTML: { resolver: true }
+      bodyText: { resolver: true }
+      userContentEdits: { resolver: true }
+      participants: { resolver: true }
+      assignedActors: { resolver: true }
+      suggestedActors: { resolver: true }
+      baseRef: { resolver: true }
+      headRef: { resolver: true }
+      closingIssuesReferences: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
   ReviewDismissedEvent:
     fields:
@@ -369,6 +392,13 @@ models:
       viewerCanReact: { resolver: true }
       viewerCanMinimize: { resolver: true }
       viewerCanUnminimize: { resolver: true }
+      # Card 130: the rendered body, its history of edits, its repository,
+      # and the teams it was made for.
+      bodyHTML: { resolver: true }
+      bodyText: { resolver: true }
+      userContentEdits: { resolver: true }
+      repository: { resolver: true }
+      onBehalfOf: { resolver: true }
   PullRequestReviewThread:
     fields:
       comments: { resolver: true }
@@ -377,6 +407,8 @@ models:
       viewerCanReply: { resolver: true }
       viewerCanResolve: { resolver: true }
       viewerCanUnresolve: { resolver: true }
+      # Card 130: its repository.
+      repository: { resolver: true }
   PullRequestReviewComment:
     fields:
       reactions: { resolver: true }
@@ -394,6 +426,12 @@ models:
       viewerCanReact: { resolver: true }
       viewerCanMinimize: { resolver: true }
       viewerCanUnminimize: { resolver: true }
+      # Card 130: the rendered body, its history of edits, and its
+      # repository.
+      bodyHTML: { resolver: true }
+      bodyText: { resolver: true }
+      userContentEdits: { resolver: true }
+      repository: { resolver: true }
   Commit:
     fields:
       parents: { resolver: true }
@@ -412,6 +450,8 @@ models:
       blame: { resolver: true }
       submodules: { resolver: true }
       onBehalfOf: { resolver: true }
+      # Card 130: the pull requests it belongs to.
+      associatedPullRequests: { resolver: true }
   GitActor:
     fields:
       avatarUrl: { resolver: true }

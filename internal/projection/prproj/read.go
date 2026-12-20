@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -721,9 +722,27 @@ func (r *Reader) Pulls(ctx context.Context, v Viewer, repo string, q PullQuery) 
 	if err != nil {
 		return projection.Paged[Pull]{}, err
 	}
+	return e.pulls(ctx, q, []string{`p.repo_id = ?`}, []any{repoID})
+}
+
+// PullsAcross lists the pull requests the query keeps in every repository
+// the viewer can read, by the same orders as Pulls: GraphQL's User,
+// Label and Milestone pullRequests (card 130), which set Creator, LabelID
+// or MilestoneID.
+func (r *Reader) PullsAcross(ctx context.Context, v Viewer, q PullQuery) (projection.Paged[Pull], error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return projection.Paged[Pull]{}, err
+	}
+	return e.pulls(ctx, q, nil, nil)
+}
+
+// pulls is a page of the pull requests the query keeps, with the scope's
+// conditions and their arguments.
+func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs []any) (projection.Paged[Pull], error) {
 	filters, filterArgs := q.filters()
-	conds := append([]string{orgproj.RepoVisible, `p.repo_id = ?`}, filters...)
-	args := append([]any{orgproj.AccessKey(ctx, v), repoID}, filterArgs...)
+	conds := slices.Concat([]string{orgproj.RepoVisible}, scope, filters)
+	args := slices.Concat([]any{orgproj.AccessKey(ctx, e.v)}, scopeArgs, filterArgs)
 	spec := projection.Spec[pullRow]{
 		Select: pullColumns, From: pullFrom, Where: conds, Args: args, ID: "p.id",
 		Descending: q.Descending, Page: q.Page, Scan: scanPull,

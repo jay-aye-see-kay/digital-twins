@@ -118,6 +118,7 @@ func commitEntities() []entity {
 			},
 			graphql: gqlObject("Commit", "", oneCommitCols),
 		},
+		commitPullsEntity(),
 		{
 			name: "commit comparison", ops: []string{"repos/compare-commits"}, nodeType: "Comparison",
 			gqlCovers: []string{"Ref.compare"},
@@ -143,5 +144,39 @@ func commitEntities() []entity {
 				return result{outcome: answered, rows: []fact{gqlFact(comparisonCols, o, nil)}, detail: r.raw}
 			},
 		},
+	}
+}
+
+// commitPullsEntity is a commit's pull requests (card 130): REST's
+// commits/{sha}/pulls against Commit.associatedPullRequests, one rule both
+// ways (prproj.Reader.AssociatedPulls), by ID.
+func commitPullsEntity() entity {
+	return entity{
+		name: "commit pull requests", ops: []string{"repos/list-pull-requests-associated-with-commit"}, nodeType: "PullRequest",
+		gqlCovers: []string{"Commit.associatedPullRequests"},
+		columns:   pullCols, restOnly: pullOnlyREST, subjects: gitSubjects("main", "fix-typo", "rework-config", "no-such-branch"),
+		rest: func(c *client, v world.Viewer, s string, _ variant) result {
+			c.t.Helper()
+			repo, rev, _ := strings.Cut(s, "@")
+			sha, failed := restRev(c, v, repo, rev)
+			if failed != nil {
+				return *failed
+			}
+			return restMany(c, v, "/repos/"+repo+"/commits/"+sha+"/pulls", pullCols)
+		},
+		graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+			c.t.Helper()
+			repo, rev, _ := strings.Cut(s, "@")
+			inner := fmt.Sprintf(`object(expression: %q) { ... on Commit`, "refs/heads/"+rev)
+			r := c.graphql(v, fmt.Sprintf(`{ %s { %s { oid } } } }`, gqlRepoRoot(repo), inner))
+			if out := gqlOutcome(c.t, r); out != answered {
+				return result{outcome: out, detail: r.raw}
+			}
+			if obj(obj(r.data["repository"])["object"]) == nil {
+				return result{outcome: notFound, detail: r.raw}
+			}
+			return gqlManyIn(c, v, connection{root: gqlRepoRoot(repo), field: "associatedPullRequests"}, inner, pullCols)
+		},
+		differences: append([]difference{listWithoutCounts}, pullDifferences...),
 	}
 }

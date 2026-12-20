@@ -239,6 +239,10 @@ func (UnimplementedCommit) Additions(ctx context.Context, obj *model.Commit) (in
 	var zero int
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) AssociatedPullRequests(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int, orderBy *model.PullRequestOrder) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) Authors(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.GitActorConnection, error) {
 	var zero *model.GitActorConnection
 	return zero, notImplemented(ctx)
@@ -317,6 +321,10 @@ func (UnimplementedIssue) BodyHTML(ctx context.Context, obj *model.Issue) (strin
 }
 func (UnimplementedIssue) BodyText(ctx context.Context, obj *model.Issue) (string, error) {
 	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedIssue) ClosedByPullRequestsReferences(ctx context.Context, obj *model.Issue, after *string, before *string, excludeUserLinked *bool, first *int, includeClosedPrs *bool, last *int, orderByState *bool, userLinkedOnly *bool) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedIssue) Comments(ctx context.Context, obj *model.Issue, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error) {
@@ -563,6 +571,10 @@ func (UnimplementedLabel) Issues(ctx context.Context, obj *model.Label, after *s
 	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedLabel) PullRequests(ctx context.Context, obj *model.Label, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedLabel) Repository(ctx context.Context, obj *model.Label) (*model.Repository, error) {
 	var zero *model.Repository
 	return zero, notImplemented(ctx)
@@ -581,6 +593,10 @@ func (UnimplementedMilestone) DescriptionHTML(ctx context.Context, obj *model.Mi
 }
 func (UnimplementedMilestone) Issues(ctx context.Context, obj *model.Milestone, after *string, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
 	var zero *model.IssueConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMilestone) PullRequests(ctx context.Context, obj *model.Milestone, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedMilestone) Repository(ctx context.Context, obj *model.Milestone) (*model.Repository, error) {
@@ -1815,8 +1831,28 @@ func (UnimplementedOrganizationInvitation) Organization(ctx context.Context, obj
 	var zero *model.Organization
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) AssignedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.AssigneeConnection, error) {
+	var zero *model.AssigneeConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) Assignees(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error) {
 	var zero *model.UserConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) BaseRef(ctx context.Context, obj *model.PullRequest) (*model.Ref, error) {
+	var zero *model.Ref
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) BodyHTML(ctx context.Context, obj *model.PullRequest) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) BodyText(ctx context.Context, obj *model.PullRequest) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ClosingIssuesReferences(ctx context.Context, obj *model.PullRequest, after *string, before *string, excludeUserLinked *bool, first *int, last *int, orderBy *model.IssueOrder, userLinkedOnly *bool) (*model.IssueConnection, error) {
+	var zero *model.IssueConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) Comments(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error) {
@@ -1829,6 +1865,10 @@ func (UnimplementedPullRequest) Commits(ctx context.Context, obj *model.PullRequ
 }
 func (UnimplementedPullRequest) Files(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestChangedFileConnection, error) {
 	var zero *model.PullRequestChangedFileConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) HeadRef(ctx context.Context, obj *model.PullRequest) (*model.Ref, error) {
+	var zero *model.Ref
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) HeadRepositoryOwner(ctx context.Context, obj *model.PullRequest) (model.RepositoryOwner, error) {
@@ -1849,6 +1889,10 @@ func (UnimplementedPullRequest) LatestOpinionatedReviews(ctx context.Context, ob
 }
 func (UnimplementedPullRequest) LatestReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewConnection, error) {
 	var zero *model.PullRequestReviewConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) Participants(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error) {
+	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) ReactionGroups(ctx context.Context, obj *model.PullRequest) ([]*model.ReactionGroup, error) {
@@ -1875,8 +1919,20 @@ func (UnimplementedPullRequest) Reviews(ctx context.Context, obj *model.PullRequ
 	var zero *model.PullRequestReviewConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) SuggestedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error) {
+	var zero *model.AssigneeConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error) {
 	var zero *model.PullRequestTimelineItemsConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) TitleHTML(ctx context.Context, obj *model.PullRequest) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) UserContentEdits(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error) {
+	var zero *model.UserContentEditConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) ViewerCanApplySuggestion(ctx context.Context, obj *model.PullRequest) (bool, error) {
@@ -1963,12 +2019,24 @@ func (UnimplementedPullRequest) ViewerSubscription(ctx context.Context, obj *mod
 	var zero *model.SubscriptionState
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequestReview) BodyHTML(ctx context.Context, obj *model.PullRequestReview) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) BodyText(ctx context.Context, obj *model.PullRequestReview) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReview) Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error) {
 	var zero *model.PullRequestReviewCommentConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReview) Commit(ctx context.Context, obj *model.PullRequestReview) (*model.Commit, error) {
 	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) OnBehalfOf(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.TeamConnection, error) {
+	var zero *model.TeamConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReview) PullRequest(ctx context.Context, obj *model.PullRequestReview) (*model.PullRequest, error) {
@@ -1981,6 +2049,14 @@ func (UnimplementedPullRequestReview) ReactionGroups(ctx context.Context, obj *m
 }
 func (UnimplementedPullRequestReview) Reactions(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
 	var zero *model.ReactionConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) Repository(ctx context.Context, obj *model.PullRequestReview) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) UserContentEdits(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error) {
+	var zero *model.UserContentEditConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReview) ViewerCanDelete(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
@@ -2011,6 +2087,14 @@ func (UnimplementedPullRequestReview) ViewerDidAuthor(ctx context.Context, obj *
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequestReviewComment) BodyHTML(ctx context.Context, obj *model.PullRequestReviewComment) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) BodyText(ctx context.Context, obj *model.PullRequestReviewComment) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReviewComment) Commit(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Commit, error) {
 	var zero *model.Commit
 	return zero, notImplemented(ctx)
@@ -2037,6 +2121,14 @@ func (UnimplementedPullRequestReviewComment) Reactions(ctx context.Context, obj 
 }
 func (UnimplementedPullRequestReviewComment) ReplyTo(ctx context.Context, obj *model.PullRequestReviewComment) (*model.PullRequestReviewComment, error) {
 	var zero *model.PullRequestReviewComment
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) Repository(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) UserContentEdits(ctx context.Context, obj *model.PullRequestReviewComment, after *string, before *string, first *int, last *int) (*model.UserContentEditConnection, error) {
+	var zero *model.UserContentEditConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReviewComment) ViewerCanDelete(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
@@ -2073,6 +2165,10 @@ func (UnimplementedPullRequestReviewThread) Comments(ctx context.Context, obj *m
 }
 func (UnimplementedPullRequestReviewThread) PullRequest(ctx context.Context, obj *model.PullRequestReviewThread) (*model.PullRequest, error) {
 	var zero *model.PullRequest
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewThread) Repository(ctx context.Context, obj *model.PullRequestReviewThread) (*model.Repository, error) {
+	var zero *model.Repository
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReviewThread) ViewerCanReply(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error) {
@@ -2213,6 +2309,10 @@ func (UnimplementedQuery) Viewer(ctx context.Context) (*model.User, error) {
 }
 func (UnimplementedReactionGroup) Reactors(ctx context.Context, obj *model.ReactionGroup, after *string, before *string, first *int, last *int) (*model.ReactorConnection, error) {
 	var zero *model.ReactorConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRef) AssociatedPullRequests(ctx context.Context, obj *model.Ref, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRef) Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error) {
@@ -2557,6 +2657,10 @@ func (UnimplementedUser) Pronouns(ctx context.Context, obj *model.User) (*string
 }
 func (UnimplementedUser) PublicKeys(ctx context.Context, obj *model.User, after *string, before *string, first *int, last *int) (*model.PublicKeyConnection, error) {
 	var zero *model.PublicKeyConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedUser) PullRequests(ctx context.Context, obj *model.User, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedUser) Repositories(ctx context.Context, obj *model.User, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isArchived *bool, isFork *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error) {

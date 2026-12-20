@@ -119,10 +119,12 @@ func (r *Reader) IssueSubscription(ctx context.Context, v Viewer, issueID int64)
 }
 
 // IssueParticipants lists the issue's participants: its author, its
-// commenters, its assignees and who closed, reopened or merged it, once
-// each, in the order they first took part (the author first; believed, from
-// the GitHub web page's order). Captured: the totals for an author alone (1),
-// with an assignee (2) and after another user closed it (2).
+// commenters, its assignees and who closed, reopened or merged it, and for
+// a pull request whoever submitted a review (card 130: a review's comments
+// are its author's), once each, in the order they first took part (the
+// author first; believed, from the GitHub web page's order). Captured: the
+// totals for an author alone (1), with an assignee (2) and after another
+// user closed it (2); a pull request's reviewers are believed.
 func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64, page projection.PageArgs) (projection.Paged[orgproj.Account], error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -139,6 +141,8 @@ func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64,
 			UNION ALL SELECT user_id, seq AS at FROM issue_assignees WHERE issue_id = ?1
 			UNION ALL SELECT author_id AS user_id, id AS at FROM issue_comments WHERE issue_id = ?1
 			UNION ALL SELECT actor_id AS user_id, seq AS at FROM issue_events WHERE issue_id = ?1 AND kind IN ('closed', 'reopened', 'merged')
+			UNION ALL SELECT author_id AS user_id, submitted_seq AS at FROM reviews
+				WHERE pull_id = (SELECT pull_id FROM issues WHERE id = ?1) AND submitted_seq IS NOT NULL
 		) GROUP BY user_id ORDER BY MIN(at), user_id`, issueID)
 	if err != nil {
 		return projection.Paged[orgproj.Account]{}, fmt.Errorf("issue participants: %w", err)

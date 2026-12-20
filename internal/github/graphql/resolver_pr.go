@@ -96,35 +96,10 @@ func (rr repositoryResolver) PullRequest(ctx context.Context, obj *model.Reposit
 // comment count, whose cursors can't page: countless). states, labels and
 // the two branch names filter.
 func (rr repositoryResolver) PullRequests(ctx context.Context, obj *model.Repository, after, baseRefName, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
-	v := viewerOf(ctx)
-	q := prproj.PullQuery{Labels: labels}
-	if baseRefName != nil {
-		q.Base = *baseRefName
-	}
-	if headRefName != nil {
-		q.Head = *headRefName
-	}
-	q.States = statesOf(states)
-	if orderBy != nil {
-		switch orderBy.Field {
-		case model.IssueOrderFieldCreatedAt:
-			q.Sort = prproj.SortCreated
-		case model.IssueOrderFieldUpdatedAt:
-			q.Sort = prproj.SortUpdated
-		case model.IssueOrderFieldComments:
-			q.Sort = prproj.SortIssueComments
-		}
-		q.Descending = orderBy.Direction == model.OrderDirectionDesc
-	}
-	read := func(p projection.PageArgs) (projection.Paged[prproj.Pull], error) {
-		q.Page = p
-		return rr.r.pulls.Pulls(ctx, v, obj.NameWithOwner, q)
-	}
-	if q.Sort == prproj.SortIssueComments {
-		read = countless(read)
-	}
-	return serveConn(ctx, prArgs(first, last, after, before, "pullRequests"), false, read,
-		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(x prproj.Pull) (*model.PullRequest, error) { return pullModel(x, v) }))
+	q := pullQueryOf(baseRefName, headRefName, labels, orderBy, states)
+	return rr.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+		return rr.r.pulls.Pulls(ctx, viewerOf(ctx), obj.NameWithOwner, q)
+	})
 }
 
 // Labels is Repository.labels: the repository's labels, GitHub's defaults
@@ -268,7 +243,7 @@ func (pr pullRequestResolver) Commits(ctx context.Context, obj *model.PullReques
 		func(p projection.PageArgs) (projection.Paged[prproj.PullCommit], error) {
 			return pr.r.pulls.Commits(ctx, v, id, p)
 		},
-		plainConn[model.PullRequestCommitEdge, model.PullRequestCommitConnection](infallible(pullCommitModel)))
+		plainConn[model.PullRequestCommitEdge, model.PullRequestCommitConnection](func(c prproj.PullCommit) (*model.PullRequestCommit, error) { return pullCommitModel(c, obj), nil }))
 }
 
 // Comments lists the pull request's comments by ID, or with the one ordering
@@ -383,7 +358,7 @@ func (pr pullRequestResolver) ReviewRequests(ctx context.Context, obj *model.Pul
 		func(p projection.PageArgs) (projection.Paged[prproj.ReviewRequest], error) {
 			return pr.r.pulls.ReviewRequests(ctx, v, id, p)
 		},
-		plainConn[model.ReviewRequestEdge, model.ReviewRequestConnection](infallible(reviewRequestModel)))
+		plainConn[model.ReviewRequestEdge, model.ReviewRequestConnection](func(q prproj.ReviewRequest) (*model.ReviewRequest, error) { return reviewRequestModel(q, obj), nil }))
 }
 
 func (pr pullRequestResolver) Reactions(ctx context.Context, obj *model.PullRequest, after, before *string, content *model.ReactionContent, first, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {

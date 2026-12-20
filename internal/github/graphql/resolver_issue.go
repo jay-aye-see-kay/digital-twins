@@ -62,16 +62,16 @@ func issueStateReason(r prdomain.StateReason) (*model.IssueStateReason, error) {
 // emoji shortcodes and code spans in a title (believed), which the twin
 // doesn't, so a title that could hold either is not implemented rather than
 // shown unrendered.
-func titleHTML(title string) (string, error) {
+func titleHTML(field, title string) (string, error) {
 	if strings.ContainsAny(title, "`:") {
-		return "", notImplementedArg("Issue.titleHTML of a title with a code span or an emoji shortcode")
+		return "", notImplementedArg(field + " of a title with a code span or an emoji shortcode")
 	}
 	return html.EscapeString(title), nil
 }
 
 // TitleHTML is Issue.titleHTML (titleHTML).
 func (issueResolver) TitleHTML(_ context.Context, obj *model.Issue) (string, error) {
-	return titleHTML(obj.Title)
+	return titleHTML("Issue.titleHTML", obj.Title)
 }
 
 // issueModel is a plain issue as the viewer sees it. A pull request's issue

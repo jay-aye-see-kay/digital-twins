@@ -1915,3 +1915,47 @@ PullRequest.viewerCanMergeAsAdmin
 PullRequest.viewerCanEditFiles
 PullRequest.viewerCanApplySuggestion
 PullRequest.viewerCanDeleteHeadRef
+
+# Card 130: the rest of milestone 4's fields: a pull request's rendered
+# title and body, its body's history, participants, assignable actors, the
+# refs of its branches and its web pages; a review's, a review comment's and
+# a thread's rendered body, history, repository and Copilot constants; a
+# review request's and a commit entry's pull request; and the reverse
+# connections (docs/graphql-pull-requests.md#the-rest).
+PullRequest.titleHTML
+PullRequest.bodyHTML
+PullRequest.bodyText
+PullRequest.userContentEdits
+PullRequest.participants
+PullRequest.assignedActors
+PullRequest.suggestedActors
+PullRequest.baseRef
+PullRequest.headRef
+PullRequest.checksUrl
+PullRequest.checksResourcePath
+PullRequest.revertUrl
+PullRequest.revertResourcePath
+PullRequest.isMergeQueueEnabled
+PullRequestReview.bodyHTML
+PullRequestReview.bodyText
+PullRequestReview.userContentEdits
+PullRequestReview.repository
+PullRequestReview.isCopilotCodeReview
+PullRequestReview.copilotCodeReviewEffort
+PullRequestReviewComment.bodyHTML
+PullRequestReviewComment.bodyText
+PullRequestReviewComment.userContentEdits
+PullRequestReviewComment.repository
+PullRequestReviewComment.isCopilotCodeReview
+PullRequestReviewComment.copilotCodeReviewSeverity
+PullRequestReviewComment.draftedAt
+PullRequestReviewThread.repository
+PullRequestReviewThread.resolutionReason
+ReviewRequest.asCodeOwner
+ReviewRequest.pullRequest
+PullRequestCommit.pullRequest
+User.pullRequests
+Label.pullRequests
+Milestone.pullRequests
+Ref.associatedPullRequests
+Commit.associatedPullRequests

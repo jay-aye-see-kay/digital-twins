@@ -23,7 +23,6 @@ var restUnmatched = []reasoned{
 	// card 121
 	{"pulls/get-merge-async-result", "an asynchronous merge request's result by its UUID: GraphQL has no merge requests; its sha is the merge commit the pull request entity compares, and TestPullMergeAsyncReadsBackAcrossAPIs reads it against GraphQL's mergeCommit; tested by TestPullRequestMergeAsync in internal/github/rest"},
 	// card 127
-	{"repos/list-pull-requests-associated-with-commit", "the pull requests a commit belongs to: Commit.associatedPullRequests isn't served; each item is the pull request the repository pull requests entity compares; tested by TestCommitPulls in internal/github/rest"},
 	// card 112
 	{"repos/list-tags", "tags in version order with archive URLs and legacy node IDs: GraphQL lists them as refs (Repository.refs with refs/tags/), which the ref entities compare; tested by TestTagsListed in internal/github/rest"},
 	{"repos/list-contributors", "commit counts per author: GraphQL has no contributors list; tested by TestContributors in internal/github/rest"},
@@ -265,6 +264,22 @@ var gqlUnmatched = []reasoned{
 	{"PullRequest.viewerCanDeleteHeadRef", "GraphQL only: what the matching write would do for the viewer (card 129b), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
 	{"PullRequest.viewerMergeHeadlineText", "GraphQL only: the merge commit's headline a merge would write (card 129b), REST has no such field; tested by TestPullViewerMergeText in internal/github/graphql"},
 	{"PullRequest.viewerMergeBodyText", "GraphQL only: the merge commit's body a merge would write (card 129b), REST has no such field; tested by TestPullViewerMergeText in internal/github/graphql"},
+	// Card 130: the rest of milestone 4's fields.
+	{"PullRequest.titleHTML", "GraphQL only: the title escaped, as Issue.titleHTML (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.bodyHTML", "the body rendered, which REST gives only under the html media type the pull request entity doesn't ask for (card 130); the renderer is milestone 2's; tested by TestPullEditHistory in internal/github/graphql"},
+	{"PullRequest.bodyText", "the body rendered to text, which REST gives only under the text media type (card 130); tested by TestPullEditHistory in internal/github/graphql"},
+	{"PullRequest.userContentEdits", "GraphQL only: the body's edit history, as Issue.userContentEdits (card 130); tested by TestPullEditHistory in internal/github/graphql"},
+	{"PullRequest.participants", "GraphQL only: REST has no participants (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.assignedActors", "the assignees, which the pull request assignees entity compares as PullRequest.assignees (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.suggestedActors", "the repository's assignable users, which the assignable users entity compares as Repository.assignableUsers (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.baseRef", "the base branch as a Ref, a row the repository refs entity compares; REST gives only base.ref (compared as baseRefName) (card 130); tested by TestPullBranchRefs in internal/github/graphql"},
+	{"PullRequest.headRef", "the head branch as a Ref, null once deleted, a row the repository refs entity compares (card 130); tested by TestPullBranchRefs in internal/github/graphql"},
+	{"PullRequest.checksUrl", "GraphQL only: a web URL built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.checksResourcePath", "GraphQL only: a web path built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.revertUrl", "GraphQL only: a web URL built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.revertResourcePath", "GraphQL only: a web path built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.isMergeQueueEnabled", "GraphQL only: false, as the twin has no merge queue (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"User.pullRequests", "the pull requests a user opened across repositories; REST's nearest is search (out of milestone 4), and each row is the pull request the repository pull requests entity compares (card 130); tested by TestPullReverseConnections in internal/github/graphql"},
 	// Card 085: GraphQL-only fields, and the invitations found by node ID,
 	// on types gqlChecked doesn't check (Team.invitations is the team
 	// invitations entity's), named for the record.

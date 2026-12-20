@@ -67,6 +67,34 @@ func (r *Reader) CommentContentEdits(ctx context.Context, v Viewer, commentID in
 	return e.contentEdits(ctx, `e.comment_id = ?`, c.ID, page)
 }
 
+// ReviewContentEdits is the edits of a review's body, newest first (card
+// 130).
+func (r *Reader) ReviewContentEdits(ctx context.Context, v Viewer, reviewID int64, page projection.PageArgs) (projection.Paged[ContentEdit], error) {
+	rv, err := r.ReviewByID(ctx, v, reviewID) // the viewer must see it
+	if err != nil {
+		return projection.Paged[ContentEdit]{}, err
+	}
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return projection.Paged[ContentEdit]{}, err
+	}
+	return e.contentEdits(ctx, `e.review_id = ?`, rv.ID, page)
+}
+
+// ReviewCommentContentEdits is the edits of a review comment's body, newest
+// first (card 130).
+func (r *Reader) ReviewCommentContentEdits(ctx context.Context, v Viewer, commentID int64, page projection.PageArgs) (projection.Paged[ContentEdit], error) {
+	c, err := r.ReviewCommentByID(ctx, v, commentID) // the viewer must see it
+	if err != nil {
+		return projection.Paged[ContentEdit]{}, err
+	}
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return projection.Paged[ContentEdit]{}, err
+	}
+	return e.contentEdits(ctx, `e.review_comment_id = ?`, c.ID, page)
+}
+
 func (e *env) contentEdits(ctx context.Context, cond string, id int64, page projection.PageArgs) (projection.Paged[ContentEdit], error) {
 	type row struct {
 		ContentEdit

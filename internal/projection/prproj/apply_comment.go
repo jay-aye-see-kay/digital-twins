@@ -254,7 +254,10 @@ func applyReviewCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE review_comments SET body = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`, p.Body, ts(ev), editor, p.Comment)
+	if err := execOne(ctx, tx, `UPDATE review_comments SET body = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`, p.Body, ts(ev), editor, p.Comment); err != nil {
+		return err
+	}
+	return recordEditOf(ctx, tx, ev, editOfReviewComment, p.Comment)
 }
 
 // applyReviewEdited changes a review's body; its updated_at is bumpRules'.
@@ -263,7 +266,10 @@ func applyReviewEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE reviews SET body = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`, p.Body, ts(ev), editor, p.Review)
+	if err := execOne(ctx, tx, `UPDATE reviews SET body = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`, p.Body, ts(ev), editor, p.Review); err != nil {
+		return err
+	}
+	return recordEditOf(ctx, tx, ev, editOfReview, p.Review)
 }
 
 // applyReviewCommentDeleted removes the comment and its reactions, the
