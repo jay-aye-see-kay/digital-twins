@@ -241,6 +241,22 @@ var gqlUnmatched = []reasoned{
 	{"User.projectsResourcePath", "GraphQL only: a web path built from the login; tested in internal/github/graphql"},
 	{"User.repositoriesContributedTo", "GraphQL only: REST lists no contributions; the believed rule is User.repositories' collaborator affiliation, which the user repositories entity compares; tested in internal/github/graphql"},
 	{"User.topRepositories", "GraphQL only: REST lists no contributions; the believed rule is User.repositories' owner and collaborator affiliations, which the user repositories entity compares; tested in internal/github/graphql"},
+	// Card 129: what the viewer can do on a pull request.
+	{"PullRequest.viewerDidAuthor", "GraphQL only: whether the viewer wrote it, from the author REST's user field shows; tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerCanUpdate", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCannotUpdateReasons", "GraphQL only: why viewerCanUpdate is false (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerCanClose", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanReopen", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanLabel", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanAssign", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanReact", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanSubscribe", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanEnableAutoMerge", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
+	{"PullRequest.viewerCanDisableAutoMerge", "GraphQL only: false, as auto-merge is never enabled (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerSubscription", "GraphQL only: the viewer's thread subscription (card 129), which REST reads only through notifications (out of scope); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.isReadByViewer", "GraphQL only: null, as the twin has no notifications (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerLatestReview", "GraphQL only: the viewer's latest submitted review, a row the reviews entity compares (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerLatestReviewRequest", "GraphQL only: the request of the viewer, a row the review requests entity compares (card 129); tested by TestPullViewerFields in internal/github/graphql"},
 	// Card 085: GraphQL-only fields, and the invitations found by node ID,
 	// on types gqlChecked doesn't check (Team.invitations is the team
 	// invitations entity's), named for the record.

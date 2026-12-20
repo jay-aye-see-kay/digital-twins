@@ -1835,6 +1835,10 @@ func (UnimplementedPullRequest) HeadRepositoryOwner(ctx context.Context, obj *mo
 	var zero model.RepositoryOwner
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) IsReadByViewer(ctx context.Context, obj *model.PullRequest) (*bool, error) {
+	var zero *bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) Labels(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder) (*model.LabelConnection, error) {
 	var zero *model.LabelConnection
 	return zero, notImplemented(ctx)
@@ -1875,6 +1879,62 @@ func (UnimplementedPullRequest) TimelineItems(ctx context.Context, obj *model.Pu
 	var zero *model.PullRequestTimelineItemsConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanClose(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanDisableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanEnableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanLabel(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanReact(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanReopen(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanSubscribe(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCanUpdate(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequest) ([]model.CommentCannotUpdateReason, error) {
+	var zero []model.CommentCannotUpdateReason
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerDidAuthor(ctx context.Context, obj *model.PullRequest) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerLatestReview(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReview, error) {
+	var zero *model.PullRequestReview
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerLatestReviewRequest(ctx context.Context, obj *model.PullRequest) (*model.ReviewRequest, error) {
+	var zero *model.ReviewRequest
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error) {
+	var zero *model.SubscriptionState
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReview) Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error) {
 	var zero *model.PullRequestReviewCommentConnection
 	return zero, notImplemented(ctx)
@@ -1893,6 +1953,34 @@ func (UnimplementedPullRequestReview) ReactionGroups(ctx context.Context, obj *m
 }
 func (UnimplementedPullRequestReview) Reactions(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
 	var zero *model.ReactionConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCanDelete(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCanReact(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCanUnminimize(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCanUpdate(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequestReview) ([]model.CommentCannotUpdateReason, error) {
+	var zero []model.CommentCannotUpdateReason
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReview) ViewerDidAuthor(ctx context.Context, obj *model.PullRequestReview) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReviewComment) Commit(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Commit, error) {
@@ -1923,12 +2011,52 @@ func (UnimplementedPullRequestReviewComment) ReplyTo(ctx context.Context, obj *m
 	var zero *model.PullRequestReviewComment
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequestReviewComment) ViewerCanDelete(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerCanReact(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerCanUnminimize(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerCanUpdate(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequestReviewComment) ([]model.CommentCannotUpdateReason, error) {
+	var zero []model.CommentCannotUpdateReason
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewComment) ViewerDidAuthor(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReviewThread) Comments(ctx context.Context, obj *model.PullRequestReviewThread, after *string, before *string, first *int, last *int, skip *int) (*model.PullRequestReviewCommentConnection, error) {
 	var zero *model.PullRequestReviewCommentConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequestReviewThread) PullRequest(ctx context.Context, obj *model.PullRequestReviewThread) (*model.PullRequest, error) {
 	var zero *model.PullRequest
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewThread) ViewerCanReply(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewThread) ViewerCanResolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequestReviewThread) ViewerCanUnresolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedQuery) CodeOfConduct(ctx context.Context, key string) (*model.CodeOfConduct, error) {

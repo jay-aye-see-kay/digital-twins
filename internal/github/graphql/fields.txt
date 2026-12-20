@@ -1866,3 +1866,43 @@ ConvertedFromDraftEvent.wasAutomated
 PullRequestRevisionMarker.createdAt
 PullRequestRevisionMarker.lastSeenCommit
 PullRequestRevisionMarker.pullRequest
+
+# Card 129: what the viewer can do on a pull request, its reviews, review
+# comments and threads, from the rules the writes check
+# (resolver_pr_viewer.go); the viewer's latest review and review request,
+# their subscription, and isReadByViewer (null: no notifications). The
+# merge texts, viewerCanUpdateBranch, viewerCanMergeAsAdmin,
+# viewerCanEditFiles, viewerCanApplySuggestion and viewerCanDeleteHeadRef
+# are card 129b's; PullRequestThread is reached by no field the twin serves.
+PullRequest.viewerDidAuthor
+PullRequest.viewerCanUpdate
+PullRequest.viewerCannotUpdateReasons
+PullRequest.viewerCanClose
+PullRequest.viewerCanReopen
+PullRequest.viewerCanLabel
+PullRequest.viewerCanAssign
+PullRequest.viewerCanReact
+PullRequest.viewerCanSubscribe
+PullRequest.viewerSubscription
+PullRequest.isReadByViewer
+PullRequest.viewerLatestReview
+PullRequest.viewerLatestReviewRequest
+PullRequest.viewerCanEnableAutoMerge
+PullRequest.viewerCanDisableAutoMerge
+PullRequestReview.viewerDidAuthor
+PullRequestReview.viewerCanUpdate
+PullRequestReview.viewerCannotUpdateReasons
+PullRequestReview.viewerCanDelete
+PullRequestReview.viewerCanReact
+PullRequestReview.viewerCanMinimize
+PullRequestReview.viewerCanUnminimize
+PullRequestReviewComment.viewerDidAuthor
+PullRequestReviewComment.viewerCanUpdate
+PullRequestReviewComment.viewerCannotUpdateReasons
+PullRequestReviewComment.viewerCanDelete
+PullRequestReviewComment.viewerCanReact
+PullRequestReviewComment.viewerCanMinimize
+PullRequestReviewComment.viewerCanUnminimize
+PullRequestReviewThread.viewerCanReply
+PullRequestReviewThread.viewerCanResolve
+PullRequestReviewThread.viewerCanUnresolve

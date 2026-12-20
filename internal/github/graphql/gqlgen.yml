@@ -304,6 +304,23 @@ models:
       headRepositoryOwner: { resolver: true }
       # Card 128: the timeline.
       timelineItems: { resolver: true }
+      # Card 129: what the viewer can do, their latest review and request,
+      # and their subscription.
+      viewerDidAuthor: { resolver: true }
+      viewerCanUpdate: { resolver: true }
+      viewerCannotUpdateReasons: { resolver: true }
+      viewerCanClose: { resolver: true }
+      viewerCanReopen: { resolver: true }
+      viewerCanLabel: { resolver: true }
+      viewerCanAssign: { resolver: true }
+      viewerCanReact: { resolver: true }
+      viewerCanSubscribe: { resolver: true }
+      viewerSubscription: { resolver: true }
+      isReadByViewer: { resolver: true }
+      viewerLatestReview: { resolver: true }
+      viewerLatestReviewRequest: { resolver: true }
+      viewerCanEnableAutoMerge: { resolver: true }
+      viewerCanDisableAutoMerge: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
   ReviewDismissedEvent:
     fields:
@@ -336,10 +353,22 @@ models:
       reactionGroups: { resolver: true }
       pullRequest: { resolver: true }
       commit: { resolver: true }
+      # Card 129: what the viewer can do.
+      viewerDidAuthor: { resolver: true }
+      viewerCanUpdate: { resolver: true }
+      viewerCannotUpdateReasons: { resolver: true }
+      viewerCanDelete: { resolver: true }
+      viewerCanReact: { resolver: true }
+      viewerCanMinimize: { resolver: true }
+      viewerCanUnminimize: { resolver: true }
   PullRequestReviewThread:
     fields:
       comments: { resolver: true }
       pullRequest: { resolver: true }
+      # Card 129: what the viewer can do.
+      viewerCanReply: { resolver: true }
+      viewerCanResolve: { resolver: true }
+      viewerCanUnresolve: { resolver: true }
   PullRequestReviewComment:
     fields:
       reactions: { resolver: true }
@@ -349,6 +378,14 @@ models:
       commit: { resolver: true }
       originalCommit: { resolver: true }
       pullRequest: { resolver: true }
+      # Card 129: what the viewer can do.
+      viewerDidAuthor: { resolver: true }
+      viewerCanUpdate: { resolver: true }
+      viewerCannotUpdateReasons: { resolver: true }
+      viewerCanDelete: { resolver: true }
+      viewerCanReact: { resolver: true }
+      viewerCanMinimize: { resolver: true }
+      viewerCanUnminimize: { resolver: true }
   Commit:
     fields:
       parents: { resolver: true }

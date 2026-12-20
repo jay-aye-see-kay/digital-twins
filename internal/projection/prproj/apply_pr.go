@@ -302,7 +302,10 @@ func requestReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo stri
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO pull_review_requests (pull_id, user_id, seq) VALUES (?, ?, ?)`, id, user, ev.Seq)
+	if err := execOne(ctx, tx, `INSERT INTO pull_review_requests (pull_id, user_id, seq) VALUES (?, ?, ?)`, id, user, ev.Seq); err != nil {
+		return err
+	}
+	return subscribeLogin(ctx, tx, ev, repo, number, login)
 }
 
 func withdrawReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number int, login string) error {

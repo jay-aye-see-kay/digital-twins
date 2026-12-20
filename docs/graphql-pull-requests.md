@@ -153,9 +153,35 @@ Keyed cursors are made by `projection.Paginate` (now with an optional second key
 
 `PullRequest.timelineItems` (card 128, `resolver_pull_timeline.go`) serves the issue timeline's events and comments with the pull request's reviews (the viewer's own pending one included), review threads, commits and own events (merged, review requested and removed, review dismissed, ready for review, convert to draft, base ref changed, head and base ref force-pushed, head ref deleted), with the issue timeline's arguments (`itemTypes`, `since`, `skip`, keyed cursors) and counts. Where each item sits, which types are provably never there (empty under `itemTypes`) and what answers `NOT_IMPLEMENTED` (an empty `itemTypes`, the connection's `updatedAt`): [the timeline](domain-pull-requests.md#the-timeline). `ReviewDismissedEvent.dismissalMessageHTML` and `pullRequestCommit` are served (card 128b). Ref fields (`MergedEvent.mergeRef`, the force pushes' `ref`, `HeadRefDeletedEvent.headRef`) read the ref as it is now, null if it is gone; event `url`s are the pull request's web URL with `#event-<id>` (believed).
 
+## What the viewer can do
+
+Card 129 (`resolver_pr_viewer.go`, believed throughout: no capture selects one of these fields). Each `viewerCan*` on `PullRequest`, `PullRequestReview`, `PullRequestReviewComment` and `PullRequestReviewThread` is what the matching write would do, from the same rules (`prdomain.Standing`, `reviewwrite`, the mutations' guards): true where it is accepted, false where it is refused or GitHub evidently can't (no login, an archived repository, already in that state), and `NOT_IMPLEMENTED` where the write's own outcome isn't modelled. `TestPullViewerCanAskThenTry` asks every persona (write, maintain, admin, base read, a non-member, the bot) each field and then tries the write, in the base world, an archived repository and locked conversations, and fails where they disagree.
+
+| Field | True when | `NOT_IMPLEMENTED` for |
+| --- | --- | --- |
+| `PullRequest.viewerCanUpdate`, `viewerCannotUpdateReasons` | the author or write |  |
+| `viewerCanClose` / `viewerCanReopen` | the author or write, open / closed and not merged, its head branch not deleted and present, no other open pull request on the same branches | reopening a head in a fork |
+| `viewerCanLabel`, `viewerCanAssign` | triage |  |
+| `viewerCanReact` (all four types) | signed in; a published review or comment | a locked conversation for a viewer without write (the twin's reaction write ignores the lock) |
+| `viewerCanSubscribe` | signed in, not an App |  |
+| `viewerCanEnableAutoMerge` | never (refused without write, unless open and ready, when the repository doesn't allow it, or while the pull request is `CLEAN`) | any other merge state (the mutation isn't), `includeStack` |
+| `viewerCanDisableAutoMerge` | never (auto-merge is never enabled) | `includeStack` |
+| `PullRequestReview.viewerCanUpdate` | its author, submitted | its author's pending review; someone else's for a viewer with write |
+| `PullRequestReview.viewerCanDelete` | its author, pending |  |
+| `PullRequestReviewComment.viewerCanUpdate` | its author, published | a pending comment; an admin on someone else's |
+| `PullRequestReviewComment.viewerCanDelete` | its author or write, published | a pending comment; a thread's first comment with replies |
+| `viewerCanMinimize` (reviews, review comments) | never | the author or write (`minimizeComment` hides only issue comments in the twin) |
+| `viewerCanUnminimize` | never (nothing of theirs is minimized) |  |
+| `PullRequestReviewThread.viewerCanResolve` / `viewerCanUnresolve` | the pull request's author or write, while unresolved / resolved | a thread of a pending review |
+| `viewerCanReply` | signed in; write in a locked conversation | a thread of a pending review; the viewer's pending review started on an earlier head; a team asked to review and no pending review |
+
+An App's installation token is `NOT_IMPLEMENTED` on every `viewerCan*` and `viewerCannotUpdateReasons` (the bot's pull request writes aren't modelled), as is a viewer the repository's owner blocked. `viewerCannotUpdateReasons` is `[]`, `LOGIN_REQUIRED`, `ARCHIVED` or `INSUFFICIENT_ACCESS`, as an issue's.
+
+The rest: `viewerDidAuthor` is a login match. `viewerSubscription` is the pull request's issue thread subscription, as an issue's (card 101): the author, commenters, assignees, the mentioned, and now reviewers and users asked to review are subscribed by those causes; `updateSubscription` takes a pull request. Without a subscription of their own, while a team is asked to review, it is `NOT_IMPLEMENTED` (which members GitHub subscribes isn't known). `isReadByViewer` is null (no notifications). `viewerLatestReview` is the viewer's latest submitted review, dismissed included, or null; `NOT_IMPLEMENTED` while they have a pending one. `viewerLatestReviewRequest` is the request of the viewer by name, else null; `NOT_IMPLEMENTED` while a team is asked. The merge texts, `viewerCanUpdateBranch`, `viewerCanMergeAsAdmin`, `viewerCanEditFiles`, `viewerCanApplySuggestion` and `viewerCanDeleteHeadRef` are card 129b's; `PullRequestThread` is reached by no served field (card 130). What to capture: [backlog](../tasks/backlog/capture-pull-viewer-fields.md).
+
 ## Not implemented
 
-Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, the `viewer*` fields, reaction group users and reactors beyond `totalCount`, commit stats, signatures and checks, and node IDs of labels, milestones, review requests, reactions and commits.
+Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, the `viewer*` fields of [card 129b](../tasks/ready/129b-graphql-pull-merge-viewer-fields.md), reaction group users and reactors beyond `totalCount`, commit stats, signatures and checks, and node IDs of labels, milestones, review requests, reactions and commits.
 
 ## What is observed, what is believed
 

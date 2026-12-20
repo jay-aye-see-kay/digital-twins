@@ -10397,6 +10397,7 @@ type PullRequestResolver interface {
 
 	HeadRepositoryOwner(ctx context.Context, obj *model.PullRequest) (model.RepositoryOwner, error)
 
+	IsReadByViewer(ctx context.Context, obj *model.PullRequest) (*bool, error)
 	Labels(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder) (*model.LabelConnection, error)
 
 	LatestOpinionatedReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, writersOnly *bool) (*model.PullRequestReviewConnection, error)
@@ -10411,6 +10412,26 @@ type PullRequestResolver interface {
 	Reviews(ctx context.Context, obj *model.PullRequest, after *string, author *string, before *string, first *int, last *int, states []model.PullRequestReviewState) (*model.PullRequestReviewConnection, error)
 
 	TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error)
+
+	ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error)
+	ViewerCanClose(ctx context.Context, obj *model.PullRequest) (bool, error)
+
+	ViewerCanDisableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error)
+
+	ViewerCanEnableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error)
+	ViewerCanLabel(ctx context.Context, obj *model.PullRequest) (bool, error)
+
+	ViewerCanReact(ctx context.Context, obj *model.PullRequest) (bool, error)
+	ViewerCanReopen(ctx context.Context, obj *model.PullRequest) (bool, error)
+	ViewerCanSubscribe(ctx context.Context, obj *model.PullRequest) (bool, error)
+	ViewerCanUpdate(ctx context.Context, obj *model.PullRequest) (bool, error)
+
+	ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequest) ([]model.CommentCannotUpdateReason, error)
+	ViewerDidAuthor(ctx context.Context, obj *model.PullRequest) (bool, error)
+	ViewerLatestReview(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReview, error)
+	ViewerLatestReviewRequest(ctx context.Context, obj *model.PullRequest) (*model.ReviewRequest, error)
+
+	ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error)
 }
 type PullRequestReviewResolver interface {
 	Comments(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, first *int, last *int) (*model.PullRequestReviewCommentConnection, error)
@@ -10419,6 +10440,14 @@ type PullRequestReviewResolver interface {
 	PullRequest(ctx context.Context, obj *model.PullRequestReview) (*model.PullRequest, error)
 	ReactionGroups(ctx context.Context, obj *model.PullRequestReview) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequestReview, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
+
+	ViewerCanDelete(ctx context.Context, obj *model.PullRequestReview) (bool, error)
+	ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReview) (bool, error)
+	ViewerCanReact(ctx context.Context, obj *model.PullRequestReview) (bool, error)
+	ViewerCanUnminimize(ctx context.Context, obj *model.PullRequestReview) (bool, error)
+	ViewerCanUpdate(ctx context.Context, obj *model.PullRequestReview) (bool, error)
+	ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequestReview) ([]model.CommentCannotUpdateReason, error)
+	ViewerDidAuthor(ctx context.Context, obj *model.PullRequestReview) (bool, error)
 }
 type PullRequestReviewCommentResolver interface {
 	Commit(ctx context.Context, obj *model.PullRequestReviewComment) (*model.Commit, error)
@@ -10430,11 +10459,23 @@ type PullRequestReviewCommentResolver interface {
 	ReactionGroups(ctx context.Context, obj *model.PullRequestReviewComment) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequestReviewComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
 	ReplyTo(ctx context.Context, obj *model.PullRequestReviewComment) (*model.PullRequestReviewComment, error)
+
+	ViewerCanDelete(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
+	ViewerCanMinimize(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
+	ViewerCanReact(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
+	ViewerCanUnminimize(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
+	ViewerCanUpdate(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
+	ViewerCannotUpdateReasons(ctx context.Context, obj *model.PullRequestReviewComment) ([]model.CommentCannotUpdateReason, error)
+	ViewerDidAuthor(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error)
 }
 type PullRequestReviewThreadResolver interface {
 	Comments(ctx context.Context, obj *model.PullRequestReviewThread, after *string, before *string, first *int, last *int, skip *int) (*model.PullRequestReviewCommentConnection, error)
 
 	PullRequest(ctx context.Context, obj *model.PullRequestReviewThread) (*model.PullRequest, error)
+
+	ViewerCanReply(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
+	ViewerCanResolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
+	ViewerCanUnresolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
 }
 type QueryResolver interface {
 	CodeOfConduct(ctx context.Context, key string) (*model.CodeOfConduct, error)
@@ -289317,7 +289358,7 @@ func (ec *executionContext) _PullRequest_isReadByViewer(ctx context.Context, fie
 			return ec.fieldContext_PullRequest_isReadByViewer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsReadByViewer, nil
+			return ec.Resolvers.PullRequest().IsReadByViewer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
@@ -289328,7 +289369,7 @@ func (ec *executionContext) _PullRequest_isReadByViewer(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_isReadByViewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_labels(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -290946,7 +290987,7 @@ func (ec *executionContext) _PullRequest_viewerCanAssign(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_viewerCanAssign(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanAssign, nil
+			return ec.Resolvers.PullRequest().ViewerCanAssign(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -290957,7 +290998,7 @@ func (ec *executionContext) _PullRequest_viewerCanAssign(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanAssign(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanClose(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -290969,7 +291010,7 @@ func (ec *executionContext) _PullRequest_viewerCanClose(ctx context.Context, fie
 			return ec.fieldContext_PullRequest_viewerCanClose(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanClose, nil
+			return ec.Resolvers.PullRequest().ViewerCanClose(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -290980,7 +291021,7 @@ func (ec *executionContext) _PullRequest_viewerCanClose(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanClose(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanDeleteHeadRef(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291015,7 +291056,8 @@ func (ec *executionContext) _PullRequest_viewerCanDisableAutoMerge(ctx context.C
 			return ec.fieldContext_PullRequest_viewerCanDisableAutoMerge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanDisableAutoMerge, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ViewerCanDisableAutoMerge(ctx, obj, fc.Args["includeStack"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291029,8 +291071,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerCanDisableAutoMerge(c
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
 		},
@@ -291081,7 +291123,8 @@ func (ec *executionContext) _PullRequest_viewerCanEnableAutoMerge(ctx context.Co
 			return ec.fieldContext_PullRequest_viewerCanEnableAutoMerge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanEnableAutoMerge, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ViewerCanEnableAutoMerge(ctx, obj, fc.Args["includeStack"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291095,8 +291138,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerCanEnableAutoMerge(ct
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
 		},
@@ -291124,7 +291167,7 @@ func (ec *executionContext) _PullRequest_viewerCanLabel(ctx context.Context, fie
 			return ec.fieldContext_PullRequest_viewerCanLabel(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanLabel, nil
+			return ec.Resolvers.PullRequest().ViewerCanLabel(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291135,7 +291178,7 @@ func (ec *executionContext) _PullRequest_viewerCanLabel(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanLabel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanMergeAsAdmin(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291170,7 +291213,7 @@ func (ec *executionContext) _PullRequest_viewerCanReact(ctx context.Context, fie
 			return ec.fieldContext_PullRequest_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.PullRequest().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291181,7 +291224,7 @@ func (ec *executionContext) _PullRequest_viewerCanReact(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanReopen(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291193,7 +291236,7 @@ func (ec *executionContext) _PullRequest_viewerCanReopen(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_viewerCanReopen(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReopen, nil
+			return ec.Resolvers.PullRequest().ViewerCanReopen(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291204,7 +291247,7 @@ func (ec *executionContext) _PullRequest_viewerCanReopen(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanReopen(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanSubscribe(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291216,7 +291259,7 @@ func (ec *executionContext) _PullRequest_viewerCanSubscribe(ctx context.Context,
 			return ec.fieldContext_PullRequest_viewerCanSubscribe(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanSubscribe, nil
+			return ec.Resolvers.PullRequest().ViewerCanSubscribe(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291227,7 +291270,7 @@ func (ec *executionContext) _PullRequest_viewerCanSubscribe(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanSubscribe(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanUpdate(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291239,7 +291282,7 @@ func (ec *executionContext) _PullRequest_viewerCanUpdate(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_viewerCanUpdate(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdate, nil
+			return ec.Resolvers.PullRequest().ViewerCanUpdate(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291250,7 +291293,7 @@ func (ec *executionContext) _PullRequest_viewerCanUpdate(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCanUpdate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerCanUpdateBranch(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291285,7 +291328,7 @@ func (ec *executionContext) _PullRequest_viewerCannotUpdateReasons(ctx context.C
 			return ec.fieldContext_PullRequest_viewerCannotUpdateReasons(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCannotUpdateReasons, nil
+			return ec.Resolvers.PullRequest().ViewerCannotUpdateReasons(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []model.CommentCannotUpdateReason) graphql.Marshaler {
@@ -291296,7 +291339,7 @@ func (ec *executionContext) _PullRequest_viewerCannotUpdateReasons(ctx context.C
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerCannotUpdateReasons(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "CommentCannotUpdateReason")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "CommentCannotUpdateReason")
 }
 
 func (ec *executionContext) _PullRequest_viewerDidAuthor(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291308,7 +291351,7 @@ func (ec *executionContext) _PullRequest_viewerDidAuthor(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_viewerDidAuthor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerDidAuthor, nil
+			return ec.Resolvers.PullRequest().ViewerDidAuthor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -291319,7 +291362,7 @@ func (ec *executionContext) _PullRequest_viewerDidAuthor(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerDidAuthor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequest_viewerLatestReview(ctx context.Context, field graphql.CollectedField, obj *model.PullRequest) (ret graphql.Marshaler) {
@@ -291331,7 +291374,7 @@ func (ec *executionContext) _PullRequest_viewerLatestReview(ctx context.Context,
 			return ec.fieldContext_PullRequest_viewerLatestReview(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerLatestReview, nil
+			return ec.Resolvers.PullRequest().ViewerLatestReview(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestReview) graphql.Marshaler {
@@ -291345,8 +291388,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerLatestReview(_ contex
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestReview(ctx, field)
 		},
@@ -291363,7 +291406,7 @@ func (ec *executionContext) _PullRequest_viewerLatestReviewRequest(ctx context.C
 			return ec.fieldContext_PullRequest_viewerLatestReviewRequest(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerLatestReviewRequest, nil
+			return ec.Resolvers.PullRequest().ViewerLatestReviewRequest(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReviewRequest) graphql.Marshaler {
@@ -291377,8 +291420,8 @@ func (ec *executionContext) fieldContext_PullRequest_viewerLatestReviewRequest(_
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReviewRequest(ctx, field)
 		},
@@ -291481,7 +291524,7 @@ func (ec *executionContext) _PullRequest_viewerSubscription(ctx context.Context,
 			return ec.fieldContext_PullRequest_viewerSubscription(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerSubscription, nil
+			return ec.Resolvers.PullRequest().ViewerSubscription(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SubscriptionState) graphql.Marshaler {
@@ -291492,7 +291535,7 @@ func (ec *executionContext) _PullRequest_viewerSubscription(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_viewerSubscription(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "SubscriptionState")
+	return graphql.NewScalarFieldContext("PullRequest", field, true, true, "SubscriptionState")
 }
 
 func (ec *executionContext) _PullRequestChangedFile_additions(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestChangedFile) (ret graphql.Marshaler) {
@@ -293697,7 +293740,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanDelete(ctx context.Conte
 			return ec.fieldContext_PullRequestReview_viewerCanDelete(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanDelete, nil
+			return ec.Resolvers.PullRequestReview().ViewerCanDelete(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293708,7 +293751,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanDelete(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCanDelete(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerCanMinimize(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293720,7 +293763,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanMinimize(ctx context.Con
 			return ec.fieldContext_PullRequestReview_viewerCanMinimize(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanMinimize, nil
+			return ec.Resolvers.PullRequestReview().ViewerCanMinimize(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293731,7 +293774,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanMinimize(ctx context.Con
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCanMinimize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerCanReact(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293743,7 +293786,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanReact(ctx context.Contex
 			return ec.fieldContext_PullRequestReview_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.PullRequestReview().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293754,7 +293797,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanReact(ctx context.Contex
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerCanUnminimize(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293766,7 +293809,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanUnminimize(ctx context.C
 			return ec.fieldContext_PullRequestReview_viewerCanUnminimize(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUnminimize, nil
+			return ec.Resolvers.PullRequestReview().ViewerCanUnminimize(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293777,7 +293820,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanUnminimize(ctx context.C
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCanUnminimize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerCanUpdate(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293789,7 +293832,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanUpdate(ctx context.Conte
 			return ec.fieldContext_PullRequestReview_viewerCanUpdate(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdate, nil
+			return ec.Resolvers.PullRequestReview().ViewerCanUpdate(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293800,7 +293843,7 @@ func (ec *executionContext) _PullRequestReview_viewerCanUpdate(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCanUpdate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerCannotUpdateReasons(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293812,7 +293855,7 @@ func (ec *executionContext) _PullRequestReview_viewerCannotUpdateReasons(ctx con
 			return ec.fieldContext_PullRequestReview_viewerCannotUpdateReasons(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCannotUpdateReasons, nil
+			return ec.Resolvers.PullRequestReview().ViewerCannotUpdateReasons(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []model.CommentCannotUpdateReason) graphql.Marshaler {
@@ -293823,7 +293866,7 @@ func (ec *executionContext) _PullRequestReview_viewerCannotUpdateReasons(ctx con
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerCannotUpdateReasons(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "CommentCannotUpdateReason")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "CommentCannotUpdateReason")
 }
 
 func (ec *executionContext) _PullRequestReview_viewerDidAuthor(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReview) (ret graphql.Marshaler) {
@@ -293835,7 +293878,7 @@ func (ec *executionContext) _PullRequestReview_viewerDidAuthor(ctx context.Conte
 			return ec.fieldContext_PullRequestReview_viewerDidAuthor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerDidAuthor, nil
+			return ec.Resolvers.PullRequestReview().ViewerDidAuthor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -293846,7 +293889,7 @@ func (ec *executionContext) _PullRequestReview_viewerDidAuthor(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReview_viewerDidAuthor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReview", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReview", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_author(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -294978,7 +295021,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanDelete(ctx contex
 			return ec.fieldContext_PullRequestReviewComment_viewerCanDelete(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanDelete, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCanDelete(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -294989,7 +295032,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanDelete(ctx contex
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCanDelete(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerCanMinimize(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295001,7 +295044,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanMinimize(ctx cont
 			return ec.fieldContext_PullRequestReviewComment_viewerCanMinimize(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanMinimize, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCanMinimize(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -295012,7 +295055,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanMinimize(ctx cont
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCanMinimize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerCanReact(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295024,7 +295067,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanReact(ctx context
 			return ec.fieldContext_PullRequestReviewComment_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -295035,7 +295078,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanReact(ctx context
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerCanUnminimize(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295047,7 +295090,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanUnminimize(ctx co
 			return ec.fieldContext_PullRequestReviewComment_viewerCanUnminimize(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUnminimize, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCanUnminimize(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -295058,7 +295101,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanUnminimize(ctx co
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCanUnminimize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerCanUpdate(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295070,7 +295113,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanUpdate(ctx contex
 			return ec.fieldContext_PullRequestReviewComment_viewerCanUpdate(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUpdate, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCanUpdate(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -295081,7 +295124,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCanUpdate(ctx contex
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCanUpdate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerCannotUpdateReasons(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295093,7 +295136,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCannotUpdateReasons(
 			return ec.fieldContext_PullRequestReviewComment_viewerCannotUpdateReasons(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCannotUpdateReasons, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerCannotUpdateReasons(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []model.CommentCannotUpdateReason) graphql.Marshaler {
@@ -295104,7 +295147,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerCannotUpdateReasons(
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerCannotUpdateReasons(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "CommentCannotUpdateReason")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "CommentCannotUpdateReason")
 }
 
 func (ec *executionContext) _PullRequestReviewComment_viewerDidAuthor(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewComment) (ret graphql.Marshaler) {
@@ -295116,7 +295159,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerDidAuthor(ctx contex
 			return ec.fieldContext_PullRequestReviewComment_viewerDidAuthor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerDidAuthor, nil
+			return ec.Resolvers.PullRequestReviewComment().ViewerDidAuthor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -295127,7 +295170,7 @@ func (ec *executionContext) _PullRequestReviewComment_viewerDidAuthor(ctx contex
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewComment_viewerDidAuthor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewCommentConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewCommentConnection) (ret graphql.Marshaler) {
@@ -296001,7 +296044,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanReply(ctx context.
 			return ec.fieldContext_PullRequestReviewThread_viewerCanReply(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReply, nil
+			return ec.Resolvers.PullRequestReviewThread().ViewerCanReply(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -296012,7 +296055,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanReply(ctx context.
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewThread_viewerCanReply(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewThread_viewerCanResolve(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewThread) (ret graphql.Marshaler) {
@@ -296024,7 +296067,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanResolve(ctx contex
 			return ec.fieldContext_PullRequestReviewThread_viewerCanResolve(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanResolve, nil
+			return ec.Resolvers.PullRequestReviewThread().ViewerCanResolve(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -296035,7 +296078,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanResolve(ctx contex
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewThread_viewerCanResolve(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewThread_viewerCanUnresolve(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewThread) (ret graphql.Marshaler) {
@@ -296047,7 +296090,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanUnresolve(ctx cont
 			return ec.fieldContext_PullRequestReviewThread_viewerCanUnresolve(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanUnresolve, nil
+			return ec.Resolvers.PullRequestReviewThread().ViewerCanUnresolve(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -296058,7 +296101,7 @@ func (ec *executionContext) _PullRequestReviewThread_viewerCanUnresolve(ctx cont
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestReviewThread_viewerCanUnresolve(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestReviewThread", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestReviewThreadConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestReviewThreadConnection) (ret graphql.Marshaler) {
@@ -446459,10 +446502,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isReadByViewer":
-			out.Values[i] = ec._PullRequest_isReadByViewer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_isReadByViewer(ctx, field, obj)
+				})
 		case "labels":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -446724,90 +446768,103 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanAssign":
-			out.Values[i] = ec._PullRequest_viewerCanAssign(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanAssign(ctx, field, obj)
+				})
 		case "viewerCanClose":
-			out.Values[i] = ec._PullRequest_viewerCanClose(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanClose(ctx, field, obj)
+				})
 		case "viewerCanDeleteHeadRef":
 			out.Values[i] = ec._PullRequest_viewerCanDeleteHeadRef(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanDisableAutoMerge":
-			out.Values[i] = ec._PullRequest_viewerCanDisableAutoMerge(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanDisableAutoMerge(ctx, field, obj)
+				})
 		case "viewerCanEditFiles":
 			out.Values[i] = ec._PullRequest_viewerCanEditFiles(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanEnableAutoMerge":
-			out.Values[i] = ec._PullRequest_viewerCanEnableAutoMerge(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanEnableAutoMerge(ctx, field, obj)
+				})
 		case "viewerCanLabel":
-			out.Values[i] = ec._PullRequest_viewerCanLabel(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanLabel(ctx, field, obj)
+				})
 		case "viewerCanMergeAsAdmin":
 			out.Values[i] = ec._PullRequest_viewerCanMergeAsAdmin(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReact":
-			out.Values[i] = ec._PullRequest_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanReopen":
-			out.Values[i] = ec._PullRequest_viewerCanReopen(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanReopen(ctx, field, obj)
+				})
 		case "viewerCanSubscribe":
-			out.Values[i] = ec._PullRequest_viewerCanSubscribe(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanSubscribe(ctx, field, obj)
+				})
 		case "viewerCanUpdate":
-			out.Values[i] = ec._PullRequest_viewerCanUpdate(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCanUpdate(ctx, field, obj)
+				})
 		case "viewerCanUpdateBranch":
 			out.Values[i] = ec._PullRequest_viewerCanUpdateBranch(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCannotUpdateReasons":
-			out.Values[i] = ec._PullRequest_viewerCannotUpdateReasons(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerCannotUpdateReasons(ctx, field, obj)
+				})
 		case "viewerDidAuthor":
-			out.Values[i] = ec._PullRequest_viewerDidAuthor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerDidAuthor(ctx, field, obj)
+				})
 		case "viewerLatestReview":
-			out.Values[i] = ec._PullRequest_viewerLatestReview(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerLatestReview(ctx, field, obj)
+				})
 		case "viewerLatestReviewRequest":
-			out.Values[i] = ec._PullRequest_viewerLatestReviewRequest(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerLatestReviewRequest(ctx, field, obj)
+				})
 		case "viewerMergeBodyText":
 			out.Values[i] = ec._PullRequest_viewerMergeBodyText(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -446819,10 +446876,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerSubscription":
-			out.Values[i] = ec._PullRequest_viewerSubscription(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_viewerSubscription(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -447588,40 +447646,47 @@ func (ec *executionContext) _PullRequestReview(ctx context.Context, sel ast.Sele
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanDelete":
-			out.Values[i] = ec._PullRequestReview_viewerCanDelete(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCanDelete(ctx, field, obj)
+				})
 		case "viewerCanMinimize":
-			out.Values[i] = ec._PullRequestReview_viewerCanMinimize(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCanMinimize(ctx, field, obj)
+				})
 		case "viewerCanReact":
-			out.Values[i] = ec._PullRequestReview_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanUnminimize":
-			out.Values[i] = ec._PullRequestReview_viewerCanUnminimize(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCanUnminimize(ctx, field, obj)
+				})
 		case "viewerCanUpdate":
-			out.Values[i] = ec._PullRequestReview_viewerCanUpdate(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCanUpdate(ctx, field, obj)
+				})
 		case "viewerCannotUpdateReasons":
-			out.Values[i] = ec._PullRequestReview_viewerCannotUpdateReasons(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerCannotUpdateReasons(ctx, field, obj)
+				})
 		case "viewerDidAuthor":
-			out.Values[i] = ec._PullRequestReview_viewerDidAuthor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReview_viewerDidAuthor(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -447873,40 +447938,47 @@ func (ec *executionContext) _PullRequestReviewComment(ctx context.Context, sel a
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanDelete":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCanDelete(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCanDelete(ctx, field, obj)
+				})
 		case "viewerCanMinimize":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCanMinimize(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCanMinimize(ctx, field, obj)
+				})
 		case "viewerCanReact":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanUnminimize":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCanUnminimize(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCanUnminimize(ctx, field, obj)
+				})
 		case "viewerCanUpdate":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCanUpdate(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCanUpdate(ctx, field, obj)
+				})
 		case "viewerCannotUpdateReasons":
-			out.Values[i] = ec._PullRequestReviewComment_viewerCannotUpdateReasons(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerCannotUpdateReasons(ctx, field, obj)
+				})
 		case "viewerDidAuthor":
-			out.Values[i] = ec._PullRequestReviewComment_viewerDidAuthor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewComment_viewerDidAuthor(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -448233,20 +448305,23 @@ func (ec *executionContext) _PullRequestReviewThread(ctx context.Context, sel as
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReply":
-			out.Values[i] = ec._PullRequestReviewThread_viewerCanReply(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewThread_viewerCanReply(ctx, field, obj)
+				})
 		case "viewerCanResolve":
-			out.Values[i] = ec._PullRequestReviewThread_viewerCanResolve(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewThread_viewerCanResolve(ctx, field, obj)
+				})
 		case "viewerCanUnresolve":
-			out.Values[i] = ec._PullRequestReviewThread_viewerCanUnresolve(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestReviewThread_viewerCanUnresolve(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

@@ -58,6 +58,9 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err := endOwnReviewRequest(ctx, tx, ev, p.Repo, p.Number); err != nil {
 		return err
 	}
+	if err := subscribeLogin(ctx, tx, ev, p.Repo, p.Number, ev.Actor); err != nil {
+		return err
+	}
 	if p.Review != 0 {
 		if err := execOne(ctx, tx, `UPDATE reviews SET state = ?, body = coalesce(?, body), submitted_at = ?, submitted_seq = ?, updated_at = ? WHERE id = ?`,
 			string(p.State), null(p.Body), ts(ev), ev.Seq, ts(ev), p.Review); err != nil {

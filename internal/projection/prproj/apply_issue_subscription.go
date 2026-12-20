@@ -15,8 +15,8 @@ import (
 
 // Card 101: the applies of an issue's thread subscriptions.
 // issue_subscription_set is a viewer's own change (updateSubscription); the
-// causes' implicit subscriptions (the author, commenters, assignees and
-// mentioned users) are written with their causes' applies, in this file's
+// causes' implicit subscriptions (the author, commenters, assignees,
+// mentioned users, and a pull request's reviewers and requested reviewers) are written with their causes' applies, in this file's
 // subscribeIssue (none of them bumps: no capture shows one moving an
 // updated_at, and a repository's watch doesn't bump the repository).
 
@@ -28,6 +28,24 @@ func subscribeIssue(ctx context.Context, tx *sql.Tx, issueID, user int64, ev eve
 	return exec(ctx, tx, `INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at)
 		VALUES (?, ?, 'subscribed', ?)
 		ON CONFLICT (issue_id, user_id) DO NOTHING`, issueID, user, ts(ev))
+}
+
+// subscribeLogin is subscribeIssue for a pull request's causes (card 129):
+// a submitted review (a reply in a thread is one) subscribes its author, and
+// a review request subscribes the user asked (believed, from GitHub's docs
+// on subscriptions: reviewing a pull request and having your review
+// requested subscribe you). A team's request subscribes no one here: which
+// members GitHub subscribes isn't known.
+func subscribeLogin(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, login string) error {
+	issue, err := issueIDOf(ctx, tx, repo, number)
+	if err != nil {
+		return err
+	}
+	user, err := actorIDOf(ctx, tx, login)
+	if err != nil {
+		return err
+	}
+	return subscribeIssue(ctx, tx, issue, user, ev)
 }
 
 // applyIssueSubscriptionSet watches, ignores or unsubscribes the viewer to

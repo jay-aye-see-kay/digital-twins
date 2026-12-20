@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The stars, watching and follows mutations (card 079): addStar, removeStar,
@@ -80,9 +81,8 @@ var unstarrable = map[ids.Kind]string{ //nolint:gochecknoglobals // a constant t
 
 // unsubscribable are the Subscribable kinds that aren't a repository.
 var unsubscribable = map[ids.Kind]string{ //nolint:gochecknoglobals // a constant table
-	ids.PullRequest: "a PullRequest's subscription",
-	ids.Commit:      "a Commit's subscription",
-	ids.Team:        "a Team's subscription",
+	ids.Commit: "a Commit's subscription",
+	ids.Team:   "a Team's subscription",
 }
 
 // writeRepoRelation appends a star or subscription event (refusals as given)
@@ -143,7 +143,7 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 	if !ok {
 		return nil, notImplementedArg("UpdateSubscriptionInput.state " + string(input.State))
 	}
-	if kind, _, _, err := ids.ParseRepoNode(input.SubscribableID); err == nil && kind == ids.Issue {
+	if kind, _, _, err := ids.ParseRepoNode(input.SubscribableID); err == nil && (kind == ids.Issue || kind == ids.PullRequest) {
 		return m.updateIssueSubscription(ctx, input, state)
 	}
 	repo, err := m.r.socialRepo(ctx, input.SubscribableID, unsubscribable)
@@ -161,7 +161,8 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 }
 
 // updateIssueSubscription is updateSubscription on an issue's thread (card
-// 101): anyone who can read the issue may subscribe, ignore or unsubscribe.
+// 101), or a pull request's (card 129, the same thread on its issue facet):
+// anyone who can read it may subscribe, ignore or unsubscribe.
 // Believed, none recorded (org-writes' block would cover a repository's):
 // the refusals as the issue mutations' (FORBIDDEN for who may not, which
 // none is, NOT_FOUND for an issue the viewer can't see, and nothing
@@ -171,7 +172,7 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	if err := m.r.writeGate(ctx); err != nil {
 		return nil, err
 	}
-	is, err := m.r.issueOfNode(ctx, input.SubscribableID)
+	is, read, err := m.r.threadOfNode(ctx, input.SubscribableID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,11 +191,33 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 			return nil, err
 		}
 	}
-	out, err := m.r.issueRead(ctx, is.ID)
+	out, err := read()
 	if err != nil {
 		return nil, err
 	}
 	return &model.UpdateSubscriptionPayload{ClientMutationID: input.ClientMutationID, Subscribable: out}, nil
+}
+
+// threadOfNode is the issue whose thread a Subscribable ID names: a plain
+// issue, or a pull request's issue facet, and how to read the subscribable
+// back for the payload.
+func (r *Resolver) threadOfNode(ctx context.Context, id string) (prproj.Issue, func() (model.Subscribable, error), error) {
+	if kind, _, _, err := ids.ParseRepoNode(id); err == nil && kind == ids.PullRequest {
+		p, err := r.draftSubject(ctx, "updateSubscription", id)
+		if err != nil {
+			return prproj.Issue{}, nil, err
+		}
+		is, err := r.pulls.IssueByID(ctx, viewerOf(ctx), p.IssueID())
+		if err != nil {
+			return prproj.Issue{}, nil, fmt.Errorf("twin: the pull request's issue: %w", err)
+		}
+		return is, func() (model.Subscribable, error) { return r.pullByID(ctx, p.ID) }, nil
+	}
+	is, err := r.issueOfNode(ctx, id)
+	if err != nil {
+		return prproj.Issue{}, nil, err
+	}
+	return is, func() (model.Subscribable, error) { return r.issueRead(ctx, is.ID) }, nil
 }
 
 // follow appends a follow or an unfollow of target by the viewer.

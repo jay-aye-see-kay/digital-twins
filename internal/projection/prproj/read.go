@@ -107,6 +107,9 @@ type Pull struct {
 	// ("off-topic", "too heated", "resolved", "spam"), nil without one.
 	LockReason             *string
 	BaseBranch, HeadBranch string
+	// HeadDeleted says the head branch was deleted through the API
+	// (head_ref_deleted), which a reopen refuses (prdomain.PRReopened).
+	HeadDeleted bool
 	// HeadSHA and BaseSHA are headRefOid and baseRefOid: a closed or merged
 	// pull request keeps the head it had.
 	HeadSHA, BaseSHA string
@@ -285,7 +288,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	` + shownMergeSHA + `,
 	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
-	COALESCE(p.merge_method, '')`
+	COALESCE(p.merge_method, ''), p.head_deleted`
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -318,6 +321,7 @@ type pullRow struct {
 	headRepoID              sql.NullInt64
 	headOwnerID             int64
 	cross, maintainer       int
+	headDeleted             int
 }
 
 func scanPull(scan func(dest ...any) error) (pullRow, error) {
@@ -330,10 +334,10 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &require,
-		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod); err != nil {
+		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted); err != nil {
 		return pullRow{}, scanErr(err)
 	}
-	x.RequiresReview = require != 0
+	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0
 	return x, nil
 }
 

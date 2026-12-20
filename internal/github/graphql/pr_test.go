@@ -971,7 +971,7 @@ func TestPullRequestNotImplemented(t *testing.T) {
 	f := newBase(t)
 	for _, tc := range []struct{ name, query, path, message string }{
 		{"the timeline's updatedAt", `{ ` + api3 + `{ timelineItems(first: 1) { updatedAt } } } }`, `["repository","pullRequest","timelineItems","updatedAt"]`, "not implemented: PullRequestTimelineItemsConnection.updatedAt"},
-		{"viewerCanClose", `{ ` + api3 + `{ viewerCanClose } } }`, `["repository","pullRequest","viewerCanClose"]`, "not implemented: PullRequest.viewerCanClose"},
+		{"viewerCanUpdateBranch", `{ ` + api3 + `{ viewerCanUpdateBranch } } }`, `["repository","pullRequest","viewerCanUpdateBranch"]`, "not implemented: PullRequest.viewerCanUpdateBranch"},
 		{"a commit's checks", `{ ` + api3 + `{ commits(first: 1) { nodes { commit { statusCheckRollup { state } } } } } } }`, `["repository","pullRequest","commits","nodes",0,"commit","statusCheckRollup"]`, "not implemented: Commit.statusCheckRollup"},
 		{"the users of a group", `{ ` + api3 + `{ reactionGroups { users(first: 1) { nodes { login } } } } } }`, `["repository","pullRequest","reactionGroups",0,"users","nodes"]`, "not implemented: ReactingUserConnection.nodes"},
 		{"ordering labels by issue count", `{ ` + api3 + `{ labels(first: 1, orderBy: {field: ISSUE_COUNT, direction: ASC}) { totalCount } } } }`, `["repository","pullRequest","labels"]`, "not implemented: PullRequest.labels(orderBy: ISSUE_COUNT)"},
