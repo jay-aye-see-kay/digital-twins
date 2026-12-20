@@ -24,4 +24,14 @@ The human authorised the main session (2026-12-20) to add cards to `ready/`, so 
 
 ## Done when
 
-- [ ] Scope rules and `docs/scope/` regenerated, the scope section written; `docs/domain-checks.md` written and linked; cards 139 onwards in `ready/`; milestones row 5 updated; `mise run verify` passes; fidelity 0 unexplained.
+- [x] Scope rules and `docs/scope/` regenerated, the scope section written; `docs/domain-checks.md` written and linked; cards 139 onwards in `ready/`; milestones row 5 updated; `mise run verify` passes; fidelity 0 unexplained.
+
+## Outcome
+
+2026-12-21. Milestone 5 scoped: REST 15 in, 0 out, 37 later; GraphQL fields 177 in, 1 out (deprecated), 28 later; 5 of 5 mutations ([milestone 5](../../docs/milestones-scope.md#milestone-5-checks-and-statuses)). In: `commits/statuses`, `checks/runs`, `checks/suites`; the rollup, `Status`, `CheckRun`, `CheckSuite`, annotations, steps and the five check mutations. Later: the 7 required-status-check protection operations (milestone 6: milestone 5 reads a seeded rule's required checks for `isRequired`, gh's `pr status` and the merge gate) and Actions' workflows, runs and jobs (a workflow run is only the check suite Actions makes, with a few identity fields). `commits/statuses` moved out of milestone 3's later rows.
+
+Model: [checks domain](../../docs/domain-checks.md). Decisions: check writes only by an App with `checks:write`, so the base world gains an `acme-ci` App (card 140); GitHub Actions is a built-in App whose suites a story or `/_twin/events` appends (the twin runs no workflows), and the only source of real check runs to record while the writer App can't be installed; a push makes queued suites as a system in its tick; the rollup, suite conclusions, staleness (a visibility rule) and the merge gate are derived. All believed: no capture holds a checks exchange. Open questions C1 to C11 are the capture list.
+
+Cards: 139 statuses, 140 check runs (REST), 141 suites, 142 the rollup (gh `pr view`), 143 GraphQL mutations, 144 required checks (gh `pr checks`, `pr status`), 145 the merge gate (the CI-gating pipeline), 146 Actions as a check source, 147 captures (alpha and bravo, an Actions workflow; App-made runs and required checks wait for the writer App or admin), 148 the milestone check. Backlog linked, not folded: auto-merge (milestone 6), search-extras, github-app-auth, web-flow-account.
+
+The scope's milestone count is 5 now, so `mise run fidelity` prints a milestone 5 block (REST 0 of 15, GraphQL 0 of 177 fields, 0 of 5 mutations; 0 unexplained overall); two tests that assumed 4 milestones now read `scope.Milestones`. No change to what the agreement suite selects.

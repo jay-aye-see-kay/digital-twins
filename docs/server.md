@@ -66,9 +66,9 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | Declared | Twin says | Root cause |
 | --- | --- | --- |
 | `repo view` (default) | `repos/get-readme` not implemented | backlog: repository-contents-api |
-| `pr status` | `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` | search and checks aren't domains |
-| `pr view`, `--comments` (default forms) | `Commit.statusCheckRollup` | checks aren't a domain (card [138](../tasks/ready/138-scope-checks-milestone.md)) |
-| `pr checks` | `Commit.statusCheckRollup`; GitHub says "no checks reported", both exit 1 | the same |
+| `pr status` | `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) (with the `review-requested:` qualifier) |
+| `pr view`, `--comments` (default forms) | `Commit.statusCheckRollup` | milestone 5, card [142](../tasks/ready/142-status-check-rollup.md) |
+| `pr checks` | `Commit.statusCheckRollup`; GitHub says "no checks reported", both exit 1 | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) |
 
 What is not compared: commit SHAs (the lab world's commits are the twin's own, so `ls-remote` shows different SHAs; diffs and blob hashes agree) and timestamps' values (`pushedAt` differs by a second, from the twin's replayed push). git's `warning: redirecting to` note on the twin's clone is dropped: curl sees 200, not a redirect, so it comes from the harness's token-bearing `insteadOf` URL (believed, not traced). To re-record: `scripts/gh-differential.sh github DIR`, copy `DIR/github` over the testdata and review the diff.
 

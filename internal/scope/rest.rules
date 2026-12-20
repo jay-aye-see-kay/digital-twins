@@ -1,7 +1,8 @@
 # Which milestone covers each REST operation, and whether it is in, out or later.
 # One rule per line: MILESTONE STATUS SELECTOR [viewers=PROFILE] | REASON
 #
-#   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests
+#   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests,
+#              5 checks and statuses
 #   STATUS     in    covered: recorded in both API versions, implemented, scored
 #              out   not covered and not planned (plan, enterprise, not a consumer surface)
 #              later covered by a named later milestone or domain
@@ -177,7 +178,6 @@
 3 in    op:search/commits
 3 later op:repos/list-pull-requests-associated-with-commit | milestone 4
 3 later branches/branch-protection      | its own milestone: rules that gate merges
-3 later commits/statuses                | commit statuses and checks
 3 later commits/comments                | commit comments
 
 # ---------------------------------------------------------------- milestone 4
@@ -195,3 +195,17 @@
 4 in    op:reactions/list-for-pull-request-review-comment
 4 in    op:reactions/delete-for-pull-request-comment
 4 in    op:repos/list-pull-requests-associated-with-commit
+
+# ---------------------------------------------------------------- milestone 5
+# Checks and statuses (card 138, docs/domain-checks.md): commit statuses and the
+# combined status, check runs, suites and annotations. Branch protection's
+# required checks are read from the branch's rule (seeded, like review_rule_set);
+# writing the rule over the API is milestone 6's.
+
+5 in    commits/statuses
+5 in    checks/runs
+5 in    checks/suites
+5 later op:repos/*status-check*         | milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+5 later actions/workflows               | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+5 later actions/workflow-runs           | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+5 later actions/workflow-jobs           | the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'

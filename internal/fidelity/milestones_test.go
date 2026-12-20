@@ -2,6 +2,8 @@ package fidelity
 
 import (
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
 func TestMilestoneValuesSplitByCause(t *testing.T) {
@@ -77,7 +79,7 @@ func TestMilestonesFromTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep) != 4 || rep[0].Operations == 0 || rep[0].Implemented == 0 || rep[0].FieldsDone == 0 {
+	if len(rep) != scope.Milestones || rep[0].Operations == 0 || rep[0].Implemented == 0 || rep[0].FieldsDone == 0 {
 		t.Fatalf("milestone 1 = %+v: want scope, and what is implemented, counted", rep[0])
 	}
 	if rep[0].Recorded["2026-03-10"] != 1 || rep[0].Recorded["2022-11-28"] != 0 {

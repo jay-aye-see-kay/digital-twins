@@ -20,7 +20,7 @@ func TestGraphQLCoverageCommand(t *testing.T) {
 	if !strings.Contains(out.String(), "milestone 2:") || !strings.Contains(out.String(), "unrecorded GraphQL coordinates") {
 		t.Fatal(out.String())
 	}
-	t.Setenv("MILESTONE", "5")
+	t.Setenv("MILESTONE", "6")
 	if err := run(context.Background(), []string{"graphql-coverage"}, &out); !errors.Is(err, errUsage) {
 		t.Fatalf("invalid milestone: %v", err)
 	}

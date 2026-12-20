@@ -1,0 +1,108 @@
+# GitHub checks and statuses domain
+
+> What the twin models of GitHub's commit statuses, check runs and check suites (milestone 5, card 138): the entities, the causes as events and who may cause them, derived state (the combined status, the rollup, a suite's status and conclusion, `isRequired`, the merge gate), REST against GraphQL, visibility, `updatedAt`, ordering and pagination, and the open questions. It builds on [pull requests](domain-pull-requests.md) and the [git domain](domain-git.md).
+
+## How to read this
+
+The terms are those of [domain.md](domain.md#how-to-read-this): **known** (a recording settled it), **observed** (seen by hand) and **believed** (from GitHub's pinned specs in `specs/github/` and its docs, or inferred). Nothing here is known yet: `captures/` holds no exchange of this domain, only the `statuses_url` of every pull request body and `mergeStateStatus` reads under review rules (`CLEAN`, `BLOCKED`, `DIRTY`, `UNKNOWN`; [mergeability](domain-pull-requests.md#mergeability)). One fact is observed: in the test org, with Actions on and no workflows, commits made in the web UI get no check suite ([test org](test-org.md)). So every rule below is **believed** until card 147's recordings, and each implementation card labels its rules so.
+
+The scope, operation by operation, is [milestone 5](milestones-scope.md#milestone-5-checks-and-statuses) in `docs/scope/`.
+
+**Consumers.** gh's default `pr view` reads `statusCheckRollup { contexts { checkRunCount checkRunCountsByState { state count } statusContextCount statusContextCountsByState { state count } } }` of the last commit; `pr checks` reads the contexts themselves, each `StatusContext { context state targetUrl createdAt description isRequired(pullRequestId:) }` and `CheckRun { name checkSuite { workflowRun { event workflow { name } } } status conclusion startedAt completedAt detailsUrl isRequired(pullRequestId:) }`; `pr status` reads the rollup and the base's `branchProtectionRule { requiresStrictStatusChecks requiredApprovingReviewCount }` (strings in gh 2.106.1's binary). A pipeline that gates on CI reads `GET /commits/{ref}/status` and `/check-runs`, or the rollup's `state`, and a CI system without an App posts `POST /statuses/{sha}`.
+
+## Overview
+
+```mermaid
+erDiagram
+    COMMIT ||--o{ STATUS : "has, per context a history"
+    COMMIT ||--o{ CHECK_SUITE : "has, one per App per push"
+    APP ||--o{ CHECK_SUITE : owns
+    CHECK_SUITE ||--o{ CHECK_RUN : contains
+    CHECK_RUN ||--o{ ANNOTATION : "output annotations"
+    CHECK_RUN ||--o{ CHECK_STEP : "steps (Actions jobs)"
+    CHECK_SUITE |o--o| WORKFLOW_RUN : "made by GitHub Actions"
+    WORKFLOW_RUN }o--|| WORKFLOW : "runs"
+    BRANCH ||--o| BRANCH_RULE : "required checks, review rule"
+    PULL_REQUEST }o--|| COMMIT : "head"
+```
+
+A **commit status** is a row a user or an App posts against a SHA: a state (`error`, `failure`, `pending`, `success`), a `context` (default `default`), a description and a target URL. Statuses are immutable; a new one for the same context supersedes the old one, which stays in the list.
+
+A **check run** is one check an App runs on a SHA, inside that App's **check suite** for the SHA. It has a status (`queued`, `in_progress`, `completed`; `waiting`, `requested` and `pending` are Actions' own), a conclusion once completed, times, an output (title, summary, text, annotations, images) and an external ID. GitHub Actions is an App like any other: its suite is a **workflow run** and its check runs are the run's jobs.
+
+The **rollup** of a commit is the latest status of each context and the latest check run of each name in each suite, with one state. It is what gh, the pull request page and the merge gate read.
+
+## Identifiers
+
+- **Database IDs** come from the event's sequence, as elsewhere ([event log](event-log.md#identifiers)): a status, a check run and a check suite have their event's sequence; a suite made implicitly by a run's creation has `ids.Child(seq, 1)` and the run the sequence; annotations are numbered within their run.
+- **Node IDs** (believed prefixes, from GitHub's next-generation IDs, to confirm by capture): `SC_` a status context, `CR_` a check run, `CS_` a check suite, `WFR_` a workflow run, `W_` a workflow, `BPR_` a branch protection rule, all in the repository (`ids.NodeInRepo`). `Status` and `StatusCheckRollup` are a commit's, keyed by the commit; their prefixes are an open question.
+- **GitHub Actions** is a built-in App: slug `github-actions`, ID 15368, owner `github`, name "GitHub Actions" (believed from `GET /apps/github-actions`). The twin knows it in every world without a registration event, as [web-flow account](../tasks/backlog/web-flow-account.md) proposes for `web-flow`.
+- A workflow is keyed by its path (`.github/workflows/ci.yml`) in the repository; its run number counts per workflow from 1.
+
+## Causes
+
+The actor is always recorded. A repository the actor can't see is unknown (`ErrReference`); an archived repository refuses every write. Who may cause each, believed from the operations' descriptions:
+
+| Event | Actor needs | Notes |
+| --- | --- | --- |
+| `status_posted` (repo, sha, state, context, description, target URL) | write (a user, or an App with `statuses:write`) | the SHA must be a commit of the repository (422 otherwise); at most 1000 statuses per SHA and context (the 1001st is a 422) |
+| `check_suite_created` (repo, head SHA, App; for Actions a workflow path and name, event, run number) | an App installation with `checks:write`; Actions through the control plane and seed only | one per App per head SHA, unless that App's suites were rerequested (a new one?); open question C4 |
+| `check_run_created` (repo, head SHA, name, status, conclusion, times, details URL, external ID, output, actions) | an App installation with `checks:write` | joins the App's suite for the SHA, making it if there is none (`auto_trigger_checks` doesn't matter here). A conclusion makes it `completed`; `completed` needs a conclusion; at most 50 annotations a request; 1000 runs of one name per suite |
+| `check_run_updated` (run, the fields given, more annotations) | the App that made it | annotations are appended, not replaced; a completed run can be updated (believed) |
+| `check_run_rerequested`, `check_suite_rerequested` | the App, or a user with write | the suite goes back to `queued` with no conclusion; the runs are not touched (the App is told by webhook and decides) |
+| `check_suite_preferences_set` (repo, auto-trigger per App) | admin | whether a push makes a queued suite for that App |
+| `branch_checks_rule_set` (repo, branch, required contexts each with an optional App, strict) | admin | joins `review_rule_set` as the branch's rule: the two together are what `BranchProtectionRule` shows |
+
+A **push** (`commits_pushed`, a merge, a contents write) is also a cause here: for each App installed on the repository with `checks:write` whose auto-trigger preference is on, GitHub makes a `queued` suite for the new head (believed; this is how an App learns of the push, by the `check_suite` webhook). The twin does it as a system in the push's tick, so the suite comes from the push event, never from a stored effect. No App in the base world has `checks:write` until card 140 adds one, which matches the test org's observation above.
+
+The twin doesn't run Actions. A story says what Actions did: `check_suite_created` and `check_run_created` by `github-actions`, which the builder writes as `w.Repo("acme/api").Workflow("ci.yml", "CI").Run(sha, "pull_request").Job("build").Succeeds()`. `/_twin/events` takes the same events, so a harness can play CI in real time.
+
+## Derived state
+
+All computed in the tick, never stored in events.
+
+- **A suite's status** is `queued` while no run has started, `in_progress` while any run hasn't completed, else `completed`, and its conclusion is then the most severe of its runs' by `action_required`, `cancelled`, `timed_out`, `failure`, `neutral`, `success`, `skipped`, `stale` (believed: the order of GitHub's check suite webhook docs; open question C1). A rerequest overrides it to `queued` until a run changes.
+- **A stale run.** A run not completed 14 days after it was made reads conclusion `stale` and status `completed` (GitHub's docs). A visibility rule on the simulated clock, not a background job, like `mergeable`'s delay.
+- **The combined status** (REST): the latest status of each context, and `failure` if any is `error` or `failure`, else `pending` if any is `pending` or there are none, else `success` (the operation's description).
+- **The rollup** (GraphQL `StatusCheckRollup`): its contexts are the latest status per context and the latest run per name per suite (a rerun hides the run it replaced); its `state` is `FAILURE` or `ERROR` if a status is, or a completed run's conclusion is `failure`, `timed_out`, `cancelled`, `action_required` or `startup_failure`; else `PENDING` if a status is pending or a run isn't completed; else `SUCCESS` (`neutral` and `skipped` pass). `EXPECTED` is a required context that hasn't reported (believed; C2). A commit with no status and no run has a null rollup, and a null `Commit.status` (C3).
+- **Counts by state** (`checkRunCountsByState`, `statusContextCountsByState`): over the rollup's contexts, a run counted by its conclusion when completed and by its status otherwise; states with no context are left out (believed; C5).
+- **`isRequired`** (`pullRequestId` or `pullRequestNumber`): whether the pull request's base branch rule requires this context (a status's `context`, a run's `name`), and if the rule names an App, whether this run is that App's. Without a pull request argument it is false (believed). REST's combined status entries carry a nullable `required` (C6).
+- **The merge gate** ([mergeability](domain-pull-requests.md#mergeability) gains three states): `BLOCKED` while a required context is missing, pending or failing; `BEHIND` under a strict rule while the head doesn't contain the base's head; `UNSTABLE` when every required context passes but another fails; else what milestone 4 says. REST's `mergeable_state` in lower case. A merge against a blocking context is refused: REST 405 `Required status check "build" is expected.` or `... is in progress` / `has failed` (believed wording, C7), GraphQL `UNPROCESSABLE`; an admin merges past it as past the review rule.
+- **A check run's `pull_requests`** (REST) and a suite's `matchingPullRequests`: the open pull requests of the same repository whose head is the run's SHA on its branch (a fork's head is not detected, as the operations say).
+
+## REST against GraphQL
+
+| Thing | REST | GraphQL |
+| --- | --- | --- |
+| Combined state | `GET /commits/{ref}/status`: statuses only, `pending` when there are none | `Commit.status.state` (statuses only, null when none); `statusCheckRollup.state` (statuses and runs) |
+| Statuses | `GET /commits/{ref}/statuses`, newest first, every one; `POST /statuses/{sha}` | `Status.contexts` (latest per context), `Status.context(name:)`; no mutation |
+| Check runs | `/check-runs/{id}`, `/commits/{ref}/check-runs` (`check_name`, `status`, `filter=latest | all`, `app_id`), `/check-suites/{id}/check-runs`; `POST`, `PATCH` | `CheckSuite.checkRuns`, the rollup's contexts; `createCheckRun`, `updateCheckRun` |
+| Suites | `/check-suites/{id}`, `/commits/{ref}/check-suites`; `POST`, rerequest, preferences | `Commit.checkSuites`; `createCheckSuite`, `rerequestCheckSuite`, `updateCheckSuitePreferences` |
+| Workflow run | not milestone 5's (Actions) | `CheckSuite.workflowRun` (null for a suite not made by Actions) |
+| Required | `required` on a combined status entry (C6) | `isRequired(pullRequestId:)`; `Ref.branchProtectionRule` |
+
+A `ref` in REST is a SHA, a branch or a tag, resolved as the commits API does ([git domain](domain-git.md)); an unknown one is 422 `No commit found for SHA: x` (believed, C8).
+
+## Visibility and errors
+
+Reads need read on the repository: anonymous on a public one, and a 404 on a private one the viewer can't see, as for commits. An App's token needs `checks:read` or `statuses:read` (the reader App has read on everything, [test org](test-org.md)). Writes:
+
+- **A status** needs write; read-only gets 404 on a private repository and 403 on a public one (believed, as other writes; card 139 checks the issues domain's precedent).
+- **A check run or suite** from a user's token is 403 `You must authenticate via a GitHub App.` (believed wording); from an App without `checks:write`, 403 `Resource not accessible by integration`; updating another App's run is 404 (believed).
+- **Preferences** need admin.
+
+## updatedAt
+
+A status or a check run does not bump its pull request's `updatedAt` (believed; [updatedAt](domain-pull-requests.md#updatedat), C9). A status's `updated_at` is its `created_at`. A suite's `updated_at` moves with its runs (believed). A check run has no `updated_at`.
+
+## Ordering and pagination
+
+REST lists page with `Link` and `per_page` up to 100, as elsewhere. Statuses come newest first (documented); the combined status lists one per context, in an order C10 settles (the twin: by context's latest status ID, newest first). Check runs for a ref and suites order by ID descending (believed, C10). GraphQL connections are positional over the same orders; the rollup's contexts list statuses then runs (believed, C10). `GET /commits/{ref}/check-runs` looks at the 1000 newest suites only.
+
+## Not modelled
+
+The `check_run` and `check_suite` webhooks and requested actions' buttons (kept in the event for the webhooks milestone; nothing reads them). Actions itself: running workflows, logs, artifacts, job steps' timing beyond what a story gives, reruns through the Actions API. Deployments, a run's `deployment`. Commit statuses' 1000-per-context cleanup is a 422, not deletion; the 1000-runs-per-name rule deletes the oldest (believed) and is left as a refusal by name until captured.
+
+## Open questions
+
+C1. A suite's conclusion precedence across its runs, and a suite with no runs once rerequested. C2. When the rollup's state is `EXPECTED`, and whether a missing required context is a rollup context at all. C3. Whether a commit with nothing reported has a null rollup and a null `Commit.status`, or empty ones. C4. Whether a rerequested or a second `POST /check-suites` makes a new suite for the same App and SHA, and what the rollup then shows. C5. Counts by state: a run in progress counted as `IN_PROGRESS`, `QUEUED` or `PENDING`; empty states left out. C6. When a combined status entry's `required` is non-null. C7. The merge refusal's wording per blocking state, over REST and GraphQL, and `mergeStateStatus` for a pending required check. C8. A status on an unknown or abbreviated SHA; a ref that is a branch. C9. Whether a status or a run bumps a pull request's `updatedAt` (a check of [P1](domain-pull-requests.md#open-questions)). C10. The orders: the combined status's contexts, the rollup's contexts, runs and suites for a ref, ties in the same second. C11. Node ID prefixes of `Status` and `StatusCheckRollup`; the `details_url` of a run made without one.

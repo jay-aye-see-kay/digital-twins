@@ -87,3 +87,26 @@ type 4 later SuggestedReviewer* | GitHub's suggestion algorithm (blame of the ch
 type 4 out PullRequestThread | no field of the schema returns it, only node with an ID the twin never hands out
 type 4 out PullRequestTimelineConnection PullRequestTimelineItemEdge | reached only from the deprecated PullRequest.timeline
 type 4 later RequestedReviewerConnection RequestedReviewerEdge | reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
+
+# ---------------------------------------------------------------- milestone 5
+# Checks and statuses (card 138, docs/domain-checks.md). Commit.status,
+# statusCheckRollup and checkSuites come in through their return types.
+type 5 in StatusCheckRollup StatusCheckRollupContext Status StatusContext RequirableByPullRequest CheckRunStateCount StatusContextStateCount
+type 5 in CheckRun CheckSuite CheckAnnotation CheckAnnotationPosition CheckAnnotationSpan CheckStep
+mutation 5 in createCheckRun updateCheckRun createCheckSuite rerequestCheckSuite updateCheckSuitePreferences
+# A check suite GitHub Actions made names its workflow run: gh pr checks reads
+# checkSuite { workflowRun { event workflow { name } } }. Milestone 5 models a run
+# only as that suite's identity; the rest of a run is the Actions milestone's.
+type 5 in Workflow WorkflowRun
+field 5 later Workflow.* WorkflowRun.* | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+field 5 in Workflow.id Workflow.databaseId Workflow.name Workflow.createdAt Workflow.updatedAt Workflow.url Workflow.resourcePath Workflow.state
+field 5 in WorkflowRun.id WorkflowRun.databaseId WorkflowRun.runNumber WorkflowRun.runAttempt WorkflowRun.event WorkflowRun.displayTitle
+field 5 in WorkflowRun.createdAt WorkflowRun.updatedAt WorkflowRun.url WorkflowRun.resourcePath WorkflowRun.checkSuite WorkflowRun.workflow
+# Required checks: isRequired, the merge gate and gh pr status read the base
+# branch's rule, seeded like review_rule_set. Its other settings and the
+# mutations that write it are milestone 6's (branch protection).
+type 5 in BranchProtectionRule RequiredStatusCheckDescription
+field 5 later BranchProtectionRule.* | milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+field 5 in BranchProtectionRule.id BranchProtectionRule.databaseId BranchProtectionRule.pattern BranchProtectionRule.repository BranchProtectionRule.matchingRefs
+field 5 in BranchProtectionRule.requiresApprovingReviews BranchProtectionRule.requiredApprovingReviewCount BranchProtectionRule.dismissesStaleReviews
+field 5 in BranchProtectionRule.requiresStatusChecks BranchProtectionRule.requiresStrictStatusChecks BranchProtectionRule.requiredStatusCheckContexts BranchProtectionRule.requiredStatusChecks

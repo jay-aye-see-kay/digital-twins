@@ -587,7 +587,7 @@ out    self   users/create-issue-type-for-authenticated-user  POST /user/issue-t
 out    self   users/delete-issue-type-for-authenticated-user  DELETE /user/issue-types/{issue_type_id}  # as the create
 out    self   users/update-issue-type-for-authenticated-user  PUT /user/issue-types/{issue_type_id}  # as the create
 
-## Milestone 3: Git database (35 in, 0 out, 42 later)
+## Milestone 3: Git database (35 in, 0 out, 32 later)
 
 ### branches/branch-protection
 later  write  repos/delete-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection  # its own milestone: rules that gate merges
@@ -602,13 +602,6 @@ later  write  repos/update-pull-request-review-protection  PATCH /repos/{owner}/
 later  write  repos/delete-commit-signature-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
 later  read   repos/get-commit-signature-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
 later  write  repos/create-commit-signature-protection  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
-later  write  repos/remove-status-check-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # its own milestone: rules that gate merges
-later  read   repos/get-status-checks-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # its own milestone: rules that gate merges
-later  write  repos/update-status-check-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # its own milestone: rules that gate merges
-later  write  repos/remove-status-check-contexts  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # its own milestone: rules that gate merges
-later  read   repos/get-all-status-check-contexts  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # its own milestone: rules that gate merges
-later  write  repos/add-status-check-contexts  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # its own milestone: rules that gate merges
-later  write  repos/set-status-check-contexts  PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # its own milestone: rules that gate merges
 later  write  repos/delete-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions  # its own milestone: rules that gate merges
 later  read   repos/get-access-restrictions  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions  # its own milestone: rules that gate merges
 later  write  repos/remove-app-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps  # its own milestone: rules that gate merges
@@ -644,11 +637,6 @@ in     read   repos/list-commits  GET /repos/{owner}/{repo}/commits
 in     read   repos/list-branches-for-head-commit  GET /repos/{owner}/{repo}/commits/{commit_sha}/branches-where-head
 in     read   repos/get-commit  GET /repos/{owner}/{repo}/commits/{ref}
 in     read   repos/compare-commits  GET /repos/{owner}/{repo}/compare/{basehead}
-
-### commits/statuses
-later  read   repos/get-combined-status-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/status  # commit statuses and checks
-later  read   repos/list-commit-statuses-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/statuses  # commit statuses and checks
-later  write  repos/create-commit-status  POST /repos/{owner}/{repo}/statuses/{sha}  # commit statuses and checks
 
 ### git/blobs
 in     write  git/create-blob  POST /repos/{owner}/{repo}/git/blobs
@@ -757,15 +745,82 @@ in     read   reactions/list-for-pull-request-review-comment  GET /repos/{owner}
 in     write  reactions/create-for-pull-request-review-comment  POST /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions
 in     write  reactions/delete-for-pull-request-comment  DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions/{reaction_id}
 
-## In no milestone yet (717 operations, later), by category
+## Milestone 5: Checks and statuses (15 in, 0 out, 37 later)
 
-actions                208
+### actions/workflow-jobs
+later  read   actions/get-job-for-workflow-run  GET /repos/{owner}/{repo}/actions/jobs/{job_id}  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+later  read   actions/download-job-logs-for-workflow-run  GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+later  read   actions/download-step-logs-for-workflow-run-job  GET /repos/{owner}/{repo}/actions/jobs/{job_id}/steps/{step_number}/logs  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+later  read   actions/list-jobs-for-workflow-run-attempt  GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+later  read   actions/list-jobs-for-workflow-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+
+### actions/workflow-runs
+later  write  actions/re-run-job-for-workflow-run  POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/list-workflow-runs-for-repo  GET /repos/{owner}/{repo}/actions/runs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/delete-workflow-run  DELETE /repos/{owner}/{repo}/actions/runs/{run_id}  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-workflow-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-reviews-for-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/approve-workflow-run  POST /repos/{owner}/{repo}/actions/runs/{run_id}/approve  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-workflow-run-attempt  GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/download-workflow-run-attempt-logs  GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/logs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/cancel-workflow-run  POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/review-custom-gates-for-run  POST /repos/{owner}/{repo}/actions/runs/{run_id}/deployment_protection_rule  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/force-cancel-workflow-run  POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/delete-workflow-run-logs  DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/download-workflow-run-logs  GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-pending-deployments-for-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/review-pending-deployments-for-run  POST /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/re-run-workflow  POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/re-run-workflow-failed-jobs  POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-workflow-run-usage  GET /repos/{owner}/{repo}/actions/runs/{run_id}/timing  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/list-workflow-runs  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+
+### actions/workflows
+later  read   actions/list-repo-workflows  GET /repos/{owner}/{repo}/actions/workflows  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-workflow  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/disable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/create-workflow-dispatch  POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  write  actions/enable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+later  read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
+
+### branches/branch-protection
+later  write  repos/remove-status-check-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  read   repos/get-status-checks-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  write  repos/update-status-check-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  write  repos/remove-status-check-contexts  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  read   repos/get-all-status-check-contexts  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  write  repos/add-status-check-contexts  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+later  write  repos/set-status-check-contexts  PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
+
+### checks/runs
+in     write  checks/create  POST /repos/{owner}/{repo}/check-runs
+in     read   checks/get  GET /repos/{owner}/{repo}/check-runs/{check_run_id}
+in     write  checks/update  PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}
+in     read   checks/list-annotations  GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations
+in     write  checks/rerequest-run  POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest
+in     read   checks/list-for-suite  GET /repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs
+in     read   checks/list-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/check-runs
+
+### checks/suites
+in     write  checks/create-suite  POST /repos/{owner}/{repo}/check-suites
+in     write  checks/set-suites-preferences  PATCH /repos/{owner}/{repo}/check-suites/preferences
+in     read   checks/get-suite  GET /repos/{owner}/{repo}/check-suites/{check_suite_id}
+in     write  checks/rerequest-suite  POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest
+in     read   checks/list-suites-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/check-suites
+
+### commits/statuses
+in     read   repos/get-combined-status-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/status
+in     read   repos/list-commit-statuses-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/statuses
+in     write  repos/create-commit-status  POST /repos/{owner}/{repo}/statuses/{sha}
+
+## In no milestone yet (675 operations, later), by category
+
+actions                178
 agent-automations      12
 agent-tasks            5
 agents                 30
 billing                13
 campaigns              5
-checks                 12
 classroom              6
 code-quality           4
 code-scanning          25

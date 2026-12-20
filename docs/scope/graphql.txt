@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 268 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 267 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -588,7 +588,6 @@ in     Repository.allowUpdateBranch
 in     Repository.archivedAt
 in     Repository.assignableUsers
 in     Repository.autoMergeAllowed
-later  Repository.branchProtectionRules  # returns BranchProtectionRuleConnection, which no milestone models
 later  Repository.codeOfConduct  # returns CodeOfConduct, which no milestone models
 later  Repository.codeowners  # returns RepositoryCodeowners, which no milestone models
 in     Repository.collaborators
@@ -1952,7 +1951,7 @@ in     UserContentEditConnection.totalCount
 in     UserContentEditEdge.cursor
 in     UserContentEditEdge.node
 
-## Milestone 3: Git database (fields 192 in, 2 out, 9 later; mutations 6 in, 0 out, 0 later)
+## Milestone 3: Git database (fields 192 in, 2 out, 5 later; mutations 6 in, 0 out, 0 later)
 
 ### Blame
 in     Blame.ranges
@@ -1985,7 +1984,6 @@ in     Commit.authors
 in     Commit.blame
 out    Commit.changedFiles  # deprecated by GitHub
 in     Commit.changedFilesIfAvailable
-later  Commit.checkSuites  # returns CheckSuiteConnection, which no milestone models
 later  Commit.comments  # returns CommitCommentConnection, which no milestone models
 in     Commit.commitResourcePath
 in     Commit.commitUrl
@@ -2009,8 +2007,6 @@ out    Commit.pushedDate  # deprecated by GitHub
 in     Commit.repository
 in     Commit.resourcePath
 in     Commit.signature
-later  Commit.status  # returns Status, which no milestone models
-later  Commit.statusCheckRollup  # returns StatusCheckRollup, which no milestone models
 in     Commit.submodules
 in     Commit.tarballUrl
 in     Commit.tree
@@ -2106,7 +2102,6 @@ in     Mutation.updateRef
 in     Mutation.updateRefs
 
 ### Ref
-later  Ref.branchProtectionRule  # returns BranchProtectionRule, which no milestone models
 in     Ref.compare
 in     Ref.id
 in     Ref.name
@@ -2231,7 +2226,7 @@ in     UpdateRefPayload.ref
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
 
-## Milestone 4: Pull requests (fields 472 in, 7 out, 79 later; mutations 30 in, 0 out, 2 later)
+## Milestone 4: Pull requests (fields 472 in, 7 out, 78 later; mutations 30 in, 0 out, 2 later)
 
 ### AddPullRequestReviewCommentPayload
 in     AddPullRequestReviewCommentPayload.clientMutationId
@@ -2570,7 +2565,6 @@ in     PullRequest.reviews
 later  PullRequest.stack  # returns PullRequestStack: preview; availability on Free unverified
 later  PullRequest.stackEntry  # returns PullRequestStackEntry: preview; availability on Free unverified
 in     PullRequest.state
-later  PullRequest.statusCheckRollup  # returns StatusCheckRollup, which no milestone models
 in     PullRequest.suggestedActors
 later  PullRequest.suggestedReviewerActors  # returns SuggestedReviewerActorConnection: GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 later  PullRequest.suggestedReviewers  # returns SuggestedReviewer: GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
@@ -3021,4 +3015,295 @@ in     UpdatePullRequestReviewPayload.pullRequestReview
 ### User
 in     User.pullRequests
 
-## In no milestone yet (mutations 143 later, fields of types no rule names are not listed)
+## Milestone 5: Checks and statuses (fields 177 in, 1 out, 28 later; mutations 5 in, 0 out, 0 later)
+
+### BranchProtectionRule
+later  BranchProtectionRule.allowsDeletions  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.allowsForcePushes  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.blocksCreations  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.branchProtectionRuleConflicts  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.bypassForcePushAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.bypassPullRequestAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.creator  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.databaseId
+in     BranchProtectionRule.dismissesStaleReviews
+in     BranchProtectionRule.id
+later  BranchProtectionRule.isAdminEnforced  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.lockAllowsFetchAndMerge  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.lockBranch  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.matchingRefs
+in     BranchProtectionRule.pattern
+later  BranchProtectionRule.pushAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.repository
+later  BranchProtectionRule.requireLastPushApproval  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.requiredApprovingReviewCount
+later  BranchProtectionRule.requiredDeploymentEnvironments  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.requiredStatusCheckContexts
+in     BranchProtectionRule.requiredStatusChecks
+in     BranchProtectionRule.requiresApprovingReviews
+later  BranchProtectionRule.requiresCodeOwnerReviews  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.requiresCommitSignatures  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.requiresConversationResolution  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.requiresDeployments  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.requiresLinearHistory  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+in     BranchProtectionRule.requiresStatusChecks
+in     BranchProtectionRule.requiresStrictStatusChecks
+later  BranchProtectionRule.restrictsPushes  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.restrictsReviewDismissals  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+later  BranchProtectionRule.reviewDismissalAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
+
+### BranchProtectionRuleConnection
+in     BranchProtectionRuleConnection.edges
+in     BranchProtectionRuleConnection.nodes
+in     BranchProtectionRuleConnection.pageInfo
+in     BranchProtectionRuleConnection.totalCount
+
+### BranchProtectionRuleEdge
+in     BranchProtectionRuleEdge.cursor
+in     BranchProtectionRuleEdge.node
+
+### CheckAnnotation
+in     CheckAnnotation.annotationLevel
+in     CheckAnnotation.blobUrl
+out    CheckAnnotation.databaseId  # deprecated by GitHub
+in     CheckAnnotation.fullDatabaseId
+in     CheckAnnotation.location
+in     CheckAnnotation.message
+in     CheckAnnotation.path
+in     CheckAnnotation.rawDetails
+in     CheckAnnotation.title
+
+### CheckAnnotationConnection
+in     CheckAnnotationConnection.edges
+in     CheckAnnotationConnection.nodes
+in     CheckAnnotationConnection.pageInfo
+in     CheckAnnotationConnection.totalCount
+
+### CheckAnnotationEdge
+in     CheckAnnotationEdge.cursor
+in     CheckAnnotationEdge.node
+
+### CheckAnnotationPosition
+in     CheckAnnotationPosition.column
+in     CheckAnnotationPosition.line
+
+### CheckAnnotationSpan
+in     CheckAnnotationSpan.end
+in     CheckAnnotationSpan.start
+
+### CheckRun
+in     CheckRun.annotations
+in     CheckRun.checkSuite
+in     CheckRun.completedAt
+in     CheckRun.conclusion
+in     CheckRun.databaseId
+later  CheckRun.deployment  # returns Deployment, which no milestone models
+in     CheckRun.detailsUrl
+in     CheckRun.externalId
+in     CheckRun.id
+in     CheckRun.isRequired
+in     CheckRun.name
+later  CheckRun.pendingDeploymentRequest  # returns DeploymentRequest, which no milestone models
+in     CheckRun.permalink
+in     CheckRun.repository
+in     CheckRun.resourcePath
+in     CheckRun.startedAt
+in     CheckRun.status
+in     CheckRun.steps
+in     CheckRun.summary
+in     CheckRun.text
+in     CheckRun.title
+in     CheckRun.url
+
+### CheckRunConnection
+in     CheckRunConnection.edges
+in     CheckRunConnection.nodes
+in     CheckRunConnection.pageInfo
+in     CheckRunConnection.totalCount
+
+### CheckRunEdge
+in     CheckRunEdge.cursor
+in     CheckRunEdge.node
+
+### CheckRunStateCount
+in     CheckRunStateCount.count
+in     CheckRunStateCount.state
+
+### CheckStep
+in     CheckStep.completedAt
+in     CheckStep.conclusion
+in     CheckStep.externalId
+in     CheckStep.name
+in     CheckStep.number
+in     CheckStep.secondsToCompletion
+in     CheckStep.startedAt
+in     CheckStep.status
+
+### CheckStepConnection
+in     CheckStepConnection.edges
+in     CheckStepConnection.nodes
+in     CheckStepConnection.pageInfo
+in     CheckStepConnection.totalCount
+
+### CheckStepEdge
+in     CheckStepEdge.cursor
+in     CheckStepEdge.node
+
+### CheckSuite
+in     CheckSuite.app
+in     CheckSuite.branch
+in     CheckSuite.checkRuns
+in     CheckSuite.commit
+in     CheckSuite.conclusion
+in     CheckSuite.createdAt
+in     CheckSuite.creator
+in     CheckSuite.databaseId
+in     CheckSuite.id
+in     CheckSuite.matchingPullRequests
+later  CheckSuite.push  # returns Push, which no milestone models
+in     CheckSuite.repository
+in     CheckSuite.resourcePath
+in     CheckSuite.status
+in     CheckSuite.updatedAt
+in     CheckSuite.url
+in     CheckSuite.workflowRun
+
+### CheckSuiteConnection
+in     CheckSuiteConnection.edges
+in     CheckSuiteConnection.nodes
+in     CheckSuiteConnection.pageInfo
+in     CheckSuiteConnection.totalCount
+
+### CheckSuiteEdge
+in     CheckSuiteEdge.cursor
+in     CheckSuiteEdge.node
+
+### Commit
+in     Commit.checkSuites
+in     Commit.status
+in     Commit.statusCheckRollup
+
+### CreateCheckRunPayload
+in     CreateCheckRunPayload.checkRun
+in     CreateCheckRunPayload.clientMutationId
+
+### CreateCheckSuitePayload
+in     CreateCheckSuitePayload.checkSuite
+in     CreateCheckSuitePayload.clientMutationId
+
+### Mutation
+in     Mutation.createCheckRun
+in     Mutation.createCheckSuite
+in     Mutation.rerequestCheckSuite
+in     Mutation.updateCheckRun
+in     Mutation.updateCheckSuitePreferences
+
+### PullRequest
+in     PullRequest.statusCheckRollup
+
+### Ref
+in     Ref.branchProtectionRule
+
+### Repository
+in     Repository.branchProtectionRules
+
+### RequiredStatusCheckDescription
+in     RequiredStatusCheckDescription.app
+in     RequiredStatusCheckDescription.context
+
+### RerequestCheckSuitePayload
+in     RerequestCheckSuitePayload.checkSuite
+in     RerequestCheckSuitePayload.clientMutationId
+
+### Status
+in     Status.combinedContexts
+in     Status.commit
+in     Status.context
+in     Status.contexts
+in     Status.id
+in     Status.state
+
+### StatusCheckRollup
+in     StatusCheckRollup.commit
+in     StatusCheckRollup.contexts
+in     StatusCheckRollup.id
+in     StatusCheckRollup.state
+
+### StatusCheckRollupContextConnection
+in     StatusCheckRollupContextConnection.checkRunCount
+in     StatusCheckRollupContextConnection.checkRunCountsByState
+in     StatusCheckRollupContextConnection.edges
+in     StatusCheckRollupContextConnection.nodes
+in     StatusCheckRollupContextConnection.pageInfo
+in     StatusCheckRollupContextConnection.statusContextCount
+in     StatusCheckRollupContextConnection.statusContextCountsByState
+in     StatusCheckRollupContextConnection.totalCount
+
+### StatusCheckRollupContextEdge
+in     StatusCheckRollupContextEdge.cursor
+in     StatusCheckRollupContextEdge.node
+
+### StatusContext
+in     StatusContext.avatarUrl
+in     StatusContext.commit
+in     StatusContext.context
+in     StatusContext.createdAt
+in     StatusContext.creator
+in     StatusContext.description
+in     StatusContext.id
+in     StatusContext.isRequired
+in     StatusContext.state
+in     StatusContext.targetUrl
+in     StatusContext.updatedAt
+
+### StatusContextStateCount
+in     StatusContextStateCount.count
+in     StatusContextStateCount.state
+
+### UpdateCheckRunPayload
+in     UpdateCheckRunPayload.checkRun
+in     UpdateCheckRunPayload.clientMutationId
+
+### UpdateCheckSuitePreferencesPayload
+in     UpdateCheckSuitePreferencesPayload.clientMutationId
+in     UpdateCheckSuitePreferencesPayload.repository
+
+### Workflow
+in     Workflow.createdAt
+in     Workflow.databaseId
+in     Workflow.id
+in     Workflow.name
+in     Workflow.resourcePath
+later  Workflow.runs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+in     Workflow.state
+in     Workflow.updatedAt
+in     Workflow.url
+
+### WorkflowRun
+in     WorkflowRun.checkSuite
+in     WorkflowRun.createdAt
+in     WorkflowRun.databaseId
+later  WorkflowRun.deploymentReviews  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+in     WorkflowRun.displayTitle
+in     WorkflowRun.event
+later  WorkflowRun.file  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+in     WorkflowRun.id
+later  WorkflowRun.pendingDeploymentRequests  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+in     WorkflowRun.resourcePath
+in     WorkflowRun.runAttempt
+in     WorkflowRun.runNumber
+in     WorkflowRun.updatedAt
+in     WorkflowRun.url
+in     WorkflowRun.workflow
+
+### WorkflowRunConnection
+in     WorkflowRunConnection.edges
+in     WorkflowRunConnection.nodes
+in     WorkflowRunConnection.pageInfo
+in     WorkflowRunConnection.totalCount
+
+### WorkflowRunEdge
+in     WorkflowRunEdge.cursor
+in     WorkflowRunEdge.node
+
+## In no milestone yet (mutations 138 later, fields of types no rule names are not listed)
