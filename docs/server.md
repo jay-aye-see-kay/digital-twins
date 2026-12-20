@@ -51,7 +51,7 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh repo clone` | works, public and private |
 | `gh pr list`, `--state`, `--json` | works |
 | `gh pr list --author/--label/--search`, `gh search prs` | not implemented: `Query.search`, `search/issues` |
-| `gh pr view --json …` (all but `statusCheckRollup`, `closingIssuesReferences`, `projectCards`, `projectItems`) | works |
+| `gh pr view --json …` (all but `statusCheckRollup`, `projectCards`, `projectItems`) | works |
 | `gh pr view`, `--comments`, `gh pr checks`, `--json statusCheckRollup` | not implemented: `Commit.statusCheckRollup` (checks aren't a domain yet) |
 | `gh pr diff`, `--patch` | works |
 | `gh pr status` | not implemented: `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` |

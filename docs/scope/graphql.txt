@@ -2231,7 +2231,7 @@ in     UpdateRefPayload.ref
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
 
-## Milestone 4: Pull requests (fields 522 in, 7 out, 52 later; mutations 30 in, 0 out, 2 later)
+## Milestone 4: Pull requests (fields 472 in, 7 out, 79 later; mutations 30 in, 0 out, 2 later)
 
 ### AddPullRequestReviewCommentPayload
 in     AddPullRequestReviewCommentPayload.clientMutationId
@@ -2272,13 +2272,13 @@ in     AutoMergeEnabledEvent.id
 in     AutoMergeEnabledEvent.pullRequest
 
 ### AutoMergeRequest
-in     AutoMergeRequest.authorEmail
-in     AutoMergeRequest.commitBody
-in     AutoMergeRequest.commitHeadline
-in     AutoMergeRequest.enabledAt
-in     AutoMergeRequest.enabledBy
-in     AutoMergeRequest.mergeMethod
-in     AutoMergeRequest.pullRequest
+later  AutoMergeRequest.authorEmail  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.commitBody  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.commitHeadline  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.enabledAt  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.enabledBy  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.mergeMethod  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.pullRequest  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
 
 ### AutoRebaseEnabledEvent
 in     AutoRebaseEnabledEvent.actor
@@ -2572,8 +2572,8 @@ later  PullRequest.stackEntry  # returns PullRequestStackEntry: preview; availab
 in     PullRequest.state
 later  PullRequest.statusCheckRollup  # returns StatusCheckRollup, which no milestone models
 in     PullRequest.suggestedActors
-in     PullRequest.suggestedReviewerActors
-in     PullRequest.suggestedReviewers
+later  PullRequest.suggestedReviewerActors  # returns SuggestedReviewerActorConnection: GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  PullRequest.suggestedReviewers  # returns SuggestedReviewer: GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 out    PullRequest.timeline  # deprecated by GitHub
 in     PullRequest.timelineItems
 in     PullRequest.title
@@ -2849,35 +2849,6 @@ later  PullRequestTemplate.body  # rules, templates and commit comments
 later  PullRequestTemplate.filename  # rules, templates and commit comments
 later  PullRequestTemplate.repository  # rules, templates and commit comments
 
-### PullRequestThread
-in     PullRequestThread.comments
-in     PullRequestThread.diffSide
-in     PullRequestThread.id
-in     PullRequestThread.isCollapsed
-in     PullRequestThread.isOutdated
-in     PullRequestThread.isResolved
-in     PullRequestThread.line
-in     PullRequestThread.path
-in     PullRequestThread.pullRequest
-in     PullRequestThread.repository
-in     PullRequestThread.resolvedBy
-in     PullRequestThread.startDiffSide
-in     PullRequestThread.startLine
-in     PullRequestThread.subjectType
-in     PullRequestThread.viewerCanReply
-in     PullRequestThread.viewerCanResolve
-in     PullRequestThread.viewerCanUnresolve
-
-### PullRequestTimelineConnection
-in     PullRequestTimelineConnection.edges
-in     PullRequestTimelineConnection.nodes
-in     PullRequestTimelineConnection.pageInfo
-in     PullRequestTimelineConnection.totalCount
-
-### PullRequestTimelineItemEdge
-in     PullRequestTimelineItemEdge.cursor
-in     PullRequestTimelineItemEdge.node
-
 ### PullRequestTimelineItemsConnection
 in     PullRequestTimelineItemsConnection.edges
 in     PullRequestTimelineItemsConnection.filteredCount
@@ -2925,14 +2896,14 @@ in     RequestReviewsPayload.pullRequest
 in     RequestReviewsPayload.requestedReviewersEdge
 
 ### RequestedReviewerConnection
-in     RequestedReviewerConnection.edges
-in     RequestedReviewerConnection.nodes
-in     RequestedReviewerConnection.pageInfo
-in     RequestedReviewerConnection.totalCount
+later  RequestedReviewerConnection.edges  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
+later  RequestedReviewerConnection.nodes  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
+later  RequestedReviewerConnection.pageInfo  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
+later  RequestedReviewerConnection.totalCount  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
 
 ### RequestedReviewerEdge
-in     RequestedReviewerEdge.cursor
-in     RequestedReviewerEdge.node
+later  RequestedReviewerEdge.cursor  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
+later  RequestedReviewerEdge.node  # reached only from Projects v2's ProjectV2ItemFieldReviewerValue, which no milestone models
 
 ### RerequestReviewsPayload
 in     RerequestReviewsPayload.actor
@@ -2999,24 +2970,24 @@ in     SubmitPullRequestReviewPayload.clientMutationId
 in     SubmitPullRequestReviewPayload.pullRequestReview
 
 ### SuggestedReviewer
-in     SuggestedReviewer.isAuthor
-in     SuggestedReviewer.isCommenter
-in     SuggestedReviewer.reviewer
+later  SuggestedReviewer.isAuthor  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewer.isCommenter  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewer.reviewer  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 
 ### SuggestedReviewerActor
-in     SuggestedReviewerActor.isAuthor
-in     SuggestedReviewerActor.isCommenter
-in     SuggestedReviewerActor.reviewer
+later  SuggestedReviewerActor.isAuthor  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActor.isCommenter  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActor.reviewer  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 
 ### SuggestedReviewerActorConnection
-in     SuggestedReviewerActorConnection.edges
-in     SuggestedReviewerActorConnection.nodes
-in     SuggestedReviewerActorConnection.pageInfo
-in     SuggestedReviewerActorConnection.totalCount
+later  SuggestedReviewerActorConnection.edges  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActorConnection.nodes  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActorConnection.pageInfo  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActorConnection.totalCount  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 
 ### SuggestedReviewerActorEdge
-in     SuggestedReviewerActorEdge.cursor
-in     SuggestedReviewerActorEdge.node
+later  SuggestedReviewerActorEdge.cursor  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
+later  SuggestedReviewerActorEdge.node  # GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 
 ### UnarchivePullRequestPayload
 in     UnarchivePullRequestPayload.clientMutationId

@@ -167,6 +167,30 @@ func (Unimplemented) RepositoryInvitation() exec.RepositoryInvitationResolver {
 // UnimplementedRepositoryInvitation answers "not implemented" for every field of RepositoryInvitation.
 type UnimplementedRepositoryInvitation struct{}
 
+// RequestReviewsByLoginPayload returns exec.RequestReviewsByLoginPayloadResolver implementation.
+func (Unimplemented) RequestReviewsByLoginPayload() exec.RequestReviewsByLoginPayloadResolver {
+	return UnimplementedRequestReviewsByLoginPayload{}
+}
+
+// UnimplementedRequestReviewsByLoginPayload answers "not implemented" for every field of RequestReviewsByLoginPayload.
+type UnimplementedRequestReviewsByLoginPayload struct{}
+
+// RequestReviewsPayload returns exec.RequestReviewsPayloadResolver implementation.
+func (Unimplemented) RequestReviewsPayload() exec.RequestReviewsPayloadResolver {
+	return UnimplementedRequestReviewsPayload{}
+}
+
+// UnimplementedRequestReviewsPayload answers "not implemented" for every field of RequestReviewsPayload.
+type UnimplementedRequestReviewsPayload struct{}
+
+// RerequestReviewsPayload returns exec.RerequestReviewsPayloadResolver implementation.
+func (Unimplemented) RerequestReviewsPayload() exec.RerequestReviewsPayloadResolver {
+	return UnimplementedRerequestReviewsPayload{}
+}
+
+// UnimplementedRerequestReviewsPayload answers "not implemented" for every field of RerequestReviewsPayload.
+type UnimplementedRerequestReviewsPayload struct{}
+
 // ReviewDismissedEvent returns exec.ReviewDismissedEventResolver implementation.
 func (Unimplemented) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
 	return UnimplementedReviewDismissedEvent{}
@@ -2497,6 +2521,18 @@ func (UnimplementedRepository) Watchers(ctx context.Context, obj *model.Reposito
 }
 func (UnimplementedRepositoryInvitation) Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error) {
 	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRequestReviewsByLoginPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsByLoginPayload) (*model.UserEdge, error) {
+	var zero *model.UserEdge
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRequestReviewsPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsPayload) (*model.UserEdge, error) {
+	var zero *model.UserEdge
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRerequestReviewsPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error) {
+	var zero *model.UserEdge
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error) {

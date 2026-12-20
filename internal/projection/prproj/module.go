@@ -100,6 +100,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     after the updated_at system has bumped the issues in it (card 095).
 //  12. mentions: the users an issue's, pull request's or comment's text
 //     names, recorded for the issue lists' mentioned filters (card 093).
+//  13. closing_refs: the issues a pull request's body says it closes
+//     (card 130b, apply_closing.go), and on_behalf_of: the asked teams a
+//     submitted review was made for (apply_on_behalf.go).
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
@@ -121,6 +124,8 @@ func (m *Module) Systems() []projection.System {
 		{Name: "deleted_milestones", Run: ifOwn(own, runDeletedMilestones)},
 		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
 		{Name: "mentions", Run: ifOwn(own, runMentions)},
+		{Name: "closing_refs", Run: ifOwn(own, runClosingRefs)},
+		{Name: "on_behalf_of", Run: ifOwn(own, runOnBehalf)},
 	}
 }
 

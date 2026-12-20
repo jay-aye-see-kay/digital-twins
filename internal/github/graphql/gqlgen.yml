@@ -279,6 +279,16 @@ models:
   AddCommentPayload:
     fields:
       timelineEdge: { resolver: true }
+  # Card 130b: the edge of the user asked, not served when several are.
+  RequestReviewsPayload:
+    fields:
+      requestedReviewersEdge: { resolver: true }
+  RequestReviewsByLoginPayload:
+    fields:
+      requestedReviewersEdge: { resolver: true }
+  RerequestReviewsPayload:
+    fields:
+      requestedReviewersEdge: { resolver: true }
   # Card 096: the people behind a reaction group, paged.
   ReactionGroup:
     fields:

@@ -1959,3 +1959,13 @@ Label.pullRequests
 Milestone.pullRequests
 Ref.associatedPullRequests
 Commit.associatedPullRequests
+
+# Card 130b: the last of milestone 4's fields: closing references both
+# ways, the teams a review was made for, and the review request payloads'
+# edge (docs/graphql-pull-requests.md#the-last-fields).
+PullRequest.closingIssuesReferences
+Issue.closedByPullRequestsReferences
+PullRequestReview.onBehalfOf
+RequestReviewsPayload.requestedReviewersEdge
+RequestReviewsByLoginPayload.requestedReviewersEdge
+RerequestReviewsPayload.requestedReviewersEdge

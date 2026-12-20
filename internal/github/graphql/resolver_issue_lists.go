@@ -189,7 +189,10 @@ func (r *Resolver) issueConnection(ctx context.Context, coord string, scope prpr
 	if comments {
 		read = countKeyed(read)
 	}
-	a.field, a.named = "issues", true
+	if a.field == "" {
+		a.field = "issues"
+	}
+	a.named = true
 	return serveConn(ctx, a.connArgs, false, read,
 		plainConn[model.IssueEdge, model.IssueConnection](func(is prproj.Issue) (*model.Issue, error) { return issueModel(is, v) }))
 }

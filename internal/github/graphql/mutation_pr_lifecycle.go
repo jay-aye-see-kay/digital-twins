@@ -532,7 +532,11 @@ func (m mutationResolver) RequestReviews(ctx context.Context, input model.Reques
 	if err != nil {
 		return nil, err
 	}
-	return &model.RequestReviewsPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+	edge, err := m.r.requestedReviewersEdge(ctx, req.users)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RequestReviewsPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor, RequestedReviewersEdge: edge}, nil
 }
 
 // RequestReviewsByLogin is requestReviews by login and "org/team-slug"
@@ -573,7 +577,11 @@ func (m mutationResolver) RequestReviewsByLogin(ctx context.Context, input model
 	if err != nil {
 		return nil, err
 	}
-	return &model.RequestReviewsByLoginPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+	edge, err := m.r.requestedReviewersEdge(ctx, req.users)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RequestReviewsByLoginPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor, RequestedReviewersEdge: edge}, nil
 }
 
 // RerequestReviews asks users who have reviewed to review again: a
@@ -632,7 +640,11 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 	if err != nil {
 		return nil, err
 	}
-	return &model.RerequestReviewsPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+	edge, err := m.r.requestedReviewersEdge(ctx, users)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RerequestReviewsPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor, RequestedReviewersEdge: edge}, nil
 }
 
 // hasReviewed says whether login has submitted a review of p (any state

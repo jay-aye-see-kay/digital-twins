@@ -15,4 +15,12 @@ Card 130 serves these from milestone 2's rules, REST's and the schema, all belie
 - `User.pullRequests`, `Label.pullRequests` and `Milestone.pullRequests` with `states`, `labels`, `baseRefName`, `headRefName` and each `orderBy`, and `User.pullRequests` of a user with pull requests in a private repository the viewer can't read.
 - `ReviewRequest.asCodeOwner` with and without a CODEOWNERS file.
 
+Card 130b's fields ([the last fields](../../docs/graphql-pull-requests.md#the-last-fields)):
+
+- `closingIssuesReferences` and `closedByPullRequestsReferences` for a body with each keyword, with and without a colon, upper case, `owner/repo#N` to another repository, an issue URL, `Closes #1, #2`, a keyword in a code span, `#N` of a pull request, and a keyword in a commit message only.
+- The same after changing the base to a non-default branch and back, after opening an issue the body already named, and after closing and merging the pull request (with and without `includeClosedPrs`), with `orderByState` over open, closed and merged pull requests, and with `userLinkedOnly` and `excludeUserLinked` after a manual link.
+- `onBehalfOf` of a review by a member of an asked team, by a member of its child team, by someone in no asked team, and after the team's request was removed before the review.
+- `requestedReviewersEdge` of each review request mutation naming one user, several users, and only teams, and its cursor's shape.
+- `PullRequestTimelineItemsConnection.updatedAt` against the pull request's `updatedAt` and its latest item's time.
+
 Then turn each believed rule into a replayed recording, or fix the twin.

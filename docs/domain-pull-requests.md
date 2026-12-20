@@ -275,7 +275,7 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 | Verdict | `state`, `body` | `state`, `body` |
 | Times | `submittedAt`, `createdAt`, `updatedAt`, `publishedAt` | `submitted_at` only |
 | Commit | `commit { oid }` | `commit_id` |
-| Comments | `comments`, `onBehalfOf` (not implemented) | `GET .../reviews/{id}/comments` |
+| Comments | `comments`, `onBehalfOf` (the asked teams the reviewer is in, GraphQL only) | `GET .../reviews/{id}/comments` |
 | URLs | `url`, `resourcePath`, `pullRequest` | `html_url`, `pull_request_url`, `_links` |
 
 Not implemented: `isCopilotCodeReview`, Copilot effort fields, `isMinimized`, `reactions` on a review over REST (GitHub has no REST route for it; GraphQL has the field), `viewerCan*`.

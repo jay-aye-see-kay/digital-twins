@@ -451,6 +451,8 @@ func pullCases(g *ghViewer) []ghCase {
 		{args: []string{"pr", "view", "1", "-R", "acme/api"}, notImplemented: []string{checksField}},
 		{args: []string{"pr", "view", "1", "-R", "acme/api", "--comments"}, notImplemented: []string{checksField}},
 		{args: []string{"pr", "view", "1", "-R", "acme/api", "--json", "statusCheckRollup"}, notImplemented: []string{checksField}},
+		// Card 130b: the closing references gh's query reads.
+		{args: []string{"pr", "view", "1", "-R", "acme/api", "--json", "closingIssuesReferences"}},
 	}, diffCases()...)
 }
 

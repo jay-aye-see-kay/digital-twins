@@ -219,6 +219,10 @@ const (
 	// (captured 2026-12-02, pr-orders: review comments don't count), then
 	// the ID in the same direction.
 	SortIssueComments PullSort = "issue-comments"
+	// SortState is by state, open, then closed, then merged (the order of
+	// GraphQL's PullRequestState; believed), then the ID: GraphQL's
+	// Issue.closedByPullRequestsReferences(orderByState: true), card 130b.
+	SortState PullSort = "state"
 )
 
 // The values of PullQuery.Assignee and Milestone that aren't a login or a
@@ -276,6 +280,12 @@ type PullQuery struct {
 	// (shownTables), include the commit with that SHA, or whose merge made
 	// it (REST's repos/list-pull-requests-associated-with-commit, card 127).
 	Commit string
+	// ClosedByPull keeps the plain issues the pull request with that
+	// database ID says it closes, and ClosingIssue the pull requests that
+	// say they close the issue with that issue ID (closing_refs, card 130b);
+	// either only while the pull request is against its repository's
+	// default branch. 0 keeps all.
+	ClosedByPull, ClosingIssue int64
 }
 
 // pullColumns is the pulls row a read takes, in scanPull's order, from a query
@@ -697,6 +707,14 @@ func (q PullQuery) listFilters() (conds []string, args []any) {
 	if q.TypeID != 0 {
 		conds, args = append(conds, `i.type_id = ?`), append(args, q.TypeID)
 	}
+	if q.ClosedByPull != 0 {
+		conds = append(conds, `EXISTS (SELECT 1 FROM closing_refs cr WHERE cr.issue_id = i.id AND cr.pull_id = ? AND `+closingLinked+`)`)
+		args = append(args, q.ClosedByPull)
+	}
+	if q.ClosingIssue != 0 {
+		conds = append(conds, `EXISTS (SELECT 1 FROM closing_refs cr WHERE cr.pull_id = i.pull_id AND cr.issue_id = ? AND `+closingLinked+`)`)
+		args = append(args, q.ClosingIssue)
+	}
 	return conds, args
 }
 
@@ -758,6 +776,8 @@ func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs 
 		spec.Key, spec.CheckKey = `printf('%010d', i.total_comment_count)`, isCount
 	case SortIssueComments:
 		spec.Key, spec.CheckKey = `printf('%010d', i.comment_count)`, isCount
+	case SortState:
+		spec.Key, spec.CheckKey = stateKey, isStateKey
 	default:
 		return projection.Paged[Pull]{}, fmt.Errorf("%w: %q", orgproj.ErrSort, q.Sort)
 	}
@@ -789,6 +809,12 @@ func isTimestamp(s string) bool {
 	_, err := projection.ParseTime(s)
 	return err == nil
 }
+
+// stateKey is SortState's key on an issue i: open, closed, merged.
+const stateKey = `CASE i.state WHEN 'open' THEN '0' WHEN 'closed' THEN '1' ELSE '2' END`
+
+// isStateKey says whether a cursor key suits the state ordering.
+func isStateKey(s string) bool { return s == "0" || s == "1" || s == "2" }
 
 // isCount says whether a cursor key suits the comments ordering: ten digits.
 func isCount(s string) bool {

@@ -52,6 +52,9 @@ type ResolverRoot interface {
 	Ref() RefResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
+	RequestReviewsByLoginPayload() RequestReviewsByLoginPayloadResolver
+	RequestReviewsPayload() RequestReviewsPayloadResolver
+	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
 	Tag() TagResolver
 	Team() TeamResolver
@@ -10629,6 +10632,15 @@ type RepositoryResolver interface {
 }
 type RepositoryInvitationResolver interface {
 	Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error)
+}
+type RequestReviewsByLoginPayloadResolver interface {
+	RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsByLoginPayload) (*model.UserEdge, error)
+}
+type RequestReviewsPayloadResolver interface {
+	RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsPayload) (*model.UserEdge, error)
+}
+type RerequestReviewsPayloadResolver interface {
+	RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error)
 }
 type ReviewDismissedEventResolver interface {
 	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
@@ -327461,7 +327473,7 @@ func (ec *executionContext) _RequestReviewsByLoginPayload_requestedReviewersEdge
 			return ec.fieldContext_RequestReviewsByLoginPayload_requestedReviewersEdge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewersEdge, nil
+			return ec.Resolvers.RequestReviewsByLoginPayload().RequestedReviewersEdge(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserEdge) graphql.Marshaler {
@@ -327475,8 +327487,8 @@ func (ec *executionContext) fieldContext_RequestReviewsByLoginPayload_requestedR
 	fc = &graphql.FieldContext{
 		Object:     "RequestReviewsByLoginPayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserEdge(ctx, field)
 		},
@@ -327580,7 +327592,7 @@ func (ec *executionContext) _RequestReviewsPayload_requestedReviewersEdge(ctx co
 			return ec.fieldContext_RequestReviewsPayload_requestedReviewersEdge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewersEdge, nil
+			return ec.Resolvers.RequestReviewsPayload().RequestedReviewersEdge(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserEdge) graphql.Marshaler {
@@ -327594,8 +327606,8 @@ func (ec *executionContext) fieldContext_RequestReviewsPayload_requestedReviewer
 	fc = &graphql.FieldContext{
 		Object:     "RequestReviewsPayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserEdge(ctx, field)
 		},
@@ -328135,7 +328147,7 @@ func (ec *executionContext) _RerequestReviewsPayload_requestedReviewersEdge(ctx 
 			return ec.fieldContext_RerequestReviewsPayload_requestedReviewersEdge(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewersEdge, nil
+			return ec.Resolvers.RerequestReviewsPayload().RequestedReviewersEdge(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.UserEdge) graphql.Marshaler {
@@ -328149,8 +328161,8 @@ func (ec *executionContext) fieldContext_RerequestReviewsPayload_requestedReview
 	fc = &graphql.FieldContext{
 		Object:     "RerequestReviewsPayload",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_UserEdge(ctx, field)
 		},
@@ -458138,23 +458150,24 @@ func (ec *executionContext) _RequestReviewsByLoginPayload(ctx context.Context, s
 		case "actor":
 			out.Values[i] = ec._RequestReviewsByLoginPayload_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "clientMutationId":
 			out.Values[i] = ec._RequestReviewsByLoginPayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._RequestReviewsByLoginPayload_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewersEdge":
-			out.Values[i] = ec._RequestReviewsByLoginPayload_requestedReviewersEdge(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RequestReviewsByLoginPayload_requestedReviewersEdge(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -458186,23 +458199,24 @@ func (ec *executionContext) _RequestReviewsPayload(ctx context.Context, sel ast.
 		case "actor":
 			out.Values[i] = ec._RequestReviewsPayload_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "clientMutationId":
 			out.Values[i] = ec._RequestReviewsPayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._RequestReviewsPayload_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewersEdge":
-			out.Values[i] = ec._RequestReviewsPayload_requestedReviewersEdge(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RequestReviewsPayload_requestedReviewersEdge(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -458515,23 +458529,24 @@ func (ec *executionContext) _RerequestReviewsPayload(ctx context.Context, sel as
 		case "actor":
 			out.Values[i] = ec._RerequestReviewsPayload_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "clientMutationId":
 			out.Values[i] = ec._RerequestReviewsPayload_clientMutationId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._RerequestReviewsPayload_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewersEdge":
-			out.Values[i] = ec._RerequestReviewsPayload_requestedReviewersEdge(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RerequestReviewsPayload_requestedReviewersEdge(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

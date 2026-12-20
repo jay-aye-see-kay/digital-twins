@@ -279,6 +279,8 @@ var gqlUnmatched = []reasoned{
 	{"PullRequest.revertUrl", "GraphQL only: a web URL built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
 	{"PullRequest.revertResourcePath", "GraphQL only: a web path built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
 	{"PullRequest.isMergeQueueEnabled", "GraphQL only: false, as the twin has no merge queue (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	// Card 130b: the last of milestone 4's fields.
+	{"PullRequest.closingIssuesReferences", "GraphQL only: REST has no closing references; the issues a body's closing keywords name, each a row the issue entity compares (card 130b); tested by TestClosingReferences in internal/github/graphql"},
 	{"User.pullRequests", "the pull requests a user opened across repositories; REST's nearest is search (out of milestone 4), and each row is the pull request the repository pull requests entity compares (card 130); tested by TestPullReverseConnections in internal/github/graphql"},
 	// Card 085: GraphQL-only fields, and the invitations found by node ID,
 	// on types gqlChecked doesn't check (Team.invitations is the team

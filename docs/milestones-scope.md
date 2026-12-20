@@ -26,7 +26,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 1 Organisations and users | 139 | 72 | 150 | 489 | 51 | 268 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 42 | 192 | 2 | 9 | 6 | 0 | 0 |
-| 4 Pull requests | 34 | 0 | 9 | 522 | 7 | 52 | 30 | 0 | 2 |
+| 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 79 | 30 | 0 | 2 |
 | In no milestone yet | 0 | 0 | 717 | 0 | 0 | 0 | 0 | 0 | 143 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 717 operations in no milestone are Actions, Copilot, packages, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.

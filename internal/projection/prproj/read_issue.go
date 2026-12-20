@@ -341,6 +341,8 @@ func (s PullSort) key() (string, func(string) bool, error) {
 		return `printf('%010d', i.total_comment_count)`, isCount, nil
 	case SortIssueComments:
 		return `printf('%010d', i.comment_count)`, isCount, nil
+	case SortState:
+		return stateKey, isStateKey, nil
 	}
 	return "", nil, fmt.Errorf("%w: %q", orgproj.ErrSort, s)
 }
