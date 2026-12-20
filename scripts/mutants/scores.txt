@@ -1,8 +1,8 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
-The exhaustive matrix is 529932 cells. Requests after a change, by tier (the base world, 85426, runs whole in every tier):
-  exhaustive 1237757, verify 358055, check at seed 1 64715
-After a change check compares verify's cells but the 137141 of 164967 whose read traces held, of which the canary compares 4254 at seed 1.
+The exhaustive matrix is 540588 cells. Requests after a change, by tier (the base world, 88860, runs whole in every tier):
+  exhaustive 1279547, verify 368933, check at seed 1 66562
+After a change check compares verify's cells but the 141049 of 169623 whose read traces held, of which the canary compares 4366 at seed 1.
 
 Killed of 30 realistic: exhaustive 27, verify 27, check at seed 1 27, check over 200 seeds 27.0 expected
 Killed of 3 adversarial: exhaustive 3, verify 2, check at seed 1 2, check over 200 seeds 2.0 expected
@@ -58,7 +58,7 @@ Notes:
   rest-permissions-maintain: a role mapped to the wrong level, for a role no persona holds.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/collaborators/before_the_changes; TestAgreementAtTheSameClockTime/organization_repositories/before_the_changes; TestAgreementAtTheSameClockTime/repository/before_the_changes; and 12 more.
   rest-pr-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementAtTheSameClockTime/repository_pull_requests/before_the_changes; TestAgreementUnderChange/pull_request/before_the_changes; and 20 more.
+    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementAtTheSameClockTime/repository_pull_requests/before_the_changes; and 25 more.
   rest-private-readers: a field that depends on the viewer when it shouldn't: wrong for one permission level.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/collaborator_permission/before_the_changes; TestAgreementAtTheSameClockTime/collaborators/before_the_changes; TestAgreementAtTheSameClockTime/installation_repositories/before_the_changes; and 20 more.
   rest-review-association: one value of an enum mapped wrong in one rendering.
@@ -68,7 +68,7 @@ Notes:
   gql-archived-readers: a field that depends on the viewer when it shouldn't, wrong for readers after a change.
     failed outside the matrix (every tier): TestRepoSettingsWritesReadBackAcrossAPIs.
   gql-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/comments_of_each_review/before_the_changes; TestAgreementAtTheSameClockTime/issue/before_the_changes; TestAgreementAtTheSameClockTime/issue_comments/before_the_changes; and 39 more.
+    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/comments_of_each_review/before_the_changes; TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/issue/before_the_changes; and 42 more.
   gql-can-administer-write: a permission threshold one level too low: a capability granted to writers.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/organization_repositories/before_the_changes; TestAgreementAtTheSameClockTime/repository/before_the_changes; TestAgreementAtTheSameClockTime/repository_teams/before_the_changes; and 17 more.
   gql-cross-repo-private: a relation resolved to the wrong object in a case only a private fork reaches.
