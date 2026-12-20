@@ -98,7 +98,7 @@ func TestRepoUpdateRefusals(t *testing.T) {
 		{"an admin, when only owners change visibility", "mia", "/repos/acme/billing", `{"private":false}`, http.StatusForbidden, msgVisibilityOwners},
 		{"not JSON", world.Owner, "/repos/acme/api", `{"name":`, http.StatusBadRequest, problemsParsingJSON},
 		{"a rename", world.Owner, "/repos/acme/api", `{"name":"api2"}`, http.StatusNotImplemented, ""},
-		{"a merge method", world.Owner, "/repos/acme/api", `{"allow_rebase_merge":false}`, http.StatusNotImplemented, ""},
+		{"no merge method left", world.Owner, "/repos/acme/api", `{"allow_rebase_merge":false,"allow_squash_merge":false,"allow_merge_commit":false}`, http.StatusUnprocessableEntity, msgValidationFailed},
 		{"security and analysis", world.Owner, "/repos/acme/api", `{"security_and_analysis":{"secret_scanning":{"status":"enabled"}}}`, http.StatusNotImplemented, ""},
 		{"settings and visibility at once", world.Owner, "/repos/acme/api", `{"description":"x","private":true}`, http.StatusNotImplemented, ""},
 		{"no such repository", world.Owner, "/repos/acme/nope", `{"description":"x"}`, http.StatusNotFound, "Not Found"},

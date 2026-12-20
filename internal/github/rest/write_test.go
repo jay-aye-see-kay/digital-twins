@@ -320,7 +320,7 @@ func TestCreateRefusals(t *testing.T) {
 		{"not JSON", world.Owner, "/orgs/acme/repos", `{"name":`, http.StatusBadRequest, problemsParsingJSON},
 		{"a name GitHub rewrites", world.Owner, "/orgs/acme/repos", `{"name":"my repo"}`, http.StatusNotImplemented, ""},
 		{"a template", world.Owner, "/orgs/acme/repos", `{"name":"x","license_template":"mit"}`, http.StatusNotImplemented, ""},
-		{"a merge setting off its default", world.Owner, "/orgs/acme/repos", `{"name":"x","allow_merge_commit":false}`, http.StatusNotImplemented, ""},
+		{"no merge method", world.Owner, "/orgs/acme/repos", `{"name":"x","allow_merge_commit":false,"allow_squash_merge":false,"allow_rebase_merge":false}`, http.StatusUnprocessableEntity, msgCreateFailed},
 		// An organisation outside an enterprise has no internal repositories (captured: org-writes).
 		{"internal visibility", world.Owner, "/orgs/acme/repos", `{"name":"x","visibility":"internal"}`, http.StatusUnprocessableEntity, "Invalid visibility. Valid visibilities are: public, private, internal"},
 		{"the owner's name taken in the user's account", "frank", "/user/repos", `{"name":"dotfiles"}`, http.StatusUnprocessableEntity, msgCreateFailed},

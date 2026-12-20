@@ -30,6 +30,13 @@ var (
 	// ErrAlreadyMerged means the pull request was merged before. GitHub
 	// answers the first merge again (captured); nothing is recorded.
 	ErrAlreadyMerged = errors.New("the pull request is already merged")
+	// ErrMethodNotAllowed means the repository's settings don't allow the
+	// merge method (orgdomain.RepoSettings, card 133).
+	ErrMethodNotAllowed = errors.New("the repository doesn't allow the merge method")
+	// ErrMergeUnmodelled means a merge whose effects the twin doesn't model:
+	// one in a repository that deletes head branches on merge
+	// (delete_branch_on_merge, card 133b).
+	ErrMergeUnmodelled = errors.New("merge not modelled")
 )
 
 // GitHubIdentity is who commits what GitHub's merge button makes: a merge
@@ -102,6 +109,9 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := p.Async.check(p.Method); err != nil {
 		return err
 	}
+	if !MethodAllowed(a.info.Settings, p.Method) {
+		return fmt.Errorf("%w: %w: %s doesn't allow %s", eventlog.ErrNotAllowed, ErrMethodNotAllowed, p.Repo, p.Method)
+	}
 	switch {
 	case pr.state == Merged:
 		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAlreadyMerged, p.Number)
@@ -127,8 +137,29 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := d.reviewGate(a, pr, p.Repo); err != nil {
 		return err
 	}
+	if a.info.Settings.DeleteBranchOnMerge {
+		// GitHub deletes the head branch as the merge lands, with a
+		// head_ref_deleted on the timeline: not modelled yet (card 133b).
+		return fmt.Errorf("%w: %w: %s deletes head branches on merge", eventlog.ErrInvalid, ErrMergeUnmodelled, p.Repo)
+	}
 	_, err = d.planMerge(a.rs, pr, p, ev)
 	return err
+}
+
+// MethodAllowed reports whether the repository's settings allow merging by
+// method, for the merge and for GraphQL's fields that ask before one
+// (believed: GitHub refuses a method its settings turn off, whoever
+// merges, an admin included; docs "About merge methods on GitHub").
+func MethodAllowed(s orgdomain.RepoSettings, method gitmodel.MergeMethod) bool {
+	switch method {
+	case gitmodel.MergeCommit:
+		return s.AllowMergeCommit
+	case gitmodel.Squash:
+		return s.AllowSquashMerge
+	case gitmodel.Rebase:
+		return s.AllowRebaseMerge
+	}
+	return false
 }
 
 // check refuses an asynchronous request the twin can't make: a merge queue,
@@ -156,6 +187,8 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 	switch {
 	case errors.Is(err, ErrMergeMethod):
 		return http.StatusUnprocessableEntity, fmt.Sprintf("Invalid request.\n\n%s is not a member of [\"merge\", \"squash\", \"rebase\"].", method), true
+	case errors.Is(err, ErrMethodNotAllowed): // believed: GitHub's 405 and its words per method
+		return http.StatusMethodNotAllowed, MethodNotAllowed(method), true
 	case errors.Is(err, ErrHeadModified):
 		return http.StatusConflict, "Head branch was modified. Review and try the merge again.", true
 	case errors.Is(err, ErrMergeConflicts):
@@ -166,6 +199,20 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.", true
 	}
 	return 0, "", false
+}
+
+// MethodNotAllowed is GitHub's message for a merge by a method the
+// repository doesn't allow, REST's 405 and GraphQL's error (believed: not captured; the words GitHub's
+// merge endpoint is reported to give, one per method).
+func MethodNotAllowed(method gitmodel.MergeMethod) string {
+	switch method {
+	case gitmodel.Squash:
+		return "Squash merges are not allowed on this repository."
+	case gitmodel.Rebase:
+		return "Rebase merges are not allowed on this repository."
+	case gitmodel.MergeCommit:
+	}
+	return "Merge commits are not allowed on this repository."
 }
 
 // conflicts are the paths that conflict when the pull request's head is
@@ -305,10 +352,16 @@ func (d *Domain) planMerge(rs *repoState, pr *pull, p PRMerged, ev eventlog.Even
 		owner = pr.headOwner
 	}
 	return PlanMerge(g, MergeInput{
-		Method: p.Method, Base: base.SHA, Head: head, Number: pr.number, Title: pr.title,
-		HeadLabel: owner + "/" + pr.head, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
+		Method: p.Method, Base: base.SHA, Head: head, Number: pr.number, Title: pr.title, Body: pr.body,
+		HeadLabel: owner + "/" + pr.head, Settings: d.settings(rs), CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
 		Author: ActorIdentity(pr.author, author), Merger: ActorIdentity(ev.Actor, merger), At: ev.At,
 	})
+}
+
+// settings are the repository's settings as set.
+func (d *Domain) settings(rs *repoState) orgdomain.RepoSettings {
+	info, _ := d.org.Repo(rs.fullName)
+	return info.Settings
 }
 
 // MergeInput is everything a merge needs beyond the repository's commits. The
@@ -319,7 +372,12 @@ type MergeInput struct {
 	Base, Head string // tips
 	Number     int
 	Title      string
-	HeadLabel  string // "owner/branch", the head repository's owner
+	// Body is the pull request's description, for a PR_BODY message.
+	Body      string
+	HeadLabel string // "owner/branch", the head repository's owner
+	// Settings are the base repository's, whose commit title and message
+	// choices a merge commit or a squash follows.
+	Settings orgdomain.RepoSettings
 	// CommitTitle and CommitMessage are PRMerged's.
 	CommitTitle   string
 	CommitMessage *string
@@ -356,8 +414,12 @@ func PlanMerge(g *gitmodel.Store, in MergeInput) ([]*gitmodel.Commit, error) {
 		spec.Author = in.Author
 	case gitmodel.Rebase:
 	}
-	if title, body, ok := MergeText(g, in); ok {
+	title, body, ok := MergeText(g, in)
+	switch {
+	case ok:
 		spec.Message = joinMessage(title, body)
+	case in.Method != gitmodel.Rebase:
+		return nil, fmt.Errorf("%w: commit title and message settings %+v", eventlog.ErrInvalid, in.Settings)
 	}
 	commits, err := g.PlanMerge(spec)
 	if err != nil {
@@ -380,23 +442,33 @@ func squashBody(g *gitmodel.Store, in MergeInput) string {
 
 // MergeText is the title and body of the commit a merge commit or a squash
 // makes (PlanMerge's conventions): the title and body given with the merge,
-// else the defaults. ok is false for a rebase, which keeps each commit's
-// own. GraphQL's viewerMergeHeadlineText and viewerMergeBodyText read it,
-// so the field and the merge have one source.
+// else what the repository's commit title and message settings choose
+// (in.Settings; GitHub's "Configuring commit merging" and "Configuring
+// commit squashing" docs, believed beyond the defaults):
+//
+//   - a merge commit's title MERGE_MESSAGE is "Merge pull request #n from
+//     owner/branch", PR_TITLE the pull request's title and " (#n)"; its
+//     message PR_TITLE the pull request's title, PR_BODY its description,
+//     BLANK nothing;
+//   - a squash's title COMMIT_OR_PR_TITLE is a single commit's own title,
+//     else the pull request's, PR_TITLE always the pull request's, each with
+//     " (#n)"; its message COMMIT_MESSAGES is a single commit's own body
+//     under COMMIT_OR_PR_TITLE, else each commit's message as a "* " item,
+//     PR_BODY the description, BLANK nothing.
+//
+// ok is false for a rebase, which keeps each commit's own, and for a
+// setting MergeText doesn't know. GraphQL's viewerMergeHeadlineText and
+// viewerMergeBodyText read it, so the field and the merge have one source.
 func MergeText(g *gitmodel.Store, in MergeInput) (title, body string, ok bool) {
 	switch in.Method {
 	case gitmodel.MergeCommit:
-		title, body = "Merge pull request #"+strconv.Itoa(in.Number)+" from "+in.HeadLabel, in.Title
+		title, body, ok = mergeCommitText(in)
 	case gitmodel.Squash:
-		title, body = in.Title+fmt.Sprintf(" (#%d)", in.Number), squashBody(g, in)
-		if commits := g.Between(in.Base, in.Head); len(commits) == 1 {
-			c, _ := g.Commit(commits[0])
-			first, rest, _ := strings.Cut(c.Message, "\n")
-			title, body = first+fmt.Sprintf(" (#%d)", in.Number), strings.TrimLeft(rest, "\n")
-		}
-	case gitmodel.Rebase:
-		return "", "", false
+		title, body, ok = squashText(g, in)
+	case gitmodel.Rebase: // keeps each commit's own
 	default:
+	}
+	if !ok {
 		return "", "", false
 	}
 	if in.CommitTitle != "" {
@@ -404,6 +476,68 @@ func MergeText(g *gitmodel.Store, in MergeInput) (title, body string, ok bool) {
 	}
 	if in.CommitMessage != nil {
 		body = *in.CommitMessage
+	}
+	return title, body, true
+}
+
+// mergeCommitText is a merge commit's title and body under the repository's
+// merge_commit_title and merge_commit_message.
+func mergeCommitText(in MergeInput) (title, body string, ok bool) {
+	st := in.Settings
+	switch st.MergeCommitTitle {
+	case orgdomain.CommitMergeMessage:
+		title = "Merge pull request #" + strconv.Itoa(in.Number) + " from " + in.HeadLabel
+	case orgdomain.CommitPRTitle:
+		title = in.Title + fmt.Sprintf(" (#%d)", in.Number)
+	default:
+		return "", "", false
+	}
+	switch st.MergeCommitMessage {
+	case orgdomain.CommitPRTitle:
+		body = in.Title
+	case orgdomain.CommitPRBody:
+		body = in.Body
+	case orgdomain.CommitBlank:
+	default:
+		return "", "", false
+	}
+	return title, body, true
+}
+
+// squashText is a squash's title and body under the repository's
+// squash_merge_commit_title and squash_merge_commit_message.
+func squashText(g *gitmodel.Store, in MergeInput) (title, body string, ok bool) {
+	st := in.Settings
+	commits := g.Between(in.Base, in.Head)
+	single := ""
+	if len(commits) == 1 {
+		c, _ := g.Commit(commits[0])
+		single = c.Message
+	}
+	first, rest, _ := strings.Cut(single, "\n")
+	number := fmt.Sprintf(" (#%d)", in.Number)
+	switch st.SquashMergeCommitTitle {
+	case orgdomain.CommitOrPRTitle:
+		title = in.Title + number
+		if single != "" {
+			title = first + number
+		}
+	case orgdomain.CommitPRTitle:
+		title = in.Title + number
+	default:
+		return "", "", false
+	}
+	switch st.SquashMergeCommitMessage {
+	case orgdomain.CommitMessagesOfSquash:
+		body = squashBody(g, in)
+		if single != "" && st.SquashMergeCommitTitle == orgdomain.CommitOrPRTitle {
+			body = strings.TrimLeft(rest, "\n")
+		}
+	case orgdomain.CommitPRBody:
+		body = in.Body
+	case orgdomain.CommitBlank:
+	default:
+		return "", "", false
 	}
 	return title, body, true
 }

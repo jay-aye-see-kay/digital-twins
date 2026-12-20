@@ -60,12 +60,7 @@ func visibilityOf(visibility string, private oas.OptBool) string {
 // generated decoder leaves a flag that wasn't sent unset (the generator
 // strips request bodies' defaults, docs/rest-codegen.md), so a handler
 // applies GitHub's default itself, by name, where it needs one.
-const (
-	defHasDownloads     = true
-	defAllowSquashMerge = true
-	defAllowMergeCommit = true
-	defAllowRebaseMerge = true
-)
+const defHasDownloads = true
 
 // sentBool is a body's flag as the event records it: what was sent, or nil
 // for not sent, which the domain reads as GitHub's default.
@@ -80,7 +75,7 @@ func sentBool(o oas.OptBool) *bool {
 // than GitHub's default: sending the default asks for nothing the twin
 // can't honour.
 //
-//nolint:unparam // every flag modelled off-default today defaults true; the parameter keeps the default named at the call
+
 func offDefault(o oas.OptBool, def bool) bool {
 	v, ok := o.Get()
 	return ok && v != def
@@ -118,14 +113,13 @@ func orgCreate(org string, req *oas.ReposCreateInOrgReq) createRepo {
 				//nolint:staticcheck // deprecated in the description, still taken
 				req.UseSquashPrTitleAsDefault,
 				sentString(req.SquashMergeCommitTitle.Get()), sentString(req.SquashMergeCommitMessage.Get()),
-				sentString(req.MergeCommitTitle.Get()), sentString(req.MergeCommitMessage.Get())),
+				sentString(req.MergeCommitTitle.Get()), sentString(req.MergeCommitMessage.Get()),
+				mergeMethodsSent(req.AllowMergeCommit, req.AllowSquashMerge, req.AllowRebaseMerge)),
 		},
 		visibility: visibilityOf(string(req.Visibility.Or("")), req.Private),
 		unmodelled: sent(
 			sentIf("has_downloads", offDefault(req.HasDownloads, defHasDownloads)), sentIf("team_id", req.TeamID.Set),
 			sentIf("gitignore_template", req.GitignoreTemplate.Set), sentIf("license_template", req.LicenseTemplate.Set),
-			sentIf("allow_squash_merge", offDefault(req.AllowSquashMerge, defAllowSquashMerge)), sentIf("allow_merge_commit", offDefault(req.AllowMergeCommit, defAllowMergeCommit)),
-			sentIf("allow_rebase_merge", offDefault(req.AllowRebaseMerge, defAllowRebaseMerge)),
 			sentIf("custom_properties", req.CustomProperties.Set),
 		),
 	}
@@ -135,14 +129,28 @@ func orgCreate(org string, req *oas.ReposCreateInOrgReq) createRepo {
 // (card 073), on top of DefaultRepoSettings: what was sent, and
 // use_squash_pr_title_as_default true as the pull request's title for a
 // squash (as on an update, commitSettings).
-func createSettings(autoMerge, deleteBranch, squashPRTitle oas.OptBool, squashTitle, squashMessage, mergeTitle, mergeMessage *string) orgdomain.RepoSettingsChange {
-	c := orgdomain.RepoSettingsChange{
-		AllowAutoMerge: sentBool(autoMerge), DeleteBranchOnMerge: sentBool(deleteBranch),
-		SquashMergeCommitTitle: squashTitle, SquashMergeCommitMessage: squashMessage,
-		MergeCommitTitle: mergeTitle, MergeCommitMessage: mergeMessage,
-	}
+func createSettings(autoMerge, deleteBranch, squashPRTitle oas.OptBool, squashTitle, squashMessage, mergeTitle, mergeMessage *string, methods orgdomain.RepoSettingsChange) orgdomain.RepoSettingsChange {
+	c := methods
+	c.AllowAutoMerge, c.DeleteBranchOnMerge = sentBool(autoMerge), sentBool(deleteBranch)
+	c.SquashMergeCommitTitle, c.SquashMergeCommitMessage = squashTitle, squashMessage
+	c.MergeCommitTitle, c.MergeCommitMessage = mergeTitle, mergeMessage
 	commitSettings(&c, squashPRTitle, orgdomain.DefaultRepoSettings())
 	return c
+}
+
+// mergeMethodsSent is the merge methods a create body turns off
+// (allow_merge_commit, allow_squash_merge, allow_rebase_merge; card 133), as
+// a settings change of those three alone: each defaults to true, and one
+// sent true asks for nothing (the event records what differs from the
+// default).
+func mergeMethodsSent(mergeCommit, squash, rebase oas.OptBool) orgdomain.RepoSettingsChange {
+	off := func(o oas.OptBool) *bool {
+		if v, ok := o.Get(); ok && !v {
+			return &v
+		}
+		return nil
+	}
+	return orgdomain.RepoSettingsChange{AllowMergeCommit: off(mergeCommit), AllowSquashMerge: off(squash), AllowRebaseMerge: off(rebase)}
 }
 
 func userCreate(login string, req *oas.ReposCreateForAuthenticatedUserReq) createRepo {
@@ -156,14 +164,13 @@ func userCreate(login string, req *oas.ReposCreateForAuthenticatedUserReq) creat
 			IsTemplate: req.IsTemplate.Or(false),
 			RepoSettingsChange: createSettings(req.AllowAutoMerge, req.DeleteBranchOnMerge, oas.OptBool{},
 				sentString(req.SquashMergeCommitTitle.Get()), sentString(req.SquashMergeCommitMessage.Get()),
-				sentString(req.MergeCommitTitle.Get()), sentString(req.MergeCommitMessage.Get())),
+				sentString(req.MergeCommitTitle.Get()), sentString(req.MergeCommitMessage.Get()),
+				mergeMethodsSent(req.AllowMergeCommit, req.AllowSquashMerge, req.AllowRebaseMerge)),
 		},
 		visibility: visibilityOf("", req.Private),
 		unmodelled: sent(
 			sentIf("has_downloads", offDefault(req.HasDownloads, defHasDownloads)), sentIf("team_id", req.TeamID.Set),
 			sentIf("gitignore_template", req.GitignoreTemplate.Set), sentIf("license_template", req.LicenseTemplate.Set),
-			sentIf("allow_squash_merge", offDefault(req.AllowSquashMerge, defAllowSquashMerge)), sentIf("allow_merge_commit", offDefault(req.AllowMergeCommit, defAllowMergeCommit)),
-			sentIf("allow_rebase_merge", offDefault(req.AllowRebaseMerge, defAllowRebaseMerge)),
 		),
 	}
 }
@@ -240,8 +247,10 @@ func (s *service) createRepo(ctx context.Context, x *exchange, v auth.Viewer, c 
 			return x.validationFailed(msgCreateFailed, nameError(msgNameTaken))
 		},
 		// The name was checked above, so the domain's ErrInvalid is a merge
-		// or squash title and message GitHub doesn't pair.
+		// or squash title and message GitHub doesn't pair, or no merge
+		// method left allowed.
 		invalid: func() error { return x.validationFailed(msgCreateFailed, commitFieldError(p.RepoSettingsChange)) },
+		cases:   []refusalCase{x.noMergeMethod(msgCreateFailed)},
 	}); err != nil {
 		return nil, err
 	}

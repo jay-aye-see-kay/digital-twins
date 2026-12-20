@@ -175,15 +175,12 @@ func (r Repo) TempCloneToken(v Viewer) string {
 // merged.
 type MergeMethods struct{ MergeCommit, Squash, Rebase bool }
 
-// MergeMethods are all three, GitHub's default for a new repository
-// (captured: allow_merge_commit, allow_squash_merge and allow_rebase_merge
-// were true on every repository a persona with push read, 2026-11-29 to
-// 2026-12-02). No event changes them (TestNoMergeMethodCause in
-// internal/github/graphql), so this is the true value for every repository
-// the model can produce; a card that adds the setting makes it read the
-// projection, and makes a merge by a method not allowed fail.
-func (Repo) MergeMethods() MergeMethods {
-	return MergeMethods{MergeCommit: true, Squash: true, Rebase: true}
+// MergeMethods are the merge methods the repository's settings allow
+// (orgdomain.RepoSettings, card 133; all three by default, captured:
+// allow_merge_commit, allow_squash_merge and allow_rebase_merge were true on
+// every repository a persona with push read, 2026-11-29 to 2026-12-02).
+func (r Repo) MergeMethods() MergeMethods {
+	return MergeMethods{MergeCommit: r.Settings.AllowMergeCommit, Squash: r.Settings.AllowSquashMerge, Rebase: r.Settings.AllowRebaseMerge}
 }
 
 // Actor is a repository's owner.

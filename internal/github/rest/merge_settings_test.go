@@ -1,0 +1,111 @@
+package rest
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+)
+
+// A repository's merge settings (card 133): the merge methods it allows,
+// changed over REST, read back, and obeyed by a merge; and the commit title
+// and message defaults a merge commit or a squash follows. All believed:
+// no capture changes them or merges under them.
+
+// TestMergeMethodSettings: the owner turns squash and rebase off acme/api,
+// one event; reads show it; turning the last one off is a 422; a squash or
+// a rebase is refused 405 in GitHub's words and a merge commit still goes.
+func TestMergeMethodSettings(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"allow_squash_merge":false,"allow_rebase_merge":false,"allow_merge_commit":true}`)
+	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{
+		AllowSquashMerge: new(false), AllowRebaseMerge: new(false),
+	}}})
+	wantStatus(t, r, http.StatusOK, "")
+	for _, body := range []map[string]any{r.object(t), f.get(world.Owner, "/repos/acme/api").object(t)} {
+		if body["allow_merge_commit"] != true || body["allow_squash_merge"] != false || body["allow_rebase_merge"] != false {
+			t.Errorf("merge methods: %v %v %v", body["allow_merge_commit"], body["allow_squash_merge"], body["allow_rebase_merge"])
+		}
+	}
+	r = f.refused(t, http.MethodPatch, world.Owner, "/repos/acme/api", `{"allow_merge_commit":false}`, http.StatusUnprocessableEntity)
+	if !strings.Contains(r.Raw, `"errors":[{"resource":"Repository","code":"custom","field":"allow_merge_commit","message":"`+msgNoMergeMethod+`"}]`) {
+		t.Errorf("the last merge method off: %s", r.Raw)
+	}
+	for method, msg := range map[string]string{
+		"squash": "Squash merges are not allowed on this repository.",
+		"rebase": "Rebase merges are not allowed on this repository.",
+	} {
+		r = f.refused(t, http.MethodPut, world.Owner, pull7Merge, `{"merge_method":"`+method+`"}`, http.StatusMethodNotAllowed)
+		if got := r.object(t)["message"]; got != msg {
+			t.Errorf("%s: %v, want %q", method, got, msg)
+		}
+	}
+	wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{"merge_method":"merge"}`), http.StatusOK, "")
+}
+
+// TestCreateWithMergeMethods: a create may turn merge methods off, and the
+// event records only those it turns off.
+func TestCreateWithMergeMethods(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"web","allow_merge_commit":false,"allow_squash_merge":true}`)
+	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
+		Owner: "acme", Name: "web", Visibility: orgdomain.Public,
+		RepoSettingsChange: orgdomain.RepoSettingsChange{AllowMergeCommit: new(false)},
+	}})
+	wantStatus(t, r, http.StatusCreated, "")
+	if body := r.object(t); body["allow_merge_commit"] != false || body["allow_squash_merge"] != true || body["allow_rebase_merge"] != true {
+		t.Errorf("body: %s", r.Raw)
+	}
+}
+
+// TestMergeFollowsCommitSettings: a merge commit and a squash with no title
+// or message given take the repository's commit title and message settings
+// (believed: GitHub's "Configuring commit merging" and "Configuring commit
+// squashing" docs).
+func TestMergeFollowsCommitSettings(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, settings, method, want string }{
+		{"merge commit, title and description", `{"merge_commit_title":"PR_TITLE","merge_commit_message":"PR_BODY"}`, "merge", "{title} (#7)\n\n{body}"},
+		{"merge commit, default title, blank", `{"merge_commit_message":"BLANK","merge_commit_title":"PR_TITLE"}`, "merge", "{title} (#7)"},
+		{"squash, title and description", `{"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}`, "squash", "{title} (#7)\n\n{body}"},
+		{"squash, title only", `{"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"BLANK"}`, "squash", "{title} (#7)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newBase(t)
+			wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", c.settings), http.StatusOK, "")
+			p := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)
+			body, _ := p["body"].(string)
+			r := f.send(http.MethodPut, world.Owner, pull7Merge, `{"merge_method":"`+c.method+`"}`)
+			wantStatus(t, r, http.StatusOK, "")
+			sha := str(t, r.object(t), "sha")
+			want := strings.NewReplacer("{title}", str(t, p, "title"), "{body}", body).Replace(c.want)
+			cm, _ := f.get(world.Owner, "/repos/acme/api/commits/"+sha).object(t)["commit"].(map[string]any)
+			if cm["message"] != want {
+				t.Errorf("message %q, want %q", cm["message"], want)
+			}
+		})
+	}
+}
+
+// TestMergeDeletingBranchRefused: a merge in a repository that deletes head
+// branches on merge is not implemented, by name (card 133b).
+func TestMergeDeletingBranchRefused(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
+	r := f.refused(t, http.MethodPut, world.Owner, pull7Merge, `{}`, http.StatusNotImplemented)
+	if !strings.Contains(r.Raw, "delete_branch_on_merge") {
+		t.Errorf("the 501: %s", r.Raw)
+	}
+}

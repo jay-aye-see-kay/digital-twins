@@ -83,6 +83,26 @@ func commitSettings(c *orgdomain.RepoSettingsChange, squashPRTitle oas.OptBool, 
 	return false
 }
 
+// noMergeMethodError is the 422 for a change that would leave no merge method
+// allowed (orgdomain.ErrNoMergeMethod; believed, not captured: GitHub's
+// custom code on the first merge method field, in the words of its settings
+// page).
+func noMergeMethodError() fieldError {
+	return fieldError{Resource: resourceRepository, Code: "custom", Field: fieldAllowMergeCommit, Message: msgNoMergeMethod}
+}
+
+// msgNoMergeMethod is noMergeMethodError's message (believed).
+const (
+	msgNoMergeMethod      = "You must select at least one option for merging pull requests."
+	fieldAllowMergeCommit = "allow_merge_commit"
+)
+
+// noMergeMethod is the case of a settings write's refusals for
+// orgdomain.ErrNoMergeMethod: message is the operation's 422 message.
+func (x *exchange) noMergeMethod(message string) refusalCase {
+	return refusalCase{err: orgdomain.ErrNoMergeMethod, answer: func() error { return x.validationFailed(message, noMergeMethodError()) }}
+}
+
 // commitFieldError is the 422 for a title and message GitHub doesn't pair
 // (the domain's RepoSettings.valid): believed, GitHub's invalid code on the
 // first such field the body sent.
@@ -124,19 +144,17 @@ func newRepoUpdate(r orgproj.Repo, req oas.ReposUpdateReq, forks int) repoUpdate
 			AllowUpdateBranch:      sentBool(req.AllowUpdateBranch),
 			SquashMergeCommitTitle: sentString(req.SquashMergeCommitTitle.Get()), SquashMergeCommitMessage: sentString(req.SquashMergeCommitMessage.Get()),
 			MergeCommitTitle: sentString(req.MergeCommitTitle.Get()), MergeCommitMessage: sentString(req.MergeCommitMessage.Get()),
+			AllowMergeCommit: sentBool(req.AllowMergeCommit), AllowSquashMerge: sentBool(req.AllowSquashMerge),
+			AllowRebaseMerge: sentBool(req.AllowRebaseMerge),
 		},
 	}}
 	if p, ok := req.PullRequestCreationPolicy.Get(); ok {
 		u.settings.PullRequestCreationPolicy = new(orgdomain.PullRequestCreationPolicy(p))
 	}
 	u.settings = unlessNow(u.settings, r)
-	m := r.MergeMethods()
 	u.unmodelled = sent(
 		sentIf("name", req.Name.Set && req.Name.Value != r.Name), // a rename (backlog repository-rename)
 		sentIf("security_and_analysis", req.SecurityAndAnalysis.Set),
-		sentIf("allow_merge_commit", req.AllowMergeCommit.Set && req.AllowMergeCommit.Value != m.MergeCommit),
-		sentIf("allow_squash_merge", req.AllowSquashMerge.Set && req.AllowSquashMerge.Value != m.Squash),
-		sentIf("allow_rebase_merge", req.AllowRebaseMerge.Set && req.AllowRebaseMerge.Value != m.Rebase),
 		//nolint:staticcheck // deprecated in the description, still taken
 		sentIf("use_squash_pr_title_as_default", commitSettings(&u.settings.RepoSettingsChange, req.UseSquashPrTitleAsDefault, r.Settings)),
 	)
@@ -176,6 +194,7 @@ func unlessNow(p orgdomain.RepoSettingsChanged, r orgproj.Repo) orgdomain.RepoSe
 		{&p.HasIssues, r.HasIssues}, {&p.HasProjects, r.HasProjects}, {&p.HasWiki, r.HasWiki},
 		{&p.HasPullRequests, r.HasPullRequests}, {&p.IsTemplate, r.IsTemplate},
 		{&p.AllowAutoMerge, st.AllowAutoMerge}, {&p.DeleteBranchOnMerge, st.DeleteBranchOnMerge}, {&p.AllowUpdateBranch, st.AllowUpdateBranch},
+		{&p.AllowMergeCommit, st.AllowMergeCommit}, {&p.AllowSquashMerge, st.AllowSquashMerge}, {&p.AllowRebaseMerge, st.AllowRebaseMerge},
 	} {
 		if *f.sent != nil && **f.sent == f.now {
 			*f.sent = nil
@@ -268,6 +287,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			invalid: func() error {
 				return x.validationFailed(msgValidationFailed, commitFieldError(u.settings.RepoSettingsChange))
 			},
+			cases: []refusalCase{x.noMergeMethod(msgValidationFailed)},
 			// GitHub's 422 for a default branch that doesn't exist (captured:
 			// org-writes repo-2 006).
 			reference: func() error {

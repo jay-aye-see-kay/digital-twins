@@ -1,6 +1,7 @@
 package orgdomain
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -47,6 +48,11 @@ type RepoSettings struct {
 	SquashMergeCommitMessage  string                    `json:"squash_merge_commit_message"`
 	MergeCommitTitle          string                    `json:"merge_commit_title"`
 	MergeCommitMessage        string                    `json:"merge_commit_message"`
+	// The merge methods the repository allows its pull requests (card 133):
+	// at least one is always on.
+	AllowMergeCommit bool `json:"allow_merge_commit"`
+	AllowSquashMerge bool `json:"allow_squash_merge"`
+	AllowRebaseMerge bool `json:"allow_rebase_merge"`
 }
 
 // RepoSettingsChange is a change to RepoSettings: only set fields change.
@@ -64,6 +70,9 @@ type RepoSettingsChange struct {
 	SquashMergeCommitMessage  *string                    `json:"squash_merge_commit_message,omitempty"`
 	MergeCommitTitle          *string                    `json:"merge_commit_title,omitempty"`
 	MergeCommitMessage        *string                    `json:"merge_commit_message,omitempty"`
+	AllowMergeCommit          *bool                      `json:"allow_merge_commit,omitempty"`
+	AllowSquashMerge          *bool                      `json:"allow_squash_merge,omitempty"`
+	AllowRebaseMerge          *bool                      `json:"allow_rebase_merge,omitempty"`
 }
 
 // Change applies the set fields to s: the domain's index and the projection
@@ -79,6 +88,9 @@ func (c RepoSettingsChange) Change(s *RepoSettings) {
 	setTo(&s.SquashMergeCommitMessage, c.SquashMergeCommitMessage)
 	setTo(&s.MergeCommitTitle, c.MergeCommitTitle)
 	setTo(&s.MergeCommitMessage, c.MergeCommitMessage)
+	setTo(&s.AllowMergeCommit, c.AllowMergeCommit)
+	setTo(&s.AllowSquashMerge, c.AllowSquashMerge)
+	setTo(&s.AllowRebaseMerge, c.AllowRebaseMerge)
 }
 
 // DefaultRepoSettings are a new repository's settings, a fork's included:
@@ -87,7 +99,7 @@ func (c RepoSettingsChange) Change(s *RepoSettings) {
 // allow_update_branch false, pull_request_creation_policy all, the squash
 // merge's commit title COMMIT_OR_PR_TITLE and message COMMIT_MESSAGES, the
 // merge commit's title MERGE_MESSAGE and message PR_TITLE, sign-off not
-// required). AllowForking true is believed: the test org's private
+// required, and all three merge methods allowed). AllowForking true is believed: the test org's private
 // repositories read false, which the organisation's setting explains.
 func DefaultRepoSettings() RepoSettings {
 	return RepoSettings{
@@ -95,8 +107,15 @@ func DefaultRepoSettings() RepoSettings {
 		PullRequestCreationPolicy: PullRequestsByAll,
 		SquashMergeCommitTitle:    CommitOrPRTitle, SquashMergeCommitMessage: CommitMessagesOfSquash,
 		MergeCommitTitle: CommitMergeMessage, MergeCommitMessage: CommitPRTitle,
+		AllowMergeCommit: true, AllowSquashMerge: true, AllowRebaseMerge: true,
 	}
 }
+
+// ErrNoMergeMethod means a change would leave a repository allowing no merge
+// method: GitHub keeps at least one on (believed: its settings page won't
+// untick the last, and its docs say "you must enable at least one").
+// Wrapped with eventlog.ErrInvalid.
+var ErrNoMergeMethod = errors.New("at least one merge method must stay allowed")
 
 // UseSquashPRTitleAsDefault is REST's closing-down
 // use_squash_pr_title_as_default: whether a squash merge's title is the pull
@@ -112,6 +131,9 @@ func (s RepoSettings) UseSquashPRTitleAsDefault() bool {
 // the PR_TITLE message (GitHub's "default message"), and a squash's
 // COMMIT_OR_PR_TITLE only with COMMIT_MESSAGES.
 func (s RepoSettings) valid() error {
+	if !s.AllowMergeCommit && !s.AllowSquashMerge && !s.AllowRebaseMerge {
+		return fmt.Errorf("%w: %w", eventlog.ErrInvalid, ErrNoMergeMethod)
+	}
 	switch s.PullRequestCreationPolicy {
 	case PullRequestsByAll, PullRequestsByCollaborators:
 	default:

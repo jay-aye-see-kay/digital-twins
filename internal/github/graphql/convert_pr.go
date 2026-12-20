@@ -112,7 +112,7 @@ func threadSubjectType(t prproj.Thread) model.PullRequestReviewThreadSubjectType
 func isCollapsed(t prproj.Thread) bool { return t.IsResolved }
 
 // autoMergeRequest is null: nothing enables auto-merge, as REST's auto_merge
-// (TestNoMergeMethodCause names the limit).
+// (TestNoAutoMergeCause names the limit).
 func autoMergeRequest(prproj.Pull) *model.AutoMergeRequest { return nil }
 
 func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error) {

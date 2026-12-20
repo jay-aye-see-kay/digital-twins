@@ -121,9 +121,17 @@ func Merge(p prproj.Pull) *reviewwrite.Unsupported {
 		return &reviewwrite.Unsupported{What: "merging a closed pull request", Unrecorded: true}
 	case p.IsDraft:
 		return &reviewwrite.Unsupported{What: "merging a draft", Unrecorded: true}
+	case p.Repository.Settings.DeleteBranchOnMerge:
+		return &reviewwrite.Unsupported{What: MergeDeletesBranch}
 	}
 	return nil
 }
+
+// MergeDeletesBranch names a merge in a repository that deletes head
+// branches on merge (delete_branch_on_merge): the deletion and its
+// head_ref_deleted aren't modelled yet (prdomain.ErrMergeUnmodelled, card
+// 133b).
+const MergeDeletesBranch = "merging in a repository that deletes head branches on merge (delete_branch_on_merge)"
 
 // UpdateBranch names each update of p's head branch (REST's
 // pulls/update-branch, GraphQL's updatePullRequestBranch) refused before

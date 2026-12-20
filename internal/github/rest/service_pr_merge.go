@@ -35,7 +35,10 @@ import (
 // unmet, 405 with the protected branches article as documentation_url.
 //
 // Believed: an archived repository's 403 is the one every issue write
-// gives; the review rule's plural wording (prdomain.MergeRefusal).
+// gives; the review rule's plural wording; a method the repository's
+// settings turn off, 405 "Merge commits are not allowed on this
+// repository." and its squash and rebase words (prdomain.MergeRefusal,
+// card 133).
 //
 // Not implemented, as no capture shows GitHub's answer: a caller without
 // write, a closed pull request, a draft, a head branch that is gone, and
@@ -95,6 +98,8 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		reference:  x.unrecorded("merging a pull request whose head branch is gone"),
 		cases: []refusalCase{
 			refusal(prdomain.ErrMergeMethod, x.op.docs),
+			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
+			{err: prdomain.ErrMergeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.MergeDeletesBranch) }},
 			refusal(prdomain.ErrHeadModified, x.op.docs),
 			refusal(prdomain.ErrMergeConflicts, x.op.docs),
 			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),

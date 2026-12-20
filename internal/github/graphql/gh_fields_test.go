@@ -1,12 +1,8 @@
 package graphql
 
 import (
-	"reflect"
-	"slices"
 	"strings"
 	"testing"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // The fields card 041 serves for the gh CLI (docs/graphql-pull-requests.md,
@@ -27,31 +23,13 @@ func TestRepositoryConstants(t *testing.T) {
 	}
 }
 
-// The constants above, and the pull request's and comment's below, hold
-// only while nothing in the model can change them. This names that limit:
-// when an event can set a repository's merge methods or enable auto-merge, it
-// fails (a comment's isMinimized reads the projection since card 094), and the constant must read the projection
-// instead.
-func TestNoMergeMethodCause(t *testing.T) {
+// The pull request's constants below hold only while nothing in the model
+// can change them. This names that limit: when an event can enable
+// auto-merge, it fails, and the constant must read the projection instead.
+// (The merge methods read the projection since card 133; a comment's
+// isMinimized since card 094.)
+func TestNoAutoMergeCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.New().Payloads() {
-		typ := string(p.EventType())
-		for _, word := range []string{"merge_method", "merge_setting"} {
-			if strings.Contains(typ, word) {
-				t.Errorf("event %q may change the merge methods: make them read the projection (convert.go, orgproj.Repo.MergeMethods)", typ)
-			}
-		}
-	}
-	// The repository's other settings, auto-merge and the merge commit
-	// titles among them, read the projection (orgproj.Repo.Settings, card
-	// 066); the three merge methods don't.
-	settings := reflect.TypeFor[orgdomain.RepoSettingsChanged]()
-	for field := range settings.Fields() {
-		tag, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if slices.Contains([]string{"allow_merge_commit", "allow_squash_merge", "allow_rebase_merge"}, tag) || strings.Contains(tag, "merge_method") {
-			t.Errorf("repo_settings_changed has %q: make orgproj.Repo.MergeMethods read the projection", tag)
-		}
-	}
 	for _, payload := range prPayloads() {
 		for _, word := range []string{"auto_merge"} {
 			if strings.Contains(payload.typ, word) {

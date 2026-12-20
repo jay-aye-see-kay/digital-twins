@@ -5,7 +5,11 @@
 - A reader's and a non-member's merge, on a public and a private repository (403 or 404, and the message).
 - A closed pull request and a draft (405? the messages).
 - Merging a merged pull request again with a `sha` (the old head, another) or a different `merge_method`.
-- A deleted head branch; a method the repository disallows (with [card 133](../ready/133-merge-method-settings.md)).
+- A deleted head branch.
+- A method the repository disallows (card [133](../done/133-merge-method-settings.md) believes 405 "Merge commits are not allowed on this repository.", "Squash merges …", "Rebase merges …"), and over GraphQL's `mergePullRequest` (believed `UNPROCESSABLE` with the same words); where it falls among the other refusals (believed after the async check, before conflicts and the review rule).
+- `repos/update` and `repos/create-in-org` leaving no merge method on (believed 422 "Validation Failed" with a `custom` error on `allow_merge_commit`, "You must select at least one option for merging pull requests."; "Repository creation failed." on a create).
+- A merge with no `commit_title` or `commit_message` under each commit setting: `merge_commit_title: PR_TITLE` (believed "Title (#N)"), `merge_commit_message` `PR_TITLE`, `PR_BODY` and `BLANK`; a squash under `squash_merge_commit_title: PR_TITLE` and `squash_merge_commit_message` `COMMIT_MESSAGES` with one commit and several, `PR_BODY` and `BLANK`; an empty description under `PR_BODY`.
+- A merge with `delete_branch_on_merge` on (card [133b](../ready/133b-delete-branch-on-merge.md)): the branch's deletion, its timeline item's actor, other pull requests from or based on the branch.
 - The review rule needing two approvals (the plural wording `prdomain.MergeRefusal` believes).
 - An archived repository (the 403 the other writes give is believed).
 - `commit_message` and `commit_title` on a rebase (ignored?).

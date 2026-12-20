@@ -67,8 +67,10 @@ func TestRepoSettingsWritesReadBackAcrossAPIs(t *testing.T) {
 		want       map[string]any
 	}{
 		{"settings", `{"description":"Changed by REST","homepage":"https://ops.acme.example","has_wiki":false,"is_template":true,
-			"allow_auto_merge":true,"delete_branch_on_merge":true,"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}`,
-			map[string]any{"description": "Changed by REST", "is_template": true, "allow_auto_merge": true, "squash_merge_commit_title": "PR_TITLE"}},
+			"allow_auto_merge":true,"delete_branch_on_merge":true,"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY",
+			"allow_rebase_merge":false,"allow_squash_merge":false}`,
+			map[string]any{"description": "Changed by REST", "is_template": true, "allow_auto_merge": true, "squash_merge_commit_title": "PR_TITLE",
+				"allow_rebase_merge": false, "allow_squash_merge": false, "allow_merge_commit": true}},
 		{"visibility", `{"visibility":"public"}`, map[string]any{"private": false}},
 		{"archive", `{"archived":true}`, map[string]any{"archived": true}},
 	} {

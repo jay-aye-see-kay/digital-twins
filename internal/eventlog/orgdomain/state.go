@@ -365,6 +365,9 @@ type RepoInfo struct {
 	// after its creation: before then nothing can push to it. Zero for a
 	// fork, which has no set-up time.
 	SetUpAt time.Time
+	// Settings are the repository's settings (RepoSettings), as set: the
+	// merge methods and commit message defaults a merge follows.
+	Settings RepoSettings
 }
 
 // Repo returns facts about a repository, and false if it doesn't exist.
@@ -373,7 +376,7 @@ func (d *Domain) Repo(fullName string) (RepoInfo, bool) {
 	if !ok {
 		return RepoInfo{}, false
 	}
-	return RepoInfo{ID: r.id, FullName: r.fullName(), OwnerIsOrg: r.ownerIsOrg, Fork: r.parent != "", DefaultBranch: r.defaultBranch, Archived: r.archived, Origin: r.origin, SetUpAt: r.setUpAt}, true
+	return RepoInfo{ID: r.id, FullName: r.fullName(), OwnerIsOrg: r.ownerIsOrg, Fork: r.parent != "", DefaultBranch: r.defaultBranch, Archived: r.archived, Origin: r.origin, SetUpAt: r.setUpAt, Settings: r.settings}, true
 }
 
 // ActorExists reports whether login is something that can act: a user, an

@@ -88,6 +88,9 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to merging a pull request whose head branch is gone")
 	}
 	rf.cases = []refusalCase{
+		// believed: REST's words for a method the settings turn off (card 133)
+		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
+		{err: prdomain.ErrMergeUnmodelled, answer: func() error { return notImplementedArg("Mutation." + field + ": " + pullwrite.MergeDeletesBranch) }},
 		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
 		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
 		{err: prdomain.ErrReviewRequired, answer: func() error {

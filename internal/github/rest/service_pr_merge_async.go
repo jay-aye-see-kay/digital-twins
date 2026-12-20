@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -140,6 +141,10 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 		notAllowed: failed,
 		invalid:    x.unrecorded("an asynchronous merge the domain refuses as invalid"),
 		reference:  x.unrecorded("an asynchronous merge of a pull request whose head branch is gone"),
+		cases: []refusalCase{
+			{err: prdomain.ErrMethodNotAllowed, answer: x.unrecorded("an asynchronous merge by a method the repository doesn't allow")},
+			{err: prdomain.ErrMergeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.MergeDeletesBranch) }},
+		},
 	})
 	if err != nil {
 		return nil, err

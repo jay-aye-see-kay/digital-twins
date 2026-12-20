@@ -62,9 +62,7 @@ func (pr pullRequestResolver) ViewerMergeBodyText(ctx context.Context, obj *mode
 // while it is open. Not implemented: a null mergeType (GitHub's choice of
 // the repository's default method isn't modelled), REBASE (whose text GitHub
 // shows for its several commits isn't known), a method the repository
-// doesn't allow, a repository whose merge or squash commit title or message
-// setting isn't the default (the merge doesn't follow them yet, card 133),
-// a squash of commits by other authors (GitHub's Co-authored-by trailers
+// doesn't allow (believed: GitHub's answer for one isn't known), a squash of commits by other authors (GitHub's Co-authored-by trailers
 // aren't written), a viewer who can't merge (what GitHub shows them isn't
 // known), and a pull request that isn't open or whose head branch is gone.
 func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (title, body string, err error) {
@@ -80,9 +78,6 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	}
 	p := k.p
 	method := mergeMethods[*mergeType]
-	allowed := p.Repository.MergeMethods()
-	def := orgdomain.DefaultRepoSettings()
-	st := p.Repository.Settings
 	switch {
 	case method == gitmodel.Rebase:
 		return "", "", viewerNI(ctx, "for REBASE")
@@ -90,11 +85,8 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 		return "", "", viewerNI(ctx, "for a viewer who can't merge it")
 	case p.State != prdomain.Open:
 		return "", "", viewerNI(ctx, "on a pull request that isn't open")
-	case method == gitmodel.MergeCommit && !allowed.MergeCommit, method == gitmodel.Squash && !allowed.Squash:
+	case !prdomain.MethodAllowed(p.Repository.Settings, method):
 		return "", "", viewerNI(ctx, "for a merge method the repository doesn't allow")
-	case method == gitmodel.MergeCommit && (st.MergeCommitTitle != def.MergeCommitTitle || st.MergeCommitMessage != def.MergeCommitMessage),
-		method == gitmodel.Squash && (st.SquashMergeCommitTitle != def.SquashMergeCommitTitle || st.SquashMergeCommitMessage != def.SquashMergeCommitMessage):
-		return "", "", viewerNI(ctx, "under a repository's commit title or message setting other than the default")
 	}
 	br, err := pr.mergeBranches(ctx, k)
 	if err != nil {
@@ -105,9 +97,9 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 		return "", "", viewerNI(ctx, "on a pull request whose head or base branch is gone")
 	}
 	in := prdomain.MergeInput{
-		Method: method, Base: base.SHA, Head: p.HeadSHA, Number: p.Number, Title: p.Title,
-		HeadLabel: p.HeadOwner.Login + "/" + p.HeadBranch,
-		Author:    prdomain.ActorIdentity(p.Author.Login, p.Author.ID),
+		Method: method, Base: base.SHA, Head: p.HeadSHA, Number: p.Number, Title: p.Title, Body: deref(p.Body),
+		HeadLabel: p.HeadOwner.Login + "/" + p.HeadBranch, Settings: p.Repository.Settings,
+		Author: prdomain.ActorIdentity(p.Author.Login, p.Author.ID),
 	}
 	if method == gitmodel.Squash && len(prdomain.SquashCoAuthors(br.Store, in)) > 0 {
 		return "", "", viewerNI(ctx, "for a squash of commits by other authors (GitHub's Co-authored-by trailers aren't modelled)")

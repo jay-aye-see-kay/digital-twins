@@ -3,9 +3,11 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -146,29 +148,44 @@ func applyPRReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdoma
 		base_sha = NULL WHERE id = ?`, id) // believed: a reopen takes the base's tip again
 }
 
+// mergingPull is the pull request a merge merges, as the merge needs it.
+type mergingPull struct {
+	id, repoID, author             int64
+	number                         int
+	title                          string
+	body                           sql.NullString
+	base, head, authorLog, headSHA string
+	// headOwner is the head repository's owner: the base's own, or the
+	// fork's (as the domain's planMerge).
+	headOwner string
+	settings  orgdomain.RepoSettings
+}
+
+func findMergingPull(ctx context.Context, tx *sql.Tx, p prdomain.PRMerged) (mergingPull, error) {
+	var (
+		pr       mergingPull
+		settings string
+	)
+	err := tx.QueryRowContext(ctx, `SELECT p.id, p.repo_id, i.author_id, p.number, i.title, i.body, p.base_branch, p.head_branch, a.login, p.head_sha, h.login, r.settings
+		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id
+		WHERE r.full_name_key = ? AND p.number = ?`,
+		key(p.Repo), p.Number).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &pr.headOwner, &settings)
+	if err != nil {
+		return pr, fmt.Errorf("%w: find the pull request: %w", projection.ErrApply, err)
+	}
+	if err := json.Unmarshal([]byte(settings), &pr.settings); err != nil {
+		return pr, fmt.Errorf("%w: the repository's settings: %w", projection.ErrApply, err)
+	}
+	return pr, nil
+}
+
 // applyPRMerged makes the merge in git, with the function the domain's index
 // uses (prdomain.PlanMerge), and moves the base branch to what it made. The
 // pull request is frozen at the commits it spanned before the merge.
 func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
-	type pull struct {
-		id, repoID, author             int64
-		number                         int
-		title                          string
-		body                           sql.NullString
-		base, head, authorLog, headSHA string
-	}
-	// headOwner is the head repository's owner: the base's own, or the fork's
-	// (as the domain's planMerge).
-	var (
-		pr        pull
-		headOwner string
-	)
-	err := tx.QueryRowContext(ctx, `SELECT p.id, p.repo_id, i.author_id, p.number, i.title, i.body, p.base_branch, p.head_branch, a.login, p.head_sha, h.login
-		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id
-		WHERE r.full_name_key = ? AND p.number = ?`,
-		key(p.Repo), p.Number).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &headOwner)
+	pr, err := findMergingPull(ctx, tx, p)
 	if err != nil {
-		return fmt.Errorf("%w: find the pull request: %w", projection.ErrApply, err)
+		return err
 	}
 	merger, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
@@ -183,8 +200,8 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 		return fmt.Errorf("%w: base branch %q has no tip", projection.ErrApply, pr.base)
 	}
 	commits, err := prdomain.PlanMerge(store, prdomain.MergeInput{
-		Method: p.Method, Base: base.SHA, Head: pr.headSHA, Number: pr.number, Title: pr.title,
-		HeadLabel: headOwner + "/" + pr.head, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
+		Method: p.Method, Base: base.SHA, Head: pr.headSHA, Number: pr.number, Title: pr.title, Body: pr.body.String,
+		HeadLabel: pr.headOwner + "/" + pr.head, Settings: pr.settings, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
 		Author: prdomain.ActorIdentity(pr.authorLog, pr.author), Merger: prdomain.ActorIdentity(ev.Actor, merger), At: ev.At,
 	})
 	if err != nil {
