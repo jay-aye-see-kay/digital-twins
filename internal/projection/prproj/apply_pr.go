@@ -360,6 +360,15 @@ func applyHeadRefDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	if err := tx.QueryRowContext(ctx, `SELECT repo_id, head_branch FROM pulls WHERE id = ?`, id).Scan(&repoID, &head); err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrApply, err)
 	}
+	// A merged pull request's head deleted moves the open pull requests
+	// based on it onto its base (apply_retarget.go).
+	rts, err := retargetsOf(ctx, tx, ev)
+	if err != nil {
+		return err
+	}
+	if err := applyRetargets(ctx, tx, rts); err != nil {
+		return err
+	}
 	// The pull requests from this branch of this repository (the domain
 	// refuses deleting a head in a fork).
 	if err := exec(ctx, tx, `UPDATE pulls SET frozen_head_sha = head_sha WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0 AND `+pullIsOpen, repoID, head); err != nil {

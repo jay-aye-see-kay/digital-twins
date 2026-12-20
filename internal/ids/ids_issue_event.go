@@ -52,6 +52,8 @@ const (
 	EventBaseRefChanged     Kind = "BRCE"
 	EventHeadRefForcePushed Kind = "HRFPE"
 	EventBaseRefForcePushed Kind = "BRFPE"
+	// EventAutomaticBaseChangeSucceeded is card 133c's, believed likewise.
+	EventAutomaticBaseChangeSucceeded Kind = "ABCSE"
 )
 
 // NodeEvent is an issue event's node ID: the kind's prefix and the

@@ -60,7 +60,7 @@ A repository holds refs, not only branches (card [107](../tasks/done/107-git-ref
 | `ref_updated` (`force`) | a ref moved | a ref that doesn't exist; without `force`, a commit that doesn't have the old one in its history ("Update is not a fast forward"); a branch at an object that isn't a commit |
 | `ref_deleted` | a ref deleted; what it pointed at stays | a ref that doesn't exist; the default branch, an open pull request's head or any pull request's base (not modelled) |
 
-Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref may name an annotated tag object (card 108).
+Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. When that one is merged, the open pull requests based on the branch are retargeted onto its base ([retargets](domain-pull-requests.md#retargets), card 133c). Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref may name an annotated tag object (card 108).
 
 Served over:
 

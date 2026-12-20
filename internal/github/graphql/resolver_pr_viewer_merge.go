@@ -250,9 +250,12 @@ func (pr pullRequestResolver) canPushHead(ctx context.Context, obj *model.PullRe
 // branch is gone and when it is the default branch; true when it is the
 // closed or merged pull request's head_ref_deleted (RefDeletion). Not
 // implemented: a head in a fork, an open pull request's head (deleting it,
-// which closes the pull request, isn't modelled), and a branch another open
-// pull request heads or any pull request has as its base (the domain
-// refuses each as unmodelled).
+// which closes the pull request, isn't modelled), a branch another open
+// pull request heads, and a closed (not merged) pull request's head an open
+// one has as its base (the domain refuses each as unmodelled). A merged
+// pull request's head that open ones are based on can be deleted: they are
+// retargeted (card 133c; one the twin can't retarget is refused on the
+// delete itself).
 func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
@@ -287,12 +290,16 @@ func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *m
 	if _, ok := del.(prdomain.HeadRefDeleted); !ok {
 		return false, viewerNI(ctx, "for a head branch another open pull request heads")
 	}
-	based, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prproj.PullQuery{Base: p.HeadBranch, Page: projection.PageArgs{Size: 0}})
+	if p.State == prdomain.Merged {
+		// The open pull requests based on it are retargeted (card 133c).
+		return true, nil
+	}
+	based, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prproj.PullQuery{Base: p.HeadBranch, States: []prdomain.State{prdomain.Open}, Page: projection.PageArgs{Size: 0}})
 	if err != nil {
 		return false, fmt.Errorf("twin: the pull requests based on %s: %w", p.HeadBranch, err)
 	}
 	if based.Total > 0 {
-		return false, viewerNI(ctx, "for a head branch a pull request has as its base")
+		return false, viewerNI(ctx, "for a closed pull request's head branch an open pull request has as its base")
 	}
 	return true, nil
 }

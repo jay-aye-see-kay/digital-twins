@@ -111,6 +111,9 @@ func mergeMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]movedPull
 	switch p := ev.Payload.(type) {
 	case prdomain.PROpened:
 		return pullsWhere(ctx, tx, moveOpened, `id = ?`, ev.Seq)
+	case prdomain.HeadRefDeleted:
+		// The pull requests it retargeted, as a base change (card 133c).
+		return pullsWhere(ctx, tx, moveOpened, retargetedWhere, ev.Seq)
 	case prdomain.PRReopened:
 		repo, number = p.Repo, p.Number
 	case prdomain.PREdited:

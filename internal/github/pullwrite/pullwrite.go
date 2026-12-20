@@ -145,11 +145,13 @@ func Merge(p prproj.Pull) *reviewwrite.Unsupported {
 // Believed, from GitHub's docs ("Managing the automatic deletion of
 // branches") and not captured: the actor is the merger; a head in a fork,
 // the default branch and a branch with a review rule (protected) are not
-// deleted, and the merge goes ahead. Not implemented, as GitHub's answer
-// isn't known or the twin doesn't model it: a head branch another open pull
-// request also heads (whether GitHub deletes it from under that one), and a
-// head branch another pull request is based on (GitHub retargets those onto
-// this one's base: card 133c).
+// deleted, and the merge goes ahead. An open pull request based on the head
+// branch is retargeted onto this one's base by the deletion itself, which
+// the domain decides (prdomain.HeadRefDeleted, card 133c): a retarget it
+// can't make is refused as MergeRetargetUnmodelled. Not implemented, as
+// GitHub's answer isn't known: a head branch another open pull request also
+// heads (whether GitHub deletes it from under that one, closing it, or keeps
+// it).
 func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
 	switch {
 	case !p.Repository.Settings.DeleteBranchOnMerge, p.IsCrossRepository, p.HeadDeleted,
@@ -157,8 +159,6 @@ func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDe
 		return nil, nil
 	case use.OtherHeads > 0:
 		return nil, &reviewwrite.Unsupported{What: MergeDeletesSharedHead, Unrecorded: true}
-	case use.Bases > 0:
-		return nil, &reviewwrite.Unsupported{What: MergeRetargets}
 	}
 	return &prdomain.HeadRefDeleted{Repo: p.Repository.FullName(), Number: p.Number}, nil
 }
@@ -185,10 +185,17 @@ func MergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	return []eventlog.Payload{merge, *del}, nil, nil
 }
 
-// What a merge that deletes its head branch (MergeDeletion) refuses by name.
+// What a merge that deletes its head branch (MergeDeletion) refuses by name:
+// a head branch another open pull request also heads, before appending, and
+// the deletion's retarget of an open pull request based on the head branch
+// that the domain can't make (prdomain.ErrRefUnmodelled on the
+// head_ref_deleted: it has no commits the new base lacks, another open pull
+// request from its head is already into the new base, or a stale-approval
+// rule might dismiss its approval), GitHub's automatic_base_change_failed,
+// whose effects aren't known.
 const (
-	MergeDeletesSharedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
-	MergeRetargets         = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is another pull request's base (the retarget is card 133c)"
+	MergeDeletesSharedHead  = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
+	MergeRetargetUnmodelled = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 )
 
 // UpdateBranch names each update of p's head branch (REST's

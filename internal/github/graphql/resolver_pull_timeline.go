@@ -25,10 +25,12 @@ import (
 // viewer's own pending review (at the cause that started it) and the
 // dismissal a push makes of a stale approval, all believed. Not served: the
 // connection's updatedAt, an empty itemTypes (what GitHub selects for it
-// isn't known), and the legacy timeline field (out of scope). The item types the twin can prove never happened (auto
-// merge, rebase and squash, automatic base changes, a base ref deleted, a
-// head ref restored, revision markers, commit comment threads, a project
-// draft converted) select nothing.
+// isn't known), and the legacy timeline field (out of scope). Card 133c
+// adds the automatic base change a merged pull request's head deleted makes
+// on the pull requests based on it (believed). The item types the twin can
+// prove never happened (auto merge, rebase and squash, a failed automatic
+// base change, a base ref deleted, a head ref restored, revision markers,
+// commit comment threads, a project draft converted) select nothing.
 
 // The REST kinds the resolver tells apart.
 const (
@@ -53,8 +55,11 @@ var pullTimelineKinds = map[model.PullRequestTimelineItemsItemType][]string{ //n
 	// Enabling auto-merge is refused, and so disabling it never happens.
 	model.PullRequestTimelineItemsItemTypeAutoMergeEnabledEvent: nil, model.PullRequestTimelineItemsItemTypeAutoMergeDisabledEvent: nil,
 	model.PullRequestTimelineItemsItemTypeAutoRebaseEnabledEvent: nil, model.PullRequestTimelineItemsItemTypeAutoSquashEnabledEvent: nil,
-	// Deleting a branch another pull request is based on is refused.
-	model.PullRequestTimelineItemsItemTypeAutomaticBaseChangeSucceededEvent: nil,
+	// A merged pull request's head deleted retargets the open pull
+	// requests based on it (card 133c); a retarget the twin can't make is
+	// refused, as is deleting a branch another open pull request is based
+	// on, so neither of the others happens.
+	model.PullRequestTimelineItemsItemTypeAutomaticBaseChangeSucceededEvent: {"automatic_base_change_succeeded"},
 	model.PullRequestTimelineItemsItemTypeAutomaticBaseChangeFailedEvent:    nil,
 	model.PullRequestTimelineItemsItemTypeBaseRefDeletedEvent:               nil,
 	// Restoring a head branch has no cause; nor do web visits, commit
@@ -201,6 +206,10 @@ func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, e
 		return &model.BaseRefChangedEvent{
 			ID: h.id, CreatedAt: h.at, Actor: h.actor, PullRequest: c.pull, DatabaseID: intp(ev.ID),
 			CurrentRefName: ev.Name, PreviousRefName: ev.Prev,
+		}, nil
+	case "automatic_base_change_succeeded":
+		return &model.AutomaticBaseChangeSucceededEvent{
+			ID: h.id, CreatedAt: h.at, Actor: h.actor, PullRequest: c.pull, NewBase: ev.Name, OldBase: ev.Prev,
 		}, nil
 	case kindHeadRefForcePushed, "base_ref_force_pushed":
 		return c.forcePushEvent(ev, h)

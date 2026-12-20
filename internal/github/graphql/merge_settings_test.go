@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -89,4 +90,50 @@ func TestMergeDeletesHeadBranchOverGraphQL(t *testing.T) {
 		... on MergedEvent { actor { login } } ... on ClosedEvent { actor { login } } ... on HeadRefDeletedEvent { actor { login } headRefName headRef { name } } } } } } }`).
 		want(t, `{"repository":{"pullRequest":{"timelineItems":{"nodes":[{"__typename":"MergedEvent","actor":{"login":"owen"}},{"__typename":"ClosedEvent","actor":{"login":"owen"}},`+
 			`{"__typename":"HeadRefDeletedEvent","actor":{"login":"owen"},"headRefName":"`+str(obj(pr)["headRefName"])+`","headRef":null}]}}}}`)
+}
+
+// TestMergeRetargetsStackedPullOverGraphQL: mergePullRequest, deleting a
+// head branch another open pull request is based on, moves that one onto
+// the merged one's base (card 133c, believed): it reads its new baseRefName
+// and its timeline ends with an AutomaticBaseChangeSucceededEvent by the
+// merger, naming the old base and the new. A retarget the twin can't make
+// is refused by name, appending nothing.
+func TestMergeRetargetsStackedPullOverGraphQL(t *testing.T) {
+	t.Parallel()
+	stack := func(t *testing.T) (*fixture, string, string, string) {
+		t.Helper()
+		f := newBase(t)
+		f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","delete_branch_on_merge":true}}`)
+		pr := obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id headRefName baseRefName } } }`).Data)["repository"])["pullRequest"])
+		head, base := str(pr["headRefName"]), str(pr["baseRefName"])
+		f.append(`{"actor":"owen","type":"pr_edited","payload":{"repo":"acme/api","number":4,"base":"` + head + `"}}`)
+		return f, str(pr["id"]), head, base
+	}
+	t.Run("retargeted", func(t *testing.T) {
+		t.Parallel()
+		f, id, head, base := stack(t)
+		r := f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { pullRequest { merged } } }`, id))
+		if len(r.Errors) != 0 {
+			t.Fatalf("the merge: %s", r.Raw)
+		}
+		f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { baseRefName timelineItems(last: 1) { nodes { __typename
+			... on AutomaticBaseChangeSucceededEvent { actor { login } oldBase newBase pullRequest { number } } } } } } }`).
+			want(t, `{"repository":{"pullRequest":{"baseRefName":"`+base+`","timelineItems":{"nodes":[{"__typename":"AutomaticBaseChangeSucceededEvent",`+
+				`"actor":{"login":"owen"},"oldBase":"`+head+`","newBase":"`+base+`","pullRequest":{"number":4}}]}}}}`)
+		f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { timelineItems(first: 5, itemTypes: [AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT]) { totalCount } } } }`).
+			want(t, `{"repository":{"pullRequest":{"timelineItems":{"totalCount":1}}}}`)
+	})
+	t.Run("can't be retargeted", func(t *testing.T) {
+		t.Parallel()
+		f, id, _, base := stack(t)
+		head4 := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { headRefName } } }`).Data)["repository"])["pullRequest"])["headRefName"])
+		f.append(`{"actor":"owen","type":"pr_opened","payload":{"repo":"acme/api","title":"Into the base","head":"` + head4 + `","base":"` + base + `"}}`)
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() {
+			r = f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { clientMutationId } }`, id))
+		})
+		if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || !strings.Contains(str(r.Errors[0]["message"]), "automatic_base_change_failed") {
+			t.Errorf("the refusal: %s", r.Raw)
+		}
+	})
 }

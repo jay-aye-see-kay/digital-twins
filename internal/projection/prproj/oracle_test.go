@@ -334,7 +334,7 @@ func TestUpdatedAtFollowsTheDoc(t *testing.T) {
 
 func checkUpdatedAt(t *testing.T, events []eventlog.Event) {
 	t.Helper()
-	o := &bumpOracle{updated: map[string]string{}, opened: map[string]int{}, head: map[string]string{}, base: map[string]string{}, open: map[string]bool{}, labels: map[string]map[string]bool{}, milestone: map[string]int{}, assignees: map[string]int{}}
+	o := &bumpOracle{updated: map[string]string{}, opened: map[string]int{}, head: map[string]string{}, base: map[string]string{}, open: map[string]bool{}, merged: map[string]bool{}, labels: map[string]map[string]bool{}, milestone: map[string]int{}, assignees: map[string]int{}}
 	w := newTwin(t)
 	w.replay(events, func(i int, ev eventlog.Event) {
 		o.apply(ev)
@@ -356,6 +356,7 @@ type bumpOracle struct {
 	head    map[string]string // "repo#n" to its head branch
 	base    map[string]string // "repo#n" to its base branch
 	open    map[string]bool
+	merged  map[string]bool
 	labels  map[string]map[string]bool // "repo#n" to the folded names of its labels
 	// milestone is the number of the milestone each issue is in.
 	milestone map[string]int
@@ -404,6 +405,20 @@ func (o *bumpOracle) applyMoves(ev eventlog.Event, at string, pullOf func() stri
 	return true
 }
 
+// headDeleted bumps pull request k, whose head was deleted, and, when it is
+// merged, retargets and bumps the open pull requests based on its head.
+func (o *bumpOracle) headDeleted(repo, k, at string) {
+	o.updated[k] = at
+	if !o.merged[k] {
+		return
+	}
+	for other, base := range o.base {
+		if strings.HasPrefix(other, strings.ToLower(repo)+"#") && base == o.head[k] && o.open[other] {
+			o.base[other], o.updated[other] = o.base[k], at
+		}
+	}
+}
+
 func (o *bumpOracle) apply(ev eventlog.Event) {
 	at := projection.FormatTime(ev.At)
 	key := func(repo string, n int) string { return fmt.Sprintf("%s#%d", strings.ToLower(repo), n) }
@@ -435,8 +450,12 @@ func (o *bumpOracle) apply(ev eventlog.Event) {
 		// A merge is a push to the base (believed), so it bumps what a push
 		// to the base would.
 		k := pullOf()
-		o.updated[k], o.open[k] = at, false
+		o.updated[k], o.open[k], o.merged[k] = at, false, true
 		o.pushed(p.Repo, o.base[k], at)
+	case prdomain.HeadRefDeleted:
+		// A merged pull request's head deleted retargets the open pull
+		// requests based on it onto its base, bumping them (believed).
+		o.headDeleted(p.Repo, pullOf(), at)
 	case prdomain.PRReopened:
 		k := pullOf()
 		o.updated[k], o.open[k] = at, true
@@ -449,7 +468,7 @@ func (o *bumpOracle) apply(ev eventlog.Event) {
 	case prdomain.PRReadyForReview, prdomain.PRConvertedToDraft,
 		prdomain.IssueEdited, prdomain.IssueClosed, prdomain.IssueReopened, prdomain.IssueReasonChanged, prdomain.IssueTypeChanged,
 		prdomain.PRReviewRequested, prdomain.PRReviewRequestRemoved,
-		prdomain.IssueLocked, prdomain.IssueUnlocked, prdomain.HeadRefDeleted,
+		prdomain.IssueLocked, prdomain.IssueUnlocked,
 		prdomain.IssueCommentPosted, prdomain.IssueCommentEdited, prdomain.IssueCommentDeleted,
 		prdomain.ReviewSubmitted, prdomain.ReviewDismissed, prdomain.ReviewEdited, prdomain.ReviewCommentDeleted:
 		o.updated[pullOf()] = at

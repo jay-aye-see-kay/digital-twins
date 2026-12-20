@@ -200,3 +200,24 @@ func TestPullRequestMergeAsyncDeletesHeadBranch(t *testing.T) {
 		t.Errorf("the result: %d %s", result.Status, result.Raw)
 	}
 }
+
+// TestPullRequestMergeAsyncRetargetsStackedPull: an asynchronous merge whose
+// deleted head branch another open pull request is based on moves that one
+// onto the merged one's base, as pulls/merge does (card 133c, believed).
+func TestPullRequestMergeAsyncRetargetsStackedPull(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
+	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
+	pull := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)
+	head := str(t, pull["head"].(map[string]any), "ref") //nolint:forcetypeassert // a pull request's head is an object
+	base := str(t, pull["base"].(map[string]any), "ref") //nolint:forcetypeassert // and its base
+	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/4", `{"base":"`+head+`"}`), http.StatusOK, "")
+	wantStatus(t, f.send(http.MethodPut, world.Alice, pull7MergeAsync, ""), http.StatusAccepted, "")
+	if got := f.get(world.Alice, "/repos/acme/api/pulls/4").object(t)["base"].(map[string]any)["ref"]; got != base { //nolint:forcetypeassert // a pull request's base is an object
+		t.Errorf("#4's base: %v, want %s", got, base)
+	}
+	if events := f.get(world.Alice, "/repos/acme/api/issues/4/events").Raw; !strings.Contains(events, `"event":"automatic_base_change_succeeded"`) {
+		t.Errorf("no automatic_base_change_succeeded: %s", events)
+	}
+}

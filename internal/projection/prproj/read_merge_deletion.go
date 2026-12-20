@@ -12,9 +12,6 @@ type HeadBranchUse struct {
 	// is the same branch of the same repository: here, or upstream when the
 	// repository is a fork.
 	OtherHeads int
-	// Bases is the pull requests of the repository, open or not, whose base
-	// is the branch.
-	Bases int
 	// Protected says the branch has a review rule (GitHub's protected, as
 	// the branches API reads it).
 	Protected bool
@@ -41,9 +38,6 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 	if u.OtherHeads, err = count(`SELECT COUNT(*) FROM pulls p JOIN issues i ON i.pull_id = p.id
 		WHERE p.head_repo_id = ? AND p.head_branch = ? AND p.id != ? AND p.head_deleted = 0 AND i.state = 'open'`,
 		p.RepoID, p.HeadBranch, p.ID); err != nil {
-		return HeadBranchUse{}, err
-	}
-	if u.Bases, err = count(`SELECT COUNT(*) FROM pulls WHERE repo_id = ? AND base_branch = ?`, p.RepoID, p.HeadBranch); err != nil {
 		return HeadBranchUse{}, err
 	}
 	rules, err := count(`SELECT COUNT(*) FROM review_rules WHERE repo_id = ? AND branch = ?`, p.RepoID, p.HeadBranch)

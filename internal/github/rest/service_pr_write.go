@@ -135,7 +135,7 @@ func pullUpdateCauses(x *exchange, p prproj.Pull, b oas.PullsUpdateReq) []cause 
 		causes = append(causes, cause{
 			payload: prdomain.PRReopened{Repo: repo, Number: p.Number},
 			refusals: refusals{
-				notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head branch gone, or by someone who may not)"),
+				notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
 				invalid:    x.unrecorded("reopening a pull request it refuses"),
 				reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
 				exists:     x.unrecorded("reopening a pull request another open one duplicates"),

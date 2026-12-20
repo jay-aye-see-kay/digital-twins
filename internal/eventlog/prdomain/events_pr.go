@@ -319,6 +319,12 @@ func (p PRReopened) check(d *Domain, ev eventlog.Event) error {
 	case pr.headDeleted:
 		return fmt.Errorf("%w: #%d's head branch %q was deleted", eventlog.ErrNotAllowed, p.Number, pr.head)
 	}
+	// A closed pull request keeps its base's name when that branch is
+	// deleted (card 133c); with no base to follow it can't be reopened
+	// (believed, unrecorded).
+	if _, ok := d.git(a.rs).Tip(pr.base); !ok {
+		return fmt.Errorf("%w: #%d's base branch %q was deleted", eventlog.ErrNotAllowed, p.Number, pr.base)
+	}
 	if _, ok := d.headState(pr); pr.cross() && !ok {
 		return fmt.Errorf("%w: #%d's head repository %s was deleted", eventlog.ErrNotAllowed, p.Number, pr.headRepo)
 	}

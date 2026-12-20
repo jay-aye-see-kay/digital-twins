@@ -84,6 +84,9 @@ type eventPre struct {
 	// moved is the branch a push or another ref update moves, with its tip
 	// before (card 128): a move that isn't a fast-forward is a force push.
 	moved movedBranch
+	// retargets are the open pull requests the cause moves onto another
+	// base (apply_retarget.go).
+	retargets []retarget
 }
 
 // movedBranch is a branch a cause moves and its tip before the move ("" for
@@ -155,12 +158,15 @@ func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPr
 			return pre, err
 		}
 	}
+	var err error
+	if pre.retargets, err = retargetsOf(ctx, tx, ev); err != nil {
+		return pre, err
+	}
 	p, ok := ev.Payload.(prdomain.IssueEvent)
 	if !ok {
 		return pre, nil
 	}
 	repo, number := p.Issue()
-	var err error
 	if pre.issueID, err = issueIDOf(ctx, tx, repo, number); err != nil {
 		return pre, err
 	}
@@ -710,7 +716,10 @@ func (r *eventRecorder) pullEvents() (bool, error) {
 	case prdomain.PRConvertedToDraft:
 		return true, r.add(r.own(evConvertToDraft))
 	case prdomain.HeadRefDeleted:
-		return true, r.add(r.own(evHeadRefDeleted))
+		if err := r.add(r.own(evHeadRefDeleted)); err != nil {
+			return true, err
+		}
+		return true, r.retargeted()
 	case prdomain.ReviewDismissed:
 		state, err := one[string](r.ctx, r.tx, `SELECT state FROM reviews WHERE id = ?`, p.Review)
 		if err != nil {

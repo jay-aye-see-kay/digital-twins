@@ -53,6 +53,15 @@ const (
 		AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
 	bumpMilestone = `UPDATE milestones SET updated_at = ? WHERE number = ?
 		AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+	// bumpRetargeted bumps the pull requests the head_ref_deleted of the
+	// pull request numbered retargeted (apply_retarget.go): its row's
+	// events, as a head is deleted once.
+	bumpRetargeted = `UPDATE issues SET updated_at = ?1,
+		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
+		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
+		WHERE id IN (SELECT e.issue_id FROM issue_events e WHERE e.kind = '` + evAutoBaseChanged + `' AND e.seq = (
+			SELECT MAX(h.seq) FROM issue_events h JOIN issues i ON i.id = h.issue_id
+			WHERE h.kind = '` + evHeadRefDeleted + `' AND i.number = ?2 AND i.repo_id = (SELECT id FROM repos WHERE full_name_key = ?3)))`
 	bumpIssueComment  = `UPDATE issue_comments SET updated_at = ? WHERE id = ?`
 	bumpReviewComment = `UPDATE review_comments SET updated_at = ? WHERE id = ?`
 	bumpReview        = `UPDATE reviews SET updated_at = ? WHERE id = ?`
@@ -357,7 +366,13 @@ func pullBumpRules() map[eventlog.Type]rule {
 		prdomain.TypePRConvertedToDraft:     pull(false, "pr_converted_to_draft"),
 		prdomain.TypePRReviewRequested:      pull(false, "pr_review_requested"),
 		prdomain.TypePRReviewRequestRemoved: pull(false, "pr_review_request_removed"),
-		prdomain.TypeHeadRefDeleted:         pull(false, "head_ref_deleted"),
+		prdomain.TypeHeadRefDeleted: {
+			Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
+			rows: rowsOf(func(d prdomain.HeadRefDeleted) []bump {
+				return []bump{pullBump(d.Repo, d.Number), {query: bumpRetargeted, args: []any{d.Number, key(d.Repo)}}}
+			}),
+		},
 	}
 }
 

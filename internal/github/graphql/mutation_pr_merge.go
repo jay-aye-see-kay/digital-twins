@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -104,9 +105,7 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	case u != nil:
 		return nil, unsupportedArg(field, u)
 	}
-	// The head branch's deletion after the merge maps no refusal:
-	// MergeCauses checked it, so one is a twin bug.
-	rfs := make([]refusals, len(ps))
+	rfs := mergeRefusals(field, len(ps))
 	rfs[0] = rf
 	if err := m.r.commandAll(ctx, "Mutation."+field, ps, rfs); err != nil {
 		return nil, err
@@ -116,6 +115,20 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 		return nil, err
 	}
 	return &model.MergePullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+}
+
+// mergeRefusals maps the refusals of a merge's n causes after its first:
+// the head branch's deletion maps one, a retarget of a pull request based on
+// it that the domain can't make (card 133c). MergeCauses checked the rest, so
+// another is a twin bug.
+func mergeRefusals(field string, n int) []refusals {
+	rfs := make([]refusals, n)
+	for i := range rfs {
+		rfs[i].cases = []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
+			return unsupportedArg(field, &reviewwrite.Unsupported{What: pullwrite.MergeRetargetUnmodelled})
+		}}}
+	}
+	return rfs
 }
 
 // pullAndActor reads the pull request back and the viewer as the payload's

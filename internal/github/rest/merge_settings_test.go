@@ -133,8 +133,7 @@ func TestMergeDeletesHeadBranch(t *testing.T) {
 
 // TestMergeKeepsHeadBranch: under delete_branch_on_merge, a head branch
 // with a review rule (protected) is kept and the merge goes ahead alone
-// (believed); a head branch another pull request is based on is refused by
-// name (card 133c), appending nothing.
+// (believed).
 func TestMergeKeepsHeadBranch(t *testing.T) {
 	t.Parallel()
 	t.Run("protected", func(t *testing.T) {
@@ -149,20 +148,64 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 		}, twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}})
 		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
 	})
-	t.Run("a base", func(t *testing.T) {
-		t.Parallel()
+}
+
+// TestMergeRetargetsStackedPull: under delete_branch_on_merge, merging a
+// pull request whose head branch another open pull request is based on
+// deletes the branch and moves that one onto the merged one's base, with an
+// automatic_base_change_succeeded event by the merger (card 133c, believed).
+// A retarget the twin can't make (another open pull request from the
+// stacked one's head is into the new base already) is refused by name,
+// appending nothing.
+func TestMergeRetargetsStackedPull(t *testing.T) {
+	t.Parallel()
+	stack := func(t *testing.T) (*fixture, string, string) {
+		t.Helper()
 		f := newBase(t)
 		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
-		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
-		branch := str(t, head, "ref")
+		pull := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)
+		head, _ := pull["head"].(map[string]any)
+		base, _ := pull["base"].(map[string]any)
 		// The draft #4 moves onto #7's head, a stacked pull request.
-		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/4", `{"base":"`+branch+`"}`), http.StatusOK, "")
+		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/4", `{"base":"`+str(t, head, "ref")+`"}`), http.StatusOK, "")
+		return f, str(t, head, "ref"), str(t, base, "ref")
+	}
+	t.Run("retargeted", func(t *testing.T) {
+		t.Parallel()
+		f, branch, base := stack(t)
+		var r reply
+		twintest.WantAppended(t, f.tw, func() {
+			r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
+		},
+			twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
+			twintest.Want{Actor: world.Owner, Payload: prdomain.HeadRefDeleted{Repo: "acme/api", Number: 7}})
+		wantStatus(t, r, http.StatusOK, "")
+		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusNotFound, "")
+		got, _ := f.get(world.Owner, "/repos/acme/api/pulls/4").object(t)["base"].(map[string]any)
+		if got["ref"] != base {
+			t.Errorf("#4's base after: %v, want %s", got["ref"], base)
+		}
+		events := f.get(world.Owner, "/repos/acme/api/issues/4/events").Raw
+		want := `"event":"automatic_base_change_succeeded"`
+		if !strings.Contains(events, want) || !strings.Contains(events, `"login":"`+world.Owner+`"`) {
+			t.Errorf("no %s by %s: %s", want, world.Owner, events)
+		}
+		if timeline := f.get(world.Owner, "/repos/acme/api/issues/4/timeline").Raw; !strings.Contains(timeline, want) {
+			t.Errorf("no %s on the timeline: %s", want, timeline)
+		}
+	})
+	t.Run("can't be retargeted", func(t *testing.T) {
+		t.Parallel()
+		f, _, base := stack(t)
+		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/4").object(t)["head"].(map[string]any)
+		wantStatus(t, f.send(http.MethodPost, world.Owner, "/repos/acme/api/pulls",
+			`{"title":"Into the base","head":"`+str(t, head, "ref")+`","base":"`+base+`"}`), http.StatusCreated, "")
 		var r reply
 		twintest.WantNothingAppended(t, f.tw, func() {
 			r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
 		})
 		wantStatus(t, r, http.StatusNotImplemented, "")
-		if !strings.Contains(r.Raw, "card 133c") {
+		if !strings.Contains(r.Raw, "automatic_base_change_failed") {
 			t.Errorf("the 501: %s", r.Raw)
 		}
 	})

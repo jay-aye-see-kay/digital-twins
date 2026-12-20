@@ -207,8 +207,10 @@ func (d *Domain) teamOf(repo, slug string) (int64, bool) {
 // repository and, when it is a fork, upstream in its network (believed:
 // GitHub's upstream pull request shows its head deleted). Deleting a head
 // branch in a fork (which needs write on the fork) through the upstream pull
-// request is not modelled, so it is refused, as is deleting a branch that is
-// another pull request's base (GitHub's automatic base change, card 128).
+// request is not modelled, so it is refused. A merged pull request's head
+// deleted retargets the open pull requests based on it onto its base (card
+// 133c, retarget.go), as GitHub's automatic base change does; deleting any
+// other pull request's head while an open one is based on it is refused.
 type HeadRefDeleted struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
@@ -231,11 +233,18 @@ func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
 	if pr.head == a.info.DefaultBranch {
 		return fmt.Errorf("%w: %q is the default branch", eventlog.ErrNotAllowed, pr.head)
 	}
-	// GitHub moves an open pull request onto the base of the one whose head
-	// it was, or records its base deleted (automatic_base_change_succeeded
-	// or failed, base_ref_deleted): not modelled (card 128).
+	// The head branch of a merged pull request deleted moves every open
+	// pull request based on it onto the merged one's base (card 133c,
+	// believed: GitHub's docs, "Managing the automatic deletion of
+	// branches"). Of any other pull request's head, what GitHub does to an
+	// open pull request based on it (closing it, base_ref_deleted) isn't
+	// modelled. A closed or merged pull request based on it keeps the name
+	// (believed).
+	if pr.state == Merged {
+		return d.checkRetarget(a, pr.head, pr.base)
+	}
 	for _, n := range slices.Sorted(maps.Keys(a.rs.prs)) {
-		if a.rs.prs[n].base == pr.head {
+		if other := a.rs.prs[n]; other.state == Open && other.base == pr.head {
 			return fmt.Errorf("%w: %w: branch %q is #%d's base", eventlog.ErrInvalid, ErrRefUnmodelled, pr.head, n)
 		}
 	}
@@ -255,6 +264,9 @@ func (p HeadRefDeleted) apply(d *Domain, _ eventlog.Event) {
 			d.freezeHead(base, other)
 		}
 		other.headDeleted = true
+	}
+	if pr.state == Merged {
+		rs.retarget(pr.head, pr.base)
 	}
 	d.git(rs).DeleteBranch(pr.head)
 }

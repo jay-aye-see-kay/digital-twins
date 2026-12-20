@@ -64,6 +64,7 @@ var nodeKinds = map[string]ids.Kind{ //nolint:gochecknoglobals // a constant tab
 	evReviewRequestRemoved: ids.EventReviewRequestRemoved, evReadyForReview: ids.EventReadyForReview, evConvertToDraft: ids.EventConvertToDraft,
 	evHeadRefDeleted: ids.EventHeadRefDeleted, evReviewDismissed: ids.EventReviewDismissed,
 	evBaseRefChanged: ids.EventBaseRefChanged, evHeadRefForcePushed: ids.EventHeadRefForcePushed, evBaseRefForcePushed: ids.EventBaseRefForcePushed,
+	evAutoBaseChanged: ids.EventAutomaticBaseChangeSucceeded,
 }
 
 // NodeID is the event's node ID, "" for a kind the twin doesn't give one

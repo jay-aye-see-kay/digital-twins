@@ -33,12 +33,11 @@ func TestMergeDeletion(t *testing.T) {
 	}{
 		{"deleted", pull(nil), prproj.HeadBranchUse{}, true, ""},
 		{"the setting off", pull(func(p *prproj.Pull) { p.Repository.Settings.DeleteBranchOnMerge = false }), prproj.HeadBranchUse{}, false, ""},
-		{"a fork's head", pull(func(p *prproj.Pull) { p.IsCrossRepository = true }), prproj.HeadBranchUse{Bases: 1}, false, ""},
+		{"a fork's head", pull(func(p *prproj.Pull) { p.IsCrossRepository = true }), prproj.HeadBranchUse{}, false, ""},
 		{"the default branch", pull(func(p *prproj.Pull) { p.HeadBranch, p.BaseBranch = "main", "release" }), prproj.HeadBranchUse{}, false, ""},
 		{"already gone", pull(func(p *prproj.Pull) { p.HeadDeleted = true }), prproj.HeadBranchUse{}, false, ""},
 		{"protected", pull(nil), prproj.HeadBranchUse{Protected: true}, false, ""},
 		{"a shared head", pull(nil), prproj.HeadBranchUse{OtherHeads: 1}, false, pullwrite.MergeDeletesSharedHead},
-		{"a base", pull(nil), prproj.HeadBranchUse{Bases: 1}, false, pullwrite.MergeRetargets},
 	}
 	for _, c := range cases {
 		del, u := pullwrite.MergeDeletion(c.p, c.use)

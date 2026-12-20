@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -125,9 +126,11 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 }
 
 // mergeCauses are a merge's causes (pullwrite.MergeCauses) with the merge's
-// refusals, or MergeCauses' named refusal; the head branch's deletion after
-// the merge, which MergeCauses has checked, maps none, so its refusal is a
-// twin bug.
+// refusals, or MergeCauses' named refusal. The head branch's deletion after
+// the merge maps one refusal: a retarget of a pull request based on the
+// head branch the domain can't make (prdomain.ErrRefUnmodelled, card 133c),
+// not implemented by name; any other is a twin bug, as MergeCauses checked
+// the rest.
 func (s *service) mergeCauses(ctx context.Context, x *exchange, v prproj.Viewer, p prproj.Pull, merge prdomain.PRMerged, rf refusals) ([]cause, error) {
 	ps, u, err := pullwrite.MergeCauses(ctx, s.pulls, v, p, merge)
 	switch {
@@ -136,9 +139,12 @@ func (s *service) mergeCauses(ctx context.Context, x *exchange, v prproj.Viewer,
 	case u != nil:
 		return nil, x.unsupported(u)
 	}
+	retarget := refusals{cases: []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
+		return x.unsupported(&reviewwrite.Unsupported{What: pullwrite.MergeRetargetUnmodelled})
+	}}}}
 	out := make([]cause, len(ps))
 	for i, p := range ps {
-		out[i] = cause{payload: p}
+		out[i] = cause{payload: p, refusals: retarget}
 	}
 	out[0].refusals = rf
 	return out, nil

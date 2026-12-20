@@ -26,7 +26,8 @@ var pullTimelineKinds = func() map[string]string {
 		"ReviewDismissedEvent": "review_dismissed", "ReadyForReviewEvent": "ready_for_review", "ConvertToDraftEvent": "convert_to_draft",
 		"BaseRefChangedEvent": "base_ref_changed", "HeadRefForcePushedEvent": "head_ref_force_pushed",
 		"BaseRefForcePushedEvent": "base_ref_force_pushed", "HeadRefDeletedEvent": "head_ref_deleted",
-		"PullRequestReviewThread": "line-commented",
+		"AutomaticBaseChangeSucceededEvent": "automatic_base_change_succeeded",
+		"PullRequestReviewThread":           "line-commented",
 	})
 	return m
 }()

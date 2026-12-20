@@ -414,6 +414,43 @@ func TestPullMergeDeletingHeadReadsBackAcrossAPIs(t *testing.T) {
 	}
 }
 
+// TestPullMergeRetargetingReadsBackAcrossAPIs: under delete_branch_on_merge
+// #4 is stacked on acme/api#7's head and alice merges #7 (card 133c): #4
+// reads #7's base in GraphQL, and #4, with its
+// AutomaticBaseChangeSucceededEvent, and its timeline agree for every
+// viewer.
+func TestPullMergeRetargetingReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	owen := viewerNamed("owen").Token
+	if r := w.cl.send(http.MethodPatch, "/repos/acme/api", owen, "", `{"delete_branch_on_merge":true}`); r.status != http.StatusOK {
+		t.Fatalf("the setting: %d %s", r.status, r.raw)
+	}
+	seven := obj(w.cl.send(http.MethodGet, "/repos/acme/api/pulls/7", w.alice.Token, "", "").body)
+	head, base := obj(seven["head"])["ref"], obj(seven["base"])["ref"]
+	if r := w.cl.send(http.MethodPatch, "/repos/acme/api/pulls/4", owen, "", fmt.Sprintf(`{"base":%q}`, head)); r.status != http.StatusOK {
+		t.Fatalf("stacking #4: %d %s", r.status, r.raw)
+	}
+	if r := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/reviews", viewerNamed("bob").Token, "", `{"event":"APPROVE"}`); r.status != http.StatusOK {
+		t.Fatalf("bob's approval: %d %s", r.status, r.raw)
+	}
+	w.send("merge", http.MethodPut, "/repos/acme/api/pulls/7/merge", `{}`, http.StatusOK)
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { baseRefName
+		timelineItems(last: 1) { nodes { __typename ... on AutomaticBaseChangeSucceededEvent { oldBase newBase } } } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	pr := obj(obj(g.data["repository"])["pullRequest"])
+	nodes, _ := obj(pr["timelineItems"])["nodes"].([]any)
+	if pr["baseRefName"] != base || len(nodes) != 1 || obj(nodes[0])["oldBase"] != head || obj(nodes[0])["newBase"] != base {
+		t.Errorf("GraphQL after the merge: %v", pr)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request timeline"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#4", who...)
+	}
+}
+
 // TestPullUpdateBranchReadsBackAcrossAPIs: alice updates acme/api#7's
 // branch with main (card 121): GraphQL's headRefOid is REST's new head, a
 // merge commit with two parents, and the pull request, its commits and
