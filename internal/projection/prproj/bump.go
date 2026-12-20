@@ -62,6 +62,13 @@ const (
 		WHERE id IN (SELECT e.issue_id FROM issue_events e WHERE e.kind = '` + evAutoBaseChanged + `' AND e.seq = (
 			SELECT MAX(h.seq) FROM issue_events h JOIN issues i ON i.id = h.issue_id
 			WHERE h.kind = '` + evHeadRefDeleted + `' AND i.number = ?2 AND i.repo_id = (SELECT id FROM repos WHERE full_name_key = ?3)))`
+	// bumpBasePulls bumps the open pull requests based on a branch: after a
+	// rename, those it retargeted, as no open pull request is based on a
+	// name that wasn't a branch.
+	bumpBasePulls = `UPDATE issues SET updated_at = ?1,
+		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
+		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
+		WHERE state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE base_branch = ?2 AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?3))`
 	bumpIssueComment  = `UPDATE issue_comments SET updated_at = ? WHERE id = ?`
 	bumpReviewComment = `UPDATE review_comments SET updated_at = ? WHERE id = ?`
 	bumpReview        = `UPDATE reviews SET updated_at = ? WHERE id = ?`
@@ -203,7 +210,13 @@ func refBumpRules() map[eventlog.Type]rule {
 				return nil
 			}),
 		},
-		prdomain.TypeBranchRenamed:  none(projection.Believed, "domain-git.md branches: no pull request names a branch renamed (the twin refuses it)"),
+		prdomain.TypeBranchRenamed: {
+			Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: projection.Believed,
+			Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
+			rows: rowsOf(func(p prdomain.BranchRenamed) []bump {
+				return []bump{{query: bumpBasePulls, args: []any{p.NewName, key(p.Repo)}}}
+			}),
+		},
 		prdomain.TypeCommitReverted: none(projection.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet"),
 		prdomain.TypeBranchesMerged: {
 			Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: projection.Believed,

@@ -737,6 +737,9 @@ func (r *eventRecorder) pullEvents() (bool, error) {
 // actor) and demilestoned (believed).
 func (r *eventRecorder) repoWide() (bool, error) {
 	switch p := r.ev.Payload.(type) {
+	case prdomain.BranchRenamed:
+		// The open pull requests based on it retargeted (card 135).
+		return true, r.retargeted()
 	case prdomain.LabelDeleted:
 		type held struct {
 			issue, label int64

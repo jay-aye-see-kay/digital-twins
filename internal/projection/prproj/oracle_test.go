@@ -419,6 +419,31 @@ func (o *bumpOracle) headDeleted(repo, k, at string) {
 	}
 }
 
+// renamed retargets and bumps the open pull requests based on the branch,
+// and moves the open ones from it without a bump (card 135, believed).
+func (o *bumpOracle) renamed(p prdomain.BranchRenamed, at string) {
+	for k := range o.open {
+		if !strings.HasPrefix(k, strings.ToLower(p.Repo)+"#") || !o.open[k] {
+			continue
+		}
+		if o.base[k] == p.Branch {
+			o.base[k], o.updated[k] = p.NewName, at
+		}
+		if o.head[k] == p.Branch {
+			o.head[k] = p.NewName
+		}
+	}
+}
+
+// repoDeleted forgets a deleted repository's issues and pull requests.
+func (o *bumpOracle) repoDeleted(repo string) {
+	for k := range o.updated {
+		if strings.HasPrefix(k, strings.ToLower(repo)+"#") {
+			delete(o.updated, k)
+		}
+	}
+}
+
 func (o *bumpOracle) apply(ev eventlog.Event) {
 	at := projection.FormatTime(ev.At)
 	key := func(repo string, n int) string { return fmt.Sprintf("%s#%d", strings.ToLower(repo), n) }
@@ -459,12 +484,10 @@ func (o *bumpOracle) apply(ev eventlog.Event) {
 	case prdomain.PRReopened:
 		k := pullOf()
 		o.updated[k], o.open[k] = at, true
+	case prdomain.BranchRenamed:
+		o.renamed(p, at)
 	case orgdomain.RepoDeleted:
-		for k := range o.updated {
-			if strings.HasPrefix(k, strings.ToLower(p.Repo)+"#") {
-				delete(o.updated, k)
-			}
-		}
+		o.repoDeleted(p.Repo)
 	case prdomain.PRReadyForReview, prdomain.PRConvertedToDraft,
 		prdomain.IssueEdited, prdomain.IssueClosed, prdomain.IssueReopened, prdomain.IssueReasonChanged, prdomain.IssueTypeChanged,
 		prdomain.PRReviewRequested, prdomain.PRReviewRequestRemoved,

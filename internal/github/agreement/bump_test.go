@@ -370,12 +370,24 @@ func refCases() []bumpCase {
 		{name: "a tag deleted", typ: "ref_deleted", event: fixed(`{"actor":"alice","type":"ref_deleted","payload":{"repo":"acme/api","ref":"refs/tags/bump"}}`), want: nothing},
 
 		// Branches (card 110): a branch no pull request names renamed bumps
-		// nothing; a merge into a pull request's head is a push to it
+		// nothing (bump-ahead heads no pull request); a merge into a pull request's head is a push to it
 		// (believed: docs/domain-git.md).
 		{name: "a branch renamed", typ: "branch_renamed", event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"bump-ahead","new_name":"bump-renamed"}}`), want: nothing},
 		{name: "a branch merged into a pull request's head", typ: "branches_merged",
 			setup: `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"bump-side","from":"main","commits":[{"message":"Side","files":[{"path":"bump-side.txt","content":"side\n"}]}]}}`,
 			event: fixed(`{"actor":"alice","type":"branches_merged","payload":{"repo":"acme/api","base":"rework-config","head":"bump-side"}}`), want: pr3},
+		// Card 135: a pull request's base renamed retargets it, a base
+		// change that bumps it; its head renamed bumps nothing (both
+		// believed: docs/domain-pull-requests.md#retargets).
+		{name: "a pull request's base renamed", typ: "branch_renamed",
+			setup: `{"actor":"alice","type":"pr_edited","payload":{` + p3 + `,"base":"bump-side"}}`,
+			event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"bump-side","new_name":"bump-base"}}`), want: pr3},
+		{name: "a pull request's head renamed", typ: "branch_renamed",
+			event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"rework-config","new_name":"rework-config-two"}}`), want: nothing},
+		{name: "a pull request's head renamed back", typ: "branch_renamed",
+			event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"rework-config-two","new_name":"rework-config"}}`), want: nothing},
+		{name: "a pull request's base renamed back", typ: "branch_renamed", setup: `{"actor":"alice","type":"pr_edited","payload":{` + p3 + `,"base":"main"}}`,
+			event: fixed(`{"actor":"alice","type":"branch_renamed","payload":{"repo":"acme/api","branch":"bump-base","new_name":"bump-side"}}`), want: nothing},
 		// Card 124: a revert's commit goes on a new branch, which no pull
 		// request is from yet (believed: docs/domain-git.md#branches).
 		{name: "a commit reverted onto a new branch", typ: "commit_reverted",

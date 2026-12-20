@@ -16,9 +16,32 @@ import (
 // name redirecting to it (captured git-rest 657: a 301 to the new name). A
 // redirect to the old name now leads to the new one, so a chain of renames
 // is one hop.
+//
+// What names the branch moves with it, as the domain's apply does (card 135,
+// believed from GitHub's docs "Renaming a branch"): the default branch, the
+// review rules, the base of each open pull request (a retarget,
+// apply_retarget.go) and the head of each open pull request from it, a
+// fork's into its parent included. A closed or merged pull request keeps the
+// old names.
 func applyBranchRenamed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchRenamed) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
+		return err
+	}
+	rts, err := retargetsOf(ctx, tx, ev)
+	if err != nil {
+		return err
+	}
+	if err := applyRetargets(ctx, tx, rts); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE pulls SET head_branch = ? WHERE head_repo_id = ? AND head_branch = ? AND `+pullIsOpen, p.NewName, repoID, p.Branch); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE repos SET default_branch = ? WHERE id = ? AND default_branch = ?`, p.NewName, repoID, p.Branch); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE review_rules SET branch = ? WHERE repo_id = ? AND branch = ?`, p.NewName, repoID, p.Branch); err != nil {
 		return err
 	}
 	if err := execOne(ctx, tx, `UPDATE git_branches SET name = ? WHERE repo_id = ? AND name = ?`, p.NewName, repoID, p.Branch); err != nil {

@@ -164,9 +164,10 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 
 // ReposRenameBranch is POST /repos/{owner}/{repo}/branches/{branch}/rename:
 // 201 with the branch under its new name. Captured: without push a 403, a
-// branch that isn't there a 404. A taken or invalid new name has no capture,
-// and the twin doesn't model renaming the default branch, a protected one,
-// or one a pull request names (prdomain.BranchRenamed).
+// branch that isn't there a 404. A taken or invalid new name has no capture.
+// The default branch, review rules and the open pull requests based on or
+// from the branch move with it (card 135, believed); the default branch
+// renamed without admin has no capture of GitHub's answer.
 func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -177,8 +178,8 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
-		cases: []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
-			return x.notImplemented("renaming the default branch, a protected branch or one a pull request names")
+		cases: []refusalCase{{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
+			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
 		}}},
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
 		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },

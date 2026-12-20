@@ -43,6 +43,20 @@ func tellRefs(w *story.World) {
 		CommitChanges("Commit on the branch", []string{"docs/COMMITTED.md", "three\n"})
 }
 
+// tellRenames renames branches pull requests name (card 135): an open pull
+// request's base and head, which move to the new names, and a closed one's
+// head, which it keeps; then pushes to the renamed head.
+func tellRenames(w *story.World) {
+	api := w.Repo("acme/api").By("bob")
+	api.Branch("rn-base").From("main").Push(story.Commit("Rename base").File("rn-base.txt", "base\n"))
+	api.Branch("rn-head").From("rn-base").Push(story.Commit("Rename head").File("rn-head.txt", "head\n"))
+	api.OpenPR("bob", "Stacked to be renamed").Head("rn-head").Base("rn-base").Number()
+	api.Branch("rn-gone").From("main").Push(story.Commit("Closed head").File("rn-gone.txt", "gone\n"))
+	api.OpenPR("bob", "Closed before the rename").Head("rn-gone").Close()
+	api.RenameBranch("rn-base", "rn-base-two").RenameBranch("rn-head", "rn-head-two").RenameBranch("rn-gone", "rn-gone-two")
+	api.Branch("rn-head-two").Push(story.Commit("After the rename").File("rn-head.txt", "head two\n"))
+}
+
 func tellStory(step time.Duration) *story.World {
 	w := story.New(start(), story.WithStep(step))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
@@ -87,6 +101,7 @@ func tellStory(step time.Duration) *story.World {
 	tryPR.By("alice").Label("bug").Comment("Hmm.")
 	tryPR.By("alice").RequestChanges("No.", story.Inline("t.txt", 1, "why?"))
 	tellRefs(w)
+	tellRenames(w)
 	scratch.Delete()
 	return w
 }

@@ -156,11 +156,19 @@ The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`,
 
 When a merged pull request's head branch is deleted (`head_ref_deleted`, however it is deleted: `delete_branch_on_merge`, REST's `DELETE git/refs` or GraphQL's `deleteRef`), every open pull request based on that branch moves onto the merged pull request's base, as GitHub's docs say ([automatic deletion of branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches)). Card 133c; **believed**, no capture has one.
 
-- **Derived, not a cause.** The move is GitHub's rule, applied by the deletion, so no event records it: the domain (`prdomain/retarget.go`) and the projection (`prproj/apply_retarget.go`) each derive it from the `head_ref_deleted`, and a seed tells a stacked merge as `pr_merged` and `head_ref_deleted` only. Card 135's branch rename is meant to reuse the same helpers.
+- **Derived, not a cause.** The move is GitHub's rule, applied by the deletion, so no event records it: the domain (`prdomain/retarget.go`) and the projection (`prproj/apply_retarget.go`) each derive it from the `head_ref_deleted`, and a seed tells a stacked merge as `pr_merged` and `head_ref_deleted` only. A branch rename reuses the same helpers (below).
 - Each pull request moved is checked as a base change by its author would be ([base changes](#base-changes)). One that fails (no commits the new base lacks, another open pull request from its head already into the new base, an approval a stale-approval rule might dismiss) refuses the deletion as not modelled: GitHub's `automatic_base_change_failed` and what it leaves aren't known. Under `delete_branch_on_merge` that refuses the merge too, by name (`pullwrite.MergeRetargetUnmodelled`).
 - What follows is a base change's: the merge base, commits, changed files and outdated threads from the new base, the test merge made again, and an `updatedAt` bump at the deletion's time. Each gets an `automatic_base_change_succeeded` event (`AutomaticBaseChangeSucceededEvent`, the old base in `oldBase`, the new in `newBase`) by the deleter, after the deletion's own `head_ref_deleted`, in number order.
 - A **closed** pull request based on the branch keeps its base's name, and can't be reopened while that branch is gone (not allowed, believed). A merged one keeps its base too.
 - Deleting the head of a pull request that is closed but not merged, while an open one is based on it, stays refused: GitHub closes those (`base_ref_deleted`), which isn't modelled.
+
+**A branch renamed** (`branch_renamed`, REST's `repos/rename-branch`; card 135) moves what names it, as GitHub's docs say ([renaming a branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/renaming-a-branch)). **Believed**: no capture renames a branch anything names (`git-rest` renames one nothing does).
+
+- Each **open** pull request based on it is retargeted onto the new name: the same commit, so its merge base, commits, files, threads and test merge are unchanged and need no base change's check. It gets a `base_ref_changed` event (`BaseRefChangedEvent`, previous and current names) by the renamer, in number order, and an `updatedAt` bump at the rename's time. Which event GitHub records (if any) and whether it bumps is not captured.
+- Each **open** pull request whose head it is, in its repository or from it as a fork, follows the new name (`head.ref`, `headRefName`), with no event and no bump. A **closed or merged** pull request keeps both old names, as for a deletion; its head or base then names no branch, so it can't be reopened until one by that name exists again (as after a deletion).
+- The repository's **default branch** follows (the projection's `repos.default_branch`, the organisation domain through `orgdomain.BranchRenamed`; the served repository's `HEAD` follows it). Renaming it needs admin (GitHub's REST docs); a writer's rename is refused by name (`prdomain.ErrDefaultBranchNeedsAdmin`, a 501) as GitHub's answer isn't captured.
+- The branch's **review rules** move with it ("branch protection rules that explicitly reference the old name").
+- Not modelled, as the twin has none: draft releases and GitHub Pages sources, which GitHub's docs say follow too.
 
 ## Pull requests from forks
 
@@ -481,6 +489,7 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `review_comment_edited` | **No** | **Captured** (30 s) |
 | `review_comment_deleted` | Yes, delayed | **Captured** (a reply deleted) |
 | `head_ref_deleted` | Yes, at once; and each pull request it [retargets](#retargets) | **Captured**; the retargeted ones believed, as a base change |
+| `branch_renamed` | Each open pull request based on the branch, at once ([retargets](#retargets)); not those whose head it is | Believed (card 135) |
 | `reaction_added`, `reaction_removed` on the PR, an issue comment, a review comment or a review | **No**, and not the comment's own `updatedAt` either | **Captured** for all four (the review by GraphQL `addReaction`), adding, adding again and removing; also observed in the sample |
 | `pr_file_viewed`, `pr_file_unviewed` | No | Believed: it is the reader's own state |
 | A branch protection change (required approvals, dismiss stale reviews) | **No** | **Captured** |
@@ -586,6 +595,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 | `head_ref_deleted` | `head_ref_deleted` | believed (card 099) |
 | `base_ref_changed` (previous and current names) | `pr_edited` with a new base | believed: no capture |
 | `automatic_base_change_succeeded` (old and new base names; actor: the deleter) on each open pull request based on the branch | `head_ref_deleted` of a merged pull request ([retargets](#retargets)) | believed: no capture (card 133c) |
+| `base_ref_changed` (old and new names; actor: the renamer) on each open pull request based on the branch | `branch_renamed` ([retargets](#retargets)) | believed: no capture (card 135) |
 | `head_ref_force_pushed`, `base_ref_force_pushed` (before and after commits, the branch) | a push to the head or base branch whose old tip isn't an ancestor of the new one (`git_parents`) | believed: no capture |
 | `review_dismissed` for a stale approval (actor: who moved the head; no message; the new head as its commit; dated at the dismissal, the push's lag included) | the reviews system, when a push dismisses an approval (`decision.go`) | believed: no capture |
 

@@ -23,4 +23,26 @@ None of these is captured (`git-rest` renames a branch nothing names), so what G
 
 ## Done when
 
-- [ ] Served over both APIs where GitHub serves it, agreeing (agreement suite where REST and GraphQL overlap); refusals that remain are named; tests and contract registered; docs updated; `mise run verify` passes; fidelity 0 unexplained; milestone 4 row updated.
+- [x] Served over both APIs where GitHub serves it, agreeing (agreement suite where REST and GraphQL overlap); refusals that remain are named; tests and contract registered; docs updated; `mise run verify` passes; fidelity 0 unexplained; milestone 4 row updated.
+
+## Outcome
+
+`branch_renamed` now accepts a rename of the default branch, of a branch with review rules, and of a branch that pull requests use. It moves what GitHub's docs say it moves. All of this is **believed**: no capture has it ([retargets](../../docs/domain-pull-requests.md#retargets)).
+
+- **Open pull requests based on the branch** are retargeted onto the new name through card 133c's machinery (`retargetsOf` and `applyRetargets`).
+  - The rename moves no commit, so `base_sha` is kept and there is no git recompute.
+  - Each gets a `base_ref_changed` event (`BaseRefChangedEvent`) by the renamer.
+  - Each bumps `updatedAt` at once (a new rule in `bump.go`, which the oracle follows).
+- **Open pull requests from the branch**, forks included, follow the new name with no event and no bump.
+- **Closed and merged pull requests** keep the old names.
+- **The default branch** follows the rename in the organisation domain, in the projection and in the clone's `HEAD`. So do the branch's **review rules**.
+- **What stays refused:** a writer (not admin) renaming the default branch. It is refused by name, as `prdomain.ErrDefaultBranchNeedsAdmin`, a REST 501, because GitHub's answer isn't captured.
+- **Tests:**
+  - `TestBranchRenameRetargets` (REST).
+  - `TestBranchRenameReadsBackAcrossAPIs` (agreement).
+  - Four new cases in `TestBumpRulesThroughTheAPIs`.
+  - Renames in the prproj oracle story.
+  - The workflow `TestConsumerRenamesDefaultBranch`, registered as a contract.
+- **Capture tasks:** [capture-branch-rename](../backlog/capture-branch-rename.md).
+
+The agreement suite's selection, sampling and skipping are unchanged. It gains only one read-back test and bump cases, and adds no new entity or comparison.

@@ -92,3 +92,63 @@ func TestBranchWrites(t *testing.T) {
 	wantStatus(t, f.refused(t, http.MethodPost, world.Dana, merges, `{"base":"side-two","head":"main"}`, http.StatusForbidden),
 		http.StatusForbidden, "Must have admin rights to Repository.")
 }
+
+// TestBranchRenameRetargets: a rename moves what names the branch (card 135,
+// believed from GitHub's docs "Renaming a branch"): the default branch and
+// its review rules, the base of each open pull request (with a
+// base_ref_changed by the renamer) and the head of each open one, while a
+// closed pull request keeps the old head name. Renaming the default branch
+// needs admin; without it GitHub's answer isn't captured.
+func TestBranchRenameRetargets(t *testing.T) {
+	f := newBase(t)
+	wantStatus(t, f.refused(t, http.MethodPost, world.Bob, "/repos/acme/api/branches/main/rename", `{"new_name":"trunk"}`, http.StatusNotImplemented),
+		http.StatusNotImplemented, "not implemented: GitHub's answer to renaming the default branch without admin")
+	wantStatus(t, f.send(http.MethodPost, world.Owner, "/repos/acme/api/branches/main/rename", `{"new_name":"trunk"}`), http.StatusCreated, "")
+	if r := f.get(world.Dana, "/repos/acme/api").object(t); r["default_branch"] != "trunk" {
+		t.Errorf("default_branch after the rename: %v", r["default_branch"])
+	}
+	if b := f.get(world.Dana, "/repos/acme/api/branches/trunk").object(t); b["protected"] != true {
+		t.Errorf("trunk keeps main's review rules: %v", b)
+	}
+	wantStatus(t, f.get(world.Dana, "/repos/acme/api/branches/main"), http.StatusMovedPermanently, "Moved Permanently")
+
+	// Every open pull request based on main is now based on trunk; closed
+	// and merged ones keep main.
+	for _, p := range f.get(world.Dana, "/repos/acme/api/pulls?state=all&per_page=100").list(t) {
+		base, open := str(t, sub(t, p, "base"), "ref"), p["state"] == "open"
+		if open && base == "main" || !open && base == "trunk" {
+			t.Errorf("#%v (%v) is based on %s", p["number"], p["state"], base)
+		}
+	}
+	seven := f.get(world.Dana, "/repos/acme/api/pulls/7").object(t)
+	if seven["state"] != "open" || str(t, sub(t, seven, "base"), "ref") != "trunk" {
+		t.Fatalf("#7: %v", seven)
+	}
+	var changed map[string]any
+	for _, e := range f.get(world.Dana, "/repos/acme/api/issues/7/events?per_page=100").list(t) {
+		if e["event"] == "base_ref_changed" {
+			changed = e
+		}
+	}
+	if changed == nil || str(t, sub(t, changed, "actor"), "login") != world.Owner {
+		t.Errorf("#7's base_ref_changed: %v", changed)
+	}
+
+	// An open pull request's head moves to the new name.
+	head := str(t, sub(t, seven, "head"), "ref")
+	wantStatus(t, f.send(http.MethodPost, world.Bob, "/repos/acme/api/branches/"+head+"/rename", `{"new_name":"renamed-head"}`), http.StatusCreated, "")
+	if got := f.get(world.Dana, "/repos/acme/api/pulls/7").object(t); str(t, sub(t, got, "head"), "ref") != "renamed-head" {
+		t.Errorf("#7's head after the rename: %v", sub(t, got, "head"))
+	}
+
+	// A closed pull request keeps its head's old name.
+	five := f.get(world.Dana, "/repos/acme/api/pulls/5").object(t)
+	old := str(t, sub(t, five, "head"), "ref")
+	if five["state"] != "closed" {
+		t.Fatalf("#5: %v", five["state"])
+	}
+	wantStatus(t, f.send(http.MethodPost, world.Bob, "/repos/acme/api/branches/"+old+"/rename", `{"new_name":"renamed-closed"}`), http.StatusCreated, "")
+	if got := f.get(world.Dana, "/repos/acme/api/pulls/5").object(t); str(t, sub(t, got, "head"), "ref") != old {
+		t.Errorf("#5's head after the rename: %v", sub(t, got, "head"))
+	}
+}

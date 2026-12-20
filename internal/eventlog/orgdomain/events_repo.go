@@ -352,6 +352,18 @@ func (p RepoForked) apply(d *Domain, ev eventlog.Event) {
 // taken.
 func (d *Domain) KnowBranches(has func(repo, branch string) bool) { d.hasBranch = has }
 
+// BranchRenamed tells the organisation domain that a branch of a repository
+// was renamed (the pull request domain's branch_renamed, card 135): its
+// default branch follows the rename, as GitHub's docs say ("Renaming a
+// branch"). It is a rule the cause applies, not a cause of its own, so a
+// seed never states it; it is for domains built on this one, which call it
+// from their apply.
+func (d *Domain) BranchRenamed(repo, from, to string) {
+	if r := d.repos[fold(repo)]; r != nil && r.defaultBranch == from {
+		r.defaultBranch = to
+	}
+}
+
 // OnForked registers f to run when a fork is applied, after the fork exists:
 // how the pull request domain copies the source's branches at that moment,
 // which its own events can't tell it later. It is for domains built on this

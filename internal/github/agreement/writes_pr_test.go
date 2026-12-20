@@ -558,3 +558,39 @@ func TestPullMergeAsyncReadsBackAcrossAPIs(t *testing.T) {
 		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
 	}
 }
+
+// TestBranchRenameReadsBackAcrossAPIs: owen renames acme/api's default
+// branch and bob renames acme/api#7's head (card 135): GraphQL reads the
+// new default branch, #7's new base and head names and its
+// BaseRefChangedEvent, and the repository, its branches, #7 and its timeline
+// agree for every viewer.
+func TestBranchRenameReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	seven := obj(w.cl.send(http.MethodGet, "/repos/acme/api/pulls/7", w.alice.Token, "", "").body)
+	base, head := obj(seven["base"])["ref"], obj(seven["head"])["ref"]
+	for _, rn := range []struct{ who, from, to string }{{"owen", fmt.Sprint(base), "trunk"}, {"bob", fmt.Sprint(head), "renamed-head"}} {
+		if r := w.cl.send(http.MethodPost, "/repos/acme/api/branches/"+rn.from+"/rename", viewerNamed(rn.who).Token, "", fmt.Sprintf(`{"new_name":%q}`, rn.to)); r.status != http.StatusCreated {
+			t.Fatalf("renaming %s: %d %s", rn.from, r.status, r.raw)
+		}
+	}
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { defaultBranchRef { name } pullRequest(number: 7) { baseRefName headRefName
+		timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT]) { nodes { ... on BaseRefChangedEvent { previousRefName currentRefName actor { login } } } } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	repo := obj(g.data["repository"])
+	pr := obj(repo["pullRequest"])
+	nodes, _ := obj(pr["timelineItems"])["nodes"].([]any)
+	if obj(repo["defaultBranchRef"])["name"] != "trunk" || pr["baseRefName"] != "trunk" || pr["headRefName"] != "renamed-head" || len(nodes) != 1 ||
+		obj(nodes[0])["previousRefName"] != base || obj(nodes[0])["currentRefName"] != "trunk" || obj(obj(nodes[0])["actor"])["login"] != "owen" {
+		t.Errorf("GraphQL after the renames: %v", repo)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request timeline"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
+	}
+	for _, e := range []string{"repository", "repository branches"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
+	}
+}

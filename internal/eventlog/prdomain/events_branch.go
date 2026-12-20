@@ -12,8 +12,11 @@ import (
 // Branches renamed and merged (card 110, docs/domain-git.md#branches):
 // REST's repos/rename-branch and repos/merge, and GraphQL's mergeBranch.
 // A merge moves its base as a push does (BranchMove); a rename moves no
-// commit, and refuses a branch a pull request or a rule names, whose moves
-// the twin doesn't model yet (card 135, tasks/ready/135-branch-rename-retargets.md).
+// commit. A rename moves what names the branch with it (card 135, from
+// GitHub's docs "Renaming a branch", all believed): the default branch, the
+// review rules, the base of each open pull request (retarget.go) and the
+// head of each open pull request from it; a closed or merged pull request
+// keeps the old name.
 
 // The branch event types.
 const (
@@ -33,6 +36,10 @@ var (
 	ErrNothingToMerge = errors.New("nothing to merge")
 	// ErrBranchConflict is a merge whose three-way merge conflicts.
 	ErrBranchConflict = errors.New("merge conflict")
+	// ErrDefaultBranchNeedsAdmin is a rename of the default branch by someone
+	// with write but not admin: GitHub's docs say it needs admin, and no
+	// capture shows its answer.
+	ErrDefaultBranchNeedsAdmin = errors.New("renaming the default branch needs admin")
 )
 
 // BranchRenamed is someone with write renaming a branch (GitHub's
@@ -81,19 +88,8 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := store.Tip(p.NewName); ok {
 		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrExists, p.NewName, p.Repo)
 	}
-	if p.Branch == a.info.DefaultBranch {
-		return fmt.Errorf("%w: %w: renaming the default branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
-	}
-	if _, ok := a.rs.rules[p.Branch]; ok {
-		return fmt.Errorf("%w: %w: renaming the protected branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
-	}
-	if err := d.unmodelledBranch(a, p.Branch); err != nil {
-		return err
-	}
-	for _, pr := range a.rs.prs {
-		if pr.state == Open && pr.base == p.Branch {
-			return fmt.Errorf("%w: %w: branch %q is an open pull request's base", eventlog.ErrInvalid, ErrRefUnmodelled, p.Branch)
-		}
+	if p.Branch == a.info.DefaultBranch && !a.perm.AtLeast(orgdomain.Admin) {
+		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrDefaultBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)
@@ -101,11 +97,28 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
+// apply moves the branch and what names it. The commit stays, so a pull
+// request retargeted spans what it did and needs no base change's check
+// (checkRetarget): only its base's name changes.
 func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
-	g := d.git(d.state(p.Repo))
+	rs := d.state(p.Repo)
+	g := d.git(rs)
 	tip, _ := g.Tip(p.Branch)
 	g.DeleteBranch(p.Branch)
 	g.SetBranch(p.NewName, tip.SHA)
+	d.org.BranchRenamed(p.Repo, p.Branch, p.NewName)
+	if rule, ok := rs.rules[p.Branch]; ok {
+		delete(rs.rules, p.Branch)
+		rs.rules[p.NewName] = rule
+	}
+	rs.retarget(p.Branch, p.NewName)
+	var heads []*pull
+	for _, pr := range d.headPulls(p.Repo, p.Branch) {
+		heads = append(heads, pr)
+	}
+	for _, pr := range heads {
+		pr.head = p.NewName
+	}
 }
 
 func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
