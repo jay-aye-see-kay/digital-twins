@@ -211,12 +211,18 @@ func (c InlineComment) StartSideOrDefault() Side {
 // not a team's (believed, from REST's description). A review on a closed or merged pull request
 // is allowed (believed: no source forbids it). A review that says nothing (no
 // body, no comments) is only valid as an approval.
+//
+// Commit is the commit a new review is of (its commit_id) and its new
+// threads are placed on (card 134b): one of the pull request's commits,
+// checked as Commit's doc says; empty for the head. A submission of a
+// pending review names none (its commit was given when it was started).
 type ReviewSubmitted struct {
 	Repo     string          `json:"repo"`
 	Number   int             `json:"number"`
 	Review   int64           `json:"review,omitempty"`
 	State    ReviewState     `json:"state"`
 	Body     string          `json:"body,omitempty"`
+	Commit   string          `json:"commit,omitempty"`
 	Comments []InlineComment `json:"comments,omitempty"`
 }
 
@@ -246,7 +252,7 @@ func (p ReviewSubmitted) check(d *Domain, ev eventlog.Event) error {
 	if p.State != Approved && p.Body == "" && len(p.Comments) == 0 {
 		return fmt.Errorf("%w: a %s review needs a body or a comment", eventlog.ErrInvalid, p.State)
 	}
-	return d.checkComments(a, pr, p.Comments)
+	return d.checkComments(a, pr, p.Commit, p.Comments)
 }
 
 // checkPending is the rest of a pending review's submission.
@@ -257,6 +263,8 @@ func (p ReviewSubmitted) checkPending(pr *pull, ev eventlog.Event) error {
 		return fmt.Errorf("%w: review %d on #%d", eventlog.ErrReference, p.Review, p.Number)
 	case !r.pending:
 		return fmt.Errorf("%w: review %d is already submitted", eventlog.ErrInvalid, p.Review)
+	case p.Commit != "":
+		return fmt.Errorf("%w: a pending review's commit is given when it is started", eventlog.ErrInvalid)
 	case len(p.Comments) > 0:
 		return fmt.Errorf("%w: a pending review's comments are given when it is started", eventlog.ErrInvalid)
 	case p.State != Approved && p.Body == "" && r.body == "" && !pr.hasComments(p.Review):
@@ -275,19 +283,43 @@ func (pr *pull) hasComments(review int64) bool {
 	return false
 }
 
-// checkComments checks a new review's comments against the diff now.
-func (d *Domain) checkComments(a access, pr *pull, comments []InlineComment) error {
+// checkComments checks a new review's comments against the diff of the
+// commit they are on (commit, "" for the head): from the pull request's
+// merge base to that commit.
+func (d *Domain) checkComments(a access, pr *pull, commit string, comments []InlineComment) error {
 	if len(comments) >= ids.ChildrenPerSequence {
 		return fmt.Errorf("%w: %d comments in one review (the most is %d)", eventlog.ErrInvalid, len(comments), ids.ChildrenPerSequence-1)
 	}
+	if commit != "" {
+		if err := d.checkCommit(a.rs, pr, commit); err != nil {
+			return err
+		}
+	}
 	var files []gitmodel.FileDiff
 	if len(comments) > 0 {
-		files = d.diff(a.rs, pr)
+		files = d.diffTo(a.rs, pr, commit)
 	}
 	for i, c := range comments {
+		if commit != "" && c.ReplyTo != 0 {
+			return fmt.Errorf("comment %d: %w: a reply is on its thread's commit, so its review names none", i+1, eventlog.ErrInvalid)
+		}
 		if err := c.check(pr, files); err != nil {
 			return fmt.Errorf("comment %d: %w", i+1, err)
 		}
+	}
+	return nil
+}
+
+// checkCommit checks a review's commit is one of the pull request's
+// commits now: reachable from its head and not from its merge base, by its
+// full SHA in lower case (card 134b; believed: GitHub's description of
+// commit_id, "the SHA of the commit needing a comment", and its 422 for a
+// commit outside the pull request, not captured).
+func (d *Domain) checkCommit(rs *repoState, pr *pull, commit string) error {
+	head, mb, ok := d.span(rs, pr)
+	g := d.git(rs)
+	if !ok || !g.IsAncestor(commit, head) || (mb != "" && g.IsAncestor(commit, mb)) {
+		return fmt.Errorf("%w: commit %q is not one of the commits of #%d", eventlog.ErrInvalid, commit, pr.number)
 	}
 	return nil
 }

@@ -46,10 +46,10 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `issue_locked`, `issue_unlocked` | write | a locked pull request takes comments and reviews only from write |
 | `head_ref_deleted` | write | deletes the head branch, freezing the pull requests that had it; a merged pull request's retargets the open ones based on it |
 | `issue_comment_posted`, `_edited`, `_deleted` | read; author or admin; author or write | on a closed or merged pull request too (observed) |
-| `review_submitted` (state, body, comments; or review) | read; not the author for approve and request changes | a closed or merged pull request still takes one (believed). A reply in a thread is a one-comment `commented` review. With `review` it submits that pending review: its author only, no comments of its own, and a body replaces the pending one (card 034). Either way it ends the reviewer's own review request (believed, from REST's description; a team's stays) |
-| `review_started` (body, comments) | read | a `PENDING` review only its author sees; one per reviewer per pull request (believed) (card 034) |
+| `review_submitted` (state, body, commit, comments; or review) | read; not the author for approve and request changes | a closed or merged pull request still takes one (believed). A reply in a thread is a one-comment `commented` review. With `review` it submits that pending review: its author only, no comments of its own, and a body replaces the pending one (card 034). Either way it ends the reviewer's own review request (believed, from REST's description; a team's stays) |
+| `review_started` (body, commit, comments) | read | a `PENDING` review only its author sees; one per reviewer per pull request (believed) (card 034) |
 | `review_deleted` (review) | the pending review's author | removes it, its comments and their threads; a submitted review can't be deleted (card 034) |
-| `review_comment_drafted` (review, comment) | the pending review's author, with read | adds one thread, or a reply to a published comment, to a pending review on the head; a submitted review is invalid, someone else's a missing reference (card 122b, believed) |
+| `review_comment_drafted` (review, commit, comment) | the pending review's author, with read | adds one thread, or a reply to a published comment, to a pending review on the head; a submitted review is invalid, someone else's a missing reference (card 122b, believed) |
 | `review_dismissed` | write | an approval or a request for changes, with a message |
 | `review_edited` | the review's author | a new body; sets `lastEditedAt` and the review's `updatedAt`, and bumps the pull request late, like a review |
 | `review_thread_resolved`, `_unresolved` | author or write |  |
@@ -57,7 +57,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `pr_file_viewed`, `pr_file_unviewed` (path) | read | the actor's own mark on a changed file, kept with the file's blob at the head; the path must be in the diff (card 125, believed) |
 | `reaction_added`, `reaction_removed` | read | one per actor, subject and content; adding twice is `ErrExists` |
 
-An inline review comment must be in the pull request's diff, on the side it names (`Line could not be resolved` otherwise; believed), which the index works out from the same git model the projection uses. A file-level one (`subject_type: file`) names a file of the diff and no line or side. A pending review takes more comments after it starts (`review_comment_drafted`), but its comments can't be answered, deleted, resolved or reacted to, and the review can't be edited or dismissed (believed).
+An inline review comment must be in the pull request's diff, on the side it names (`Line could not be resolved` otherwise; believed), which the index works out from the same git model the projection uses. With `commit`, an earlier commit of the pull request (one the head reaches and the merge base doesn't), the diff is the merge base's to that commit; a reply or a pending review's submission can't name one (card 134b, believed). A file-level one (`subject_type: file`) names a file of the diff and no line or side. A pending review takes more comments after it starts (`review_comment_drafted`), but its comments can't be answered, deleted, resolved or reacted to, and the review can't be edited or dismissed (believed).
 
 ## Identifiers
 

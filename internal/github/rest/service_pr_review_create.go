@@ -130,14 +130,20 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 // it the twin doesn't model, before anything is appended. state is "" for
 // a pending review.
 func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b oas.PullsCreateReviewReq) (eventlog.Payload, prdomain.ReviewState, error) {
+	var commit string
 	if c, ok := b.CommitID.Get(); ok {
-		if u := reviewwrite.OtherCommit("a review of", &c, p.HeadSHA); u != nil {
+		var u *reviewwrite.Unsupported
+		var err error
+		if commit, u, err = reviewwrite.Commit("a review of", &c, p.HeadSHA, s.inPull(ctx, v, p)); err != nil {
+			return nil, "", fmt.Errorf("review commit: %w", err)
+		}
+		if u != nil {
 			return nil, "", x.unsupported(u)
 		}
 	}
 	comments := make([]prdomain.InlineComment, len(b.Comments))
 	for i, c := range b.Comments {
-		ic, err := inlineCommentSent(x, s.positionAt(ctx, v, p), c)
+		ic, err := inlineCommentSent(x, s.positionAt(ctx, v, p, commit), c)
 		if err != nil {
 			return nil, "", err
 		}
@@ -146,7 +152,7 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 	repo, body := p.Repository.FullName(), b.Body.Or("")
 	event, ok := b.Event.Get()
 	if !ok {
-		return prdomain.ReviewStarted{Repo: repo, Number: p.Number, Body: body, Comments: comments}, "", nil
+		return prdomain.ReviewStarted{Repo: repo, Number: p.Number, Body: body, Commit: commit, Comments: comments}, "", nil
 	}
 	state := reviewState(event)
 	if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
@@ -155,7 +161,7 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
 		return nil, "", err
 	}
-	return prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Comments: comments}, state, nil
+	return prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}, state, nil
 }
 
 // noTeamAsked is the answer to what, a review submitted, while a team is
@@ -191,10 +197,17 @@ func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreate
 	return ic, nil
 }
 
-// positionAt places a comment by position in p's diff now, as the viewer
-// sees it.
-func (s *service) positionAt(ctx context.Context, v auth.Viewer, p prproj.Pull) reviewwrite.PositionAt {
+// positionAt places a comment by position in p's diff as of commit (its
+// head now if ""), as the viewer sees it.
+func (s *service) positionAt(ctx context.Context, v auth.Viewer, p prproj.Pull, commit string) reviewwrite.PositionAt {
 	return func(path string, position int) (gitmodel.DiffPlace, bool, error) {
-		return s.pulls.DiffPlaceAt(ctx, v, p.ID, path, position)
+		return s.pulls.DiffPlaceAt(ctx, v, p.ID, commit, path, position)
+	}
+}
+
+// inPull says whether a commit sent is one of p's commits.
+func (s *service) inPull(ctx context.Context, v auth.Viewer, p prproj.Pull) reviewwrite.InPull {
+	return func(sha string) (string, bool, error) {
+		return s.pulls.PullHasCommit(ctx, v, p.ID, sha)
 	}
 }

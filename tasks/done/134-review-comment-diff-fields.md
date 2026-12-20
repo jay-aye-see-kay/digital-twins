@@ -25,7 +25,7 @@ What card 017 leaves out of reviews and threads (docs/domain-pull-requests.md), 
   - placing a comment by `position`: REST's deprecated field on `pulls/create-review` and `pulls/create-review-comment`; GraphQL's `addPullRequestReview(comments:)`, and `addPullRequestReviewComment` into a pending review. The handler turns the position into the line and side it names, so the event is the same comment at a line.
   - ranges across the sides: `start_side` other than `side`, stored on the event (`InlineComment.StartSide`) and the thread (`review_threads.start_side`). The start must come at an earlier position. It is read back as REST's `start_side` and GraphQL's `startDiffSide`. The `threads` system follows each end on its own side.
 - **Still refused by name:**
-  - a `commit_id` other than the head ([134b](../ready/134b-review-comment-other-commit.md), which 131 now depends on);
+  - a `commit_id` other than the head ([134b](134b-review-comment-other-commit.md), which 131 now depends on);
   - a position that also names a line, range or side, or names no line (a later hunk's header, a `\ No newline` line, past the diff, a file not in it);
   - `comments` and `threads` together;
   - `addPullRequestReviewComment` by position without a pending review.

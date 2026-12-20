@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -121,10 +122,11 @@ func locate(fd gitmodel.FileDiff, right bool, line int) (position int, hunk stri
 }
 
 // DiffPlaceAt is the line a diff position names in a file of a pull
-// request's diff now (from its merge base to its head), as a review comment
-// by position is placed (card 134; gitmodel.FileDiff.AtPosition): false if
+// request's diff as of commit (from its merge base to commit, one of its
+// commits, or to its head if commit is ""), as a review comment by position
+// is placed (cards 134 and 134b; gitmodel.FileDiff.AtPosition): false if
 // the position names no line of it.
-func (r *Reader) DiffPlaceAt(ctx context.Context, v Viewer, pullID int64, path string, position int) (gitmodel.DiffPlace, bool, error) {
+func (r *Reader) DiffPlaceAt(ctx context.Context, v Viewer, pullID int64, commit, path string, position int) (gitmodel.DiffPlace, bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return gitmodel.DiffPlace{}, false, err
@@ -137,10 +139,34 @@ func (r *Reader) DiffPlaceAt(ctx context.Context, v Viewer, pullID int64, path s
 	if err := e.db.QueryRowContext(ctx, `SELECT merge_base_sha, head_sha FROM pulls WHERE id = ?`, pullID).Scan(&mergeBase, &head); err != nil {
 		return gitmodel.DiffPlace{}, false, scanErr(err)
 	}
-	fd, err := e.fileDiff(ctx, ref.RepoID, mergeBase.String, head.String, path)
+	to := head.String
+	if commit != "" {
+		to = commit
+	}
+	fd, err := e.fileDiff(ctx, ref.RepoID, mergeBase.String, to, path)
 	if err != nil {
 		return gitmodel.DiffPlace{}, false, err
 	}
 	p, ok := fd.AtPosition(position)
 	return p, ok, nil
+}
+
+// PullHasCommit reports whether sha (a full SHA, any case) is one of a pull
+// request's commits now, as a review on an earlier commit needs (card
+// 134b): the commits it has, not those a read lagging a push still shows.
+// It answers the SHA in lower case, as the event names it.
+func (r *Reader) PullHasCommit(ctx context.Context, v Viewer, pullID int64, sha string) (string, bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return "", false, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return "", false, err
+	}
+	sha = strings.ToLower(sha)
+	var n int
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM pull_commits WHERE pull_id = ? AND sha = ?`, pullID, sha).Scan(&n); err != nil {
+		return "", false, scanErr(err)
+	}
+	return sha, n > 0, nil
 }

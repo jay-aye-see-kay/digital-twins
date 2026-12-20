@@ -308,7 +308,7 @@ func TestPullRequestCreateReviewCommentContract(t *testing.T) {
 func reviewCommentRefusals(head string) []struct{ login, body, says string } {
 	file := `{"commit_id":"` + head + `","path":"middleware.go","subject_type":"file","body":"x"`
 	return []struct{ login, body, says string }{
-		{world.Bob, lineComment("0123456789abcdef0123456789abcdef01234567", "x", 14, ""), "other than the pull request's head"},
+		{world.Bob, lineComment("0123456789abcdef0123456789abcdef01234567", "x", 14, ""), "not one of the pull request's commits"},
 		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":3,"side":"RIGHT","body":"x"}`, "also names a line, range or side"},
 		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":-1,"body":"x"}`, "position below 1"},
 		{world.Bob, `{"commit_id":"` + head + `","path":"middleware.go","position":17,"body":"x"}`, "names no line"},

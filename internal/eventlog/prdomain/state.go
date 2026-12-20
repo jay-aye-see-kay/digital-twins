@@ -509,6 +509,19 @@ func (d *Domain) diff(rs *repoState, pr *pull) []gitmodel.FileDiff {
 	return d.git(rs).DiffRange(mb, head)
 }
 
+// diffTo is the pull request's changed files as of commit, one of its
+// commits (its head if ""): from its merge base now to that commit.
+func (d *Domain) diffTo(rs *repoState, pr *pull, commit string) []gitmodel.FileDiff {
+	if commit == "" {
+		return d.diff(rs, pr)
+	}
+	_, mb, ok := d.span(rs, pr)
+	if !ok {
+		return nil
+	}
+	return d.git(rs).DiffRange(mb, commit)
+}
+
 // freeze pins a pull request to the commits it spans now.
 func (d *Domain) freeze(rs *repoState, pr *pull) {
 	if head, mb, ok := d.span(rs, pr); ok {

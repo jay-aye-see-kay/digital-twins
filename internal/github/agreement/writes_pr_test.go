@@ -1,8 +1,10 @@
 package agreement
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -309,6 +311,45 @@ func TestReviewCommentCreateReadsBackAcrossAPIs(t *testing.T) {
 		t.Fatalf("the range across the sides: %v", a)
 	}
 	reviewCommentsAgree(t, w)
+}
+
+// TestReviewCommentsOnAnEarlierCommitReadBackAcrossAPIs (milestone 4, card
+// 134b): alice pushes over acme/api#11's routes.go through the contents
+// API, changing the metrics line, then comments with commit_id the earlier
+// head: on a line the push didn't change (it follows to the head) and on
+// the metrics line (outdated). Every kind of viewer reads the repository's
+// review comments, each by ID, the same through both APIs.
+func TestReviewCommentsOnAnEarlierCommitReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	head11 := func() string {
+		return str(obj(w.send("head of #11", http.MethodGet, "/repos/acme/api/pulls/11", "", http.StatusOK)["head"])["sha"])
+	}
+	first := head11()
+	file := w.send("routes.go", http.MethodGet, "/repos/acme/api/contents/routes.go?ref=rework-routes", "", http.StatusOK)
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(str(file["content"]), "\n", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const metrics = "\tmux.Handle(\"/metrics\", Metrics())\n"
+	at := strings.Index(string(raw), metrics)
+	if at < 0 {
+		t.Fatalf("routes.go at #11's head: %q", raw)
+	}
+	changed := strings.Replace(string(raw), metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n", 1)
+	w.send("push", http.MethodPut, "/repos/acme/api/contents/routes.go", fmt.Sprintf(`{"message":"Register metrics","content":%q,"sha":%q,"branch":"rework-routes"}`, base64.StdEncoding.EncodeToString([]byte(changed)), str(file["sha"])), http.StatusOK)
+	if head11() == first {
+		t.Fatal("the push didn't move #11's head")
+	}
+	line := 1 + strings.Count(string(raw)[:at], "\n")
+	if c := w.send("follows", http.MethodPost, "/repos/acme/api/pulls/11/comments", fmt.Sprintf(`{"commit_id":%q,"path":"routes.go","line":%d,"body":"Follows."}`, first, line+1), http.StatusCreated); c["original_commit_id"] != first || c["commit_id"] == first {
+		t.Fatalf("the comment that follows: %v", c)
+	}
+	if c := w.send("outdated", http.MethodPost, "/repos/acme/api/pulls/11/comments", fmt.Sprintf(`{"commit_id":%q,"path":"routes.go","line":%d,"body":"Outdated."}`, first, line), http.StatusCreated); c["commit_id"] != first || c["line"] != nil {
+		t.Fatalf("the outdated comment: %v", c)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	entityAgrees(t, w.en, entityNamed(t, "repository review comments"), "acme/api", who...)
 }
 
 // TestReviewReplyReadsBackAcrossAPIs (milestone 4,

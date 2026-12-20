@@ -53,5 +53,5 @@ func (s *service) PullsCreateReplyForReviewComment(ctx context.Context, req *oas
 	if err != nil {
 		return nil, err
 	}
-	return s.commentAlone(ctx, x, v, p, comment)
+	return s.commentAlone(ctx, x, v, p, "", comment)
 }

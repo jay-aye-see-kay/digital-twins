@@ -47,15 +47,41 @@ func Verdict(event string) (prdomain.ReviewState, bool) {
 	return "", false
 }
 
-// OtherCommit refuses what ("a review of", "a review comment on") a commit
-// sent other than the pull request's head: GitHub places its comments on
-// that commit's diff, the event on the head's. A nil commit wasn't sent,
-// and is the head.
-func OtherCommit(what string, sent *string, head string) *Unsupported {
+// OtherCommit refuses a reply sent on a commit other than the pull
+// request's head: a reply takes its place from its thread, and what GitHub
+// makes of a reply's own commit_id isn't captured. A nil commit wasn't
+// sent, and is the head.
+func OtherCommit(sent *string, head string) *Unsupported {
 	if sent == nil || strings.EqualFold(*sent, head) {
 		return nil
 	}
-	return notModelled(what + " a commit other than the pull request's head")
+	return unrecorded("a reply on a commit other than the pull request's head")
+}
+
+// InPull answers whether a full SHA, in any case, is one of the pull
+// request's commits, and the SHA as the event names it:
+// prproj.Reader.PullHasCommit for the pull request written to.
+type InPull func(sha string) (string, bool, error)
+
+// Commit is the commit a review, or a new thread, is placed on as the
+// event names it (card 134b): "" for none sent or the head, else the
+// commit sent, one of the pull request's commits (believed: the
+// description of commit_id, "the SHA of the commit needing a comment. Not
+// using the latest commit SHA may render your comment outdated"). what
+// ("a review of", "a review comment on") names the refusal of any other
+// commit: GitHub's answer (believed a 422) isn't captured.
+func Commit(what string, sent *string, head string, in InPull) (string, *Unsupported, error) {
+	if sent == nil || strings.EqualFold(*sent, head) {
+		return "", nil, nil
+	}
+	sha, ok, err := in(*sent)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case !ok:
+		return "", unrecorded(what + " a commit that is not one of the pull request's commits"), nil
+	}
+	return sha, nil, nil
 }
 
 // ChangesWithoutBody refuses a request for changes with no body sent or
@@ -94,8 +120,9 @@ type Place struct {
 }
 
 // PositionAt is the line a position names in a file of the pull request's
-// diff now, false if it names none: prproj.Reader.DiffPlaceAt for the pull
-// request written to.
+// diff as of the commit the comment is on (its head now, or an earlier
+// commit, card 134b), false if it names none: prproj.Reader.DiffPlaceAt for
+// the pull request and commit written to.
 type PositionAt func(path string, position int) (gitmodel.DiffPlace, bool, error)
 
 // Comment is the place as the event holds it, or what of it the twin
@@ -169,7 +196,7 @@ func Submission(p prproj.Pull, r prproj.Review, state prdomain.ReviewState, body
 	case r.State != prproj.ReviewPending:
 		return unrecorded("submitting a review that is already submitted")
 	case !strings.EqualFold(r.CommitSHA, p.HeadSHA):
-		return notModelled("submitting a pending review started on an earlier head (whether its commit_id moves to the head isn't modelled)")
+		return notModelled("submitting a pending review of an earlier commit than the head, started before a push or on an earlier commit (whether its commit_id moves to the head isn't modelled)")
 	case bodySent && body == "" && r.Body != "":
 		return notModelled("an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)")
 	}
@@ -223,14 +250,27 @@ func Edit(viewer string, r prproj.Review, body string) *Unsupported {
 
 // Draft refuses adding a comment, a new thread or a reply, to r, the
 // pending review a caller names or has on p (card 122b): a submitted review
-// (no capture shows GitHub's answer), and one started on an earlier head
-// (which commit the new comment is on isn't modelled, as for Submission).
+// (no capture shows GitHub's answer), and one of an earlier commit than the
+// head, started before a push or on an earlier commit (card 134b), when the
+// comment names no commit of its own (which commit it is on, the review's
+// or the head, isn't modelled, as for Submission).
 func Draft(p prproj.Pull, r prproj.Review) *Unsupported {
-	switch {
-	case r.State != prproj.ReviewPending:
+	if u := DraftOnCommit(r); u != nil {
+		return u
+	}
+	if !strings.EqualFold(r.CommitSHA, p.HeadSHA) {
+		return notModelled("adding a comment to a pending review of an earlier commit than the head without naming the comment's commit (which commit it is on isn't modelled)")
+	}
+	return nil
+}
+
+// DraftOnCommit is Draft for a new comment that names its own commit
+// (GraphQL's addPullRequestReviewComment with commitOID, card 134b): only
+// a submitted review is refused, as the comment is on the commit it names
+// whatever the review's.
+func DraftOnCommit(r prproj.Review) *Unsupported {
+	if r.State != prproj.ReviewPending {
 		return unrecorded("adding a comment to a review that is already submitted")
-	case !strings.EqualFold(r.CommitSHA, p.HeadSHA):
-		return notModelled("adding a comment to a pending review started on an earlier head (which commit it is on isn't modelled)")
 	}
 	return nil
 }

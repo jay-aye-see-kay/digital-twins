@@ -68,7 +68,7 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		}
 		return exec(ctx, tx, `UPDATE review_comments SET updated_at = ?, published_at = ? WHERE review_id = ?`, ts(ev), ts(ev), p.Review)
 	}
-	return insertReview(ctx, tx, ev, p.Repo, p.Number, string(p.State), p.Body, p.Comments)
+	return insertReview(ctx, tx, ev, p.Repo, p.Number, string(p.State), p.Body, p.Commit, p.Comments)
 }
 
 // endOwnReviewRequest removes the submitting reviewer's review request, if
@@ -89,11 +89,12 @@ func endOwnReviewRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rep
 // applyReviewStarted makes a pending review and its comments, as
 // applyReviewSubmitted does a submitted one, with no submission time.
 func applyReviewStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewStarted) error {
-	return insertReview(ctx, tx, ev, p.Repo, p.Number, pendingState, p.Body, p.Comments)
+	return insertReview(ctx, tx, ev, p.Repo, p.Number, pendingState, p.Body, p.Commit, p.Comments)
 }
 
 // applyReviewCommentDrafted adds one pending comment to the actor's pending
-// review, on the head the pull request has now (card 122b): created now,
+// review, on the commit it names or the head the pull request has now (card
+// 122b, 134b): created now,
 // published when the review is submitted (applyReviewSubmitted publishes
 // every comment of the review).
 func applyReviewCommentDrafted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewCommentDrafted) error {
@@ -109,7 +110,7 @@ func applyReviewCommentDrafted(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err != nil {
 		return err
 	}
-	return insertComments(ctx, tx, ev, reviewRow{id: p.Review, pull: pull, author: author, head: head}, []prdomain.InlineComment{p.Comment})
+	return insertComments(ctx, tx, ev, reviewRow{id: p.Review, pull: pull, author: author, head: head, commit: orHead(p.Commit, head)}, []prdomain.InlineComment{p.Comment})
 }
 
 // pendingState is reviews.state for a review not yet submitted.
@@ -142,9 +143,18 @@ func applyReviewDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prd
 	return execOne(ctx, tx, `DELETE FROM reviews WHERE id = ? AND state = 'pending'`, p.Review)
 }
 
+// orHead is the commit an event names, or the head if it names none.
+func orHead(commit, head string) string {
+	if commit == "" {
+		return head
+	}
+	return commit
+}
+
 // insertReview makes a review in state (pending or a verdict) and its
-// comments.
-func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, state, body string, comments []prdomain.InlineComment) error {
+// comments, of commit (the head if ""; card 134b: the review's commit_id
+// is the commit sent, believed).
+func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, state, body, commit string, comments []prdomain.InlineComment) error {
 	pull, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -162,18 +172,19 @@ func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo strin
 		submitted, submittedSeq = nil, nil
 	}
 	if err := execOne(ctx, tx, `INSERT INTO reviews (id, pull_id, author_id, state, body, commit_sha, created_at, submitted_at, submitted_seq, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, pull, author, state, null(body), head, ts(ev), submitted, submittedSeq, ts(ev)); err != nil {
+		ev.Seq, pull, author, state, null(body), orHead(commit, head), ts(ev), submitted, submittedSeq, ts(ev)); err != nil {
 		return err
 	}
-	return insertComments(ctx, tx, ev, reviewRow{id: ev.Seq, pull: pull, author: author, head: head, submitted: submitted}, comments)
+	return insertComments(ctx, tx, ev, reviewRow{id: ev.Seq, pull: pull, author: author, head: head, commit: orHead(commit, head), submitted: submitted}, comments)
 }
 
 // reviewRow is what a review's new comments take from it and the pull
-// request: the review, the pull request, the author, the head they are on,
+// request: the review, the pull request, the author, the head now, the
+// commit new threads are on (the head, or an earlier commit, card 134b),
 // and the publication time (nil while pending).
 type reviewRow struct {
 	id, pull, author int64
-	head             string
+	head, commit     string
 	submitted        any
 }
 
@@ -182,6 +193,9 @@ type reviewRow struct {
 // it answers. Their IDs are ids.Child(the event's sequence, 1), (.., 2), ...
 func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r reviewRow, comments []prdomain.InlineComment) error {
 	pull, head := r.pull, r.head
+	if r.commit == "" {
+		r.commit = head
+	}
 	for i, c := range comments {
 		id := ids.Child(ev.Seq, i+1)
 		var thread int64
@@ -194,7 +208,7 @@ func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r review
 			replyTo = thread
 		} else {
 			thread = id
-			if err := insertThread(ctx, tx, id, pull, head, c); err != nil {
+			if err := startThread(ctx, tx, id, r, c); err != nil {
 				return err
 			}
 		}
@@ -206,13 +220,27 @@ func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r review
 	return nil
 }
 
+// startThread makes the thread comment c of review r starts, with id. On
+// an earlier commit than the head (card 134b) it is placed at the head
+// now, as a push places one (the threads system).
+func startThread(ctx context.Context, tx *sql.Tx, id int64, r reviewRow, c prdomain.InlineComment) error {
+	if err := insertThread(ctx, tx, id, r.pull, r.commit, c); err != nil {
+		return err
+	}
+	if r.commit == r.head {
+		return nil
+	}
+	return refreshThreads(ctx, tx, `t.id = ?`, []any{id})
+}
+
 // fileThreadLine is the line GitHub reads for a file-level thread, and for its
 // comment over REST: 1 (captured 2026-12-02, review-extras; GraphQL's comment
 // reads null, which the read side says).
 const fileThreadLine = 1
 
-// insertThread makes the thread a comment starts, at its place.
-func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, head string, c prdomain.InlineComment) error {
+// insertThread makes the thread a comment starts, at its place in the diff
+// of commit (the head, or an earlier commit, card 134b).
+func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, commit string, c prdomain.InlineComment) error {
 	line, side := c.Line, string(c.SideOrDefault())
 	if c.SubjectOrDefault() == prdomain.OnFile {
 		line, side = fileThreadLine, string(prdomain.Right)
@@ -226,7 +254,7 @@ func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, head string, 
 	// head moves.
 	return execOne(ctx, tx, `INSERT INTO review_threads (id, pull_id, path, subject_type, side, line, start_line, start_side, original_commit_sha, original_merge_base_sha, current_line, current_start_line)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT merge_base_sha FROM pulls WHERE id = ?), ?, ?)`,
-		id, pull, c.Path, string(c.SubjectOrDefault()), side, line, startLine, startSide, head, pull, line, startLine)
+		id, pull, c.Path, string(c.SubjectOrDefault()), side, line, startLine, startSide, commit, pull, line, startLine)
 }
 
 func applyReviewDismissed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewDismissed) error {

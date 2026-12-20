@@ -72,23 +72,35 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 		return nil, err
 	}
 	var comment prdomain.InlineComment
+	var commit string
 	if to, ok := req.InReplyTo.Get(); ok {
 		comment, err = s.replySent(ctx, x, v, p, int64(to), req.Body)
 	} else {
-		comment, err = threadSent(x, s.positionAt(ctx, v, p), p, req)
+		comment, commit, err = s.threadSent(ctx, x, v, p, req)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return s.commentAlone(ctx, x, v, p, comment)
+	return s.commentAlone(ctx, x, v, p, commit, comment)
 }
 
-// threadSent is a new thread's comment as the event places it, or the
-// operation's answer to what of it the twin doesn't model.
-func threadSent(x *exchange, at reviewwrite.PositionAt, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
-	if u := reviewwrite.OtherCommit("a review comment on", &b.CommitID, p.HeadSHA); u != nil {
-		return prdomain.InlineComment{}, x.unsupported(u)
+// threadSent is a new thread's comment as the event places it, on the
+// commit sent ("" for the head; card 134b), or the operation's answer to
+// what of it the twin doesn't model.
+func (s *service) threadSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, string, error) {
+	commit, u, err := reviewwrite.Commit("a review comment on", &b.CommitID, p.HeadSHA, s.inPull(ctx, v, p))
+	if err != nil {
+		return prdomain.InlineComment{}, "", fmt.Errorf("review comment commit: %w", err)
 	}
+	if u != nil {
+		return prdomain.InlineComment{}, "", x.unsupported(u)
+	}
+	c, err := threadPlaced(x, s.positionAt(ctx, v, p, commit), b)
+	return c, commit, err
+}
+
+// threadPlaced is a new thread's comment at the place sent.
+func threadPlaced(x *exchange, at reviewwrite.PositionAt, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, error) {
 	position := b.Position //nolint:staticcheck // SA1019: GitHub still takes the deprecated position (card 134)
 	if b.SubjectType.Value == oas.PullsCreateReviewCommentReqSubjectTypeFile {
 		c, u := reviewwrite.FileComment(b.Path, b.Body, position.Set || b.Line.Set || b.StartLine.Set || b.Side.Set || b.StartSide.Set)
@@ -131,13 +143,14 @@ func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p p
 }
 
 // commentAlone appends comment as a one-comment COMMENTED review with no
-// body and answers 201 with it as pulls/get-review-comment shows it.
-func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
+// body, of commit ("" for the head), and answers 201 with it as
+// pulls/get-review-comment shows it.
+func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, commit string, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
 	if err := s.noTeamAsked(ctx, x, v, p, "a review comment"); err != nil {
 		return nil, err
 	}
 	ev, err := s.commandEvent(x, v, prdomain.ReviewSubmitted{
-		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Comments: []prdomain.InlineComment{comment},
+		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Commit: commit, Comments: []prdomain.InlineComment{comment},
 	}, refusals{
 		notAllowed: x.unrecorded("a review comment on a locked pull request without write"),
 		invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),

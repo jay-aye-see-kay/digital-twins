@@ -27,10 +27,14 @@ const (
 // "User can only have one pending review per pull request"). believed: an
 // empty pending review (no body, no comments) is allowed, as GraphQL's
 // addPullRequestReview makes one.
+//
+// Commit is the commit the review is of and its comments are placed on, as
+// ReviewSubmitted's (card 134b); empty for the head.
 type ReviewStarted struct {
 	Repo     string          `json:"repo"`
 	Number   int             `json:"number"`
 	Body     string          `json:"body,omitempty"`
+	Commit   string          `json:"commit,omitempty"`
 	Comments []InlineComment `json:"comments,omitempty"`
 }
 
@@ -48,7 +52,7 @@ func (p ReviewStarted) check(d *Domain, ev eventlog.Event) error {
 	if id, ok := pr.pendingOf(ev.Actor); ok {
 		return fmt.Errorf("%w: %q already has pending review %d on #%d", eventlog.ErrExists, ev.Actor, id, p.Number)
 	}
-	return d.checkComments(a, pr, p.Comments)
+	return d.checkComments(a, pr, p.Commit, p.Comments)
 }
 
 func (p ReviewStarted) apply(d *Domain, ev eventlog.Event) {
@@ -81,10 +85,14 @@ func (pr *pull) pendingOf(actor string) (int64, bool) {
 // A reply to a pending comment, the author's own included, is refused as
 // for any review (InlineComment.check): GitHub's UI lets a reviewer answer
 // their own pending thread, which the twin doesn't model.
+//
+// Commit is the commit a new thread is placed on, as ReviewSubmitted's
+// (card 134b), whatever the review's; empty for the head.
 type ReviewCommentDrafted struct {
 	Repo    string        `json:"repo"`
 	Number  int           `json:"number"`
 	Review  int64         `json:"review"`
+	Commit  string        `json:"commit,omitempty"`
 	Comment InlineComment `json:"comment"`
 }
 
@@ -106,7 +114,7 @@ func (p ReviewCommentDrafted) check(d *Domain, ev eventlog.Event) error {
 	case !r.pending:
 		return fmt.Errorf("%w: review %d is submitted, and only a pending review takes a drafted comment", eventlog.ErrInvalid, p.Review)
 	}
-	return d.checkComments(a, pr, []InlineComment{p.Comment})
+	return d.checkComments(a, pr, p.Commit, []InlineComment{p.Comment})
 }
 
 func (p ReviewCommentDrafted) apply(d *Domain, ev eventlog.Event) {

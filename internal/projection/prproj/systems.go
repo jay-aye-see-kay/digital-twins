@@ -167,6 +167,13 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if err != nil || !ok {
 		return err
 	}
+	return refreshThreads(ctx, tx, `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where, scope.args)
+}
+
+// refreshThreads places the review threads where (on t and p) holds at their
+// pull requests' heads: runThreads's work, and a new thread's made on an
+// earlier commit (card 134b).
+func refreshThreads(ctx context.Context, tx *sql.Tx, where string, args []any) error {
 	type threadRow struct {
 		id, pullID, repoID, line int64
 		path, side, origin, head string
@@ -183,7 +190,7 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		return x, scanErr(err)
 	}, `SELECT t.id, t.pull_id, p.repo_id, t.path, t.subject_type, t.side, t.line, t.start_line, t.start_side, t.original_commit_sha, p.head_sha,
 			EXISTS (SELECT 1 FROM pull_files f WHERE f.pull_id = p.id AND f.path = t.path), p.merge_base_sha
-		FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where+` ORDER BY t.id`, scope.args...)
+		FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE `+where+` ORDER BY t.id`, args...)
 	if err != nil {
 		return err
 	}

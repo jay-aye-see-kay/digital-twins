@@ -169,8 +169,8 @@ func TestPullRequestCreateReviewRefusals(t *testing.T) {
 	}
 	for _, c := range []struct{ login, path, body, says string }{
 		{world.Alice, reviews7, `{"event":"REQUEST_CHANGES","body":"Mine."}`, "own pull request"},
-		{world.Bob, reviews7, `{"event":"COMMENT","body":"x","commit_id":"0123456789abcdef0123456789abcdef01234567"}`, "other than the pull request's head"},
-		{world.Bob, reviews7, `{"commit_id":"0123456789abcdef0123456789abcdef01234567"}`, "other than the pull request's head"},
+		{world.Bob, reviews7, `{"event":"COMMENT","body":"x","commit_id":"0123456789abcdef0123456789abcdef01234567"}`, "not one of the pull request's commits"},
+		{world.Bob, reviews7, `{"commit_id":"0123456789abcdef0123456789abcdef01234567"}`, "not one of the pull request's commits"},
 		{world.Bob, reviews7, `{"event":"REQUEST_CHANGES"}`, "without a body"},
 		{world.Bob, reviews7, `{"event":"COMMENT"}`, "refuses"},
 		{world.Bob, reviews7, line(`,"position":3,"line":3`), "also names a line"},

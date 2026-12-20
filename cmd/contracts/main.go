@@ -40,8 +40,9 @@ func registry() []contract {
 		{"Dismiss an approval", "TestConsumerDismissesApproval", "https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request", "Authorized dismissal and its effect on the review decision; not all branch policies."},
 		{"Submit a pending review", "TestConsumerSubmitsPendingReview", "https://docs.github.com/en/rest/pulls/reviews#submit-a-review-for-a-pull-request", "Author-only pending review becomes visible with stable IDs; no intervening push."},
 		{"Submit a review", "TestConsumerCreatesReview", "https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request", "Current diff and individual reviewer; not team request clearing or pending review submission."},
-		{"Post a review comment", "TestConsumerPostsReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Current diff; no previous commits (legacy positions: TestConsumerCommentsByPosition)."},
-		{"Comment by diff position and across the sides", "TestConsumerCommentsByPosition", "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request", "One-hunk diff of the head, read back over GraphQL; placing by position and ranges across the sides are believed, not captured; not a commit_id other than the head (card 134b), a later hunk's header or a renamed file."},
+		{"Post a review comment", "TestConsumerPostsReviewComment", createReviewComment, "Current diff (legacy positions: TestConsumerCommentsByPosition; an earlier commit: TestConsumerReviewsAnEarlierCommit)."},
+		{"Comment by diff position and across the sides", "TestConsumerCommentsByPosition", createReviewComment, "One-hunk diff of the head, read back over GraphQL; placing by position and ranges across the sides are believed, not captured; not a later hunk's header or a renamed file."},
+		{"Comment on an earlier commit of the pull request", "TestConsumerReviewsAnEarlierCommit", createReviewComment, "A commit_id read before a push: a line the push kept follows to the head, a changed one is outdated, read back over GraphQL; believed, not captured (card 134b). A commit not in the pull request is refused (501, believed 422); a reply or a pending review's submission on an earlier commit isn't modelled."},
 		{"Reply to a review comment", "TestConsumerRepliesToReviewComment", "https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment", "Reply to a published root comment, not another reply."},
 		{"Edit and delete review comments", "TestConsumerEditsAndDeletesReviewComments", "https://docs.github.com/en/rest/pulls/comments#update-a-review-comment-for-a-pull-request", "Authors edit a comment and a submitted review and delete a reply; not an admin's edit, a pending review's comments, or a thread's first comment while it has replies."},
 		{"Merge, update and revert over GraphQL", "TestConsumerMergesOverGraphQL", "https://docs.github.com/en/graphql/reference/mutations#mergepullrequest", "Squash at the head after the review rule, a merge update of a second branch, a revert opened as a pull request; not conflicts, rebase updates or auto-merge."},
@@ -66,6 +67,9 @@ type event struct {
 	Test   string `json:"Test"`
 	Output string `json:"Output"`
 }
+
+// createReviewComment is the source of the review comment examples.
+const createReviewComment = "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request"
 
 const (
 	pass = "pass"

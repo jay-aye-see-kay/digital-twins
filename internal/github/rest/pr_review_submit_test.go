@@ -214,7 +214,7 @@ func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"` + fmt.Sprint(head["ref"]) +
 		`","commits":[{"message":"More","files":[{"path":"more.txt","content":"more\n"}]}]}}`)
 	r = f.refused(t, http.MethodPost, world.Bob, events, comment, http.StatusNotImplemented)
-	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "earlier head") {
+	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "earlier commit than the head") {
 		t.Errorf("after a push: %q", msg)
 	}
 

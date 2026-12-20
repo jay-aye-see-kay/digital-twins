@@ -11,7 +11,7 @@ import (
 
 // TestDraft: a comment joins only a pending review on the pull request's
 // head now (card 122b); a submitted review is unrecorded, an earlier head
-// not modelled.
+// not modelled, unless the comment names its own commit (card 134b).
 func TestDraft(t *testing.T) {
 	t.Parallel()
 
@@ -26,14 +26,10 @@ func TestDraft(t *testing.T) {
 		{"submitted", prproj.Review{State: prproj.ReviewCommented, CommitSHA: "abc123"}, true, true},
 		{"pending on an earlier head", prproj.Review{State: prproj.ReviewPending, CommitSHA: "def456"}, true, false},
 	} {
-		u := reviewwrite.Draft(p, c.r)
-		switch {
-		case (u != nil) != c.refused:
-			t.Errorf("%s: refused %v, want %v", c.name, u != nil, c.refused)
-		case u != nil && u.Unrecorded != c.unrecorded:
-			t.Errorf("%s: unrecorded %v, want %v (%s)", c.name, u.Unrecorded, c.unrecorded, u.What)
-		}
+		verdict(t, c.name, reviewwrite.Draft(p, c.r), c.refused, c.unrecorded)
 	}
+	verdict(t, "on its own commit, pending on an earlier head", reviewwrite.DraftOnCommit(prproj.Review{State: prproj.ReviewPending, CommitSHA: "def456"}), false, false)
+	verdict(t, "on its own commit, submitted", reviewwrite.DraftOnCommit(prproj.Review{State: prproj.ReviewCommented, CommitSHA: "abc123"}), true, true)
 }
 
 // verdict checks one case of a reviewwrite refusal: refused or not, and
