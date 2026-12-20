@@ -567,6 +567,23 @@ func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, 
 	return c, e.mapIdentities(ctx, &c)
 }
 
+// testMergeBySHA is a pull request's test merge read by its SHA, as
+// refs/pull/N/merge's target or a commit read by SHA (card 137), else
+// ErrNotFound.
+func (e *env) testMergeBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
+		var n int
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT COUNT(*) FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
+	if err != nil {
+		return Commit{}, err
+	}
+	if n[0] == 0 {
+		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
+	}
+	return e.testMerge(ctx, repoID, sha)
+}
+
 // commit reads one commit of a repository the viewer can see. A commit that
 // isn't there is a bug, as the caller read its SHA from a table that points
 // at it.
@@ -683,7 +700,7 @@ func (r *Reader) Commit(ctx context.Context, v Viewer, repoID int64, sha string)
 		return Commit{}, err
 	}
 	if rows[0] == 0 {
-		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
+		return e.testMergeBySHA(ctx, repoID, sha)
 	}
 	return e.commit(ctx, repoID, sha)
 }

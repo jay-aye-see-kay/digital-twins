@@ -2,8 +2,8 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -22,6 +22,10 @@ type GitSnapshot struct {
 	// advertises refs/pull/N/head for every pull request (observed
 	// 2026-11-30 on github.com).
 	PullHeads map[int]string
+	// PullMerges maps each open pull request with a test merge readable now
+	// to it: refs/pull/N/merge (card 137, read_testmerge.go). Its commit is
+	// among Commits.
+	PullMerges map[int]string
 	// Refs maps every other ref made directly (tags, notes, any refs/*;
 	// card 107), in full, to what it points at.
 	Refs map[string]string
@@ -47,7 +51,7 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if err != nil {
 		return GitSnapshot{}, err
 	}
-	snap := GitSnapshot{Repo: repo, Branches: map[string]string{}, PullHeads: map[int]string{}, Refs: map[string]string{}}
+	snap := GitSnapshot{Repo: repo, Branches: map[string]string{}, Refs: map[string]string{}}
 	for _, b := range store.Branches() {
 		tip, _ := store.Tip(b)
 		snap.Branches[b] = tip.SHA
@@ -62,21 +66,28 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 		snap.Commits = append(snap.Commits, c)
 	}
 	snap.Objects = store.LooseObjects()
-	heads, err := queryAll(ctx, db, func(rows *sql.Rows) (pullHead, error) {
-		var h pullHead
-		return h, scanErr(rows.Scan(&h.number, &h.sha))
-	}, `SELECT number, COALESCE(frozen_head_sha, head_sha) FROM pulls
-		WHERE repo_id = ? AND COALESCE(frozen_head_sha, head_sha) IS NOT NULL ORDER BY number`, repo.ID)
+	if snap.PullHeads, err = pullHeads(ctx, db, repo.ID); err != nil {
+		return GitSnapshot{}, err
+	}
+	if snap.PullMerges, err = pullMerges(ctx, db, repo.ID); err != nil {
+		return GitSnapshot{}, err
+	}
+	if len(snap.PullMerges) == 0 {
+		return snap, nil
+	}
+	merges, err := testMergeCommits(ctx, db, repo.ID, store)
 	if err != nil {
 		return GitSnapshot{}, err
 	}
-	for _, h := range heads {
-		snap.PullHeads[h.number] = h.sha
+	refd := map[string]bool{}
+	for _, sha := range snap.PullMerges {
+		refd[sha] = true
 	}
+	for _, c := range merges { // sorted by SHA, as store.Commits
+		if refd[c.SHA] {
+			snap.Commits = append(snap.Commits, c)
+		}
+	}
+	slices.SortFunc(snap.Commits, func(a, b *gitmodel.Commit) int { return strings.Compare(a.SHA, b.SHA) })
 	return snap, nil
-}
-
-type pullHead struct {
-	number int
-	sha    string
 }

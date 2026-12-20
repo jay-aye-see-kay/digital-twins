@@ -11,7 +11,9 @@ import (
 // GitObjects is a repository's git database as a viewer reads it (card
 // 108): every object its commits hold and every object made directly, with
 // its refs, for the Git Data API's reads and for checking a write's names
-// before it is appended. The store is the reader's own copy.
+// before it is appended. The store is the reader's own copy, with the
+// pull requests' test merges and refs/pull/N/head and refs/pull/N/merge
+// added (withPullRefs, card 137), which the domain's store doesn't hold.
 type GitObjects struct {
 	RepoID int64
 	Store  *gitmodel.Store
@@ -30,6 +32,9 @@ func (r *Reader) GitObjects(ctx context.Context, v Viewer, repo string) (GitObje
 	}
 	store, err := loadStore(ctx, e.db, repoID)
 	if err != nil {
+		return GitObjects{}, err
+	}
+	if err := withPullRefs(ctx, e.db, repoID, store); err != nil {
 		return GitObjects{}, err
 	}
 	return GitObjects{RepoID: repoID, Store: store}, nil

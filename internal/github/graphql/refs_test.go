@@ -45,10 +45,6 @@ func TestRefReads(t *testing.T) {
 	}
 	f.ask("dana", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "refs/heads/nope") { id } } }`).
 		want(t, `{"repository":{"ref":null}}`)
-	f.ask("dana", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "refs/pull/1/merge") { id } } }`).
-		wantError(t, "NOT_IMPLEMENTED", `["repository","ref"]`, "not implemented: Repository.ref of a pull request's merge ref")
-	f.ask("dana", `{ repository(owner: "acme", name: "api") { refs(refPrefix: "refs/pull/", first: 1) { totalCount } } }`).
-		wantError(t, "NOT_IMPLEMENTED", `["repository","refs"]`, "not implemented: Repository.refs that would list a pull request's merge ref")
 	f.ask("dana", `{ repository(owner: "acme", name: "api") { refs(refPrefix: "refs/heads", first: 1) { totalCount } } }`).
 		wantError(t, "NOT_IMPLEMENTED", `["repository","refs"]`, "not implemented: Repository.refs with a refPrefix that doesn't end in /")
 }
@@ -118,4 +114,43 @@ func refsMoved(t *testing.T, f *fixture, repo, tag, first, last string) {
 	f.ask("bob", del).want(t, `{"deleteRef":{"clientMutationId":null}}`)
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { id } }`, branch)).
 		wantError(t, "NOT_FOUND", `["node"]`, "Could not resolve to a node with the global id of '"+branch+"'.")
+}
+
+// TestPullMergeRefs: refs/pull/N/merge, by name and under refs/pull/, is an
+// open pull request's potentialMergeCommit, with the commit as its target;
+// a pull request with none has no such ref (card 137, believed).
+func TestPullMergeRefs(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	data := f.ask("dana", `{ repository(owner: "acme", name: "api") {
+		pullRequests(first: 100) { nodes { number state potentialMergeCommit { oid } } }
+		refs(refPrefix: "refs/pull/", first: 100) { nodes { name target { oid } } } } }`)
+	repo := obj(obj(data.Data)["repository"])
+	listed := map[string]string{}
+	for _, n := range arr(obj(repo["refs"])["nodes"]) {
+		listed[str(obj(n)["name"])] = str(obj(obj(n)["target"])["oid"])
+	}
+	withRef := 0
+	for _, p := range arr(obj(repo["pullRequests"])["nodes"]) {
+		n := fmt.Sprint(obj(p)["number"])
+		want := ""
+		if pm := obj(obj(p)["potentialMergeCommit"]); obj(p)["state"] == "OPEN" && pm != nil {
+			want = str(pm["oid"])
+			withRef++
+		}
+		if listed[n+"/merge"] != want {
+			t.Errorf("#%s (%v): refs/pull/%s/merge lists %q, want %q", n, obj(p)["state"], n, listed[n+"/merge"], want)
+		}
+		r := f.ask("dana", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "refs/pull/`+n+`/merge") { prefix name target { oid ... on Commit { parents(first: 2) { totalCount } } } } } }`)
+		ref := obj(obj(obj(r.Data)["repository"])["ref"])
+		switch {
+		case want == "" && ref != nil:
+			t.Errorf("#%s: ref %v, want null", n, ref)
+		case want != "" && (ref == nil || str(obj(ref["target"])["oid"]) != want || ref["prefix"] != "refs/pull/"+n+"/" || ref["name"] != "merge"):
+			t.Errorf("#%s: ref %v, want the test merge %s", n, ref, want)
+		}
+	}
+	if withRef == 0 {
+		t.Error("no open pull request in acme/api has a test merge")
+	}
 }

@@ -56,10 +56,14 @@ func TestGitRefReads(t *testing.T) {
 	}
 
 	// Every ref: an empty prefix, and GET /git/refs (captured: git-rest 051
-	// and 056, a repository with no pull requests). acme/api has some, whose
-	// refs/pull/N/merge the twin doesn't make.
+	// and 056, a repository with no pull requests), the pull requests' refs
+	// among them (card 137: TestPullMergeRefs).
 	for _, p := range []string{"/repos/acme/api/git/matching-refs/", refsPath} {
-		wantStatus(t, f.get(world.Dana, p), http.StatusNotImplemented, "not implemented: refs/pull/N/merge, a pull request's test merge ref")
+		r := f.get(world.Dana, p)
+		wantStatus(t, r, http.StatusOK, "")
+		if !strings.Contains(r.Raw, `"refs/pull/1/head"`) {
+			t.Errorf("%s lists no refs/pull/1/head: %s", p, r.Raw)
+		}
 	}
 }
 
@@ -154,5 +158,5 @@ func (f *fixture) gitRefsMoved(t *testing.T, first, last string) {
 	wantStatus(t, f.get(world.Dana, "/repos/acme/api/git/ref/heads/rel/one"), http.StatusNotFound, "Not Found")
 	// The default branch, and a pull request's refs, aren't modelled.
 	f.refused(t, http.MethodDelete, world.Bob, refs+"/heads/main", "", http.StatusNotImplemented)
-	f.refused(t, http.MethodGet, world.Dana, "/repos/acme/api/git/matching-refs/pull", "", http.StatusNotImplemented)
+	f.refused(t, http.MethodDelete, world.Bob, refs+"/pull/1/merge", "", http.StatusNotImplemented)
 }

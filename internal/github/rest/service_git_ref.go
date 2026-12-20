@@ -94,12 +94,6 @@ func refRead(x *exchange, r orgproj.Repo) {
 	x.lastModified = r.UpdatedAt
 }
 
-// pullMergeRefs is the answer to a read that would include a pull request's
-// refs/pull/N/merge, which GitHub keeps and the twin doesn't make.
-func (x *exchange) pullMergeRefs() error {
-	return x.notImplemented("refs/pull/N/merge, a pull request's test merge ref")
-}
-
 // GitGetRef is GET /repos/{owner}/{repo}/git/ref/{ref}: the ref
 // "refs/{ref}" exactly, 404 for any other name (captured: heads, a prefix of
 // a branch, and refs/heads/main with the prefix given twice).
@@ -121,9 +115,6 @@ func (s *service) GitGetRef(ctx context.Context, params oas.GitGetRefParams) (oa
 			return &out, nil
 		}
 	}
-	if refs.Pulls && strings.HasPrefix(full, pullRefsPrefix) {
-		return nil, x.pullMergeRefs()
-	}
 	return nil, x.notFound()
 }
 
@@ -131,7 +122,8 @@ func (s *service) GitGetRef(ctx context.Context, params oas.GitGetRefParams) (oa
 // every ref whose name starts with "refs/{ref}", sorted, in one page
 // (captured: per_page=2 still gave all three, with no Link). An empty ref,
 // and GET /git/refs, list them all (captured). A list that would include
-// refs/pull/ in a repository with pull requests is not implemented.
+// refs/pull/ lists each pull request's head and, while open and clean, its
+// test merge (card 137, believed).
 func (s *service) GitListMatchingRefs(ctx context.Context, params oas.GitListMatchingRefsParams) (oas.GitListMatchingRefsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
@@ -146,9 +138,6 @@ func (s *service) GitListMatchingRefs(ctx context.Context, params oas.GitListMat
 	prefix := "refs/" + params.Ref
 	if x.everyRef {
 		prefix = "refs/"
-	}
-	if refs.Pulls && (strings.HasPrefix(pullRefsPrefix, prefix) || strings.HasPrefix(prefix, pullRefsPrefix)) {
-		return nil, x.pullMergeRefs()
 	}
 	out := []oas.GitRef{}
 	for _, g := range refs.Refs {

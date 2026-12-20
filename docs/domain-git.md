@@ -52,7 +52,7 @@ A merge (a pull request's merge, squash or rebase, and its test merge) takes eac
 
 ## Refs
 
-A repository holds refs, not only branches (card [107](../tasks/done/107-git-refs-api.md)): `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` is the pull request's, and `refs/pull/<n>/merge` isn't made: a read that would list it is not implemented.
+A repository holds refs, not only branches (card [107](../tasks/done/107-git-refs-api.md)): `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` and `refs/pull/<n>/merge` are the pull request's, derived rather than stored: the head (frozen once closed) and, while it is open and its test merge readable, the test merge (card 137, believed). The refs APIs and a clone list them; writes to `refs/pull/` are not implemented, and the write side doesn't hold test merges, so a write naming one answers 422 "Object does not exist" (believed GitHub accepts it; [capture](../tasks/backlog/capture-pull-extras.md)).
 
 | Event | Cause | Refused (in GitHub's order) |
 | --- | --- | --- |

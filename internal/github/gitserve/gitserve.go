@@ -342,7 +342,8 @@ func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string,
 }
 
 // toGitrepo is the snapshot as refs: refs/heads/<branch>,
-// refs/pull/<n>/head and every other ref made directly, with HEAD naming
+// refs/pull/<n>/head, refs/pull/<n>/merge (card 137) and every other ref
+// made directly, with HEAD naming
 // the default branch.
 func toGitrepo(s prproj.GitSnapshot) gitrepo.Snapshot {
 	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: s.Commits, Objects: s.Objects}
@@ -351,6 +352,9 @@ func toGitrepo(s prproj.GitSnapshot) gitrepo.Snapshot {
 	}
 	for n, sha := range s.PullHeads {
 		out.Refs = append(out.Refs, gitrepo.Ref{Name: "refs/pull/" + strconv.Itoa(n) + "/head", SHA: sha})
+	}
+	for n, sha := range s.PullMerges {
+		out.Refs = append(out.Refs, gitrepo.Ref{Name: "refs/pull/" + strconv.Itoa(n) + "/merge", SHA: sha})
 	}
 	for name, sha := range s.Refs {
 		out.Refs = append(out.Refs, gitrepo.Ref{Name: name, SHA: sha})

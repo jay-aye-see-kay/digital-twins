@@ -31,14 +31,13 @@ import (
 //   - a ref's target is its commit; an annotated tag's (card 108) is not
 //     implemented.
 //
-// refs/pull/N/merge, which GitHub keeps for an open pull request, isn't
-// made: a lookup or a list that could meet one in a repository with pull
-// requests is not implemented rather than missing it.
+// refs/pull/N/merge is an open pull request's test merge while it merges
+// cleanly (card 137, believed); its target is the test merge commit, as
+// potentialMergeCommit.
 
 const (
 	headsPrefix = "refs/heads/"
 	tagsPrefix  = "refs/tags/"
-	pullsPrefix = "refs/pull/"
 )
 
 // refSplit is a full ref name's prefix and name as a Ref shows them.
@@ -163,9 +162,6 @@ func (rr repositoryResolver) Ref(ctx context.Context, obj *model.Repository, qua
 			return refModel(refs.RepoID, refs.Refs[i], ""), nil
 		}
 	}
-	if refs.Pulls && (strings.HasPrefix(qualifiedName, pullsPrefix) || strings.HasPrefix(qualifiedName, "pull/")) {
-		return nil, notImplementedArg("Repository.ref of a pull request's merge ref")
-	}
 	return nil, nil //nolint:nilnil // no such ref is null
 }
 
@@ -186,9 +182,6 @@ func (rr repositoryResolver) Refs(ctx context.Context, obj *model.Repository, af
 	refs, err := rr.gitRefs(ctx, obj)
 	if err != nil {
 		return nil, err
-	}
-	if refs.Pulls && (strings.HasPrefix(refPrefix, pullsPrefix) || strings.HasPrefix(pullsPrefix, refPrefix)) {
-		return nil, notImplementedArg("Repository.refs that would list a pull request's merge ref")
 	}
 	var under []prproj.GitRef
 	for _, g := range refs.Refs {

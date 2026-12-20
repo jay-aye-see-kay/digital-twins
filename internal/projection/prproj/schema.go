@@ -274,7 +274,8 @@ func testMergeTables() []string {
 	return []string{
 		// GitHub's test merges (refs/pull/N/merge): commits on no branch, so
 		// not in git_commits, which holds what the domain's index holds. Its
-		// tree is the merged files', which aren't kept.
+		// tree is the merged files', which aren't kept: a read makes the
+		// commit again from its parents and these fields (read_testmerge.go).
 		`CREATE TABLE test_merges (
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		sha TEXT NOT NULL,

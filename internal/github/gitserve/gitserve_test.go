@@ -277,7 +277,8 @@ func cloneable() []cloneCase {
 // TestCloneAgreesWithAPIs clones every base world repository, and the
 // old-commit-dates story's (authors and committers years apart), and checks
 // that the clone and both APIs agree: the default branch, every pull
-// request's head (refs/pull/N/head, headRefOid), an open one's branches, a
+// request's head (refs/pull/N/head, headRefOid), an open one's branches and
+// test merge (refs/pull/N/merge, merge_commit_sha, potentialMergeCommit), a
 // merged one's merge commit, and every commit of every pull request and every
 // merge commit (SHA, parents, author and committer, their dates, the message).
 // Each repository is cloned and checked in a parallel subtest of its own.
@@ -379,6 +380,15 @@ func (g *gitTwin) agreeREST(cl *clone) (int, int) {
 		if mc := str(p, "merge_commit_sha"); str(p, "merged_at") != "" {
 			cl.needs = append(cl.needs, commitNeed{mc, fmt.Sprintf("%s#%s: merge commit %s isn't in the clone", cl.repo, n, mc)})
 		}
+		// refs/pull/N/merge is an open pull request's test merge, REST's
+		// merge_commit_sha, and is gone once closed or merged (card 137).
+		want := ""
+		if str(p, "state") == "open" {
+			want = str(p, "merge_commit_sha")
+		}
+		if got := cl.refs["refs/pull/"+n+"/merge"]; got != want {
+			t.Errorf("%s#%s (%s): refs/pull/%s/merge = %q, want %q", cl.repo, n, str(p, "state"), n, got, want)
+		}
 		for _, rc := range list(map[string]any{"l": g.rest("/repos/"+cl.repo+"/pulls/"+n+"/commits?per_page=100", cl.token)}, "l") {
 			parents := make([]string, 0, len(list(rc, "parents")))
 			for _, pp := range list(rc, "parents") {
@@ -405,7 +415,7 @@ func (g *gitTwin) agreeGraphQL(cl *clone, restPulls int) int {
 	owner, name, _ := strings.Cut(cl.repo, "/")
 	data := g.gql(`{ repository(owner: "`+owner+`", name: "`+name+`") {
 		defaultBranchRef { name }
-		pullRequests(first: 100) { nodes { number headRefOid mergeCommit { ...C }
+		pullRequests(first: 100) { nodes { number state headRefOid mergeCommit { ...C } potentialMergeCommit { ...C }
 			commits(first: 100) { nodes { commit { ...C } } } } } } }
 		fragment C on Commit { oid authoredDate committedDate message
 			author { name email } committer { name email } parents(first: 10) { nodes { oid } } }`, cl.token)
@@ -424,6 +434,15 @@ func (g *gitTwin) agreeGraphQL(cl *clone, restPulls int) int {
 		}
 		if mc := obj(p, "mergeCommit"); mc != nil {
 			cl.wantGraphQL(mc)
+			checked++
+		}
+		// The test merge's bytes, as potentialMergeCommit describes it, are
+		// refs/pull/N/merge's while the pull request is open (card 137).
+		if tm := obj(p, "potentialMergeCommit"); tm != nil && str(p, "state") == "OPEN" {
+			if cl.refs["refs/pull/"+n+"/merge"] != str(tm, "oid") {
+				t.Errorf("%s#%s: refs/pull/%s/merge = %s, potentialMergeCommit %s", cl.repo, n, n, cl.refs["refs/pull/"+n+"/merge"], str(tm, "oid"))
+			}
+			cl.wantGraphQL(tm)
 			checked++
 		}
 		for _, node := range list(p, "commits", "nodes") {

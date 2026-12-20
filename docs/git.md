@@ -36,7 +36,7 @@ The binary writes the repositories to `-git-dir` (default a temporary directory 
 
 - **Objects** are loose, zlib-compressed, exactly the bytes `gitmodel` hashed (`Commit.Objects`). Only missing ones are written, and a commit after its tree, so a commit on disk means a complete one. Nothing is ever removed: a force push's old commits stay, as on GitHub until its gc.
 - **Refs** are rewritten whole into `packed-refs` each time, so moved and deleted branches follow the twin. `HEAD` names the default branch, which needn't exist: an empty repository clones as empty, as on GitHub.
-- **Which refs**: `refs/heads/<branch>` for every branch, and `refs/pull/<n>/head` for every pull request: the head branch's tip while it is open, else the head it was frozen at (closed, merged, or its branch deleted). GitHub advertises `refs/pull/<n>/head` for every pull request (observed 2026-11-30 on `octocat/Hello-World`, 2,281 of them). It also advertises `refs/pull/<n>/merge` for some, its test merges; the twin makes them (card 031) but doesn't serve them in a clone yet ([backlog](../tasks/backlog/test-merge-refs.md)). Every other ref, tags too, as the refs API made it (card 107, [refs](domain-git.md#refs)).
+- **Which refs**: `refs/heads/<branch>` for every branch, and `refs/pull/<n>/head` for every pull request: the head branch's tip while it is open, else the head it was frozen at (closed, merged, or its branch deleted). GitHub advertises `refs/pull/<n>/head` for every pull request (observed 2026-11-30 on `octocat/Hello-World`, 2,281 of them). It also advertises `refs/pull/<n>/merge` for some, its test merges; the twin serves one for each open pull request whose test merge is readable now (card 137, **believed**): the commit `merge_commit_sha` and `potentialMergeCommit` name at that moment, so it is gone while `mergeable` reads null, on a conflict, a close or a merge, and moves when either side does. The test merge's objects are made again from its parents and stored identities when read (its SHA checked against the stored one), so nothing more is kept; an old test merge stays readable by SHA, as on GitHub until its gc ([capture](../tasks/backlog/capture-pull-extras.md)). Every other ref, tags too, as the refs API made it (card 107, [refs](domain-git.md#refs)).
 - **Config** makes git advertise what GitHub does where git can: `allow-tip-sha1-in-want`, `allow-reachable-sha1-in-want` and `filter` (v0), `ls-refs=unborn` and `fetch=shallow wait-for-done filter` (v2), all observed. Git's own agent string differs (`git/2.x` where GitHub sends `git/github-…`). `pack.threads = 1` makes a pack's bytes depend only on its objects.
 - **One directory per repository ID** (`<git-dir>/<id>.git`), so a name doesn't matter, and nothing in it depends on the clock or map order: two twins from one seed write the same bytes (`TestSameSeedSameRepositories`).
 
@@ -98,6 +98,6 @@ sequenceDiagram
 ## Not yet
 
 - GitHub's own wording for a refused push, a protected branch's refusal and what the API shows after a push (`pushed_at`, the commits) as recorded: `git-push` (card 051 part 2).
-- `refs/pull/<n>/merge` ([card 137](../tasks/ready/137-test-merge-refs.md)), and SSH.
+- SSH.
 - Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.

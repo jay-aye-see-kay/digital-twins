@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -26,14 +25,13 @@ type GitRefs struct {
 	RepoID int64
 	// Refs are sorted by name as git sorts them (bytewise).
 	Refs []GitRef
-	// Pulls is whether the repository has a pull request, whose
-	// refs/pull/N/merge GitHub keeps and the twin doesn't make.
-	Pulls bool
 }
 
 // GitRefs are every ref of a repository the viewer can read: its branches,
-// the refs made directly (git_refs), and each pull request's
-// refs/pull/N/head. An unknown or hidden repository is ErrNotFound.
+// the refs made directly (git_refs), each pull request's refs/pull/N/head,
+// and an open pull request's refs/pull/N/merge, its test merge as REST's
+// merge_commit_sha names it now (card 137, read_testmerge.go). An unknown
+// or hidden repository is ErrNotFound.
 func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -57,20 +55,23 @@ func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, e
 	if err != nil {
 		return GitRefs{}, err
 	}
-	pulls, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
-		var n int
-		g := GitRef{Kind: KindCommit}
-		err := scanErr(rows.Scan(&n, &g.SHA))
-		g.Name = "refs/pull/" + strconv.Itoa(n) + "/head"
-		return g, err
-	}, `SELECT number, COALESCE(frozen_head_sha, head_sha) FROM pulls
-		WHERE repo_id = ? AND COALESCE(frozen_head_sha, head_sha) IS NOT NULL`, repoID)
+	heads, err := pullHeads(ctx, e.db, repoID)
 	if err != nil {
 		return GitRefs{}, err
 	}
-	refs := slices.Concat(branches, direct, pulls)
+	merges, err := pullMerges(ctx, e.db, repoID)
+	if err != nil {
+		return GitRefs{}, err
+	}
+	refs := slices.Concat(branches, direct)
+	for n, sha := range heads {
+		refs = append(refs, GitRef{Name: pullHeadRef(n), SHA: sha, Kind: KindCommit})
+	}
+	for n, sha := range merges {
+		refs = append(refs, GitRef{Name: pullMergeRef(n), SHA: sha, Kind: KindCommit})
+	}
 	slices.SortFunc(refs, func(a, b GitRef) int { return strings.Compare(a.Name, b.Name) })
-	return GitRefs{RepoID: repoID, Refs: refs, Pulls: len(pulls) > 0}, nil
+	return GitRefs{RepoID: repoID, Refs: refs}, nil
 }
 
 // KindCommit is the Kind of a ref that points at a commit.
