@@ -44,6 +44,10 @@ import (
 // write, a closed pull request, a draft, a head branch that is gone, and
 // merging an already merged pull request again with a sha or a
 // merge_method.
+//
+// In a repository that deletes head branches on merge, the head branch's
+// head_ref_deleted is appended after the merge, both or neither
+// (pullwrite.MergeCauses, card 133b; believed).
 
 // The protected branches article, the review rule refusal's
 // documentation_url (captured: merge-gate 037, 039).
@@ -92,19 +96,22 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 			return x.failDocs(status, message, docs)
 		}}
 	}
-	if err := s.command(x, v, merge, refusals{
+	cs, err := s.mergeCauses(ctx, x, v, p, merge, refusals{
 		notAllowed: x.unrecorded("a merge the domain refuses (without write, closed, a draft, or merged already)"),
 		invalid:    x.unrecorded("a merge the domain refuses as invalid"),
 		reference:  x.unrecorded("merging a pull request whose head branch is gone"),
 		cases: []refusalCase{
 			refusal(prdomain.ErrMergeMethod, x.op.docs),
 			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
-			{err: prdomain.ErrMergeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.MergeDeletesBranch) }},
 			refusal(prdomain.ErrHeadModified, x.op.docs),
 			refusal(prdomain.ErrMergeConflicts, x.op.docs),
 			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
 		},
-	}); err != nil {
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.commandAll(x, v, cs); err != nil {
 		return nil, err
 	}
 	got, err := s.pulls.Pull(ctx, v, p.Repository.FullName(), p.Number)
@@ -115,6 +122,26 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		return nil, fmt.Errorf("%w: %s#%d", errMergeUnread, p.Repository.FullName(), p.Number)
 	}
 	return mergeResult(got.MergeCommit.SHA), nil
+}
+
+// mergeCauses are a merge's causes (pullwrite.MergeCauses) with the merge's
+// refusals, or MergeCauses' named refusal; the head branch's deletion after
+// the merge, which MergeCauses has checked, maps none, so its refusal is a
+// twin bug.
+func (s *service) mergeCauses(ctx context.Context, x *exchange, v prproj.Viewer, p prproj.Pull, merge prdomain.PRMerged, rf refusals) ([]cause, error) {
+	ps, u, err := pullwrite.MergeCauses(ctx, s.pulls, v, p, merge)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the merge's causes: %w", err)
+	case u != nil:
+		return nil, x.unsupported(u)
+	}
+	out := make([]cause, len(ps))
+	for i, p := range ps {
+		out[i] = cause{payload: p}
+	}
+	out[0].refusals = rf
+	return out, nil
 }
 
 // mergeSent is the merge a body asks for: a merge commit unless

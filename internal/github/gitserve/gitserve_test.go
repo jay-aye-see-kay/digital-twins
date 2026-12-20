@@ -771,6 +771,35 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	}
 }
 
+// TestMergeDeletesHeadBranchInClone (card 133b): a merge in a repository
+// that deletes head branches on merge takes the head branch out of a clone,
+// and moves main to the merge commit; refs/pull/7/head stays.
+func TestMergeDeletesHeadBranchInClone(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	owner := world.Token(world.Owner)
+	if status, v := g.do(http.MethodPatch, "/repos/acme/api", owner, []byte(`{"delete_branch_on_merge":true}`)); status != http.StatusOK {
+		t.Fatalf("the setting: %d %v", status, v)
+	}
+	headRef := str(g.rest("/repos/acme/api/pulls/7", owner), "head", "ref")
+	before := refs(t, g.mirror("acme/api", owner))
+	status, v := g.do(http.MethodPut, "/repos/acme/api/pulls/7/merge", owner, []byte(`{}`))
+	if status != http.StatusOK {
+		t.Fatalf("the merge: %d %v", status, v)
+	}
+	sha, _ := v.(map[string]any)["sha"].(string)
+	after := refs(t, g.mirror("acme/api", owner))
+	if _, ok := before["refs/heads/"+headRef]; !ok {
+		t.Fatalf("%s isn't in the clone before the merge", headRef)
+	}
+	if _, ok := after["refs/heads/"+headRef]; ok {
+		t.Errorf("%s is still in the clone after the merge", headRef)
+	}
+	if after["refs/heads/main"] != sha || after["refs/pull/7/head"] != before["refs/pull/7/head"] {
+		t.Errorf("main %s (want %s), refs/pull/7/head %s (was %s)", after["refs/heads/main"], sha, after["refs/pull/7/head"], before["refs/pull/7/head"])
+	}
+}
+
 // TestCloneAdvertisesEveryRef (card 107): a tag, a custom ref and a branch
 // made with the refs API are in a clone, at the commit they name, and gone
 // from it once deleted.

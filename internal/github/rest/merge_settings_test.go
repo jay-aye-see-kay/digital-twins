@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -98,14 +100,70 @@ func TestMergeFollowsCommitSettings(t *testing.T) {
 	}
 }
 
-// TestMergeDeletingBranchRefused: a merge in a repository that deletes head
-// branches on merge is not implemented, by name (card 133b).
-func TestMergeDeletingBranchRefused(t *testing.T) {
+// TestMergeDeletesHeadBranch: a merge in a repository that deletes head
+// branches on merge appends the merge and the head branch's
+// head_ref_deleted by the merger, both at once (card 133b, believed). The
+// branch is gone, the pull request keeps its head repository and SHA, and
+// its events show the deletion.
+func TestMergeDeletesHeadBranch(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
-	r := f.refused(t, http.MethodPut, world.Owner, pull7Merge, `{}`, http.StatusNotImplemented)
-	if !strings.Contains(r.Raw, "delete_branch_on_merge") {
-		t.Errorf("the 501: %s", r.Raw)
+	head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
+	branch := str(t, head, "ref")
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
+	},
+		twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
+		twintest.Want{Actor: world.Owner, Payload: prdomain.HeadRefDeleted{Repo: "acme/api", Number: 7}})
+	wantStatus(t, r, http.StatusOK, "")
+	wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusNotFound, "")
+	after := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)
+	got, _ := after["head"].(map[string]any)
+	repo, _ := got["repo"].(map[string]any)
+	if got["ref"] != branch || got["sha"] != head["sha"] || repo["full_name"] != "acme/api" || after["merged"] != true {
+		t.Errorf("head after: %v, merged %v", got, after["merged"])
 	}
+	events := f.get(world.Owner, "/repos/acme/api/issues/7/events").Raw
+	if !strings.Contains(events, `"event":"head_ref_deleted"`) {
+		t.Errorf("no head_ref_deleted: %s", events)
+	}
+}
+
+// TestMergeKeepsHeadBranch: under delete_branch_on_merge, a head branch
+// with a review rule (protected) is kept and the merge goes ahead alone
+// (believed); a head branch another pull request is based on is refused by
+// name (card 133c), appending nothing.
+func TestMergeKeepsHeadBranch(t *testing.T) {
+	t.Parallel()
+	t.Run("protected", func(t *testing.T) {
+		t.Parallel()
+		f := newBase(t)
+		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
+		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
+		branch := str(t, head, "ref")
+		f.append(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"` + branch + `","required_approving_review_count":0}}`)
+		twintest.WantAppended(t, f.tw, func() {
+			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusOK, "")
+		}, twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}})
+		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
+	})
+	t.Run("a base", func(t *testing.T) {
+		t.Parallel()
+		f := newBase(t)
+		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
+		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
+		branch := str(t, head, "ref")
+		// The draft #4 moves onto #7's head, a stacked pull request.
+		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/4", `{"base":"`+branch+`"}`), http.StatusOK, "")
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() {
+			r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
+		})
+		wantStatus(t, r, http.StatusNotImplemented, "")
+		if !strings.Contains(r.Raw, "card 133c") {
+			t.Errorf("the 501: %s", r.Raw)
+		}
+	})
 }

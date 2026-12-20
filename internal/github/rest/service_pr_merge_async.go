@@ -11,7 +11,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -137,18 +136,22 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 		return nil, err
 	}
 	failed := x.unrecorded("an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule)")
-	ev, err := s.commandEvent(x, v, merge, refusals{
+	cs, err := s.mergeCauses(ctx, x, v, p, merge, refusals{
 		notAllowed: failed,
 		invalid:    x.unrecorded("an asynchronous merge the domain refuses as invalid"),
 		reference:  x.unrecorded("an asynchronous merge of a pull request whose head branch is gone"),
 		cases: []refusalCase{
 			{err: prdomain.ErrMethodNotAllowed, answer: x.unrecorded("an asynchronous merge by a method the repository doesn't allow")},
-			{err: prdomain.ErrMergeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.MergeDeletesBranch) }},
 		},
 	})
 	if err != nil {
 		return nil, err
 	}
+	evs, err := s.commandAll(x, v, cs)
+	if err != nil {
+		return nil, err
+	}
+	ev := evs[0]
 	return nil, x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
 		Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(ev.Seq),
 		MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,

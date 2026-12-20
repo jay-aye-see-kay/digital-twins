@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
@@ -121,17 +122,74 @@ func Merge(p prproj.Pull) *reviewwrite.Unsupported {
 		return &reviewwrite.Unsupported{What: "merging a closed pull request", Unrecorded: true}
 	case p.IsDraft:
 		return &reviewwrite.Unsupported{What: "merging a draft", Unrecorded: true}
-	case p.Repository.Settings.DeleteBranchOnMerge:
-		return &reviewwrite.Unsupported{What: MergeDeletesBranch}
 	}
 	return nil
 }
 
-// MergeDeletesBranch names a merge in a repository that deletes head
-// branches on merge (delete_branch_on_merge): the deletion and its
-// head_ref_deleted aren't modelled yet (prdomain.ErrMergeUnmodelled, card
-// 133b).
-const MergeDeletesBranch = "merging in a repository that deletes head branches on merge (delete_branch_on_merge)"
+// MergeDeletion is the deletion a merge of p appends right after its
+// pr_merged, in one batch, when the repository deletes head branches on
+// merge (delete_branch_on_merge, card 133b): the domain's head_ref_deleted,
+// by the merger, or nil when the branch stays. use is what else uses the
+// head branch (prproj.Reader.HeadBranchUse). A non-nil Unsupported is a
+// merge refused before appending.
+//
+// The deletion is its own cause, not an effect the projection derives from
+// the merge: GitHub's timeline shows it as its own event by an actor
+// (head_ref_deleted, the same item the "Delete branch" button leaves), the
+// setting is a policy the button and the API follow rather than a rule of
+// the merge, and the domain already models what deleting a head branch does
+// (prdomain.HeadRefDeleted freezes every pull request from the branch).
+// So a seed tells a merge under the setting as two events, and the twin's
+// handlers append both.
+//
+// Believed, from GitHub's docs ("Managing the automatic deletion of
+// branches") and not captured: the actor is the merger; a head in a fork,
+// the default branch and a branch with a review rule (protected) are not
+// deleted, and the merge goes ahead. Not implemented, as GitHub's answer
+// isn't known or the twin doesn't model it: a head branch another open pull
+// request also heads (whether GitHub deletes it from under that one), and a
+// head branch another pull request is based on (GitHub retargets those onto
+// this one's base: card 133c).
+func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
+	switch {
+	case !p.Repository.Settings.DeleteBranchOnMerge, p.IsCrossRepository, p.HeadDeleted,
+		p.HeadBranch == p.Repository.DefaultBranch, use.Protected:
+		return nil, nil
+	case use.OtherHeads > 0:
+		return nil, &reviewwrite.Unsupported{What: MergeDeletesSharedHead, Unrecorded: true}
+	case use.Bases > 0:
+		return nil, &reviewwrite.Unsupported{What: MergeRetargets}
+	}
+	return &prdomain.HeadRefDeleted{Repo: p.Repository.FullName(), Number: p.Number}, nil
+}
+
+// MergeCauses is what a merge of p appends, in one batch: merge, and the
+// head branch's deletion when the repository deletes it on merge
+// (MergeDeletion). A non-nil Unsupported refuses the merge before
+// appending.
+func MergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, merge prdomain.PRMerged) ([]eventlog.Payload, *reviewwrite.Unsupported, error) {
+	if !p.Repository.Settings.DeleteBranchOnMerge {
+		return []eventlog.Payload{merge}, nil, nil
+	}
+	use, err := reader.HeadBranchUse(ctx, v, p)
+	if err != nil {
+		return nil, nil, fmt.Errorf("what else uses %s: %w", p.HeadBranch, err)
+	}
+	del, u := MergeDeletion(p, use)
+	switch {
+	case u != nil:
+		return nil, u, nil
+	case del == nil:
+		return []eventlog.Payload{merge}, nil, nil
+	}
+	return []eventlog.Payload{merge, *del}, nil, nil
+}
+
+// What a merge that deletes its head branch (MergeDeletion) refuses by name.
+const (
+	MergeDeletesSharedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
+	MergeRetargets         = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is another pull request's base (the retarget is card 133c)"
+)
 
 // UpdateBranch names each update of p's head branch (REST's
 // pulls/update-branch, GraphQL's updatePullRequestBranch) refused before

@@ -175,3 +175,28 @@ func TestPullRequestMergeAsyncSpec(t *testing.T) {
 		t.Errorf("GET .../merge-async/{uuid} is %q, documented %v", op.OperationID, got)
 	}
 }
+
+// TestPullRequestMergeAsyncDeletesHeadBranch: under delete_branch_on_merge
+// an asynchronous merge appends the head branch's head_ref_deleted after
+// the merge, as pulls/merge does (card 133b, believed), and its result
+// still reads merged by the merge's UUID.
+func TestPullRequestMergeAsyncDeletesHeadBranch(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
+	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
+	head := str(t, f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any), "sha") //nolint:forcetypeassert // a pull request's head is an object
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.send(http.MethodPut, world.Alice, pull7MergeAsync, "")
+	}, twintest.Want{Actor: world.Alice, Payload: prdomain.PRMerged{
+		Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit, SHA: head,
+		Async: &prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncDefault},
+	}}, twintest.Want{Actor: world.Alice, Payload: prdomain.HeadRefDeleted{Repo: "acme/api", Number: 7}})
+	wantStatus(t, r, http.StatusAccepted, "")
+	d, _ := r.object(t)["details"].(map[string]any)
+	uuid, _ := d["uuid"].(string)
+	if result := f.get(world.Alice, pull7MergeAsync+"/"+uuid); result.Status != http.StatusOK || result.object(t)["status"] != "merged" {
+		t.Errorf("the result: %d %s", result.Status, result.Raw)
+	}
+}

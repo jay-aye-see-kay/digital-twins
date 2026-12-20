@@ -354,7 +354,9 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// Card 124: the merge mutations, on the events REST's pulls/merge and
 	// pulls/update-branch append, and a revert's commit_reverted with the
 	// pull request it opens. No recording sends one.
-	"Mutation.mergePullRequest":        {prdomain.TypePRMerged},
+	// Card 133b: under delete_branch_on_merge a merge appends the head
+	// branch's head_ref_deleted after it (no lab repository turns it on).
+	"Mutation.mergePullRequest":        {prdomain.TypePRMerged, prdomain.TypeHeadRefDeleted},
 	"Mutation.updatePullRequestBranch": {prdomain.TypeBranchesMerged},
 	"Mutation.revertPullRequest":       {prdomain.TypeCommitReverted, prdomain.TypePROpened},
 	// Card 125: thread resolution, review comment edits and deletes, and
@@ -376,11 +378,13 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// appends nothing. The lab's merges stand at the responses' Dates, where
 	// the replay sends them, so the twin's merge commits have the SHAs later
 	// lab acts name.
-	"pulls/merge": {prdomain.TypePRMerged},
+	// Under delete_branch_on_merge, the head branch's head_ref_deleted
+	// after it (card 133b); no lab repository turns it on.
+	"pulls/merge": {prdomain.TypePRMerged, prdomain.TypeHeadRefDeleted},
 	// A pull request's branch updated with its base, and the asynchronous
 	// merge (card 121): no recording sends either.
 	"pulls/update-branch": {prdomain.TypeBranchesMerged},
-	"pulls/merge-async":   {prdomain.TypePRMerged},
+	"pulls/merge-async":   {prdomain.TypePRMerged, prdomain.TypeHeadRefDeleted},
 }
 
 // RefusingWrites are implemented writes that never append: they answer

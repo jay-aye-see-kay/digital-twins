@@ -384,6 +384,36 @@ func TestPullMergeReadsBackAcrossAPIs(t *testing.T) {
 	}
 }
 
+// TestPullMergeDeletingHeadReadsBackAcrossAPIs: under delete_branch_on_merge
+// alice merges acme/api#7 (card 133b): its head branch is gone from
+// GraphQL's refs, and the pull request, its timeline and the repository's
+// refs and branches agree for every viewer.
+func TestPullMergeDeletingHeadReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newIssueWriter(t)
+	if r := w.cl.send(http.MethodPatch, "/repos/acme/api", viewerNamed("owen").Token, "", `{"delete_branch_on_merge":true}`); r.status != http.StatusOK {
+		t.Fatalf("the setting: %d %s", r.status, r.raw)
+	}
+	if r := w.cl.send(http.MethodPost, "/repos/acme/api/pulls/7/reviews", viewerNamed("bob").Token, "", `{"event":"APPROVE"}`); r.status != http.StatusOK {
+		t.Fatalf("bob's approval: %d %s", r.status, r.raw)
+	}
+	w.send("merge", http.MethodPut, "/repos/acme/api/pulls/7/merge", `{}`, http.StatusOK)
+	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { merged headRefName headRef { name } } } }`)
+	if len(g.errors) > 0 {
+		t.Fatalf("GraphQL: %s", g.raw)
+	}
+	if pr := obj(obj(g.data["repository"])["pullRequest"]); pr["merged"] != true || pr["headRef"] != nil {
+		t.Errorf("GraphQL after the merge: %v", pr)
+	}
+	who := []string{"owen", "alice", "dana", "erin", ""}
+	for _, e := range []string{"pull request", "pull request timeline"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api#7", who...)
+	}
+	for _, e := range []string{"repository refs", "repository branches"} {
+		entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
+	}
+}
+
 // TestPullUpdateBranchReadsBackAcrossAPIs: alice updates acme/api#7's
 // branch with main (card 121): GraphQL's headRefOid is REST's new head, a
 // merge commit with two parents, and the pull request, its commits and

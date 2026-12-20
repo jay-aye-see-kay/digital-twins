@@ -33,10 +33,6 @@ var (
 	// ErrMethodNotAllowed means the repository's settings don't allow the
 	// merge method (orgdomain.RepoSettings, card 133).
 	ErrMethodNotAllowed = errors.New("the repository doesn't allow the merge method")
-	// ErrMergeUnmodelled means a merge whose effects the twin doesn't model:
-	// one in a repository that deletes head branches on merge
-	// (delete_branch_on_merge, card 133b).
-	ErrMergeUnmodelled = errors.New("merge not modelled")
 )
 
 // GitHubIdentity is who commits what GitHub's merge button makes: a merge
@@ -60,6 +56,12 @@ func GitHubIdentity() gitmodel.Identity {
 // branch's review rule, which an admin bypasses (enforce_admins off, the
 // only setting the twin models: reviewGate). believed: the draft check's
 // place, and the SHA check before the conflict.
+//
+// A merge never deletes the head branch itself. In a repository with
+// delete_branch_on_merge on, the merge's command handlers append the
+// deletion as its own cause, a head_ref_deleted by the merger, right after
+// it in one batch (pullwrite.MergeDeletion, card 133b); a seed tells it the
+// same way, as two events.
 type PRMerged struct {
 	Repo   string               `json:"repo"`
 	Number int                  `json:"number"`
@@ -136,11 +138,6 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	}
 	if err := d.reviewGate(a, pr, p.Repo); err != nil {
 		return err
-	}
-	if a.info.Settings.DeleteBranchOnMerge {
-		// GitHub deletes the head branch as the merge lands, with a
-		// head_ref_deleted on the timeline: not modelled yet (card 133b).
-		return fmt.Errorf("%w: %w: %s deletes head branches on merge", eventlog.ErrInvalid, ErrMergeUnmodelled, p.Repo)
 	}
 	_, err = d.planMerge(a.rs, pr, p, ev)
 	return err

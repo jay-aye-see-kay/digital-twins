@@ -90,7 +90,6 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	rf.cases = []refusalCase{
 		// believed: REST's words for a method the settings turn off (card 133)
 		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
-		{err: prdomain.ErrMergeUnmodelled, answer: func() error { return notImplementedArg("Mutation." + field + ": " + pullwrite.MergeDeletesBranch) }},
 		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
 		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
 		{err: prdomain.ErrReviewRequired, answer: func() error {
@@ -98,7 +97,18 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 			return unprocessable("%s", message)
 		}},
 	}
-	if err := m.r.command(ctx, "Mutation."+field, merge, rf); err != nil {
+	ps, u, err := pullwrite.MergeCauses(ctx, m.r.pulls, viewerOf(ctx), p, merge)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("twin: %w", err)
+	case u != nil:
+		return nil, unsupportedArg(field, u)
+	}
+	// The head branch's deletion after the merge maps no refusal:
+	// MergeCauses checked it, so one is a twin bug.
+	rfs := make([]refusals, len(ps))
+	rfs[0] = rf
+	if err := m.r.commandAll(ctx, "Mutation."+field, ps, rfs); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.pullAndActor(ctx, p.ID)
