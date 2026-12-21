@@ -37,6 +37,7 @@ var (
 	needIssuesOrPulls  = auth.Permissions{{permIssues: levelRead}, {permPulls: levelRead}} //nolint:gochecknoglobals // a constant set
 	needIssues         = auth.Permissions{{permIssues: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 092)
 	needAdministration = auth.Permissions{{"administration": levelRead}}                   //nolint:gochecknoglobals // a constant set (card 085)
+	needStatuses       = auth.Permissions{{"statuses": levelRead}}                         //nolint:gochecknoglobals // a constant set (card 139)
 )
 
 // fieldPermissions are the installation permissions a field needs, any one
@@ -68,6 +69,10 @@ func fieldPermissions(coord string) auth.Permissions {
 		return needIssues
 	case "Repository.issueOrPullRequest":
 		return needIssuesOrPulls
+	// Card 139: a commit's statuses, as REST's
+	// repos/get-combined-status-for-ref.
+	case "Commit.status":
+		return needStatuses
 	}
 	return nil
 }
@@ -81,6 +86,9 @@ func fieldPermissions(coord string) auth.Permissions {
 // fieldPermissions.
 func typePermissions(typeName string) auth.Permissions {
 	switch {
+	// Card 139: a status and its contexts statuses=read, as REST's reads.
+	case typeName == "Status", typeName == "StatusContext":
+		return needStatuses
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers
 	case strings.HasPrefix(typeName, "PullRequest"):

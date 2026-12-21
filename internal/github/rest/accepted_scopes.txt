@@ -454,3 +454,9 @@ pulls/merge                                    |                                
 pulls/update-branch                            |                                          | -
 pulls/merge-async                              |                                          | -
 pulls/get-merge-async-result                   |                                          | -
+# Commit statuses (card 139): believed, not captured (card 147's capture
+# list): repo:status is the classic scope GitHub's docs name for statuses, so
+# "repo, repo:status" as the docs' table of scopes reads. No 404 header.
+repos/create-commit-status                     | repo, repo:status                        | -
+repos/list-commit-statuses-for-ref             | repo, repo:status                        | -
+repos/get-combined-status-for-ref              | repo, repo:status                        | -

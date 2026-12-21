@@ -379,3 +379,7 @@ pulls/update-review
 # Reviews asked again of users who have reviewed (card 127,
 # docs/rest-pull-requests.md#writes)
 pulls/rerequest-reviewers
+# Commit statuses (card 139, docs/checks.md)
+repos/create-commit-status
+repos/list-commit-statuses-for-ref
+repos/get-combined-status-for-ref

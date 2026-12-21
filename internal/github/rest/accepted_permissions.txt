@@ -366,3 +366,9 @@ pulls/merge                                    | contents=write
 pulls/update-branch                            | contents=write
 pulls/merge-async                              | contents=write
 pulls/get-merge-async-result                   | pull_requests=read
+# Believed (card 139): GitHub's "Permissions required for GitHub Apps"
+# lists creating a commit status under commit statuses at write, and the
+# two reads at read. No capture has an installation token (card 147).
+repos/create-commit-status                     | statuses=write
+repos/list-commit-statuses-for-ref             | statuses=read
+repos/get-combined-status-for-ref              | statuses=read

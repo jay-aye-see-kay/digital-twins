@@ -385,6 +385,8 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// merge (card 121): no recording sends either.
 	"pulls/update-branch": {prdomain.TypeBranchesMerged},
 	"pulls/merge-async":   {prdomain.TypePRMerged, prdomain.TypeHeadRefDeleted},
+	// Card 139.
+	"repos/create-commit-status": {prdomain.TypeStatusPosted},
 }
 
 // RefusingWrites are implemented writes that never append: they answer

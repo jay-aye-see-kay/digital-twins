@@ -53,7 +53,8 @@ var shards = []shard{
 	}},
 	{name: "pulls", entities: []string{ // 5.5, 3.8
 		"repository pull requests",
-		"commit pull requests", // card 130
+		"commit pull requests",                      // card 130
+		"commit statuses", "commit combined status", // card 139
 	}},
 	{name: "pull", entities: []string{ // 6.5, 3.0: GET /pulls/{n}
 		"pull request", "pull request labels", "pull request assignees",

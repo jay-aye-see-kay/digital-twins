@@ -102,8 +102,19 @@ func tellStory(step time.Duration) *story.World {
 	tryPR.By("alice").RequestChanges("No.", story.Inline("t.txt", 1, "why?"))
 	tellRefs(w)
 	tellRenames(w)
+	tellStatuses(api, scratch)
 	scratch.Delete()
 	return w
+}
+
+// tellStatuses (card 139) posts statuses on api's main tip, one context
+// superseded, and one on scratch, which is about to be deleted.
+func tellStatuses(api, scratch *story.RepoRef) {
+	tip := api.RefSHA("main")
+	api.Status(tip, "ci/build").By("bob").Pending()
+	api.Status(tip, "CI/Build").By("alice").Description("ok").TargetURL("https://ci.test/1").Success()
+	api.Status(tip, "lint").By("bob").Error()
+	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

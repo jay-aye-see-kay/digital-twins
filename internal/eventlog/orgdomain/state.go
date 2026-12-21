@@ -436,6 +436,29 @@ func (d *Domain) PermissionOf(ev eventlog.Event, fullName string) (p Permission,
 	return d.acting(ev, r), true
 }
 
+// BotGrant is the level ("read", "write", "admin") of one of the App
+// permissions (such as "statuses") that the event's actor, an App's bot,
+// holds on a repository through its installation, and "" if the actor isn't
+// a bot, its installation doesn't cover the repository, or it lacks the
+// permission. A write whose resource has its own App permission (a commit
+// status, card 139) checks it in place of BotLevel's coarse role.
+func (d *Domain) BotGrant(ev eventlog.Event, fullName, permission string) string {
+	r, ok := d.repos[fold(fullName)]
+	if !ok || !r.ownerIsOrg {
+		return ""
+	}
+	slug, ok := strings.CutSuffix(ev.Actor, BotSuffix)
+	if !ok {
+		return ""
+	}
+	inst := d.installations[installKey(r.owner, slug)]
+	if inst == nil || (ev.Installation != 0 && inst.id != ev.Installation) ||
+		(inst.selection == SelectionSelected && !inst.repos[r.id]) {
+		return ""
+	}
+	return inst.permissions[permission]
+}
+
 // acting is the event's actor's effective permission on r, through its
 // installation if it acted with one.
 func (d *Domain) acting(ev eventlog.Event, r *repo) Permission {

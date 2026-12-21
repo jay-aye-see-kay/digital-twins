@@ -4964,6 +4964,118 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/commits/{ref}/status": {
+      "get": {
+        "summary": "Get the combined status for a specific reference",
+        "description": "Users with pull access in a repository can access a combined view of commit statuses for a given ref. The ref can be a SHA, a branch name, or a tag name.\n\n\nAdditionally, a combined `state` is returned. The `state` is one of:\n\n*   **failure** if any of the contexts report as `error` or `failure`\n*   **pending** if there are no statuses or a context is `pending`\n*   **success** if the latest status for all contexts is `success`",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-combined-status-for-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/commits/statuses#get-the-combined-status-for-a-specific-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/commit-ref"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/combined-commit-status"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "commits",
+          "subcategory": "statuses"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/commits/{ref}/statuses": {
+      "get": {
+        "summary": "List commit statuses for a reference",
+        "description": "Users with pull access in a repository can view commit statuses for a given ref. The ref can be a SHA, a branch name, or a tag name. Statuses are returned in reverse chronological order. The first status in the list will be the latest one.\n\nThis resource is also available via a legacy route: `GET /repos/:owner/:repo/statuses/:ref`.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-commit-statuses-for-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/commits/statuses#list-commit-statuses-for-a-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/commit-ref"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/status"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "301": {
+            "$ref": "#/components/responses/moved_permanently"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "commits",
+          "subcategory": "statuses"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/compare/{basehead}": {
       "get": {
         "summary": "Compare two commits",
@@ -13601,6 +13713,102 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/statuses/{sha}": {
+      "post": {
+        "summary": "Create a commit status",
+        "description": "Users with push access in a repository can create commit statuses for a given SHA.\n\nNote: there is a limit of 1000 statuses per `sha` and `context` within a repository. Attempts to create more than 1000 statuses will result in a validation error.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-commit-status",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/commits/statuses#create-a-commit-status"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "name": "sha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "x-multi-segment": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "description": "The state of the status.",
+                    "enum": [
+                      "error",
+                      "failure",
+                      "pending",
+                      "success"
+                    ]
+                  },
+                  "target_url": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "The target URL to associate with this status. This URL will be linked from the GitHub UI to allow users to easily see the source of the status.  \nFor example, if your continuous integration system is posting build status, you would want to provide the deep link for the build output for this specific SHA:  \n`http://ci.example.com/user/repo/build/sha`"
+                  },
+                  "description": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "A short description of the status."
+                  },
+                  "context": {
+                    "type": "string",
+                    "description": "A string label to differentiate this status from the status of other systems. This field is case-insensitive."
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/status"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "example": "https://api.github.com/repos/octocat/Hello-World/statuses/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "commits",
+          "subcategory": "statuses"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/subscribers": {
       "get": {
         "summary": "List watchers",
@@ -20005,6 +20213,46 @@
           "type",
           "url",
           "role_name"
+        ]
+      },
+      "combined-commit-status": {
+        "title": "Combined Commit Status",
+        "description": "Combined Commit Status",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/simple-commit-status"
+            }
+          },
+          "sha": {
+            "type": "string"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          },
+          "commit_url": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "sha",
+          "total_count",
+          "statuses",
+          "repository",
+          "commit_url",
+          "url"
         ]
       },
       "commit": {
@@ -28029,6 +28277,59 @@
           "protected"
         ]
       },
+      "simple-commit-status": {
+        "title": "Simple Commit Status",
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "target_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "description",
+          "id",
+          "node_id",
+          "state",
+          "context",
+          "target_url",
+          "avatar_url",
+          "url",
+          "created_at",
+          "updated_at"
+        ]
+      },
       "simple-user": {
         "title": "Simple User",
         "description": "A GitHub user.",
@@ -28213,6 +28514,62 @@
           "days",
           "total",
           "week"
+        ]
+      },
+      "status": {
+        "title": "Status",
+        "description": "The status of a commit.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "context": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/nullable-simple-user"
+          }
+        },
+        "required": [
+          "url",
+          "avatar_url",
+          "id",
+          "node_id",
+          "state",
+          "description",
+          "target_url",
+          "context",
+          "created_at",
+          "updated_at",
+          "creator"
         ]
       },
       "sub-issues-summary": {

@@ -280,3 +280,6 @@
 {"seq":280,"at":"2025-06-03T10:31:04Z","actor":"frank","type":"repo_topics_replaced","payload":{"repo":"frank/dotfiles","names":["dotfiles","shell"]}}
 {"seq":281,"at":"2025-06-03T10:31:05Z","actor":"frank","type":"repo_topics_replaced","payload":{"repo":"frank/notes","names":["notes"]}}
 {"seq":282,"at":"2025-06-03T10:31:06Z","actor":"twin","type":"invitation_limits_set","payload":{"lifetime":0}}
+{"seq":283,"at":"2025-06-03T10:31:07Z","actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"2b7455166e47b9e7cd4ee9dc66bc075cbc166357","state":"pending","context":"ci/build","description":"Build started","target_url":"https://ci.acme.test/builds/41"}}
+{"seq":284,"at":"2025-06-03T10:31:08Z","actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"2b7455166e47b9e7cd4ee9dc66bc075cbc166357","state":"failure","context":"ci/lint","description":"2 problems","target_url":"https://ci.acme.test/lint/41"}}
+{"seq":285,"at":"2025-06-03T10:31:09Z","actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"2b7455166e47b9e7cd4ee9dc66bc075cbc166357","state":"success","context":"ci/build","description":"Build passed","target_url":"https://ci.acme.test/builds/41"}}

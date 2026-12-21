@@ -39,6 +39,9 @@ type repoState struct {
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
+	// statuses counts the commit statuses of each commit and case-folded
+	// context (statusKey), for the limit (card 139).
+	statuses map[string]int
 }
 
 type label struct{ name string }
@@ -285,7 +288,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		ReviewSubmitted{}, ReviewDismissed{}, ReviewEdited{}, ReviewThreadResolved{}, ReviewThreadUnresolved{},
 		ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{},
 		ReviewCommentEdited{}, ReviewCommentDeleted{}, PRFileViewed{}, PRFileUnviewed{},
-		ReactionAdded{}, ReactionRemoved{},
+		ReactionAdded{}, ReactionRemoved{}, StatusPosted{},
 		SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{},
 	}
 }

@@ -56,6 +56,8 @@ type ResolverRoot interface {
 	RequestReviewsPayload() RequestReviewsPayloadResolver
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
+	Status() StatusResolver
+	StatusContext() StatusContextResolver
 	Tag() TagResolver
 	Team() TeamResolver
 	Topic() TopicResolver
@@ -9945,6 +9947,7 @@ type CommitResolver interface {
 	Repository(ctx context.Context, obj *model.Commit) (*model.Repository, error)
 
 	Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error)
+	Status(ctx context.Context, obj *model.Commit) (*model.Status, error)
 
 	Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error)
 
@@ -10644,6 +10647,12 @@ type RerequestReviewsPayloadResolver interface {
 }
 type ReviewDismissedEventResolver interface {
 	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
+}
+type StatusResolver interface {
+	Context(ctx context.Context, obj *model.Status, name string) (*model.StatusContext, error)
+}
+type StatusContextResolver interface {
+	AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error)
 }
 type TagResolver interface {
 	Target(ctx context.Context, obj *model.Tag) (model.GitObject, error)
@@ -183286,7 +183295,7 @@ func (ec *executionContext) _Commit_status(ctx context.Context, field graphql.Co
 			return ec.fieldContext_Commit_status(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Status, nil
+			return ec.Resolvers.Commit().Status(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Status) graphql.Marshaler {
@@ -183300,8 +183309,8 @@ func (ec *executionContext) fieldContext_Commit_status(_ context.Context, field 
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Status(ctx, field)
 		},
@@ -336889,7 +336898,8 @@ func (ec *executionContext) _Status_context(ctx context.Context, field graphql.C
 			return ec.fieldContext_Status_context(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Context, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Status().Context(ctx, obj, fc.Args["name"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.StatusContext) graphql.Marshaler {
@@ -336903,8 +336913,8 @@ func (ec *executionContext) fieldContext_Status_context(ctx context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "Status",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StatusContext(ctx, field)
 		},
@@ -337443,7 +337453,8 @@ func (ec *executionContext) _StatusContext_avatarUrl(ctx context.Context, field 
 			return ec.fieldContext_StatusContext_avatarUrl(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.AvatarURL, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.StatusContext().AvatarURL(ctx, obj, fc.Args["size"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -337457,8 +337468,8 @@ func (ec *executionContext) fieldContext_StatusContext_avatarUrl(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "StatusContext",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type URI does not have child fields")
 		},
@@ -413198,10 +413209,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_signature(ctx, field, obj)
 				})
 		case "status":
-			out.Values[i] = ec._Commit_status(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_status(ctx, field, obj)
+				})
 		case "statusCheckRollup":
 			out.Values[i] = ec._Commit_statusCheckRollup(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -462225,32 +462237,33 @@ func (ec *executionContext) _Status(ctx context.Context, sel ast.SelectionSet, o
 		case "combinedContexts":
 			out.Values[i] = ec._Status_combinedContexts(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commit":
 			out.Values[i] = ec._Status_commit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "context":
-			out.Values[i] = ec._Status_context(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Status_context(ctx, field, obj)
+				})
 		case "contexts":
 			out.Values[i] = ec._Status_contexts(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Status_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._Status_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -462473,59 +462486,60 @@ func (ec *executionContext) _StatusContext(ctx context.Context, sel ast.Selectio
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("StatusContext")
 		case "avatarUrl":
-			out.Values[i] = ec._StatusContext_avatarUrl(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._StatusContext_avatarUrl(ctx, field, obj)
+				})
 		case "commit":
 			out.Values[i] = ec._StatusContext_commit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "context":
 			out.Values[i] = ec._StatusContext_context(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._StatusContext_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "creator":
 			out.Values[i] = ec._StatusContext_creator(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._StatusContext_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._StatusContext_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isRequired":
 			out.Values[i] = ec._StatusContext_isRequired(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._StatusContext_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "targetUrl":
 			out.Values[i] = ec._StatusContext_targetUrl(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._StatusContext_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

@@ -175,8 +175,8 @@ func Base() *story.World {
 // tellAccounts tells what came after the pulls, in the order the cards added
 // it, each after the last so the IDs before stay put: two-factor states,
 // profiles, teams (card 070), follows, keys and social accounts (card 068),
-// stars and watches (card 069), topics (card 074), and the invitation
-// lifetime (card 076).
+// stars and watches (card 069), topics (card 074), the invitation
+// lifetime (card 076), and commit statuses (card 139).
 func tellAccounts(w *story.World, acme *story.Org) {
 	tellTwoFactor(w)
 	tellProfiles(w)
@@ -185,6 +185,20 @@ func tellAccounts(w *story.World, acme *story.Org) {
 	tellStars(w)
 	tellTopics(w)
 	tellInvitationLifetime(w)
+	tellStatuses(w)
+}
+
+// tellStatuses has CI report on the head of acme/api#3 (card 139): ci/build
+// went pending and then passed, so its first status is superseded, and
+// ci/lint failed, so the commit's combined state is failure. Bob's script
+// posts them with his token: who posts a status isn't modelled, only that
+// they may. Told last so the IDs before stay put.
+func tellStatuses(w *story.World) {
+	api := w.Repo(RepoAPI).By(Bob)
+	head := api.RefSHA("rework-config")
+	api.Status(head, "ci/build").Description("Build started").TargetURL("https://ci.acme.test/builds/41").Pending()
+	api.Status(head, "ci/lint").Description("2 problems").TargetURL("https://ci.acme.test/lint/41").Failure()
+	api.Status(head, "ci/build").Description("Build passed").TargetURL("https://ci.acme.test/builds/41").Success()
 }
 
 // tellInvitationLifetime has the harness keep invitations from expiring

@@ -462,6 +462,15 @@ models:
       onBehalfOf: { resolver: true }
       # Card 130: the pull requests it belongs to.
       associatedPullRequests: { resolver: true }
+      # Card 139: its statuses.
+      status: { resolver: true }
+  # Card 139: a commit's statuses, read with it.
+  Status:
+    fields:
+      context: { resolver: true }
+  StatusContext:
+    fields:
+      avatarUrl: { resolver: true }
   GitActor:
     fields:
       avatarUrl: { resolver: true }

@@ -3361,6 +3361,40 @@ func (s *BranchWithProtection) Validate() error {
 	return nil
 }
 
+func (s *CombinedCommitStatus) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if s.Statuses == nil {
+			return errors.New("nil is invalid value")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "statuses",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := s.Repository.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "repository",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s *Commit) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -10059,6 +10093,44 @@ func (s RepoSearchResultItemPullRequestCreationPolicy) Validate() error {
 	}
 }
 
+func (s *ReposCreateCommitStatusReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.State.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "state",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s ReposCreateCommitStatusReqState) Validate() error {
+	switch s {
+	case "error":
+		return nil
+	case "failure":
+		return nil
+	case "pending":
+		return nil
+	case "success":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *ReposCreateForAuthenticatedUserReq) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -10401,6 +10473,29 @@ func (s *ReposListBranchesOKHeaders) Validate() error {
 }
 
 func (s *ReposListCollaboratorsOKHeaders) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if s.Response == nil {
+			return errors.New("nil is invalid value")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "Response",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s *ReposListCommitStatusesForRefOKHeaders) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}

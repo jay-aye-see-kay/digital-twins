@@ -3132,6 +3132,18 @@ func (UnimplementedHandler) ReposCompareCommits(ctx context.Context, params Repo
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateCommitStatus implements repos/create-commit-status operation.
+//
+// Users with push access in a repository can create commit statuses for a given SHA.
+//
+// Note: there is a limit of 1000 statuses per `sha` and `context` within a repository. Attempts to
+// create more than 1000 statuses will result in a validation error.
+//
+// POST /repos/{owner}/{repo}/statuses/{sha}
+func (UnimplementedHandler) ReposCreateCommitStatus(ctx context.Context, req *ReposCreateCommitStatusReq, params ReposCreateCommitStatusParams) (r *StatusHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateForAuthenticatedUser implements repos/create-for-authenticated-user operation.
 //
 // Creates a new repository for the authenticated user.
@@ -3360,6 +3372,22 @@ func (UnimplementedHandler) ReposGetCollaboratorPermissionLevel(ctx context.Cont
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetCombinedStatusForRef implements repos/get-combined-status-for-ref operation.
+//
+// Users with pull access in a repository can access a combined view of commit statuses for a given
+// ref. The ref can be a SHA, a branch name, or a tag name.
+//
+// Additionally, a combined `state` is returned. The `state` is one of:
+//
+//   - failure if any of the contexts report as `error` or `failure`
+//   - pending if there are no statuses or a context is `pending`
+//   - success if the latest status for all contexts is `success`
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/status
+func (UnimplementedHandler) ReposGetCombinedStatusForRef(ctx context.Context, params ReposGetCombinedStatusForRefParams) (r ReposGetCombinedStatusForRefRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetCommit implements repos/get-commit operation.
 //
 // Returns the contents of a single commit reference. You must have `read` access for the repository to
@@ -3575,6 +3603,19 @@ func (UnimplementedHandler) ReposListBranchesForHeadCommit(ctx context.Context, 
 //
 // GET /repos/{owner}/{repo}/collaborators
 func (UnimplementedHandler) ReposListCollaborators(ctx context.Context, params ReposListCollaboratorsParams) (r ReposListCollaboratorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListCommitStatusesForRef implements repos/list-commit-statuses-for-ref operation.
+//
+// Users with pull access in a repository can view commit statuses for a given ref. The ref can be a
+// SHA, a branch name, or a tag name. Statuses are returned in reverse chronological order. The first
+// status in the list will be the latest one.
+//
+// This resource is also available via a legacy route: `GET /repos/:owner/:repo/statuses/:ref`.
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/statuses
+func (UnimplementedHandler) ReposListCommitStatusesForRef(ctx context.Context, params ReposListCommitStatusesForRefParams) (r ReposListCommitStatusesForRefRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

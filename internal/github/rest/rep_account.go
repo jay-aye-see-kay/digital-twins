@@ -83,10 +83,7 @@ func (x *exchange) accountNode(a orgproj.Actor) string {
 // html_url https://github.com/apps/copilot-pull-request-reviewer and avatar
 // /in/<app id>). The twin gives a bot its App's ID, so the avatar is by ID.
 func (x *exchange) simpleUser(a orgproj.Actor) *obj {
-	html, av := webURL+a.Login, avatar(a.ID)
-	if slug, ok := strings.CutSuffix(a.Login, orgdomain.BotSuffix); ok && a.Kind == orgproj.KindBot {
-		html, av = webURL+"apps/"+slug, urls.AppAvatar(a.ID, nil)
-	}
+	html, av := accountPage(a)
 	o := newObj().
 		set("login", a.Login).set("id", a.ID).set("node_id", x.accountNode(a)).
 		set("avatar_url", av).set("gravatar_id", gravatarID).
@@ -95,6 +92,14 @@ func (x *exchange) simpleUser(a orgproj.Actor) *obj {
 		o.set(t.field, x.userAPI(a)+t.suffix)
 	}
 	return o.set("type", a.Kind).set("user_view_type", userViewType).set("site_admin", siteAdmin(a))
+}
+
+// accountPage is an account's web page and avatar: a bot's are its App's.
+func accountPage(a orgproj.Actor) (html, av string) {
+	if slug, ok := strings.CutSuffix(a.Login, orgdomain.BotSuffix); ok && a.Kind == orgproj.KindBot {
+		return webURL + "apps/" + slug, urls.AppAvatar(a.ID, nil)
+	}
+	return webURL + a.Login, avatar(a.ID)
 }
 
 // permissions is the permissions object of a permission: cumulative flags

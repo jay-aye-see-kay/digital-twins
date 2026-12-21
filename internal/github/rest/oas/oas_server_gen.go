@@ -2589,6 +2589,15 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/compare/{basehead}
 	ReposCompareCommits(ctx context.Context, params ReposCompareCommitsParams) (ReposCompareCommitsRes, error)
+	// ReposCreateCommitStatus implements repos/create-commit-status operation.
+	//
+	// Users with push access in a repository can create commit statuses for a given SHA.
+	//
+	// Note: there is a limit of 1000 statuses per `sha` and `context` within a repository. Attempts to
+	// create more than 1000 statuses will result in a validation error.
+	//
+	// POST /repos/{owner}/{repo}/statuses/{sha}
+	ReposCreateCommitStatus(ctx context.Context, req *ReposCreateCommitStatusReq, params ReposCreateCommitStatusParams) (*StatusHeaders, error)
 	// ReposCreateForAuthenticatedUser implements repos/create-for-authenticated-user operation.
 	//
 	// Creates a new repository for the authenticated user.
@@ -2772,6 +2781,19 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/collaborators/{username}/permission
 	ReposGetCollaboratorPermissionLevel(ctx context.Context, params ReposGetCollaboratorPermissionLevelParams) (ReposGetCollaboratorPermissionLevelRes, error)
+	// ReposGetCombinedStatusForRef implements repos/get-combined-status-for-ref operation.
+	//
+	// Users with pull access in a repository can access a combined view of commit statuses for a given
+	// ref. The ref can be a SHA, a branch name, or a tag name.
+	//
+	// Additionally, a combined `state` is returned. The `state` is one of:
+	//
+	//  - failure if any of the contexts report as `error` or `failure`
+	//  - pending if there are no statuses or a context is `pending`
+	//  - success if the latest status for all contexts is `success`
+	//
+	// GET /repos/{owner}/{repo}/commits/{ref}/status
+	ReposGetCombinedStatusForRef(ctx context.Context, params ReposGetCombinedStatusForRefParams) (ReposGetCombinedStatusForRefRes, error)
 	// ReposGetCommit implements repos/get-commit operation.
 	//
 	// Returns the contents of a single commit reference. You must have `read` access for the repository to
@@ -2961,6 +2983,16 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/collaborators
 	ReposListCollaborators(ctx context.Context, params ReposListCollaboratorsParams) (ReposListCollaboratorsRes, error)
+	// ReposListCommitStatusesForRef implements repos/list-commit-statuses-for-ref operation.
+	//
+	// Users with pull access in a repository can view commit statuses for a given ref. The ref can be a
+	// SHA, a branch name, or a tag name. Statuses are returned in reverse chronological order. The first
+	// status in the list will be the latest one.
+	//
+	// This resource is also available via a legacy route: `GET /repos/:owner/:repo/statuses/:ref`.
+	//
+	// GET /repos/{owner}/{repo}/commits/{ref}/statuses
+	ReposListCommitStatusesForRef(ctx context.Context, params ReposListCommitStatusesForRefParams) (ReposListCommitStatusesForRefRes, error)
 	// ReposListCommits implements repos/list-commits operation.
 	//
 	// Signature verification object

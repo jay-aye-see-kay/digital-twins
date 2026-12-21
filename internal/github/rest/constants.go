@@ -125,6 +125,9 @@ func prSafe() []string {
 		"review_comment_edited", "review_comment_deleted", "reaction_added", "reaction_removed",
 		// Card 125: a viewer's mark on a changed file is their own state.
 		"pr_file_viewed", "pr_file_unviewed",
+		// Card 139: a commit status is the commit's, not the repository's or
+		// an account's.
+		"status_posted",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

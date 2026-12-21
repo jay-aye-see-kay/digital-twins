@@ -1970,3 +1970,23 @@ PullRequestReview.onBehalfOf
 RequestReviewsPayload.requestedReviewersEdge
 RequestReviewsByLoginPayload.requestedReviewersEdge
 RerequestReviewsPayload.requestedReviewersEdge
+
+# Card 139: commit statuses, whoever posts them (docs/checks.md).
+# Status.combinedContexts waits for card 142, StatusContext.isRequired for
+# card 144.
+Commit.status
+Status.id
+Status.state
+Status.contexts
+Status.context
+Status.commit
+StatusContext.id
+StatusContext.state
+StatusContext.context
+StatusContext.description
+StatusContext.targetUrl
+StatusContext.avatarUrl
+StatusContext.creator
+StatusContext.createdAt
+StatusContext.updatedAt
+StatusContext.commit

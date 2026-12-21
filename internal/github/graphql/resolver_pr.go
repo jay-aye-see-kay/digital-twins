@@ -757,7 +757,7 @@ func (cr commitResolver) Authors(ctx context.Context, obj *model.Commit, after, 
 // pullNodeKind says whether a node ID is one of the pull request domain's: of
 // a kind made of [0, repository, ID] that the twin resolves (resolved), or of
 // a kind it knows and doesn't resolve by node ID yet (commits, reactions and
-// the entries of a commit list).
+// the entries of a commit list, statuses and a commit's Status: card 139).
 func pullNodeKind(id string) (kind ids.Kind, resolved, ok bool) {
 	prefix, _, found := strings.Cut(id, "_")
 	if !found {
@@ -768,7 +768,7 @@ func pullNodeKind(id string) (kind ids.Kind, resolved, ok bool) {
 			return k, true, true
 		}
 	}
-	for _, k := range []ids.Kind{ids.Reaction, ids.PullRequestCommit, ids.Commit} {
+	for _, k := range []ids.Kind{ids.Reaction, ids.PullRequestCommit, ids.Commit, ids.StatusContext, ids.Status} {
 		if string(k) == prefix {
 			return k, false, true
 		}

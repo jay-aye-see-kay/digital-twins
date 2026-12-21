@@ -18389,6 +18389,116 @@ func (s *Server) handleReposCompareCommitsRequest(args [3]string, argsEscaped bo
 	}
 }
 
+// handleReposCreateCommitStatusRequest handles repos/create-commit-status operation.
+//
+// Users with push access in a repository can create commit statuses for a given SHA.
+//
+// Note: there is a limit of 1000 statuses per `sha` and `context` within a repository. Attempts to
+// create more than 1000 statuses will result in a validation error.
+//
+// POST /repos/{owner}/{repo}/statuses/{sha}
+func (s *Server) handleReposCreateCommitStatusRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateCommitStatusOperation,
+			ID:   "repos/create-commit-status",
+		}
+	)
+	params, err := decodeReposCreateCommitStatusParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateCommitStatusRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *StatusHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateCommitStatusOperation,
+			OperationSummary: "Create a commit status",
+			OperationID:      "repos/create-commit-status",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "sha",
+					In:   "path",
+				}: params.Sha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposCreateCommitStatusReq
+			Params   = ReposCreateCommitStatusParams
+			Response = *StatusHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateCommitStatusParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateCommitStatus(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateCommitStatus(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateCommitStatusResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCreateForAuthenticatedUserRequest handles repos/create-for-authenticated-user operation.
 //
 // Creates a new repository for the authenticated user.
@@ -19901,6 +20011,113 @@ func (s *Server) handleReposGetCollaboratorPermissionLevelRequest(args [3]string
 	}
 }
 
+// handleReposGetCombinedStatusForRefRequest handles repos/get-combined-status-for-ref operation.
+//
+// Users with pull access in a repository can access a combined view of commit statuses for a given
+// ref. The ref can be a SHA, a branch name, or a tag name.
+//
+// Additionally, a combined `state` is returned. The `state` is one of:
+//
+//   - failure if any of the contexts report as `error` or `failure`
+//   - pending if there are no statuses or a context is `pending`
+//   - success if the latest status for all contexts is `success`
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/status
+func (s *Server) handleReposGetCombinedStatusForRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetCombinedStatusForRefOperation,
+			ID:   "repos/get-combined-status-for-ref",
+		}
+	)
+	params, err := decodeReposGetCombinedStatusForRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetCombinedStatusForRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetCombinedStatusForRefOperation,
+			OperationSummary: "Get the combined status for a specific reference",
+			OperationID:      "repos/get-combined-status-for-ref",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetCombinedStatusForRefParams
+			Response = ReposGetCombinedStatusForRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetCombinedStatusForRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetCombinedStatusForRef(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetCombinedStatusForRef(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetCombinedStatusForRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetCommitRequest handles repos/get-commit operation.
 //
 // Returns the contents of a single commit reference. You must have `read` access for the repository to
@@ -20807,6 +21024,110 @@ func (s *Server) handleReposListCollaboratorsRequest(args [2]string, argsEscaped
 	}
 
 	if err := encodeReposListCollaboratorsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListCommitStatusesForRefRequest handles repos/list-commit-statuses-for-ref operation.
+//
+// Users with pull access in a repository can view commit statuses for a given ref. The ref can be a
+// SHA, a branch name, or a tag name. Statuses are returned in reverse chronological order. The first
+// status in the list will be the latest one.
+//
+// This resource is also available via a legacy route: `GET /repos/:owner/:repo/statuses/:ref`.
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/statuses
+func (s *Server) handleReposListCommitStatusesForRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListCommitStatusesForRefOperation,
+			ID:   "repos/list-commit-statuses-for-ref",
+		}
+	)
+	params, err := decodeReposListCommitStatusesForRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposListCommitStatusesForRefRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListCommitStatusesForRefOperation,
+			OperationSummary: "List commit statuses for a reference",
+			OperationID:      "repos/list-commit-statuses-for-ref",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListCommitStatusesForRefParams
+			Response = ReposListCommitStatusesForRefRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListCommitStatusesForRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListCommitStatusesForRef(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListCommitStatusesForRef(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListCommitStatusesForRefResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

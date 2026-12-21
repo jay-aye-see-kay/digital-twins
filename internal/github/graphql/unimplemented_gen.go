@@ -199,6 +199,18 @@ func (Unimplemented) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
 // UnimplementedReviewDismissedEvent answers "not implemented" for every field of ReviewDismissedEvent.
 type UnimplementedReviewDismissedEvent struct{}
 
+// Status returns exec.StatusResolver implementation.
+func (Unimplemented) Status() exec.StatusResolver { return UnimplementedStatus{} }
+
+// UnimplementedStatus answers "not implemented" for every field of Status.
+type UnimplementedStatus struct{}
+
+// StatusContext returns exec.StatusContextResolver implementation.
+func (Unimplemented) StatusContext() exec.StatusContextResolver { return UnimplementedStatusContext{} }
+
+// UnimplementedStatusContext answers "not implemented" for every field of StatusContext.
+type UnimplementedStatusContext struct{}
+
 // Tag returns exec.TagResolver implementation.
 func (Unimplemented) Tag() exec.TagResolver { return UnimplementedTag{} }
 
@@ -305,6 +317,10 @@ func (UnimplementedCommit) Repository(ctx context.Context, obj *model.Commit) (*
 }
 func (UnimplementedCommit) Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error) {
 	var zero model.GitSignature
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) Status(ctx context.Context, obj *model.Commit) (*model.Status, error) {
+	var zero *model.Status
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error) {
@@ -2536,6 +2552,14 @@ func (UnimplementedRerequestReviewsPayload) RequestedReviewersEdge(ctx context.C
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
+	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedStatus) Context(ctx context.Context, obj *model.Status, name string) (*model.StatusContext, error) {
+	var zero *model.StatusContext
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedStatusContext) AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error) {
 	var zero *string
 	return zero, notImplemented(ctx)
 }

@@ -45,7 +45,7 @@ The actor is always recorded. A repository the actor can't see is unknown (`ErrR
 
 | Event | Actor needs | Notes |
 | --- | --- | --- |
-| `status_posted` (repo, sha, state, context, description, target URL) | write (a user, or an App with `statuses:write`) | the SHA must be a commit of the repository (422 otherwise); at most 1000 statuses per SHA and context (the 1001st is a 422) |
+| `status_posted` (repo, sha, state, context, description, target URL) | write (a user, or an App with `statuses:write`) | **Built** (card 139, in `prdomain`: it needs the git store; [checks](checks.md)). The SHA must be a commit of the repository (422 otherwise); at most 1000 statuses per SHA and context, contexts ignoring case (the 1001st is a 422) |
 | `check_suite_created` (repo, head SHA, App; for Actions a workflow path and name, event, run number) | an App installation with `checks:write`; Actions through the control plane and seed only | one per App per head SHA, unless that App's suites were rerequested (a new one?); open question C4 |
 | `check_run_created` (repo, head SHA, name, status, conclusion, times, details URL, external ID, output, actions) | an App installation with `checks:write` | joins the App's suite for the SHA, making it if there is none (`auto_trigger_checks` doesn't matter here). A conclusion makes it `completed`; `completed` needs a conclusion; at most 50 annotations a request; 1000 runs of one name per suite |
 | `check_run_updated` (run, the fields given, more annotations) | the App that made it | annotations are appended, not replaced; a completed run can be updated (believed) |
@@ -63,7 +63,7 @@ All computed in the tick, never stored in events.
 
 - **A suite's status** is `queued` while no run has started, `in_progress` while any run hasn't completed, else `completed`, and its conclusion is then the most severe of its runs' by `action_required`, `cancelled`, `timed_out`, `failure`, `neutral`, `success`, `skipped`, `stale` (believed: the order of GitHub's check suite webhook docs; open question C1). A rerequest overrides it to `queued` until a run changes.
 - **A stale run.** A run not completed 14 days after it was made reads conclusion `stale` and status `completed` (GitHub's docs). A visibility rule on the simulated clock, not a background job, like `mergeable`'s delay.
-- **The combined status** (REST): the latest status of each context, and `failure` if any is `error` or `failure`, else `pending` if any is `pending` or there are none, else `success` (the operation's description).
+- **The combined status** (REST; built, card 139, `prproj.Combine`, also `Commit.status`): the latest status of each context, contexts compared ignoring case, and `failure` if any is `error` or `failure`, else `pending` if any is `pending` or there are none, else `success` (the operation's description).
 - **The rollup** (GraphQL `StatusCheckRollup`): its contexts are the latest status per context and the latest run per name per suite (a rerun hides the run it replaced); its `state` is `FAILURE` or `ERROR` if a status is, or a completed run's conclusion is `failure`, `timed_out`, `cancelled`, `action_required` or `startup_failure`; else `PENDING` if a status is pending or a run isn't completed; else `SUCCESS` (`neutral` and `skipped` pass). `EXPECTED` is a required context that hasn't reported (believed; C2). A commit with no status and no run has a null rollup, and a null `Commit.status` (C3).
 - **Counts by state** (`checkRunCountsByState`, `statusContextCountsByState`): over the rollup's contexts, a run counted by its conclusion when completed and by its status otherwise; states with no context are left out (believed; C5).
 - **`isRequired`** (`pullRequestId` or `pullRequestNumber`): whether the pull request's base branch rule requires this context (a status's `context`, a run's `name`), and if the rule names an App, whether this run is that App's. Without a pull request argument it is false (believed). REST's combined status entries carry a nullable `required` (C6).
@@ -87,13 +87,13 @@ A `ref` in REST is a SHA, a branch or a tag, resolved as the commits API does ([
 
 Reads need read on the repository: anonymous on a public one, and a 404 on a private one the viewer can't see, as for commits. An App's token needs `checks:read` or `statuses:read` (the reader App has read on everything, [test org](test-org.md)). Writes:
 
-- **A status** needs write; read-only gets 404 on a private repository and 403 on a public one (believed, as other writes; card 139 checks the issues domain's precedent).
+- **A status** needs write; read-only gets 404 on a private repository and 403 on a public one (believed, as other writes). Built (card 139): the 404; the public repository's 403 is a named 501 until card 147 records its wording.
 - **A check run or suite** from a user's token is 403 `You must authenticate via a GitHub App.` (believed wording); from an App without `checks:write`, 403 `Resource not accessible by integration`; updating another App's run is 404 (believed).
 - **Preferences** need admin.
 
 ## updatedAt
 
-A status or a check run does not bump its pull request's `updatedAt` (believed; [updatedAt](domain-pull-requests.md#updatedat), C9). A status's `updated_at` is its `created_at`. A suite's `updated_at` moves with its runs (believed). A check run has no `updated_at`.
+A status (built, card 139) or a check run does not bump its pull request's `updatedAt` (believed; [updatedAt](domain-pull-requests.md#updatedat), C9). A status's `updated_at` is its `created_at`. A suite's `updated_at` moves with its runs (believed). A check run has no `updated_at`.
 
 ## Ordering and pagination
 

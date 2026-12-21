@@ -7437,11 +7437,13 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
+func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
+func (*BasicError) reposListCommitStatusesForRefRes()               {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
@@ -8012,6 +8014,90 @@ func (s *CollaboratorPermissions) SetMaintain(val OptBool) {
 func (s *CollaboratorPermissions) SetAdmin(val bool) {
 	s.Admin = val
 }
+
+// Combined Commit Status.
+// Ref: #/components/schemas/combined-commit-status
+type CombinedCommitStatus struct {
+	State      string               `json:"state"`
+	Statuses   []SimpleCommitStatus `json:"statuses"`
+	Sha        string               `json:"sha"`
+	TotalCount int                  `json:"total_count"`
+	Repository MinimalRepository    `json:"repository"`
+	CommitURL  string               `json:"commit_url"`
+	URL        string               `json:"url"`
+}
+
+// GetState returns the value of State.
+func (s *CombinedCommitStatus) GetState() string {
+	return s.State
+}
+
+// GetStatuses returns the value of Statuses.
+func (s *CombinedCommitStatus) GetStatuses() []SimpleCommitStatus {
+	return s.Statuses
+}
+
+// GetSha returns the value of Sha.
+func (s *CombinedCommitStatus) GetSha() string {
+	return s.Sha
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *CombinedCommitStatus) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetRepository returns the value of Repository.
+func (s *CombinedCommitStatus) GetRepository() MinimalRepository {
+	return s.Repository
+}
+
+// GetCommitURL returns the value of CommitURL.
+func (s *CombinedCommitStatus) GetCommitURL() string {
+	return s.CommitURL
+}
+
+// GetURL returns the value of URL.
+func (s *CombinedCommitStatus) GetURL() string {
+	return s.URL
+}
+
+// SetState sets the value of State.
+func (s *CombinedCommitStatus) SetState(val string) {
+	s.State = val
+}
+
+// SetStatuses sets the value of Statuses.
+func (s *CombinedCommitStatus) SetStatuses(val []SimpleCommitStatus) {
+	s.Statuses = val
+}
+
+// SetSha sets the value of Sha.
+func (s *CombinedCommitStatus) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *CombinedCommitStatus) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *CombinedCommitStatus) SetRepository(val MinimalRepository) {
+	s.Repository = val
+}
+
+// SetCommitURL sets the value of CommitURL.
+func (s *CombinedCommitStatus) SetCommitURL(val string) {
+	s.CommitURL = val
+}
+
+// SetURL sets the value of URL.
+func (s *CombinedCommitStatus) SetURL(val string) {
+	s.URL = val
+}
+
+func (*CombinedCommitStatus) reposGetCombinedStatusForRefRes() {}
 
 // Commit.
 // Ref: #/components/schemas/commit
@@ -50085,6 +50171,117 @@ func (s ReposCompareCommitsOKApplicationVndGithubPatch) Read(p []byte) (n int, e
 
 func (*ReposCompareCommitsOKApplicationVndGithubPatch) reposCompareCommitsRes() {}
 
+type ReposCreateCommitStatusReq struct {
+	// The state of the status.
+	State ReposCreateCommitStatusReqState `json:"state"`
+	// The target URL to associate with this status. This URL will be linked from the GitHub UI to allow
+	// users to easily see the source of the status. For example, if your continuous integration system is
+	// posting build status, you would want to provide the deep link for the build output for this specific
+	// SHA: `http://ci.example.com/user/repo/build/sha`.
+	TargetURL OptNilString `json:"target_url"`
+	// A short description of the status.
+	Description OptNilString `json:"description"`
+	// A string label to differentiate this status from the status of other systems. This field is
+	// case-insensitive.
+	Context OptString `json:"context"`
+}
+
+// GetState returns the value of State.
+func (s *ReposCreateCommitStatusReq) GetState() ReposCreateCommitStatusReqState {
+	return s.State
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *ReposCreateCommitStatusReq) GetTargetURL() OptNilString {
+	return s.TargetURL
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateCommitStatusReq) GetDescription() OptNilString {
+	return s.Description
+}
+
+// GetContext returns the value of Context.
+func (s *ReposCreateCommitStatusReq) GetContext() OptString {
+	return s.Context
+}
+
+// SetState sets the value of State.
+func (s *ReposCreateCommitStatusReq) SetState(val ReposCreateCommitStatusReqState) {
+	s.State = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *ReposCreateCommitStatusReq) SetTargetURL(val OptNilString) {
+	s.TargetURL = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateCommitStatusReq) SetDescription(val OptNilString) {
+	s.Description = val
+}
+
+// SetContext sets the value of Context.
+func (s *ReposCreateCommitStatusReq) SetContext(val OptString) {
+	s.Context = val
+}
+
+// The state of the status.
+type ReposCreateCommitStatusReqState string
+
+const (
+	ReposCreateCommitStatusReqStateError   ReposCreateCommitStatusReqState = "error"
+	ReposCreateCommitStatusReqStateFailure ReposCreateCommitStatusReqState = "failure"
+	ReposCreateCommitStatusReqStatePending ReposCreateCommitStatusReqState = "pending"
+	ReposCreateCommitStatusReqStateSuccess ReposCreateCommitStatusReqState = "success"
+)
+
+// AllValues returns all ReposCreateCommitStatusReqState values.
+func (ReposCreateCommitStatusReqState) AllValues() []ReposCreateCommitStatusReqState {
+	return []ReposCreateCommitStatusReqState{
+		ReposCreateCommitStatusReqStateError,
+		ReposCreateCommitStatusReqStateFailure,
+		ReposCreateCommitStatusReqStatePending,
+		ReposCreateCommitStatusReqStateSuccess,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReposCreateCommitStatusReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case ReposCreateCommitStatusReqStateError:
+		return []byte(s), nil
+	case ReposCreateCommitStatusReqStateFailure:
+		return []byte(s), nil
+	case ReposCreateCommitStatusReqStatePending:
+		return []byte(s), nil
+	case ReposCreateCommitStatusReqStateSuccess:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReposCreateCommitStatusReqState) UnmarshalText(data []byte) error {
+	switch ReposCreateCommitStatusReqState(data) {
+	case ReposCreateCommitStatusReqStateError:
+		*s = ReposCreateCommitStatusReqStateError
+		return nil
+	case ReposCreateCommitStatusReqStateFailure:
+		*s = ReposCreateCommitStatusReqStateFailure
+		return nil
+	case ReposCreateCommitStatusReqStatePending:
+		*s = ReposCreateCommitStatusReqStatePending
+		return nil
+	case ReposCreateCommitStatusReqStateSuccess:
+		*s = ReposCreateCommitStatusReqStateSuccess
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ReposCreateForAuthenticatedUserApplicationJSONBadRequest BasicError
 
 func (*ReposCreateForAuthenticatedUserApplicationJSONBadRequest) reposCreateForAuthenticatedUserRes() {
@@ -51924,6 +52121,34 @@ func (s *ReposListCollaboratorsOKHeaders) SetResponse(val []Collaborator) {
 }
 
 func (*ReposListCollaboratorsOKHeaders) reposListCollaboratorsRes() {}
+
+// ReposListCommitStatusesForRefOKHeaders wraps []Status with response headers.
+type ReposListCommitStatusesForRefOKHeaders struct {
+	Link     OptString
+	Response []Status
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListCommitStatusesForRefOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListCommitStatusesForRefOKHeaders) GetResponse() []Status {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListCommitStatusesForRefOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListCommitStatusesForRefOKHeaders) SetResponse(val []Status) {
+	s.Response = val
+}
+
+func (*ReposListCommitStatusesForRefOKHeaders) reposListCommitStatusesForRefRes() {}
 
 type ReposListCommitsApplicationJSONBadRequest BasicError
 
@@ -56804,6 +57029,120 @@ func (s *ShortBranchCommit) SetURL(val string) {
 	s.URL = val
 }
 
+// Ref: #/components/schemas/simple-commit-status
+type SimpleCommitStatus struct {
+	Description NilString `json:"description"`
+	ID          int       `json:"id"`
+	NodeID      string    `json:"node_id"`
+	State       string    `json:"state"`
+	Context     string    `json:"context"`
+	TargetURL   NilString `json:"target_url"`
+	AvatarURL   NilString `json:"avatar_url"`
+	URL         string    `json:"url"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// GetDescription returns the value of Description.
+func (s *SimpleCommitStatus) GetDescription() NilString {
+	return s.Description
+}
+
+// GetID returns the value of ID.
+func (s *SimpleCommitStatus) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *SimpleCommitStatus) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetState returns the value of State.
+func (s *SimpleCommitStatus) GetState() string {
+	return s.State
+}
+
+// GetContext returns the value of Context.
+func (s *SimpleCommitStatus) GetContext() string {
+	return s.Context
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *SimpleCommitStatus) GetTargetURL() NilString {
+	return s.TargetURL
+}
+
+// GetAvatarURL returns the value of AvatarURL.
+func (s *SimpleCommitStatus) GetAvatarURL() NilString {
+	return s.AvatarURL
+}
+
+// GetURL returns the value of URL.
+func (s *SimpleCommitStatus) GetURL() string {
+	return s.URL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *SimpleCommitStatus) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *SimpleCommitStatus) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetDescription sets the value of Description.
+func (s *SimpleCommitStatus) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetID sets the value of ID.
+func (s *SimpleCommitStatus) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *SimpleCommitStatus) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetState sets the value of State.
+func (s *SimpleCommitStatus) SetState(val string) {
+	s.State = val
+}
+
+// SetContext sets the value of Context.
+func (s *SimpleCommitStatus) SetContext(val string) {
+	s.Context = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *SimpleCommitStatus) SetTargetURL(val NilString) {
+	s.TargetURL = val
+}
+
+// SetAvatarURL sets the value of AvatarURL.
+func (s *SimpleCommitStatus) SetAvatarURL(val NilString) {
+	s.AvatarURL = val
+}
+
+// SetURL sets the value of URL.
+func (s *SimpleCommitStatus) SetURL(val string) {
+	s.URL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *SimpleCommitStatus) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *SimpleCommitStatus) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
 // A GitHub user.
 // Ref: #/components/schemas/simple-user
 type SimpleUser struct {
@@ -57084,6 +57423,158 @@ func (s *StargazerHistory) SetTotal(val int) {
 // SetWeek sets the value of Week.
 func (s *StargazerHistory) SetWeek(val int) {
 	s.Week = val
+}
+
+// The status of a commit.
+// Ref: #/components/schemas/status
+type Status struct {
+	URL         string                `json:"url"`
+	AvatarURL   NilString             `json:"avatar_url"`
+	ID          int                   `json:"id"`
+	NodeID      string                `json:"node_id"`
+	State       string                `json:"state"`
+	Description NilString             `json:"description"`
+	TargetURL   NilString             `json:"target_url"`
+	Context     string                `json:"context"`
+	CreatedAt   string                `json:"created_at"`
+	UpdatedAt   string                `json:"updated_at"`
+	Creator     NilNullableSimpleUser `json:"creator"`
+}
+
+// GetURL returns the value of URL.
+func (s *Status) GetURL() string {
+	return s.URL
+}
+
+// GetAvatarURL returns the value of AvatarURL.
+func (s *Status) GetAvatarURL() NilString {
+	return s.AvatarURL
+}
+
+// GetID returns the value of ID.
+func (s *Status) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Status) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetState returns the value of State.
+func (s *Status) GetState() string {
+	return s.State
+}
+
+// GetDescription returns the value of Description.
+func (s *Status) GetDescription() NilString {
+	return s.Description
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *Status) GetTargetURL() NilString {
+	return s.TargetURL
+}
+
+// GetContext returns the value of Context.
+func (s *Status) GetContext() string {
+	return s.Context
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Status) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Status) GetUpdatedAt() string {
+	return s.UpdatedAt
+}
+
+// GetCreator returns the value of Creator.
+func (s *Status) GetCreator() NilNullableSimpleUser {
+	return s.Creator
+}
+
+// SetURL sets the value of URL.
+func (s *Status) SetURL(val string) {
+	s.URL = val
+}
+
+// SetAvatarURL sets the value of AvatarURL.
+func (s *Status) SetAvatarURL(val NilString) {
+	s.AvatarURL = val
+}
+
+// SetID sets the value of ID.
+func (s *Status) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Status) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetState sets the value of State.
+func (s *Status) SetState(val string) {
+	s.State = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Status) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *Status) SetTargetURL(val NilString) {
+	s.TargetURL = val
+}
+
+// SetContext sets the value of Context.
+func (s *Status) SetContext(val string) {
+	s.Context = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Status) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Status) SetUpdatedAt(val string) {
+	s.UpdatedAt = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *Status) SetCreator(val NilNullableSimpleUser) {
+	s.Creator = val
+}
+
+// StatusHeaders wraps Status with response headers.
+type StatusHeaders struct {
+	Location OptString
+	Response Status
+}
+
+// GetLocation returns the value of Location.
+func (s *StatusHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *StatusHeaders) GetResponse() Status {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *StatusHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *StatusHeaders) SetResponse(val Status) {
+	s.Response = val
 }
 
 // Ref: #/components/schemas/sub-issues-summary

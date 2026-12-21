@@ -27,7 +27,7 @@ import "slices"
 // of the opening event's sequence, a plain issue's as a pull request's, so
 // issue IDs rise with the numbers they were opened with.
 func schema() []string {
-	return slices.Concat(gitTables(), gitRefTables(), refTables(), repoTables(), pullTables(), issueTables(), pullIndexes(), lagTables(), testMergeTables(), attachmentTables(), conversationTables(), reviewTables(), reactionTables(), goneIssueTables(), goneMilestoneTables(), mentionTables(), subscriptionTables(), fileViewTables(), issueCommentTables(), issueLinkTables(), issueEventTables(), closingTables(), onBehalfTables())
+	return slices.Concat(gitTables(), gitRefTables(), refTables(), repoTables(), pullTables(), issueTables(), pullIndexes(), lagTables(), testMergeTables(), attachmentTables(), conversationTables(), reviewTables(), reactionTables(), goneIssueTables(), goneMilestoneTables(), mentionTables(), subscriptionTables(), fileViewTables(), statusTables(), issueCommentTables(), issueLinkTables(), issueEventTables(), closingTables(), onBehalfTables())
 }
 
 // issueTables are the issues: one row per number of a repository.

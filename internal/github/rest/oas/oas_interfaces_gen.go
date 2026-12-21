@@ -593,6 +593,10 @@ type ReposGetCollaboratorPermissionLevelRes interface {
 	reposGetCollaboratorPermissionLevelRes()
 }
 
+type ReposGetCombinedStatusForRefRes interface {
+	reposGetCombinedStatusForRefRes()
+}
+
 type ReposGetCommitRes interface {
 	reposGetCommitRes()
 }
@@ -627,6 +631,10 @@ type ReposListBranchesRes interface {
 
 type ReposListCollaboratorsRes interface {
 	reposListCollaboratorsRes()
+}
+
+type ReposListCommitStatusesForRefRes interface {
+	reposListCommitStatusesForRefRes()
 }
 
 type ReposListCommitsRes interface {

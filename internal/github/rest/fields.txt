@@ -284,3 +284,8 @@ commit-search-result-item.commit: url author committer message comment_count tre
 commit-search-result-item.commit.author: name email date
 commit-search-result-item.commit.tree: sha url
 commit-search-result-item.parents: sha url html_url
+# Commit statuses (card 139, docs/checks.md). simple-commit-status's
+# required is left out: whether a context is required is card 144's (C6).
+status: url avatar_url id node_id state description target_url context created_at updated_at creator
+combined-commit-status: state statuses sha total_count repository commit_url url
+simple-commit-status: description id node_id state context target_url avatar_url url created_at updated_at
