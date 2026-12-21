@@ -135,7 +135,7 @@ The work is heading through the domain milestones in [tasks/milestones.md](tasks
     mise run fidelity # the replay against real GitHub's recordings: fidelity per area, divergences by root cause
     mise run mutants  # the agreement suite's mutation gate: about 50 minutes and most of the machine; main session only, every 10 to 20 cards
 
-Tools come from the Nix flake's dev shell (`nix develop`, or direnv with `.envrc`), pinned by `flake.lock`; [mise](https://mise.jdx.dev) is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`. There is no CI yet.
+Tools come from the Nix flake's dev shell (`nix develop`, or direnv with `.envrc`), pinned by `flake.lock`; [mise](https://mise.jdx.dev) is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`. CI smoke-tests images on main and runs the release gate on version tags.
 
 `mise run mutants` is expensive (about 50 minutes, most of the machine's cores) and is never run per card. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate in batches, every 10 to 20 cards (sooner if several such cards pile up), and commits `scores.txt`: `check` must keep killing every mutant `verify` kills ([agreement meters](docs/mutation.md)). **A subagent never runs it**, not even `-only`. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set.
 
@@ -153,7 +153,7 @@ Errors are sentinels (`var ErrX = errors.New(...)`), wrapped with `%w` and check
 
 - [Initial brief](docs/initial-brief.md): the original design brief, from a conversation before any code. It records the original intent and reasoning (options considered, open questions), but some details are already superseded: it describes holdout scenarios, and a v1 scoped to what one pipeline reads rather than to GitHub domains. Where it disagrees with this file or later decisions, they win.
 - [Tools and shipping](docs/tools-and-shipping.md): the 2026-12-10 decision: tools from a Nix flake (mise only runs tasks), and the twin as a single binary that uses the `git` it finds and degrades without it.
-- [Releasing](docs/releasing.md): alpha `v0.0.N` releases: `mise run release` gates and tags a commit locally, and a tag-triggered workflow (the only CI) gates it again, cross-compiles and publishes a GitHub pre-release.
+- [Releasing](docs/releasing.md): alpha `v0.0.N` releases: `mise run release` gates and tags a commit locally, and a tag-triggered workflow (alongside image publishing) gates it again, cross-compiles and publishes a GitHub pre-release.
 - [Test org setup](docs/test-org-setup.md): the handover for setting up the GitHub test org, personas and App by hand.
 - [Test org](docs/test-org.md): what exists in the `ghtwin-lab` test org, how each actor authenticates, and what we learned setting it up.
 - [Writes now](docs/writes-now.md): the 2026-12-03 decision that the twin takes writes, why, the milestone order, and what stays out.

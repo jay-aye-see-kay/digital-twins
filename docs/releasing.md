@@ -1,8 +1,8 @@
 # Releasing
 
-> How `github-twin` is released as alpha `v0.0.N` binaries on GitHub Releases: a local `mise run release` tags a commit, and a tag-triggered workflow gates, builds and publishes it. CI runs nothing else.
+> How `github-twin` is released as alpha `v0.0.N` binaries on GitHub Releases: a local `mise run release` tags a commit, and a tag-triggered workflow gates, builds and publishes it. Pushes to main also publish development images.
 
-Checks run locally while working (`mise run check`, `verify`). GitHub Actions runs only when a version tag is pushed, and only to gate and publish that release. Not every commit to main is released: you choose which, by tagging it.
+Checks run locally while working (`mise run check`, `verify`). Only version tags run the full release gate in Actions. Not every commit to main is released: you choose which, by tagging it.
 
 ```mermaid
 flowchart LR
@@ -41,10 +41,22 @@ The workflow runs the same script in the flake's dev shell on Linux, so the rele
 `.github/workflows/release.yml`, on a pushed `v*.*.*` tag:
 
 - `gate`: installs Nix, then `nix develop -c scripts/release/gate.sh`.
-- `publish` (only if `gate` passed): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/github-twin_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README) and `SHA256SUMS`. Then `gh release create` publishes them with generated notes. A `v0.*` tag is marked a pre-release.
+- `image`: after the gate, publish the versioned image as below.
+- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/github-twin_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README) and `SHA256SUMS`. Then `gh release create` publishes them with generated notes. A `v0.*` tag is marked a pre-release.
 
 A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`), fix, and release again, or release the next number.
 
 ## The binary
 
-`github-twin -version` prints the version it was built as (`dev` from `go build`), and startup logs it. It needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). There is no Docker image or Nix package yet.
+`github-twin -version` prints the version it was built as (`dev` from `go build`), and startup logs it. It needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). The container includes Git.
+
+## Container images
+
+`.github/workflows/image.yml` builds and tests Linux amd64 and arm64 natively. Each job packages the static binary with Git (including the HTTP backend) and the example world, checks the version, readiness, REST, Git refs and shutdown, then pushes by digest with provenance and an SBOM. Only after both jobs succeed does the workflow publish a multi-platform index at `ghcr.io/jay-aye-see-kay/github-twin`:
+
+- Push to main: `sha-<first 12 commit digits>` and, for the current tip, `edge`. These are smoke-tested, not release-gated.
+- Release workflow: the version tag, e.g. `v0.0.3`. For reproducible builds pin the index digest (`@sha256:…`) from the workflow summary, not a movable tag.
+
+The workflow uses its own token with `packages: write`. After first publication, check package settings and make the package public for anonymous pulls. Verify with a clean Docker config and `docker buildx imagetools inspect ghcr.io/jay-aye-see-kay/github-twin:edge`.
+
+The container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish port 8080 on loopback only. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes port 8080; override it if changing the internal port.

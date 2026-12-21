@@ -1,6 +1,5 @@
-# Releases github-twin when a version tag is pushed (docs/releasing.md). This is
-# the repository's only workflow: checks run locally while working, and here
-# only to gate a release. `mise run release` makes the tag.
+# Releases github-twin when a version tag is pushed (docs/releasing.md).
+# `mise run release` makes the tag.
 name: release
 
 on:
@@ -36,8 +35,15 @@ jobs:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: nix develop -c scripts/release/gate.sh
 
-  publish:
+  image:
     needs: gate
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+
+  publish:
+    needs: [gate, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

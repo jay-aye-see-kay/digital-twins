@@ -6,7 +6,15 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 ## Running the GitHub twin
 
-Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Or from source:
+Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Or run the [multi-platform image](docs/releasing.md#container-images) with Git and the example world included:
+
+    docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/jay-aye-see-kay/github-twin:edge
+
+Use a release tag or digest in tests. Keep the unauthenticated control plane on a trusted network. To load your own readable JSONL file:
+
+    docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/seed.jsonl:/seed.jsonl:ro" ghcr.io/jay-aye-see-kay/github-twin:edge -seed-file /seed.jsonl -clock wall
+
+Or from source:
 
     go run ./cmd/github-twin -seed-file internal/world/base.jsonl
 
@@ -41,7 +49,7 @@ Run `mise run contracts` in the dev shell for [offline workflow checks](docs/con
 | Code review | Request and remove reviewers; submit directly, publish or discard a pending review, and dismiss an approval | Current diff; no team request clearing |
 | Downloads | Follow archive and private file links locally | Local routing, not GitHub's redirect host |
 
-These checks exercise a seeded twin, not a production integration. Unsupported cases such as converting an issue into a pull request or changing its base are explicit, not simulated successes.
+These checks exercise a seeded twin, not a production integration. Unsupported cases such as converting an issue into a pull request are explicit, not simulated successes.
 
 ## Measuring fidelity
 
