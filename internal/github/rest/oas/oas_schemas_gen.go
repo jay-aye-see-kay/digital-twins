@@ -8250,6 +8250,428 @@ func (s *CheckRunStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+// A suite of checks performed on the code of a given code change.
+// Ref: #/components/schemas/check-suite
+type CheckSuite struct {
+	ID         int64     `json:"id"`
+	NodeID     string    `json:"node_id"`
+	HeadBranch NilString `json:"head_branch"`
+	// The SHA of the head commit that is being checked.
+	HeadSha string `json:"head_sha"`
+	// The phase of the lifecycle that the check suite is currently in. Statuses of waiting, requested, and
+	// pending are reserved for GitHub Actions check suites.
+	Status               NilCheckSuiteStatus     `json:"status"`
+	Conclusion           NilCheckSuiteConclusion `json:"conclusion"`
+	URL                  NilString               `json:"url"`
+	Before               NilString               `json:"before"`
+	After                NilString               `json:"after"`
+	PullRequests         []PullRequestMinimal    `json:"pull_requests"`
+	App                  NilNullableIntegration  `json:"app"`
+	Repository           MinimalRepository       `json:"repository"`
+	CreatedAt            NilDateTime             `json:"created_at"`
+	UpdatedAt            NilDateTime             `json:"updated_at"`
+	HeadCommit           SimpleCommit            `json:"head_commit"`
+	LatestCheckRunsCount int                     `json:"latest_check_runs_count"`
+	CheckRunsURL         string                  `json:"check_runs_url"`
+}
+
+// GetID returns the value of ID.
+func (s *CheckSuite) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *CheckSuite) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetHeadBranch returns the value of HeadBranch.
+func (s *CheckSuite) GetHeadBranch() NilString {
+	return s.HeadBranch
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *CheckSuite) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// GetStatus returns the value of Status.
+func (s *CheckSuite) GetStatus() NilCheckSuiteStatus {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *CheckSuite) GetConclusion() NilCheckSuiteConclusion {
+	return s.Conclusion
+}
+
+// GetURL returns the value of URL.
+func (s *CheckSuite) GetURL() NilString {
+	return s.URL
+}
+
+// GetBefore returns the value of Before.
+func (s *CheckSuite) GetBefore() NilString {
+	return s.Before
+}
+
+// GetAfter returns the value of After.
+func (s *CheckSuite) GetAfter() NilString {
+	return s.After
+}
+
+// GetPullRequests returns the value of PullRequests.
+func (s *CheckSuite) GetPullRequests() []PullRequestMinimal {
+	return s.PullRequests
+}
+
+// GetApp returns the value of App.
+func (s *CheckSuite) GetApp() NilNullableIntegration {
+	return s.App
+}
+
+// GetRepository returns the value of Repository.
+func (s *CheckSuite) GetRepository() MinimalRepository {
+	return s.Repository
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CheckSuite) GetCreatedAt() NilDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CheckSuite) GetUpdatedAt() NilDateTime {
+	return s.UpdatedAt
+}
+
+// GetHeadCommit returns the value of HeadCommit.
+func (s *CheckSuite) GetHeadCommit() SimpleCommit {
+	return s.HeadCommit
+}
+
+// GetLatestCheckRunsCount returns the value of LatestCheckRunsCount.
+func (s *CheckSuite) GetLatestCheckRunsCount() int {
+	return s.LatestCheckRunsCount
+}
+
+// GetCheckRunsURL returns the value of CheckRunsURL.
+func (s *CheckSuite) GetCheckRunsURL() string {
+	return s.CheckRunsURL
+}
+
+// SetID sets the value of ID.
+func (s *CheckSuite) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *CheckSuite) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetHeadBranch sets the value of HeadBranch.
+func (s *CheckSuite) SetHeadBranch(val NilString) {
+	s.HeadBranch = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *CheckSuite) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CheckSuite) SetStatus(val NilCheckSuiteStatus) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *CheckSuite) SetConclusion(val NilCheckSuiteConclusion) {
+	s.Conclusion = val
+}
+
+// SetURL sets the value of URL.
+func (s *CheckSuite) SetURL(val NilString) {
+	s.URL = val
+}
+
+// SetBefore sets the value of Before.
+func (s *CheckSuite) SetBefore(val NilString) {
+	s.Before = val
+}
+
+// SetAfter sets the value of After.
+func (s *CheckSuite) SetAfter(val NilString) {
+	s.After = val
+}
+
+// SetPullRequests sets the value of PullRequests.
+func (s *CheckSuite) SetPullRequests(val []PullRequestMinimal) {
+	s.PullRequests = val
+}
+
+// SetApp sets the value of App.
+func (s *CheckSuite) SetApp(val NilNullableIntegration) {
+	s.App = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *CheckSuite) SetRepository(val MinimalRepository) {
+	s.Repository = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CheckSuite) SetCreatedAt(val NilDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CheckSuite) SetUpdatedAt(val NilDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetHeadCommit sets the value of HeadCommit.
+func (s *CheckSuite) SetHeadCommit(val SimpleCommit) {
+	s.HeadCommit = val
+}
+
+// SetLatestCheckRunsCount sets the value of LatestCheckRunsCount.
+func (s *CheckSuite) SetLatestCheckRunsCount(val int) {
+	s.LatestCheckRunsCount = val
+}
+
+// SetCheckRunsURL sets the value of CheckRunsURL.
+func (s *CheckSuite) SetCheckRunsURL(val string) {
+	s.CheckRunsURL = val
+}
+
+type CheckSuiteConclusion string
+
+const (
+	CheckSuiteConclusionSuccess        CheckSuiteConclusion = "success"
+	CheckSuiteConclusionFailure        CheckSuiteConclusion = "failure"
+	CheckSuiteConclusionNeutral        CheckSuiteConclusion = "neutral"
+	CheckSuiteConclusionCancelled      CheckSuiteConclusion = "cancelled"
+	CheckSuiteConclusionSkipped        CheckSuiteConclusion = "skipped"
+	CheckSuiteConclusionTimedOut       CheckSuiteConclusion = "timed_out"
+	CheckSuiteConclusionActionRequired CheckSuiteConclusion = "action_required"
+	CheckSuiteConclusionStartupFailure CheckSuiteConclusion = "startup_failure"
+	CheckSuiteConclusionStale          CheckSuiteConclusion = "stale"
+)
+
+// AllValues returns all CheckSuiteConclusion values.
+func (CheckSuiteConclusion) AllValues() []CheckSuiteConclusion {
+	return []CheckSuiteConclusion{
+		CheckSuiteConclusionSuccess,
+		CheckSuiteConclusionFailure,
+		CheckSuiteConclusionNeutral,
+		CheckSuiteConclusionCancelled,
+		CheckSuiteConclusionSkipped,
+		CheckSuiteConclusionTimedOut,
+		CheckSuiteConclusionActionRequired,
+		CheckSuiteConclusionStartupFailure,
+		CheckSuiteConclusionStale,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CheckSuiteConclusion) MarshalText() ([]byte, error) {
+	switch s {
+	case CheckSuiteConclusionSuccess:
+		return []byte(s), nil
+	case CheckSuiteConclusionFailure:
+		return []byte(s), nil
+	case CheckSuiteConclusionNeutral:
+		return []byte(s), nil
+	case CheckSuiteConclusionCancelled:
+		return []byte(s), nil
+	case CheckSuiteConclusionSkipped:
+		return []byte(s), nil
+	case CheckSuiteConclusionTimedOut:
+		return []byte(s), nil
+	case CheckSuiteConclusionActionRequired:
+		return []byte(s), nil
+	case CheckSuiteConclusionStartupFailure:
+		return []byte(s), nil
+	case CheckSuiteConclusionStale:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CheckSuiteConclusion) UnmarshalText(data []byte) error {
+	switch CheckSuiteConclusion(data) {
+	case CheckSuiteConclusionSuccess:
+		*s = CheckSuiteConclusionSuccess
+		return nil
+	case CheckSuiteConclusionFailure:
+		*s = CheckSuiteConclusionFailure
+		return nil
+	case CheckSuiteConclusionNeutral:
+		*s = CheckSuiteConclusionNeutral
+		return nil
+	case CheckSuiteConclusionCancelled:
+		*s = CheckSuiteConclusionCancelled
+		return nil
+	case CheckSuiteConclusionSkipped:
+		*s = CheckSuiteConclusionSkipped
+		return nil
+	case CheckSuiteConclusionTimedOut:
+		*s = CheckSuiteConclusionTimedOut
+		return nil
+	case CheckSuiteConclusionActionRequired:
+		*s = CheckSuiteConclusionActionRequired
+		return nil
+	case CheckSuiteConclusionStartupFailure:
+		*s = CheckSuiteConclusionStartupFailure
+		return nil
+	case CheckSuiteConclusionStale:
+		*s = CheckSuiteConclusionStale
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Check suite configuration preferences for a repository.
+// Ref: #/components/schemas/check-suite-preference
+type CheckSuitePreference struct {
+	Preferences CheckSuitePreferencePreferences `json:"preferences"`
+	Repository  MinimalRepository               `json:"repository"`
+}
+
+// GetPreferences returns the value of Preferences.
+func (s *CheckSuitePreference) GetPreferences() CheckSuitePreferencePreferences {
+	return s.Preferences
+}
+
+// GetRepository returns the value of Repository.
+func (s *CheckSuitePreference) GetRepository() MinimalRepository {
+	return s.Repository
+}
+
+// SetPreferences sets the value of Preferences.
+func (s *CheckSuitePreference) SetPreferences(val CheckSuitePreferencePreferences) {
+	s.Preferences = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *CheckSuitePreference) SetRepository(val MinimalRepository) {
+	s.Repository = val
+}
+
+type CheckSuitePreferencePreferences struct {
+	AutoTriggerChecks []CheckSuitePreferencePreferencesAutoTriggerChecksItem `json:"auto_trigger_checks"`
+}
+
+// GetAutoTriggerChecks returns the value of AutoTriggerChecks.
+func (s *CheckSuitePreferencePreferences) GetAutoTriggerChecks() []CheckSuitePreferencePreferencesAutoTriggerChecksItem {
+	return s.AutoTriggerChecks
+}
+
+// SetAutoTriggerChecks sets the value of AutoTriggerChecks.
+func (s *CheckSuitePreferencePreferences) SetAutoTriggerChecks(val []CheckSuitePreferencePreferencesAutoTriggerChecksItem) {
+	s.AutoTriggerChecks = val
+}
+
+type CheckSuitePreferencePreferencesAutoTriggerChecksItem struct {
+	AppID   int  `json:"app_id"`
+	Setting bool `json:"setting"`
+}
+
+// GetAppID returns the value of AppID.
+func (s *CheckSuitePreferencePreferencesAutoTriggerChecksItem) GetAppID() int {
+	return s.AppID
+}
+
+// GetSetting returns the value of Setting.
+func (s *CheckSuitePreferencePreferencesAutoTriggerChecksItem) GetSetting() bool {
+	return s.Setting
+}
+
+// SetAppID sets the value of AppID.
+func (s *CheckSuitePreferencePreferencesAutoTriggerChecksItem) SetAppID(val int) {
+	s.AppID = val
+}
+
+// SetSetting sets the value of Setting.
+func (s *CheckSuitePreferencePreferencesAutoTriggerChecksItem) SetSetting(val bool) {
+	s.Setting = val
+}
+
+// The phase of the lifecycle that the check suite is currently in. Statuses of waiting, requested, and
+// pending are reserved for GitHub Actions check suites.
+type CheckSuiteStatus string
+
+const (
+	CheckSuiteStatusQueued     CheckSuiteStatus = "queued"
+	CheckSuiteStatusInProgress CheckSuiteStatus = "in_progress"
+	CheckSuiteStatusCompleted  CheckSuiteStatus = "completed"
+	CheckSuiteStatusWaiting    CheckSuiteStatus = "waiting"
+	CheckSuiteStatusRequested  CheckSuiteStatus = "requested"
+	CheckSuiteStatusPending    CheckSuiteStatus = "pending"
+)
+
+// AllValues returns all CheckSuiteStatus values.
+func (CheckSuiteStatus) AllValues() []CheckSuiteStatus {
+	return []CheckSuiteStatus{
+		CheckSuiteStatusQueued,
+		CheckSuiteStatusInProgress,
+		CheckSuiteStatusCompleted,
+		CheckSuiteStatusWaiting,
+		CheckSuiteStatusRequested,
+		CheckSuiteStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CheckSuiteStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case CheckSuiteStatusQueued:
+		return []byte(s), nil
+	case CheckSuiteStatusInProgress:
+		return []byte(s), nil
+	case CheckSuiteStatusCompleted:
+		return []byte(s), nil
+	case CheckSuiteStatusWaiting:
+		return []byte(s), nil
+	case CheckSuiteStatusRequested:
+		return []byte(s), nil
+	case CheckSuiteStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CheckSuiteStatus) UnmarshalText(data []byte) error {
+	switch CheckSuiteStatus(data) {
+	case CheckSuiteStatusQueued:
+		*s = CheckSuiteStatusQueued
+		return nil
+	case CheckSuiteStatusInProgress:
+		*s = CheckSuiteStatusInProgress
+		return nil
+	case CheckSuiteStatusCompleted:
+		*s = CheckSuiteStatusCompleted
+		return nil
+	case CheckSuiteStatusWaiting:
+		*s = CheckSuiteStatusWaiting
+		return nil
+	case CheckSuiteStatusRequested:
+		*s = CheckSuiteStatusRequested
+		return nil
+	case CheckSuiteStatusPending:
+		*s = CheckSuiteStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ChecksCreateReq struct {
 	// The name of the check. For example, "code-coverage".
 	Name string `json:"name"`
@@ -8862,6 +9284,29 @@ func (s *ChecksCreateReqStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+type ChecksCreateSuiteCreated CheckSuite
+
+func (*ChecksCreateSuiteCreated) checksCreateSuiteRes() {}
+
+type ChecksCreateSuiteOK CheckSuite
+
+func (*ChecksCreateSuiteOK) checksCreateSuiteRes() {}
+
+type ChecksCreateSuiteReq struct {
+	// The sha of the head commit.
+	HeadSha string `json:"head_sha"`
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *ChecksCreateSuiteReq) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *ChecksCreateSuiteReq) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
 // ChecksListAnnotationsOKHeaders wraps []CheckAnnotation with response headers.
 type ChecksListAnnotationsOKHeaders struct {
 	Link     OptString
@@ -8988,6 +9433,113 @@ func (s *ChecksListForSuiteOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *ChecksListForSuiteOKHeaders) SetResponse(val ChecksListForSuiteOK) {
 	s.Response = val
+}
+
+type ChecksListSuitesForRefOK struct {
+	TotalCount  int          `json:"total_count"`
+	CheckSuites []CheckSuite `json:"check_suites"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ChecksListSuitesForRefOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetCheckSuites returns the value of CheckSuites.
+func (s *ChecksListSuitesForRefOK) GetCheckSuites() []CheckSuite {
+	return s.CheckSuites
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ChecksListSuitesForRefOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetCheckSuites sets the value of CheckSuites.
+func (s *ChecksListSuitesForRefOK) SetCheckSuites(val []CheckSuite) {
+	s.CheckSuites = val
+}
+
+// ChecksListSuitesForRefOKHeaders wraps ChecksListSuitesForRefOK with response headers.
+type ChecksListSuitesForRefOKHeaders struct {
+	Link     OptString
+	Response ChecksListSuitesForRefOK
+}
+
+// GetLink returns the value of Link.
+func (s *ChecksListSuitesForRefOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ChecksListSuitesForRefOKHeaders) GetResponse() ChecksListSuitesForRefOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ChecksListSuitesForRefOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ChecksListSuitesForRefOKHeaders) SetResponse(val ChecksListSuitesForRefOK) {
+	s.Response = val
+}
+
+type ChecksRerequestRunForbidden BasicError
+
+func (*ChecksRerequestRunForbidden) checksRerequestRunRes() {}
+
+type ChecksRerequestRunNotFound BasicError
+
+func (*ChecksRerequestRunNotFound) checksRerequestRunRes() {}
+
+type ChecksRerequestRunUnprocessableEntity BasicError
+
+func (*ChecksRerequestRunUnprocessableEntity) checksRerequestRunRes() {}
+
+type ChecksSetSuitesPreferencesReq struct {
+	// Enables or disables automatic creation of CheckSuite events upon pushes to the repository. Enabled
+	// by default.
+	AutoTriggerChecks []ChecksSetSuitesPreferencesReqAutoTriggerChecksItem `json:"auto_trigger_checks"`
+}
+
+// GetAutoTriggerChecks returns the value of AutoTriggerChecks.
+func (s *ChecksSetSuitesPreferencesReq) GetAutoTriggerChecks() []ChecksSetSuitesPreferencesReqAutoTriggerChecksItem {
+	return s.AutoTriggerChecks
+}
+
+// SetAutoTriggerChecks sets the value of AutoTriggerChecks.
+func (s *ChecksSetSuitesPreferencesReq) SetAutoTriggerChecks(val []ChecksSetSuitesPreferencesReqAutoTriggerChecksItem) {
+	s.AutoTriggerChecks = val
+}
+
+type ChecksSetSuitesPreferencesReqAutoTriggerChecksItem struct {
+	// The `id` of the GitHub App.
+	AppID int `json:"app_id"`
+	// Set to `true` to enable automatic creation of CheckSuite events upon pushes to the repository, or
+	// `false` to disable them.
+	Setting bool `json:"setting"`
+}
+
+// GetAppID returns the value of AppID.
+func (s *ChecksSetSuitesPreferencesReqAutoTriggerChecksItem) GetAppID() int {
+	return s.AppID
+}
+
+// GetSetting returns the value of Setting.
+func (s *ChecksSetSuitesPreferencesReqAutoTriggerChecksItem) GetSetting() bool {
+	return s.Setting
+}
+
+// SetAppID sets the value of AppID.
+func (s *ChecksSetSuitesPreferencesReqAutoTriggerChecksItem) SetAppID(val int) {
+	s.AppID = val
+}
+
+// SetSetting sets the value of Setting.
+func (s *ChecksSetSuitesPreferencesReqAutoTriggerChecksItem) SetSetting(val bool) {
+	s.Setting = val
 }
 
 type ChecksUpdateReq struct {
@@ -11618,6 +12170,8 @@ func (s *Email) SetVisibility(val NilString) {
 // An object without any properties.
 // Ref: #/components/schemas/empty-object
 type EmptyObject struct{}
+
+func (*EmptyObject) checksRerequestRunRes() {}
 
 // Ref: #/components/responses/enterprise_team_unsupported
 type EnterpriseTeamUnsupported struct{}
@@ -24908,6 +25462,96 @@ func (o NilCheckRunConclusion) Or(d CheckRunConclusion) CheckRunConclusion {
 	return d
 }
 
+// NewNilCheckSuiteConclusion returns new NilCheckSuiteConclusion with value set to v.
+func NewNilCheckSuiteConclusion(v CheckSuiteConclusion) NilCheckSuiteConclusion {
+	return NilCheckSuiteConclusion{
+		Value: v,
+	}
+}
+
+// NilCheckSuiteConclusion is nullable CheckSuiteConclusion.
+type NilCheckSuiteConclusion struct {
+	Value CheckSuiteConclusion
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilCheckSuiteConclusion) SetTo(v CheckSuiteConclusion) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilCheckSuiteConclusion) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilCheckSuiteConclusion) SetToNull() {
+	o.Null = true
+	var v CheckSuiteConclusion
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilCheckSuiteConclusion) Get() (v CheckSuiteConclusion, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilCheckSuiteConclusion) Or(d CheckSuiteConclusion) CheckSuiteConclusion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilCheckSuiteStatus returns new NilCheckSuiteStatus with value set to v.
+func NewNilCheckSuiteStatus(v CheckSuiteStatus) NilCheckSuiteStatus {
+	return NilCheckSuiteStatus{
+		Value: v,
+	}
+}
+
+// NilCheckSuiteStatus is nullable CheckSuiteStatus.
+type NilCheckSuiteStatus struct {
+	Value CheckSuiteStatus
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilCheckSuiteStatus) SetTo(v CheckSuiteStatus) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilCheckSuiteStatus) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilCheckSuiteStatus) SetToNull() {
+	o.Null = true
+	var v CheckSuiteStatus
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilCheckSuiteStatus) Get() (v CheckSuiteStatus, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilCheckSuiteStatus) Or(d CheckSuiteStatus) CheckSuiteStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilCommitAuthor returns new NilCommitAuthor with value set to v.
 func NewNilCommitAuthor(v CommitAuthor) NilCommitAuthor {
 	return NilCommitAuthor{
@@ -25672,6 +26316,96 @@ func (o NilRepository) Get() (v Repository, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilRepository) Or(d Repository) Repository {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilSimpleCommitAuthor returns new NilSimpleCommitAuthor with value set to v.
+func NewNilSimpleCommitAuthor(v SimpleCommitAuthor) NilSimpleCommitAuthor {
+	return NilSimpleCommitAuthor{
+		Value: v,
+	}
+}
+
+// NilSimpleCommitAuthor is nullable SimpleCommitAuthor.
+type NilSimpleCommitAuthor struct {
+	Value SimpleCommitAuthor
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilSimpleCommitAuthor) SetTo(v SimpleCommitAuthor) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilSimpleCommitAuthor) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilSimpleCommitAuthor) SetToNull() {
+	o.Null = true
+	var v SimpleCommitAuthor
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilSimpleCommitAuthor) Get() (v SimpleCommitAuthor, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilSimpleCommitAuthor) Or(d SimpleCommitAuthor) SimpleCommitAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilSimpleCommitCommitter returns new NilSimpleCommitCommitter with value set to v.
+func NewNilSimpleCommitCommitter(v SimpleCommitCommitter) NilSimpleCommitCommitter {
+	return NilSimpleCommitCommitter{
+		Value: v,
+	}
+}
+
+// NilSimpleCommitCommitter is nullable SimpleCommitCommitter.
+type NilSimpleCommitCommitter struct {
+	Value SimpleCommitCommitter
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilSimpleCommitCommitter) SetTo(v SimpleCommitCommitter) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilSimpleCommitCommitter) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilSimpleCommitCommitter) SetToNull() {
+	o.Null = true
+	var v SimpleCommitCommitter
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilSimpleCommitCommitter) Get() (v SimpleCommitCommitter, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilSimpleCommitCommitter) Or(d SimpleCommitCommitter) SimpleCommitCommitter {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -59700,6 +60434,139 @@ func (s *ShortBranchCommit) SetSha(val string) {
 // SetURL sets the value of URL.
 func (s *ShortBranchCommit) SetURL(val string) {
 	s.URL = val
+}
+
+// A commit.
+// Ref: #/components/schemas/simple-commit
+type SimpleCommit struct {
+	// SHA for the commit.
+	ID string `json:"id"`
+	// SHA for the commit's tree.
+	TreeID string `json:"tree_id"`
+	// Message describing the purpose of the commit.
+	Message string `json:"message"`
+	// Timestamp of the commit.
+	Timestamp time.Time `json:"timestamp"`
+	// Information about the Git author.
+	Author NilSimpleCommitAuthor `json:"author"`
+	// Information about the Git committer.
+	Committer NilSimpleCommitCommitter `json:"committer"`
+}
+
+// GetID returns the value of ID.
+func (s *SimpleCommit) GetID() string {
+	return s.ID
+}
+
+// GetTreeID returns the value of TreeID.
+func (s *SimpleCommit) GetTreeID() string {
+	return s.TreeID
+}
+
+// GetMessage returns the value of Message.
+func (s *SimpleCommit) GetMessage() string {
+	return s.Message
+}
+
+// GetTimestamp returns the value of Timestamp.
+func (s *SimpleCommit) GetTimestamp() time.Time {
+	return s.Timestamp
+}
+
+// GetAuthor returns the value of Author.
+func (s *SimpleCommit) GetAuthor() NilSimpleCommitAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *SimpleCommit) GetCommitter() NilSimpleCommitCommitter {
+	return s.Committer
+}
+
+// SetID sets the value of ID.
+func (s *SimpleCommit) SetID(val string) {
+	s.ID = val
+}
+
+// SetTreeID sets the value of TreeID.
+func (s *SimpleCommit) SetTreeID(val string) {
+	s.TreeID = val
+}
+
+// SetMessage sets the value of Message.
+func (s *SimpleCommit) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTimestamp sets the value of Timestamp.
+func (s *SimpleCommit) SetTimestamp(val time.Time) {
+	s.Timestamp = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *SimpleCommit) SetAuthor(val NilSimpleCommitAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *SimpleCommit) SetCommitter(val NilSimpleCommitCommitter) {
+	s.Committer = val
+}
+
+// Information about the Git author.
+type SimpleCommitAuthor struct {
+	// Name of the commit's author.
+	Name string `json:"name"`
+	// Git email address of the commit's author.
+	Email string `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *SimpleCommitAuthor) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *SimpleCommitAuthor) GetEmail() string {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *SimpleCommitAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *SimpleCommitAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// Information about the Git committer.
+type SimpleCommitCommitter struct {
+	// Name of the commit's committer.
+	Name string `json:"name"`
+	// Git email address of the commit's committer.
+	Email string `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *SimpleCommitCommitter) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *SimpleCommitCommitter) GetEmail() string {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *SimpleCommitCommitter) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *SimpleCommitCommitter) SetEmail(val string) {
+	s.Email = val
 }
 
 // Ref: #/components/schemas/simple-commit-status

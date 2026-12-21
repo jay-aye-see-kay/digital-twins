@@ -1,6 +1,6 @@
 # Checks and statuses over REST and GraphQL
 
-> How the twin serves milestone 5 over both APIs: the operations and fields built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model; later cards (141 to 146) extend this file.
+> How the twin serves milestone 5 over both APIs: the operations and fields built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model; later cards (142 to 146) extend this file.
 
 Checks and statuses are an API surface, independent of who produces them: nothing here assumes GitHub Actions or any CI. A CI system (a future Buildkite twin, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
 
@@ -15,6 +15,14 @@ flowchart LR
   comb --> gql["Commit.status"]
   proj --> list["GET /commits/{ref}/statuses<br/>newest first"]
 ```
+
+## Check suites over REST (card 141)
+
+A suite groups one App's runs on one repository commit. Read it at `GET /repos/{owner}/{repo}/check-suites/{id}`, or list a ref's suites at `GET /repos/{owner}/{repo}/commits/{ref}/check-suites` with optional `app_id` and `check_name` filters. Its status and conclusion come from its runs, not a separate CI report. See [derived state](domain-checks.md#derived-state) for the believed conclusion precedence.
+
+- A push can create a queued suite before the App has reported any runs. A repository admin can turn this off per App with `PATCH /repos/{owner}/{repo}/check-suites/preferences`, for example `{"auto_trigger_checks":[{"app_id":123,"setting":false}]}`. This changes future pushes, not existing suites.
+- An installation with `checks:write` can still `POST /repos/{owner}/{repo}/check-suites` with a `head_sha`, or let its first check run establish the suite.
+- The owning App or a user with write access can `POST` to `check-suites/{id}/rerequest` or `check-runs/{id}/rerequest` under the repository. The suite returns to `queued` without a conclusion. Existing runs keep their results; the twin does not run CI. The twin refuses rerequests of unfinished targets rather than guessing which states GitHub accepts.
 
 ## Check runs over REST (card 140)
 

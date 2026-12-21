@@ -193,6 +193,7 @@ func (w *twin) checkRepo(step int, ev eventlog.Event, repo string) {
 	for _, n := range w.pr.PullNumbers(repo) {
 		w.checkPull(step, ev, repo, n)
 	}
+	w.checkSuites(step, ev, repo)
 	// Both agree there are as many pull requests.
 	if got := w.strings(`SELECT count(*) FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ?`, repo); got[0] != strconv.Itoa(len(w.pr.PullNumbers(repo))) {
 		w.t.Fatalf("step %d (%s): %s has %s pull requests in the projection, %d in the domain", step, ev.Type(), repo, got[0], len(w.pr.PullNumbers(repo)))
@@ -910,5 +911,30 @@ func TestGeneratedFromTemplate(t *testing.T) {
 		"dave/kit main Initial commit parents=0 dave/GitHub files=README.md:100644"
 	if got != want {
 		t.Errorf("generated branches:\n got %s\nwant %s", got, want)
+	}
+}
+
+// checkSuites compares the domain's check suites (card 141) with the
+// projection's: their IDs, Apps, commits, runs and whether a rerequest is
+// pending, so a suite made by a push, a run or a create has the same ID on
+// both sides.
+func (w *twin) checkSuites(step int, ev eventlog.Event, repo string) {
+	w.t.Helper()
+	suites := w.pr.CheckSuites(repo)
+	want := make([]string, 0, len(suites))
+	for id, s := range suites {
+		runs := make([]string, len(s.Runs))
+		for i, r := range s.Runs {
+			runs[i] = strconv.FormatInt(r, 10)
+		}
+		want = append(want, fmt.Sprintf("%d:%s:%s:%t:%s", id, s.App, s.HeadSHA, s.Rerequested, strings.Join(runs, ",")))
+	}
+	slices.Sort(want)
+	got := w.strings(`SELECT s.id || ':' || a.slug_key || ':' || s.head_sha || ':' || IIF(s.rerequested, 'true', 'false') || ':' ||
+			COALESCE((SELECT group_concat(c.id, ',') FROM (SELECT id FROM check_runs WHERE suite_id = s.id ORDER BY id) c), '')
+		FROM check_suites s JOIN apps a ON a.id = s.app_id JOIN repos r ON r.id = s.repo_id WHERE r.full_name_key = ?`, repo)
+	slices.Sort(got)
+	if !sameStrings(got, want) {
+		w.t.Fatalf("step %d (%s): %s check suites: projection %v, domain %v", step, ev.Type(), repo, got, want)
 	}
 }

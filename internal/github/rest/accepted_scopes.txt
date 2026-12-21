@@ -468,3 +468,9 @@ checks/get                                     | repo                           
 checks/list-for-ref                            | repo                                     | -
 checks/list-for-suite                          | repo                                     | -
 checks/list-annotations                        | repo                                     | -
+checks/get-suite                               | repo                                     | -
+checks/list-suites-for-ref                     | repo                                     | -
+checks/create-suite                            |                                          | -
+checks/rerequest-suite                         |                                          | -
+checks/rerequest-run                           |                                          | -
+checks/set-suites-preferences                  |                                          | -

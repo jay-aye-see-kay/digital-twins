@@ -31,14 +31,16 @@ func tellCheckRunWorld() *checkRunWorld {
 	}
 	acme := w.Org("acme", "alice")
 	acme.Member("bob")
-	acme.App("ci", "CI").Install(map[string]string{"checks": "write", "metadata": "read"})
-	acme.App("other", "Other").Install(map[string]string{"checks": "write", "metadata": "read"})
 	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
 	acme.Repo("ops").Private().AutoInit()
 	w.Wait(orgdomain.SetupTime)
 	api := w.Repo("acme/api").By("bob")
 	api.Branch("feature").From("main").Push(story.Commit("Add a").File("a.go", "package a\n"))
 	api.OpenPR("bob", "Add a").Head("feature").Number()
+	// Installed after the push, so the first run makes each App's suite
+	// (a push after would make it: card 141).
+	acme.App("ci", "CI").Install(map[string]string{"checks": "write", "metadata": "read"})
+	acme.App("other", "Other").Install(map[string]string{"checks": "write", "metadata": "read"})
 	x := &checkRunWorld{w: w, sha: api.RefSHA("feature"), opsSHA: w.Repo("acme/ops").RefSHA("main")}
 
 	ci := api.App("ci")

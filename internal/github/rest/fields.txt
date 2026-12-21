@@ -299,3 +299,11 @@ pull-request-minimal.head: ref sha repo
 pull-request-minimal.head.repo: id url name
 pull-request-minimal.base: ref sha repo
 pull-request-minimal.base.repo: id url name
+# Check suites (card 141). No documented invariant for rerequestable flags.
+check-suite: id node_id head_branch head_sha status conclusion url before after pull_requests app repository created_at updated_at head_commit latest_check_runs_count check_runs_url
+simple-commit: id tree_id message timestamp author committer
+simple-commit.author: name email
+simple-commit.committer: name email
+check-suite-preference: preferences repository
+check-suite-preference.preferences: auto_trigger_checks
+check-suite-preference.preferences.auto_trigger_checks: app_id setting

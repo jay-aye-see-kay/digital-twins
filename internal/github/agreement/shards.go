@@ -58,6 +58,7 @@ var shards = []shard{
 	}},
 	{name: "checks", entities: []string{
 		"check runs for ref", "check runs for suite", "check run", "check run annotations",
+		"check suites for ref", "check suite",
 	}},
 	{name: "pull", entities: []string{ // 6.5, 3.0: GET /pulls/{n}
 		"pull request", "pull request labels", "pull request assignees",

@@ -235,13 +235,15 @@ func RESTVersionsAgree(t *testing.T) {
 	}
 }
 
+const restVersionAdvance = 70 * 24 * time.Hour
+
 // prepareRESTVersions moves past the new version's release date and returns
 // the fresh queued run's subject if this shard has check-run fixtures.
 func (en *env) prepareRESTVersions() string {
 	en.t.Helper()
 	// 2026-03-10 isn't a version until the simulated clock reaches its
 	// release date (docs/domain.md, REST API versions).
-	en.advance(70 * 24 * time.Hour)
+	en.advance(restVersionAdvance)
 	if en.checks.head == "" {
 		return ""
 	}

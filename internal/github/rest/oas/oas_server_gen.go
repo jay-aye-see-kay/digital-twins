@@ -275,6 +275,23 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/check-runs
 	ChecksCreate(ctx context.Context, req *ChecksCreateReq, params ChecksCreateParams) (*CheckRun, error)
+	// ChecksCreateSuite implements checks/create-suite operation.
+	//
+	// Creates a check suite manually. By default, check suites are automatically created when you create a
+	// [check run]. You only need to use this endpoint for manually creating check suites when you've
+	// disabled automatic creation using "[Update repository preferences for check suites]".
+	//
+	// 	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+	// 	were created. Pushes to a branch in a forked repository are not detected and return an empty
+	// 	`pull_requests` array and a `null` value for `head_branch`.
+	//
+	// OAuth apps and personal access tokens (classic) cannot use this endpoint.
+	//
+	// [check run]: https://docs.github.com/rest/checks/runs
+	// [Update repository preferences for check suites]: https://docs.github.com/rest/checks/suites#update-repository-preferences-for-check-suites
+	//
+	// POST /repos/{owner}/{repo}/check-suites
+	ChecksCreateSuite(ctx context.Context, req *ChecksCreateSuiteReq, params ChecksCreateSuiteParams) (ChecksCreateSuiteRes, error)
 	// ChecksGet implements checks/get operation.
 	//
 	// Gets a single check run using its `id`.
@@ -288,6 +305,19 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/check-runs/{check_run_id}
 	ChecksGet(ctx context.Context, params ChecksGetParams) (*CheckRun, error)
+	// ChecksGetSuite implements checks/get-suite operation.
+	//
+	// Gets a single check suite using its `id`.
+	//
+	// 	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+	// 	were created. Pushes to a branch in a forked repository are not detected and return an empty
+	// 	`pull_requests` array and a `null` value for `head_branch`.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// GET /repos/{owner}/{repo}/check-suites/{check_suite_id}
+	ChecksGetSuite(ctx context.Context, params ChecksGetSuiteParams) (*CheckSuite, error)
 	// ChecksListAnnotations implements checks/list-annotations operation.
 	//
 	// Lists annotations for a check run using the annotation `id`.
@@ -331,6 +361,58 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs
 	ChecksListForSuite(ctx context.Context, params ChecksListForSuiteParams) (*ChecksListForSuiteOKHeaders, error)
+	// ChecksListSuitesForRef implements checks/list-suites-for-ref operation.
+	//
+	// Lists check suites for a commit `ref`. The `ref` can be a SHA, branch name, or a tag name.
+	//
+	// 	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+	// 	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+	// 	empty `pull_requests` array and a `null` value for `head_branch`.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// GET /repos/{owner}/{repo}/commits/{ref}/check-suites
+	ChecksListSuitesForRef(ctx context.Context, params ChecksListSuitesForRefParams) (*ChecksListSuitesForRefOKHeaders, error)
+	// ChecksRerequestRun implements checks/rerequest-run operation.
+	//
+	// Triggers GitHub to rerequest an existing check run, without pushing new code to a repository. This
+	// endpoint will trigger the [check_run webhook] event with the action `rerequested`. When a check run
+	// is `rerequested`, the `status` of the check suite it belongs to is reset to `queued` and the
+	// `conclusion` is cleared. The check run itself is not updated. GitHub apps recieving the
+	// [check_run webhook] with the `rerequested` action should then decide if the check run should be
+	// reset or updated and call the [update check_run endpoint] to update the check_run if desired.
+	//
+	// For more information about how to re-run GitHub Actions jobs, see
+	// "[Re-run a job from a workflow run]".
+	//
+	// [check_run webhook]: https://docs.github.com/webhooks/event-payloads/#check_run
+	// [update check_run endpoint]: https://docs.github.com/rest/checks/runs#update-a-check-run
+	// [Re-run a job from a workflow run]: https://docs.github.com/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run
+	//
+	// POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest
+	ChecksRerequestRun(ctx context.Context, params ChecksRerequestRunParams) (ChecksRerequestRunRes, error)
+	// ChecksRerequestSuite implements checks/rerequest-suite operation.
+	//
+	// Triggers GitHub to rerequest an existing check suite, without pushing new code to a repository. This
+	// endpoint will trigger the [check_suite webhook] event with the action `rerequested`. When a check
+	// suite is `rerequested`, its `status` is reset to `queued` and the `conclusion` is cleared.
+	//
+	// [check_suite webhook]: https://docs.github.com/webhooks/event-payloads/#check_suite
+	//
+	// POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest
+	ChecksRerequestSuite(ctx context.Context, params ChecksRerequestSuiteParams) error
+	// ChecksSetSuitesPreferences implements checks/set-suites-preferences operation.
+	//
+	// Changes the default automatic flow when creating check suites. By default, a check suite is
+	// automatically created each time code is pushed to a repository. When you disable the automatic
+	// creation of check suites, you can manually [Create a check suite]. You must have admin permissions
+	// in the repository to set preferences for check suites.
+	//
+	// [Create a check suite]: https://docs.github.com/rest/checks/suites#create-a-check-suite
+	//
+	// PATCH /repos/{owner}/{repo}/check-suites/preferences
+	ChecksSetSuitesPreferences(ctx context.Context, req *ChecksSetSuitesPreferencesReq, params ChecksSetSuitesPreferencesParams) (*CheckSuitePreference, error)
 	// ChecksUpdate implements checks/update operation.
 	//
 	// Updates a check run for a specific commit in a repository.

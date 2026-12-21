@@ -292,6 +292,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{},
 		ReviewCommentEdited{}, ReviewCommentDeleted{}, PRFileViewed{}, PRFileUnviewed{},
 		ReactionAdded{}, ReactionRemoved{}, StatusPosted{}, CheckRunCreated{}, CheckRunUpdated{},
+		CheckSuiteCreated{}, CheckSuiteRerequested{}, CheckRunRerequested{}, CheckSuitePreferencesSet{},
 		SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{},
 	}
 }
@@ -308,10 +309,12 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	return p.check(d, ev)
 }
 
-// Apply implements eventlog.Domain.
+// Apply implements eventlog.Domain. A push also makes check suites
+// (pushSuites), in the same tick.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
+		d.pushSuites(ev)
 	}
 }
 

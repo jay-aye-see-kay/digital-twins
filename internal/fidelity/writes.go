@@ -392,6 +392,11 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	// not a separate cause.
 	"checks/create": {prdomain.TypeCheckRunCreated},
 	"checks/update": {prdomain.TypeCheckRunUpdated},
+	// Card 141: existing-suite 200 is a read, not another creation.
+	"checks/create-suite":           {prdomain.TypeCheckSuiteCreated},
+	"checks/rerequest-suite":        {prdomain.TypeCheckSuiteRerequested},
+	"checks/rerequest-run":          {prdomain.TypeCheckRunRerequested},
+	"checks/set-suites-preferences": {prdomain.TypeCheckSuitePreferencesSet},
 }
 
 // RefusingWrites are implemented writes that never append: they answer

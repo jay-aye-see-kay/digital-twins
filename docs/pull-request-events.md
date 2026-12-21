@@ -82,6 +82,8 @@ An inline review comment must be in the pull request's diff, on the side it name
 
 ## Projection
 
+Card 141's [check suites](domain-checks.md#causes) are a push effect, not extra events. `prdomain.PushOf` selects `commits_pushed`, `file_committed`, `file_deleted`, `branch_committed`, `branches_merged` and `pr_merged`. The projection remembers the old tip before applying the event and uses the resulting tip to queue suites in the same tick. A merge affects the base branch.
+
 Tables are in [`schema.go`](../internal/projection/prproj/schema.go) (conventions as orgproj's): `labels`, `milestones`, `review_rules`, `issues` (one row per number, a plain issue or a pull request's issue facet: state `open`, `closed` or `merged`, title, body, lock, milestone, timestamps, closer and counts; [issues](domain-issues.md#projection)), `pulls` (what only a pull request has, `pull_id` on its `issues` row), `issue_labels`, `issue_assignees`, `pull_review_requests`, `pull_commits`, `pull_files`, `issue_comments`, `reviews`, `review_threads`, `review_comments`, `reactions`, `pull_file_views` (a viewer's mark on a changed file with the blob it marked, card 125), and the git tables `git_commits`, `git_parents`, `git_files`, `git_blobs`, `git_branches`, `repo_origins`. A thread's `reply_to_id` is its first comment (observed: replies all point at the root). `repos.open_issues`, a column of the organisation's table, is written by this module's `counts` system and is what REST's `open_issues` reads.
 
 Systems, in order, each in the tick of the event that needs it:

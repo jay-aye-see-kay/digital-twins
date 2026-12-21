@@ -103,7 +103,7 @@ func tellStory(step time.Duration) *story.World {
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
-	tellCheckRuns(acme, api, scratch)
+	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
 	scratch.Delete()
 	return w
 }
@@ -122,8 +122,8 @@ func tellStatuses(api, scratch *story.RepoRef) {
 // run two checks on api's main tip,
 // one queued, started and completed with annotations over two requests, one
 // rerun in the same suite; and one on scratch, which is about to be deleted.
-func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) {
-	acme.App("ci", "CI").Install(map[string]string{"checks": "write", "metadata": "read"})
+func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) *story.App {
+	app := acme.App("ci", "CI").Install(map[string]string{"checks": "write", "metadata": "read"})
 	tip := api.RefSHA("main")
 	ci := api.App("ci")
 	out := story.Output("Build failed", "1 error")
@@ -133,6 +133,30 @@ func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) {
 	ci.CheckRun(tip, "build").Starts()
 	ci.CheckRun(tip, "lint").Completes("success", story.Output("Clean", "No findings"))
 	scratch.App("ci").CheckRun(scratch.RefSHA("try"), "build").Queues()
+	return app
+}
+
+// tellCheckSuites (card 141): bob's push of a new branch makes ci a queued
+// suite, which its run completes; bob rerequests the run, and ci's rerun
+// completes the suite again. alice turns ci's auto-trigger off, so bob's
+// next push makes none and ci creates its suite by hand, runs a check and
+// rerequests the suite; she turns it back on, and a contents write makes
+// one.
+func tellCheckSuites(app *story.App, api *story.RepoRef) {
+	ci := api.App("ci")
+	api.Branch("checked").From("main").By("bob").Push(story.Commit("Checked").File("checked.txt", "1\n"))
+	head := api.RefSHA("checked")
+	run := ci.CheckRun(head, "build").Completes("success", nil)
+	api.By("bob").RerequestRun(run.ID())
+	ci.CheckRun(head, "build").Completes("failure", nil)
+	api.By("alice").AutoTriggerChecks(app.ID(), false)
+	api.Branch("checked").By("bob").Push(story.Commit("Unchecked").File("checked.txt", "2\n"))
+	head = api.RefSHA("checked")
+	suite := ci.CheckSuite(head)
+	ci.CheckRun(head, "lint").Completes("neutral", nil)
+	ci.RerequestSuite(suite.ID())
+	api.By("alice").AutoTriggerChecks(app.ID(), true)
+	api.Branch("checked").CommitFile("checked.txt", "3\n", "Write through contents")
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

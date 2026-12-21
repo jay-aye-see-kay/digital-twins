@@ -355,6 +355,26 @@ func (UnimplementedHandler) ChecksCreate(ctx context.Context, req *ChecksCreateR
 	return r, ht.ErrNotImplemented
 }
 
+// ChecksCreateSuite implements checks/create-suite operation.
+//
+// Creates a check suite manually. By default, check suites are automatically created when you create a
+// [check run]. You only need to use this endpoint for manually creating check suites when you've
+// disabled automatic creation using "[Update repository preferences for check suites]".
+//
+//	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+//	were created. Pushes to a branch in a forked repository are not detected and return an empty
+//	`pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth apps and personal access tokens (classic) cannot use this endpoint.
+//
+// POST /repos/{owner}/{repo}/check-suites
+//
+// [check run]: https://docs.github.com/rest/checks/runs
+// [Update repository preferences for check suites]: https://docs.github.com/rest/checks/suites#update-repository-preferences-for-check-suites
+func (UnimplementedHandler) ChecksCreateSuite(ctx context.Context, req *ChecksCreateSuiteReq, params ChecksCreateSuiteParams) (r ChecksCreateSuiteRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ChecksGet implements checks/get operation.
 //
 // Gets a single check run using its `id`.
@@ -368,6 +388,22 @@ func (UnimplementedHandler) ChecksCreate(ctx context.Context, req *ChecksCreateR
 //
 // GET /repos/{owner}/{repo}/check-runs/{check_run_id}
 func (UnimplementedHandler) ChecksGet(ctx context.Context, params ChecksGetParams) (r *CheckRun, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ChecksGetSuite implements checks/get-suite operation.
+//
+// Gets a single check suite using its `id`.
+//
+//	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+//	were created. Pushes to a branch in a forked repository are not detected and return an empty
+//	`pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+// a private repository.
+//
+// GET /repos/{owner}/{repo}/check-suites/{check_suite_id}
+func (UnimplementedHandler) ChecksGetSuite(ctx context.Context, params ChecksGetSuiteParams) (r *CheckSuite, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -420,6 +456,70 @@ func (UnimplementedHandler) ChecksListForRef(ctx context.Context, params ChecksL
 //
 // GET /repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs
 func (UnimplementedHandler) ChecksListForSuite(ctx context.Context, params ChecksListForSuiteParams) (r *ChecksListForSuiteOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ChecksListSuitesForRef implements checks/list-suites-for-ref operation.
+//
+// Lists check suites for a commit `ref`. The `ref` can be a SHA, branch name, or a tag name.
+//
+//	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+//	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+//	empty `pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+// a private repository.
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/check-suites
+func (UnimplementedHandler) ChecksListSuitesForRef(ctx context.Context, params ChecksListSuitesForRefParams) (r *ChecksListSuitesForRefOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ChecksRerequestRun implements checks/rerequest-run operation.
+//
+// Triggers GitHub to rerequest an existing check run, without pushing new code to a repository. This
+// endpoint will trigger the [check_run webhook] event with the action `rerequested`. When a check run
+// is `rerequested`, the `status` of the check suite it belongs to is reset to `queued` and the
+// `conclusion` is cleared. The check run itself is not updated. GitHub apps recieving the
+// [check_run webhook] with the `rerequested` action should then decide if the check run should be
+// reset or updated and call the [update check_run endpoint] to update the check_run if desired.
+//
+// For more information about how to re-run GitHub Actions jobs, see
+// "[Re-run a job from a workflow run]".
+//
+// POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest
+//
+// [check_run webhook]: https://docs.github.com/webhooks/event-payloads/#check_run
+// [update check_run endpoint]: https://docs.github.com/rest/checks/runs#update-a-check-run
+// [Re-run a job from a workflow run]: https://docs.github.com/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run
+func (UnimplementedHandler) ChecksRerequestRun(ctx context.Context, params ChecksRerequestRunParams) (r ChecksRerequestRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ChecksRerequestSuite implements checks/rerequest-suite operation.
+//
+// Triggers GitHub to rerequest an existing check suite, without pushing new code to a repository. This
+// endpoint will trigger the [check_suite webhook] event with the action `rerequested`. When a check
+// suite is `rerequested`, its `status` is reset to `queued` and the `conclusion` is cleared.
+//
+// POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest
+//
+// [check_suite webhook]: https://docs.github.com/webhooks/event-payloads/#check_suite
+func (UnimplementedHandler) ChecksRerequestSuite(ctx context.Context, params ChecksRerequestSuiteParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ChecksSetSuitesPreferences implements checks/set-suites-preferences operation.
+//
+// Changes the default automatic flow when creating check suites. By default, a check suite is
+// automatically created each time code is pushed to a repository. When you disable the automatic
+// creation of check suites, you can manually [Create a check suite]. You must have admin permissions
+// in the repository to set preferences for check suites.
+//
+// PATCH /repos/{owner}/{repo}/check-suites/preferences
+//
+// [Create a check suite]: https://docs.github.com/rest/checks/suites#create-a-check-suite
+func (UnimplementedHandler) ChecksSetSuitesPreferences(ctx context.Context, req *ChecksSetSuitesPreferencesReq, params ChecksSetSuitesPreferencesParams) (r *CheckSuitePreference, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

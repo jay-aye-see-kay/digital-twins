@@ -235,6 +235,10 @@ repos/delete-invitation                         allowed
 repos/create-commit-status                      allowed
 checks/create                                   allowed
 checks/update                                   allowed
+checks/create-suite                             allowed
+checks/rerequest-suite                          allowed
+checks/rerequest-run                            allowed
+checks/set-suites-preferences                   allowed
 repos/create-in-org                             unmodelled
 repos/create-fork                               unmodelled
 repos/create-using-template                     unmodelled

@@ -248,11 +248,18 @@ type checkState struct {
 	runs   map[int64]*checkRun
 	suites map[suiteKey]int64
 	names  map[nameKey]int
+	// suite is each suite by ID (card 141), and prefs the Apps whose
+	// auto-trigger preference was set, by App ID.
+	suite map[int64]*checkSuite
+	prefs map[int64]bool
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
-		rs.check = &checkState{runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{}}
+		rs.check = &checkState{
+			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{},
+		}
 	}
 	return rs.check
 }
@@ -442,14 +449,16 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
 	suite, ok := cs.suites[k]
 	if !ok {
-		suite = ids.Child(ev.Seq, 1)
-		cs.suites[k] = suite
+		suite = cs.addSuite(k, ids.Child(ev.Seq, 1))
 	}
 	cs.runs[ev.Seq] = &checkRun{
 		app: k.app, suite: suite, name: p.Name, completed: p.Conclusion != "",
 		conclusion: p.Conclusion, created: ev.At,
 	}
 	cs.names[nameKey{suite, p.Name}]++
+	s := cs.suite[suite]
+	s.runs = append(s.runs, ev.Seq)
+	s.rerequested = false
 }
 
 func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -498,6 +507,7 @@ func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 	if p.Conclusion != "" {
 		run.completed, run.conclusion = true, p.Conclusion
 	}
+	cs.suite[run.suite].rerequested = false
 }
 
 // CheckRunInfo is what the index says of a check run, for tests that

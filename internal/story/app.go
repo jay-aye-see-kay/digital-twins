@@ -11,6 +11,7 @@ import (
 type App struct {
 	org        *Org
 	registered orgdomain.AppRegistered
+	id         int64
 }
 
 // App registers a GitHub App owned by the organisation, registered by the
@@ -22,7 +23,14 @@ func (o *Org) App(slug, name string) *App {
 	return a
 }
 
-func (a *App) create() { a.org.w.emit(a.org.actor, a.registered) }
+func (a *App) create() { a.id = a.org.w.emitEvent(a.org.actor, a.registered).Seq }
+
+// ID is the App's database ID, the sequence of its registration: 0 until it
+// is registered, at the next step.
+func (a *App) ID() int64 {
+	a.org.w.settle()
+	return a.id
+}
 
 // Slug is the App's slug.
 func (a *App) Slug() string { return a.registered.Slug }

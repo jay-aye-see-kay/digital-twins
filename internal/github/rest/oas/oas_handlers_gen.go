@@ -2380,6 +2380,120 @@ func (s *Server) handleChecksCreateRequest(args [2]string, argsEscaped bool, w h
 	}
 }
 
+// handleChecksCreateSuiteRequest handles checks/create-suite operation.
+//
+// Creates a check suite manually. By default, check suites are automatically created when you create a
+// [check run]. You only need to use this endpoint for manually creating check suites when you've
+// disabled automatic creation using "[Update repository preferences for check suites]".
+//
+//	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+//	were created. Pushes to a branch in a forked repository are not detected and return an empty
+//	`pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth apps and personal access tokens (classic) cannot use this endpoint.
+//
+// POST /repos/{owner}/{repo}/check-suites
+//
+// [check run]: https://docs.github.com/rest/checks/runs
+// [Update repository preferences for check suites]: https://docs.github.com/rest/checks/suites#update-repository-preferences-for-check-suites
+func (s *Server) handleChecksCreateSuiteRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksCreateSuiteOperation,
+			ID:   "checks/create-suite",
+		}
+	)
+	params, err := decodeChecksCreateSuiteParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeChecksCreateSuiteRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ChecksCreateSuiteRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksCreateSuiteOperation,
+			OperationSummary: "Create a check suite",
+			OperationID:      "checks/create-suite",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ChecksCreateSuiteReq
+			Params   = ChecksCreateSuiteParams
+			Response = ChecksCreateSuiteRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksCreateSuiteParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChecksCreateSuite(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChecksCreateSuite(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksCreateSuiteResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleChecksGetRequest handles checks/get operation.
 //
 // Gets a single check run using its `id`.
@@ -2471,6 +2585,105 @@ func (s *Server) handleChecksGetRequest(args [3]string, argsEscaped bool, w http
 	}
 
 	if err := encodeChecksGetResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleChecksGetSuiteRequest handles checks/get-suite operation.
+//
+// Gets a single check suite using its `id`.
+//
+//	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+//	were created. Pushes to a branch in a forked repository are not detected and return an empty
+//	`pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+// a private repository.
+//
+// GET /repos/{owner}/{repo}/check-suites/{check_suite_id}
+func (s *Server) handleChecksGetSuiteRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksGetSuiteOperation,
+			ID:   "checks/get-suite",
+		}
+	)
+	params, err := decodeChecksGetSuiteParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *CheckSuite
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksGetSuiteOperation,
+			OperationSummary: "Get a check suite",
+			OperationID:      "checks/get-suite",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "check_suite_id",
+					In:   "path",
+				}: params.CheckSuiteID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ChecksGetSuiteParams
+			Response = *CheckSuite
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksGetSuiteParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChecksGetSuite(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChecksGetSuite(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksGetSuiteResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -2824,6 +3037,429 @@ func (s *Server) handleChecksListForSuiteRequest(args [3]string, argsEscaped boo
 	}
 
 	if err := encodeChecksListForSuiteResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleChecksListSuitesForRefRequest handles checks/list-suites-for-ref operation.
+//
+// Lists check suites for a commit `ref`. The `ref` can be a SHA, branch name, or a tag name.
+//
+//	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+//	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+//	empty `pull_requests` array and a `null` value for `head_branch`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+// a private repository.
+//
+// GET /repos/{owner}/{repo}/commits/{ref}/check-suites
+func (s *Server) handleChecksListSuitesForRefRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksListSuitesForRefOperation,
+			ID:   "checks/list-suites-for-ref",
+		}
+	)
+	params, err := decodeChecksListSuitesForRefParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ChecksListSuitesForRefOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksListSuitesForRefOperation,
+			OperationSummary: "List check suites for a Git reference",
+			OperationID:      "checks/list-suites-for-ref",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "path",
+				}: params.Ref,
+				{
+					Name: "app_id",
+					In:   "query",
+				}: params.AppID,
+				{
+					Name: "check_name",
+					In:   "query",
+				}: params.CheckName,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ChecksListSuitesForRefParams
+			Response = *ChecksListSuitesForRefOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksListSuitesForRefParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChecksListSuitesForRef(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChecksListSuitesForRef(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksListSuitesForRefResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleChecksRerequestRunRequest handles checks/rerequest-run operation.
+//
+// Triggers GitHub to rerequest an existing check run, without pushing new code to a repository. This
+// endpoint will trigger the [check_run webhook] event with the action `rerequested`. When a check run
+// is `rerequested`, the `status` of the check suite it belongs to is reset to `queued` and the
+// `conclusion` is cleared. The check run itself is not updated. GitHub apps recieving the
+// [check_run webhook] with the `rerequested` action should then decide if the check run should be
+// reset or updated and call the [update check_run endpoint] to update the check_run if desired.
+//
+// For more information about how to re-run GitHub Actions jobs, see
+// "[Re-run a job from a workflow run]".
+//
+// POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest
+//
+// [check_run webhook]: https://docs.github.com/webhooks/event-payloads/#check_run
+// [update check_run endpoint]: https://docs.github.com/rest/checks/runs#update-a-check-run
+// [Re-run a job from a workflow run]: https://docs.github.com/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run
+func (s *Server) handleChecksRerequestRunRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksRerequestRunOperation,
+			ID:   "checks/rerequest-run",
+		}
+	)
+	params, err := decodeChecksRerequestRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ChecksRerequestRunRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksRerequestRunOperation,
+			OperationSummary: "Rerequest a check run",
+			OperationID:      "checks/rerequest-run",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "check_run_id",
+					In:   "path",
+				}: params.CheckRunID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ChecksRerequestRunParams
+			Response = ChecksRerequestRunRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksRerequestRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChecksRerequestRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChecksRerequestRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksRerequestRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleChecksRerequestSuiteRequest handles checks/rerequest-suite operation.
+//
+// Triggers GitHub to rerequest an existing check suite, without pushing new code to a repository. This
+// endpoint will trigger the [check_suite webhook] event with the action `rerequested`. When a check
+// suite is `rerequested`, its `status` is reset to `queued` and the `conclusion` is cleared.
+//
+// POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest
+//
+// [check_suite webhook]: https://docs.github.com/webhooks/event-payloads/#check_suite
+func (s *Server) handleChecksRerequestSuiteRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksRerequestSuiteOperation,
+			ID:   "checks/rerequest-suite",
+		}
+	)
+	params, err := decodeChecksRerequestSuiteParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *EmptyObject
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksRerequestSuiteOperation,
+			OperationSummary: "Rerequest a check suite",
+			OperationID:      "checks/rerequest-suite",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "check_suite_id",
+					In:   "path",
+				}: params.CheckSuiteID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ChecksRerequestSuiteParams
+			Response = *EmptyObject
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksRerequestSuiteParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ChecksRerequestSuite(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ChecksRerequestSuite(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksRerequestSuiteResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleChecksSetSuitesPreferencesRequest handles checks/set-suites-preferences operation.
+//
+// Changes the default automatic flow when creating check suites. By default, a check suite is
+// automatically created each time code is pushed to a repository. When you disable the automatic
+// creation of check suites, you can manually [Create a check suite]. You must have admin permissions
+// in the repository to set preferences for check suites.
+//
+// PATCH /repos/{owner}/{repo}/check-suites/preferences
+//
+// [Create a check suite]: https://docs.github.com/rest/checks/suites#create-a-check-suite
+func (s *Server) handleChecksSetSuitesPreferencesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChecksSetSuitesPreferencesOperation,
+			ID:   "checks/set-suites-preferences",
+		}
+	)
+	params, err := decodeChecksSetSuitesPreferencesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeChecksSetSuitesPreferencesRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *CheckSuitePreference
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChecksSetSuitesPreferencesOperation,
+			OperationSummary: "Update repository preferences for check suites",
+			OperationID:      "checks/set-suites-preferences",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ChecksSetSuitesPreferencesReq
+			Params   = ChecksSetSuitesPreferencesParams
+			Response = *CheckSuitePreference
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChecksSetSuitesPreferencesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChecksSetSuitesPreferences(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChecksSetSuitesPreferences(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChecksSetSuitesPreferencesResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

@@ -22,6 +22,14 @@ GraphQL (142, 143); Actions suites (146).
 
 ## Done when
 
-- [ ] Workflow test `TestConsumerSeesSuiteOnPush` (a push to a pull request's head makes a queued suite for `acme-ci`; its runs complete it with the most severe conclusion; a rerequest resets it; preferences off makes none on the next push), registered in `cmd/contracts`.
-- [ ] Docs updated (`docs/checks.md`, domain-checks.md, pull-request-events.md if the push system lives in `prdomain`); milestones row 5.
-- [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+- [x] Workflow test `TestConsumerSeesSuiteOnPush` (a push to a pull request's head makes a queued suite for `acme-ci`; its runs complete it with the most severe conclusion; a rerequest resets it; preferences off makes none on the next push), registered in `cmd/contracts`.
+- [x] Docs updated (`docs/checks.md`, domain-checks.md, pull-request-events.md if the push system lives in `prdomain`); milestones row 5.
+- [x] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+
+## Outcome
+
+Both REST versions serve suite detail, listing, creation, suite and run rerequests and auto-trigger preferences. Pushes, merges and Contents writes queue eligible Apps' suites in the same tick, without recording effects. Direct Git Data ref moves and reverts are not push triggers in this model. The latest attempt per name contributes to the suite's conclusion; rerequesting queues the suite without rewriting the runs. The trigger set, precedence and rerequest rules remain believed. The two rerequestability flags are omitted, not inferred.
+
+`TestConsumerSeesSuiteOnPush` exercises a Contents push through disabling automatic suites. Agreement adds suite reads and write/read-back cases in both versions and checks that the four events don't bump the PR. No change to sampling or skip rules.
+
+`mise run verify` passed. Offline `mise run fidelity` reported zero unexplained differences. Milestone 5 has 15 of 15 REST operations, 16 of 177 GraphQL fields and 0 of 5 mutations implemented; no milestone scenarios or recordings yet.

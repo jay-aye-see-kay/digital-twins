@@ -60,8 +60,19 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 	if err != nil {
 		return err
 	}
+	push, pushed, err := prePush(ctx, tx, ev)
+	if err != nil {
+		return err
+	}
 	if err := h(ctx, tx, ev); err != nil {
 		return err
+	}
+	if pushed {
+		// The push system (card 141): in the push's tick, from what the
+		// push left, with the branch's tip before it.
+		if err := runPushSuites(ctx, tx, ev, push); err != nil {
+			return err
+		}
 	}
 	return recordIssueEvents(ctx, tx, ev, pre)
 }
@@ -201,7 +212,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReactionAdded:          handle(applyReactionAdded),
 		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
 	}
-	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers()} {
+	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers(), checkSuiteHandlers()} {
 		maps.Copy(h, more)
 	}
 	return h

@@ -3,6 +3,7 @@ package story
 import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // App refers to the repository with an App's bot, "<slug>[bot]", acting for
@@ -129,4 +130,46 @@ func Output(title, summary string) *prdomain.CheckOutput {
 // Annotations.
 func Annotation(path string, start, end int, level prdomain.AnnotationLevel, message string) prdomain.CheckAnnotation {
 	return prdomain.CheckAnnotation{Path: path, StartLine: start, EndLine: end, Level: level, Message: message}
+}
+
+// CheckSuiteRef is a check suite an App made explicitly (card 141):
+// w.Repo("acme/api").App("acme-ci").CheckSuite(sha).
+type CheckSuiteRef struct{ id int64 }
+
+// CheckSuite has the repository reference's actor, an App's bot, create its
+// suite for a commit, queued and with no runs.
+func (r *RepoRef) CheckSuite(sha string) *CheckSuiteRef {
+	r.w.settle()
+	ev := r.w.emitEvent(r.actor, prdomain.CheckSuiteCreated{Repo: r.name, HeadSHA: sha})
+	if ev.Seq == 0 {
+		return &CheckSuiteRef{}
+	}
+	return &CheckSuiteRef{id: ids.Child(ev.Seq, 1)}
+}
+
+// ID is the suite's database ID, 0 if it wasn't created.
+func (s *CheckSuiteRef) ID() int64 { return s.id }
+
+// RerequestSuite has the repository reference's actor (the suite's App, or a
+// user with write) rerequest a check suite by ID.
+func (r *RepoRef) RerequestSuite(id int64) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.CheckSuiteRerequested{Repo: r.name, Suite: id})
+	return r
+}
+
+// RerequestRun has the repository reference's actor (the run's App, or a
+// user with write) rerequest a check run by ID: its suite reads queued again.
+func (r *RepoRef) RerequestRun(id int64) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.CheckRunRerequested{Repo: r.name, Run: id})
+	return r
+}
+
+// AutoTriggerChecks has the repository reference's actor, an admin, set
+// whether a push makes a check suite for the App with the ID (App.ID).
+func (r *RepoRef) AutoTriggerChecks(appID int64, on bool) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.CheckSuitePreferencesSet{Repo: r.name, AutoTriggerChecks: []prdomain.AutoTrigger{{AppID: appID, Setting: on}}})
+	return r
 }

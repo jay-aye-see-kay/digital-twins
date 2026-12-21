@@ -4958,6 +4958,257 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest": {
+      "post": {
+        "summary": "Rerequest a check run",
+        "description": "Triggers GitHub to rerequest an existing check run, without pushing new code to a repository. This endpoint will trigger the [`check_run` webhook](https://docs.github.com/webhooks/event-payloads/#check_run) event with the action `rerequested`. When a check run is `rerequested`, the `status` of the check suite it belongs to is reset to `queued` and the `conclusion` is cleared. The check run itself is not updated. GitHub apps recieving the [`check_run` webhook](https://docs.github.com/webhooks/event-payloads/#check_run) with the `rerequested` action should then decide if the check run should be reset or updated and call the [update `check_run` endpoint](https://docs.github.com/rest/checks/runs#update-a-check-run) to update the check_run if desired.\n\nFor more information about how to re-run GitHub Actions jobs, see \"[Re-run a job from a workflow run](https://docs.github.com/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)\".",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/rerequest-run",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/runs#rerequest-a-check-run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/check-run-id"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/empty-object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden if the check run is not rerequestable or doesn't belong to the authenticated GitHub App",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/basic-error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error if the check run is not rerequestable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/basic-error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "runs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/check-suites": {
+      "post": {
+        "summary": "Create a check suite",
+        "description": "Creates a check suite manually. By default, check suites are automatically created when you create a [check run](https://docs.github.com/rest/checks/runs). You only need to use this endpoint for manually creating check suites when you've disabled automatic creation using \"[Update repository preferences for check suites](https://docs.github.com/rest/checks/suites#update-repository-preferences-for-check-suites)\".\n\n> [!NOTE]\n> The Checks API only looks for pushes in the repository where the check suite or check run were created. Pushes to a branch in a forked repository are not detected and return an empty `pull_requests` array and a `null` value for `head_branch`.\n\nOAuth apps and personal access tokens (classic) cannot use this endpoint.",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/create-suite",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/suites#create-a-check-suite"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "head_sha": {
+                    "type": "string",
+                    "description": "The sha of the head commit."
+                  }
+                },
+                "required": [
+                  "head_sha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response when the suite already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/check-suite"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Response when the suite was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/check-suite"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "suites"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/check-suites/preferences": {
+      "patch": {
+        "summary": "Update repository preferences for check suites",
+        "description": "Changes the default automatic flow when creating check suites. By default, a check suite is automatically created each time code is pushed to a repository. When you disable the automatic creation of check suites, you can manually [Create a check suite](https://docs.github.com/rest/checks/suites#create-a-check-suite).\nYou must have admin permissions in the repository to set preferences for check suites.",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/set-suites-preferences",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/suites#update-repository-preferences-for-check-suites"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auto_trigger_checks": {
+                    "type": "array",
+                    "description": "Enables or disables automatic creation of CheckSuite events upon pushes to the repository. Enabled by default.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "app_id": {
+                          "type": "integer",
+                          "description": "The `id` of the GitHub App."
+                        },
+                        "setting": {
+                          "type": "boolean",
+                          "description": "Set to `true` to enable automatic creation of CheckSuite events upon pushes to the repository, or `false` to disable them."
+                        }
+                      },
+                      "required": [
+                        "app_id",
+                        "setting"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/check-suite-preference"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "suites"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/check-suites/{check_suite_id}": {
+      "get": {
+        "summary": "Get a check suite",
+        "description": "Gets a single check suite using its `id`.\n\n> [!NOTE]\n> The Checks API only looks for pushes in the repository where the check suite or check run were created. Pushes to a branch in a forked repository are not detected and return an empty `pull_requests` array and a `null` value for `head_branch`.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on a private repository.",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/get-suite",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/suites#get-a-check-suite"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/check-suite-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/check-suite"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "suites"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs": {
       "get": {
         "summary": "List check runs in a check suite",
@@ -5038,6 +5289,49 @@
           "enabledForGitHubApps": true,
           "category": "checks",
           "subcategory": "runs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest": {
+      "post": {
+        "summary": "Rerequest a check suite",
+        "description": "Triggers GitHub to rerequest an existing check suite, without pushing new code to a repository. This endpoint will trigger the [`check_suite` webhook](https://docs.github.com/webhooks/event-payloads/#check_suite) event with the action `rerequested`. When a check suite is `rerequested`, its `status` is reset to `queued` and the `conclusion` is cleared.",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/rerequest-suite",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/suites#rerequest-a-check-suite"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/check-suite-id"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/empty-object"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "suites"
         }
       }
     },
@@ -5714,6 +6008,87 @@
           "enabledForGitHubApps": true,
           "category": "checks",
           "subcategory": "runs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/commits/{ref}/check-suites": {
+      "get": {
+        "summary": "List check suites for a Git reference",
+        "description": "Lists check suites for a commit `ref`. The `ref` can be a SHA, branch name, or a tag name.\n\n> [!NOTE]\n> The endpoints to manage checks only look for pushes in the repository where the check suite or check run were created. Pushes to a branch in a forked repository are not detected and return an empty `pull_requests` array and a `null` value for `head_branch`.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on a private repository.",
+        "tags": [
+          "checks"
+        ],
+        "operationId": "checks/list-suites-for-ref",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/checks/suites#list-check-suites-for-a-git-reference"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/commit-ref"
+          },
+          {
+            "name": "app_id",
+            "description": "Filters check suites by GitHub App `id`.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": 1
+          },
+          {
+            "$ref": "#/components/parameters/check-name"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "check_suites"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "check_suites": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/check-suite"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "checks",
+          "subcategory": "suites"
         }
       }
     },
@@ -21089,6 +21464,166 @@
           "pull_requests"
         ]
       },
+      "check-suite": {
+        "title": "CheckSuite",
+        "description": "A suite of checks performed on the code of a given code change",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5,
+            "format": "int64"
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDEwOkNoZWNrU3VpdGU1"
+          },
+          "head_branch": {
+            "type": "string",
+            "example": "master",
+            "nullable": true
+          },
+          "head_sha": {
+            "description": "The SHA of the head commit that is being checked.",
+            "example": "009b8a3a9ccbb128af87f9b1c0f4c62e8a304f6d",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "The phase of the lifecycle that the check suite is currently in. Statuses of waiting, requested, and pending are reserved for GitHub Actions check suites.",
+            "example": "completed",
+            "enum": [
+              "queued",
+              "in_progress",
+              "completed",
+              "waiting",
+              "requested",
+              "pending"
+            ],
+            "nullable": true
+          },
+          "conclusion": {
+            "type": "string",
+            "example": "neutral",
+            "enum": [
+              "success",
+              "failure",
+              "neutral",
+              "cancelled",
+              "skipped",
+              "timed_out",
+              "action_required",
+              "startup_failure",
+              "stale",
+              null
+            ],
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/check-suites/5",
+            "nullable": true
+          },
+          "before": {
+            "type": "string",
+            "example": "146e867f55c26428e5f9fade55a9bbf5e95a7912",
+            "nullable": true
+          },
+          "after": {
+            "type": "string",
+            "example": "d6fde92930d4715a2b49857d24b940956b26d2d3",
+            "nullable": true
+          },
+          "pull_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/pull-request-minimal"
+            },
+            "nullable": true
+          },
+          "app": {
+            "$ref": "#/components/schemas/nullable-integration"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "head_commit": {
+            "$ref": "#/components/schemas/simple-commit"
+          },
+          "latest_check_runs_count": {
+            "type": "integer"
+          },
+          "check_runs_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "head_branch",
+          "status",
+          "conclusion",
+          "head_sha",
+          "url",
+          "before",
+          "after",
+          "created_at",
+          "updated_at",
+          "app",
+          "head_commit",
+          "repository",
+          "latest_check_runs_count",
+          "check_runs_url",
+          "pull_requests"
+        ]
+      },
+      "check-suite-preference": {
+        "title": "Check Suite Preference",
+        "description": "Check suite configuration preferences for a repository.",
+        "type": "object",
+        "required": [
+          "preferences",
+          "repository"
+        ],
+        "properties": {
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "auto_trigger_checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "app_id": {
+                      "type": "integer"
+                    },
+                    "setting": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "app_id",
+                    "setting"
+                  ]
+                }
+              }
+            }
+          },
+          "repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          }
+        }
+      },
       "collaborator": {
         "title": "Collaborator",
         "description": "Collaborator",
@@ -29460,6 +29995,85 @@
           "name",
           "commit",
           "protected"
+        ]
+      },
+      "simple-commit": {
+        "title": "Simple Commit",
+        "description": "A commit.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "SHA for the commit",
+            "example": "7638417db6d59f3c431d3e1f261cc637155684cd"
+          },
+          "tree_id": {
+            "type": "string",
+            "description": "SHA for the commit's tree"
+          },
+          "message": {
+            "description": "Message describing the purpose of the commit",
+            "example": "Fix #42",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp of the commit",
+            "example": "2014-08-09T08:02:04+12:00",
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "description": "Information about the Git author",
+            "properties": {
+              "name": {
+                "description": "Name of the commit's author",
+                "example": "Monalisa Octocat",
+                "type": "string"
+              },
+              "email": {
+                "description": "Git email address of the commit's author",
+                "example": "monalisa.octocat@example.com",
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "nullable": true
+          },
+          "committer": {
+            "type": "object",
+            "description": "Information about the Git committer",
+            "properties": {
+              "name": {
+                "description": "Name of the commit's committer",
+                "example": "Monalisa Octocat",
+                "type": "string"
+              },
+              "email": {
+                "description": "Git email address of the commit's committer",
+                "example": "monalisa.octocat@example.com",
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "tree_id",
+          "message",
+          "timestamp",
+          "author",
+          "committer"
         ]
       },
       "simple-commit-status": {

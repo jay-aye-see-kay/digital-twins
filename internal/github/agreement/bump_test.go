@@ -298,7 +298,8 @@ var (
 )
 
 func bumpCases() []bumpCase {
-	return slices.Concat(pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
+	// Use the original PR head before later push cases create automatic suites.
+	return slices.Concat(checkBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -540,24 +541,47 @@ func commentStateCases() []bumpCase {
 
 // commentCases are comments, reviews, threads and reactions.
 func commentCases() []bumpCase {
-	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases(), checkBumpCases())
+	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases())
 }
 
 func checkBumpCases() []bumpCase {
+	pullHead := func(b *bumpRun) string {
+		return str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
+	}
 	return []bumpCase{
-		// Card 139: a status is the commit's (believed, C9).
+		// A check or status belongs to the commit, not the PR (believed, C9).
 		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
-			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
-			return `{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":"` + head + `","state":"success","context":"ci/bump"}}`
+			return fmt.Sprintf(`{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":"success","context":"ci/bump"}}`, pullHead(b))
+		}, want: nothing},
+		{name: "a suite on the head", typ: "check_suite_created", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q}}`, pullHead(b))
 		}, want: nothing},
 		{name: "a check on the head", typ: "check_run_created", event: func(b *bumpRun) string {
-			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
-			return `{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":"` + head + `","name":"ci/bump"}}`
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"ci/bump"}}`, pullHead(b))
 		}, want: nothing},
 		{name: "a check completes", typ: "check_run_updated", event: func(b *bumpRun) string {
 			runs := readCast(b.en).checkRuns
-			_, id, _ := strings.Cut(runs[len(runs)-1], "#")
-			return `{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":` + id + `,"conclusion":"success"}}`
+			run := restCheckRun(b.cl, b.owner, runs[len(runs)-1], variant{})
+			if run.outcome != answered {
+				b.t.Fatalf("check run for bump cases: %s %s", run.outcome, trim(run.detail))
+			}
+			b.ids["check run"] = int64(num(run.rows[0]["id"]))
+			b.ids["check suite"] = int64(num(obj(run.rows[0]["check_suite"])["id"]))
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"success"}}`, b.ids["check run"])
+		}, want: nothing},
+		{name: "a suite rerequested", typ: "check_suite_rerequested", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"check_suite_rerequested","payload":{"repo":"acme/api","suite":%d}}`, b.ids["check suite"])
+		}, want: nothing},
+		{name: "a check run rerequested", typ: "check_run_rerequested", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_rerequested","payload":{"repo":"acme/api","run":%d}}`, b.ids["check run"])
+		}, want: nothing},
+		{name: "automatic check suites disabled", typ: "check_suite_preferences_set", event: func(b *bumpRun) string {
+			app := b.cl.get(b.owner, "/apps/"+world.CIApp)
+			id := num(obj(app.body)["id"])
+			if app.status != http.StatusOK || id <= 0 {
+				b.t.Fatalf("CI App for bump case: %d %s", app.status, trim(app.raw))
+			}
+			return fmt.Sprintf(`{"actor":"owen","type":"check_suite_preferences_set","payload":{"repo":"acme/api","auto_trigger_checks":[{"app_id":%.0f,"setting":false}]}}`, id)
 		}, want: nothing},
 	}
 }

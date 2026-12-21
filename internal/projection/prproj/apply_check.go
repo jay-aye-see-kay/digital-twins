@@ -30,8 +30,15 @@ func checkTables() []string {
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
 		head_sha TEXT NOT NULL,
+		-- the push it is of (card 141, check_pushes): NULL when none
+		head_branch TEXT,
+		before_sha TEXT,
+		after_sha TEXT,
+		-- set by a rerequest, cleared when a run in it is created or
+		-- updated: it reads queued, with no conclusion, meanwhile
+		rerequested INTEGER NOT NULL DEFAULT 0 CHECK (rerequested IN (0, 1)),
 		created_at TEXT NOT NULL,
-		-- moves with its runs (believed)
+		-- moves with its runs and rerequests (believed)
 		updated_at TEXT NOT NULL
 	) STRICT`,
 		`CREATE INDEX check_suites_by_commit ON check_suites (repo_id, head_sha, app_id, id)`,
@@ -62,6 +69,12 @@ func checkTables() []string {
 	) STRICT`,
 		`CREATE INDEX check_runs_by_commit ON check_runs (repo_id, head_sha, id)`,
 		`CREATE INDEX check_runs_by_suite ON check_runs (suite_id, id)`,
+	}
+}
+
+// checkAnnotationTables are check runs' annotations (card 140).
+func checkAnnotationTables() []string {
+	return []string{
 		`CREATE TABLE check_annotations (
 		run_id INTEGER NOT NULL REFERENCES check_runs (id) ON DELETE CASCADE,
 		-- from 1, in the order the run's events gave them
@@ -133,13 +146,12 @@ func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int6
 		repo, sha, app).Scan(&id)
 	switch {
 	case err == nil:
-		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), id)
+		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), id)
 	case !errors.Is(err, sql.ErrNoRows):
 		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	id = ids.Child(ev.Seq, 1)
-	return id, execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, head_sha, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, repo, app, sha, ts(ev), ts(ev))
+	return id, insertSuite(ctx, tx, ev, id, repo, app, sha)
 }
 
 // annotate appends an output's annotations to a run's.
@@ -219,7 +231,7 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err := annotate(ctx, tx, p.Run, p.Output); err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), suite)
+	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
 }
 
 // checkHandlers are card 140's event types' applies.

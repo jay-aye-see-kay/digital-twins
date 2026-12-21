@@ -390,3 +390,9 @@ checks/get
 checks/list-for-ref
 checks/list-for-suite
 checks/list-annotations
+checks/get-suite
+checks/list-suites-for-ref
+checks/create-suite
+checks/rerequest-suite
+checks/rerequest-run
+checks/set-suites-preferences

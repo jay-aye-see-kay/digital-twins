@@ -3,7 +3,6 @@ package prproj
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -56,16 +55,6 @@ type CheckRun struct {
 
 // NodeID is the run's node ID (ids.CheckRun).
 func (c CheckRun) NodeID() string { return ids.NodeInRepo(ids.CheckRun, c.RepoID, c.ID) }
-
-// CheckSuite is a check suite as a viewer reads it: card 140's minimum,
-// which card 141 extends with its derived status and conclusion.
-type CheckSuite struct {
-	ID, RepoID int64
-	App        orgproj.App
-	HeadSHA    string
-	// UpdatedAt moves with its runs (believed).
-	CreatedAt, UpdatedAt time.Time
-}
 
 // NodeID is the suite's node ID (ids.CheckSuite).
 func (s CheckSuite) NodeID() string { return ids.NodeInRepo(ids.CheckSuite, s.RepoID, s.ID) }
@@ -242,35 +231,6 @@ func (r *Reader) CheckRunsForSuite(ctx context.Context, v Viewer, repoID, suiteI
 	return e.checkRuns(ctx, f, `c.repo_id = ? AND c.suite_id = ?`, repoID, suiteID)
 }
 
-// CheckSuite is the repository's check suite with the ID, or ErrNotFound.
-func (r *Reader) CheckSuite(ctx context.Context, v Viewer, repoID, id int64) (CheckSuite, error) {
-	e, err := r.checkEnv(ctx, v, repoID)
-	if err != nil {
-		return CheckSuite{}, err
-	}
-	var s CheckSuite
-	var app int64
-	var created, updated string
-	err = e.db.QueryRowContext(ctx, `SELECT id, repo_id, app_id, head_sha, created_at, updated_at FROM check_suites WHERE repo_id = ? AND id = ?`,
-		repoID, id).Scan(&s.ID, &s.RepoID, &app, &s.HeadSHA, &created, &updated)
-	if errors.Is(err, sql.ErrNoRows) {
-		return CheckSuite{}, fmt.Errorf("%w: check suite %d", ErrNotFound, id)
-	}
-	if err != nil {
-		return CheckSuite{}, scanErr(err)
-	}
-	if s.App, err = e.app(ctx, app, map[int64]orgproj.App{}); err != nil {
-		return CheckSuite{}, err
-	}
-	if s.CreatedAt, err = parseTime(created, "check suite created_at", s.ID); err != nil {
-		return CheckSuite{}, err
-	}
-	if s.UpdatedAt, err = parseTime(updated, "check suite updated_at", s.ID); err != nil {
-		return CheckSuite{}, err
-	}
-	return s, nil
-}
-
 // CheckAnnotation is one of a run's annotations.
 type CheckAnnotation struct {
 	Path                   string
@@ -316,14 +276,20 @@ func optionalInt(n sql.NullInt64) *int {
 // repository, not from a fork, whose head as read now is the run's commit,
 // by number (believed: the operations say a fork's head isn't detected).
 func (r *Reader) CheckRunPulls(ctx context.Context, v Viewer, run CheckRun) ([]Pull, error) {
-	e, err := r.checkEnv(ctx, v, run.RepoID)
+	return r.pullsAtHead(ctx, v, run.RepoID, run.HeadSHA)
+}
+
+// pullsAtHead are the open pull requests of a repository, not from a fork,
+// whose head as read now is the commit, by number.
+func (r *Reader) pullsAtHead(ctx context.Context, v Viewer, repoID int64, sha string) ([]Pull, error) {
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
 		`SELECT `+pullColumns+` `+pullFrom+` WHERE `+orgproj.RepoVisible+` AND p.repo_id = ? AND p.head_repo_id IS p.repo_id
 		AND i.state = 'open' AND (`+shownHeadSHA+`) = ? ORDER BY p.number`,
-		orgproj.AccessKey(ctx, e.v), run.RepoID, run.HeadSHA)
+		orgproj.AccessKey(ctx, e.v), repoID, sha)
 	if err != nil {
 		return nil, err
 	}

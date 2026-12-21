@@ -57,6 +57,14 @@ type AppsListReposAccessibleToInstallationRes interface {
 	appsListReposAccessibleToInstallationRes()
 }
 
+type ChecksCreateSuiteRes interface {
+	checksCreateSuiteRes()
+}
+
+type ChecksRerequestRunRes interface {
+	checksRerequestRunRes()
+}
+
 type GitCreateBlobRes interface {
 	gitCreateBlobRes()
 }

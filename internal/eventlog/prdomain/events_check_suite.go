@@ -1,0 +1,384 @@
+package prdomain
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+)
+
+// Check suites (card 141, docs/domain-checks.md): an App's suite for a
+// commit, made by its first run (card 140), explicitly, or by a push for
+// each App that may write checks and whose auto-trigger preference is on; a
+// rerequest of the suite or of one of its runs, which sends the suite back to
+// queued until a run changes; and a repository's auto-trigger preferences.
+// Every rule here is believed from GitHub's pinned descriptions and docs: no
+// capture has a check suite yet (card 147).
+
+// Event types of check suites.
+const (
+	// TypeCheckSuiteCreated is an App creating its suite for a commit
+	// (POST /repos/{owner}/{repo}/check-suites).
+	TypeCheckSuiteCreated eventlog.Type = "check_suite_created"
+	// TypeCheckSuiteRerequested is someone rerequesting a suite
+	// (POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest).
+	TypeCheckSuiteRerequested eventlog.Type = "check_suite_rerequested"
+	// TypeCheckRunRerequested is someone rerequesting a check run
+	// (POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest).
+	TypeCheckRunRerequested eventlog.Type = "check_run_rerequested"
+	// TypeCheckSuitePreferencesSet is an admin setting which Apps a push
+	// makes a suite for (PATCH /repos/{owner}/{repo}/check-suites/preferences).
+	TypeCheckSuitePreferencesSet eventlog.Type = "check_suite_preferences_set"
+)
+
+var (
+	// ErrCheckSuiteExists is a suite created for a commit its App already
+	// has one for: one suite per App per head SHA (the operation answers
+	// 200 "when the suite already exists"). It wraps eventlog.ErrExists.
+	ErrCheckSuiteExists = fmt.Errorf("%w: the App already has a check suite for the commit", eventlog.ErrExists)
+	// ErrCheckRerequestApp is an App rerequesting another App's run or
+	// suite (the run operation: 403 "if the check run ... doesn't belong
+	// to the authenticated GitHub App"; believed the same for a suite). It
+	// wraps eventlog.ErrNotAllowed.
+	ErrCheckRerequestApp = fmt.Errorf("%w: the check run or suite is another App's", eventlog.ErrNotAllowed)
+)
+
+// CheckSuiteCreated is an App creating its check suite for a commit, queued
+// and with no runs. Its database ID is ids.Child(sequence, 1).
+type CheckSuiteCreated struct {
+	Repo    string `json:"repo"`
+	HeadSHA string `json:"head_sha"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckSuiteCreated) EventType() eventlog.Type { return TypeCheckSuiteCreated }
+
+// CheckSuiteRerequested is the suite's App, or a user with write,
+// rerequesting a suite: it reads queued, with no conclusion, until one of
+// its runs is created or updated ("its status is reset to queued and the
+// conclusion is cleared"). Its runs are not touched.
+type CheckSuiteRerequested struct {
+	Repo  string `json:"repo"`
+	Suite int64  `json:"suite"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckSuiteRerequested) EventType() eventlog.Type { return TypeCheckSuiteRerequested }
+
+// CheckRunRerequested is the run's App, or a user with write, rerequesting
+// a check run: its suite is reset as by CheckSuiteRerequested ("the status
+// of the check suite it belongs to is reset to queued and the conclusion is
+// cleared. The check run itself is not updated").
+type CheckRunRerequested struct {
+	Repo string `json:"repo"`
+	Run  int64  `json:"run"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckRunRerequested) EventType() eventlog.Type { return TypeCheckRunRerequested }
+
+// AutoTrigger is one App's auto-trigger preference: whether a push makes a
+// suite for it. An App never set is on ("Enabled by default").
+type AutoTrigger struct {
+	AppID   int64 `json:"app_id"`
+	Setting bool  `json:"setting"`
+}
+
+// CheckSuitePreferencesSet is an admin of the repository setting Apps'
+// auto-trigger preferences; the Apps it doesn't name keep theirs. An App
+// named twice is refused (ErrCheckUnmodelled): which one wins isn't known.
+type CheckSuitePreferencesSet struct {
+	Repo              string        `json:"repo"`
+	AutoTriggerChecks []AutoTrigger `json:"auto_trigger_checks,omitempty"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckSuitePreferencesSet) EventType() eventlog.Type { return TypeCheckSuitePreferencesSet }
+
+// checkSuite is what the domain knows of a check suite, for its rules.
+type checkSuite struct {
+	app string // the App's slug, case-folded
+	// runs are the suite's runs, oldest first.
+	runs []int64
+	// rerequested is set by a rerequest and cleared when a run in the
+	// suite is created or updated.
+	rerequested bool
+}
+
+// addSuite records a new suite of an App for a commit.
+func (cs *checkState) addSuite(k suiteKey, id int64) int64 {
+	cs.suites[k] = id
+	cs.suite[id] = &checkSuite{app: k.app}
+	return id
+}
+
+// SuiteRun is what a suite's state reads of one of its runs: its status and
+// conclusion as read now (a stale run reads completed and stale).
+type SuiteRun struct {
+	Status     CheckStatus
+	Conclusion CheckConclusion
+}
+
+// SuiteConclusionPrecedence orders the conclusions a completed suite may
+// take from its runs, the most severe first (believed: the order of
+// GitHub's check suite webhook docs; docs/domain-checks.md C1).
+// startup_failure is GitHub Actions' and no event makes it (card 146).
+func SuiteConclusionPrecedence() []CheckConclusion {
+	return []CheckConclusion{
+		ConclusionActionRequired, ConclusionCancelled, ConclusionTimedOut, ConclusionFailure,
+		ConclusionNeutral, ConclusionSuccess, ConclusionSkipped, ConclusionStale,
+	}
+}
+
+// SuiteState is a suite's status and conclusion from the latest run of each
+// name in it (believed, docs/domain-checks.md "Derived state"): queued while
+// none has started (or it has none), in progress while any hasn't completed,
+// else completed with the most severe of their conclusions by
+// SuiteConclusionPrecedence. A rerequested suite reads queued, with no
+// conclusion, whatever its runs say. The domain and the projection both ask
+// it, so the rule exists once.
+func SuiteState(latest []SuiteRun, rerequested bool) (CheckStatus, CheckConclusion) {
+	if rerequested {
+		return CheckQueued, ""
+	}
+	started, done := false, true
+	for _, r := range latest {
+		started = started || r.Status != CheckQueued
+		done = done && r.Status == CheckCompleted
+	}
+	switch {
+	case !started:
+		return CheckQueued, ""
+	case !done:
+		return CheckInProgress, ""
+	}
+	order := SuiteConclusionPrecedence()
+	best := -1
+	for _, r := range latest {
+		i := slices.Index(order, r.Conclusion)
+		if i >= 0 && (best < 0 || i < best) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return CheckCompleted, ""
+	}
+	return CheckCompleted, order[best]
+}
+
+// runNow is a run's status and conclusion at a moment: one left incomplete
+// CheckRunStaleAfter reads completed and stale.
+func (r *checkRun) runNow(at time.Time) SuiteRun {
+	switch {
+	case r.completed:
+		return SuiteRun{Status: CheckCompleted, Conclusion: r.conclusion}
+	case !at.Before(r.created.Add(CheckRunStaleAfter)):
+		return SuiteRun{Status: CheckCompleted, Conclusion: ConclusionStale}
+	}
+	// The domain doesn't follow queued against in progress: only whether
+	// the suite is completed matters to its rules.
+	return SuiteRun{Status: CheckInProgress}
+}
+
+// suiteStatus is a suite's status at a moment, for the rerequest rules.
+func (cs *checkState) suiteStatus(id int64, at time.Time) CheckStatus {
+	s := cs.suite[id]
+	seen := map[string]bool{}
+	var latest []SuiteRun
+	for _, id := range slices.Backward(s.runs) {
+		r := cs.runs[id]
+		if seen[r.name] {
+			continue
+		}
+		seen[r.name] = true
+		latest = append(latest, r.runNow(at))
+	}
+	status, _ := SuiteState(latest, s.rerequested)
+	return status
+}
+
+func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.checkAccess(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
+		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
+	}
+	if id, ok := a.rs.checks().suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok {
+		return fmt.Errorf("%w: suite %d", ErrCheckSuiteExists, id)
+	}
+	return nil
+}
+
+func (p CheckSuiteCreated) apply(d *Domain, ev eventlog.Event) {
+	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1))
+}
+
+// rerequestAccess is who may rerequest a run or suite of app (believed,
+// docs/domain-checks.md "Causes"): that App, through an installation that
+// gives it checks at write, or a user with write. Another App is
+// ErrCheckRerequestApp.
+func (d *Domain) rerequestAccess(ev eventlog.Event, repo string) (access, error) {
+	if !d.org.IsBot(ev.Actor) {
+		return d.repoAccess(ev, repo, orgdomain.Write)
+	}
+	return d.checkAccess(ev, repo)
+}
+
+// rerequestable refuses a rerequest of a suite that isn't completed: GitHub
+// refuses a run that "is not rerequestable" (422), and when that is isn't
+// documented, so only a completed suite or run, which the docs' flow
+// rerequests, is accepted.
+func rerequestable(status CheckStatus, what string, id int64) error {
+	if status != CheckCompleted {
+		return unmodelled("rerequesting %s %d, which is %s", what, id, status)
+	}
+	return nil
+}
+
+func (p CheckSuiteRerequested) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.rerequestAccess(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	cs := a.rs.checks()
+	s := cs.suite[p.Suite]
+	if s == nil {
+		return fmt.Errorf("%w: check suite %d in %s", eventlog.ErrReference, p.Suite, p.Repo)
+	}
+	if d.org.IsBot(ev.Actor) && s.app != appSlug(ev.Actor) {
+		return fmt.Errorf("%w: suite %d", ErrCheckRerequestApp, p.Suite)
+	}
+	return rerequestable(cs.suiteStatus(p.Suite, ev.At), "suite", p.Suite)
+}
+
+func (p CheckSuiteRerequested) apply(d *Domain, _ eventlog.Event) {
+	d.state(p.Repo).checks().suite[p.Suite].rerequested = true
+}
+
+func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.rerequestAccess(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	run := a.rs.checks().runs[p.Run]
+	if run == nil {
+		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	}
+	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
+		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
+	}
+	return rerequestable(run.runNow(ev.At).Status, "run", p.Run)
+}
+
+func (p CheckRunRerequested) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	cs.suite[cs.runs[p.Run].suite].rerequested = true
+}
+
+func (p CheckSuitePreferencesSet) check(d *Domain, ev eventlog.Event) error {
+	if _, err := d.repoAccess(ev, p.Repo, orgdomain.Admin); err != nil {
+		return err
+	}
+	seen := map[int64]bool{}
+	for _, t := range p.AutoTriggerChecks {
+		if _, ok := d.org.AppSlug(t.AppID); !ok {
+			return fmt.Errorf("%w: App %d", eventlog.ErrReference, t.AppID)
+		}
+		if seen[t.AppID] {
+			return unmodelled("App %d named twice in auto_trigger_checks", t.AppID)
+		}
+		seen[t.AppID] = true
+	}
+	return nil
+}
+
+func (p CheckSuitePreferencesSet) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	for _, t := range p.AutoTriggerChecks {
+		cs.prefs[t.AppID] = t.Setting
+	}
+}
+
+// PushOf is the repository and branch a push moves, for the push system of
+// check suites: commits pushed, a contents write (a file committed or
+// deleted, a branch committed) and a merge of branches name it; a pull
+// request's merge moves its base, which the caller looks up from number
+// (non-zero then, and branch ""). ok is false for every other event,
+// directly moved refs included (believed: docs/domain-checks.md lists
+// commits pushed, merges and contents writes).
+func PushOf(p eventlog.Payload) (repo, branch string, number int, ok bool) {
+	switch p := p.(type) {
+	case CommitsPushed:
+		return p.Repo, p.Branch, 0, true
+	case FileCommitted:
+		return p.Repo, p.Branch, 0, true
+	case FileDeleted:
+		return p.Repo, p.Branch, 0, true
+	case BranchCommitted:
+		return p.Repo, p.Branch, 0, true
+	case BranchesMerged:
+		return p.Repo, p.Base, 0, true
+	case PRMerged:
+		return p.Repo, "", p.Number, true
+	}
+	return "", "", 0, false
+}
+
+// pushSuites is the push system (believed, docs/domain-checks.md
+// "Causes"): after a push, each App installed on the repository with checks
+// at write (orgdomain.AppsGranted, by App ID) whose auto-trigger preference
+// isn't off gets a queued suite for the branch's new head, unless it has
+// one for that commit already. The i'th App (from 0) of that list, before
+// the preference and existing suites are left out, has suite
+// ids.Child(sequence, i+1), so its ID doesn't depend on the others'.
+func (d *Domain) pushSuites(ev eventlog.Event) {
+	repo, branch, number, ok := PushOf(ev.Payload)
+	if !ok {
+		return
+	}
+	rs := d.state(repo)
+	if number != 0 {
+		branch = rs.prs[number].base
+	}
+	tip, ok := d.git(rs).Tip(branch)
+	if !ok {
+		return
+	}
+	for i, app := range d.org.AppsGranted(repo, "checks", "write") {
+		cs := rs.checks()
+		k := suiteKey{fold(app.Slug), tip.SHA}
+		if on, set := cs.prefs[app.ID]; (set && !on) || cs.suites[k] != 0 {
+			continue
+		}
+		cs.addSuite(k, ids.Child(ev.Seq, i+1))
+	}
+}
+
+// CheckSuiteInfo is what the index says of a check suite, for tests that
+// compare it with the projection. It is not served.
+type CheckSuiteInfo struct {
+	App         string
+	HeadSHA     string
+	Runs        []int64
+	Rerequested bool
+}
+
+// CheckSuites returns what the index says of a repository's check suites,
+// by ID.
+func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
+	rs := d.current(repo)
+	if rs == nil || rs.check == nil {
+		return nil
+	}
+	out := map[int64]CheckSuiteInfo{}
+	for k, id := range rs.check.suites {
+		s := rs.check.suite[id]
+		out[id] = CheckSuiteInfo{App: k.app, HeadSHA: k.sha, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
+	}
+	return out
+}
