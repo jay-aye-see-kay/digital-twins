@@ -38,12 +38,13 @@ var (
 	needIssues         = auth.Permissions{{permIssues: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 092)
 	needAdministration = auth.Permissions{{"administration": levelRead}}                   //nolint:gochecknoglobals // a constant set (card 085)
 	needStatuses       = auth.Permissions{{"statuses": levelRead}}                         //nolint:gochecknoglobals // a constant set (card 139)
+	needChecks         = auth.Permissions{{"checks": levelRead}}                           //nolint:gochecknoglobals // a constant set (card 142)
+	needRollup         = auth.Permissions{{"checks": levelRead, "statuses": levelRead}}    //nolint:gochecknoglobals // a constant set (card 142)
 )
 
-// fieldPermissions are the installation permissions a field needs, any one
-// set of which will do, as REST's accepted_permissions.txt has them for the
-// operations that read the same: a field not listed needs none beyond
-// metadata, which every App has.
+// fieldPermissions describes ordinary permission gates, where any one set
+// will do, as in REST's accepted_permissions.txt. Mixed checks and statuses
+// reads instead use requireRollupPermissions.
 func fieldPermissions(coord string) auth.Permissions {
 	switch coord {
 	case "Repository.pullRequests", "Repository.pullRequest":
@@ -73,6 +74,9 @@ func fieldPermissions(coord string) auth.Permissions {
 	// repos/get-combined-status-for-ref.
 	case "Commit.status":
 		return needStatuses
+	// Card 142: a commit's suites, as REST's checks/list-suites-for-ref.
+	case "Commit.checkSuites":
+		return needChecks
 	}
 	return nil
 }
@@ -86,9 +90,17 @@ func fieldPermissions(coord string) auth.Permissions {
 // fieldPermissions.
 func typePermissions(typeName string) auth.Permissions {
 	switch {
-	// Card 139: a status and its contexts statuses=read, as REST's reads.
-	case typeName == "Status", typeName == "StatusContext":
+	// Card 139: a status and its contexts statuses=read, as REST's reads
+	// (card 142: and their counts by state).
+	case typeName == "Status", typeName == "StatusContext", typeName == "StatusContextStateCount":
 		return needStatuses
+	// Card 142: check runs, suites, annotations, steps and their
+	// connections and counts checks=read, as REST's checks reads. The
+	// rollup's types carry data from both permissions.
+	case strings.HasPrefix(typeName, "Check"):
+		return needChecks
+	case strings.HasPrefix(typeName, "StatusCheckRollup"):
+		return needRollup
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers
 	case strings.HasPrefix(typeName, "PullRequest"):
@@ -110,23 +122,41 @@ func typePermissions(typeName string) auth.Permissions {
 }
 
 // installationGate decides a field for an installation token before it
-// resolves: GitHub's FORBIDDEN (with the rest of the data, as for any field
-// error) for one its permissions don't cover. It returns nil to let the
-// field resolve, then reachable checks what it resolved to.
+// resolves: FORBIDDEN for one its permissions don't cover, or
+// NOT_IMPLEMENTED for mixed checks and statuses reads with partial access.
+// It returns nil to let the field resolve, then reachable checks the result.
 //
 // Lists across repositories (Organization.repositories, Query.search,
 // Query.node and the rest) need nothing here: the projection reads as the
 // token (orgproj.AccessKey), so a list holds only repositories of its
 // installation's account that it was narrowed to (security review H2, H3).
 func installationGate(ctx context.Context, coord string) error {
-	g := auth.CredentialFrom(ctx).Installation
-	if g == nil {
-		return nil
+	switch coord {
+	case "Commit.statusCheckRollup", "PullRequest.statusCheckRollup", "Status.combinedContexts":
+		return requireRollupPermissions(ctx, coord)
 	}
-	if sets := fieldPermissions(coord); !sets.Permits(g.Permissions) {
-		return forbidden("Resource not accessible by integration")
+	return requireInstallationPermissions(ctx, fieldPermissions(coord))
+}
+
+func requireInstallationPermissions(ctx context.Context, sets auth.Permissions) error {
+	if g := auth.CredentialFrom(ctx).Installation; g != nil && !sets.Permits(g.Permissions) {
+		return integrationForbidden()
 	}
 	return nil
+}
+
+// Refuse partial rollups until card 147 can establish what GitHub shows.
+// Gate before reading either kind: even presence, state, counts and cursors
+// can reveal the kind the token cannot read.
+func requireRollupPermissions(ctx context.Context, coord string) error {
+	g := auth.CredentialFrom(ctx).Installation
+	if g == nil || needRollup.Permits(g.Permissions) {
+		return nil
+	}
+	if needChecks.Permits(g.Permissions) || needStatuses.Permits(g.Permissions) {
+		return notImplementedArg(coord + " with only one of checks:read and statuses:read")
+	}
+	return integrationForbidden()
 }
 
 // reachable is a resolved value as an installation token may have it: an
@@ -140,7 +170,7 @@ func reachable(ctx context.Context, v any) (any, error) {
 		return v, nil
 	}
 	if _, denied := deniedType(v, g.Permissions); denied {
-		return nil, forbidden("Resource not accessible by integration")
+		return nil, integrationForbidden()
 	}
 	repo, ok := v.(*model.Repository)
 	if !ok || repo == nil || !repo.IsPrivate || repo.DatabaseID == nil {
@@ -202,6 +232,11 @@ func (r *Resolver) appNode(ctx context.Context, id int64) (*model.App, error) {
 	if !sees {
 		return nil, orgproj.ErrNotFound
 	}
+	return appModel(a)
+}
+
+// appModel is an App, as node(id:) and a check suite's app show it.
+func appModel(a orgproj.App) (*model.App, error) {
 	if a.URL == nil {
 		return nil, notImplementedArg("App.url of an App registered without its homepage")
 	}

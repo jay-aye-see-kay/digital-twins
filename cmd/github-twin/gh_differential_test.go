@@ -27,16 +27,16 @@ import (
 
 // declaredGhDiffs are the commands that don't agree, by name (the recording's
 // number is dropped; a PR number is the same on both sides). Each says what
-// the twin answers instead, and why.
+// the twin answers instead, and why. The recorded pr checks cases have no
+// checks and now compare directly; isRequired is exercised separately against
+// a PR with statuses in TestGhCLI.
 var declaredGhDiffs = []struct { //nolint:gochecknoglobals // a table of declarations
 	name     *regexp.Regexp
 	twinErr  string
 	recorded string // what GitHub's side shows, to catch a stale declaration
 	cause    string
 }{
-	{regexp.MustCompile(`^pr-status$`), "Ref.branchProtectionRule", "", "gh's PullRequestStatus query reads statusCheckRollup, baseRef { branchProtectionRule } and search(query: \"review-requested:...\"): checks and branch protection are not domains yet (backlog checks-domain), nor is the review-requested: qualifier. Recorded with gh 2.105.0, before card 098 implemented Query.search (the old declaration named it), and not re-recorded under gh 2.106.1 (card 104); the failure is the twin's, not a gh change. Re-record with the test org"},
-	{regexp.MustCompile(`^pr-view-\d+-(default|comments)$`), "Commit.statusCheckRollup", "", "gh's default and --comments views read statusCheckRollup: checks are not a domain yet (backlog checks-domain)"},
-	{regexp.MustCompile(`^pr-checks-\d+$`), "Commit.statusCheckRollup", "no checks reported", "checks are not a domain yet (backlog checks-domain); GitHub answers 'no checks reported' with exit 1, the twin 'not implemented' with exit 1"},
+	{regexp.MustCompile(`^pr-status$`), "Ref.branchProtectionRule", "", "gh's PullRequestStatus query still needs baseRef { branchProtectionRule } and search(query: \"review-requested:...\"). Recorded with gh 2.105.0, before card 098 implemented Query.search (the old declaration named it), and not re-recorded under gh 2.106.1 (card 104); the failure is the twin's, not a gh change. Re-record with the test org"},
 }
 
 var (

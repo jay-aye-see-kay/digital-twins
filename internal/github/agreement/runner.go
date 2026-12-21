@@ -160,9 +160,12 @@ type entity struct {
 	rest        func(c *client, v world.Viewer, subject string, vr variant) result
 	restPending string
 	graphql     func(c *client, v world.Viewer, subject string, vr variant) result
-	// restWant gives entities with no GraphQL side an independent outcome
-	// oracle. Their REST readers check invariants and version agreement checks rows.
+	// restWant is an independent REST outcome oracle. Without a GraphQL
+	// reader, only this oracle, the reader's invariants and version agreement run.
 	restWant func(c *client, v world.Viewer, subject string) outcome
+	// restRaw keeps the reader's full rows for REST version and internal
+	// invariants, projecting columns only for the cross-API comparison.
+	restRaw bool
 	// differences are this entity's declared differences. The global ones
 	// (below) apply to every entity.
 	differences []difference
@@ -325,16 +328,8 @@ func (e entity) compareOne(t *testing.T, cl *client, c cast, v world.Viewer, s s
 		rep.compared++
 		return
 	}
-	rest := e.rest(cl, v, s, vr)
-	for _, k := range rest.keys {
-		rep.restKeys[k] = true
-	}
-	if e.restWant != nil {
-		if rest.outcome == notImplemented {
-			t.Errorf("%s: REST isn't implemented: %s", label, trim(rest.detail))
-		} else if want := e.restWant(cl, v, s); rest.outcome != want {
-			t.Errorf("%s: REST %s, want %s based on repository access and fixture state\n  %s", label, rest.outcome, want, trim(rest.detail))
-		}
+	rest := e.readREST(cl, v, s, vr, rep)
+	if e.restWant != nil && e.graphql == nil {
 		rep.compared++
 		return
 	}
@@ -374,6 +369,29 @@ func (e entity) compareOne(t *testing.T, cl *client, c cast, v world.Viewer, s s
 	if d := diffResults(rest, gql); d != "" {
 		t.Errorf("%s, page size %d: %s\n  REST    %s\n  GraphQL %s", label, cl.pageSize, d, trim(rest.detail), trim(gql.detail))
 	}
+}
+
+// readREST validates independent REST outcomes and prepares the cross-API
+// facts. compareVersions calls the original reader to keep the full rows.
+func (e entity) readREST(cl *client, v world.Viewer, s string, vr variant, rep *outcomeReport) result {
+	cl.t.Helper()
+	rest := e.rest(cl, v, s, vr)
+	for _, k := range rest.keys {
+		rep.restKeys[k] = true
+	}
+	if e.restWant != nil {
+		if rest.outcome == notImplemented {
+			cl.t.Errorf("%s: REST isn't implemented: %s", e.label(v, s, vr), trim(rest.detail))
+		} else if want := e.restWant(cl, v, s); rest.outcome != want {
+			cl.t.Errorf("%s: REST %s, want %s based on repository access and fixture state\n  %s", e.label(v, s, vr), rest.outcome, want, trim(rest.detail))
+		}
+	}
+	if e.restRaw {
+		for i, row := range rest.rows {
+			rest.rows[i] = restFact(e.columns, row)
+		}
+	}
+	return rest
 }
 
 func trim(s string) string {

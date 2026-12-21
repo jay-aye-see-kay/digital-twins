@@ -48,7 +48,7 @@ func TestCommitStatus(t *testing.T) {
 	if main := obj(obj(repo["ref"])["target"]); main["status"] != nil {
 		t.Errorf("main's status %v, want null", main["status"])
 	}
-	// Not yet: the rollup's contexts (card 142).
-	f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { headRef { target { ... on Commit { status { combinedContexts(first: 1) { totalCount } } } } } } } }`).
-		wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","headRef","target","status","combinedContexts"]`, "not implemented: Status.combinedContexts")
+	// The rollup's contexts (card 142): with no check run, the statuses.
+	f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { headRef { target { ... on Commit { status { combinedContexts(first: 1) { totalCount statusContextCount checkRunCount nodes { ... on StatusContext { context } } } } } } } } } }`).
+		want(t, `{"repository":{"pullRequest":{"headRef":{"target":{"status":{"combinedContexts":{"totalCount":2,"statusContextCount":2,"checkRunCount":0,"nodes":[{"context":"ci/build"}]}}}}}}}`)
 }

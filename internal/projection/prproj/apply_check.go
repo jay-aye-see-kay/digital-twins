@@ -24,11 +24,12 @@ import (
 func checkTables() []string {
 	return []string{
 		`CREATE TABLE check_suites (
-		-- id is ids.Child of the event that made it (a run's create, card 140;
-		-- check_suite_created, card 141)
+		-- id is ids.Child of the event that made it (a run's create,
+		-- check_suite_created or a push)
 		id INTEGER PRIMARY KEY,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
+		trigger_actor_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		head_sha TEXT NOT NULL,
 		-- the push it is of (card 141, check_pushes): NULL when none
 		head_branch TEXT,

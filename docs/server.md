@@ -51,24 +51,21 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh repo clone` | works, public and private |
 | `gh pr list`, `--state`, `--json` | works |
 | `gh pr list --author/--label/--search`, `gh search prs` | not implemented: `Query.search`, `search/issues` |
-| `gh pr view --json …` (all but `statusCheckRollup`, `projectCards`, `projectItems`) | works |
-| `gh pr view`, `--comments`, `gh pr checks`, `--json statusCheckRollup` | not implemented: `Commit.statusCheckRollup` (checks aren't a domain yet) |
+| `gh pr view`, `--comments`, `--json …` (except `projectCards`) | works for user tokens, including `statusCheckRollup`; `projectItems` is limited to [PRs in no project](graphql-pull-requests.md#derived-fields-and-constants). The base reader App lacks checks and statuses permissions |
+| `gh pr checks` | the recorded no-checks case agrees; a populated PR still needs `isRequired` (card 144) |
 | `gh pr diff`, `--patch` | works |
-| `gh pr status` | not implemented: `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` |
+| `gh pr status` | not implemented: `Ref.branchProtectionRule` and the `review-requested:` search qualifier |
 | `gh issue list` | not implemented: `Repository.issues` |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json` (card 039), and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world for card 045 (below).
 
 ### gh against the lab, GitHub and the twin
 
-`cmd/github-twin/testdata/gh-differential` is what gh 2.105.0 printed on 2026-12-03 against `ghtwin-lab` as alpha, bravo, admin and charlie (`scripts/gh-differential.sh github DIR`, the only step that needs the personas' logins), saved raw: stdout, stderr and exit status of 20 commands each. `TestGhDifferential` (in `mise run check`, with the pinned gh) runs the script's twin side, which serves the lab world and runs the same commands as the same accounts, and compares each file after normalising timestamps (by format, so their order isn't compared), commit SHAs, node IDs and noreply emails' numbers. 48 of 80 commands agree (four of them as the same error: charlie can't see `private-sandbox`); 32 are declared in the test (`declaredGhDiffs`), 8 per persona.
+`cmd/github-twin/testdata/gh-differential` is what gh 2.105.0 printed on 2026-12-03 against `ghtwin-lab` as alpha, bravo, admin and charlie (`scripts/gh-differential.sh github DIR`, the only step that needs the personas' logins), saved raw: stdout, stderr and exit status of 20 commands each. `TestGhDifferential` (in `mise run check`, with the pinned gh) runs the script's twin side, which serves the lab world and runs the same commands as the same accounts, and compares each file after normalising timestamps (by format, so their order isn't compared), commit SHAs, node IDs and noreply emails' numbers. 76 of 80 commands agree, including the default and `--comments` PR views and the no-checks cases. The four `pr status` differences (one per persona) are declared in `declaredGhDiffs`. The recordings don't establish the behaviour of a populated rollup; the offline `TestConsumerReadsRollup` and real `gh` tests exercise those reads against the twin.
 
 | Declared | Twin says | Root cause |
 | --- | --- | --- |
-| `repo view` (default) | `repos/get-readme` not implemented | backlog: repository-contents-api |
-| `pr status` | `Query.search`, `Commit.statusCheckRollup`, `Ref.branchProtectionRule` | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) (with the `review-requested:` qualifier) |
-| `pr view`, `--comments` (default forms) | `Commit.statusCheckRollup` | milestone 5, card [142](../tasks/ready/142-status-check-rollup.md) |
-| `pr checks` | `Commit.statusCheckRollup`; GitHub says "no checks reported", both exit 1 | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) |
+| `pr status` | `Ref.branchProtectionRule` | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) (also needs the `review-requested:` qualifier) |
 
 What is not compared: commit SHAs (the lab world's commits are the twin's own, so `ls-remote` shows different SHAs; diffs and blob hashes agree) and timestamps' values (`pushedAt` differs by a second, from the twin's replayed push). git's `warning: redirecting to` note on the twin's clone is dropped: curl sees 200, not a redirect, so it comes from the harness's token-bearing `insteadOf` URL (believed, not traced). To re-record: `scripts/gh-differential.sh github DIR`, copy `DIR/github` over the testdata and review the diff.
 
@@ -166,6 +163,7 @@ Card 028, from the `scopes` capture (`scripts/capture/scopes.sh`, 2026-12-01: ev
 
 - **REST headers.** A user's answer has `X-OAuth-Scopes` (the token's scopes, sorted, joined with `, `), `X-Accepted-OAuth-Scopes` and `X-OAuth-Client-Id` (when the token has one). An anonymous caller, a 304 and a redirect get none of them. `X-Accepted-OAuth-Scopes` depends on the operation (`internal/github/rest/accepted_scopes.txt`, one line per implemented operation, checked against `operations.txt` at start-up), and for a few on a 404: `users/get-by-username` accepts nothing but its 404 says `repo`.
 - **GraphQL headers.** The same `X-OAuth-Scopes` and client ID, and `X-Accepted-OAuth-Scopes: repo` on every answer.
+- **PR project items.** The classic token scope check for gh's Projects query is **believed** from the [response quoted in cli/cli#12904](https://github.com/cli/cli/issues/12904), not a lab capture. Without `read:project` (included in `project`), the twin reports `INSUFFICIENT_SCOPES` on the item ID and project ID and title. The quoted response has two more errors on `optionId` and `name` inside a union fragment that the twin's scope walker skips. gh tolerates this refusal and displays no projects.
 - **GraphQL refusal.** `User.email` needs `user:email` or `read:user`; `Organization.requiresTwoFactorAuthentication` and `pendingMembers` need `admin:org`, and so do `RepositoryCollaboratorEdge.permissionSources` and `PermissionSource.permission` (captured in `org-reads`, card 036). A query selecting one, with a token whose scopes don't include it, is refused before it runs: no `data` key, one `INSUFFICIENT_SCOPES` error for each place the field is selected, in document order, at its location, with no `path`, and GitHub's message word for word. Fields beside it don't run. A fragment on the field's own type and an alias are checked; a fragment that narrows an interface or union (`repositoryOwner { ... on User { email } }`, `node(id:)`) is not, and the field resolves.
 - **What a member gets past the check.** Behind such a fragment, alpha's `pendingMembers` was a connection, not FORBIDDEN, so the twin shows it to any user (believed: the same list the owner sees). A bot that isn't an owner still gets FORBIDDEN (believed).
 

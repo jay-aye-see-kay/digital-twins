@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -14,20 +15,67 @@ var checkSuiteCols = restColumns(
 	"app", "pull_requests", "repository", "created_at", "updated_at",
 )
 
+var checkSuiteAgreementCols = []column{
+	{name: "id", rest: "id", gql: "databaseId"},
+	{name: "node_id", rest: "node_id", gql: "id"},
+	{name: "head_sha", rest: "head_sha", gql: "commit.oid"},
+	{name: "head_branch", rest: "head_branch", gql: "branch.name"},
+	{name: "tree_sha", rest: "head_commit.tree_id", gql: "commit.tree.oid"},
+	{name: "message", rest: "head_commit.message", gql: "commit.message"},
+	{name: "committed_at", rest: "head_commit.timestamp", gql: "commit.committedDate"},
+	{name: "author", rest: "head_commit.author.name", gql: "commit.author.name"},
+	{name: "committer", rest: "head_commit.committer.name", gql: "commit.committer.name"},
+	{name: "status", rest: "status", gql: "status", restMap: upper},
+	{name: "conclusion", rest: "conclusion", gql: "conclusion", restMap: upper},
+	{name: "latest_check_runs_count", rest: "latest_check_runs_count", gql: "checkRuns(first: 1).totalCount"},
+	{name: "app_id", rest: "app.id", gql: "app.databaseId"},
+	{name: "app_node_id", rest: "app.node_id", gql: "app.id"},
+	{name: "app_slug", rest: "app.slug", gql: "app.slug"},
+	{name: "pull_requests", rest: "pull_requests.number", gql: "matchingPullRequests(first: 100).nodes.number"},
+	{name: "pull_requests_count", rest: "pull_requests", restMap: countItems, gql: "matchingPullRequests(first: 100).totalCount"},
+	{name: "repository_id", rest: "repository.id", gql: "repository.databaseId"},
+	{name: "repository_name", rest: "repository.full_name", gql: "repository.nameWithOwner"},
+	{name: "created_at", rest: "created_at", gql: "createdAt"},
+	{name: "updated_at", rest: "updated_at", gql: "updatedAt"},
+}
+
+func countItems(v any, present bool) (any, bool) { return float64(len(list(v))), present }
+
+var checkSuiteOnlyREST = []reasoned{
+	{"before", "push metadata has no served GraphQL counterpart"},
+	{"after", "push metadata has no served GraphQL counterpart"},
+	{"url", "REST API URL"},
+	{"check_runs_url", "REST API URL; the run rows agree via CheckSuite.checkRuns"},
+	{"rerequestable", "REST-only capability, not populated until its semantics are known"},
+	{"runs_rerequestable", "REST-only capability, not populated until its semantics are known"},
+}
+
 func checkSuiteEntities() []entity {
 	return []entity{
 		{
 			name: "check suites for ref", ops: []string{"checks/list-suites-for-ref"},
-			columns: checkSuiteCols, subjects: checkRefs, rest: restCheckSuitesForRef, restWant: checkRunWant,
+			nodeType: "CheckSuite", columns: checkSuiteAgreementCols, restOnly: checkSuiteOnlyREST,
+			gqlCovers: append([]string{"Commit.checkSuites"}, checkConnectionCovers("CheckSuite")...),
+			subjects:  checkRefs, rest: restCheckSuitesForRef, restWant: checkRunWant, restRaw: true,
 			variants: []variant{
 				{name: "all"},
-				{name: "named", rest: "check_name=build"},
-				{name: "other App", rest: "app_id=1"},
+				{name: "named", rest: "check_name=build", gql: `filterBy: {checkName: "build"}`},
+				{name: "other App", rest: "app_id=1", gql: "filterBy: {appId: 1}"},
 			},
+			graphql: func(c *client, v world.Viewer, s string, vr variant) result {
+				c.t.Helper()
+				return gqlCheckList(c, v, checkCommitQuery(s, ""), "checkSuites", vr.gql, checkSuiteAgreementCols)
+			},
+			differences: []difference{checkAppMissingRepo},
 		},
 		{
 			name: "check suite", ops: []string{"checks/get-suite"},
-			columns: checkSuiteCols, subjects: checkSuites, rest: restCheckSuite, restWant: checkRunWant,
+			nodeType: "CheckSuite", columns: checkSuiteAgreementCols, restOnly: checkSuiteOnlyREST,
+			subjects: checkSuites, rest: restCheckSuite, restWant: checkRunWant, restRaw: true,
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				return gqlCheckDetail(c, v, s, ids.CheckSuite, "CheckSuite", checkSuiteAgreementCols)
+			},
 		},
 	}
 }
@@ -48,8 +96,8 @@ func restCheckSuite(c *client, v world.Viewer, subject string, _ variant) result
 	return got
 }
 
-// There is no GraphQL suite view until card 142. Check each row against
-// GET-by-ID, across pages, and have the matrix compare both REST versions.
+// Check each full REST row against GET-by-ID, across pages; REST version
+// agreement keeps these full rows even where GraphQL serves fewer fields.
 func restCheckSuitesForRef(c *client, v world.Viewer, subject string, vr variant) result {
 	c.t.Helper()
 	repo, ref, _ := strings.Cut(subject, "@")

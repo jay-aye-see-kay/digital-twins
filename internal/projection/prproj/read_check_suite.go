@@ -20,6 +20,9 @@ type CheckSuite struct {
 	ID, RepoID int64
 	App        orgproj.App
 	HeadSHA    string
+	// TriggerActorID identifies the actor of the event that created the suite.
+	// It need not be a User or the bot of the App that owns the suite.
+	TriggerActorID int64
 	// HeadBranch, Before and After are the push the suite is of: the push
 	// that made it, else the latest push in the repository before it that
 	// moved a branch to its commit (believed: "The Checks API only looks
@@ -57,7 +60,7 @@ type AutoTrigger struct {
 	Setting bool
 }
 
-const checkSuiteColumns = `s.id, s.repo_id, s.app_id, s.head_sha, s.head_branch, s.before_sha, s.after_sha, s.rerequested, s.created_at, s.updated_at`
+const checkSuiteColumns = `s.id, s.repo_id, s.app_id, s.trigger_actor_id, s.head_sha, s.head_branch, s.before_sha, s.after_sha, s.rerequested, s.created_at, s.updated_at`
 
 type checkSuiteRow struct {
 	suite                CheckSuite
@@ -70,7 +73,7 @@ type checkSuiteRow struct {
 func scanCheckSuite(rows *sql.Rows) (checkSuiteRow, error) {
 	var x checkSuiteRow
 	s := &x.suite
-	err := rows.Scan(&s.ID, &s.RepoID, &x.appID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
+	err := rows.Scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
 	return x, scanErr(err)
 }
 

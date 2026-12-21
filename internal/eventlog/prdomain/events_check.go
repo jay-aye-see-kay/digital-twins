@@ -229,7 +229,7 @@ type checkRun struct {
 	app        string // the App's slug, case-folded
 	suite      int64
 	name       string
-	completed  bool
+	status     CheckStatus
 	conclusion CheckConclusion
 	created    time.Time
 }
@@ -449,10 +449,16 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
 	suite, ok := cs.suites[k]
 	if !ok {
-		suite = cs.addSuite(k, ids.Child(ev.Seq, 1))
+		suite = cs.addSuite(k, ids.Child(ev.Seq, 1), ev.Actor)
+	}
+	status := p.Status
+	if p.Conclusion != "" {
+		status = CheckCompleted
+	} else if status == "" {
+		status = CheckQueued
 	}
 	cs.runs[ev.Seq] = &checkRun{
-		app: k.app, suite: suite, name: p.Name, completed: p.Conclusion != "",
+		app: k.app, suite: suite, name: p.Name, status: status,
 		conclusion: p.Conclusion, created: ev.At,
 	}
 	cs.names[nameKey{suite, p.Name}]++
@@ -479,14 +485,15 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false); err != nil {
 		return err
 	}
-	if !run.completed && !ev.At.Before(run.created.Add(CheckRunStaleAfter)) {
+	completed := run.status == CheckCompleted
+	if !completed && !ev.At.Before(run.created.Add(CheckRunStaleAfter)) {
 		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
 	}
 	if p.Conclusion == "" {
 		switch {
-		case run.completed && (p.Status == CheckQueued || p.Status == CheckInProgress):
+		case completed && (p.Status == CheckQueued || p.Status == CheckInProgress):
 			return unmodelled("reopening completed run %d", p.Run)
-		case !run.completed && (p.Status == CheckCompleted || p.CompletedAt != nil):
+		case !completed && (p.Status == CheckCompleted || p.CompletedAt != nil):
 			return ErrCheckIncomplete
 		}
 	}
@@ -505,7 +512,9 @@ func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 		cs.names[nameKey{run.suite, run.name}]++
 	}
 	if p.Conclusion != "" {
-		run.completed, run.conclusion = true, p.Conclusion
+		run.status, run.conclusion = CheckCompleted, p.Conclusion
+	} else if p.Status != "" {
+		run.status = p.Status
 	}
 	cs.suite[run.suite].rerequested = false
 }
@@ -527,5 +536,5 @@ func (d *Domain) CheckRun(repo string, id int64) (CheckRunInfo, bool) {
 		return CheckRunInfo{}, false
 	}
 	r := rs.check.runs[id]
-	return CheckRunInfo{App: r.app, Suite: r.suite, Name: r.name, Completed: r.completed, Conclusion: r.conclusion}, true
+	return CheckRunInfo{App: r.app, Suite: r.suite, Name: r.name, Completed: r.status == CheckCompleted, Conclusion: r.conclusion}, true
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -121,15 +122,59 @@ func testSuiteRerequests(t *testing.T, f *fixture, version, path string, id any,
 		t.Fatal("another App rerequested a run")
 	}
 	assertSuiteReset(t, f, "alice", runPath+"/rerequest", path, runPath, h)
-	// The first rerequest queued the suite. Until a run changes,
-	// a second suite rerequest has unmodelled behaviour.
-	before = len(f.tw.EventsAfter(0))
-	wantStatus(t, f.send(http.MethodPost, checkWriter, path+"/rerequest", "", h...), http.StatusNotImplemented, "")
-	if len(f.tw.EventsAfter(0)) != before {
-		t.Fatal("rerequesting a queued suite appended an event")
+	// Until a run changes, neither endpoint may reset the queued suite again.
+	for _, target := range []string{path, runPath} {
+		assertRerequestRefused(t, f, target, path, "which is queued", h)
 	}
 	wantStatus(t, f.send(http.MethodPatch, checkWriter, runPath, `{"external_id":"ready-again"}`, h...), http.StatusOK, "")
 	assertSuiteReset(t, f, checkWriter, path+"/rerequest", path, runPath, h)
+}
+
+// Active suites and superseded attempts are unmodelled, not claims about
+// which rerequests GitHub accepts. Refusals must leave the suite intact.
+func TestCheckRunRESTRerequestRefusesActiveOrSuperseded(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{string(Version20221128), string(Version20260310)} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			f := newBase(t)
+			addCheckApp(f, "rest-checks", "write")
+			h := []string{"X-GitHub-Api-Version", version}
+			build := createCheck(t, f, version, `,"conclusion":"success"`)
+			path := fmt.Sprintf("%s/%.0f", checkSuitesPath, sub(t, build, "check_suite")["id"])
+			buildPath := checkPath(t, build, "url")
+			lint := f.send(http.MethodPost, checkWriter, checkRunsPath,
+				fmt.Sprintf(`{"name":"lint","head_sha":%q,"status":"in_progress"}`, statusHead(t, f)), h...)
+			wantStatus(t, lint, http.StatusCreated, "")
+			assertRerequestRefused(t, f, buildPath, path, "which is in_progress", h)
+			lintPath := checkPath(t, lint.object(t), "url")
+			wantStatus(t, f.send(http.MethodPatch, checkWriter, lintPath, `{"conclusion":"success"}`, h...), http.StatusOK, "")
+
+			retry := createCheck(t, f, version, `,"status":"in_progress"`)
+			retryPath := checkPath(t, retry, "url")
+			assertRerequestRefused(t, f, buildPath, path, "which is superseded", h)
+			wantStatus(t, f.send(http.MethodPatch, checkWriter, retryPath, `{"conclusion":"success"}`, h...), http.StatusOK, "")
+			assertRerequestRefused(t, f, buildPath, path, "which is superseded", h)
+			assertSuiteReset(t, f, checkWriter, retryPath+"/rerequest", path, retryPath, h)
+		})
+	}
+}
+
+func assertRerequestRefused(t *testing.T, f *fixture, target, suitePath, detail string, h []string) {
+	t.Helper()
+	before := f.get("", suitePath, h...)
+	wantStatus(t, before, http.StatusOK, "")
+	count := len(f.tw.EventsAfter(0))
+	r := f.send(http.MethodPost, checkWriter, target+"/rerequest", "", h...)
+	wantStatus(t, r, http.StatusNotImplemented, "")
+	if message := str(t, r.object(t), "message"); !strings.Contains(message, detail) {
+		t.Errorf("rerequest error %q, want detail %q", message, detail)
+	}
+	after := f.get("", suitePath, h...)
+	wantStatus(t, after, http.StatusOK, "")
+	if len(f.tw.EventsAfter(0)) != count || after.Raw != before.Raw {
+		t.Fatalf("refusal changed the log or suite: %s vs %s", after.Raw, before.Raw)
+	}
 }
 
 func assertSuiteReset(t *testing.T, f *fixture, actor, rerequestPath, suitePath, runPath string, h []string) {
@@ -165,6 +210,8 @@ func TestCheckSuiteRESTListAndPreferences(t *testing.T) {
 			other := f.send(http.MethodPost, secondCheckWriter, checkSuitesPath, fmt.Sprintf(`{"head_sha":%q}`, sha), h...)
 			wantStatus(t, other, http.StatusCreated, "")
 			id := sub(t, run, "check_suite")["id"]
+			path := fmt.Sprintf("%s/%.0f", checkSuitesPath, id)
+			assertRerequestRefused(t, f, path, path, "which is queued", h)
 			ref := "/repos/acme/api/commits/" + url.PathEscape("heads/rework-config") + "/check-suites"
 			first := f.get("", ref+"?per_page=1", h...)
 			checkSuiteList(t, first, 2, other.object(t)["id"])

@@ -302,6 +302,9 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 	if found, ok, err := r.invitationNode(ctx, id); ok { // card 085
 		return found, true, err
 	}
+	if found, ok, err := r.checkNode(ctx, id); ok { // card 142
+		return found, true, err
+	}
 	if kind, resolved, ok := pullNodeKind(id); ok {
 		if !resolved {
 			return nil, true, notImplementedArg(fmt.Sprintf("node(id:) of a %s", kind))

@@ -362,6 +362,11 @@ models:
       baseRef: { resolver: true }
       headRef: { resolver: true }
       closingIssuesReferences: { resolver: true }
+      # Card 142: the head's checks and statuses.
+      statusCheckRollup: { resolver: true }
+      # Card 142 (gh's pr view): the pull request's Projects items, empty
+      # while no cause puts one in a project.
+      projectItems: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
   ReviewDismissedEvent:
     fields:
@@ -464,10 +469,39 @@ models:
       associatedPullRequests: { resolver: true }
       # Card 139: its statuses.
       status: { resolver: true }
+      # Card 142: its checks and statuses together, and its check suites.
+      statusCheckRollup: { resolver: true }
+      checkSuites: { resolver: true }
   # Card 139: a commit's statuses, read with it.
   Status:
     fields:
       context: { resolver: true }
+      # Card 142: the rollup's contexts.
+      combinedContexts: { resolver: true }
+  # Card 142: the rollup, check runs and suites. What reads another row (a
+  # suite's runs, a run's suite, annotations, pull requests) is read when
+  # asked for; the simple fields are set when the run or suite is converted.
+  StatusCheckRollup:
+    fields:
+      contexts: { resolver: true }
+      state: { resolver: true }
+  CheckRun:
+    fields:
+      annotations: { resolver: true }
+      checkSuite: { resolver: true }
+      repository: { resolver: true }
+      steps: { resolver: true }
+  CheckSuite:
+    fields:
+      # An App's url is not implemented when it was registered without a
+      # homepage: only the app field fails then, not the suite.
+      app: { resolver: true }
+      branch: { resolver: true }
+      checkRuns: { resolver: true }
+      commit: { resolver: true }
+      creator: { resolver: true }
+      matchingPullRequests: { resolver: true }
+      repository: { resolver: true }
   StatusContext:
     fields:
       avatarUrl: { resolver: true }

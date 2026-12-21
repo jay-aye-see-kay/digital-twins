@@ -46,13 +46,15 @@ func checkSuiteTables() []string {
 
 // insertSuite makes an App's suite for a commit, with its push's branch and
 // SHAs: the latest push in the repository up to now that moved a branch to
-// the commit, if any.
+// the commit, if any. Its triggering actor is from the creation event,
+// independent of that push metadata and the App that owns the suite.
 func insertSuite(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id, repo, app int64, sha string) error {
-	return execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
-		SELECT ?, ?, ?, ?, p.branch, p.before_sha, p.after_sha, ?, ?
-		FROM (SELECT 1) LEFT JOIN (SELECT branch, before_sha, after_sha FROM check_pushes
-			WHERE repo_id = ? AND after_sha = ? AND seq <= ? ORDER BY seq DESC LIMIT 1) p`,
-		id, repo, app, sha, ts(ev), ts(ev), repo, sha, ev.Seq)
+	return execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, trigger_actor_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
+		SELECT ?, ?, ?, a.id, ?, p.branch, p.before_sha, p.after_sha, ?, ?
+		FROM actors a LEFT JOIN (SELECT branch, before_sha, after_sha FROM check_pushes
+			WHERE repo_id = ? AND after_sha = ? AND seq <= ? ORDER BY seq DESC LIMIT 1) p ON TRUE
+		WHERE a.login_key = ?`,
+		id, repo, app, sha, ts(ev), ts(ev), repo, sha, ev.Seq, key(ev.Actor))
 }
 
 func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckSuiteCreated) error {

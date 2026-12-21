@@ -12,12 +12,13 @@ import (
 const (
 	checkBuildRef    = "rework-config"
 	checkRunStaleAge = 14 * 24 * time.Hour
+	opsCheckPull     = world.RepoOps + "#2"
 )
 
 // checkRunFixture lives only in the checks shard and its writes test. The
 // rest of agreement sees the unmodified base world. Two attempts of the
 // same name exercise latest vs. all; two annotations exercise pagination
-// and append-on-update; a run on a private repo exercises visibility.
+// and append-on-update; runs on a private branch and PR head exercise visibility.
 type checkRunFixture struct {
 	head                       string
 	build, retry, ops          string
@@ -86,6 +87,7 @@ func tellCheckRuns(t *testing.T, en *env) checkRunFixture {
 		]}}`, http.StatusOK)
 	retry, _ := queueCheckRun(c, world.RepoAPI, "build", head)
 	ops, opsCreated := queueCheckRun(c, world.RepoOps, "ops-build", opsHead)
+	_, _ = queueCheckRun(c, world.RepoOps, "ops-pr-build", sha(world.RepoOps, "oncall-rota")) // ops#2, distinct from main
 	f := checkRunFixture{
 		head: head, build: build, retry: retry, ops: ops,
 		suiteID: num(obj(created["check_suite"])["id"]), opsSuiteID: num(obj(opsCreated["check_suite"])["id"]),

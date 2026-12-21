@@ -5,11 +5,12 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// Card 140 has no GraphQL side. Keep the REST fields, including nested
-// objects and nulls, intact for version agreement and list/detail agreement.
+// Keep the full REST fields, including nested objects and nulls, intact
+// for version agreement and list/detail agreement.
 func restColumns(keys ...string) []column {
 	cols := make([]column, 0, len(keys))
 	for _, k := range keys {
@@ -29,12 +30,50 @@ var checkAnnotationCols = restColumns(
 	"annotation_level", "title", "message", "raw_details",
 )
 
+var checkRunAgreementCols = []column{
+	{name: "id", rest: "id", gql: "databaseId"},
+	{name: "node_id", rest: "node_id", gql: "id"},
+	{name: "head_sha", rest: "head_sha", gql: "checkSuite.commit.oid"},
+	{name: "name", rest: "name", gql: "name"},
+	{name: "html_url", rest: "html_url", gql: "url"},
+	{name: "permalink", rest: "html_url", gql: "permalink"},
+	{name: "resource_path", rest: "html_url", gql: "resourcePath", restMap: webPath},
+	{name: "details_url", rest: "details_url", gql: "detailsUrl"},
+	{name: "status", rest: "status", gql: "status", restMap: upper},
+	{name: "conclusion", rest: "conclusion", gql: "conclusion", restMap: upper},
+	{name: "started_at", rest: "started_at", gql: "startedAt"},
+	{name: "completed_at", rest: "completed_at", gql: "completedAt"},
+	{name: "external_id", rest: "external_id", gql: "externalId"},
+	{name: "suite_id", rest: "check_suite.id", gql: "checkSuite.databaseId"},
+	{name: "app_id", rest: "app.id", gql: "checkSuite.app.databaseId"},
+	{name: "title", rest: "output.title", gql: "title"},
+	{name: "summary", rest: "output.summary", gql: "summary"},
+	{name: "text", rest: "output.text", gql: "text"},
+}
+
+var checkRunOnlyREST = []reasoned{
+	{"url", "REST API URL; GraphQL's URL is the run's web page"},
+	{"pull_requests", "GraphQL associates the matching pull requests with the suite, not the run"},
+}
+
+var checkAnnotationAgreementCols = []column{
+	{name: "path", rest: "path", gql: "path"},
+	{name: "start_line", rest: "start_line", gql: "location.start.line"},
+	{name: "end_line", rest: "end_line", gql: "location.end.line"},
+	{name: "start_column", rest: "start_column", gql: "location.start.column"},
+	{name: "end_column", rest: "end_column", gql: "location.end.column"},
+	{name: "annotation_level", rest: "annotation_level", gql: "annotationLevel", restMap: upper},
+	{name: "title", rest: "title", gql: "title"},
+	{name: "message", rest: "message", gql: "message"},
+	{name: "raw_details", rest: "raw_details", gql: "rawDetails"},
+}
+
 var checkRunVariants = []variant{
-	{name: "all", rest: "filter=all"},
+	{name: "all", rest: "filter=all", gql: "filterBy: {checkType: ALL}"},
 	{name: "default latest"},
-	{name: "latest", rest: "filter=latest"},
-	{name: "named", rest: "filter=all&check_name=build"},
-	{name: "queued", rest: "filter=all&status=queued"},
+	{name: "latest", rest: "filter=latest", gql: "filterBy: {checkType: LATEST}"},
+	{name: "named", rest: "filter=all&check_name=build", gql: `filterBy: {checkType: ALL, checkName: "build"}`},
+	{name: "queued", rest: "filter=all&status=queued", gql: "filterBy: {checkType: ALL, status: QUEUED}"},
 }
 
 func checkRefs(cast) []string {
@@ -69,15 +108,33 @@ func checkRunEntities() []entity {
 		},
 		{
 			name: "check runs for suite", ops: []string{"checks/list-for-suite"},
-			columns: checkRunCols, subjects: checkSuites, rest: restCheckRunsForSuite, restWant: checkRunWant, variants: checkRunVariants,
+			nodeType: "CheckRun", columns: checkRunAgreementCols, restOnly: checkRunOnlyREST,
+			gqlCovers: append([]string{"CheckSuite.checkRuns"}, checkConnectionCovers("CheckRun")...),
+			subjects:  checkSuites, rest: restCheckRunsForSuite, restWant: checkRunWant, restRaw: true, variants: checkRunVariants,
+			graphql: func(c *client, v world.Viewer, s string, vr variant) result {
+				c.t.Helper()
+				return gqlCheckList(c, v, checkNodeQuery(c, s, ids.CheckSuite, "CheckSuite"), "checkRuns", vr.gql, checkRunAgreementCols)
+			},
 		},
 		{
 			name: "check run", ops: []string{"checks/get"},
-			columns: checkRunCols, subjects: checkRuns, rest: restCheckRun, restWant: checkRunWant,
+			nodeType: "CheckRun", columns: checkRunAgreementCols, restOnly: checkRunOnlyREST,
+			subjects: checkRuns, rest: restCheckRun, restWant: checkRunWant, restRaw: true,
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				return gqlCheckDetail(c, v, s, ids.CheckRun, "CheckRun", checkRunAgreementCols)
+			},
 		},
 		{
 			name: "check run annotations", ops: []string{"checks/list-annotations"},
-			columns: checkAnnotationCols, subjects: checkRuns, rest: restCheckRunAnnotations, restWant: checkRunWant,
+			nodeType: "CheckAnnotation", columns: checkAnnotationAgreementCols,
+			restOnly:  []reasoned{{"blob_href", "REST links to the git blob API, not the file's web page (GraphQL blobUrl)"}},
+			gqlCovers: append([]string{"CheckRun.annotations", "CheckAnnotationSpan.start", "CheckAnnotationSpan.end", "CheckAnnotationPosition.line", "CheckAnnotationPosition.column"}, checkConnectionCovers("CheckAnnotation")...),
+			subjects:  checkRuns, rest: restCheckRunAnnotations, restWant: checkRunWant, restRaw: true,
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				return gqlCheckList(c, v, checkNodeQuery(c, s, ids.CheckRun, "CheckRun"), "annotations", "", checkAnnotationAgreementCols)
+			},
 		},
 	}
 }

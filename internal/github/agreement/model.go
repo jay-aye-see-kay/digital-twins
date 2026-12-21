@@ -210,10 +210,12 @@ func gqlRoots(cols []column) []string {
 			continue
 		}
 		first, _, _ := strings.Cut(p, ".")
-		if _, after, hasAlias := strings.Cut(first, ":"); hasAlias && !strings.HasPrefix(first, "(") {
+		// Strip arguments before looking for an alias: both use colons.
+		first, _, _ = strings.Cut(first, "(")
+		if _, after, hasAlias := strings.Cut(first, ":"); hasAlias {
 			first = after
 		}
-		name, _, _ := strings.Cut(strings.TrimSpace(first), "(")
+		name := strings.TrimSpace(first)
 		if name != "__typename" {
 			out = append(out, name)
 		}

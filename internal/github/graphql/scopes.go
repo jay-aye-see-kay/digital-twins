@@ -20,7 +20,9 @@ import (
 const typeInsufficientScopes = "INSUFFICIENT_SCOPES"
 
 // fieldScopes are the implemented fields that need a scope, any one of the
-// list, in the order GitHub's message names them. Captured
+// list, in the order GitHub's message names them (and the Projects fields
+// of projectFieldScopes, which aren't implemented: the check runs before
+// any field does, as GitHub's). Captured
 // (captures/20261201T131250Z-scopes) for the scopes the persona tokens lack:
 // user, read:user and user:email for all of them, admin:org for a member
 // (and captures/20261202T041114Z-org-reads for permissionSources).
@@ -162,7 +164,14 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.updateRefs": repoScopes,
 		"Mutation.deleteRef":  repoScopes,
 	}
-	maps.Copy(m, issueLinkAndDraftScopes())
+	return withScopes(m, issueLinkAndDraftScopes(), projectFieldScopes())
+}
+
+// withScopes is m with the gates of more added.
+func withScopes(m map[string][]orgdomain.Scope, more ...map[string][]orgdomain.Scope) map[string][]orgdomain.Scope {
+	for _, gates := range more {
+		maps.Copy(m, gates)
+	}
 	return m
 }
 

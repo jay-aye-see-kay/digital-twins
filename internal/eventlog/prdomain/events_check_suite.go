@@ -100,7 +100,8 @@ func (CheckSuitePreferencesSet) EventType() eventlog.Type { return TypeCheckSuit
 
 // checkSuite is what the domain knows of a check suite, for its rules.
 type checkSuite struct {
-	app string // the App's slug, case-folded
+	app          string // the App's slug, case-folded
+	triggerActor string // the actor of the event that first created the suite, case-folded
 	// runs are the suite's runs, oldest first.
 	runs []int64
 	// rerequested is set by a rerequest and cleared when a run in the
@@ -109,9 +110,9 @@ type checkSuite struct {
 }
 
 // addSuite records a new suite of an App for a commit.
-func (cs *checkState) addSuite(k suiteKey, id int64) int64 {
+func (cs *checkState) addSuite(k suiteKey, id int64, actor string) int64 {
 	cs.suites[k] = id
-	cs.suite[id] = &checkSuite{app: k.app}
+	cs.suite[id] = &checkSuite{app: k.app, triggerActor: fold(actor)}
 	return id
 }
 
@@ -173,14 +174,13 @@ func SuiteState(latest []SuiteRun, rerequested bool) (CheckStatus, CheckConclusi
 // CheckRunStaleAfter reads completed and stale.
 func (r *checkRun) runNow(at time.Time) SuiteRun {
 	switch {
-	case r.completed:
+	case r.status == CheckCompleted:
 		return SuiteRun{Status: CheckCompleted, Conclusion: r.conclusion}
 	case !at.Before(r.created.Add(CheckRunStaleAfter)):
 		return SuiteRun{Status: CheckCompleted, Conclusion: ConclusionStale}
+	default:
+		return SuiteRun{Status: r.status}
 	}
-	// The domain doesn't follow queued against in progress: only whether
-	// the suite is completed matters to its rules.
-	return SuiteRun{Status: CheckInProgress}
 }
 
 // suiteStatus is a suite's status at a moment, for the rerequest rules.
@@ -215,7 +215,7 @@ func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p CheckSuiteCreated) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1))
+	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
 }
 
 // rerequestAccess is who may rerequest a run or suite of app (believed,
@@ -229,10 +229,9 @@ func (d *Domain) rerequestAccess(ev eventlog.Event, repo string) (access, error)
 	return d.checkAccess(ev, repo)
 }
 
-// rerequestable refuses a rerequest of a suite that isn't completed: GitHub
-// refuses a run that "is not rerequestable" (422), and when that is isn't
-// documented, so only a completed suite or run, which the docs' flow
-// rerequests, is accepted.
+// rerequestable refuses to reset a non-completed suite or rerequest a
+// non-completed run. The docs describe rerequesting completed checks but
+// don't settle which other states GitHub accepts.
 func rerequestable(status CheckStatus, what string, id int64) error {
 	if status != CheckCompleted {
 		return unmodelled("rerequesting %s %d, which is %s", what, id, status)
@@ -265,14 +264,29 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	run := a.rs.checks().runs[p.Run]
+	cs := a.rs.checks()
+	run := cs.runs[p.Run]
 	if run == nil {
 		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
 	}
 	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
 	}
-	return rerequestable(run.runNow(ev.At).Status, "run", p.Run)
+	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {
+		return err
+	}
+	// Only the latest attempt of each name contributes to the suite's state.
+	// The effect of rerequesting an older attempt is unmodelled, even if the
+	// latest attempt is complete. Runs are ordered by creation sequence.
+	for _, id := range slices.Backward(cs.suite[run.suite].runs) {
+		if id == p.Run {
+			break
+		}
+		if cs.runs[id].name == run.name {
+			return unmodelled("rerequesting run %d, which is superseded by run %d", p.Run, id)
+		}
+	}
+	return rerequestable(cs.suiteStatus(run.suite, ev.At), "suite", run.suite)
 }
 
 func (p CheckRunRerequested) apply(d *Domain, _ eventlog.Event) {
@@ -355,17 +369,18 @@ func (d *Domain) pushSuites(ev eventlog.Event) {
 		if on, set := cs.prefs[app.ID]; (set && !on) || cs.suites[k] != 0 {
 			continue
 		}
-		cs.addSuite(k, ids.Child(ev.Seq, i+1))
+		cs.addSuite(k, ids.Child(ev.Seq, i+1), ev.Actor)
 	}
 }
 
 // CheckSuiteInfo is what the index says of a check suite, for tests that
 // compare it with the projection. It is not served.
 type CheckSuiteInfo struct {
-	App         string
-	HeadSHA     string
-	Runs        []int64
-	Rerequested bool
+	App          string
+	HeadSHA      string
+	TriggerActor string
+	Runs         []int64
+	Rerequested  bool
 }
 
 // CheckSuites returns what the index says of a repository's check suites,
@@ -378,7 +393,7 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 	out := map[int64]CheckSuiteInfo{}
 	for k, id := range rs.check.suites {
 		s := rs.check.suite[id]
-		out[id] = CheckSuiteInfo{App: k.app, HeadSHA: k.sha, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
+		out[id] = CheckSuiteInfo{App: k.app, HeadSHA: k.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
 	}
 	return out
 }

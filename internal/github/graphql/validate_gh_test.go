@@ -44,16 +44,20 @@ func ghQueries(t *testing.T) []ghQuery {
 // Every query gh sends for the twin's domains runs: GitHub runs them all, so
 // none may stop at validation, the twin's or gqlgen's backstop, or at its
 // variables. A field the twin doesn't serve is an execution error, with data.
+// alice's token has read:project too, as the Projects fields gh reads need it
+// (resolver_pr_projects.go): without it, GitHub refuses those queries before
+// they run, as the twin does.
 func TestValidationAcceptsGhQueries(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
+	alice := projectReader(f, "read:project")
 	for _, q := range ghQueries(t) {
 		body, err := json.Marshal(map[string]any{"query": q.Query, "variables": q.Variables})
 		if err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/graphql", strings.NewReader(string(body)))
-		req.Header.Set("Authorization", "Bearer "+token("alice"))
+		req.Header.Set("Authorization", "Bearer "+token(alice))
 		rec := httptest.NewRecorder()
 		if err := f.tw.Exclusive(func() error { f.h.ServeHTTP(rec, req); return nil }); err != nil {
 			t.Fatal(err)

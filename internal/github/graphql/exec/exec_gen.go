@@ -31,6 +31,8 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 type ResolverRoot interface {
 	AddCommentPayload() AddCommentPayloadResolver
 	Bot() BotResolver
+	CheckRun() CheckRunResolver
+	CheckSuite() CheckSuiteResolver
 	Commit() CommitResolver
 	Comparison() ComparisonResolver
 	GitActor() GitActorResolver
@@ -57,6 +59,7 @@ type ResolverRoot interface {
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
 	Status() StatusResolver
+	StatusCheckRollup() StatusCheckRollupResolver
 	StatusContext() StatusContextResolver
 	Tag() TagResolver
 	Team() TeamResolver
@@ -9927,6 +9930,26 @@ type AddCommentPayloadResolver interface {
 type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
 }
+type CheckRunResolver interface {
+	Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error)
+	CheckSuite(ctx context.Context, obj *model.CheckRun) (*model.CheckSuite, error)
+
+	Repository(ctx context.Context, obj *model.CheckRun) (*model.Repository, error)
+
+	Steps(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int, number *int) (*model.CheckStepConnection, error)
+}
+type CheckSuiteResolver interface {
+	App(ctx context.Context, obj *model.CheckSuite) (*model.App, error)
+	Branch(ctx context.Context, obj *model.CheckSuite) (*model.Ref, error)
+	CheckRuns(ctx context.Context, obj *model.CheckSuite, after *string, before *string, filterBy *model.CheckRunFilter, first *int, last *int) (*model.CheckRunConnection, error)
+	Commit(ctx context.Context, obj *model.CheckSuite) (*model.Commit, error)
+
+	Creator(ctx context.Context, obj *model.CheckSuite) (*model.User, error)
+
+	MatchingPullRequests(ctx context.Context, obj *model.CheckSuite, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
+
+	Repository(ctx context.Context, obj *model.CheckSuite) (*model.Repository, error)
+}
 type CommitResolver interface {
 	Additions(ctx context.Context, obj *model.Commit) (int, error)
 	AssociatedPullRequests(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int, orderBy *model.PullRequestOrder) (*model.PullRequestConnection, error)
@@ -9935,6 +9958,7 @@ type CommitResolver interface {
 	Blame(ctx context.Context, obj *model.Commit, path string) (*model.Blame, error)
 
 	ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error)
+	CheckSuites(ctx context.Context, obj *model.Commit, after *string, before *string, filterBy *model.CheckSuiteFilter, first *int, last *int) (*model.CheckSuiteConnection, error)
 
 	Deletions(ctx context.Context, obj *model.Commit) (int, error)
 
@@ -9948,7 +9972,7 @@ type CommitResolver interface {
 
 	Signature(ctx context.Context, obj *model.Commit) (model.GitSignature, error)
 	Status(ctx context.Context, obj *model.Commit) (*model.Status, error)
-
+	StatusCheckRollup(ctx context.Context, obj *model.Commit) (*model.StatusCheckRollup, error)
 	Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error)
 
 	Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error)
@@ -10424,6 +10448,8 @@ type PullRequestResolver interface {
 
 	Participants(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error)
 
+	ProjectItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, includeArchived *bool, last *int) (*model.ProjectV2ItemConnection, error)
+
 	ReactionGroups(ctx context.Context, obj *model.PullRequest) ([]*model.ReactionGroup, error)
 	Reactions(ctx context.Context, obj *model.PullRequest, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
 
@@ -10432,6 +10458,7 @@ type PullRequestResolver interface {
 	ReviewThreads(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewThreadConnection, error)
 	Reviews(ctx context.Context, obj *model.PullRequest, after *string, author *string, before *string, first *int, last *int, states []model.PullRequestReviewState) (*model.PullRequestReviewConnection, error)
 
+	StatusCheckRollup(ctx context.Context, obj *model.PullRequest) (*model.StatusCheckRollup, error)
 	SuggestedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error)
 
 	TimelineItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, itemTypes []model.PullRequestTimelineItemsItemType, last *int, since *string, skip *int) (*model.PullRequestTimelineItemsConnection, error)
@@ -10649,7 +10676,14 @@ type ReviewDismissedEventResolver interface {
 	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
 }
 type StatusResolver interface {
+	CombinedContexts(ctx context.Context, obj *model.Status, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error)
+
 	Context(ctx context.Context, obj *model.Status, name string) (*model.StatusContext, error)
+}
+type StatusCheckRollupResolver interface {
+	Contexts(ctx context.Context, obj *model.StatusCheckRollup, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error)
+
+	State(ctx context.Context, obj *model.StatusCheckRollup) (model.StatusState, error)
 }
 type StatusContextResolver interface {
 	AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error)
@@ -179328,7 +179362,8 @@ func (ec *executionContext) _CheckRun_annotations(ctx context.Context, field gra
 			return ec.fieldContext_CheckRun_annotations(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Annotations, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CheckRun().Annotations(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CheckAnnotationConnection) graphql.Marshaler {
@@ -179342,8 +179377,8 @@ func (ec *executionContext) fieldContext_CheckRun_annotations(ctx context.Contex
 	fc = &graphql.FieldContext{
 		Object:     "CheckRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CheckAnnotationConnection(ctx, field)
 		},
@@ -179371,7 +179406,7 @@ func (ec *executionContext) _CheckRun_checkSuite(ctx context.Context, field grap
 			return ec.fieldContext_CheckRun_checkSuite(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CheckSuite, nil
+			return ec.Resolvers.CheckRun().CheckSuite(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CheckSuite) graphql.Marshaler {
@@ -179385,8 +179420,8 @@ func (ec *executionContext) fieldContext_CheckRun_checkSuite(_ context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "CheckRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CheckSuite(ctx, field)
 		},
@@ -179694,7 +179729,7 @@ func (ec *executionContext) _CheckRun_repository(ctx context.Context, field grap
 			return ec.fieldContext_CheckRun_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.CheckRun().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -179708,8 +179743,8 @@ func (ec *executionContext) fieldContext_CheckRun_repository(_ context.Context, 
 	fc = &graphql.FieldContext{
 		Object:     "CheckRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -179795,7 +179830,8 @@ func (ec *executionContext) _CheckRun_steps(ctx context.Context, field graphql.C
 			return ec.fieldContext_CheckRun_steps(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Steps, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CheckRun().Steps(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["number"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CheckStepConnection) graphql.Marshaler {
@@ -179809,8 +179845,8 @@ func (ec *executionContext) fieldContext_CheckRun_steps(ctx context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "CheckRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CheckStepConnection(ctx, field)
 		},
@@ -180508,7 +180544,7 @@ func (ec *executionContext) _CheckSuite_app(ctx context.Context, field graphql.C
 			return ec.fieldContext_CheckSuite_app(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.App, nil
+			return ec.Resolvers.CheckSuite().App(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.App) graphql.Marshaler {
@@ -180522,8 +180558,8 @@ func (ec *executionContext) fieldContext_CheckSuite_app(_ context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_App(ctx, field)
 		},
@@ -180540,7 +180576,7 @@ func (ec *executionContext) _CheckSuite_branch(ctx context.Context, field graphq
 			return ec.fieldContext_CheckSuite_branch(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Branch, nil
+			return ec.Resolvers.CheckSuite().Branch(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -180554,8 +180590,8 @@ func (ec *executionContext) fieldContext_CheckSuite_branch(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -180572,7 +180608,8 @@ func (ec *executionContext) _CheckSuite_checkRuns(ctx context.Context, field gra
 			return ec.fieldContext_CheckSuite_checkRuns(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CheckRuns, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CheckSuite().CheckRuns(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.CheckRunFilter), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CheckRunConnection) graphql.Marshaler {
@@ -180586,8 +180623,8 @@ func (ec *executionContext) fieldContext_CheckSuite_checkRuns(ctx context.Contex
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CheckRunConnection(ctx, field)
 		},
@@ -180615,7 +180652,7 @@ func (ec *executionContext) _CheckSuite_commit(ctx context.Context, field graphq
 			return ec.fieldContext_CheckSuite_commit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Commit, nil
+			return ec.Resolvers.CheckSuite().Commit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -180629,8 +180666,8 @@ func (ec *executionContext) fieldContext_CheckSuite_commit(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -180693,7 +180730,7 @@ func (ec *executionContext) _CheckSuite_creator(ctx context.Context, field graph
 			return ec.fieldContext_CheckSuite_creator(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Creator, nil
+			return ec.Resolvers.CheckSuite().Creator(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
@@ -180707,8 +180744,8 @@ func (ec *executionContext) fieldContext_CheckSuite_creator(_ context.Context, f
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
 		},
@@ -180771,7 +180808,8 @@ func (ec *executionContext) _CheckSuite_matchingPullRequests(ctx context.Context
 			return ec.fieldContext_CheckSuite_matchingPullRequests(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MatchingPullRequests, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CheckSuite().MatchingPullRequests(ctx, obj, fc.Args["after"].(*string), fc.Args["baseRefName"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["headRefName"].(*string), fc.Args["labels"].([]string), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.IssueOrder), fc.Args["states"].([]model.PullRequestState))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequestConnection) graphql.Marshaler {
@@ -180785,8 +180823,8 @@ func (ec *executionContext) fieldContext_CheckSuite_matchingPullRequests(ctx con
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequestConnection(ctx, field)
 		},
@@ -180846,7 +180884,7 @@ func (ec *executionContext) _CheckSuite_repository(ctx context.Context, field gr
 			return ec.fieldContext_CheckSuite_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.CheckSuite().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -180860,8 +180898,8 @@ func (ec *executionContext) fieldContext_CheckSuite_repository(_ context.Context
 	fc = &graphql.FieldContext{
 		Object:     "CheckSuite",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -182584,7 +182622,8 @@ func (ec *executionContext) _Commit_checkSuites(ctx context.Context, field graph
 			return ec.fieldContext_Commit_checkSuites(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CheckSuites, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().CheckSuites(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["filterBy"].(*model.CheckSuiteFilter), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CheckSuiteConnection) graphql.Marshaler {
@@ -182598,8 +182637,8 @@ func (ec *executionContext) fieldContext_Commit_checkSuites(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CheckSuiteConnection(ctx, field)
 		},
@@ -183327,7 +183366,7 @@ func (ec *executionContext) _Commit_statusCheckRollup(ctx context.Context, field
 			return ec.fieldContext_Commit_statusCheckRollup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.StatusCheckRollup, nil
+			return ec.Resolvers.Commit().StatusCheckRollup(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.StatusCheckRollup) graphql.Marshaler {
@@ -183341,8 +183380,8 @@ func (ec *executionContext) fieldContext_Commit_statusCheckRollup(_ context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StatusCheckRollup(ctx, field)
 		},
@@ -290062,7 +290101,8 @@ func (ec *executionContext) _PullRequest_projectItems(ctx context.Context, field
 			return ec.fieldContext_PullRequest_projectItems(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ProjectItems, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PullRequest().ProjectItems(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["includeArchived"].(*bool), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ProjectV2ItemConnection) graphql.Marshaler {
@@ -290076,8 +290116,8 @@ func (ec *executionContext) fieldContext_PullRequest_projectItems(ctx context.Co
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ProjectV2ItemConnection(ctx, field)
 		},
@@ -290633,7 +290673,7 @@ func (ec *executionContext) _PullRequest_statusCheckRollup(ctx context.Context, 
 			return ec.fieldContext_PullRequest_statusCheckRollup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.StatusCheckRollup, nil
+			return ec.Resolvers.PullRequest().StatusCheckRollup(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.StatusCheckRollup) graphql.Marshaler {
@@ -290647,8 +290687,8 @@ func (ec *executionContext) fieldContext_PullRequest_statusCheckRollup(_ context
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StatusCheckRollup(ctx, field)
 		},
@@ -336823,7 +336863,8 @@ func (ec *executionContext) _Status_combinedContexts(ctx context.Context, field 
 			return ec.fieldContext_Status_combinedContexts(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CombinedContexts, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Status().CombinedContexts(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.StatusCheckRollupContextConnection) graphql.Marshaler {
@@ -336837,8 +336878,8 @@ func (ec *executionContext) fieldContext_Status_combinedContexts(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "Status",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StatusCheckRollupContextConnection(ctx, field)
 		},
@@ -337098,7 +337139,8 @@ func (ec *executionContext) _StatusCheckRollup_contexts(ctx context.Context, fie
 			return ec.fieldContext_StatusCheckRollup_contexts(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Contexts, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.StatusCheckRollup().Contexts(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.StatusCheckRollupContextConnection) graphql.Marshaler {
@@ -337112,8 +337154,8 @@ func (ec *executionContext) fieldContext_StatusCheckRollup_contexts(ctx context.
 	fc = &graphql.FieldContext{
 		Object:     "StatusCheckRollup",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StatusCheckRollupContextConnection(ctx, field)
 		},
@@ -337164,7 +337206,7 @@ func (ec *executionContext) _StatusCheckRollup_state(ctx context.Context, field 
 			return ec.fieldContext_StatusCheckRollup_state(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.State, nil
+			return ec.Resolvers.StatusCheckRollup().State(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.StatusState) graphql.Marshaler {
@@ -337175,7 +337217,7 @@ func (ec *executionContext) _StatusCheckRollup_state(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_StatusCheckRollup_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("StatusCheckRollup", field, false, false, "StatusState")
+	return graphql.NewScalarFieldContext("StatusCheckRollup", field, true, true, "StatusState")
 }
 
 func (ec *executionContext) _StatusCheckRollupContextConnection_checkRunCount(ctx context.Context, field graphql.CollectedField, obj *model.StatusCheckRollupContextConnection) (ret graphql.Marshaler) {
@@ -411805,114 +411847,118 @@ func (ec *executionContext) _CheckRun(ctx context.Context, sel ast.SelectionSet,
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("CheckRun")
 		case "annotations":
-			out.Values[i] = ec._CheckRun_annotations(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckRun_annotations(ctx, field, obj)
+				})
 		case "checkSuite":
-			out.Values[i] = ec._CheckRun_checkSuite(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckRun_checkSuite(ctx, field, obj)
+				})
 		case "completedAt":
 			out.Values[i] = ec._CheckRun_completedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "conclusion":
 			out.Values[i] = ec._CheckRun_conclusion(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._CheckRun_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deployment":
 			out.Values[i] = ec._CheckRun_deployment(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "detailsUrl":
 			out.Values[i] = ec._CheckRun_detailsUrl(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "externalId":
 			out.Values[i] = ec._CheckRun_externalId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._CheckRun_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isRequired":
 			out.Values[i] = ec._CheckRun_isRequired(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._CheckRun_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pendingDeploymentRequest":
 			out.Values[i] = ec._CheckRun_pendingDeploymentRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "permalink":
 			out.Values[i] = ec._CheckRun_permalink(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._CheckRun_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckRun_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._CheckRun_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "startedAt":
 			out.Values[i] = ec._CheckRun_startedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "status":
 			out.Values[i] = ec._CheckRun_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "steps":
-			out.Values[i] = ec._CheckRun_steps(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckRun_steps(ctx, field, obj)
+				})
 		case "summary":
 			out.Values[i] = ec._CheckRun_summary(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "text":
 			out.Values[i] = ec._CheckRun_text(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "title":
 			out.Values[i] = ec._CheckRun_title(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._CheckRun_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -412221,89 +412267,96 @@ func (ec *executionContext) _CheckSuite(ctx context.Context, sel ast.SelectionSe
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("CheckSuite")
 		case "app":
-			out.Values[i] = ec._CheckSuite_app(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_app(ctx, field, obj)
+				})
 		case "branch":
-			out.Values[i] = ec._CheckSuite_branch(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_branch(ctx, field, obj)
+				})
 		case "checkRuns":
-			out.Values[i] = ec._CheckSuite_checkRuns(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_checkRuns(ctx, field, obj)
+				})
 		case "commit":
-			out.Values[i] = ec._CheckSuite_commit(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_commit(ctx, field, obj)
+				})
 		case "conclusion":
 			out.Values[i] = ec._CheckSuite_conclusion(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._CheckSuite_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "creator":
-			out.Values[i] = ec._CheckSuite_creator(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_creator(ctx, field, obj)
+				})
 		case "databaseId":
 			out.Values[i] = ec._CheckSuite_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._CheckSuite_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "matchingPullRequests":
-			out.Values[i] = ec._CheckSuite_matchingPullRequests(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_matchingPullRequests(ctx, field, obj)
+				})
 		case "push":
 			out.Values[i] = ec._CheckSuite_push(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._CheckSuite_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckSuite_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._CheckSuite_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "status":
 			out.Values[i] = ec._CheckSuite_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._CheckSuite_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._CheckSuite_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "workflowRun":
 			out.Values[i] = ec._CheckSuite_workflowRun(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -413082,10 +413135,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_changedFilesIfAvailable(ctx, field, obj)
 				})
 		case "checkSuites":
-			out.Values[i] = ec._Commit_checkSuites(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_checkSuites(ctx, field, obj)
+				})
 		case "comments":
 			out.Values[i] = ec._Commit_comments(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -413215,10 +413269,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_status(ctx, field, obj)
 				})
 		case "statusCheckRollup":
-			out.Values[i] = ec._Commit_statusCheckRollup(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_statusCheckRollup(ctx, field, obj)
+				})
 		case "submodules":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -446698,10 +446753,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "projectItems":
-			out.Values[i] = ec._PullRequest_projectItems(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_projectItems(ctx, field, obj)
+				})
 		case "projectV2":
 			out.Values[i] = ec._PullRequest_projectV2(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -446789,10 +446845,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "statusCheckRollup":
-			out.Values[i] = ec._PullRequest_statusCheckRollup(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_statusCheckRollup(ctx, field, obj)
+				})
 		case "suggestedActors":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -462235,10 +462292,11 @@ func (ec *executionContext) _Status(ctx context.Context, sel ast.SelectionSet, o
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Status")
 		case "combinedContexts":
-			out.Values[i] = ec._Status_combinedContexts(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Status_combinedContexts(ctx, field, obj)
+				})
 		case "commit":
 			out.Values[i] = ec._Status_commit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -462334,23 +462392,25 @@ func (ec *executionContext) _StatusCheckRollup(ctx context.Context, sel ast.Sele
 		case "commit":
 			out.Values[i] = ec._StatusCheckRollup_commit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "contexts":
-			out.Values[i] = ec._StatusCheckRollup_contexts(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._StatusCheckRollup_contexts(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._StatusCheckRollup_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
-			out.Values[i] = ec._StatusCheckRollup_state(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._StatusCheckRollup_state(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

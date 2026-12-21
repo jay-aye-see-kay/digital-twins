@@ -17,7 +17,7 @@ import (
 // posted it. Believed from the schema's docs: no capture has a status yet
 // (card 147).
 
-func (r *Resolver) Status() exec.StatusResolver { return statusResolver{} }
+func (r *Resolver) Status() exec.StatusResolver { return statusResolver{r: r} }
 
 func (r *Resolver) StatusContext() exec.StatusContextResolver { return statusContextResolver{} }
 
@@ -74,7 +74,10 @@ func statusContextModel(st prproj.Status, commit *model.Commit) (*model.StatusCo
 	}, nil
 }
 
-type statusResolver struct{ UnimplementedStatus }
+type statusResolver struct {
+	UnimplementedStatus
+	r *Resolver
+}
 
 // Context is the latest status of the context named, its name matched
 // ignoring case as contexts are (believed), or null.

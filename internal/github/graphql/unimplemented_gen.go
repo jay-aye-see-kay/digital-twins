@@ -29,6 +29,18 @@ func (Unimplemented) Bot() exec.BotResolver { return UnimplementedBot{} }
 // UnimplementedBot answers "not implemented" for every field of Bot.
 type UnimplementedBot struct{}
 
+// CheckRun returns exec.CheckRunResolver implementation.
+func (Unimplemented) CheckRun() exec.CheckRunResolver { return UnimplementedCheckRun{} }
+
+// UnimplementedCheckRun answers "not implemented" for every field of CheckRun.
+type UnimplementedCheckRun struct{}
+
+// CheckSuite returns exec.CheckSuiteResolver implementation.
+func (Unimplemented) CheckSuite() exec.CheckSuiteResolver { return UnimplementedCheckSuite{} }
+
+// UnimplementedCheckSuite answers "not implemented" for every field of CheckSuite.
+type UnimplementedCheckSuite struct{}
+
 // Commit returns exec.CommitResolver implementation.
 func (Unimplemented) Commit() exec.CommitResolver { return UnimplementedCommit{} }
 
@@ -205,6 +217,14 @@ func (Unimplemented) Status() exec.StatusResolver { return UnimplementedStatus{}
 // UnimplementedStatus answers "not implemented" for every field of Status.
 type UnimplementedStatus struct{}
 
+// StatusCheckRollup returns exec.StatusCheckRollupResolver implementation.
+func (Unimplemented) StatusCheckRollup() exec.StatusCheckRollupResolver {
+	return UnimplementedStatusCheckRollup{}
+}
+
+// UnimplementedStatusCheckRollup answers "not implemented" for every field of StatusCheckRollup.
+type UnimplementedStatusCheckRollup struct{}
+
 // StatusContext returns exec.StatusContextResolver implementation.
 func (Unimplemented) StatusContext() exec.StatusContextResolver { return UnimplementedStatusContext{} }
 
@@ -271,6 +291,50 @@ func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int
 	var zero string
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCheckRun) Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error) {
+	var zero *model.CheckAnnotationConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckRun) CheckSuite(ctx context.Context, obj *model.CheckRun) (*model.CheckSuite, error) {
+	var zero *model.CheckSuite
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckRun) Repository(ctx context.Context, obj *model.CheckRun) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckRun) Steps(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int, number *int) (*model.CheckStepConnection, error) {
+	var zero *model.CheckStepConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) App(ctx context.Context, obj *model.CheckSuite) (*model.App, error) {
+	var zero *model.App
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) Branch(ctx context.Context, obj *model.CheckSuite) (*model.Ref, error) {
+	var zero *model.Ref
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) CheckRuns(ctx context.Context, obj *model.CheckSuite, after *string, before *string, filterBy *model.CheckRunFilter, first *int, last *int) (*model.CheckRunConnection, error) {
+	var zero *model.CheckRunConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) Commit(ctx context.Context, obj *model.CheckSuite) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) Creator(ctx context.Context, obj *model.CheckSuite) (*model.User, error) {
+	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) MatchingPullRequests(ctx context.Context, obj *model.CheckSuite, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
+	var zero *model.PullRequestConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckSuite) Repository(ctx context.Context, obj *model.CheckSuite) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) Additions(ctx context.Context, obj *model.Commit) (int, error) {
 	var zero int
 	return zero, notImplemented(ctx)
@@ -289,6 +353,10 @@ func (UnimplementedCommit) Blame(ctx context.Context, obj *model.Commit, path st
 }
 func (UnimplementedCommit) ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error) {
 	var zero *int
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) CheckSuites(ctx context.Context, obj *model.Commit, after *string, before *string, filterBy *model.CheckSuiteFilter, first *int, last *int) (*model.CheckSuiteConnection, error) {
+	var zero *model.CheckSuiteConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Deletions(ctx context.Context, obj *model.Commit) (int, error) {
@@ -321,6 +389,10 @@ func (UnimplementedCommit) Signature(ctx context.Context, obj *model.Commit) (mo
 }
 func (UnimplementedCommit) Status(ctx context.Context, obj *model.Commit) (*model.Status, error) {
 	var zero *model.Status
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommit) StatusCheckRollup(ctx context.Context, obj *model.Commit) (*model.StatusCheckRollup, error) {
+	var zero *model.StatusCheckRollup
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommit) Submodules(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.SubmoduleConnection, error) {
@@ -1935,6 +2007,10 @@ func (UnimplementedPullRequest) Participants(ctx context.Context, obj *model.Pul
 	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) ProjectItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, includeArchived *bool, last *int) (*model.ProjectV2ItemConnection, error) {
+	var zero *model.ProjectV2ItemConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) ReactionGroups(ctx context.Context, obj *model.PullRequest) ([]*model.ReactionGroup, error) {
 	var zero []*model.ReactionGroup
 	return zero, notImplemented(ctx)
@@ -1957,6 +2033,10 @@ func (UnimplementedPullRequest) ReviewThreads(ctx context.Context, obj *model.Pu
 }
 func (UnimplementedPullRequest) Reviews(ctx context.Context, obj *model.PullRequest, after *string, author *string, before *string, first *int, last *int, states []model.PullRequestReviewState) (*model.PullRequestReviewConnection, error) {
 	var zero *model.PullRequestReviewConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) StatusCheckRollup(ctx context.Context, obj *model.PullRequest) (*model.StatusCheckRollup, error) {
+	var zero *model.StatusCheckRollup
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedPullRequest) SuggestedActors(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, query *string) (*model.AssigneeConnection, error) {
@@ -2555,8 +2635,20 @@ func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Contex
 	var zero *string
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedStatus) CombinedContexts(ctx context.Context, obj *model.Status, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error) {
+	var zero *model.StatusCheckRollupContextConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedStatus) Context(ctx context.Context, obj *model.Status, name string) (*model.StatusContext, error) {
 	var zero *model.StatusContext
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedStatusCheckRollup) Contexts(ctx context.Context, obj *model.StatusCheckRollup, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error) {
+	var zero *model.StatusCheckRollupContextConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedStatusCheckRollup) State(ctx context.Context, obj *model.StatusCheckRollup) (model.StatusState, error) {
+	var zero model.StatusState
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedStatusContext) AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error) {

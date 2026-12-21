@@ -16,9 +16,8 @@ const (
 	otherChecksToken   = "fake-token-agreement-other-ci"
 )
 
-// Neither suite read has a GraphQL counterpart yet. Exercise the writes in
-// each REST version, read them back through the matrix's REST entities, and
-// check the resulting state rather than treating two equal responses as an oracle.
+// Exercise suite writes in each REST version and check the resulting state.
+// TestCheckSuiteWritesReadBackOverGraphQL covers the cross-API read-back.
 func TestCheckSuiteWritesReadBackOverREST(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
@@ -123,6 +122,10 @@ func (f checkSuiteWriteFixture) checkRerequests(c *client) {
 	// The twin refuses a second rerequest before any run changes, rather than
 	// guessing what GitHub would do to a queued suite (C4).
 	sendSuiteWrite(c, http.MethodPost, suitePath, world.Token(world.Alice), "", http.StatusNotImplemented)
+	sendSuiteWrite(c, http.MethodPost, runPath, world.CIAppToken, "", http.StatusNotImplemented)
+	if d := diffResults(suite, readSuite()); d != "" {
+		c.t.Errorf("refused rerequests changed the suite: %s", d)
+	}
 	if d := diffResults(before, restCheckRun(c, anon, f.build, variant{})); d != "" {
 		c.t.Errorf("suite rerequest changed the run: %s", d)
 	}

@@ -155,6 +155,12 @@ func (b *bumpRun) snapshot() map[string]string {
 			}
 			out[s+" (REST)"] = str(obj(r.body)["updated_at"])
 			out[s+" (GraphQL)"] = str(obj(b.gql(fmt.Sprintf(`{ %s { updatedAt } }`, gqlRepoRoot(name)))["repository"])["updatedAt"])
+		case kind == "suite":
+			r := b.cl.get(b.owner, checkSuitePath(name))
+			if r.status != http.StatusOK {
+				b.t.Fatalf("%s: GET returned %d: %s", s, r.status, trim(r.raw))
+			}
+			out[s+" (REST)"] = str(obj(r.body)["updated_at"])
 		case kind == "team":
 			b.readTeam(out, s, name)
 		case kind == "issue":
@@ -548,6 +554,8 @@ func checkBumpCases() []bumpCase {
 	pullHead := func(b *bumpRun) string {
 		return str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
 	}
+	suiteSubject := func(b *bumpRun) string { return fmt.Sprintf("suite acme/api#%d", b.ids["check suite"]) }
+	suiteOnly := func(b *bumpRun) []string { return []string{suiteSubject(b)} }
 	return []bumpCase{
 		// A check or status belongs to the commit, not the PR (believed, C9).
 		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
@@ -567,14 +575,19 @@ func checkBumpCases() []bumpCase {
 			}
 			b.ids["check run"] = int64(num(run.rows[0]["id"]))
 			b.ids["check suite"] = int64(num(obj(run.rows[0]["check_suite"])["id"]))
+			b.watch = append(b.watch, suiteSubject(b))
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"success"}}`, b.ids["check run"])
-		}, want: nothing},
+		}, want: suiteOnly},
 		{name: "a suite rerequested", typ: "check_suite_rerequested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"alice","type":"check_suite_rerequested","payload":{"repo":"acme/api","suite":%d}}`, b.ids["check suite"])
-		}, want: nothing},
+		}, want: suiteOnly},
+		// A run update clears the queued rerequest before the next rerequest.
+		{name: "a check reports after the suite rerequest", typ: "check_run_updated", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"failure"}}`, b.ids["check run"])
+		}, want: suiteOnly},
 		{name: "a check run rerequested", typ: "check_run_rerequested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_rerequested","payload":{"repo":"acme/api","run":%d}}`, b.ids["check run"])
-		}, want: nothing},
+		}, want: suiteOnly},
 		{name: "automatic check suites disabled", typ: "check_suite_preferences_set", event: func(b *bumpRun) string {
 			app := b.cl.get(b.owner, "/apps/"+world.CIApp)
 			id := num(obj(app.body)["id"])

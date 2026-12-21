@@ -1972,7 +1972,7 @@ RequestReviewsByLoginPayload.requestedReviewersEdge
 RerequestReviewsPayload.requestedReviewersEdge
 
 # Card 139: commit statuses, whoever posts them (docs/checks.md).
-# Status.combinedContexts waits for card 142, StatusContext.isRequired for
+# Status.combinedContexts is card 142's, StatusContext.isRequired
 # card 144.
 Commit.status
 Status.id
@@ -1990,3 +1990,110 @@ StatusContext.creator
 StatusContext.createdAt
 StatusContext.updatedAt
 StatusContext.commit
+
+# Card 142: the status check rollup, check runs and suites, whoever made
+# them (docs/checks.md). StatusContext.isRequired and CheckRun.isRequired
+# wait for card 144; CheckSuite.push, CheckRun.deployment and
+# pendingDeploymentRequest, CheckAnnotation's IDs and CheckStep's fields are
+# not modelled.
+Commit.statusCheckRollup
+PullRequest.statusCheckRollup
+Status.combinedContexts
+StatusCheckRollup.id
+StatusCheckRollup.state
+StatusCheckRollup.commit
+StatusCheckRollup.contexts
+StatusCheckRollupContextConnection.checkRunCount
+StatusCheckRollupContextConnection.checkRunCountsByState
+StatusCheckRollupContextConnection.statusContextCount
+StatusCheckRollupContextConnection.statusContextCountsByState
+StatusCheckRollupContextConnection.edges
+StatusCheckRollupContextConnection.nodes
+StatusCheckRollupContextConnection.pageInfo
+StatusCheckRollupContextConnection.totalCount
+StatusCheckRollupContextEdge.cursor
+StatusCheckRollupContextEdge.node
+CheckRunStateCount.state
+CheckRunStateCount.count
+StatusContextStateCount.state
+StatusContextStateCount.count
+CheckRun.id
+CheckRun.databaseId
+CheckRun.name
+CheckRun.status
+CheckRun.conclusion
+CheckRun.startedAt
+CheckRun.completedAt
+CheckRun.detailsUrl
+CheckRun.externalId
+CheckRun.title
+CheckRun.summary
+CheckRun.text
+CheckRun.url
+CheckRun.permalink
+CheckRun.resourcePath
+CheckRun.repository
+CheckRun.checkSuite
+CheckRun.annotations
+CheckRun.steps
+CheckAnnotationConnection.edges
+CheckAnnotationConnection.nodes
+CheckAnnotationConnection.pageInfo
+CheckAnnotationConnection.totalCount
+CheckAnnotationEdge.cursor
+CheckAnnotationEdge.node
+CheckAnnotation.annotationLevel
+CheckAnnotation.blobUrl
+CheckAnnotation.path
+CheckAnnotation.location
+CheckAnnotation.message
+CheckAnnotation.title
+CheckAnnotation.rawDetails
+CheckAnnotationSpan.start
+CheckAnnotationSpan.end
+CheckAnnotationPosition.line
+CheckAnnotationPosition.column
+CheckStepConnection.edges
+CheckStepConnection.nodes
+CheckStepConnection.pageInfo
+CheckStepConnection.totalCount
+CheckStepEdge.cursor
+CheckStepEdge.node
+CheckSuite.id
+CheckSuite.databaseId
+CheckSuite.app
+CheckSuite.commit
+CheckSuite.repository
+CheckSuite.checkRuns
+CheckSuite.createdAt
+CheckSuite.updatedAt
+CheckSuite.workflowRun
+CheckRunConnection.edges
+CheckRunConnection.nodes
+CheckRunConnection.pageInfo
+CheckRunConnection.totalCount
+CheckRunEdge.cursor
+CheckRunEdge.node
+# Card 142 with card 141's suites: their state, branch, pull requests and a
+# commit's suites.
+CheckSuite.status
+CheckSuite.conclusion
+CheckSuite.branch
+CheckSuite.creator
+CheckSuite.matchingPullRequests
+Commit.checkSuites
+CheckSuiteConnection.edges
+CheckSuiteConnection.nodes
+CheckSuiteConnection.pageInfo
+CheckSuiteConnection.totalCount
+CheckSuiteEdge.cursor
+CheckSuiteEdge.node
+
+# Card 142 (gh's pr view): a pull request's Projects items, the empty
+# connection while no cause puts one in a project; ProjectV2Item's fields
+# are not implemented (docs/graphql-pull-requests.md).
+PullRequest.projectItems
+ProjectV2ItemConnection.edges
+ProjectV2ItemConnection.nodes
+ProjectV2ItemConnection.pageInfo
+ProjectV2ItemConnection.totalCount

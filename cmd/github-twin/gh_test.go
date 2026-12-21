@@ -20,8 +20,8 @@ import (
 // The gh CLI as a consumer (card 041; docs/server.md "Pointing gh at the
 // twin"): the flake's gh runs its everyday read commands against this binary,
 // serving the base world, as each viewer, and each command either works, and
-// agrees with the twin's REST API, or fails with the twin's "not implemented"
-// naming a field the table below expects. Any other failure fails the test.
+// agrees with the twin's REST API, or fails with a named "not implemented"
+// field or an expected refusal. Any other failure fails the test.
 //
 // gh comes from the Nix flake's dev shell (flake.nix, docs/tools-and-shipping.md) and the
 // test checks its version against ghPin, because another gh sends other
@@ -236,12 +236,13 @@ func (g *ghViewer) sees(repo string) bool {
 
 // A ghCase is a command and what it must do for a viewer: succeed (and pass
 // check), fail with "not implemented" naming only fields in notImplemented,
-// or fail with GitHub's own error, fails.
+// or fail with an expected error (substring in fails, exact in failsStderr).
 type ghCase struct {
 	args           []string
 	check          func(g *ghViewer, stdout string)
 	notImplemented []string
 	fails          string
+	failsStderr    string
 }
 
 var (
@@ -278,6 +279,10 @@ func (c ghCase) verify(g *ghViewer) {
 				g.t.Errorf("%s: names %s as not implemented, want only %v", name, f, c.notImplemented)
 			}
 		}
+	case c.failsStderr != "":
+		if err == nil || stdout != "" || strings.TrimSpace(stderr) != c.failsStderr {
+			g.t.Errorf("%s: want only the error %q, got %v\nstdout: %s\nstderr: %s", name, c.failsStderr, err, stdout, stderr)
+		}
 	case c.fails != "":
 		if err == nil || !strings.Contains(stderr+stdout, c.fails) {
 			g.t.Errorf("%s: want it to fail with %q, got %v\n%s%s", name, c.fails, err, stdout, stderr)
@@ -309,7 +314,7 @@ func equal[T comparable](g *ghViewer, what string, got, want T) {
 // ghCases are card 041's table: the everyday read commands, and what each
 // must do for viewer g.
 func ghCases(g *ghViewer) []ghCase {
-	return slices.Concat(authAndRepoCases(g), cloneCases(g), pullCases(g), notImplementedCases())
+	return slices.Concat(authAndRepoCases(g), cloneCases(g), pullCases(g), notImplementedCases(g))
 }
 
 const (
@@ -317,12 +322,8 @@ const (
 	hiddenOps     = "Could not resolve to a Repository with the name 'acme/ops'."
 )
 
-// checksField is what reads a commit's checks: they aren't a domain yet
-// (backlog: checks-domain).
 // advancedSearch is what the twin names for gh 2.106's ISSUE_ADVANCED search.
 const advancedSearch = "search(type: ISSUE_ADVANCED)"
-
-const checksField = "Commit.statusCheckRollup"
 
 // nameList is gh's --json nameWithOwner list, sorted.
 func nameList(g *ghViewer, out string) string {
@@ -434,8 +435,19 @@ func cloneCases(g *ghViewer) []ghCase {
 	}}, private}
 }
 
+// withRollupRead keeps the normal command expectation except for Acme Reader:
+// that installation has neither checks:read nor statuses:read. Assert the
+// refusal at the rollup itself, without accepting errors from other fields.
+func withRollupRead(g *ghViewer, c ghCase, path string) ghCase {
+	if g.login == world.AppBot {
+		return ghCase{args: c.args, failsStderr: "GraphQL: " + byIntegration + " (" + path + ".statusCheckRollup.nodes.0.commit.statusCheckRollup)"}
+	}
+	return c
+}
+
 // pullCases: pr list, pr view and pr diff.
 func pullCases(g *ghViewer) []ghCase {
+	const pullPath = "repository.pullRequest"
 	opsList := ghCase{args: []string{"pr", "list", "-R", "acme/ops", "--json", "number"}, fails: hiddenOps}
 	if g.sees("acme/ops") {
 		opsList = ghCase{args: opsList.args}
@@ -445,12 +457,12 @@ func pullCases(g *ghViewer) []ghCase {
 		{args: []string{"pr", "list", "-R", "acme/api", "--state", "all", "--limit", "100", "--json", "number,state,headRefOid,headRepositoryOwner,isCrossRepository,maintainerCanModify,reviewDecision,mergeable"}, check: checkPullList},
 		{args: []string{"pr", "list", "-R", "acme/api"}},
 		opsList,
-		// pr view: the fields card 041 serves, against REST; the default view
-		// and --comments, which read the checks.
+		// pr view: metadata, the default view and --comments, and the check
+		// summary of #3, which has statuses on its head.
 		{args: []string{"pr", "view", "9", "-R", "acme/api", "--json", "number,commits,comments,autoMergeRequest,maintainerCanModify,headRepositoryOwner,reviewRequests,latestReviews,files,assignees,labels,milestone,reactionGroups"}, check: checkPull9},
-		{args: []string{"pr", "view", "1", "-R", "acme/api"}, notImplemented: []string{checksField}},
-		{args: []string{"pr", "view", "1", "-R", "acme/api", "--comments"}, notImplemented: []string{checksField}},
-		{args: []string{"pr", "view", "1", "-R", "acme/api", "--json", "statusCheckRollup"}, notImplemented: []string{checksField}},
+		withRollupRead(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api"}, check: checkPullDefault}, pullPath),
+		withRollupRead(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api", "--comments"}, check: checkPullComments}, pullPath),
+		withRollupRead(g, ghCase{args: []string{"pr", "view", "3", "-R", "acme/api", "--json", "statusCheckRollup"}, check: checkPullRollup}, pullPath),
 		// Card 130b: the closing references gh's query reads.
 		{args: []string{"pr", "view", "1", "-R", "acme/api", "--json", "closingIssuesReferences"}},
 	}, diffCases()...)
@@ -502,20 +514,89 @@ func checkPullList(g *ghViewer, out string) {
 	}
 }
 
-// notImplementedCases stay not implemented: checks and advanced search aren't
-// built. gh 2.106 lists and searches with advanced issue search
+// notImplementedCases: required checks and advanced search aren't built.
+// gh 2.106 lists and searches with advanced issue search
 // (search(type: ISSUE_ADVANCED), advanced_search=true), which the twin doesn't
 // implement; gh issue list reads Repository.issues, which milestone 2 does.
 // gh pr status reads the checks, a base branch's protection rule
 // (Ref.branchProtectionRule, through PullRequest.baseRef since card 130) and
 // the review-requested: qualifier.
-func notImplementedCases() []ghCase {
+func notImplementedCases(g *ghViewer) []ghCase {
 	return []ghCase{
 		{args: []string{"pr", "list", "-R", "acme/api", "--author", "alice"}, notImplemented: []string{advancedSearch}},
-		{args: []string{"pr", "checks", "1", "-R", "acme/api"}, notImplemented: []string{checksField}},
-		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Commit.statusCheckRollup", "Ref.branchProtectionRule"}},
+		// #3 has statuses, so gh selects isRequired rather than taking the
+		// no-checks path. Required status checks stay out of scope (144).
+		withRollupRead(g, ghCase{args: []string{"pr", "checks", "3", "-R", "acme/api"}, notImplemented: []string{"StatusContext.isRequired"}}, "node"),
+		{args: []string{"pr", "status", "-R", "acme/api"}, notImplemented: []string{"Ref.branchProtectionRule"}},
 		{args: []string{"issue", "list", "-R", "acme/api"}},
 		{args: []string{"search", "prs", "health"}, notImplemented: []string{"/search/issues"}},
+	}
+}
+
+func checkPullDefault(g *ghViewer, out string) {
+	g.t.Helper()
+	var pr struct{ Title string }
+	g.restJSON("/repos/acme/api/pulls/1", &pr)
+	if pr.Title == "" || !strings.Contains(out, pr.Title) {
+		g.t.Errorf("gh pr view: missing title %q in\n%s", pr.Title, out)
+	}
+}
+
+func checkPullComments(g *ghViewer, out string) {
+	g.t.Helper()
+	var comments []struct{ Body string }
+	g.restJSON("/repos/acme/api/issues/1/comments", &comments)
+	if len(comments) == 0 {
+		g.t.Fatal("acme/api#1 must have a comment for gh to render")
+	}
+	for _, c := range comments {
+		if c.Body == "" || !strings.Contains(out, c.Body) {
+			g.t.Errorf("gh pr view --comments: missing comment %q in\n%s", c.Body, out)
+		}
+	}
+}
+
+func checkPullRollup(g *ghViewer, out string) {
+	g.t.Helper()
+	var pr struct{ Head struct{ SHA string } }
+	g.restJSON("/repos/acme/api/pulls/3", &pr)
+	var rest struct {
+		Statuses []struct {
+			Context, State string
+			TargetURL      string `json:"target_url"`
+			CreatedAt      string `json:"created_at"`
+		}
+	}
+	g.restJSON("/repos/acme/api/commits/"+pr.Head.SHA+"/status", &rest)
+	// gh 2.106.1 selects createdAt and description for a StatusContext.
+	// Its --json exporter omits description and emits createdAt as startedAt.
+	got := decode[struct {
+		StatusCheckRollup []struct {
+			Type                                 string `json:"__typename"`
+			Context, State, TargetURL, StartedAt string
+		}
+	}](g, out).StatusCheckRollup
+	if len(got) != len(rest.Statuses) || len(got) == 0 {
+		g.t.Fatalf("gh pr view statusCheckRollup: %d contexts, REST %d", len(got), len(rest.Statuses))
+	}
+	// Compare by context, not by order (C10). Remove each match so that a
+	// duplicate entry cannot pass while another context is missing.
+	byContext := make(map[string]int, len(rest.Statuses))
+	for i, s := range rest.Statuses {
+		byContext[s.Context] = i
+	}
+	for _, s := range got {
+		i, ok := byContext[s.Context]
+		if !ok {
+			g.t.Errorf("gh pr view statusCheckRollup: unexpected context %q", s.Context)
+			continue
+		}
+		want := rest.Statuses[i]
+		equal(g, s.Context+" type", s.Type, "StatusContext")
+		equal(g, s.Context+" state", s.State, strings.ToUpper(want.State))
+		equal(g, s.Context+" target URL", s.TargetURL, want.TargetURL)
+		equal(g, s.Context+" startedAt", s.StartedAt, want.CreatedAt)
+		delete(byContext, s.Context)
 	}
 }
 

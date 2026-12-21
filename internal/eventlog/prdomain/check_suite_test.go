@@ -2,7 +2,9 @@ package prdomain_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
@@ -160,7 +162,7 @@ func TestCheckSuiteCreatedIDs(t *testing.T) {
 }
 
 // Who may rerequest a run or a suite: its App, or a user with write; another
-// App is ErrCheckRerequestApp; only a completed run or suite is accepted.
+// App is ErrCheckRerequestApp. Active or superseded targets are unmodelled.
 func TestCheckRerequested(t *testing.T) {
 	t.Parallel()
 
@@ -215,10 +217,8 @@ func TestCheckRerequested(t *testing.T) {
 	}
 }
 
-// A rerequest holds the suite at queued until a run in it changes: a second
-// rerequest meanwhile is refused (the suite isn't completed), and one after
-// a run's update is accepted. A run left to go stale completes its suite,
-// so it can be rerequested then.
+// A rerequest holds the suite at queued until a run changes. After an
+// update the same completed run can again be rerequested under the believed rules.
 func TestCheckRerequestedUntilARunChanges(t *testing.T) {
 	t.Parallel()
 
@@ -227,34 +227,102 @@ func TestCheckRerequestedUntilARunChanges(t *testing.T) {
 	run := ci.CheckRun(x.sha, "build").Completes("failure", nil)
 	suite := ids.Child(run.ID(), 1)
 	ci.RerequestSuite(suite)
-	x.w.Check(t)
-	if d := domainOf(t, x.w); !d.CheckSuites("acme/api")[suite].Rerequested {
-		t.Error("not marked rerequested")
-	}
-	// The run is still completed, so it may be rerequested; the suite,
-	// held at queued, may not.
-	ci.RerequestRun(run.ID())
-	x.w.Check(t)
-	ci.RerequestSuite(suite)
-	if err := x.w.Err(); !errors.Is(err, prdomain.ErrCheckUnmodelled) {
-		t.Errorf("a second suite rerequest before any run changed: %v", err)
-	}
-
-	x = newSuiteWorld()
-	ci = x.w.Repo("acme/api").App("ci")
-	run = ci.CheckRun(x.sha, "build").Completes("failure", nil)
-	ci.RerequestSuite(ids.Child(run.ID(), 1))
+	wantRerequested(t, x, suite, true)
 	run.Reports(prdomain.CheckOutput{Summary: new("rerun")})
+	wantRerequested(t, x, suite, false)
 	ci.RerequestRun(run.ID())
-	x.w.Check(t)
+	wantRerequested(t, x, suite, true)
+}
 
-	x = newSuiteWorld()
-	ci = x.w.Repo("acme/api").App("ci")
-	run = ci.CheckRun(x.sha, "build").Starts()
+func wantRerequested(t *testing.T, x *suiteWorld, suite int64, want bool) {
+	t.Helper()
+	s, ok := domainOf(t, x.w).CheckSuites("acme/api")[suite]
+	if !ok || s.Rerequested != want {
+		t.Fatalf("suite %d: %+v (exists %t), want rerequested=%t", suite, s, ok, want)
+	}
+}
+
+// A stale run reads completed, so a suite with only that run can still be
+// rerequested. A further suite rerequest while it's held at queued is refused.
+func TestCheckRerequestedAfterRunGoesStale(t *testing.T) {
+	t.Parallel()
+
+	x := newSuiteWorld()
+	ci := x.w.Repo("acme/api").App("ci")
+	run := ci.CheckRun(x.sha, "build").Queues()
+	suite := ids.Child(run.ID(), 1)
 	x.w.Wait(prdomain.CheckRunStaleAfter)
-	ci.RerequestRun(run.ID()).RerequestSuite(ids.Child(run.ID(), 1))
-	if err := x.w.Err(); !errors.Is(err, prdomain.ErrCheckUnmodelled) {
-		t.Errorf("rerequesting a suite its own rerequest holds queued: %v", err)
+	ci.RerequestRun(run.ID())
+	wantRerequested(t, x, suite, true)
+	ci.RerequestSuite(suite)
+	wantUnmodelledRerequest(t, x, fmt.Sprintf("suite %d, which is queued", suite))
+}
+
+func TestCheckRerequestRefusesNonCompletedSuite(t *testing.T) {
+	t.Parallel()
+
+	for _, state := range []string{"default queued", "updated to queued", "updated to in progress", "started peer", "already rerequested"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			x := newSuiteWorld()
+			ci := x.w.Repo("acme/api").App("ci")
+			var p eventlog.Payload
+			status := prdomain.CheckQueued
+			var suite int64
+			switch state {
+			case "default queued", "updated to queued", "updated to in progress":
+				var id int64
+				switch state {
+				case "default queued":
+					x.w.Do("ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: x.sha, Name: "build"})
+					id = lastSeq(t, x.w, prdomain.TypeCheckRunCreated)
+				case "updated to queued":
+					id = ci.CheckRun(x.sha, "build").Starts().ID()
+					x.w.Do("ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Status: prdomain.CheckQueued})
+				default:
+					id = ci.CheckRun(x.sha, "build").Queues().Starts().ID()
+					status = prdomain.CheckInProgress
+				}
+				suite = ids.Child(id, 1)
+				p = prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: suite}
+			case "started peer", "already rerequested":
+				run := ci.CheckRun(x.sha, "build").Completes("success", nil)
+				suite = ids.Child(run.ID(), 1)
+				if state == "started peer" {
+					ci.CheckRun(x.sha, "lint").Queues().Starts()
+					status = prdomain.CheckInProgress
+				} else {
+					ci.RerequestSuite(suite)
+				}
+				p = prdomain.CheckRunRerequested{Repo: "acme/api", Run: run.ID()}
+			}
+			x.w.Check(t)
+			x.w.Do("bob", p)
+			wantUnmodelledRerequest(t, x, fmt.Sprintf("suite %d, which is %s", suite, status))
+		})
+	}
+}
+
+func TestCheckRerequestRefusesSupersededAttempt(t *testing.T) {
+	t.Parallel()
+
+	x := newSuiteWorld()
+	ci := x.w.Repo("acme/api").App("ci")
+	old := ci.CheckRun(x.sha, "build").Completes("failure", nil)
+	latest := ci.CheckRun(x.sha, "build").Completes("success", nil)
+	// Editing the old attempt doesn't make it latest, even in a completed suite.
+	old.Reports(prdomain.CheckOutput{Summary: new("old output")})
+	x.w.Check(t)
+	ci.RerequestRun(old.ID())
+	wantUnmodelledRerequest(t, x, fmt.Sprintf("run %d, which is superseded by run %d", old.ID(), latest.ID()))
+}
+
+func wantUnmodelledRerequest(t *testing.T, x *suiteWorld, detail string) {
+	t.Helper()
+	err := x.w.Err()
+	wantErr(t, detail, err, prdomain.ErrCheckUnmodelled)
+	if err != nil && !strings.Contains(err.Error(), detail) {
+		t.Errorf("rerequest error %v, want detail %q", err, detail)
 	}
 }
 

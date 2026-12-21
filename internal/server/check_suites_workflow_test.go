@@ -37,18 +37,7 @@ func TestConsumerSeesSuiteOnPush(t *testing.T) {
 	path := fmt.Sprintf("%s/%d", checkSuitesPath, suite.ID)
 	wantWorkflowSuite(reader, path, head, "queued", "", 0)
 
-	build := startSuiteWorkflowRun(ci, head, "build", suite.ID)
-	lint := startSuiteWorkflowRun(ci, head, "lint", suite.ID)
-	wantWorkflowSuite(reader, path, head, "in_progress", "", 2)
-	finishSuiteWorkflowRun(ci, build, "failure")
-	wantWorkflowSuite(reader, path, head, "in_progress", "", 2)
-	finishSuiteWorkflowRun(ci, lint, "success")
-	wantWorkflowSuite(reader, path, head, "completed", "failure", 2)
-
-	if r := reader.do(http.MethodPost, path+"/rerequest", ""); r.status != http.StatusCreated {
-		t.Fatalf("rerequest suite: HTTP %d: %s", r.status, r.body)
-	}
-	wantWorkflowSuite(reader, path, head, "queued", "", 2)
+	exerciseSuiteWorkflowRuns(reader, ci, path, head, suite.ID)
 
 	admin := reader
 	admin.token = world.Token(world.Owner)
@@ -59,6 +48,38 @@ func TestConsumerSeesSuiteOnPush(t *testing.T) {
 		t.Errorf("with auto-trigger disabled, got suites on new head: %+v", got)
 	}
 	wantWorkflowSuite(reader, path, head, "queued", "", 2)
+}
+
+func exerciseSuiteWorkflowRuns(reader, ci lifecycleClient, path, head string, suiteID int64) {
+	t := reader.t
+	t.Helper()
+	build := startSuiteWorkflowRun(ci, head, "build", suiteID)
+	lint := startSuiteWorkflowRun(ci, head, "lint", suiteID)
+	wantWorkflowSuite(reader, path, head, "in_progress", "", 2)
+	finishSuiteWorkflowRun(ci, build, "failure")
+	// The twin refuses to reset the suite while lint is still active.
+	reader.object(reader.do(http.MethodPost, checkRunPath(build)+"/rerequest", ""), http.StatusNotImplemented)
+	wantWorkflowSuite(reader, path, head, "in_progress", "", 2)
+	finishSuiteWorkflowRun(ci, lint, "success")
+	wantWorkflowSuite(reader, path, head, "completed", "failure", 2)
+
+	if r := reader.do(http.MethodPost, path+"/rerequest", ""); r.status != http.StatusCreated {
+		t.Fatalf("rerequest suite: HTTP %d: %s", r.status, r.body)
+	}
+	wantWorkflowSuite(reader, path, head, "queued", "", 2)
+
+	// The suite rerequest doesn't itself start work. The App reports a new
+	// attempt, and once it completes, the reader can rerequest that run.
+	retry := startSuiteWorkflowRun(ci, head, "build", suiteID)
+	finishSuiteWorkflowRun(ci, retry, "success")
+	wantWorkflowSuite(reader, path, head, "completed", "success", 2)
+	reader.object(reader.do(http.MethodPost, checkRunPath(retry)+"/rerequest", ""), http.StatusCreated)
+	wantWorkflowSuite(reader, path, head, "queued", "", 2)
+	var run workflowCheckRun
+	readerDecode(t, reader.do(http.MethodGet, checkRunPath(retry), ""), http.StatusOK, &run)
+	if run.ID != retry || run.CheckSuite.ID != suiteID || run.Status != "completed" || run.Conclusion != "success" {
+		t.Errorf("run rerequest did not preserve the completed attempt: %+v", run)
+	}
 }
 
 type workflowSuite struct {

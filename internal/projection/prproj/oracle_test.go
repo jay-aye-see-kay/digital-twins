@@ -915,9 +915,8 @@ func TestGeneratedFromTemplate(t *testing.T) {
 }
 
 // checkSuites compares the domain's check suites (card 141) with the
-// projection's: their IDs, Apps, commits, runs and whether a rerequest is
-// pending, so a suite made by a push, a run or a create has the same ID on
-// both sides.
+// projection's: their IDs, Apps, commits, triggering actors, runs and
+// whether a rerequest is pending, for suites made by a push, a run or a create.
 func (w *twin) checkSuites(step int, ev eventlog.Event, repo string) {
 	w.t.Helper()
 	suites := w.pr.CheckSuites(repo)
@@ -927,12 +926,13 @@ func (w *twin) checkSuites(step int, ev eventlog.Event, repo string) {
 		for i, r := range s.Runs {
 			runs[i] = strconv.FormatInt(r, 10)
 		}
-		want = append(want, fmt.Sprintf("%d:%s:%s:%t:%s", id, s.App, s.HeadSHA, s.Rerequested, strings.Join(runs, ",")))
+		want = append(want, fmt.Sprintf("%d:%s:%s:%s:%t:%s", id, s.App, s.HeadSHA, s.TriggerActor, s.Rerequested, strings.Join(runs, ",")))
 	}
 	slices.Sort(want)
-	got := w.strings(`SELECT s.id || ':' || a.slug_key || ':' || s.head_sha || ':' || IIF(s.rerequested, 'true', 'false') || ':' ||
+	got := w.strings(`SELECT s.id || ':' || a.slug_key || ':' || s.head_sha || ':' || t.login_key || ':' || IIF(s.rerequested, 'true', 'false') || ':' ||
 			COALESCE((SELECT group_concat(c.id, ',') FROM (SELECT id FROM check_runs WHERE suite_id = s.id ORDER BY id) c), '')
-		FROM check_suites s JOIN apps a ON a.id = s.app_id JOIN repos r ON r.id = s.repo_id WHERE r.full_name_key = ?`, repo)
+		FROM check_suites s JOIN apps a ON a.id = s.app_id JOIN actors t ON t.id = s.trigger_actor_id
+		JOIN repos r ON r.id = s.repo_id WHERE r.full_name_key = ?`, repo)
 	slices.Sort(got)
 	if !sameStrings(got, want) {
 		w.t.Fatalf("step %d (%s): %s check suites: projection %v, domain %v", step, ev.Type(), repo, got, want)

@@ -104,6 +104,25 @@ var restUnmatched = []reasoned{
 
 // gqlUnmatched are served GraphQL fields no entity compares, and why.
 var gqlUnmatched = []reasoned{
+	// card 142 (gh's pr view)
+	{"PullRequest.projectItems", "Projects isn't modelled and no cause puts a pull request in a project, so it is the empty connection for every pull request; REST has no pull request field for it. Tested by TestPullProjectItems* and guarded by TestNoProjectCause in internal/github/graphql"},
+	// card 142
+	{"CheckRun.repository", "REST scopes the run by repository in the URL, not a repository field; the suite's repository is compared"},
+	{"CheckRun.steps", "App-owned runs have no steps in the model; REST has no counterpart (Actions is card 146)"},
+	{"CheckStepConnection.edges", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckStepConnection.nodes", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckStepConnection.pageInfo", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckStepConnection.totalCount", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckStepEdge.cursor", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckStepEdge.node", "GraphQL-only empty connection for App-owned runs"},
+	{"CheckAnnotation.blobUrl", "GraphQL links to the web file at the commit; REST blob_href links to the Git Data API"},
+	{"CheckSuite.creator", "REST suites do not expose the triggering user; TestCheckSuiteCreatorForUserPush checks attribution through GraphQL"},
+	{"CheckSuite.workflowRun", "GraphQL-only; null in the model before Actions (146)"},
+	{"StatusCheckRollup.id", "REST has no rollup resource or corresponding ID"},
+	{"Status.id", "REST combined statuses have no ID for the aggregate"},
+	{"Status.context", "GraphQL-only lookup by name; the commit statuses entity compares the same rows as a list"},
+	{"StatusContext.creator", "REST's combined entries omit the creator; the REST history includes it but also includes superseded statuses"},
+	{"StatusContext.commit", "REST addresses the statuses by commit; the combined status entity compares that commit's SHA"},
 	// card 113
 	{"Repository.submodules", "GraphQL only: REST has no list of submodules (its contents read shows one gitlink at a time); parsed from the default branch's .gitmodules, checked against git config by TestGitmodulesMatchGit in internal/gitmodel and tested by TestGitExtrasReads in internal/github/graphql"},
 	// card 098
@@ -308,7 +327,19 @@ var gqlUnmatched = []reasoned{
 // gqlChecked are the types whose served fields must all be accounted for.
 // Bot is left out: no REST route serves a bot account (backlog), so its
 // fields have nothing to be compared with.
-var gqlChecked = []string{"Query", "Organization", "User", "Repository", "PullRequest"}
+var gqlChecked = []string{
+	"Query", "Organization", "User", "Repository", "PullRequest",
+	"CheckRun", "CheckRunConnection", "CheckRunEdge", "CheckRunStateCount",
+	"CheckSuite", "CheckSuiteConnection", "CheckSuiteEdge",
+	"CheckAnnotation", "CheckAnnotationConnection", "CheckAnnotationEdge", "CheckAnnotationSpan", "CheckAnnotationPosition",
+	"CheckStep", "CheckStepConnection", "CheckStepEdge",
+	"Status", "StatusContext", "StatusContextStateCount", "StatusCheckRollup", "StatusCheckRollupContextConnection", "StatusCheckRollupContextEdge",
+}
+
+func checkedGraphQLField(coord string) bool {
+	typ, _, _ := strings.Cut(coord, ".")
+	return slices.Contains(gqlChecked, typ) || coord == "Commit.checkSuites" || coord == "Commit.statusCheckRollup"
+}
 
 func readList(t *testing.T, path string) []string {
 	t.Helper()
@@ -391,8 +422,7 @@ func TestEveryServedGraphQLFieldIsCompared(t *testing.T) {
 	served := map[string]bool{}
 	for _, coord := range readList(t, "../graphql/fields.txt") {
 		served[coord] = true
-		typ, _, _ := strings.Cut(coord, ".")
-		if !slices.Contains(gqlChecked, typ) {
+		if !checkedGraphQLField(coord) {
 			continue
 		}
 		if !compared[coord] && !declared(gqlUnmatched, coord) {
@@ -400,7 +430,7 @@ func TestEveryServedGraphQLFieldIsCompared(t *testing.T) {
 		}
 	}
 	for coord := range compared {
-		if typ, _, _ := strings.Cut(coord, "."); slices.Contains(gqlChecked, typ) && !served[coord] {
+		if checkedGraphQLField(coord) && !served[coord] {
 			t.Errorf("an entity compares %s, which fields.txt doesn't serve", coord)
 		}
 	}
