@@ -11,7 +11,8 @@ import (
 
 // node(id:) of the checks and statuses domain (card 142): a check run
 // ("CR_"), a check suite ("CS_"), a status ("SC_", superseded or not), a
-// commit's Status ("S_") and its rollup ("SCR_"), all believed prefixes
+// commit's Status ("S_") and its rollup ("SCR_"), and GitHub Actions'
+// workflow runs ("WFR_") and workflows ("W_", card 146), all believed prefixes
 // (docs/domain-checks.md C11). As in the pull request domain the prefix is
 // a key and the repository in the ID must be the thing's. After parsing
 // the ID, check the token's permissions before looking up the node so
@@ -24,20 +25,24 @@ func (r *Resolver) checkNode(ctx context.Context, id string) (found model.Node, 
 		return nil, false, nil
 	}
 	switch ids.Kind(prefix) { //nolint:exhaustive // other kinds aren't this domain's
-	case ids.CheckRun, ids.CheckSuite, ids.StatusContext:
+	case ids.CheckRun, ids.CheckSuite, ids.StatusContext, ids.WorkflowRun, ids.Workflow:
 		found, err = r.checkEntityNode(ctx, ids.Kind(prefix), id)
 	case ids.Status:
 		found, err = r.commitStatusNode(ctx, id)
 	case ids.StatusCheckRollup:
 		found, err = r.rollupNode(ctx, id)
+	case ids.BranchProtectionRule: // card 144
+		found, err = r.ruleNode(ctx, id)
 	default:
 		return nil, false, nil
 	}
 	return found, true, err
 }
 
-// checkEntityNode is node(id:) of a run, a suite or a status: [0,
-// repository, database ID].
+// checkEntityNode is node(id:) of a run, a suite, a status, a workflow run
+// or a workflow: [0, repository, database ID]. An installation token needs
+// checks read for the Actions ones too (believed: they are read through
+// check suites).
 func (r *Resolver) checkEntityNode(ctx context.Context, kind ids.Kind, id string) (model.Node, error) {
 	_, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil {
@@ -69,6 +74,8 @@ func (r *Resolver) checkEntityNode(ctx context.Context, kind ids.Kind, id string
 			return nil, fail(err, missing)
 		}
 		return checkSuiteModel(s)
+	case ids.WorkflowRun, ids.Workflow:
+		return r.actionsNode(ctx, kind, repoID, n, repo.FullName(), missing)
 	}
 	st, err := r.pulls.StatusByID(ctx, v, repoID, n)
 	if err != nil {
@@ -144,4 +151,25 @@ func malformedNode(err error, id string) error {
 		return notFound("Invalid global ID template")
 	}
 	return notFound("Could not resolve to a node with the global id of '%s'", id)
+}
+
+// actionsNode is node(id:) of a workflow run or a workflow (card 146).
+func (r *Resolver) actionsNode(ctx context.Context, kind ids.Kind, repoID, n int64, repo, missing string) (model.Node, error) {
+	v := viewerOf(ctx)
+	if kind == ids.Workflow {
+		w, err := r.pulls.Workflow(ctx, v, repoID, n)
+		if err != nil {
+			return nil, fail(err, missing)
+		}
+		return workflowModel(w, repo), nil
+	}
+	s, err := r.pulls.WorkflowRunSuite(ctx, v, repoID, n)
+	if err != nil {
+		return nil, fail(err, missing)
+	}
+	m, err := checkSuiteModel(s)
+	if err != nil {
+		return nil, err
+	}
+	return m.WorkflowRun, nil
 }

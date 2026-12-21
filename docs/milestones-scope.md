@@ -27,7 +27,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 32 | 192 | 2 | 5 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 78 | 30 | 0 | 2 |
-| 5 Checks and statuses | 15 | 0 | 37 | 177 | 1 | 28 | 5 | 0 | 0 |
+| 5 Checks and statuses | 15 | 0 | 37 | 171 | 1 | 34 | 5 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 675 | 0 | 0 | 0 | 0 | 0 | 138 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 675 operations in no milestone are the rest of Actions, Copilot, packages, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -133,7 +133,7 @@ The model is [checks](domain-checks.md) (card 138); the cards are 139 to 148.
 | `actions/workflows`, `workflow-runs`, `workflow-jobs` | later | the Actions milestone. A workflow run is modelled only as the check suite GitHub Actions makes, so gh's `checkSuite { workflowRun { workflow { name } } }` reads |
 | deployments, `CheckRun.deployment`, `pendingDeploymentRequest`, `CheckSuite.push` | later | no milestone models deployments or pushes as objects |
 
-GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.statusCheckRollup`, `StatusCheckRollup` and its `contexts` (`StatusContext`, `CheckRun`) with the counts by state, `Status`, `CheckRun`, `CheckSuite`, `CheckAnnotation`, `CheckStep`, `isRequired`, and the 5 mutations `createCheckRun`, `updateCheckRun`, `createCheckSuite`, `rerequestCheckSuite` and `updateCheckSuitePreferences`. Of `WorkflowRun` and `Workflow` only their identity (names, numbers, event, dates, URLs, the suite); of `BranchProtectionRule` only the pattern and the review and status check settings, through `Ref.branchProtectionRule` and `Repository.branchProtectionRules`, the rest milestone 6's. GitHub has no GraphQL mutation for a commit status.
+GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.statusCheckRollup`, `StatusCheckRollup` and its `contexts` (`StatusContext`, `CheckRun`) with the counts by state, `Status`, `CheckRun`, `CheckSuite`, `CheckAnnotation`, `CheckStep`, `isRequired`, and the 5 mutations `createCheckRun`, `updateCheckRun`, `createCheckSuite`, `rerequestCheckSuite` and `updateCheckSuitePreferences`. Of `WorkflowRun` and `Workflow` only their identity (names, numbers, event, dates, URLs, the suite); of `BranchProtectionRule` only the pattern and the review and status check settings, through `Ref.branchProtectionRule` and `Repository.branchProtectionRules`, the rest milestone 6's. `Workflow.runs` is the only way to reach `WorkflowRunConnection` and `WorkflowRunEdge`, so their six fields follow it to the Actions milestone. GitHub has no GraphQL mutation for a commit status.
 
 **Recording it.** Statuses are posted by the write personas (alpha, bravo). A check run can only be made by an App, and the writer App can't be installed (2026-12-09), so the check runs on record are those GitHub Actions makes from a workflow alpha pushes: Actions is on in the test org. An App's own check runs, suites and preferences, and required checks (an admin setting while admin is flagged), wait; card 147 says which.
 

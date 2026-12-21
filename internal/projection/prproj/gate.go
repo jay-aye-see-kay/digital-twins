@@ -1,0 +1,285 @@
+package prproj
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// Card 145: the checks merge gate. The gate system works out, in the tick,
+// what the base branch's checks rule (checks_rules, required_checks) says
+// of each open pull request's head: pulls.checks_gate is "blocked" (a
+// required context hasn't passed), "unstable" (a report the rule doesn't
+// require isn't passing) or NULL, by prdomain.Gate, the rule the domain's
+// merge check reads too. The test merge (mergeable.go) keeps
+// pulls.base_in_head, whether the head contains the base's tip. The gate
+// combines that with the rule's strictness as pulls.checks_behind. A closed
+// pull request keeps both verdicts. Pull.MergeState reads them behind
+// mergeable's delay like every merge state. Every rule is believed
+// (docs/domain-checks.md C7).
+//
+// Whether a stale run (prdomain.CheckRunStaleAfter) is read as stale
+// doesn't change the kind: an incomplete run and a stale one both don't
+// pass (prdomain.RunGateState), so a value worked out in the tick holds as
+// the clock moves on. The refusal's words, which do differ, are read at the
+// merge (Reader.MergeGate).
+
+// gateTables are the pulls columns the gate keeps, with their before_
+// columns for the push lag (lag.go).
+func gateTables() []string {
+	return []string{
+		`ALTER TABLE pulls ADD COLUMN checks_gate TEXT CHECK (checks_gate IN ('blocked', 'unstable'))`,
+		`ALTER TABLE pulls ADD COLUMN base_in_head INTEGER`,
+		`ALTER TABLE pulls ADD COLUMN checks_behind INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE pulls ADD COLUMN before_checks_gate TEXT`,
+		`ALTER TABLE pulls ADD COLUMN before_checks_behind INTEGER`,
+		`ALTER TABLE pulls ADD COLUMN before_base_in_head INTEGER`,
+		`ALTER TABLE pulls ADD COLUMN before_base_branch TEXT`,
+	}
+}
+
+// gateScope is the repository an event can change the gate in: a status or
+// a run on a commit, a branch's rule, a branch moved or renamed, and a pull
+// request opened, reopened, retargeted or merged (whose merge moves its
+// base). The gate is worked out again for the open pull requests of the
+// repository and those whose head is in it.
+func gateScope(ev eventlog.Event) (string, bool) {
+	switch p := ev.Payload.(type) {
+	case prdomain.StatusPosted:
+		return p.Repo, true
+	case prdomain.CheckRunCreated:
+		return p.Repo, true
+	case prdomain.CheckRunUpdated:
+		return p.Repo, true
+	case prdomain.BranchChecksRuleSet:
+		return p.Repo, true
+	case prdomain.BranchRenamed:
+		return p.Repo, true
+	case prdomain.PROpened:
+		return p.Repo, true
+	case prdomain.PRReopened:
+		return p.Repo, true
+	case prdomain.PREdited:
+		return p.Repo, p.Base != nil
+	case prdomain.PRMerged:
+		return p.Repo, true
+	case prdomain.HeadRefDeleted:
+		return p.Repo, true
+	}
+	repo, _, ok := prdomain.MovedBranchOf(ev.Payload)
+	return repo, ok
+}
+
+// runChecksGate is the gate system: for each open pull request in the
+// event's scope, the gate on its head, and while a push is on its way to it
+// (lag.go) the gate on the older test merge's head and base. Rule edits and
+// reports can still change either verdict without moving the test merges.
+func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	repo, ok := gateScope(ev)
+	if !ok {
+		return nil
+	}
+	repoID, err := repoIDOf(ctx, tx, repo)
+	if err != nil {
+		return err
+	}
+	type openPull struct {
+		id, repoID                   int64
+		base                         string
+		head, beforeHead, beforeBase sql.NullString
+	}
+	now := ts(ev)
+	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
+		var x openPull
+		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase))
+	}, `SELECT id, repo_id, base_branch, head_sha, CASE WHEN before_visible_at > ? THEN before_head_sha END, before_base_branch FROM pulls
+		WHERE `+pullIsOpen+` AND (repo_id = ? OR head_repo_id = ?) ORDER BY id`, now, repoID, repoID)
+	if err != nil {
+		return err
+	}
+	for _, p := range pulls {
+		if !p.head.Valid {
+			return fmt.Errorf("%w: pull request %d has no head commit", projection.ErrSystem, p.id)
+		}
+		g, err := gateOf(ctx, tx, p.repoID, p.base, p.head.String, now)
+		if err != nil {
+			return err
+		}
+		if err := execOne(ctx, tx, `UPDATE pulls SET checks_gate = ?, checks_behind = base_in_head IS 0 AND `+
+			strictChecksRule("pulls", "base_branch")+` WHERE id = ?`, null(g.GateKind()), p.id); err != nil {
+			return err
+		}
+		if !p.beforeHead.Valid {
+			continue
+		}
+		if !p.beforeBase.Valid {
+			return fmt.Errorf("%w: pull request %d has no base branch before its pending push", projection.ErrSystem, p.id)
+		}
+		if g, err = gateOf(ctx, tx, p.repoID, p.beforeBase.String, p.beforeHead.String, now); err != nil {
+			return err
+		}
+		if err := execOne(ctx, tx, `UPDATE pulls SET before_checks_gate = ?, before_checks_behind = before_base_in_head IS 0 AND `+
+			strictChecksRule("pulls", "before_base_branch")+` WHERE id = ?`, null(g.GateKind()), p.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// strictChecksRule is the strictness of the rule on a pulls row's base,
+// with the table alias and the current or before base column named by the caller.
+func strictChecksRule(alias, branchCol string) string {
+	return `EXISTS (SELECT 1 FROM checks_rules cr WHERE cr.repo_id = ` + alias + `.repo_id AND cr.branch = ` + alias + `.` + branchCol + ` AND cr.strict = 1)`
+}
+
+// gateOf is the gate on a commit of a repository under a branch's rule, as
+// read at now (a run left incomplete until then reads stale): the rule's
+// required contexts, each context's latest status and each suite's latest
+// run of each name, as the rollup takes them (read_rollup.go).
+func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha, now string) (prdomain.ChecksGate, error) {
+	required, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateRequirement, error) {
+		var x prdomain.GateRequirement
+		err := rows.Scan(&x.Context, &x.App)
+		x.App = strings.ToLower(x.App)
+		return x, scanErr(err)
+	}, `SELECT rc.context, COALESCE(a.slug, '') FROM required_checks rc LEFT JOIN apps a ON a.id = rc.app_id
+		WHERE rc.repo_id = ? AND rc.branch = ? ORDER BY rc.position`, repoID, branch)
+	if err != nil {
+		return prdomain.ChecksGate{}, err
+	}
+	reports, err := gateStatuses(ctx, q, repoID, sha)
+	if err != nil {
+		return prdomain.ChecksGate{}, err
+	}
+	runs, err := gateRuns(ctx, q, repoID, sha, now)
+	if err != nil {
+		return prdomain.ChecksGate{}, err
+	}
+	return prdomain.Gate(required, append(reports, runs...)), nil
+}
+
+// gateStatuses are each context's latest status on a commit, for the gate.
+func gateStatuses(ctx context.Context, q projection.Querier, repoID int64, sha string) ([]prdomain.GateReport, error) {
+	type status struct {
+		context, state, kind, login string
+	}
+	statuses, err := queryAll(ctx, q, func(rows *sql.Rows) (status, error) {
+		var x status
+		return x, scanErr(rows.Scan(&x.context, &x.state, &x.kind, &x.login))
+	}, `SELECT s.context, s.state, a.kind, a.login FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
+		WHERE s.repo_id = ? AND s.sha = ? ORDER BY s.id DESC`, repoID, sha)
+	if err != nil {
+		return nil, err
+	}
+	var reports []prdomain.GateReport
+	seen := map[string]bool{}
+	for _, s := range statuses {
+		k := strings.ToLower(s.context)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		r := prdomain.GateReport{Context: s.context, State: prdomain.StatusGateState(prdomain.StatusState(s.state))}
+		if s.kind == "Bot" {
+			r.App = strings.ToLower(strings.TrimSuffix(s.login, orgdomain.BotSuffix))
+		}
+		reports = append(reports, r)
+	}
+	return reports, nil
+}
+
+// gateRuns are each suite's latest run of each name on a commit, as read
+// at now, for the gate.
+func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
+	type run struct {
+		suite              int64
+		name, status, slug string
+		conclusion         sql.NullString
+	}
+	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
+		var x run
+		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug))
+	}, `SELECT c.suite_id, c.name,
+			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
+			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
+			a.slug
+		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 ORDER BY c.id DESC`, now, repoID, sha)
+	if err != nil {
+		return nil, err
+	}
+	type key struct {
+		suite int64
+		name  string
+	}
+	latest := map[key]bool{}
+	var reports []prdomain.GateReport
+	for _, x := range runs {
+		k := key{x.suite, x.name}
+		if latest[k] {
+			continue
+		}
+		latest[k] = true
+		reports = append(reports, prdomain.GateReport{
+			Context: x.name, Run: true, App: strings.ToLower(x.slug),
+			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)),
+		})
+	}
+	return reports, nil
+}
+
+// MergeChecks is what the base branch's checks rule says of a merge of a
+// pull request now, as the domain's merge check meets it
+// (prdomain.PRMerged): on its head as the domain has it (not the one a push
+// still on its way leaves showing), with a run left incomplete too long
+// read stale. A merge's refusal reads it for its words
+// (prdomain.ChecksBlocked).
+type MergeChecks struct {
+	// Rule says the base branch has a checks rule; without one nothing
+	// blocks.
+	Rule bool
+	Gate prdomain.ChecksGate
+	// Behind says the rule is strict and the head doesn't have the base's
+	// tip.
+	Behind bool
+}
+
+// Blocks says the rule refuses the merge to everyone but an admin.
+func (m MergeChecks) Blocks() bool { return m.Rule && (m.Gate.Blocked() || m.Behind) }
+
+// MergeChecks reads what the checks rule says of a merge of a pull request
+// the viewer can see.
+func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull) (MergeChecks, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return MergeChecks{}, err
+	}
+	if _, err := e.repo(ctx, p.RepoID); err != nil {
+		return MergeChecks{}, err
+	}
+	var (
+		head        sql.NullString
+		now         string
+		inHead      sql.NullInt64
+		rule, strct int
+	)
+	if err := e.db.QueryRowContext(ctx, `SELECT p.head_sha, `+projection.ReadNow+`, p.base_in_head,
+			EXISTS (SELECT 1 FROM checks_rules cr WHERE cr.repo_id = p.repo_id AND cr.branch = p.base_branch),
+			`+strictChecksRule("p", "base_branch")+`
+		FROM pulls p WHERE p.id = ?`, p.ID).Scan(&head, &now, &inHead, &rule, &strct); err != nil {
+		return MergeChecks{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	if !head.Valid {
+		return MergeChecks{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, p.ID)
+	}
+	g, err := gateOf(ctx, e.db, p.RepoID, p.BaseBranch, head.String, now)
+	if err != nil {
+		return MergeChecks{}, err
+	}
+	return MergeChecks{Rule: rule != 0, Gate: g, Behind: strct != 0 && inHead.Valid && inHead.Int64 == 0}, nil
+}

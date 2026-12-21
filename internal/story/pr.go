@@ -125,6 +125,16 @@ func (r *RepoRef) RequireReviews(branch string, approvals int, dismissStale bool
 	return r
 }
 
+// RequireChecks sets the status checks a branch requires (a repository
+// admin, card 144): each a status context or check run name, optionally an
+// App's, and whether the branch must be up to date (strict). None and not
+// strict clears the checks rule, leaving the review rule.
+func (r *RepoRef) RequireChecks(branch string, strict bool, checks ...prdomain.RequiredCheck) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.BranchChecksRuleSet{Repo: r.name, Branch: branch, Checks: checks, Strict: strict})
+	return r
+}
+
 func sameRepo(a, b string) bool { return orgdomain.Fold(a) == orgdomain.Fold(b) }
 
 // Branch is a branch of a repository, to push commits to.

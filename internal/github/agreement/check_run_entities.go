@@ -77,7 +77,7 @@ var checkRunVariants = []variant{
 }
 
 func checkRefs(cast) []string {
-	return []string{world.RepoAPI + "@" + checkBuildRef, world.RepoAPI + "@main", world.RepoOps + "@main", missingRepo + "@main"}
+	return []string{world.RepoAPI + "@" + checkBuildRef, actionsCheckRef, world.RepoAPI + "@main", world.RepoOps + "@main", missingRepo + "@main"}
 }
 
 func checkRuns(c cast) []string   { return c.checkRuns }

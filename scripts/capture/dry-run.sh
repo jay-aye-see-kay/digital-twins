@@ -23,6 +23,8 @@
 # 24 hours), then the coverage of milestone 1 with these captures
 # (`fidelity coverage`). DRY_INVITE_LIMIT (default 50) sets the twin's
 # invitation rate limit, so a sitting that would overrun fails here first.
+# DRY_SKIP_COVERAGE=1 runs just the loopback scripts, e.g. for an explicitly
+# partial sitting or if the REST descriptions aren't cached offline.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 [ $# -gt 0 ] || {
@@ -131,7 +133,9 @@ done
 echo "dry run in $WORK" >&2
 printf '%s\n' "${summary[@]}" >&2
 echo "invitation-type changes in all: $total (GitHub allows 50 per org per 24 hours)" >&2
-if [ ${#dirs[@]} -gt 0 ]; then
+if [ "${DRY_SKIP_COVERAGE:-0}" = 1 ]; then
+  echo "REST coverage not checked (DRY_SKIP_COVERAGE=1)" >&2
+elif [ ${#dirs[@]} -gt 0 ]; then
   (cd "$root" && go run ./cmd/fidelity coverage "${dirs[@]}") || status=1
 fi
 exit $status

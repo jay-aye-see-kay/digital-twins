@@ -716,6 +716,8 @@ func repoCases() []bumpCase {
 		// demilestoned event); pull request 3 was put in milestone 2 above.
 		{name: "milestone deleted", typ: "milestone_deleted", event: fixed(`{"actor":"alice","type":"milestone_deleted","payload":{"repo":"acme/api","number":2}}`), want: pr3},
 		{name: "review rule set", typ: "review_rule_set", event: fixed(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"main","required_approving_review_count":2,"dismiss_stale_reviews":true}}`), want: nothing},
+		// Card 144: required checks are a rule change too (believed).
+		{name: "branch checks rule set", typ: "branch_checks_rule_set", event: fixed(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"}]}}`), want: nothing},
 	}
 }
 

@@ -3,7 +3,9 @@
 package oas
 
 import (
+	"maps"
 	"math/bits"
+	"slices"
 	"strconv"
 	"time"
 
@@ -9323,7 +9325,8 @@ func (s AppsListReposAccessibleToInstallationOKRepositoriesItemCustomProperties)
 
 // encodeFields implements json.Marshaler.
 func (s AppsListReposAccessibleToInstallationOKRepositoriesItemCustomProperties) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		if len(elem) != 0 {
@@ -23187,7 +23190,8 @@ func (s FullRepositoryCustomProperties) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s FullRepositoryCustomProperties) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		if len(elem) != 0 {
@@ -29030,7 +29034,8 @@ func (s *IntegrationPermissions) encodeFields(e *jx.Encoder) {
 			s.Deployments.Encode(e)
 		}
 	}
-	for k, elem := range s.AdditionalProps {
+	for _, k := range slices.Sorted(maps.Keys(s.AdditionalProps)) {
+		elem := s.AdditionalProps[k]
 		e.FieldStart(k)
 
 		e.Str(elem)
@@ -29148,7 +29153,8 @@ func (s IntegrationPermissionsAdditional) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s IntegrationPermissionsAdditional) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		e.Str(elem)
@@ -45720,7 +45726,8 @@ func (s MinimalRepositoryCustomProperties) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s MinimalRepositoryCustomProperties) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		if len(elem) != 0 {
@@ -48312,7 +48319,8 @@ func (s *NullableIntegrationPermissions) encodeFields(e *jx.Encoder) {
 			s.Deployments.Encode(e)
 		}
 	}
-	for k, elem := range s.AdditionalProps {
+	for _, k := range slices.Sorted(maps.Keys(s.AdditionalProps)) {
+		elem := s.AdditionalProps[k]
 		e.FieldStart(k)
 
 		e.Str(elem)
@@ -48430,7 +48438,8 @@ func (s NullableIntegrationPermissionsAdditional) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s NullableIntegrationPermissionsAdditional) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		e.Str(elem)
@@ -82380,7 +82389,8 @@ func (s ReposCreateInOrgReqCustomProperties) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s ReposCreateInOrgReqCustomProperties) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		if len(elem) != 0 {
@@ -83416,7 +83426,8 @@ func (s ReposCreateUsingTemplateReqCustomProperties) Encode(e *jx.Encoder) {
 
 // encodeFields implements json.Marshaler.
 func (s ReposCreateUsingTemplateReqCustomProperties) encodeFields(e *jx.Encoder) {
-	for k, elem := range s {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
 		e.FieldStart(k)
 
 		if len(elem) != 0 {
@@ -94365,6 +94376,12 @@ func (s *SimpleCommitStatus) encodeFields(e *jx.Encoder) {
 		s.TargetURL.Encode(e)
 	}
 	{
+		if s.Required.Set {
+			e.FieldStart("required")
+			s.Required.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("avatar_url")
 		s.AvatarURL.Encode(e)
 	}
@@ -94382,17 +94399,18 @@ func (s *SimpleCommitStatus) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSimpleCommitStatus = [10]string{
-	0: "description",
-	1: "id",
-	2: "node_id",
-	3: "state",
-	4: "context",
-	5: "target_url",
-	6: "avatar_url",
-	7: "url",
-	8: "created_at",
-	9: "updated_at",
+var jsonFieldsNameOfSimpleCommitStatus = [11]string{
+	0:  "description",
+	1:  "id",
+	2:  "node_id",
+	3:  "state",
+	4:  "context",
+	5:  "target_url",
+	6:  "required",
+	7:  "avatar_url",
+	8:  "url",
+	9:  "created_at",
+	10: "updated_at",
 }
 
 // Decode decodes SimpleCommitStatus from json.
@@ -94472,8 +94490,18 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"target_url\"")
 			}
+		case "required":
+			if err := func() error {
+				s.Required.Reset()
+				if err := s.Required.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required\"")
+			}
 		case "avatar_url":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.AvatarURL.Decode(d); err != nil {
 					return err
@@ -94483,7 +94511,7 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"avatar_url\"")
 			}
 		case "url":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.URL = string(v)
@@ -94495,7 +94523,7 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -94507,7 +94535,7 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "updated_at":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -94528,8 +94556,8 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11111111,
-		0b00000011,
+		0b10111111,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -72,7 +72,7 @@ type refusalCase struct {
 	err    error
 	answer func() error
 	// detail is used instead of answer when the domain's reason is needed
-	// for a named not-implemented response.
+	// to form the response.
 	detail func(error) error
 }
 

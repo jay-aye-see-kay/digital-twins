@@ -36,10 +36,9 @@ var (
 	// delete with none (captured 271, 292, 294 and 295: 409 "<path> does
 	// not match <sha>").
 	ErrSHAMismatch = errors.New("sha does not match")
-	// ErrContentsUnmodelled is a contents write whose answer no capture
-	// shows: a path that is a directory, a SHA for a file that isn't there,
-	// a delete of a file that isn't there, a write to a protected branch or
-	// to an empty repository's branch other than its default.
+	// ErrContentsUnmodelled is a contents write whose answer the twin does
+	// not model: a directory, a SHA or delete for a missing file, a non-admin
+	// writing to a protected branch or an empty repository's other branch.
 	ErrContentsUnmodelled = errors.New("contents write not modelled")
 )
 
@@ -176,9 +175,9 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	case !ok:
 		return fmt.Errorf("%w: %w: branch %q in %s", eventlog.ErrReference, ErrBranchMissing, w.branch, w.repo)
 	}
-	if _, ok := a.rs.rules[w.branch]; ok && a.perm < orgdomain.Admin {
-		// An admin's write goes through (captured: merge-gate 48, main
-		// protected); anyone else's answer wasn't captured.
+	if a.rs.protected(w.branch) && !a.perm.AtLeast(orgdomain.Admin) {
+		// The twin models the admin bypass (captured: merge-gate 048,
+		// git-rest 261), not the rule-specific refusal response.
 		return fmt.Errorf("%w: %w: a write to the protected branch %q", eventlog.ErrInvalid, ErrContentsUnmodelled, w.branch)
 	}
 	if err := fileSHA(tip, w); err != nil {
@@ -313,7 +312,7 @@ func (p BranchCommitted) check(d *Domain, ev eventlog.Event) error {
 	if tip.SHA != p.ExpectedHeadID {
 		return fmt.Errorf("%w: %w: %s's tip is %s, not %s", eventlog.ErrInvalid, ErrHeadMoved, p.Branch, tip.SHA, p.ExpectedHeadID)
 	}
-	if _, ok := a.rs.rules[p.Branch]; ok && a.perm < orgdomain.Admin {
+	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: a commit on the protected branch %q", eventlog.ErrInvalid, ErrContentsUnmodelled, p.Branch)
 	}
 	seen := map[string]bool{}

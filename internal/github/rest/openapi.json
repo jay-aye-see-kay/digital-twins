@@ -30100,6 +30100,10 @@
             "type": "string",
             "nullable": true
           },
+          "required": {
+            "type": "boolean",
+            "nullable": true
+          },
           "avatar_url": {
             "type": "string",
             "nullable": true

@@ -24,6 +24,12 @@ The merge gate and `mergeStateStatus` (145); protection writes and the rest of `
 
 ## Done when
 
-- [ ] Workflow test `TestConsumerRunsGhPrChecks` (gh `pr checks` and `pr status` on a pull request with required and optional contexts, both passing and failing, exit codes as gh documents), registered in `cmd/contracts`.
-- [ ] Docs: `docs/checks.md`, domain-checks.md, server.md's gh table; milestones row 5.
-- [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+- [x] Workflow test `TestConsumerRunsGhPrChecks` (gh `pr checks` and `pr status` on a pull request with required and optional contexts, both passing and failing, exit codes as gh documents), registered in `cmd/contracts`.
+- [x] Docs: `docs/checks.md`, domain-checks.md, server.md's gh table; milestones row 5.
+- [x] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+
+## Outcome
+
+The seeded branch rule combines review requirements with required contexts, optional App pins and strictness. Both APIs read the rule: GraphQL exposes the scoped branch protection fields and `isRequired`, REST the branch summary and combined statuses by branch. Clearing, renaming and replacing rules are covered, including rejecting ambiguous renames before append. Protected Contents writes now compare permission levels rather than permission names.
+
+Search understands `review-requested:` and viewer-relative `author:@me`; direct-only and team-only qualifiers remain separate work. The pinned CLI contract checks required versus optional results and exit codes, authored PRs and requested reviews. The recorded `pr status` difference is removed. Populated results and policy are believed pending [147](../ready/147-capture-checks.md). The agreement bump test now covers the new rule event. The checks shard compares required statuses on a branch with `isRequired` on its PR; the git shard compares branch protection. These add selected entities; sampling and trace skips are unchanged.

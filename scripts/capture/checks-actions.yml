@@ -1,0 +1,29 @@
+name: Checks capture
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pass:
+    if: startsWith(github.head_ref, 'capture/checks-actions-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pass
+        run: |
+          sleep 30
+          echo pass
+  fail:
+    if: startsWith(github.head_ref, 'capture/checks-actions-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail with annotation
+        run: |
+          echo '::error file=.github/workflows/checks-capture.yml,line=1,col=1,title=Capture failure::Expected annotation'
+          exit 1
+  skip:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo unreachable

@@ -29,7 +29,8 @@ func checkRollupEntities() []entity {
 		{
 			name: "pull request check rollup",
 			subjects: func(cast) []string {
-				return []string{world.RepoAPI + "#3", opsCheckPull, world.RepoAPI + "#1", missingPulls[0]} // public, private, null rollup, missing PR
+				// App and Actions checks, private, null rollup, missing PR.
+				return []string{world.RepoAPI + "#3", actionsCheckPull, opsCheckPull, world.RepoAPI + "#1", missingPulls[0]}
 			},
 			gqlCovers: []string{"PullRequest.statusCheckRollup"}, viewers: checkRollupViewer,
 			rest: restPullCheckRollup,

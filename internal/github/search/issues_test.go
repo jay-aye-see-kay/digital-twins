@@ -53,14 +53,14 @@ func runQueryCases(t *testing.T, cases []queryCase) {
 	t.Helper()
 	all := qualifierFixture()
 	for _, c := range cases {
-		q, err := ParseIssues(c.q)
+		q, err := ParseIssues(c.q, "bob")
 		if err != nil {
 			t.Errorf("%s: %v", c.q, err)
 			continue
 		}
 		var got []int64
 		for _, d := range all {
-			if q.Match(d) {
+			if q.matchFields(d) {
 				got = append(got, d.ID)
 			}
 		}
@@ -117,46 +117,75 @@ func TestIssueNumbersDatesAndText(t *testing.T) {
 func formatIDs(ids []int64) string { return fmt.Sprint(ids) }
 
 func TestIssueScopes(t *testing.T) {
-	q, err := ParseIssues("repo:acme/api user:frank is:issue")
+	q, err := ParseIssues("repo:acme/api user:frank is:issue", "bob")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := issue(1, "x", nil)
-	if !q.Match(d) || len(q.Scopes) != 2 {
+	if !q.matchFields(d) || len(q.Scopes) != 2 {
 		t.Errorf("scopes %v", q.Scopes)
 	}
 	d.Repository.Name = "ops"
-	if q.Match(d) {
+	if q.matchFields(d) {
 		t.Error("another repository matched repo:acme/api")
 	}
 	d.Repository.Owner.Login = "Frank"
-	if !q.Match(d) {
+	if !q.matchFields(d) {
 		t.Error("user: should match its owner, ignoring case")
 	}
 }
 
 func TestIssueQueryErrors(t *testing.T) {
 	for q, want := range map[string]error{
-		"":                      ErrMissing,
-		"   ":                   ErrMissing,
-		"involves:alice":        ErrNotImplemented,
-		"is:draft":              ErrNotImplemented,
-		"reactions:>3":          ErrNotImplemented,
-		"-in:title x":           ErrNotImplemented,
-		"in:reactions x":        ErrNotImplemented,
-		"no:project":            ErrNotImplemented,
-		"is:open OR is:closed":  ErrNotImplemented,
-		"created:yesterday":     ErrNotImplemented,
-		"comments:lots":         ErrNotImplemented,
-		"reason:wontfix":        ErrNotImplemented,
-		"sort:reactions-desc x": ErrNotImplemented,
-		"sort:created-up x":     ErrNotImplemented,
-		"repo:acme":             ErrNotImplemented,
-		"-repo:acme/api":        ErrNotImplemented,
-		`"unclosed`:             ErrNotImplemented,
+		"":                       ErrMissing,
+		"   ":                    ErrMissing,
+		"involves:alice":         ErrNotImplemented,
+		"status:":                ErrNotImplemented,
+		"status:error":           ErrNotImplemented,
+		"status:success,pending": ErrNotImplemented,
+		"is:draft":               ErrNotImplemented,
+		"reactions:>3":           ErrNotImplemented,
+		"-in:title x":            ErrNotImplemented,
+		"in:reactions x":         ErrNotImplemented,
+		"no:project":             ErrNotImplemented,
+		"is:open OR is:closed":   ErrNotImplemented,
+		"created:yesterday":      ErrNotImplemented,
+		"comments:lots":          ErrNotImplemented,
+		"reason:wontfix":         ErrNotImplemented,
+		"sort:reactions-desc x":  ErrNotImplemented,
+		"sort:created-up x":      ErrNotImplemented,
+		"repo:acme":              ErrNotImplemented,
+		"-repo:acme/api":         ErrNotImplemented,
+		`"unclosed`:              ErrNotImplemented,
 	} {
-		if _, err := ParseIssues(q); !errors.Is(err, want) {
+		if _, err := ParseIssues(q, "bob"); !errors.Is(err, want) {
 			t.Errorf("%q: %v, want %v", q, err, want)
+		}
+	}
+}
+
+func TestIssueStatusQualifier(t *testing.T) {
+	for _, c := range []struct {
+		query string
+		state prproj.RollupState
+		want  bool
+	}{
+		{"STATUS:Success", prproj.RollupSuccess, true},
+		{"status:failure", prproj.RollupFailure, true},
+		{"status:pending", prproj.RollupPending, true},
+		{"status:failure", prproj.RollupError, false},
+		{"status:pending", "", false},
+		{"-status:success", "", true},
+		{"-status:success", prproj.RollupSuccess, false},
+		{"status:success -status:pending", prproj.RollupSuccess, true},
+		{"status:success status:pending", prproj.RollupSuccess, false},
+	} {
+		q, err := ParseIssues(c.query, "bob")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := q.matchStatus(c.state); got != c.want {
+			t.Errorf("%s with state %q: %t, want %t", c.query, c.state, got, c.want)
 		}
 	}
 }
@@ -168,7 +197,7 @@ func TestSortQualifier(t *testing.T) {
 		"x sort:created-desc": {"created", "desc"},
 		"x":                   {"", ""},
 	} {
-		p, err := ParseIssues(q)
+		p, err := ParseIssues(q, "bob")
 		if err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}

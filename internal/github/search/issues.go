@@ -2,11 +2,13 @@ package search
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -15,8 +17,8 @@ import (
 // docs' ("Searching issues and pull requests"): believed, except what
 // issues-rest and issues-graphql recorded (a repo: scope with is:issue,
 // is:open and label:, the missing q's 422, sort=comments). The qualifiers
-// modelled are the ones the issue lists' filters compute (card 093); any
-// other is ErrNotImplemented, never ignored.
+// include those the issue lists' filters compute (card 093); unrecognised
+// qualifiers return ErrNotImplemented, never ignored.
 
 // in: fields of an issue.
 const (
@@ -33,8 +35,10 @@ const (
 	noLabel   = "label"
 	noMilest  = "milestone"
 	noAssign  = "assignee"
-	qualIs    = "is"
-	qualState = "state"
+
+	qualIs              = "is"
+	qualState           = "state"
+	qualReviewRequested = "review-requested"
 )
 
 // Issues is a parsed issue search.
@@ -44,8 +48,10 @@ type Issues struct {
 	in      []string
 	// Scopes are the repo:, org: and user: qualifiers, any of which an
 	// issue's repository must meet.
-	Scopes  []Scope
-	filters []func(prproj.SearchIssue) bool
+	Scopes             []Scope
+	filters            []func(prproj.SearchIssue) bool
+	statusFilters      []issueStatusFilter
+	usesReviewRequests bool // whether the projection needs to read current review requests
 	// sort and order are a sort: qualifier's (GraphQL's only way to sort,
 	// and REST's too), "" for none.
 	sort, order string
@@ -58,28 +64,29 @@ func (is *Issues) Sort() (sort, order string) { return is.sort, is.order }
 
 // ParseIssues reads an issue search. The qualifiers modelled are repo:,
 // org:, user:, is:issue|pr|open|closed|merged|unmerged|locked|unlocked,
-// state:, type: (issue or pr, else an issue type's name), author:,
-// assignee:, mentions:, label: (a comma between names is "or", repeated
-// qualifiers "and"), milestone: (its title), no:label|milestone|assignee,
+// state:, type: (issue or pr, else an issue type's name), author: (a login
+// or @me), assignee:, mentions:, review-requested: (a login or @me), status:
+// (success, failure or pending), label: (a comma between names is "or",
+// repeated qualifiers "and"), milestone: (its title), no:label|milestone|assignee,
 // reason:, in:title,body,comments, created:, updated:, closed: and
 // comments:, each negatable with "-" but the scopes and in:. Every other
 // qualifier (involves:, commenter:, reactions:, project:, language:, is:draft
 // and the rest) is not implemented, as are AND, OR and NOT.
-func ParseIssues(q string) (Issues, error) {
+func ParseIssues(q string, viewer prproj.Viewer) (Issues, error) {
 	p, err := parse(q)
 	if err != nil {
 		return Issues{}, err
 	}
 	out := Issues{terms: p.terms, negated: p.negated}
 	for _, t := range p.qualifiers {
-		if err := out.qualifier(t); err != nil {
+		if err := out.qualifier(t, viewer); err != nil {
 			return Issues{}, err
 		}
 	}
 	return out, nil
 }
 
-func (is *Issues) qualifier(t token) error {
+func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
 	switch t.key {
 	case ScopeUser, ScopeOrg, ScopeRepo:
 		if t.negated {
@@ -96,6 +103,13 @@ func (is *Issues) qualifier(t token) error {
 		return err
 	case "sort":
 		return is.sortBy(t)
+	case "status":
+		return is.addStatusFilter(t)
+	case "author", qualReviewRequested:
+		is.usesReviewRequests = is.usesReviewRequests || t.key == qualReviewRequested
+		if strings.EqualFold(t.value, "@me") {
+			t.value = string(viewer)
+		}
 	}
 	f, err := issueFilter(t)
 	if err != nil {
@@ -141,20 +155,17 @@ func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
 		}
 		return nil, badValue(t)
 	case qualType:
-		switch v := strings.ToLower(t.value); v {
-		case kindIssue:
-			return func(d prproj.SearchIssue) bool { return d.Pull == nil }, nil
-		case kindPull:
-			return func(d prproj.SearchIssue) bool { return d.Pull != nil }, nil
-		default:
-			return func(d prproj.SearchIssue) bool { return d.TypeName != "" && strings.EqualFold(d.TypeName, t.value) }, nil
-		}
+		return issueTypeFilter(t.value), nil
 	case "author":
-		return func(d prproj.SearchIssue) bool { return strings.EqualFold(d.Author.Login, t.value) }, nil
+		return func(d prproj.SearchIssue) bool { return t.value != "" && strings.EqualFold(d.Author.Login, t.value) }, nil
 	case "assignee":
 		return func(d prproj.SearchIssue) bool { return hasFold(d.Assignees, t.value) }, nil
 	case "mentions":
 		return func(d prproj.SearchIssue) bool { return hasFold(d.Mentions, t.value) }, nil
+	case qualReviewRequested:
+		return func(d prproj.SearchIssue) bool {
+			return d.Pull != nil && t.value != "" && hasFold(d.RequestedReviewers, t.value)
+		}, nil
 	case "label":
 		return labelFilter(t), nil
 	case "milestone":
@@ -175,6 +186,18 @@ func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
 		return func(d prproj.SearchIssue) bool { return in(d.Comments) }, nil
 	}
 	return nil, notImplemented(t)
+}
+
+// issueTypeFilter matches the issue/PR kind or a named issue type.
+func issueTypeFilter(value string) func(prproj.SearchIssue) bool {
+	switch strings.ToLower(value) {
+	case kindIssue:
+		return func(d prproj.SearchIssue) bool { return d.Pull == nil }
+	case kindPull:
+		return func(d prproj.SearchIssue) bool { return d.Pull != nil }
+	default:
+		return func(d prproj.SearchIssue) bool { return d.TypeName != "" && strings.EqualFold(d.TypeName, value) }
+	}
 }
 
 // closedIssue is is:closed: a closed issue or pull request, a merged one
@@ -266,8 +289,82 @@ func hasFold(list []string, name string) bool {
 	return slices.ContainsFunc(list, func(s string) bool { return strings.EqualFold(s, name) })
 }
 
-// Match says whether an issue or pull request meets the search.
-func (is *Issues) Match(d prproj.SearchIssue) bool {
+// Find reads the matches after CheckPermissions and before sorting and
+// pagination. Read rollups only for status searches and only after the
+// other predicates match, so an unmodelled rollup outside the search
+// cannot fail the query.
+func (is *Issues) Find(ctx context.Context, r *prproj.Reader, v prproj.Viewer) ([]prproj.SearchIssue, error) {
+	all, err := r.SearchableIssues(ctx, v, is.usesReviewRequests)
+	if err != nil {
+		return nil, fmt.Errorf("read search candidates: %w", err)
+	}
+	var found []prproj.SearchIssue
+	for _, d := range all {
+		if !is.matchFields(d) {
+			continue
+		}
+		if len(is.statusFilters) > 0 {
+			state, err := r.SearchIssueRollupState(ctx, v, d.Pull)
+			if err != nil {
+				return nil, fmt.Errorf("read head rollup: %w", err)
+			}
+			if !is.matchStatus(state) {
+				continue
+			}
+		}
+		found = append(found, d)
+	}
+	return found, nil
+}
+
+// CheckPermissions runs before validating search scopes or reading matches.
+// Like a mixed GraphQL rollup read, status search requires both source
+// permissions from an installation token: even the result count could
+// reveal data from the kind the token can't read.
+func (is *Issues) CheckPermissions(ctx context.Context) error {
+	g := auth.CredentialFrom(ctx).Installation
+	if len(is.statusFilters) == 0 || g == nil {
+		return nil
+	}
+	checks := auth.Permissions{{"checks": "read"}}
+	statuses := auth.Permissions{{"statuses": "read"}}
+	hasChecks, hasStatuses := checks.Permits(g.Permissions), statuses.Permits(g.Permissions)
+	switch {
+	case hasChecks && hasStatuses:
+		return nil
+	case hasChecks || hasStatuses:
+		return fmt.Errorf("%w: status: qualifier with only one of checks:read and statuses:read", ErrNotImplemented)
+	default:
+		return auth.ErrIntegration
+	}
+}
+
+func (is *Issues) addStatusFilter(t token) error {
+	v := strings.ToLower(t.value)
+	switch v {
+	case string(prproj.RollupSuccess), string(prproj.RollupFailure), string(prproj.RollupPending):
+		is.statusFilters = append(is.statusFilters, issueStatusFilter{state: prproj.RollupState(v), negated: t.negated})
+		return nil
+	}
+	return badValue(t)
+}
+
+type issueStatusFilter struct {
+	state   prproj.RollupState
+	negated bool
+}
+
+func (is *Issues) matchStatus(state prproj.RollupState) bool {
+	for _, f := range is.statusFilters {
+		if (state == f.state) == f.negated {
+			return false
+		}
+	}
+	return true
+}
+
+// matchFields applies all predicates that don't need a rollup.
+func (is *Issues) matchFields(d prproj.SearchIssue) bool {
 	if len(is.Scopes) > 0 && !slices.ContainsFunc(is.Scopes, func(s Scope) bool { return s.covers(d.Repository) }) {
 		return false
 	}

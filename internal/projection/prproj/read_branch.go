@@ -6,7 +6,7 @@ import (
 )
 
 // Branches are a repository's branches as the branches API reads them
-// (card 110): its git database, which branches have review rules (GitHub's
+// (card 110): its git database, which branches have a rule, review or checks (GitHub's
 // protected, until branch protection is modelled), and where each renamed
 // name now leads.
 type Branches struct {
@@ -32,7 +32,7 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
 		var s string
 		return s, scanErr(rows.Scan(&s))
-	}, `SELECT branch FROM review_rules WHERE repo_id = ?`, g.RepoID)
+	}, `SELECT branch FROM review_rules WHERE repo_id = ? UNION SELECT branch FROM checks_rules WHERE repo_id = ?`, g.RepoID, g.RepoID)
 	if err != nil {
 		return Branches{}, err
 	}

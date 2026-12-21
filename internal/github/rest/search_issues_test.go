@@ -76,6 +76,97 @@ func TestSearchIssuesQualifiers(t *testing.T) {
 	}
 }
 
+// TestSearchReviewRequested exercises direct and team requests from the live
+// projection (believed: GitHub's Searching issues and pull requests docs).
+func TestSearchReviewRequested(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	want := func(viewer, query, expected string) {
+		t.Helper()
+		if got := fmt.Sprint(searchIssues(t, f, viewer, query)); got != expected {
+			t.Errorf("%q as %q: %s, want %s", query, viewer, got, expected)
+		}
+	}
+	const direct = "repo:acme/api is:open review-requested:@me"
+	const team = "repo:acme/api review-requested:MIA"
+	wantStatus(t, f.send(http.MethodPost, world.Alice, "/repos/acme/api/pulls/3/requested_reviewers", `{"reviewers":["bob"]}`), http.StatusCreated, "")
+	want(world.Bob, direct, "[acme/api#3]")
+	want(world.Bob, "repo:acme/api is:pr is:open -review-requested:@me", "[acme/api#11 acme/api#7 acme/api#4]")
+	want(world.Alice, "repo:acme/api is:open -review-requested:bob is:pr", "[acme/api#11 acme/api#7 acme/api#4]")
+	want(world.Alice, team, "[]")
+	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"team_reviewers":["engineering"]}`), http.StatusCreated, "")
+	want(world.Alice, team, "[acme/api#7]") // Mia is on the child team.
+	want(world.Bob, direct, "[acme/api#7 acme/api#3]")
+	want(world.Alice, direct, "[]") // Alice is on the requested team, but wrote #7.
+	want(world.Frank, team, "[]")   // An outsider can't see the team request.
+	wantStatus(t, f.send(http.MethodDelete, world.Alice, reviewers7, `{"reviewers":[],"team_reviewers":["engineering"]}`), http.StatusOK, "")
+	want(world.Alice, team, "[]")
+	wantStatus(t, f.send(http.MethodPost, world.Bob, "/repos/acme/api/pulls/3/reviews", `{"event":"APPROVE"}`), http.StatusOK, "")
+	want(world.Bob, direct, "[]") // A submitted review ends the individual request.
+}
+
+// A visible repo does not make its secret team requests searchable.
+func TestSearchSecretTeamReviewRequested(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	f.append(`{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"security","repo":"acme/api","permission":"read"}}`)
+	wantStatus(t, f.send(http.MethodPost, world.Owner, reviewers7, `{"team_reviewers":["security"]}`), http.StatusCreated, "")
+	const scope = "repo:acme/api is:pr is:open "
+	for _, c := range []struct{ viewer, query, want string }{
+		{world.Mia, "review-requested:@me", "[acme/api#7]"},
+		{world.Owner, "review-requested:mia", "[acme/api#7]"},
+		{world.Alice, "review-requested:mia", "[]"},
+		{world.Alice, "-review-requested:mia", "[acme/api#11 acme/api#7 acme/api#4 acme/api#3]"},
+	} {
+		if got := fmt.Sprint(searchIssues(t, f, c.viewer, scope+c.query)); got != c.want {
+			t.Errorf("%q as %q: %s, want %s", c.query, c.viewer, got, c.want)
+		}
+	}
+}
+
+// TestSearchStatusRESTInstallationPermissions checks that a status search
+// refuses an incomplete grant before checking scope, page or media type.
+func TestSearchStatusRESTInstallationPermissions(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	in := f.installationOn(world.CIApp, world.Org)
+	for _, g := range []string{"checks", "statuses"} {
+		f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q,"installation":%d,"permissions":{%q:"read"}}}`,
+			"status-search-"+g, world.CIApp+"[bot]", in, g))
+	}
+
+	const base = "/search/issues?q="
+	valid := base + url.QueryEscape("repo:"+world.RepoAPI+" status:failure")
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		r := f.get("token:"+world.CIAppToken, valid, "X-GitHub-Api-Version", version)
+		if r.Status != http.StatusOK || r.object(t)["total_count"] != 1.0 {
+			t.Errorf("%s full grant: %d %s", version, r.Status, r.Raw)
+		}
+		for _, grant := range []struct {
+			viewer  string
+			status  int
+			message string
+		}{
+			{world.AppBot, http.StatusForbidden, "Resource not accessible by integration"},
+			{"token:status-search-checks", http.StatusNotImplemented, "not implemented: status: qualifier with only one of checks:read and statuses:read"},
+			{"token:status-search-statuses", http.StatusNotImplemented, "not implemented: status: qualifier with only one of checks:read and statuses:read"},
+		} {
+			for _, req := range []struct{ path, accept string }{
+				{valid, "application/vnd.github+json"},
+				{base + url.QueryEscape("repo:acme/missing status:failure"), "application/vnd.github+json"},
+				{valid + "&page=101&per_page=10", "application/vnd.github+json"},
+				{base + url.QueryEscape("repo:"+world.RepoAPI+" -status:failure"), "application/vnd.github.text-match+json"},
+			} {
+				r := f.get(grant.viewer, req.path, "X-GitHub-Api-Version", version, "Accept", req.accept)
+				if r.Status != grant.status || r.object(t)["message"] != grant.message {
+					t.Errorf("%s %s %s (Accept %s): %d %s, want %d %q", version, grant.viewer, req.path, req.accept,
+						r.Status, r.Raw, grant.status, grant.message)
+				}
+			}
+		}
+	}
+}
+
 // TestSearchIssuesBody: what an item and the body hold (captured: issues-rest
 // 340, 341, 666 and 667): the issue as the list gives it without closed_by
 // and with score "1.0", the body's search_type, and a pull request's

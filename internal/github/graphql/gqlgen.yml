@@ -121,6 +121,8 @@ models:
       avatarUrl: { resolver: true }
   Repository:
     fields:
+      # Card 144: the branches' rules.
+      branchProtectionRules: { resolver: true }
       object: { resolver: true }
       submodules: { resolver: true }
       owner: { resolver: true }
@@ -180,6 +182,8 @@ models:
       associatedPullRequests: { resolver: true }
       # Card 109: the comparison with another ref.
       compare: { resolver: true }
+      # Card 144: the branch's rule.
+      branchProtectionRule: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:
@@ -491,6 +495,13 @@ models:
       checkSuite: { resolver: true }
       repository: { resolver: true }
       steps: { resolver: true }
+      isRequired: { resolver: true }
+  # Card 146: the built-in GitHub Actions App's client ID and logo colour
+  # aren't known, so they answer "not implemented" for it alone.
+  App:
+    fields:
+      clientId: { resolver: true }
+      logoBackgroundColor: { resolver: true }
   CheckSuite:
     fields:
       # An App's url is not implemented when it was registered without a
@@ -505,6 +516,16 @@ models:
   StatusContext:
     fields:
       avatarUrl: { resolver: true }
+      # Card 144: whether the pull request's base branch rule requires it.
+      isRequired: { resolver: true }
+  # Card 144: a branch's rule (review_rule_set and branch_checks_rule_set).
+  BranchProtectionRule:
+    fields:
+      matchingRefs: { resolver: true }
+      repository: { resolver: true }
+  RequiredStatusCheckDescription:
+    fields:
+      app: { resolver: true }
   GitActor:
     fields:
       avatarUrl: { resolver: true }

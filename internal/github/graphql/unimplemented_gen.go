@@ -23,11 +23,25 @@ func (Unimplemented) AddCommentPayload() exec.AddCommentPayloadResolver {
 // UnimplementedAddCommentPayload answers "not implemented" for every field of AddCommentPayload.
 type UnimplementedAddCommentPayload struct{}
 
+// App returns exec.AppResolver implementation.
+func (Unimplemented) App() exec.AppResolver { return UnimplementedApp{} }
+
+// UnimplementedApp answers "not implemented" for every field of App.
+type UnimplementedApp struct{}
+
 // Bot returns exec.BotResolver implementation.
 func (Unimplemented) Bot() exec.BotResolver { return UnimplementedBot{} }
 
 // UnimplementedBot answers "not implemented" for every field of Bot.
 type UnimplementedBot struct{}
+
+// BranchProtectionRule returns exec.BranchProtectionRuleResolver implementation.
+func (Unimplemented) BranchProtectionRule() exec.BranchProtectionRuleResolver {
+	return UnimplementedBranchProtectionRule{}
+}
+
+// UnimplementedBranchProtectionRule answers "not implemented" for every field of BranchProtectionRule.
+type UnimplementedBranchProtectionRule struct{}
 
 // CheckRun returns exec.CheckRunResolver implementation.
 func (Unimplemented) CheckRun() exec.CheckRunResolver { return UnimplementedCheckRun{} }
@@ -195,6 +209,14 @@ func (Unimplemented) RequestReviewsPayload() exec.RequestReviewsPayloadResolver 
 // UnimplementedRequestReviewsPayload answers "not implemented" for every field of RequestReviewsPayload.
 type UnimplementedRequestReviewsPayload struct{}
 
+// RequiredStatusCheckDescription returns exec.RequiredStatusCheckDescriptionResolver implementation.
+func (Unimplemented) RequiredStatusCheckDescription() exec.RequiredStatusCheckDescriptionResolver {
+	return UnimplementedRequiredStatusCheckDescription{}
+}
+
+// UnimplementedRequiredStatusCheckDescription answers "not implemented" for every field of RequiredStatusCheckDescription.
+type UnimplementedRequiredStatusCheckDescription struct{}
+
 // RerequestReviewsPayload returns exec.RerequestReviewsPayloadResolver implementation.
 func (Unimplemented) RerequestReviewsPayload() exec.RerequestReviewsPayloadResolver {
 	return UnimplementedRerequestReviewsPayload{}
@@ -287,8 +309,24 @@ func (UnimplementedAddCommentPayload) TimelineEdge(ctx context.Context, obj *mod
 	var zero *model.IssueTimelineItemEdge
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedApp) ClientID(ctx context.Context, obj *model.App) (*string, error) {
+	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedApp) LogoBackgroundColor(ctx context.Context, obj *model.App) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error) {
 	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBranchProtectionRule) MatchingRefs(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int, query *string) (*model.RefConnection, error) {
+	var zero *model.RefConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBranchProtectionRule) Repository(ctx context.Context, obj *model.BranchProtectionRule) (*model.Repository, error) {
+	var zero *model.Repository
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCheckRun) Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error) {
@@ -297,6 +335,10 @@ func (UnimplementedCheckRun) Annotations(ctx context.Context, obj *model.CheckRu
 }
 func (UnimplementedCheckRun) CheckSuite(ctx context.Context, obj *model.CheckRun) (*model.CheckSuite, error) {
 	var zero *model.CheckSuite
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCheckRun) IsRequired(ctx context.Context, obj *model.CheckRun, pullRequestID *string, pullRequestNumber *int) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCheckRun) Repository(ctx context.Context, obj *model.CheckRun) (*model.Repository, error) {
@@ -2435,6 +2477,10 @@ func (UnimplementedRef) AssociatedPullRequests(ctx context.Context, obj *model.R
 	var zero *model.PullRequestConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRef) BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error) {
+	var zero *model.BranchProtectionRule
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRef) Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error) {
 	var zero *model.Comparison
 	return zero, notImplemented(ctx)
@@ -2449,6 +2495,10 @@ func (UnimplementedRef) Target(ctx context.Context, obj *model.Ref) (model.GitOb
 }
 func (UnimplementedRepository) AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
 	var zero *model.UserConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) BranchProtectionRules(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.BranchProtectionRuleConnection, error) {
+	var zero *model.BranchProtectionRuleConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) Collaborators(ctx context.Context, obj *model.Repository, affiliation *model.CollaboratorAffiliation, after *string, before *string, first *int, last *int, login *string, query *string) (*model.RepositoryCollaboratorConnection, error) {
@@ -2627,6 +2677,10 @@ func (UnimplementedRequestReviewsPayload) RequestedReviewersEdge(ctx context.Con
 	var zero *model.UserEdge
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRequiredStatusCheckDescription) App(ctx context.Context, obj *model.RequiredStatusCheckDescription) (*model.App, error) {
+	var zero *model.App
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRerequestReviewsPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error) {
 	var zero *model.UserEdge
 	return zero, notImplemented(ctx)
@@ -2653,6 +2707,10 @@ func (UnimplementedStatusCheckRollup) State(ctx context.Context, obj *model.Stat
 }
 func (UnimplementedStatusContext) AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error) {
 	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedStatusContext) IsRequired(ctx context.Context, obj *model.StatusContext, pullRequestID *string, pullRequestNumber *int) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedTag) Target(ctx context.Context, obj *model.Tag) (model.GitObject, error) {

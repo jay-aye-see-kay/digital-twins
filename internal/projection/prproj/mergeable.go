@@ -217,8 +217,11 @@ func testMerge(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPu
 	if err != nil {
 		return err
 	}
-	return exec(ctx, tx, `UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ? WHERE id = ?`,
-		b2i(len(conflicts) > 0), b2i(rebaseable), sha, shown, until, m.id)
+	// Whether the head has the base's tip, for a strict checks rule
+	// (card 145, gate.go).
+	inHead := store.IsAncestor(tip.SHA, headSHA)
+	return exec(ctx, tx, `UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ?, base_in_head = ? WHERE id = ?`,
+		b2i(len(conflicts) > 0), b2i(rebaseable), sha, shown, until, b2i(inHead), m.id)
 }
 
 // testRebase is REST's rebaseable (GraphQL's canBeRebased) with the test

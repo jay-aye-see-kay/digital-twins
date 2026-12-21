@@ -1,0 +1,280 @@
+package prproj_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+)
+
+// Card 145: mergeStateStatus and mergeable_state from the checks gate
+// (gate.go), through each state, read after the step that makes it.
+
+// gateStory is acme/api with bob's #1 (feature into main) and the ci App,
+// which may write checks and statuses. alice owns acme, bob has write.
+func gateStory() *story.World {
+	w := story.New(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
+	for _, u := range []string{"alice", "bob"} {
+		w.User(u)
+	}
+	acme := w.Org("acme", "alice")
+	acme.Member("bob")
+	acme.App("ci", "CI").Install(map[string]string{"checks": "write", "statuses": "write", "metadata": "read"})
+	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
+	w.Wait(orgdomain.SetupTime)
+	api := w.Repo("acme/api")
+	api.Branch("feature").From("main").By("bob").Push(story.Commit("Add a").File("a.txt", "a\n"))
+	api.OpenPR("bob", "Add a").Head("feature").Number()
+	return w
+}
+
+// gateStep is a step of a story and the merge state #1 reads after it.
+type gateStep struct {
+	name string
+	do   func(w *story.World)
+	want string
+}
+
+// checkGateSteps tells the steps one after another and checks #1's merge
+// state after each, as the reads (Pull.MergeState) and the domain's
+// oracle see it.
+func checkGateSteps(t *testing.T, w *story.World, steps []gateStep) {
+	t.Helper()
+	ends := make([]int, len(steps))
+	for i, s := range steps {
+		s.do(w)
+		events, err := w.Events()
+		if err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		ends[i] = len(events)
+	}
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	step := 0
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		for step < len(steps) && ends[step] == i+1 {
+			p, err := r.Pull(t.Context(), "alice", "acme/api", 1)
+			if err != nil {
+				t.Fatalf("%s: %v", steps[step].name, err)
+			}
+			if got := p.MergeState(); got != steps[step].want {
+				t.Errorf("%s: %s, want %s", steps[step].name, got, steps[step].want)
+			}
+			step++
+		}
+	})
+	if step != len(steps) {
+		t.Fatalf("checked %d steps of %d", step, len(steps))
+	}
+	// The domain's merge check reads the same gate after every event.
+	checkDomainAgreement(t, events, []string{"acme/api"})
+}
+
+// TestMergeStateFromChecks: without a rule a failing or pending report
+// makes #1 UNSTABLE; a required context missing, pending (a status and a
+// run of the name both count) or failing BLOCKED; a strict rule BEHIND
+// once main moves, until main is merged into the head, whose new commit
+// has nothing reported; a required run rerun and passing clears it.
+func TestMergeStateFromChecks(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	head := func() string { return api.RefSHA("feature") }
+	ci := api.App("ci")
+	build := prdomain.RequiredCheck{Context: "build"}
+	checkGateSteps(t, w, []gateStep{
+		{"opened", func(*story.World) {}, prproj.MergeStateClean},
+		{"an optional status fails", func(*story.World) { api.Status(head(), "lint").By("bob").Failure() }, prproj.MergeStateUnstable},
+		{"it passes", func(*story.World) { api.Status(head(), "lint").By("bob").Success() }, prproj.MergeStateClean},
+		{"build required", func(*story.World) { api.By("alice").RequireChecks("main", false, build) }, prproj.MergeStateBlocked},
+		{"build pending", func(*story.World) { api.Status(head(), "build").By("bob").Pending() }, prproj.MergeStateBlocked},
+		{"a run of build passes, the status still pending", func(*story.World) { ci.CheckRun(head(), "build").Completes("success", nil) }, prproj.MergeStateBlocked},
+		{"the status passes", func(*story.World) { api.Status(head(), "build").By("bob").Success() }, prproj.MergeStateClean},
+		{"an optional run queued", func(*story.World) { ci.CheckRun(head(), "test").Queues() }, prproj.MergeStateUnstable},
+		{"another optional run passes", func(*story.World) { ci.CheckRun(head(), "docs").Completes("skipped", nil) }, prproj.MergeStateUnstable},
+		{"the queued one goes stale", func(w *story.World) {
+			w.Wait(prdomain.CheckRunStaleAfter)
+			api.Status(head(), "lint").By("bob").Success()
+		}, prproj.MergeStateUnstable},
+		{"strict", func(*story.World) { api.By("alice").RequireChecks("main", true, build) }, prproj.MergeStateUnstable},
+		{"main moves", func(*story.World) {
+			api.By("alice").Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
+		}, prproj.MergeStateBehind},
+		{"main merged into the head: nothing reported on it", func(*story.World) { api.By("bob").MergeBranch("feature", "main", "") }, prproj.MergeStateBlocked},
+		{"build fails on the new head", func(*story.World) { ci.CheckRun(head(), "build").Completes("failure", nil) }, prproj.MergeStateBlocked},
+		{"the status passes, the run still failed", func(*story.World) { api.Status(head(), "build").By("bob").Success() }, prproj.MergeStateBlocked},
+		{"build rerun and passing", func(*story.World) { ci.CheckRun(head(), "build").Completes("success", nil) }, prproj.MergeStateClean},
+		{"the rule cleared", func(*story.World) { api.By("alice").RequireChecks("main", false) }, prproj.MergeStateClean},
+	})
+}
+
+// TestMergeStateGateOrder: a conflict is DIRTY whatever the checks; the
+// review rule and a blocking check are both BLOCKED; BLOCKED wins over
+// BEHIND, and BEHIND over UNSTABLE; an admin's rule change applies at once.
+func TestMergeStateGateOrder(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	head := func() string { return api.RefSHA("feature") }
+	checkGateSteps(t, w, []gateStep{
+		{"strict, a required check missing", func(*story.World) {
+			api.By("alice").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})
+		}, prproj.MergeStateBlocked},
+		{"main moves: still blocked", func(*story.World) {
+			api.By("alice").Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
+		}, prproj.MergeStateBlocked},
+		{"build passes: behind", func(*story.World) { api.Status(head(), "build").By("bob").Success() }, prproj.MergeStateBehind},
+		{"an optional failure: still behind", func(*story.World) { api.Status(head(), "lint").By("bob").Failure() }, prproj.MergeStateBehind},
+		{"not strict: unstable", func(*story.World) {
+			api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
+		}, prproj.MergeStateUnstable},
+		{"a review rule: blocked", func(*story.World) { api.By("alice").RequireReviews("main", 1, false) }, prproj.MergeStateBlocked},
+		{"a conflict: dirty", func(*story.World) {
+			api.By("alice").Branch("main").Push(story.Commit("Clash").File("a.txt", "clash\n"))
+		}, prproj.MergeStateDirty},
+	})
+}
+
+// A closed pull request keeps its last checks verdict and strictness, while
+// reopening evaluates the current rule.
+func TestMergeStateChecksFrozenOnClose(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	pr := api.PR(1).By("bob")
+	alice := api.By("alice")
+	checkGateSteps(t, w, []gateStep{
+		{"strict and behind", func(*story.World) {
+			alice.RequireChecks("main", true)
+			alice.Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
+		}, prproj.MergeStateBehind},
+		{"closed behind", func(*story.World) { pr.Close() }, prproj.MergeStateBehind},
+		{"strict rule removed", func(*story.World) { alice.RequireChecks("main", false) }, prproj.MergeStateBehind},
+		{"reopened without rule", func(*story.World) { pr.Reopen() }, prproj.MergeStateClean},
+		{"closed clean", func(*story.World) { pr.Close() }, prproj.MergeStateClean},
+		{"strict rule added", func(*story.World) { alice.RequireChecks("main", true) }, prproj.MergeStateClean},
+		{"missing check required", func(*story.World) {
+			alice.RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})
+		}, prproj.MergeStateClean},
+		{"reopened with missing check", func(*story.World) { pr.Reopen() }, prproj.MergeStateBlocked},
+		{"closed blocked", func(*story.World) { pr.Close() }, prproj.MergeStateBlocked},
+		{"missing check no longer required", func(*story.World) {
+			alice.RequireChecks("main", false)
+		}, prproj.MergeStateBlocked},
+	})
+}
+
+// TestMergeStateUnderLag: with the push lag on, a read before a head push
+// reaches #1 has the old head and its gate (CLEAN: build passed on it);
+// once it arrives mergeable is unknown for mergeable_push_delay, then the
+// new head's gate reads (BLOCKED: nothing reported on it).
+func TestMergeStateUnderLag(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	w.Delays(consistdomain.Settings{PushVisibilityDelay: 2, MergeablePushDelay: 1})
+	api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
+	before := api.RefSHA("feature")
+	api.Status(before, "build").By("bob").Success()
+	api.By("bob").Branch("feature").Push(story.Commit("More").File("a.txt", "aa\n"))
+	after := api.RefSHA("feature")
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := events[len(events)-1].At
+	tw := newTwin(t)
+	tw.replay(events, nil)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	for _, c := range []struct {
+		after      time.Duration
+		head, want string
+	}{
+		{0, before, prproj.MergeStateClean},
+		{time.Second, before, prproj.MergeStateClean},
+		{2 * time.Second, after, prproj.MergeStateUnknown},
+		{3 * time.Second, after, prproj.MergeStateBlocked},
+	} {
+		tw.now = at.Add(c.after)
+		p, err := r.Pull(t.Context(), "alice", "acme/api", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.HeadSHA != c.head || p.MergeState() != c.want {
+			t.Errorf("%s after the push: %s %s, want %s %s", c.after, p.HeadSHA[:7], p.MergeState(), c.head[:7], c.want)
+		}
+	}
+}
+
+func TestMergeStateRuleEditsDuringBasePushLag(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api").By("alice")
+	w.Delays(consistdomain.Settings{PushVisibilityDelay: 4})
+	pushed := w.Now()
+	api.Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
+	api.RequireChecks("main", true)
+	tl := newTimeline(t, w)
+	if got := tl.first(w.Now()).MergeState(); got != prproj.MergeStateClean {
+		t.Errorf("strict rule with base push pending: %s, want CLEAN", got)
+	}
+	if got := tl.first(pushed.Add(4 * time.Second)).MergeState(); got != prproj.MergeStateBehind {
+		t.Errorf("strict rule after base push arrives: %s, want BEHIND", got)
+	}
+}
+
+// Retargeting during a push's window leaves the new test merge hidden with
+// the push. Read the checks against the same head and base as the test merge,
+// updating each verdict when its rule changes.
+func TestMergeStateRetargetDuringPushLag(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	alice := api.By("alice")
+	alice.Branch("release").From("main").Push(story.Commit("Release").File("release.txt", "r\n"))
+	alice.RequireChecks("release", true, prdomain.RequiredCheck{Context: "release-ci"})
+	w.Delays(consistdomain.Settings{PushVisibilityDelay: 6})
+	before := api.RefSHA("feature")
+	pushed := w.Now()
+	w.Repo("acme/api").By("bob").Branch("feature").Push(story.Commit("More").File("a.txt", "aa\n"))
+	after := api.RefSHA("feature")
+
+	release := "release"
+	retargeted := w.Now()
+	api.PR(1).By("bob").Edit(nil, nil, &release)
+	changedRelease := w.Now()
+	alice.RequireChecks("release", true)
+	renamed := w.Now()
+	alice.RenameBranch("main", "trunk")
+	changedTrunk := w.Now()
+	alice.RequireChecks("trunk", false, prdomain.RequiredCheck{Context: "main-ci"})
+
+	tl := newTimeline(t, w)
+	for _, c := range []struct {
+		name       string
+		at         time.Time
+		head, want string
+	}{
+		{"new base's missing check isn't visible yet", retargeted, before, prproj.MergeStateClean},
+		{"new base turns strict only", changedRelease, before, prproj.MergeStateClean},
+		{"old base renamed", renamed, before, prproj.MergeStateClean},
+		{"old base's missing check is visible", changedTrunk, before, prproj.MergeStateBlocked},
+		{"push and new test merge visible", pushed.Add(6 * time.Second), after, prproj.MergeStateBehind},
+	} {
+		p := tl.first(c.at)
+		if p.HeadSHA != c.head || p.MergeState() != c.want {
+			t.Errorf("%s: %s %s, want %s %s", c.name, p.HeadSHA, p.MergeState(), c.head, c.want)
+		}
+	}
+}

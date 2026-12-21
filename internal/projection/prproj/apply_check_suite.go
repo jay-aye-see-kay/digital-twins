@@ -66,7 +66,14 @@ func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	if err != nil {
 		return err
 	}
-	return insertSuite(ctx, tx, ev, ids.Child(ev.Seq, 1), repo, app, p.HeadSHA)
+	suite := ids.Child(ev.Seq, 1)
+	if err := insertSuite(ctx, tx, ev, suite, repo, app, p.HeadSHA); err != nil {
+		return err
+	}
+	if p.WorkflowRun == nil {
+		return nil
+	}
+	return applyWorkflowRun(ctx, tx, ev, repo, suite, p.WorkflowRun)
 }
 
 // rerequest marks a suite as rerequested: it reads queued, with no

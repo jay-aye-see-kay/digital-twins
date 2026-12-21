@@ -27,3 +27,9 @@ No capture holds a checks exchange ([checks domain](../../docs/domain-checks.md#
 - [ ] The scripts in `scripts/capture/` and their captures committed; recordings replayed with `Milestone: 5`; every contradicted believed rule fixed or carded.
 - [ ] domain-checks.md's open questions marked settled or still open with the sitting that settles them.
 - [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+
+## Progress
+
+The [runbook](../../docs/test-org.md#runbook-milestone-5s-captures) and scripts for A–C are prepared, including schema-validated field queries, the checks-only CLI differential and separate Actions driver traffic. Loopback dry runs exercise fixture setup, requests and cleanup, **not** GitHub scheduling or evidence. Include both `status:failure` and `-status:failure` on an error-only head in B.
+
+Live capture and replay are outstanding. Jack coordinates lab access, alpha's workflow scope and the later writer App and admin sittings. No live writes or recordings were made in this batch.

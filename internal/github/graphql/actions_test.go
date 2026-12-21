@@ -1,0 +1,189 @@
+package graphql
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+)
+
+// Card 146: GitHub Actions as a check source, in the base world: the CI
+// workflow ran on acme/api#11's head on push (run 1) and for the pull
+// request (run 2), each with a build and a lint job that pass. Every value
+// is believed (docs/checks.md); none is captured.
+
+// TestActionsGraphQL reads the pull request run's suite: its App, workflow
+// run, workflow, jobs and steps.
+func TestActionsGraphQL(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	const q = `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit {
+  checkSuites(first: 1) { totalCount nodes {
+    id status conclusion
+    app { id databaseId slug name url description createdAt updatedAt }
+    workflowRun { id databaseId runNumber runAttempt event displayTitle url resourcePath createdAt updatedAt
+      checkSuite { id }
+      workflow { id databaseId name state url resourcePath createdAt updatedAt } }
+    checkRuns(first: 1) { nodes { databaseId name url permalink resourcePath detailsUrl
+      steps(first: 2) { totalCount nodes { number name status conclusion startedAt completedAt secondsToCompletion } } } }
+  } }
+} } } } } }`
+	r := f.ask("dana", q)
+	suite := obj(arr(obj(headCommit(r)["checkSuites"])["nodes"])[0])
+	run := obj(suite["workflowRun"])
+	wf := obj(run["workflow"])
+	job := obj(arr(obj(suite["checkRuns"])["nodes"])[0])
+	if !strings.HasPrefix(str(suite["id"]), "CS_") || !strings.HasPrefix(str(run["id"]), "WFR_") || !strings.HasPrefix(str(wf["id"]), "W_") {
+		t.Fatalf("node IDs: %s", r.Raw)
+	}
+	runID, jobID := int(num(run["databaseId"])), int(num(job["databaseId"]))
+	jobPath := fmt.Sprintf("/acme/api/actions/runs/%d/job/%d", runID, jobID)
+	r.want(t, fmt.Sprintf(`{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"checkSuites":{"totalCount":2,"nodes":[{
+  "id":%[1]q,"status":"COMPLETED","conclusion":"SUCCESS",
+  "app":{"id":"MDM6QXBwMTUzNjg=","databaseId":15368,"slug":"github-actions","name":"GitHub Actions","url":"https://help.github.com/en/actions",
+    "description":"Automate your workflow from idea to production","createdAt":"2018-07-30T09:30:17Z","updatedAt":"2024-04-10T20:33:16Z"},
+  "workflowRun":{"id":%[2]q,"databaseId":%[3]d,"runNumber":2,"runAttempt":1,"event":"pull_request","displayTitle":"Serve /metrics from the router",
+    "url":"https://github.com/acme/api/actions/runs/%[3]d","resourcePath":"/acme/api/actions/runs/%[3]d",
+    "createdAt":%[4]q,"updatedAt":%[5]q,"checkSuite":{"id":%[1]q},
+    "workflow":{"id":%[6]q,"databaseId":%[7]d,"name":"CI","state":"ACTIVE","url":"https://github.com/acme/api/actions/workflows/ci.yml",
+      "resourcePath":"/acme/api/actions/workflows/ci.yml","createdAt":%[8]q,"updatedAt":%[8]q}},
+  "checkRuns":{"nodes":[{"databaseId":%[9]d,"name":"lint","url":"https://github.com%[10]s","permalink":"https://github.com%[10]s",
+    "resourcePath":%[10]q,"detailsUrl":"https://github.com%[10]s",
+    "steps":{"totalCount":3,"nodes":[
+      {"number":1,"name":"Set up job","status":"COMPLETED","conclusion":"SUCCESS","startedAt":%[11]q,"completedAt":%[11]q,"secondsToCompletion":0},
+      {"number":2,"name":"Run golangci-lint","status":"COMPLETED","conclusion":"SUCCESS","startedAt":%[11]q,"completedAt":%[11]q,"secondsToCompletion":0}]}}]}
+}]}}}]}}}}`, str(suite["id"]), str(run["id"]), runID, str(run["createdAt"]), str(run["updatedAt"]), str(wf["id"]), int(num(wf["databaseId"])),
+		str(wf["createdAt"]), jobID, jobPath, str(obj(arr(obj(job["steps"])["nodes"])[0])["startedAt"])))
+
+	// The build job of the push run: a step that took a second, and
+	// steps(number:).
+	const build = `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit {
+  checkSuites(last: 1) { nodes { workflowRun { runNumber event displayTitle }
+    checkRuns(first: 1, filterBy: {checkName: "build"}) { nodes { steps(first: 5, number: 1) { nodes { number name startedAt completedAt secondsToCompletion } } } } } }
+} } } } } }`
+	f.ask("dana", build).want(t, `{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"checkSuites":{"nodes":[{
+  "workflowRun":{"runNumber":1,"event":"push","displayTitle":"Serve /metrics"},
+  "checkRuns":{"nodes":[{"steps":{"nodes":[{"number":1,"name":"Set up job","startedAt":"2025-06-03T10:31:15Z","completedAt":"2025-06-03T10:31:16Z","secondsToCompletion":1}]}}]}}]}}}]}}}}`)
+
+	// The public App's legacy ID from the suite round-trips through node.
+	appID := str(obj(suite["app"])["id"])
+	f.ask(world.Erin, fmt.Sprintf(`{ node(id: %q) { ... on App { id databaseId slug } } }`, appID)).
+		want(t, fmt.Sprintf(`{"node":{"id":%q,"databaseId":15368,"slug":"github-actions"}}`, appID))
+
+	// The workflow run and workflow by node ID.
+	for _, id := range []string{str(run["id"]), str(wf["id"])} {
+		f.ask("dana", fmt.Sprintf(`{ node(id: %q) { id ... on WorkflowRun { runNumber workflow { id } } ... on Workflow { name } } }`, id)).
+			want(t, map[bool]string{
+				true:  fmt.Sprintf(`{"node":{"id":%q,"runNumber":2,"workflow":{"id":%q}}}`, id, str(wf["id"])),
+				false: fmt.Sprintf(`{"node":{"id":%q,"name":"CI"}}`, id),
+			}[id == str(run["id"])])
+	}
+}
+
+// TestActionsGraphQLGh reads the rollup of acme/api#11 as gh's pr checks
+// selects it (without isRequired, card 144's): each job's workflow and
+// event.
+func TestActionsGraphQLGh(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	r := f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { statusCheckRollup { state contexts(first: 100) { nodes {
+  __typename ... on CheckRun { name status conclusion checkSuite { workflowRun { event workflow { name } } } } } } } } } }`)
+	nodes := arr(obj(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["statusCheckRollup"])["contexts"])["nodes"])
+	got := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		n := obj(n)
+		wr := obj(obj(n["checkSuite"])["workflowRun"])
+		got = append(got, fmt.Sprintf("%s/%s (%s) %s", str(obj(wr["workflow"])["name"]), n["name"], wr["event"], n["conclusion"]))
+	}
+	if want := "CI/lint (pull_request) SUCCESS CI/build (pull_request) SUCCESS CI/lint (push) SUCCESS CI/build (push) SUCCESS"; strings.Join(got, " ") != want {
+		t.Errorf("rollup\n got %s\nwant %s\n%s", strings.Join(got, " "), want, r.Raw)
+	}
+}
+
+// TestActionsAppUnknowns: the built-in App's client ID and badge colour
+// aren't known, so they are refused for it alone; a registered App's
+// answer as before.
+func TestActionsAppUnknowns(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	for _, field := range []string{"clientId", "logoBackgroundColor"} {
+		f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit { checkSuites(first: 1) { nodes { app { `+field+` } } } } } } } } }`).
+			wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","commits","nodes",0,"commit","checkSuites","nodes",0,"app","`+field+`"]`,
+				"not implemented: App."+field+" of the built-in GitHub Actions App")
+	}
+	r := f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { commits(last: 1) { nodes { commit { checkSuites(first: 1) { nodes { app { slug clientId logoBackgroundColor } workflowRun { id } } } } } } } } }`)
+	if len(r.Errors) != 0 {
+		t.Fatalf("a registered App: %s", r.Raw)
+	}
+	for _, n := range arr(obj(headCommit(r)["checkSuites"])["nodes"]) {
+		app := obj(obj(n)["app"])
+		if str(app["clientId"]) == "" || app["logoBackgroundColor"] != "ffffff" || obj(n)["workflowRun"] != nil {
+			t.Errorf("a registered App's suite: %v", n)
+		}
+	}
+}
+
+// TestActionsPrivateNodes distinguishes repository reach from checks:read.
+func TestActionsPrivateNodes(t *testing.T) {
+	t.Parallel()
+	f := rollupPermissionsFixture(t)
+	in := f.installationOn("rollup-reader")
+	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"ops-checks","login":"rollup-reader[bot]","installation":%d,"repositories":["ops"],"permissions":{"checks":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"ops-metadata","login":"rollup-reader[bot]","installation":%d,"repositories":["ops"],"permissions":{"metadata":"read"}}}`, in, in))
+	const ops = `repository(owner: "acme", name: "ops")`
+	ref := f.ask(world.Alice, `{ `+ops+` { ref(qualifiedName: "main") { target { oid } } } }`)
+	sha := str(lookup(ref.Data, "repository", "ref", "target", "oid"))
+	f.append(fmt.Sprintf(`{"actor":%q,"type":"check_suite_created","payload":{"repo":"acme/ops","head_sha":%q,"workflow_run":{`+
+		`"path":%q,"name":"Operations CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Initialize ops"}}}`,
+		orgdomain.ActionsBot, sha, ".github/workflows/ci #100%?.yaml"))
+	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { object(oid: %q) { ... on Commit {
+		checkSuites(first: 1) { nodes { workflowRun { id workflow { id } } } }
+	} } } }`, ops, sha))
+	run := lookup(r.Data, "repository", "object", "checkSuites", "nodes", 0, "workflowRun")
+	runID, workflowID := str(lookup(run, "id")), str(lookup(run, "workflow", "id"))
+	if runID == "" || workflowID == "" || len(r.Errors) != 0 {
+		t.Fatalf("private workflow IDs: %s", r.Raw)
+	}
+	const resource = "/acme/ops/actions/workflows/ci%20%23100%25%3F.yaml"
+	wantWorkflow := fmt.Sprintf(`{"id":%q,"resourcePath":%q,"url":%q}`, workflowID, resource, "https://github.com"+resource)
+	for _, tc := range []struct{ id, selectFields, want string }{
+		{runID, `... on WorkflowRun { workflow { id resourcePath url } }`, fmt.Sprintf(`{"id":%q,"workflow":%s}`, runID, wantWorkflow)},
+		{workflowID, `... on Workflow { resourcePath url }`, wantWorkflow},
+	} {
+		query := fmt.Sprintf(`{ node(id: %q) { id %s } }`, tc.id, tc.selectFields)
+		for _, v := range []string{world.Alice, "token:ops-checks"} {
+			f.ask(v, query).want(t, fmt.Sprintf(`{"node":%s}`, tc.want))
+		}
+		for _, v := range []string{world.Erin, checksOnly} {
+			r := f.ask(v, query)
+			r.wantError(t, "NOT_FOUND", `["node"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", tc.id))
+			r.wantData(t, `{"node":null}`)
+		}
+		r := f.ask("token:ops-metadata", query)
+		r.wantError(t, "FORBIDDEN", `["node"]`, integrationError)
+		r.wantData(t, `{"node":null}`)
+	}
+}
+
+// A workflow object is independently gated even if its resolver already
+// checks installation permissions before fetching it.
+func TestActionsTypePermissions(t *testing.T) {
+	t.Parallel()
+	for _, node := range []model.Node{&model.Workflow{}, &model.WorkflowRun{}} {
+		if _, denied := deniedType(node, map[string]string{"metadata": "read", "statuses": "read"}); !denied {
+			t.Errorf("%T is reachable without checks:read", node)
+		}
+		if _, denied := deniedType(node, map[string]string{"checks": "read"}); denied {
+			t.Errorf("%T is denied with checks:read", node)
+		}
+	}
+}
+
+// headCommit is the commit of pullRequest { commits(last: 1) } in a reply.
+func headCommit(r reply) map[string]any {
+	commits := obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["commits"])
+	return obj(obj(arr(commits["nodes"])[0])["commit"])
+}

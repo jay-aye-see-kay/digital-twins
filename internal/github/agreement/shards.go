@@ -59,7 +59,7 @@ var shards = []shard{
 	{name: "checks", entities: []string{
 		"check runs for ref", "check runs for suite", "check run", "check run annotations",
 		"check suites for ref", "check suite",
-		"commit check rollup", "pull request check rollup", "status combined contexts",
+		"commit check rollup", "pull request check rollup", "status combined contexts", "required commit statuses",
 	}},
 	{name: "pull", entities: []string{ // 6.5, 3.0: GET /pulls/{n}
 		"pull request", "pull request labels", "pull request assignees",
@@ -76,7 +76,7 @@ var shards = []shard{
 		"repository refs", "ref", // card 107
 		"git blob", "git tree", "git commit", "git tag", // card 108
 		"repository commits", "commit", "commit comparison", // card 109
-		"repository branches", "branch", // card 110
+		"repository branches", "branch", "branch protection", // cards 110, 144
 		"file contents", // card 111
 	}},
 	{name: "issues", entities: []string{ // 6.2, 3.3

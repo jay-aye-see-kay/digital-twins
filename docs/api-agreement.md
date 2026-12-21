@@ -130,6 +130,8 @@ Plain issues (`issue_entities.go`, shard `issues`): the issue (REST's `issues/ge
 
 Value mappings that aren't differences are `restMap`s on the columns: `mergeable`, file status, reaction content, lock reason. A review request's column is its `type`, because a column's path can't hold GraphQL's inline fragment. `PullRequest.reactionGroups` is in `gqlUnmatched`: REST's counterpart is the rollup of `GET /issues/{n}`, which isn't served yet; the comments' rollups are compared, as `rollupCols`, with GraphQL's `reactions(content:)` counts.
 
+For required checks (card 144), the `checks` shard seeds a rule and two statuses on the base branch of `acme/api#3`. It compares the combined status read **by branch name** (a SHA omits `required`) with `StatusContext.isRequired(pullRequestNumber: 3)` on the same commit, testing both required and optional statuses. The `comments` shard compares REST branches’ `protected` flags with the presence of `Ref.branchProtectionRule`. The reader installation lacks access to GraphQL rules but still compares branch names and tips in the original branch entities. REST does not list rule objects or expose a required flag on check runs; GraphQL tests cover those reads separately.
+
 ## Adding a domain
 
 Each domain is a small change:

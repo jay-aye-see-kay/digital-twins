@@ -52,20 +52,16 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh pr list`, `--state`, `--json` | works |
 | `gh pr list --author/--label/--search`, `gh search prs` | not implemented: `Query.search`, `search/issues` |
 | `gh pr view`, `--comments`, `--json …` (except `projectCards`) | works for user tokens, including `statusCheckRollup`; `projectItems` is limited to [PRs in no project](graphql-pull-requests.md#derived-fields-and-constants). The base reader App lacks checks and statuses permissions |
-| `gh pr checks` | the recorded no-checks case agrees; a populated PR still needs `isRequired` (card 144) |
+| `gh pr checks`, `--required` | works with user tokens for commit statuses, ordinary App check runs and Actions jobs, including pass (0), failure (1) and pending (8); `--json workflow,event` reports Actions metadata. The base reader App lacks checks and statuses permissions |
 | `gh pr diff`, `--patch` | works |
-| `gh pr status` | not implemented: `Ref.branchProtectionRule` and the `review-requested:` search qualifier |
-| `gh issue list` | not implemented: `Repository.issues` |
+| `gh pr status` | works with user tokens, including pending review requests and check summaries; the base reader App cannot resolve the current user |
+| `gh issue list` | works |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json` (card 039), and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world for card 045 (below).
 
 ### gh against the lab, GitHub and the twin
 
-`cmd/github-twin/testdata/gh-differential` is what gh 2.105.0 printed on 2026-12-03 against `ghtwin-lab` as alpha, bravo, admin and charlie (`scripts/gh-differential.sh github DIR`, the only step that needs the personas' logins), saved raw: stdout, stderr and exit status of 20 commands each. `TestGhDifferential` (in `mise run check`, with the pinned gh) runs the script's twin side, which serves the lab world and runs the same commands as the same accounts, and compares each file after normalising timestamps (by format, so their order isn't compared), commit SHAs, node IDs and noreply emails' numbers. 76 of 80 commands agree, including the default and `--comments` PR views and the no-checks cases. The four `pr status` differences (one per persona) are declared in `declaredGhDiffs`. The recordings don't establish the behaviour of a populated rollup; the offline `TestConsumerReadsRollup` and real `gh` tests exercise those reads against the twin.
-
-| Declared | Twin says | Root cause |
-| --- | --- | --- |
-| `pr status` | `Ref.branchProtectionRule` | milestone 5, card [144](../tasks/ready/144-required-status-checks.md) (also needs the `review-requested:` qualifier) |
+`cmd/github-twin/testdata/gh-differential` is what gh 2.105.0 printed on 2026-12-03 against `ghtwin-lab` as alpha, bravo, admin and charlie (`scripts/gh-differential.sh github DIR`, the only step that needs the personas' logins), saved raw: stdout, stderr and exit status of 20 commands each. `TestGhDifferential` (in `mise run check`, with the pinned gh) runs the script's twin side, which serves the lab world and runs the same commands as the same accounts, and compares each file after normalising timestamps (by format, so their order isn't compared), commit SHAs, node IDs and noreply emails' numbers. The recordings include the default and `--comments` PR views, `pr checks` with no checks, and `pr status` with no open PRs authored by or awaiting review from the viewer. They don't establish the behaviour of a populated rollup or review search; offline `TestConsumerReadsRollup` and `TestConsumerRunsGhPrChecks` exercise these against the twin.
 
 What is not compared: commit SHAs (the lab world's commits are the twin's own, so `ls-remote` shows different SHAs; diffs and blob hashes agree) and timestamps' values (`pushedAt` differs by a second, from the twin's replayed push). git's `warning: redirecting to` note on the twin's clone is dropped: curl sees 200, not a redirect, so it comes from the harness's token-bearing `insteadOf` URL (believed, not traced). To re-record: `scripts/gh-differential.sh github DIR`, copy `DIR/github` over the testdata and review the diff.
 

@@ -2,6 +2,7 @@ package agreement
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -22,7 +23,11 @@ func TestCommitStatusWritesReadBackAcrossAPIs(t *testing.T) {
 	agrees := func(want string) {
 		t.Helper()
 		for _, e := range statusEntities() {
-			entityAgrees(w.t, w.en, e, sub, w.viewers...)
+			// Required statuses compare a specific branch with its PR in
+			// acme/api, not the unprotected acme/ops branch written here.
+			if slices.Contains(e.subjects(cast{repos: []string{refRepo}}), sub) {
+				entityAgrees(w.t, w.en, e, sub, w.viewers...)
+			}
 		}
 		if got := str(obj(w.cl.get(w.owen, "/repos/"+refRepo+"/commits/"+w.main+"/status").body)["state"]); got != want {
 			t.Errorf("combined state %q, want %q", got, want)

@@ -60571,16 +60571,17 @@ func (s *SimpleCommitCommitter) SetEmail(val string) {
 
 // Ref: #/components/schemas/simple-commit-status
 type SimpleCommitStatus struct {
-	Description NilString `json:"description"`
-	ID          int       `json:"id"`
-	NodeID      string    `json:"node_id"`
-	State       string    `json:"state"`
-	Context     string    `json:"context"`
-	TargetURL   NilString `json:"target_url"`
-	AvatarURL   NilString `json:"avatar_url"`
-	URL         string    `json:"url"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Description NilString  `json:"description"`
+	ID          int        `json:"id"`
+	NodeID      string     `json:"node_id"`
+	State       string     `json:"state"`
+	Context     string     `json:"context"`
+	TargetURL   NilString  `json:"target_url"`
+	Required    OptNilBool `json:"required"`
+	AvatarURL   NilString  `json:"avatar_url"`
+	URL         string     `json:"url"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // GetDescription returns the value of Description.
@@ -60611,6 +60612,11 @@ func (s *SimpleCommitStatus) GetContext() string {
 // GetTargetURL returns the value of TargetURL.
 func (s *SimpleCommitStatus) GetTargetURL() NilString {
 	return s.TargetURL
+}
+
+// GetRequired returns the value of Required.
+func (s *SimpleCommitStatus) GetRequired() OptNilBool {
+	return s.Required
 }
 
 // GetAvatarURL returns the value of AvatarURL.
@@ -60661,6 +60667,11 @@ func (s *SimpleCommitStatus) SetContext(val string) {
 // SetTargetURL sets the value of TargetURL.
 func (s *SimpleCommitStatus) SetTargetURL(val NilString) {
 	s.TargetURL = val
+}
+
+// SetRequired sets the value of Required.
+func (s *SimpleCommitStatus) SetRequired(val OptNilBool) {
+	s.Required = val
 }
 
 // SetAvatarURL sets the value of AvatarURL.

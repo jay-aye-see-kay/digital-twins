@@ -195,6 +195,19 @@ func TestLegacyNodeMatchesObservedGitHubIDs(t *testing.T) {
 	}
 }
 
+func TestLegacyAppNode(t *testing.T) {
+	t.Parallel()
+	// Believed: the built-in GitHub Actions App, see docs/checks.md.
+	const id = "MDM6QXBwMTUzNjg="
+	if got := LegacyNode("App", 15368); got != id {
+		t.Errorf("LegacyNode(App, 15368) = %q, want %q", got, id)
+	}
+	kind, db, err := ParseNode(id)
+	if err != nil || kind != App || db != 15368 {
+		t.Errorf("ParseNode(%q) = %q %d %v", id, kind, db, err)
+	}
+}
+
 func TestParseNodeRejectsOtherLegacyIDs(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{"010:Repository1", "04:User", "04:User01", "4:User1", "05:User1", "04:Userx", "06:Commit1:abc"} {

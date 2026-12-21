@@ -133,6 +133,8 @@ func prSafe() []string {
 		"check_run_created", "check_run_updated",
 		// Card 141: suite commands change suites and preference rows.
 		"check_suite_created", "check_suite_rerequested", "check_run_rerequested", "check_suite_preferences_set",
+		// Card 144: a branch's required checks are a rule row.
+		"branch_checks_rule_set",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

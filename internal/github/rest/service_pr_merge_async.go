@@ -49,8 +49,8 @@ import (
 // Not implemented, as the twin can't say what GitHub would: a merge queue
 // (merge_action "merge_queue"); a caller without write; a draft; and every
 // merge the background run would fail (a sha that isn't the head, a
-// conflict, the review rule unmet, including an admin's merge past it
-// without bypass_rules), whose failed result's message only the
+// conflict, the review rule or the checks rule unmet, including an admin's
+// merge past either without bypass_rules), whose failed result's message only the
 // description's conflict example shows; another caller's result; a stacked
 // pull request's downstack (not modelled).
 
@@ -135,7 +135,7 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 	if err := s.asyncMergeable(ctx, x, v, p, merge); err != nil {
 		return nil, err
 	}
-	failed := x.unrecorded("an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule)")
+	failed := x.unrecorded("an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)")
 	cs, err := s.mergeCauses(ctx, x, v, p, merge, refusals{
 		notAllowed: failed,
 		invalid:    x.unrecorded("an asynchronous merge the domain refuses as invalid"),
@@ -183,9 +183,9 @@ func asyncMergeSent(p prproj.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerge
 }
 
 // asyncMergeable refuses, as not implemented, an admin's merge past an
-// unmet review rule without bypass_rules: the domain lets an admin past it
-// (pulls/merge's captured bypass), but whether the background run does
-// unasked isn't known.
+// unmet review rule or checks rule (card 145) without bypass_rules: the
+// domain lets an admin past them (pulls/merge's captured bypass of the
+// review rule), but whether the background run does unasked isn't known.
 func (s *service) asyncMergeable(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, merge prdomain.PRMerged) error {
 	if merge.Async.BypassRules || !p.Repository.Permission.AtLeast(orgdomain.Admin) {
 		return nil
@@ -196,6 +196,13 @@ func (s *service) asyncMergeable(ctx context.Context, x *exchange, v auth.Viewer
 	}
 	if required > 0 && p.Decision != prdomain.DecisionApproved {
 		return x.unrecorded("an admin's asynchronous merge past an unmet review rule without bypass_rules")()
+	}
+	checks, err := s.pulls.MergeChecks(ctx, v, p)
+	if err != nil {
+		return fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
+	}
+	if checks.Blocks() {
+		return x.unrecorded("an admin's asynchronous merge past an unmet checks rule without bypass_rules")()
 	}
 	return nil
 }

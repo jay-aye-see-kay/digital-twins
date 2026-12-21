@@ -52,7 +52,8 @@ var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //noli
 // (MERGE by default), at expectedHeadOid if given, commitHeadline and
 // commitBody replacing the merge or squash commit's title and body. The
 // domain's refusals are UNPROCESSABLE in GitHub's words (believed); the
-// review rule's message is REST's (prdomain.MergeRefusal). Not implemented:
+// review and checks rules' messages are REST's (prdomain.MergeRefusal).
+// Not implemented:
 // authorEmail, a merged pull request, and what REST's pulls/merge refuses
 // unrecorded (pullwrite.Merge).
 func (m mutationResolver) MergePullRequest(ctx context.Context, input model.MergePullRequestInput) (*model.MergePullRequestPayload, error) {
@@ -88,18 +89,7 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	rf.reference = func() error {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to merging a pull request whose head branch is gone")
 	}
-	rf.cases = []refusalCase{
-		// believed: REST's words for a method the settings turn off (card 133)
-		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
-		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
-		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
-		// believed: REST's words for a rebase that can't be made (card 136)
-		{err: prdomain.ErrNotRebaseable, answer: func() error { return unprocessable("%s", prdomain.MsgNotRebaseable) }},
-		{err: prdomain.ErrReviewRequired, answer: func() error {
-			_, message, _ := prdomain.MergeRefusal(prdomain.ErrReviewRequired, merge.Method, required)
-			return unprocessable("%s", message)
-		}},
-	}
+	rf.cases = mergeRuleCases(merge, required)
 	ps, u, err := pullwrite.MergeCauses(ctx, m.r.pulls, viewerOf(ctx), p, merge)
 	switch {
 	case err != nil:
@@ -117,6 +107,24 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 		return nil, err
 	}
 	return &model.MergePullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+}
+
+func mergeRuleCases(merge prdomain.PRMerged, required int) []refusalCase {
+	ruleRefusal := func(err error) error {
+		_, message, _ := prdomain.MergeRefusal(err, merge.Method, required)
+		return unprocessable("%s", message)
+	}
+	return []refusalCase{
+		// believed: REST's words for a method the settings turn off (card 133)
+		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
+		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
+		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
+		// believed: REST's words for a rebase that can't be made (card 136)
+		{err: prdomain.ErrNotRebaseable, answer: func() error { return unprocessable("%s", prdomain.MsgNotRebaseable) }},
+		{err: prdomain.ErrReviewRequired, detail: ruleRefusal},
+		{err: prdomain.ErrChecksRequired, detail: ruleRefusal},
+		{err: prdomain.ErrBehind, detail: ruleRefusal},
+	}
 }
 
 // mergeRefusals maps the refusals of a merge's n causes after its first:
@@ -270,9 +278,9 @@ func revertable(p prproj.Pull) string {
 // merge happening later: a repository that doesn't allow auto-merge, and a
 // pull request that could be merged now (mergeStateStatus CLEAN), each
 // UNPROCESSABLE in GitHub's words (believed: as gh quotes them). Enabling
-// it on a pull request that is blocked, behind or conflicting is not
-// implemented: the twin would have to merge it once the requirements are
-// met, which it doesn't model (backlog: auto-merge.md), so autoMergeRequest
+// auto-merge for any other merge state is not implemented, including
+// UNSTABLE (mergeable with non-passing optional checks). The twin doesn't
+// model auto-merge scheduling (backlog: auto-merge.md), so autoMergeRequest
 // stays null. Also not implemented: authorEmail, includeStack, a caller
 // without write, and a pull request that isn't open or is a draft.
 func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input model.EnablePullRequestAutoMergeInput) (*model.EnablePullRequestAutoMergePayload, error) {
@@ -299,5 +307,5 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	case p.MergeState() == prproj.MergeStateClean:
 		return nil, unprocessable("%s", msgAutoMergeCleanPull)
 	}
-	return nil, notImplementedArg("Mutation." + field + " on a pull request that can't be merged yet (merging it once it can isn't modelled)")
+	return nil, notImplementedArg("Mutation." + field + " on a pull request whose merge state isn't CLEAN (auto-merge scheduling isn't modelled)")
 }

@@ -21,7 +21,9 @@ func TestNoCustomErrorTypes(t *testing.T) {
 	// "path:Type", each with the reason. Prefer sentinel errors
 	// (var ErrX = errors.New(...)) wrapped with %w and checked with
 	// errors.Is; err113 enforces that side.
-	allowed := map[string]string{}
+	allowed := map[string]string{
+		"internal/eventlog/prdomain/gate.go:requiredCheckError": "wraps ErrChecksRequired and carries the blocking message across the append boundary without re-reading changing state",
+	}
 
 	fset := token.NewFileSet()
 	walkErr := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {

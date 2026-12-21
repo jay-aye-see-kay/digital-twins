@@ -98,6 +98,7 @@ mutation 5 in createCheckRun updateCheckRun createCheckSuite rerequestCheckSuite
 # checkSuite { workflowRun { event workflow { name } } }. Milestone 5 models a run
 # only as that suite's identity; the rest of a run is the Actions milestone's.
 type 5 in Workflow WorkflowRun
+type 5 later WorkflowRunConnection WorkflowRunEdge | reached only through Workflow.runs, deferred to the Actions milestone
 field 5 later Workflow.* WorkflowRun.* | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
 field 5 in Workflow.id Workflow.databaseId Workflow.name Workflow.createdAt Workflow.updatedAt Workflow.url Workflow.resourcePath Workflow.state
 field 5 in WorkflowRun.id WorkflowRun.databaseId WorkflowRun.runNumber WorkflowRun.runAttempt WorkflowRun.event WorkflowRun.displayTitle

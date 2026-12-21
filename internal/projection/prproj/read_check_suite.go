@@ -18,6 +18,7 @@ import (
 // CheckSuite is a check suite as a viewer reads it now.
 type CheckSuite struct {
 	ID, RepoID int64
+	RepoName   string // current owner/name
 	App        orgproj.App
 	HeadSHA    string
 	// TriggerActorID identifies the actor of the event that created the suite.
@@ -42,6 +43,9 @@ type CheckSuite struct {
 	LatestRunsCount int
 	// UpdatedAt moves with its runs and rerequests (believed).
 	CreatedAt, UpdatedAt time.Time
+	// WorkflowRun is the workflow run attempt a GitHub Actions suite is
+	// (card 146), nil for another App's suite.
+	WorkflowRun *WorkflowRun
 }
 
 // CheckSuiteFilter is what a listing of a commit's check suites keeps
@@ -98,7 +102,11 @@ func (e *env) checkSuites(ctx context.Context, cond string, args ...any) ([]Chec
 
 func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgproj.App) (CheckSuite, error) {
 	s := x.suite
-	var err error
+	repo, err := e.repo(ctx, s.RepoID) // already read by checkEnv
+	if err != nil {
+		return CheckSuite{}, err
+	}
+	s.RepoName = repo.FullName()
 	if s.App, err = e.app(ctx, x.appID, apps); err != nil {
 		return CheckSuite{}, err
 	}
@@ -118,6 +126,9 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgpro
 		runs[i] = prdomain.SuiteRun{Status: r.Status, Conclusion: r.Conclusion}
 	}
 	s.LatestRunsCount = len(latest)
+	if s.WorkflowRun, err = e.workflowRun(ctx, s.ID); err != nil {
+		return CheckSuite{}, err
+	}
 	s.Status, s.Conclusion = prdomain.SuiteState(runs, x.rerequested)
 	return s, nil
 }

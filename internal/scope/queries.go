@@ -20,7 +20,7 @@ import (
 type FieldQuery struct {
 	Type     string   `json:"Type"`
 	Query    string   `json:"Query"` // a complete document, one operation named FieldsOf<Type>
-	Vars     []string `json:"Vars"`  // the variables the document declares, of o, n, num, q and rid
+	Vars     []string `json:"Vars"`  // the variables the document declares (see queryVars)
 	Personas []string `json:"Personas"`
 	Skipped  []string `json:"Skipped"` // fields left out of the selection, with why
 }
@@ -28,8 +28,17 @@ type FieldQuery struct {
 // Variables the documents take, and their types.
 const stringBang = "String!"
 
+const (
+	repositoryType = "Repository"
+	bravoPersona   = "bravo"
+	charliePersona = "charlie"
+)
+
 func queryVars() map[string]string {
-	return map[string]string{"o": stringBang, "n": stringBang, "num": "Int!", "q": stringBang, "rid": "ID!"}
+	return map[string]string{
+		"o": stringBang, "n": stringBang, "num": "Int!", "q": stringBang, "rid": "ID!",
+		"sha": "GitObjectID!", "ref": stringBang, "ctx": stringBang,
+	}
 }
 
 // pathFn wraps a selection in the path from the query root to its object.
@@ -69,7 +78,7 @@ func connectionPaths() map[string]pathFn {
 func typePaths() map[string]pathFn {
 	return map[string]pathFn{
 		"Query":                    func(s string) string { return s },
-		"Repository":               repoPath,
+		repositoryType:             repoPath,
 		"Organization":             orgPath,
 		"User":                     func(s string) string { return `user(login: "ghtwin-bravo") { ` + s + ` }` },
 		"Issue":                    issuePath,
@@ -99,6 +108,7 @@ func requiredArgs() map[string]string {
 		"Query.search.query":                   "$q",
 		"Query.search.type":                    "ISSUE",
 		"IssueType.issues.repositoryId":        "$rid",
+		"Status.context.name":                  "$ctx",
 	}
 }
 
@@ -149,6 +159,9 @@ func FieldQueries(root string, milestone int) (queries []FieldQuery, unreached [
 	sort.Strings(types)
 	for _, typ := range types {
 		wrap := pathFor(typ, defs["IssueTimelineItemsItemType"])
+		if milestone == 5 {
+			wrap = checkPathFor(typ)
+		}
 		if wrap == nil {
 			unreached = append(unreached, typ)
 			continue
@@ -157,6 +170,9 @@ func FieldQueries(root string, milestone int) (queries []FieldQuery, unreached [
 		if !ok {
 			unreached = append(unreached, typ+" (no field to select)")
 			continue
+		}
+		if milestone == 5 {
+			q.Personas = []string{"alpha", bravoPersona, charliePersona, "reader-app"}
 		}
 		queries = append(queries, q)
 	}
@@ -220,7 +236,7 @@ func typeQuery(defs map[string]*ast.Definition, typ string, names []string, wrap
 
 func usedVars(body string) []string {
 	var out []string
-	for _, v := range []string{"o", "n", "num", "q", "rid"} {
+	for _, v := range []string{"o", "n", "num", "q", "rid", "sha", "ref", "ctx"} {
 		if strings.Contains(body, "$"+v+")") || strings.Contains(body, "$"+v+",") || strings.Contains(body, "$"+v+" ") {
 			out = append(out, v)
 		}
@@ -234,10 +250,10 @@ func usedVars(body string) []string {
 // they can't be used.
 func personasFor(typ string) []string {
 	switch typ {
-	case "Issue", "IssueComment", "Repository", "Label", "Milestone", "Reaction", "PinnedIssue", "PinnedIssueComment", "Organization", "User":
-		return []string{"admin", "bravo", "charlie", "alpha", "reader-app"}
+	case "Issue", "IssueComment", repositoryType, "Label", "Milestone", "Reaction", "PinnedIssue", "PinnedIssueComment", "Organization", "User":
+		return []string{"admin", bravoPersona, charliePersona, "alpha", "reader-app"}
 	}
-	return []string{"admin", "bravo", "charlie"}
+	return []string{"admin", bravoPersona, charliePersona}
 }
 
 // pathFor is the path to a type's objects, or nil if no read of the

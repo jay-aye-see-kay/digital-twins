@@ -3015,7 +3015,7 @@ in     UpdatePullRequestReviewPayload.pullRequestReview
 ### User
 in     User.pullRequests
 
-## Milestone 5: Checks and statuses (fields 177 in, 1 out, 28 later; mutations 5 in, 0 out, 0 later)
+## Milestone 5: Checks and statuses (fields 171 in, 1 out, 34 later; mutations 5 in, 0 out, 0 later)
 
 ### BranchProtectionRule
 later  BranchProtectionRule.allowsDeletions  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
@@ -3297,13 +3297,13 @@ in     WorkflowRun.url
 in     WorkflowRun.workflow
 
 ### WorkflowRunConnection
-in     WorkflowRunConnection.edges
-in     WorkflowRunConnection.nodes
-in     WorkflowRunConnection.pageInfo
-in     WorkflowRunConnection.totalCount
+later  WorkflowRunConnection.edges  # reached only through Workflow.runs, deferred to the Actions milestone
+later  WorkflowRunConnection.nodes  # reached only through Workflow.runs, deferred to the Actions milestone
+later  WorkflowRunConnection.pageInfo  # reached only through Workflow.runs, deferred to the Actions milestone
+later  WorkflowRunConnection.totalCount  # reached only through Workflow.runs, deferred to the Actions milestone
 
 ### WorkflowRunEdge
-in     WorkflowRunEdge.cursor
-in     WorkflowRunEdge.node
+later  WorkflowRunEdge.cursor  # reached only through Workflow.runs, deferred to the Actions milestone
+later  WorkflowRunEdge.node  # reached only through Workflow.runs, deferred to the Actions milestone
 
 ## In no milestone yet (mutations 138 later, fields of types no rule names are not listed)

@@ -48,9 +48,17 @@ var (
 
 // CheckSuiteCreated is an App creating its check suite for a commit, queued
 // and with no runs. Its database ID is ids.Child(sequence, 1).
+//
+// GitHub Actions' suites (card 146) are its workflow run attempts: told by
+// orgdomain.ActionsBot through the seed or the control plane, each with its
+// WorkflowRun, which no other App's suite has. A commit may have many of
+// them, one per workflow run (believed: a workflow per event that triggers
+// it), so they aren't the App's one suite for the commit that a run of
+// another App joins.
 type CheckSuiteCreated struct {
-	Repo    string `json:"repo"`
-	HeadSHA string `json:"head_sha"`
+	Repo        string       `json:"repo"`
+	HeadSHA     string       `json:"head_sha"`
+	WorkflowRun *WorkflowRun `json:"workflow_run,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -101,6 +109,8 @@ func (CheckSuitePreferencesSet) EventType() eventlog.Type { return TypeCheckSuit
 // checkSuite is what the domain knows of a check suite, for its rules.
 type checkSuite struct {
 	app          string // the App's slug, case-folded
+	sha          string // its head commit
+	workflow     string // an Actions suite's workflow file, else ""
 	triggerActor string // the actor of the event that first created the suite, case-folded
 	// runs are the suite's runs, oldest first.
 	runs []int64
@@ -112,7 +122,7 @@ type checkSuite struct {
 // addSuite records a new suite of an App for a commit.
 func (cs *checkState) addSuite(k suiteKey, id int64, actor string) int64 {
 	cs.suites[k] = id
-	cs.suite[id] = &checkSuite{app: k.app, triggerActor: fold(actor)}
+	cs.suite[id] = &checkSuite{app: k.app, sha: k.sha, triggerActor: fold(actor)}
 	return id
 }
 
@@ -126,7 +136,8 @@ type SuiteRun struct {
 // SuiteConclusionPrecedence orders the conclusions a completed suite may
 // take from its runs, the most severe first (believed: the order of
 // GitHub's check suite webhook docs; docs/domain-checks.md C1).
-// startup_failure is GitHub Actions' and no event makes it (card 146).
+// startup_failure is GitHub Actions' and no event makes it (card 146
+// leaves it refused: a workflow that fails to start has no jobs).
 func SuiteConclusionPrecedence() []CheckConclusion {
 	return []CheckConclusion{
 		ConclusionActionRequired, ConclusionCancelled, ConclusionTimedOut, ConclusionFailure,
@@ -208,6 +219,12 @@ func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
+	if actions := orgdomain.IsActions(ev.Actor); actions != (p.WorkflowRun != nil) {
+		return fmt.Errorf("%w: a check suite has a workflow run exactly when GitHub Actions makes it", eventlog.ErrInvalid)
+	}
+	if p.WorkflowRun != nil {
+		return a.rs.checks().checkWorkflowRun(p.WorkflowRun)
+	}
 	if id, ok := a.rs.checks().suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok {
 		return fmt.Errorf("%w: suite %d", ErrCheckSuiteExists, id)
 	}
@@ -215,7 +232,13 @@ func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p CheckSuiteCreated) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
+	cs := d.state(p.Repo).checks()
+	if p.WorkflowRun == nil {
+		cs.addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
+		return
+	}
+	cs.suite[ids.Child(ev.Seq, 1)] = &checkSuite{app: orgdomain.ActionsApp, sha: p.HeadSHA, workflow: p.WorkflowRun.Path, triggerActor: fold(ev.Actor)}
+	cs.addWorkflowRun(p.WorkflowRun)
 }
 
 // rerequestAccess is who may rerequest a run or suite of app (believed,
@@ -252,6 +275,9 @@ func (p CheckSuiteRerequested) check(d *Domain, ev eventlog.Event) error {
 	if d.org.IsBot(ev.Actor) && s.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: suite %d", ErrCheckRerequestApp, p.Suite)
 	}
+	if err := refuseActionsRerequest(s, "check suite", p.Suite); err != nil {
+		return err
+	}
 	return rerequestable(cs.suiteStatus(p.Suite, ev.At), "suite", p.Suite)
 }
 
@@ -271,6 +297,9 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	}
 	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
+	}
+	if err := refuseActionsRerequest(cs.suite[run.suite], "check run", p.Run); err != nil {
+		return err
 	}
 	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {
 		return err
@@ -376,7 +405,9 @@ func (d *Domain) pushSuites(ev eventlog.Event) {
 // CheckSuiteInfo is what the index says of a check suite, for tests that
 // compare it with the projection. It is not served.
 type CheckSuiteInfo struct {
-	App          string
+	App string
+	// Workflow is the workflow file of an Actions suite, "" for another App's.
+	Workflow     string
 	HeadSHA      string
 	TriggerActor string
 	Runs         []int64
@@ -391,9 +422,8 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 		return nil
 	}
 	out := map[int64]CheckSuiteInfo{}
-	for k, id := range rs.check.suites {
-		s := rs.check.suite[id]
-		out[id] = CheckSuiteInfo{App: k.app, HeadSHA: k.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
+	for id, s := range rs.check.suite {
+		out[id] = CheckSuiteInfo{App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
 	}
 	return out
 }

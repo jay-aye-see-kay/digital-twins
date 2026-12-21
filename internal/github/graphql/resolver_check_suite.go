@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
@@ -16,6 +17,11 @@ import (
 // The parts of a check suite card 141 derives (prproj.CheckSuite): its
 // status and conclusion, its push's branch, a commit's suites and the pull
 // requests a suite matches. Believed, as card 141's rules are.
+
+// checkSuitePath is the commit's checks page with this suite selected (believed).
+func checkSuitePath(s prproj.CheckSuite) string {
+	return "/" + s.RepoName + "/commit/" + s.HeadSHA + "/checks?check_suite_id=" + strconv.FormatInt(s.ID, 10)
+}
 
 // suiteState sets a suite's derived status and conclusion: queued until a
 // run starts, in progress until every latest run completes, then the most

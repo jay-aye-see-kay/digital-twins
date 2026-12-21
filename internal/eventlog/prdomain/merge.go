@@ -57,8 +57,11 @@ func GitHubIdentity() gitmodel.Identity {
 // on GitHub, ErrAlreadyMerged) or is a draft; a SHA that isn't the head; a
 // conflict with the base, for everyone, an admin included; and the base
 // branch's review rule, which an admin bypasses (enforce_admins off, the
-// only setting the twin models: reviewGate). believed: the draft check's
-// place, and the SHA check before the conflict.
+// only setting the twin models: reviewGate); then the base branch's checks
+// rule, a required context that hasn't passed and a strict rule's head
+// without the base's tip, which an admin bypasses too (card 145,
+// mergeChecks). believed: the draft check's place, the SHA check before the
+// conflict, and the checks after the reviews.
 //
 // A merge never deletes the head branch itself. In a repository with
 // delete_branch_on_merge on, the merge's command handlers append the
@@ -147,6 +150,9 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := d.reviewGate(a, pr, p.Repo); err != nil {
 		return err
 	}
+	if err := d.mergeChecks(a, pr, ev.At); err != nil {
+		return err
+	}
 	_, err = d.planMerge(a.rs, pr, p, ev)
 	return err
 }
@@ -186,8 +192,7 @@ func (a *AsyncMerge) check(method gitmodel.MergeMethod) error {
 // MergeRefusal is GitHub's answer to PUT /repos/{o}/{r}/pulls/{n}/merge for a
 // merge the domain refused with err: the status and message (captured
 // 2026-12-02 in merge-gate, except where marked believed). ok is false for
-// an error that isn't one of the merge's own refusals. A write endpoint
-// answers with it; the twin serves none yet (card 031's outcome).
+// an error that isn't one of the merge's own refusals.
 func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status int, message string, ok bool) {
 	switch {
 	case errors.Is(err, ErrMergeMethod):
@@ -204,6 +209,13 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
 	case errors.Is(err, ErrReviewRequired):
 		return http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.", true
+	case errors.Is(err, ErrChecksRequired): // believed (card 145, C7)
+		if refusal, ok := errors.AsType[*requiredCheckError](err); ok {
+			return http.StatusMethodNotAllowed, refusal.message, true
+		}
+		return http.StatusMethodNotAllowed, ErrChecksRequired.Error(), true
+	case errors.Is(err, ErrBehind): // believed (card 145, C7)
+		return http.StatusMethodNotAllowed, MsgBehind, true
 	}
 	return 0, "", false
 }

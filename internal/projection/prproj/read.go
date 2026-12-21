@@ -159,6 +159,11 @@ type Pull struct {
 	// RequiresReview says the base branch has a review rule requiring at
 	// least one approval.
 	RequiresReview bool
+	// checksGate is the checks gate's kind on the head (gate.go: "blocked",
+	// "unstable" or ""), and behind says the base branch's checks rule is
+	// strict and the head doesn't have the base's tip (card 145).
+	checksGate string
+	behind     bool
 }
 
 // Mergeable says what GitHub's mergeable reads: known is false for UNKNOWN,
@@ -186,10 +191,12 @@ func (p Pull) Rebaseable() (known, rebaseable bool) {
 // The merge states the twin models: GraphQL's MergeStateStatus values, and
 // REST's mergeable_state in lower case (captured alike in merge-gate).
 const (
-	MergeStateUnknown = "UNKNOWN"
-	MergeStateDirty   = "DIRTY"
-	MergeStateBlocked = "BLOCKED"
-	MergeStateClean   = "CLEAN"
+	MergeStateUnknown  = "UNKNOWN"
+	MergeStateDirty    = "DIRTY"
+	MergeStateBlocked  = "BLOCKED"
+	MergeStateBehind   = "BEHIND"
+	MergeStateUnstable = "UNSTABLE"
+	MergeStateClean    = "CLEAN"
 )
 
 // MergeState is GraphQL's mergeStateStatus and REST's mergeable_state
@@ -198,8 +205,16 @@ const (
 // whatever the reviews (merge-gate 083); BLOCKED when the base's rule
 // requires approvals and reviewDecision isn't APPROVED; CLEAN otherwise, a
 // draft and a closed pull request included (a change request without a rule
-// is CLEAN). BEHIND, UNSTABLE, HAS_HOOKS and DRAFT need rules and checks the
-// twin doesn't model, so it never says them.
+// is CLEAN).
+//
+// Card 145 (believed, docs/domain-checks.md C7): BLOCKED too while a context
+// the base's checks rule requires hasn't passed on the head (missing,
+// pending or failing); then BEHIND under a strict rule while the head
+// doesn't have the base's tip; then UNSTABLE while a report the rule doesn't
+// require isn't passing (pending or failing: the enum's "Mergeable with
+// non-passing commit status"). HAS_HOOKS and DRAFT need what the twin
+// doesn't model (pre-receive hooks; DRAFT is deprecated), so it never says
+// them.
 func (p Pull) MergeState() string {
 	known, ok := p.Mergeable()
 	switch {
@@ -207,8 +222,12 @@ func (p Pull) MergeState() string {
 		return MergeStateUnknown
 	case !ok:
 		return MergeStateDirty
-	case p.RequiresReview && p.Decision != DecisionApproved:
+	case p.RequiresReview && p.Decision != DecisionApproved, p.checksGate == "blocked":
 		return MergeStateBlocked
+	case p.behind:
+		return MergeStateBehind
+	case p.checksGate == "unstable":
+		return MergeStateUnstable
 	}
 	return MergeStateClean
 }
@@ -313,7 +332,8 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	` + shownMergeSHA + `, ` + shownRebaseable + `,
 	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
-	COALESCE(p.merge_method, ''), p.head_deleted`
+	COALESCE(p.merge_method, ''), p.head_deleted,
+	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -360,7 +380,8 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require,
-		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted); err != nil {
+		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
+		&x.checksGate, &x.behind); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0

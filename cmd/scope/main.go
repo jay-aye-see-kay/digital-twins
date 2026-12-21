@@ -29,6 +29,11 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	// Field queries only need the checked-in GraphQL spec. In an offline
+	// worktree the separately downloaded REST descriptions may be absent.
+	if len(args) == 2 && args[0] == "queries" {
+		return queries(out, args[1])
+	}
 	ops, err := scope.LoadOperations(".")
 	if err != nil {
 		return err //nolint:wrapcheck // already says what failed
@@ -54,8 +59,6 @@ func run(args []string, out io.Writer) error {
 	case len(args) == 1 && args[0] == "summary":
 		summary(out, ops, fields)
 		return nil
-	case len(args) == 2 && args[0] == "queries":
-		return queries(out, args[1])
 	}
 	return errUsage
 }
@@ -71,8 +74,7 @@ func summary(out io.Writer, ops []scope.Op, fields []scope.Field) {
 }
 
 // queries prints a milestone's field-by-field reads, one JSON object a line,
-// for scripts/capture/issues-fields.sh; the types no read reaches go to
-// stderr.
+// for the field-by-field capture scripts; types no read reaches go to stderr.
 func queries(out io.Writer, milestone string) error {
 	m, err := strconv.Atoi(milestone)
 	if err != nil {

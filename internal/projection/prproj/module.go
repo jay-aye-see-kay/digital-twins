@@ -102,6 +102,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  8. mergeable: the test merge, made again after an open, reopen, base
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
+//     checks_gate: the base branch's checks rule's verdict on the head
+//     (gate.go, card 145), after a status, a run, a rule, a branch move
+//     and the pull request events the test merge follows.
 //  9. deleted_labels: removes a label label_deleted marked, after the
 //     updated_at system has bumped the pull requests that carried it.
 //  10. issue_types_cleared: an organisation's issue type deleted
@@ -131,6 +134,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "reviews", Run: runReviews},
 		{Name: "updated_at", Run: runBumps(m.bumps)},
 		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
+		{Name: "checks_gate", Run: ifOwn(own, runChecksGate)},
 		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
 		{Name: "deleted_milestones", Run: ifOwn(own, runDeletedMilestones)},
 		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
@@ -212,7 +216,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReactionAdded:          handle(applyReactionAdded),
 		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
 	}
-	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers(), checkSuiteHandlers()} {
+	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers(), checkSuiteHandlers(), ruleHandlers()} {
 		maps.Copy(h, more)
 	}
 	return h

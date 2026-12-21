@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 )
+
+const serverPackage = "github.com/jay-aye-see-kay/digital-twins/internal/server"
 
 func TestEvaluate(t *testing.T) {
 	cases := []struct {
@@ -24,6 +27,9 @@ func TestEvaluate(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			for i := range tc.events {
+				tc.events[i].Package = serverPackage
+			}
 			got := evaluate([]contract{{test: "TestX/a"}}, tc.events)[0].status
 			if got != tc.want {
 				t.Fatalf("got %s, want %s", got, tc.want)
@@ -34,7 +40,8 @@ func TestEvaluate(t *testing.T) {
 
 func TestReportAndParse(t *testing.T) {
 	cases := []contract{{name: "example", test: "TestX", source: "spec", limitations: "limited"}}
-	events, err := parse(strings.NewReader("{\"Action\":\"output\",\"Output\":\"diagnostic\\n\"}\n{\"Action\":\"pass\",\"Test\":\"TestX\"}\n"))
+	events, err := parse(strings.NewReader(`{"Action":"output","Output":"diagnostic\n"}` + "\n" +
+		`{"Action":"pass","Test":"TestX","Package":"` + serverPackage + `"}` + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +55,8 @@ func TestReportAndParse(t *testing.T) {
 		runErr, parseErr error
 	}{
 		{name: "missing"},
-		{name: "skipped", events: []event{{Test: "TestX", Action: "skip"}}},
-		{name: "failed", events: []event{{Test: "TestX", Action: "fail"}}},
+		{name: "skipped", events: []event{{Test: "TestX", Action: "skip", Package: serverPackage}}},
+		{name: "failed", events: []event{{Test: "TestX", Action: "fail", Package: serverPackage}}},
 		{name: "process failed despite pass", events: events, runErr: io.ErrClosedPipe},
 		{name: "invalid JSON despite pass", events: events, parseErr: io.ErrUnexpectedEOF},
 	} {
@@ -72,9 +79,33 @@ func TestReportAndParse(t *testing.T) {
 	}
 }
 
+func TestMergeGateContractRegistration(t *testing.T) {
+	const name = "TestConsumerGatesMergeOnChecks"
+	count := 0
+	for _, c := range registry() {
+		if c.test == name {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("want exactly one required contract for %s, got %d", name, count)
+	}
+}
+
 func TestSelection(t *testing.T) {
-	got := selection([]contract{{test: "TestB/a"}, {test: "TestA"}, {test: "TestB/b"}})
+	got := selection([]contract{{test: "TestB/a"}, {test: "cmd/github-twin:TestA"}, {test: "TestB/b"}})
 	if got != "^(TestA|TestB)$" {
 		t.Fatal(got)
+	}
+}
+
+func TestQualifiedPackage(t *testing.T) {
+	cases := []contract{{test: "TestX"}, {test: "cmd/github-twin:TestX"}, {test: "TestY"}}
+	if got := packages(cases); !slices.Equal(got, []string{"./internal/server", "./cmd/github-twin"}) {
+		t.Fatalf("packages: %v", got)
+	}
+	got := evaluate(cases, []event{{Test: "TestX", Action: "pass", Package: serverPackage}})
+	if !slices.Equal(got, []result{{status: pass}, {status: "missing"}, {status: "missing"}}) {
+		t.Fatalf("same-named test in another package satisfied the CLI contract: %v", got)
 	}
 }

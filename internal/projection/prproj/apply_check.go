@@ -77,6 +77,8 @@ func checkTables() []string {
 func checkAnnotationTables() []string {
 	return []string{
 		`CREATE TABLE check_annotations (
+		-- id is ids.Child of the create or update that supplied the annotation
+		id INTEGER PRIMARY KEY,
 		run_id INTEGER NOT NULL REFERENCES check_runs (id) ON DELETE CASCADE,
 		-- from 1, in the order the run's events gave them
 		pos INTEGER NOT NULL,
@@ -89,8 +91,8 @@ func checkAnnotationTables() []string {
 		message TEXT NOT NULL,
 		title TEXT,
 		raw_details TEXT,
-		PRIMARY KEY (run_id, pos)
-	) STRICT, WITHOUT ROWID`,
+		UNIQUE (run_id, pos)
+	) STRICT`,
 	}
 }
 
@@ -105,7 +107,12 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err != nil {
 		return err
 	}
-	suite, err := suiteFor(ctx, tx, ev, repo, app, p.HeadSHA)
+	suite := p.CheckSuite // a GitHub Actions job names its workflow run's suite
+	if suite != 0 {
+		err = execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
+	} else {
+		suite, err = suiteFor(ctx, tx, ev, repo, app, p.HeadSHA)
+	}
 	if err != nil {
 		return err
 	}
@@ -136,7 +143,10 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))); err != nil {
 		return err
 	}
-	return annotate(ctx, tx, ev.Seq, p.Output)
+	if err := setSteps(ctx, tx, ev.Seq, p.Steps); err != nil {
+		return err
+	}
+	return annotate(ctx, tx, ev.Seq, ev.Seq, p.Output)
 }
 
 // suiteFor is the App's suite for the commit, made now, with the event's
@@ -156,7 +166,7 @@ func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int6
 }
 
 // annotate appends an output's annotations to a run's.
-func annotate(ctx context.Context, tx *sql.Tx, run int64, out *prdomain.CheckOutput) error {
+func annotate(ctx context.Context, tx *sql.Tx, seq, run int64, out *prdomain.CheckOutput) error {
 	if out == nil || len(out.Annotations) == 0 {
 		return nil
 	}
@@ -165,9 +175,9 @@ func annotate(ctx context.Context, tx *sql.Tx, run int64, out *prdomain.CheckOut
 		return err
 	}
 	for i, a := range out.Annotations {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO check_annotations (run_id, pos, path, start_line, end_line, start_column, end_column,
-			level, message, title, raw_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column,
+			level, message, title, raw_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ids.Child(seq, i+1), run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails); err != nil {
 			return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 		}
 	}
@@ -229,7 +239,10 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 			return err
 		}
 	}
-	if err := annotate(ctx, tx, p.Run, p.Output); err != nil {
+	if err := annotate(ctx, tx, ev.Seq, p.Run, p.Output); err != nil {
+		return err
+	}
+	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil {
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)

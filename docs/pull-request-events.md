@@ -36,6 +36,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `milestone_created`, `milestone_changed` | triage | numbered per repository (a number is never used again); due date and state; a title is unique in the repository |
 | `milestone_deleted` (repo, number; card 095) | triage | every issue and pull request in it leaves it; the projection tombstones the number (`gone_milestones`) and the `deleted_milestones` system purges the row |
 | `review_rule_set` (branch, required approvals, dismiss stale) | admin | read by the `reviews` system (`reviewDecision`, stale approvals) |
+| `branch_checks_rule_set` (branch, required contexts with an optional App, strict) | admin | card 144: with `review_rule_set`, the branch's one rule ([checks](checks.md#required-checks-card-144)) |
 | `pr_opened` (base, head, title, body, draft) | write (the head is in the repository) | the head must have commits the base hasn't (`No commits between`), and no open pull request may join the two |
 | `pr_edited` (title, body, base) | author or write | a base change: open only, to a branch of the repository that isn't the head, that the head has commits beyond, that no other open pull request joins to the head; refused as not modelled (`ErrBaseChangeUnmodelled`) under an undismissed approval while either base's rule dismisses stale reviews ([base changes](domain-pull-requests.md#base-changes)) |
 | `pr_closed`, `pr_reopened` | author or write | a merged one can't be reopened, nor one whose head branch is gone |

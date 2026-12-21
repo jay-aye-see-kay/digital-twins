@@ -397,6 +397,12 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"checks/rerequest-suite":        {prdomain.TypeCheckSuiteRerequested},
 	"checks/rerequest-run":          {prdomain.TypeCheckRunRerequested},
 	"checks/set-suites-preferences": {prdomain.TypeCheckSuitePreferencesSet},
+	// Card 143: the same events over GraphQL.
+	"Mutation.createCheckRun":              {prdomain.TypeCheckRunCreated},
+	"Mutation.updateCheckRun":              {prdomain.TypeCheckRunUpdated},
+	"Mutation.createCheckSuite":            {prdomain.TypeCheckSuiteCreated},
+	"Mutation.rerequestCheckSuite":         {prdomain.TypeCheckSuiteRerequested},
+	"Mutation.updateCheckSuitePreferences": {prdomain.TypeCheckSuitePreferencesSet},
 }
 
 // RefusingWrites are implemented writes that never append: they answer

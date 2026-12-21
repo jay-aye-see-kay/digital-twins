@@ -27,7 +27,7 @@ import "slices"
 //     such a delete fails the tick. prproj's schema_test.go checks this over
 //     every module's tables.
 func schema() []string {
-	return slices.Concat(accountTables(), orgTables(), reposTable(), userTables(), socialTables(), profileTables(), repoTables(), appTables(), appAuthTables(), teamTables(), blockTables(), issueTypeTables(), starTables(), invitationTables(), accessViews())
+	return slices.Concat(accountTables(), orgTables(), reposTable(), userTables(), socialTables(), profileTables(), repoTables(), appTables(), appAuthTables(), teamTables(), blockTables(), issueTypeTables(), starTables(), invitationTables(), accessViews(), builtinAppRows())
 }
 
 func accountTables() []string {
@@ -283,7 +283,9 @@ func appTables() []string {
 		slug_key TEXT NOT NULL UNIQUE,
 		name TEXT NOT NULL,
 		description TEXT,
-		owner_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		-- NULL for a built-in App (builtin_app.go), whose owner is GitHub's
+		-- organisation, which no world tells
+		owner_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	) STRICT`,

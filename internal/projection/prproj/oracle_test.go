@@ -255,6 +255,15 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		if got := value(`COALESCE(p.conflicting, -1)`); got != flag(len(want.Conflicts) > 0) {
 			w.t.Fatalf("step %d (%s): %s#%d conflicting: projection %s, domain %v", step, ev.Type(), repo, number, got, want.Conflicts)
 		}
+		// The merge gate's checks rule is the checks_gate system's
+		// (card 145), and its strict rule reads the test merge's
+		// base_in_head.
+		if got := value(`COALESCE(p.checks_gate, '')`); got != want.ChecksGate {
+			w.t.Fatalf("step %d (%s): %s#%d checks gate: projection %q, domain %q", step, ev.Type(), repo, number, got, want.ChecksGate)
+		}
+		if got := value(`COALESCE(p.base_in_head, -1)`); got != flag(want.BaseInHead) {
+			w.t.Fatalf("step %d (%s): %s#%d base in head: projection %s, domain %v", step, ev.Type(), repo, number, got, want.BaseInHead)
+		}
 	}
 }
 

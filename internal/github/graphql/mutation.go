@@ -76,16 +76,22 @@ type refusals struct {
 	cases []refusalCase
 }
 
-// refusalCase is a mutation's answer to one sentinel the domain refuses with.
+// refusalCase is a mutation's answer to one sentinel the domain refuses with:
+// answer, or detail with the refusal itself (a check write's unmodelled
+// case names what it is).
 type refusalCase struct {
 	err    error
 	answer func() error
+	detail func(error) error
 }
 
 // answerTo is the answer to err, of kind k: a case first, then the kind's.
 func (rf refusals) answerTo(err error, k orgdomain.Refusal) func() error {
 	for _, c := range rf.cases {
 		if errors.Is(err, c.err) {
+			if c.detail != nil {
+				return func() error { return c.detail(err) }
+			}
 			return c.answer
 		}
 	}
@@ -272,6 +278,15 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	"archivePullRequest":             {auth.BotUnmodelled, pullsWrite},
 	"unarchivePullRequest":           {auth.BotUnmodelled, pullsWrite},
 	"disablePullRequestAutoMerge":    {auth.BotUnmodelled, pullsWrite},
+	// Card 143: the check mutations, an App's with checks=write as REST's
+	// (accepted_permissions.txt); a user may rerequest a suite, and only an
+	// App create or update a run or a suite (checkWriteRepo). Preferences
+	// are an admin's, the bot's with administration=write.
+	"createCheckRun":              {auth.BotAllowed, checksWrite},
+	"updateCheckRun":              {auth.BotAllowed, checksWrite},
+	"createCheckSuite":            {auth.BotAllowed, checksWrite},
+	"rerequestCheckSuite":         {auth.BotAllowed, checksWrite},
+	"updateCheckSuitePreferences": {auth.BotAllowed, adminWrite},
 }
 
 var (

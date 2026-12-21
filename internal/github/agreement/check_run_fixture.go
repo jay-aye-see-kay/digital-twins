@@ -13,6 +13,8 @@ const (
 	checkBuildRef    = "rework-config"
 	checkRunStaleAge = 14 * 24 * time.Hour
 	opsCheckPull     = world.RepoOps + "#2"
+	actionsCheckRef  = world.RepoAPI + "@rework-routes"
+	actionsCheckPull = world.RepoAPI + "#11"
 )
 
 // checkRunFixture lives only in the checks shard and its writes test. The
@@ -97,4 +99,23 @@ func tellCheckRuns(t *testing.T, en *env) checkRunFixture {
 		t.Fatalf("create did not return suite and App IDs: %+v", f)
 	}
 	return f
+}
+
+// Give PR #3's base branch both true and false required statuses, without
+// changing what is on the pull request's head.
+func tellRequiredStatuses(en *env) {
+	en.t.Helper()
+	c := en.client(en.t, "", 100)
+	en.appendEvents(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"CI/Build"}]}}`)
+	owner := viewerNamed(world.Owner)
+	main, failed := restRev(c, owner, world.RepoAPI, "main")
+	if failed != nil {
+		en.t.Fatalf("required statuses fixture: %s", trim(failed.detail))
+	}
+	for _, context := range []string{"ci/build", "ci/lint"} {
+		body := fmt.Sprintf(`{"state":"success","context":%q}`, context)
+		if r := c.send(http.MethodPost, "/repos/"+world.RepoAPI+"/statuses/"+main, owner.Token, "", body); r.status != http.StatusCreated {
+			en.t.Fatalf("required statuses fixture: %d %s", r.status, trim(r.raw))
+		}
+	}
 }

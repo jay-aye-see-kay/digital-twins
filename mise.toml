@@ -49,6 +49,7 @@ sources = [
   "specs/github/api.github.com.*.json",
   "internal/github/rest/generate.go",
   "internal/github/rest/gen/*.go",
+  "internal/github/rest/gen/sortmaps/*.go",
   "internal/github/rest/operations.txt",
   "internal/github/rest/fields.txt",
   "internal/github/rest/overlay.txt",

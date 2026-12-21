@@ -48,17 +48,17 @@ func shaOf(f *fixture, what string) string {
 	return str(obj(repo["pullRequest"])["headRefOid"])
 }
 
-// runIDOf is the database ID of the newest run of the name on acme/api#3's
+// buildRunID is the database ID of the latest build run on acme/api#3's
 // head, read through the rollup.
-func runIDOf(f *fixture, name string) int64 {
+func buildRunID(f *fixture) int64 {
 	f.t.Helper()
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name databaseId } } } } } } }`)
 	for _, n := range arr(obj(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["statusCheckRollup"])["contexts"])["nodes"]) {
-		if str(obj(n)["name"]) == name {
+		if str(obj(n)["name"]) == "build" {
 			return int64(num(obj(n)["databaseId"]))
 		}
 	}
-	f.t.Fatalf("no run %q: %s", name, r.Raw)
+	f.t.Fatalf("no build run: %s", r.Raw)
 	return 0
 }
 
@@ -235,7 +235,7 @@ func TestCheckRunAndSuiteFields(t *testing.T) {
 			{"path":"config/app.yml","start_line":3,"end_line":3,"start_column":5,"end_column":9,"annotation_level":"failure","message":"bad key","title":"Key","raw_details":"key: x"},
 			{"path":"a b.txt","start_line":1,"end_line":4,"annotation_level":"notice","message":"long"}]}`)
 	checkRun(f, "acme/api", head, "lint", `,"status":"queued"`)
-	build := runIDOf(f, "build")
+	build := buildRunID(f)
 	r := f.ask("dana", `{ `+rollupOf3+`statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun {
 		id databaseId name status conclusion startedAt completedAt detailsUrl externalId title summary text url permalink resourcePath
 		repository { nameWithOwner }
@@ -326,7 +326,6 @@ func TestCheckFieldsNotImplemented(t *testing.T) {
 	checkRun(f, "acme/api", shaOf(f, "head"), "build", `,"conclusion":"success","output":{"title":"t","summary":"s","annotations":[{"path":"a","start_line":1,"end_line":1,"annotation_level":"notice","message":"m"}]}`)
 	// Not modelled, or another card's, and said so.
 	for _, tc := range []struct{ field, path string }{
-		{"CheckRun.isRequired", "isRequired(pullRequestNumber: 3)"},
 		{"CheckRun.deployment", "deployment { id }"},
 		{"CheckSuite.push", "checkSuite { push { id } }"},
 		{"CheckAnnotation.databaseId", "annotations(first: 1) { nodes { databaseId } }"},
@@ -465,7 +464,7 @@ func TestCheckSuites(t *testing.T) {
 		}
 	}
 	// Its runs complete it with the most severe conclusion.
-	checkRunDone(f, runIDOf(f, "build"), "success")
+	checkRunDone(f, buildRunID(f), "success")
 	checkRun(f, "acme/api", head, "lint", `,"conclusion":"failure"`)
 	r = f.ask("dana", fmt.Sprintf(`{ repository(owner: "acme", name: "api") { object(oid: %q) { ... on Commit { checkSuites(first: 10) { nodes { status conclusion } } } } } }`, head))
 	r.want(t, `{"repository":{"object":{"checkSuites":{"nodes":[{"status":"COMPLETED","conclusion":"FAILURE"}]}}}}`)

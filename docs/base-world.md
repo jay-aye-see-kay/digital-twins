@@ -24,6 +24,7 @@ The seed is generated, never edited by hand. `mise run gen` regenerates it (it r
 | `frank` | User account that owns repositories | Nothing | none |
 | `acme-reader[bot]` | App installation | Installed on all repositories, read on contents, issues, members, metadata and pull requests | `ghtwin-app-reader` |
 | `acme-ci[bot]` | CI App installation | Installed on all `acme` repositories with `checks:write`, `statuses:write` and `metadata:read` | none |
+| `github-actions[bot]` | GitHub Actions, the built-in App (card 146) | In every world without a registration event; no token, so it acts only through the seed and `/_twin/events` | the lab's Actions runs (card 147) |
 | anonymous | No credential | n/a | n/a |
 
 ## Organisation and repositories
@@ -69,7 +70,9 @@ A user's token has gh's default scopes plus `user` (`gist, read:org, repo, user`
 
 `acme-reader` is registered with a homepage, the permissions it asks for, and a public key (card 081). Its RSA key is derived from the App's slug (`internal/appkey`), so every run has the same key and nothing secret is committed: `go run ./cmd/app-key acme-reader` prints the private key in PEM, for signing the App's JWT by hand (`world.AppKey()` in tests). The bot's fixed token stands in for an installation token; one made through `POST /app/installations/{id}/access_tokens` expires an hour after it is made ([server: Apps](server.md#apps)).
 
-`acme-ci` is installed at the end of the base seed (card 140), so earlier event IDs stay put. It uses the same slug-based fixture key derivation: `go run ./cmd/app-key acme-ci` prints its private key for local use, and tests can use `world.CIAppKey()` or the fixed installation token `world.CIAppToken`. The fixture does not seed any check runs.
+`acme-ci` is installed at the end of the base seed (card 140), so earlier event IDs stay put. It uses the same slug-based fixture key derivation: `go run ./cmd/app-key acme-ci` prints its private key for local use, and tests can use `world.CIAppKey()` or the fixed installation token `world.CIAppToken`. The fixture seeds no check runs of its own.
+
+**GitHub Actions** (card 146, appended last): `acme/api` has a CI workflow, `world.CIWorkflow` (`.github/workflows/ci.yml`, named `CI`), which ran twice on the head of `acme/api#11` (`rework-routes`), as a workflow on both `push` and `pull_request` does: run 1 for alice's push (titled with the commit's subject, `Serve /metrics`) and run 2 for the pull request (titled with its title). Each has a `build` job (four steps, the first taking a second) and a `lint` job (three steps), all passing. `main` and `acme/api#3` have no Actions checks; #3 keeps card 139's statuses. The story is `w.Repo("acme/api").Workflow(world.CIWorkflow, "CI").Run(sha, "pull_request").Job("build").Steps(...).Starts().Succeeds()` ([checks](checks.md#github-actions-card-146)).
 
 `world.Viewers()` lists the shared test matrix (the CI App is used separately in CI workflows), and `world.Token(login)` builds a user's token:
 

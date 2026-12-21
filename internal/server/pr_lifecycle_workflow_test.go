@@ -69,6 +69,14 @@ func TestConsumerPullRequestLifecycle(t *testing.T) {
 // newLifecycleClient is alice's client of the base world over HTTP.
 func newLifecycleClient(t *testing.T) lifecycleClient {
 	t.Helper()
+	c, _ := newLifecycleTwin(t)
+	return c
+}
+
+// newLifecycleTwin is newLifecycleClient with the twin behind it, for a test
+// that asks what its writes appended.
+func newLifecycleTwin(t *testing.T) (lifecycleClient, *twin.Twin) {
+	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +96,7 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice)}
+	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice)}, tw
 }
 
 type lifecycleClient struct {

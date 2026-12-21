@@ -1,0 +1,8 @@
+mutation CreateCheckRun($i: CreateCheckRunInput!) {
+  createCheckRun(input: $i) {
+    clientMutationId
+    checkRun {
+      id
+    }
+  }
+}

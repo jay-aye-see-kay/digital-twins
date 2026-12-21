@@ -18,6 +18,14 @@ type contract struct {
 	name, test, source, limitations string
 }
 
+// location defaults to server tests; a package-qualified test uses dir:TestName.
+func (c contract) location() (dir, test string) {
+	if dir, test, ok := strings.Cut(c.test, ":"); ok {
+		return dir, test
+	}
+	return "internal/server", c.test
+}
+
 // Each entry is an independently required example. Subtests are registered by
 // name so deleting or skipping one cannot silently improve the report.
 func registry() []contract {
@@ -29,11 +37,18 @@ func registry() []contract {
 		{"Pull request lifecycle", "TestConsumerPullRequestLifecycle", "https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request", "One authorized actor and PR; REST/GraphQL agreement is not independent live evidence."},
 		{"App reader startup", "TestAppReaderStartup", "https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app", "Installation discovery, scoped repository and file reads; no token renewal."},
 		{"Rerequest a review", "TestConsumerRerequestsReview", "https://docs.github.com/en/rest/pulls/review-requests", "A user who reviewed and isn't asked; not teams, a non-writer or a user already asked."},
+		{"Find pull requests by commit status", "TestConsumerSearchesPullRequestsByStatus", "https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-commit-status", "Both APIs follow the rollup across status reports, check run retries and a head move. Rollup-based matching and timing are believed, not captured."},
 		{"Read a pull request's check rollup", "TestConsumerReadsRollup", "https://docs.github.com/en/graphql/reference/objects#statuscheckrollup", "REST reports from a user and one App, read on the pull request and its head commit; state, counts and superseded attempts are believed, no capture. No required checks or Actions."},
+		{"Use gh to check a pull request and find requested reviews", "cmd/github-twin:TestConsumerRunsGhPrChecks", "https://cli.github.com/manual/gh_pr_checks", "Pinned gh required. Direct review request, ordinary App check run and commit statuses on #3; an App-bound required Actions job on #11. No merge gate. Populated output is an offline contract, not captured."},
 		{"Gate on a commit's statuses", "TestConsumerGatesOnCommitStatus", "https://docs.github.com/en/rest/commits/statuses", "Statuses posted by a writer on two contexts, read as REST's combined state and newest-first history and GraphQL's Commit.status; believed, no capture; not an App's token, required contexts or check runs."},
+		{"Gate a pull request merge on required checks", "TestConsumerGatesMergeOnChecks", "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging", "A writer polls REST on the current head; required status and App check failures and pending reports refuse merges over both APIs. Missing checks, optional failure and strict freshness are exercised; believed, not captured (C7). Not auto-merge, a merge queue or admin bypass."},
 		{"Read an App's check runs", "TestConsumerReadsAppCheckRuns", "https://docs.github.com/en/rest/checks/runs", "Two runs on a PR head, their status transitions, appended annotations, ref filters and a user's refused write; believed, no capture."},
 		{"Upsert an App check run", "TestConsumerUpsertsAppCheckRun", "https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference", "Sequential client-side lookup, create, update and no-op on one head; a new head leaves the old run intact. Not concurrent writers; no capture."},
 		{"See a check suite on push", "TestConsumerSeesSuiteOnPush", "https://docs.github.com/en/rest/checks/suites", "A contents push to a same-repository PR head, CI conclusions, suite rerequest and disabling automatic suites for the next push; believed, no capture. Not Actions or webhook delivery."},
+		{"Report checks over GraphQL", "TestConsumerReportsChecksOverGraphQL", "https://docs.github.com/en/graphql/reference/mutations#createcheckrun", "An App's createCheckRun and updateCheckRun on a PR head, read over REST by ref, name and App, its annotations and suite, and gh's rollup; a user's refused create and a user's rerequestCheckSuite. Believed, no capture; not createCheckSuite or preferences (unit tests), requested actions or Actions."},
+		{"See GitHub Actions' checks over REST", "TestConsumerSeesActionsChecks/rest", "https://docs.github.com/en/rest/checks/runs", actionsLimits},
+		{"See GitHub Actions' checks as gh pr view", "TestConsumerSeesActionsChecks/gh-pr-view", "https://docs.github.com/en/graphql/reference/objects#workflowrun", actionsLimits},
+		{"See GitHub Actions' checks as gh pr checks", "TestConsumerSeesActionsChecks/gh-pr-checks", "https://docs.github.com/en/graphql/reference/objects#workflowrun", actionsLimits},
 		{"Find a commit's pull requests", "TestConsumerFindsPullRequestsOfCommits", "https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit", "Default-branch history after merge, squash and rebase, and an open head; believed, no capture; not forks."},
 		{"Request and remove reviewers", "TestConsumerRequestsAndRemovesReviewers", "https://docs.github.com/en/rest/pulls/review-requests", "Seeded reviewers and authorized requester; not all refusal cases."},
 		{"Threads, comments and viewed files over GraphQL", "TestConsumerTendsThreadsOverGraphQL", "https://docs.github.com/en/graphql/reference/mutations#resolvereviewthread", "Edit a comment, delete a reply, resolve and unresolve, mark and unmark a file viewed; not resolution reasons, an admin's edit, deleting a thread's first comment while it has replies, or archiving."},
@@ -71,10 +86,14 @@ func registry() []contract {
 }
 
 type event struct {
-	Action string `json:"Action"`
-	Test   string `json:"Test"`
-	Output string `json:"Output"`
+	Action  string `json:"Action"`
+	Test    string `json:"Test"`
+	Output  string `json:"Output"`
+	Package string `json:"Package"`
 }
+
+// actionsLimits are the limits of the GitHub Actions examples.
+const actionsLimits = "A harness plays GitHub Actions through /_twin/events on a pull request's new head (one workflow run, a running and a failed job, with steps), read as gh's pinned queries and REST read it; the built-in App, job pages and workflow run fields are believed, no capture. Not re-runs, waiting jobs or the Actions API."
 
 // createReviewComment is the source of the review comment examples.
 const createReviewComment = "https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request"
@@ -93,13 +112,17 @@ type result struct {
 func evaluate(cases []contract, events []event) []result {
 	results := make([]result, len(cases))
 	for i, c := range cases {
+		dir, test := c.location()
 		status := "missing"
 		for _, e := range events {
+			if !strings.HasSuffix(e.Package, "/"+dir) {
+				continue
+			}
 			// A skipped parent prevents its registered children from running.
-			if e.Action == "skip" && e.Test != "" && strings.HasPrefix(c.test, e.Test+"/") && status != fail {
+			if e.Action == "skip" && e.Test != "" && strings.HasPrefix(test, e.Test+"/") && status != fail {
 				status = "skipped"
 			}
-			if e.Test != c.test && !strings.HasPrefix(e.Test, c.test+"/") {
+			if e.Test != test && !strings.HasPrefix(e.Test, test+"/") {
 				continue
 			}
 			switch e.Action {
@@ -110,7 +133,7 @@ func evaluate(cases []contract, events []event) []result {
 					status = "skipped"
 				}
 			case pass:
-				if e.Test == c.test && status == "missing" {
+				if e.Test == test && status == "missing" {
 					status = pass
 				}
 			}
@@ -138,7 +161,8 @@ func parse(r io.Reader) ([]event, error) {
 func selection(cases []contract) string {
 	parents := map[string]bool{}
 	for _, c := range cases {
-		parent, _, _ := strings.Cut(c.test, "/")
+		_, test := c.location()
+		parent, _, _ := strings.Cut(test, "/")
 		parents[regexp.QuoteMeta(parent)] = true
 	}
 	names := make([]string, 0, len(parents))
@@ -147,6 +171,20 @@ func selection(cases []contract) string {
 	}
 	sort.Strings(names)
 	return "^(" + strings.Join(names, "|") + ")$"
+}
+
+// packages lists the package arguments to go test, once each, in registry order.
+func packages(cases []contract) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range cases {
+		dir, _ := c.location()
+		if !seen[dir] {
+			out = append(out, "./"+dir)
+			seen[dir] = true
+		}
+	}
+	return out
 }
 
 func report(w io.Writer, cases []contract, events []event, runErr, parseErr error, stderr string) bool {
@@ -160,7 +198,8 @@ func report(w io.Writer, cases []contract, events []event, runErr, parseErr erro
 		if status != pass {
 			ok = false
 		}
-		lines = append(lines, fmt.Sprintf("[%s] %s — internal/server/%s\n  Source: %s\n  Limits: %s\n", status, c.name, c.test, c.source, c.limitations))
+		dir, test := c.location()
+		lines = append(lines, fmt.Sprintf("[%s] %s — %s/%s\n  Source: %s\n  Limits: %s\n", status, c.name, dir, test, c.source, c.limitations))
 	}
 	lines = append(lines, fmt.Sprintf("Registered examples: %d; pass %d, fail %d, skipped %d, missing %d\n", len(cases), counts[pass], counts[fail], counts["skipped"], counts["missing"]))
 	if !ok {
@@ -176,7 +215,8 @@ func report(w io.Writer, cases []contract, events []event, runErr, parseErr erro
 
 func main() {
 	cases := registry()
-	cmd := exec.Command("go", "test", "-json", "-count=1", "-run", selection(cases), "./internal/server") //nolint:gosec,noctx // Fixed local command; the runner inherits the caller's lifetime.
+	args := append([]string{"test", "-json", "-count=1", "-run", selection(cases)}, packages(cases)...)
+	cmd := exec.Command("go", args...) //nolint:gosec,noctx // Arguments come from the offline registry; the runner inherits the caller's lifetime.
 	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOSUMDB=off")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

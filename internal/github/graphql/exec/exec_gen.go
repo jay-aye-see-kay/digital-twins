@@ -30,7 +30,9 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	AddCommentPayload() AddCommentPayloadResolver
+	App() AppResolver
 	Bot() BotResolver
+	BranchProtectionRule() BranchProtectionRuleResolver
 	CheckRun() CheckRunResolver
 	CheckSuite() CheckSuiteResolver
 	Commit() CommitResolver
@@ -56,6 +58,7 @@ type ResolverRoot interface {
 	RepositoryInvitation() RepositoryInvitationResolver
 	RequestReviewsByLoginPayload() RequestReviewsByLoginPayloadResolver
 	RequestReviewsPayload() RequestReviewsPayloadResolver
+	RequiredStatusCheckDescription() RequiredStatusCheckDescriptionResolver
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
 	Status() StatusResolver
@@ -9927,12 +9930,24 @@ type ComplexityRoot struct {
 type AddCommentPayloadResolver interface {
 	TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error)
 }
+type AppResolver interface {
+	ClientID(ctx context.Context, obj *model.App) (*string, error)
+
+	LogoBackgroundColor(ctx context.Context, obj *model.App) (string, error)
+}
 type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
+}
+type BranchProtectionRuleResolver interface {
+	MatchingRefs(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int, query *string) (*model.RefConnection, error)
+
+	Repository(ctx context.Context, obj *model.BranchProtectionRule) (*model.Repository, error)
 }
 type CheckRunResolver interface {
 	Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error)
 	CheckSuite(ctx context.Context, obj *model.CheckRun) (*model.CheckSuite, error)
+
+	IsRequired(ctx context.Context, obj *model.CheckRun, pullRequestID *string, pullRequestNumber *int) (bool, error)
 
 	Repository(ctx context.Context, obj *model.CheckRun) (*model.Repository, error)
 
@@ -10581,7 +10596,7 @@ type ReactionGroupResolver interface {
 }
 type RefResolver interface {
 	AssociatedPullRequests(ctx context.Context, obj *model.Ref, after *string, baseRefName *string, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error)
-
+	BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error)
 	Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error)
 
 	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
@@ -10590,6 +10605,8 @@ type RefResolver interface {
 }
 type RepositoryResolver interface {
 	AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
+
+	BranchProtectionRules(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.BranchProtectionRuleConnection, error)
 
 	Collaborators(ctx context.Context, obj *model.Repository, affiliation *model.CollaboratorAffiliation, after *string, before *string, first *int, last *int, login *string, query *string) (*model.RepositoryCollaboratorConnection, error)
 
@@ -10669,6 +10686,9 @@ type RequestReviewsByLoginPayloadResolver interface {
 type RequestReviewsPayloadResolver interface {
 	RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsPayload) (*model.UserEdge, error)
 }
+type RequiredStatusCheckDescriptionResolver interface {
+	App(ctx context.Context, obj *model.RequiredStatusCheckDescription) (*model.App, error)
+}
 type RerequestReviewsPayloadResolver interface {
 	RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error)
 }
@@ -10687,6 +10707,8 @@ type StatusCheckRollupResolver interface {
 }
 type StatusContextResolver interface {
 	AvatarURL(ctx context.Context, obj *model.StatusContext, size *int) (*string, error)
+
+	IsRequired(ctx context.Context, obj *model.StatusContext, pullRequestID *string, pullRequestNumber *int) (bool, error)
 }
 type TagResolver interface {
 	Target(ctx context.Context, obj *model.Tag) (model.GitObject, error)
@@ -172699,7 +172721,7 @@ func (ec *executionContext) _App_clientId(ctx context.Context, field graphql.Col
 			return ec.fieldContext_App_clientId(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ClientID, nil
+			return ec.Resolvers.App().ClientID(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -172710,7 +172732,7 @@ func (ec *executionContext) _App_clientId(ctx context.Context, field graphql.Col
 	)
 }
 func (ec *executionContext) fieldContext_App_clientId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("App", field, false, false, "String")
+	return graphql.NewScalarFieldContext("App", field, true, true, "String")
 }
 
 func (ec *executionContext) _App_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.App) (ret graphql.Marshaler) {
@@ -172857,7 +172879,7 @@ func (ec *executionContext) _App_logoBackgroundColor(ctx context.Context, field 
 			return ec.fieldContext_App_logoBackgroundColor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LogoBackgroundColor, nil
+			return ec.Resolvers.App().LogoBackgroundColor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -172868,7 +172890,7 @@ func (ec *executionContext) _App_logoBackgroundColor(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_App_logoBackgroundColor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("App", field, false, false, "String")
+	return graphql.NewScalarFieldContext("App", field, true, true, "String")
 }
 
 func (ec *executionContext) _App_logoUrl(ctx context.Context, field graphql.CollectedField, obj *model.App) (ret graphql.Marshaler) {
@@ -176798,7 +176820,8 @@ func (ec *executionContext) _BranchProtectionRule_matchingRefs(ctx context.Conte
 			return ec.fieldContext_BranchProtectionRule_matchingRefs(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MatchingRefs, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().MatchingRefs(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["query"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RefConnection) graphql.Marshaler {
@@ -176812,8 +176835,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_matchingRefs(ctx c
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RefConnection(ctx, field)
 		},
@@ -176907,7 +176930,7 @@ func (ec *executionContext) _BranchProtectionRule_repository(ctx context.Context
 			return ec.fieldContext_BranchProtectionRule_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.BranchProtectionRule().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -176921,8 +176944,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_repository(_ conte
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -179608,7 +179631,8 @@ func (ec *executionContext) _CheckRun_isRequired(ctx context.Context, field grap
 			return ec.fieldContext_CheckRun_isRequired(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsRequired, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CheckRun().IsRequired(ctx, obj, fc.Args["pullRequestId"].(*string), fc.Args["pullRequestNumber"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -179622,8 +179646,8 @@ func (ec *executionContext) fieldContext_CheckRun_isRequired(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "CheckRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
 		},
@@ -300820,7 +300844,7 @@ func (ec *executionContext) _Ref_branchProtectionRule(ctx context.Context, field
 			return ec.fieldContext_Ref_branchProtectionRule(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BranchProtectionRule, nil
+			return ec.Resolvers.Ref().BranchProtectionRule(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BranchProtectionRule) graphql.Marshaler {
@@ -300834,8 +300858,8 @@ func (ec *executionContext) fieldContext_Ref_branchProtectionRule(_ context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BranchProtectionRule(ctx, field)
 		},
@@ -316590,7 +316614,8 @@ func (ec *executionContext) _Repository_branchProtectionRules(ctx context.Contex
 			return ec.fieldContext_Repository_branchProtectionRules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BranchProtectionRules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().BranchProtectionRules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BranchProtectionRuleConnection) graphql.Marshaler {
@@ -316604,8 +316629,8 @@ func (ec *executionContext) fieldContext_Repository_branchProtectionRules(ctx co
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BranchProtectionRuleConnection(ctx, field)
 		},
@@ -327921,7 +327946,7 @@ func (ec *executionContext) _RequiredStatusCheckDescription_app(ctx context.Cont
 			return ec.fieldContext_RequiredStatusCheckDescription_app(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.App, nil
+			return ec.Resolvers.RequiredStatusCheckDescription().App(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.App) graphql.Marshaler {
@@ -327935,8 +327960,8 @@ func (ec *executionContext) fieldContext_RequiredStatusCheckDescription_app(_ co
 	fc = &graphql.FieldContext{
 		Object:     "RequiredStatusCheckDescription",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_App(ctx, field)
 		},
@@ -337695,7 +337720,8 @@ func (ec *executionContext) _StatusContext_isRequired(ctx context.Context, field
 			return ec.fieldContext_StatusContext_isRequired(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsRequired, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.StatusContext().IsRequired(ctx, obj, fc.Args["pullRequestId"].(*string), fc.Args["pullRequestNumber"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -337709,8 +337735,8 @@ func (ec *executionContext) fieldContext_StatusContext_isRequired(ctx context.Co
 	fc = &graphql.FieldContext{
 		Object:     "StatusContext",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Boolean does not have child fields")
 		},
@@ -409099,64 +409125,66 @@ func (ec *executionContext) _App(ctx context.Context, sel ast.SelectionSet, obj 
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("App")
 		case "clientId":
-			out.Values[i] = ec._App_clientId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._App_clientId(ctx, field, obj)
+				})
 		case "createdAt":
 			out.Values[i] = ec._App_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._App_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._App_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._App_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ipAllowListEntries":
 			out.Values[i] = ec._App_ipAllowListEntries(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "logoBackgroundColor":
-			out.Values[i] = ec._App_logoBackgroundColor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._App_logoBackgroundColor(ctx, field, obj)
+				})
 		case "logoUrl":
 			out.Values[i] = ec._App_logoUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._App_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "slug":
 			out.Values[i] = ec._App_slug(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._App_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._App_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -410614,167 +410642,169 @@ func (ec *executionContext) _BranchProtectionRule(ctx context.Context, sel ast.S
 		case "allowsDeletions":
 			out.Values[i] = ec._BranchProtectionRule_allowsDeletions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "allowsForcePushes":
 			out.Values[i] = ec._BranchProtectionRule_allowsForcePushes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "blocksCreations":
 			out.Values[i] = ec._BranchProtectionRule_blocksCreations(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "branchProtectionRuleConflicts":
 			out.Values[i] = ec._BranchProtectionRule_branchProtectionRuleConflicts(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bypassForcePushAllowances":
 			out.Values[i] = ec._BranchProtectionRule_bypassForcePushAllowances(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bypassPullRequestAllowances":
 			out.Values[i] = ec._BranchProtectionRule_bypassPullRequestAllowances(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "creator":
 			out.Values[i] = ec._BranchProtectionRule_creator(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._BranchProtectionRule_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dismissesStaleReviews":
 			out.Values[i] = ec._BranchProtectionRule_dismissesStaleReviews(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._BranchProtectionRule_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isAdminEnforced":
 			out.Values[i] = ec._BranchProtectionRule_isAdminEnforced(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lockAllowsFetchAndMerge":
 			out.Values[i] = ec._BranchProtectionRule_lockAllowsFetchAndMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lockBranch":
 			out.Values[i] = ec._BranchProtectionRule_lockBranch(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "matchingRefs":
-			out.Values[i] = ec._BranchProtectionRule_matchingRefs(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_matchingRefs(ctx, field, obj)
+				})
 		case "pattern":
 			out.Values[i] = ec._BranchProtectionRule_pattern(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pushAllowances":
 			out.Values[i] = ec._BranchProtectionRule_pushAllowances(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._BranchProtectionRule_repository(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_repository(ctx, field, obj)
+				})
 		case "requireLastPushApproval":
 			out.Values[i] = ec._BranchProtectionRule_requireLastPushApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredApprovingReviewCount":
 			out.Values[i] = ec._BranchProtectionRule_requiredApprovingReviewCount(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredDeploymentEnvironments":
 			out.Values[i] = ec._BranchProtectionRule_requiredDeploymentEnvironments(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredStatusCheckContexts":
 			out.Values[i] = ec._BranchProtectionRule_requiredStatusCheckContexts(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredStatusChecks":
 			out.Values[i] = ec._BranchProtectionRule_requiredStatusChecks(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresApprovingReviews":
 			out.Values[i] = ec._BranchProtectionRule_requiresApprovingReviews(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresCodeOwnerReviews":
 			out.Values[i] = ec._BranchProtectionRule_requiresCodeOwnerReviews(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresCommitSignatures":
 			out.Values[i] = ec._BranchProtectionRule_requiresCommitSignatures(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresConversationResolution":
 			out.Values[i] = ec._BranchProtectionRule_requiresConversationResolution(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresDeployments":
 			out.Values[i] = ec._BranchProtectionRule_requiresDeployments(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresLinearHistory":
 			out.Values[i] = ec._BranchProtectionRule_requiresLinearHistory(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresStatusChecks":
 			out.Values[i] = ec._BranchProtectionRule_requiresStatusChecks(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresStrictStatusChecks":
 			out.Values[i] = ec._BranchProtectionRule_requiresStrictStatusChecks(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "restrictsPushes":
 			out.Values[i] = ec._BranchProtectionRule_restrictsPushes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "restrictsReviewDismissals":
 			out.Values[i] = ec._BranchProtectionRule_restrictsReviewDismissals(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reviewDismissalAllowances":
 			out.Values[i] = ec._BranchProtectionRule_reviewDismissalAllowances(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -411894,10 +411924,11 @@ func (ec *executionContext) _CheckRun(ctx context.Context, sel ast.SelectionSet,
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isRequired":
-			out.Values[i] = ec._CheckRun_isRequired(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CheckRun_isRequired(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._CheckRun_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -450109,10 +450140,11 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 					return ec._Ref_associatedPullRequests(ctx, field, obj)
 				})
 		case "branchProtectionRule":
-			out.Values[i] = ec._Ref_branchProtectionRule(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_branchProtectionRule(ctx, field, obj)
+				})
 		case "compare":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -454949,10 +454981,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "branchProtectionRules":
-			out.Values[i] = ec._Repository_branchProtectionRules(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_branchProtectionRules(ctx, field, obj)
+				})
 		case "codeOfConduct":
 			out.Values[i] = ec._Repository_codeOfConduct(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -458477,14 +458510,15 @@ func (ec *executionContext) _RequiredStatusCheckDescription(ctx context.Context,
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("RequiredStatusCheckDescription")
 		case "app":
-			out.Values[i] = ec._RequiredStatusCheckDescription_app(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RequiredStatusCheckDescription_app(ctx, field, obj)
+				})
 		case "context":
 			out.Values[i] = ec._RequiredStatusCheckDescription_context(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -462582,10 +462616,11 @@ func (ec *executionContext) _StatusContext(ctx context.Context, sel ast.Selectio
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isRequired":
-			out.Values[i] = ec._StatusContext_isRequired(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._StatusContext_isRequired(ctx, field, obj)
+				})
 		case "state":
 			out.Values[i] = ec._StatusContext_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

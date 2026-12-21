@@ -36,12 +36,18 @@ type repoState struct {
 	// deleted milestone's number isn't used again.
 	nextMilestone int
 	rules         map[string]ReviewRule // by branch
+	// checksRules are the branches' required status checks (card 144), by
+	// branch: with rules, a branch's one protection rule.
+	checksRules map[string]ChecksRule
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
 	// statuses counts the commit statuses of each commit and case-folded
 	// context (statusKey), for the limit (card 139).
 	statuses map[string]int
+	// latestStatus is each commit's latest status of each case-folded
+	// context, by SHA, for the checks merge gate (card 145, gate.go).
+	latestStatus map[string]map[string]statusReport
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -52,6 +58,14 @@ type label struct{ name string }
 type milestone struct {
 	title string
 	state MilestoneState
+}
+
+// protected says whether a branch has a rule: a review rule, a checks rule
+// or both (GitHub's protected branch).
+func (rs *repoState) protected(branch string) bool {
+	_, review := rs.rules[branch]
+	_, checks := rs.checksRules[branch]
+	return review || checks
 }
 
 // ReviewRule is what a branch requires of reviews, from review_rule_set.
@@ -279,7 +293,7 @@ type payload interface {
 // Payloads implements eventlog.Domain.
 func (*Domain) Payloads() []eventlog.Payload {
 	return []eventlog.Payload{
-		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{}, CommitsPushed{},
+		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{}, BranchChecksRuleSet{}, CommitsPushed{},
 		RefCreated{}, RefUpdated{}, RefDeleted{}, BranchRenamed{}, BranchesMerged{}, CommitReverted{}, FileCommitted{}, FileDeleted{}, BranchCommitted{}, BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{},
 		IssueOpened{}, IssueEdited{}, IssueClosed{}, IssueReopened{}, IssueReasonChanged{}, IssueTypeChanged{},
 		IssueLabeled{}, IssueUnlabeled{}, IssueMilestoned{}, IssueDemilestoned{}, IssueAssigned{}, IssueUnassigned{},
@@ -337,7 +351,7 @@ func (d *Domain) state(fullName string) *repoState {
 	if rs == nil || rs.repoID != info.ID {
 		rs = &repoState{
 			fullName: fullName, repoID: info.ID, nextNumber: 1, issues: map[int]*issue{}, prs: map[int]*pull{}, labels: map[string]*label{},
-			milestones: map[int]*milestone{}, rules: map[string]ReviewRule{},
+			milestones: map[int]*milestone{}, rules: map[string]ReviewRule{}, checksRules: map[string]ChecksRule{},
 		}
 		if !info.Fork {
 			for _, l := range DefaultLabels() {
@@ -569,6 +583,11 @@ type PullInfo struct {
 	Decision     string
 	Conflicts    []string
 	TestMergeErr error
+	// ChecksGate is the checks merge gate's verdict on the head (gate.go,
+	// ChecksGate.GateKind: "blocked", "unstable" or ""), and BaseInHead
+	// whether the head contains the base branch's tip (card 145).
+	ChecksGate string
+	BaseInHead bool
 }
 
 // Pull returns what the index says of pull request number in a repository.
@@ -592,6 +611,10 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 	}
 	info.Decision = d.decision(rs, pr, repo)
 	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
+	// Read with no run stale: a stale run fails where an incomplete one
+	// waits, which doesn't change the kind (RunGateState).
+	info.ChecksGate = d.checksGate(rs, pr, time.Time{}).GateKind()
+	info.BaseInHead = d.baseInHead(rs, pr)
 	return info, true
 }
 

@@ -283,10 +283,10 @@ commit-search-result-item.commit.author: name email date
 commit-search-result-item.commit.tree: sha url
 commit-search-result-item.parents: sha url html_url
 # Commit statuses (card 139, docs/checks.md). simple-commit-status's
-# required is left out: whether a context is required is card 144's (C6).
+# required is card 144's: served by a branch with a rule (C6, believed).
 status: url avatar_url id node_id state description target_url context created_at updated_at creator
 combined-commit-status: state statuses sha total_count repository commit_url url
-simple-commit-status: description id node_id state context target_url avatar_url url created_at updated_at
+simple-commit-status: description id node_id state context target_url avatar_url required url created_at updated_at
 # Check runs (card 140). Deployment is not modelled.
 check-run: id head_sha node_id external_id url html_url details_url status conclusion started_at completed_at output name check_suite app pull_requests
 check-run.check_suite: id

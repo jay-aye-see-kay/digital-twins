@@ -1,8 +1,8 @@
 # Checks and statuses over REST and GraphQL
 
-> How the twin serves milestone 5 over both APIs: the operations and fields built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model; later cards (143 to 146) extend this file.
+> How the twin serves milestone 5 over both APIs: the operations, fields and mutations built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model.
 
-Checks and statuses are an API surface, independent of who produces them: nothing here assumes GitHub Actions or any CI. A CI system (a future Buildkite twin, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
+Checks and statuses are an API surface, independent of who produces them: nothing but the [GitHub Actions section](#github-actions-card-146) assumes GitHub Actions or any CI. A CI system (a future Buildkite twin, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
 
 ```mermaid
 flowchart LR
@@ -16,13 +16,125 @@ flowchart LR
   proj --> list["GET /commits/{ref}/statuses<br/>newest first"]
 ```
 
+## GitHub Actions (card 146)
+
+The twin doesn't run workflows. A story or a harness says what GitHub Actions did, as the built-in App's bot `github-actions[bot]`, through the seed or `/_twin/events`. The App is in every world without a registration event; no token can be issued for it and it can't be installed, so no API request acts as Actions. A harness can play CI in real time, and card 147's recorded runs can be replayed the same way. Every rule here is **believed**, from GitHub's docs and the pinned schema; none is captured.
+
+```mermaid
+flowchart LR
+  story["story: w.Repo(..).Workflow(path, name)<br/>.Run(sha, event).Job(name).Succeeds()"] --> ap[append]
+  harness["harness: POST /_twin/events<br/>as github-actions[bot]"] --> ap
+  ap --> suite["check_suite_created + workflow_run<br/>(a workflow run = an Actions suite)"]
+  ap --> job["check_run_created / updated<br/>+ check_suite_id, steps (a job)"]
+  suite --> proj["prproj: workflows, workflow_runs"]
+  job --> steps["prproj: check_runs, check_steps"]
+  proj --> gql["CheckSuite.workflowRun, WorkflowRun, Workflow"]
+  steps --> gql2["CheckRun.steps; job pages"]
+  proj --> rest["REST suites and runs: app github-actions"]
+```
+
+**The events.** `check_suite_created` by Actions carries a `workflow_run`: the workflow file (`path`, directly in `.github/workflows`, `.yml` or `.yaml`), its `name`, the triggering `event`, `run_number`, `run_attempt` and `display_title`. A commit can have many Actions suites, one per workflow run, unlike another App's one suite per commit. A job is a `check_run_created` by Actions naming its run's suite (`check_suite_id`, for the same commit), with `steps` (name, number from 1 in order, status, conclusion, times, optional external ID); a `check_run_updated` may replace the steps. Only Actions' events carry a workflow run, a suite ID or steps. The rules:
+
+- Run numbers count up per workflow: a run's number is greater than every earlier run's of its workflow (gaps allowed, as replayed runs may skip numbers). The builder takes the next.
+- A workflow keeps the name its first run gave; a rename is refused (`ErrCheckUnmodelled`).
+- The display title is told; the builder takes the open pull request's title for `pull_request` and `pull_request_target` runs and the commit's subject otherwise (`prdomain.DefaultDisplayTitle`, GitHub's rule without a `run-name`).
+- Refused by name: a re-run (`run_attempt` above 1) and rerequesting an Actions suite or job, because whether GitHub makes each attempt a check suite of its own isn't known; Actions' own `waiting`, `requested` and `pending` statuses; `startup_failure`. Whether the commit has the workflow file isn't checked.
+- Actions reports on any repository but an archived one (whether Actions is disabled isn't modelled).
+
+**GraphQL.** `CheckSuite.workflowRun` is the run an Actions suite is, null for another App's: `id` (`WFR_`), `databaseId` (`ids.Child` 2 of its event), `runNumber`, `runAttempt` (1), `event`, `displayTitle`, `createdAt` and `updatedAt` (the suite's), `url` and `resourcePath` (`/{owner}/{repo}/actions/runs/{id}`), `checkSuite` and `workflow`. `Workflow`: `id` (`W_`), `databaseId` (`ids.Child` 3 of the first event naming its path), `name`, `state` (`ACTIVE`: nothing disables a workflow), `url` and `resourcePath` (`/{owner}/{repo}/actions/workflows/{file}`), `createdAt` and `updatedAt` (its first run's). The workflow filename is escaped as a single URL path segment. Both types resolve with `node(id:)`; installation tokens need `checks:read` and must cover a private repository. `Workflow.runs` and `WorkflowRun`'s `file`, `deploymentReviews` and `pendingDeploymentRequests` are the Actions milestone's and answer "not implemented". `CheckRun.steps` lists a job's steps (filtered by `number`), each with `secondsToCompletion` from its start to its completion; another App's run has none. A job's `url`, `permalink` and `resourcePath` are its page under its run, `/{owner}/{repo}/actions/runs/{run}/job/{id}`, and `detailsUrl` is that page unless told.
+
+**REST.** Check runs and suites show the App `github-actions` (ID 15368, owner `github`, ID 9919), a job's `html_url` and `details_url` its page as above. Nothing else in the bodies changes; the Actions API (`actions/*`) is a later milestone. `GET /apps/github-actions` answers anyone, as for any public App.
+
+**The built-in App's values** are believed, from GitHub's public App: name "GitHub Actions", the description, `external_url`, `created_at` 2018-07-30, `updated_at`, the permissions and the events it subscribes to, and a legacy node ID (`MDM6QXBwMTUzNjg=`, as accounts made before 2021 have), which resolves through GraphQL `node(id:)`. Its client ID and badge colour aren't known: REST leaves `client_id` out and GraphQL's `App.clientId` and `logoBackgroundColor` answer "not implemented" for it alone. The twin's `GET /users/github-actions[bot]` exposes the bot with the App's numeric ID, 15368. `GET /user/{account_id}` and `GET /users` exclude bots. GitHub's separate bot account ID (believed 41898282) is not modelled. A job's or step's external ID is as told, null if not.
+
+**Consumers.** `TestConsumerSeesActionsChecks` plays a run on `acme/api#11`'s new head and reads it with gh's own pinned queries (`pr view --json statusCheckRollup`, `pr checks`) and REST. `TestGhCLI` runs the pinned gh against the base world's jobs (`pr view 11 --json statusCheckRollup` and `pr checks 11` with JSON workflow names and events). `TestConsumerRunsGhPrChecks` also uses `--required` to select the Actions build jobs under an App-bound branch rule.
+
+**For card 147 to capture:** a check run and suite of a real Actions run (the App's whole body, its `client_id`, permissions and events, `html_url` and `details_url`, a job's `external_id`), `CheckSuite.workflowRun` and `Workflow` (IDs and prefixes, URLs, `displayTitle`, times), `CheckRun.steps` (`externalId`, `secondsToCompletion`), a re-run's suite and attempt, and `App.logoBackgroundColor`. The lab world gets its Actions chapter from those recordings, not before.
+
+## Required checks (card 144)
+
+**The event.** `branch_checks_rule_set` (repo, branch, `checks: [{context, app_id?}]`, `strict`) is an admin seeding what a branch requires of statuses and check runs ([events_rule.go](../internal/eventlog/prdomain/events_rule.go)). It comes from a seed or `/_twin/events` only: the protection API is milestone 6's. It replaces the branch's checks rule; no checks and not strict clears it. The branch must exist; a glob pattern (`release/*`) is `ErrBranchRulePattern`: the twin's rules are per branch. A context named twice, or more than 100, is `ErrBranchRuleUnmodelled`; an unknown `app_id` is a reference error. The story builder: `w.Repo("acme/api").By("owen").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})`. It moves no `updatedAt`, as `review_rule_set` doesn't.
+
+**One rule per branch.** With `review_rule_set` it is the branch's rule ([apply_rule.go](../internal/projection/prproj/apply_rule.go), [read_rule.go](../internal/projection/prproj/read_rule.go)): `branch_rules` holds its identity (the database ID is the sequence of the first event that gave the branch a rule, kept when a part is cleared), `checks_rules` and `required_checks` the checks part. The rule exists while either part does, moves with a branch rename, and makes the branch protected (REST's `protected`; the contents commands treat it as a review rule's branch).
+
+**GraphQL** ([resolver_rule.go](../internal/github/graphql/resolver_rule.go)):
+
+- `Ref.branchProtectionRule`: a branch's rule, null for a branch without one or another kind of ref. `Repository.branchProtectionRules`: by ID, positional cursors. `node(id:)` finds a `BPR_` ID (believed prefix).
+- `BranchProtectionRule`: `id`, `databaseId`, `pattern` (the branch's name), `requiresApprovingReviews` (a review part requiring at least one), `requiredApprovingReviewCount` (null without a review part), `dismissesStaleReviews`, `requiresStatusChecks` (a checks part is set), `requiresStrictStatusChecks`, `requiredStatusCheckContexts`, `requiredStatusChecks { context app }` (`app` null for any source), `matchingRefs` (the branch while it exists; `query:` not implemented) and `repository`. Every other field is milestone 6's and not implemented. An installation token needs `administration:read` to read either rule field or look up a rule by node ID, even when no rule exists (as REST's protection reads, believed).
+- `isRequired(pullRequestId:)` or `(pullRequestNumber:)` on `StatusContext` and `CheckRun`: whether the base branch rule of that pull request requires the context. A status matches a required context ignoring case (as statuses' contexts do) and, if the rule names an App, only when that App's bot posted it; a run matches its name exactly and, if the rule names an App, only that App's run. Without a pull request argument it is false. An installation token needs `pull_requests:read` to look up the pull request. Both arguments, or a pull request of another repository, are not implemented; a missing pull request or an ID whose repository does not match the stored pull request is `NOT_FOUND`.
+- The rollup's `state` doesn't read rules: a required context that hasn't reported is not a context and doesn't make the state `EXPECTED` (C2 is still open).
+
+**REST.** `GET /commits/{ref}/status` sets each entry's `required` when `ref` resolves to a branch with a rule (`main`, `heads/main` or `refs/heads/main`): whether the rule requires it, as `isRequired`. By SHA, tag or a branch without a rule, `required` is left out, as in GitHub's example (believed: C6).
+
+The branch list, get and rename responses include `protection.required_status_checks` wherever they already show `protection`. Both REST versions report the required `contexts` and `checks` in rule order, with a nullable `app_id` (`null` means any source). The summary's `enforcement_level` is `non_admins` when a checks rule exists (reflecting the model's admin bypass), and `off` with empty lists otherwise. The pinned summary schema has no `strict` field; strict is not an enforcement level.
+
+All believed. **For card 147 to capture:** a branch rule's GraphQL with required checks and an App; `isRequired` with each argument, with none, and with a pull request of another branch; `required` on the combined status by branch and by SHA; the rule's node ID prefix; a branch list and get with checks enabled, including the enforcement level and App IDs for an App-bound check and a check from any source.
+
+## The merge gate (card 145)
+
+A branch's checks rule ([required checks](#required-checks-card-144)) gates merging into it, over REST and GraphQL alike. Everything here is **believed** (C7): the captures hold only the review rule's `BLOCKED`.
+
+```mermaid
+flowchart LR
+  ev["status_posted, check_run_*,<br/>branch_checks_rule_set, a push,<br/>pr opened / reopened / retargeted / merged"] --> sys["checks_gate system<br/>prdomain.Gate on the head"]
+  push["head or base move"] --> tm["test merge<br/>base_in_head"]
+  sys --> ms["Pull.MergeState<br/>mergeStateStatus, mergeable_state"]
+  tm --> ms
+  dom["domain: PRMerged.check<br/>prdomain.Gate on the head"] --> ref["405 / UNPROCESSABLE"]
+```
+
+**The rule** (`prdomain.Gate`, [gate.go](../internal/eventlog/prdomain/gate.go)), one function the domain's merge check and the projection's system both call; the oracle test checks they agree after every event. It reads the head's latest reports as the rollup takes them: each context's latest status and each suite's latest run of each name. A required context is every report matching it (a status by context ignoring case, a run by name exactly; only the named App's when the rule names one, its bot's status included), so a status and a run of one name are both required (GitHub's "Troubleshooting required status checks"). It fails if one fails (a status's `error` or `failure`; a run's conclusion other than `success`, `neutral` or `skipped`, `stale` included), else is pending if one is (a status's `pending`, a run not completed), else is expected if none matched, else passes. A report no required context matches makes the head unstable unless it passes.
+
+**`mergeStateStatus` and `mergeable_state`** (`prproj.Pull.MergeState`), in order: `UNKNOWN` while `mergeable` is (its delays apply as before); `DIRTY` for a conflict; `BLOCKED` under an unmet review rule or while a required context hasn't passed; `BEHIND` under a strict rule while the head doesn't contain the base's tip; `UNSTABLE` while an optional report is pending or failing (the enum's "Mergeable with non-passing commit status"); else `CLEAN`. The `checks_gate` system ([gate.go](../internal/projection/prproj/gate.go)) works the gate out in the tick of a status, a run created or updated, a rule set, a branch moved or renamed, and a pull request opened, reopened, retargeted or merged; the test merge keeps `base_in_head`. A stale run doesn't change the kind (pending and stale both don't pass), so the tick's value holds as the clock moves. Under the push lag a read sees the old head's gate until the push arrives ([consistency](consistency.md)). A closed pull request keeps its last.
+
+**Merging** (`prdomain.PRMerged`): after the review rule, a required context that hasn't passed refuses with REST's 405 and GraphQL's `UNPROCESSABLE`, naming the first in the rule's order: `Required status check "build" is expected.`, `... is in progress.` or `... has failed.` (the domain records the message in the refusal, based on the gate at the merge attempt; a run stale by then reads stale); then a strict rule's out-of-date head, `Head branch is not up to date with the base branch`. REST adds the protected branches article as `documentation_url`. An admin merges past both, as past the review rule. `merge-async` leaves the refusals not implemented, as the review rule's, and an admin's merge past the checks rule without `bypass_rules`. Auto-merge waiting for checks and the merge queue are milestone 6's: enabling auto-merge on anything but a `CLEAN` pull request stays not implemented.
+
+What a consumer sees: `mergeStateStatus` and REST's `mergeable_state` follow the checks; a pipeline that polls the combined status and the check runs of the head, then merges, gets the 405 while a required check is missing, pending or failing, and the merge once they pass.
+
+**For card 147 to capture:** a refused merge for a missing, a pending and a failing required check and for several at once, over REST and GraphQL; a strict rule's refusal and `BEHIND`; `mergeStateStatus` with a pending optional check, a stale run, and with a review rule and a checks rule both unmet; an admin's merge past each.
+
+## Check mutations over GraphQL (card 143)
+
+An App can report over GraphQL everything it can over REST. Each mutation appends the event of the REST operation beside it, through the same domain rules ([mutation_check.go](../internal/github/graphql/mutation_check.go)). `TestCheckWritesAreTheSameEvent` sends each write both ways to two twins from the same seed and requires identical events: type, actor, payload, sequence and time.
+
+| Mutation | REST operation | Event | Payload |
+| --- | --- | --- | --- |
+| `createCheckRun` | `checks/create` | `check_run_created` | `checkRun` |
+| `updateCheckRun` | `checks/update` | `check_run_updated` | `checkRun` |
+| `createCheckSuite` | `checks/create-suite` | `check_suite_created`, or nothing if the App already has one on the commit | `checkSuite`, the existing one in that case |
+| `rerequestCheckSuite` | `checks/rerequest-suite` | `check_suite_rerequested` | `checkSuite` |
+| `updateCheckSuitePreferences` | `checks/set-suites-preferences` | `check_suite_preferences_set`; nothing for an empty list | `repository` |
+
+The inputs map to the events field by field. Enums are lowered to REST's spelling (`IN_PROGRESS` is `in_progress`). `startedAt` and `completedAt` become UTC. `CheckRunOutput` becomes the output, its `CheckAnnotationData`'s `location` the annotation's lines and columns, and `CheckRunOutputImage` an image. `CheckRunAction`s are kept in the event and not read (the webhooks milestone). A `CheckSuiteAutoTriggerPreference`'s `appId` is the App's node ID (`A_`). GraphQL requires an output's `title` on update as well as on create, so an update always sets it. GitHub has no `rerequestCheckRun` mutation; use REST's.
+
+Creating or updating a run or a suite needs an installation with `checks:write`. A suite's App, or a user with write, may rerequest it. Preferences need an admin, or an installation with `administration:write`. Users need `repo` or `public_repo` for the last two. All five mutations require an installation token to cover the target repository, even when returning an existing suite or accepting an empty preferences list. Preferences only accept Apps the viewer can see through `node(id:)`; a private App's installation on the repository does not grant visibility. No capture sends a check mutation, so every answer below is **believed**. Nothing is appended before a refusal.
+
+| Case | Answer |
+| --- | --- |
+| A user's token creating or updating a run or a suite | `FORBIDDEN` `You must authenticate via a GitHub App.` (REST's words) |
+| An App without `checks:write` (or `administration:write` for preferences), an installation token that doesn't cover the target public repository, or another App rerequesting a suite | `FORBIDDEN` `Resource not accessible by integration` |
+| A user without write rerequesting, or without admin setting preferences | `FORBIDDEN` `<login> does not have the correct permissions to execute ...`, as other mutations |
+| A repository, run, suite or App ID that names nothing the viewer sees; another App's run; a run or suite of another repository | `NOT_FOUND` in `node(id:)`'s words |
+| A `headSha` that isn't one of the repository's commits (or isn't 40 hex digits, for a run) | `UNPROCESSABLE` `No commit found for SHA: x` |
+| `COMPLETED` without a conclusion, a `STALE` conclusion, more than 50 annotations | `UNPROCESSABLE`, REST's field messages |
+| Creating a run or suite, or updating a run, for an App registered without a homepage or permissions | `NOT_IMPLEMENTED` before changing anything, as REST can't render the App in the result |
+| Actions' `WAITING` and `PENDING` statuses, `STARTUP_FAILURE`, an annotation whose path isn't a file at the commit, an abbreviated SHA for a suite, `actions: []` on update, a rerequest of an unfinished suite, an App named twice, an archived repository, a time that isn't ISO 8601 with a zone, any other input the domain refuses | `NOT_IMPLEMENTED`, naming the case |
+
+`TestConsumerReportsChecksOverGraphQL` reports a run through GraphQL and reads it over REST, through its annotations and suite and as gh reads the rollup. A user then asks for a re-run. `TestCheckMutationsReadBackAcrossAPIs` compares each write through both APIs with the check entities. For card 147 to capture: each mutation's success and its user, App and validation refusals, including the wording of the user's `FORBIDDEN`, an unknown SHA and the `UNPROCESSABLE` messages.
+
 ## The GraphQL rollup (card 142)
 
 `Commit.statusCheckRollup` combines the latest status per context with the latest run per name in each suite. `PullRequest.statusCheckRollup` follows the current head, not the previous head or a test merge. A commit with nothing reported has a null rollup. `TestConsumerReadsRollup` posts both kinds of reports through REST and checks the GraphQL view through state changes and a retry.
 
 `contexts` pages statuses first, then runs. The counts describe the whole connection, not one page. Completed runs count by conclusion; other runs count by status. See [the state rules](domain-checks.md#derived-state). Two unresolved cases return `NOT_IMPLEMENTED` for `state` without preventing reads of the contexts or counts: a status error alongside another failing context, and a stale run when its treatment changes the verdict.
 
-`Commit.checkSuites` leads to the App, runs and annotations. In `CheckRunFilter`, `statuses` overrides `status`. The twin refuses an empty `statuses` list or a nonpositive `appId` rather than silently returning all runs. `CheckSuite.creator` is the user who triggered the push, not necessarily the commit author. A rerequest doesn't replace the creator. The schema requires a User for a non-null result, so the twin explicitly refuses the field for a bot trigger until that case is observed. App runs have no Actions steps or workflow run. `isRequired` belongs to card 144. The node prefixes for runs (`CR_`), suites (`CS_`), status contexts (`SC_`), combined statuses (`S_`) and rollups (`SCR_`) are believed. Cross-API agreement tests and the [CLI differential](server.md#gh-against-the-lab-github-and-the-twin) do not replace a capture of a populated rollup.
+`Commit.checkSuites` leads to the App, runs and annotations. In `CheckRunFilter`, `statuses` overrides `status`. The twin refuses an empty `statuses` list or a nonpositive `appId` rather than silently returning all runs. `CheckSuite.creator` is the user who triggered the push, not necessarily the commit author. A rerequest doesn't replace the creator. The schema requires a User for a non-null result, so the twin explicitly refuses the field for a bot trigger until that case is observed. Only [GitHub Actions](#github-actions-card-146) jobs have steps and a workflow run. `isRequired` is card 144's ([required checks](#required-checks-card-144)). The node prefixes for runs (`CR_`), suites (`CS_`), status contexts (`SC_`), combined statuses (`S_`) and rollups (`SCR_`) are believed. Cross-API agreement tests and the [CLI differential](server.md#gh-against-the-lab-github-and-the-twin) do not replace a capture of a populated rollup.
+
+### Annotation IDs and suite links (card 148)
+
+GraphQL `CheckAnnotation.fullDatabaseId` is the annotation's own 64-bit database ID, returned as a decimal BigInt string. Appending annotations leaves existing IDs intact. The deprecated `databaseId` is not served; REST's annotation body contains neither field.
+
+`CheckSuite.url` and `resourcePath` point to the commit's checks page with the suite selected: `/{owner}/{repo}/commit/{sha}/checks?check_suite_id={suiteId}`, with `https://github.com` prefixed for `url`. This is a web URL, not REST's `/check-suites/{id}` API link. The pinned schema specifies the fields but not the URL format or when annotation IDs are non-null, so these rules are **believed**. In card 147's populated checks capture, select `url` and `resourcePath` on the suite and `fullDatabaseId` on the failing job's annotations. Repeat the annotation read and compare IDs; capture an App-created suite and an annotation append when the writer App is available.
 
 ## Check suites over REST (card 141)
 
@@ -55,13 +167,13 @@ Both REST versions read the same `check_run_created` and `check_run_updated` his
 | `GET /repos/{o}/{r}/commits/{ref}/statuses` (`repos/list-commit-statuses-for-ref`) | Every status of the commit, newest first, by ID; `ref` a SHA, branch or tag; paged with `Link`. |
 | `GET /repos/{o}/{r}/commits/{ref}/status` (`repos/get-combined-status-for-ref`) | `state`: `failure` if any latest status is `error` or `failure`, else `pending` if any is pending or there are none, else `success`. `statuses`: the latest of each context, newest first (C10), as `simple-commit-status` (no `creator`), paged by `per_page`/`page` with no `Link` (the description declares none). `total_count` counts contexts. `repository` is the minimal repository; `commit_url` and `url` are API URLs. |
 
-A status's fields: `id` its event's sequence; `node_id` `SC_` in the repository (C11); `url` the commit's statuses; `avatar_url` its creator's (an App's avatar for its bot); `created_at` = `updated_at`, as statuses never change; `creator` the simple user. `required` (on combined entries) waits for card 144 and is not served.
+A status's fields: `id` its event's sequence; `node_id` `SC_` in the repository (C11); `url` the commit's statuses; `avatar_url` its creator's (an App's avatar for its bot); `created_at` = `updated_at`, as statuses never change; `creator` the simple user. `required` (on combined entries) is card 144's ([required checks](#required-checks-card-144)).
 
 **GraphQL** ([resolver_commit_status.go](../internal/github/graphql/resolver_commit_status.go)):
 
 - `Commit.status`: null for a commit with no status (C3); else a `Status` with `id` (`S_`, keyed by the repository and SHA, C11), `state` (as REST's combined state, upper case), `contexts` (the latest per context, REST's combined order) and `context(name:)` (ignoring case; null if none), and `commit`.
 - `StatusContext`: `id`, `state`, `context`, `description`, `targetUrl`, `avatarUrl(size:)` (with the size, default 40), `creator`, `createdAt`, `updatedAt`, `commit`.
-- Not implemented: `Status.combinedContexts` (the rollup's connection, card 142), `StatusContext.isRequired` (card 144), and `node(id:)` for `SC_` and `S_` IDs.
+- Not implemented: `Status.combinedContexts` (the rollup's connection, card 142), and `node(id:)` for `SC_` and `S_` IDs.
 - An installation token needs `statuses` read for `Commit.status` and to see a `Status` or `StatusContext`, as REST's reads.
 
 **Agreement.** The `commit statuses` entity compares REST's combined statuses with `Status.contexts`, and `commit combined status` its state, SHA and count with `Commit.status`, declaring that GraphQL's is null where REST's is pending with none. Both are in the `pulls` shard. The newest-first list has no GraphQL counterpart.

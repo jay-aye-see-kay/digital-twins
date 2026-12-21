@@ -29,15 +29,14 @@ import (
 // number is dropped; a PR number is the same on both sides). Each says what
 // the twin answers instead, and why. The recorded pr checks cases have no
 // checks and now compare directly; isRequired is exercised separately against
-// a PR with statuses in TestGhCLI.
+// a populated PR in TestConsumerRunsGhPrChecks. No differences are currently
+// declared.
 var declaredGhDiffs = []struct { //nolint:gochecknoglobals // a table of declarations
 	name     *regexp.Regexp
 	twinErr  string
 	recorded string // what GitHub's side shows, to catch a stale declaration
 	cause    string
-}{
-	{regexp.MustCompile(`^pr-status$`), "Ref.branchProtectionRule", "", "gh's PullRequestStatus query still needs baseRef { branchProtectionRule } and search(query: \"review-requested:...\"). Recorded with gh 2.105.0, before card 098 implemented Query.search (the old declaration named it), and not re-recorded under gh 2.106.1 (card 104); the failure is the twin's, not a gh change. Re-record with the test org"},
-}
+}{}
 
 var (
 	ghTimestamp = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`)

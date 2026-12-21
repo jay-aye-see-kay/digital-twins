@@ -1,0 +1,86 @@
+query ChecksSnapshot(
+  $o: String!
+  $n: String!
+  $sha: GitObjectID!
+  $num: Int!
+  $hasPull: Boolean!
+  $ctx: String!
+) {
+  repository(owner: $o, name: $n) {
+    object(oid: $sha) {
+      ... on Commit {
+        oid
+        status {
+          id
+          state
+          context(name: $ctx) {
+            id
+          }
+          contexts {
+            id
+            context
+            state
+            createdAt
+            updatedAt
+            avatarUrl
+            sizedAvatar: avatarUrl(size: 64)
+            creator {
+              login
+            }
+          }
+        }
+        statusCheckRollup {
+          id
+          state
+          contexts(first: 20) {
+            totalCount
+            checkRunCount
+            checkRunCountsByState {
+              state
+              count
+            }
+            statusContextCount
+            statusContextCountsByState {
+              state
+              count
+            }
+            nodes {
+              ... on StatusContext {
+                id
+                context
+                state
+                isRequired(pullRequestNumber: $num) @include(if: $hasPull)
+              }
+              ... on CheckRun {
+                id
+                name
+                status
+                conclusion
+                isRequired(pullRequestNumber: $num) @include(if: $hasPull)
+              }
+            }
+          }
+        }
+        checkSuites(first: 5) {
+          totalCount
+          nodes {
+            id
+            status
+            conclusion
+            updatedAt
+          }
+        }
+      }
+    }
+    pullRequest(number: $num) @include(if: $hasPull) {
+      number
+      headRefOid
+      updatedAt
+      mergeStateStatus
+      statusCheckRollup {
+        id
+        state
+      }
+    }
+  }
+}

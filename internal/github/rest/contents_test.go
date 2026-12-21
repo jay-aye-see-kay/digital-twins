@@ -10,7 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// Contents over REST (card 111), on the base world's acme/api: bob has
+// Contents over REST (card 111), on the base world's repositories: bob has
 // write and dana read. The shapes are git-rest's (captured 264 to 296).
 
 // TestContentsReads: a file, the root directory by both of its paths, the
@@ -145,7 +145,8 @@ func TestDownloadInstallationPermissions(t *testing.T) {
 // delete, and a reader's 404.
 func TestContentsWrites(t *testing.T) {
 	f := newBase(t)
-	const path = "/repos/acme/api/contents/NOTES.md"
+	// Exercise ordinary writer access on an unprotected default branch.
+	const path = "/repos/acme/ops/contents/NOTES.md"
 	wantStatus(t, f.send(http.MethodPut, world.Dana, path, `{"message":"Add notes","content":"aGkK"}`), http.StatusNotFound, "Not Found")
 	created := f.send(http.MethodPut, world.Bob, path, `{"message":"Add notes","content":"aGkK"}`)
 	wantStatus(t, created, http.StatusCreated, "")

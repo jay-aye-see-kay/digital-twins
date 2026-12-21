@@ -123,9 +123,12 @@ func applyMilestoneDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 	return execOne(ctx, tx, `UPDATE milestones SET deleted = 1 WHERE repo_id = ? AND number = ?`, repoID, p.Number)
 }
 
-func applyReviewRuleSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReviewRuleSet) error {
+func applyReviewRuleSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewRuleSet) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
+		return err
+	}
+	if err := noteRule(ctx, tx, ev, repoID, p.Branch); err != nil {
 		return err
 	}
 	return execOne(ctx, tx, `INSERT INTO review_rules (repo_id, branch, required_approvals, dismiss_stale) VALUES (?, ?, ?, ?)

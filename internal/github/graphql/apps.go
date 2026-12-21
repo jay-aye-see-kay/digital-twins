@@ -10,9 +10,9 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -28,6 +28,8 @@ const (
 	// permIssues and permPulls are the issue and pull request permissions (card 092).
 	permIssues = "issues"
 	permPulls  = "pull_requests"
+	// permChecks is the checks permission (cards 142 and 143).
+	permChecks = "checks"
 )
 
 // The permission sets fields and types need.
@@ -38,8 +40,8 @@ var (
 	needIssues         = auth.Permissions{{permIssues: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 092)
 	needAdministration = auth.Permissions{{"administration": levelRead}}                   //nolint:gochecknoglobals // a constant set (card 085)
 	needStatuses       = auth.Permissions{{"statuses": levelRead}}                         //nolint:gochecknoglobals // a constant set (card 139)
-	needChecks         = auth.Permissions{{"checks": levelRead}}                           //nolint:gochecknoglobals // a constant set (card 142)
-	needRollup         = auth.Permissions{{"checks": levelRead, "statuses": levelRead}}    //nolint:gochecknoglobals // a constant set (card 142)
+	needChecks         = auth.Permissions{{permChecks: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 142)
+	needRollup         = auth.Permissions{{permChecks: levelRead, "statuses": levelRead}}  //nolint:gochecknoglobals // a constant set (card 142)
 )
 
 // fieldPermissions describes ordinary permission gates, where any one set
@@ -77,6 +79,10 @@ func fieldPermissions(coord string) auth.Permissions {
 	// Card 142: a commit's suites, as REST's checks/list-suites-for-ref.
 	case "Commit.checkSuites":
 		return needChecks
+	// Card 144: gate the rule fields even if they would return null or an
+	// empty connection, as REST's protection reads (believed).
+	case "Ref.branchProtectionRule", "Repository.branchProtectionRules":
+		return needAdministration
 	}
 	return nil
 }
@@ -99,8 +105,16 @@ func typePermissions(typeName string) auth.Permissions {
 	// rollup's types carry data from both permissions.
 	case strings.HasPrefix(typeName, "Check"):
 		return needChecks
+	// Card 146: Actions workflows and runs are exposed through checks, so
+	// require checks=read even if a different field reaches them.
+	case typeName == "Workflow", typeName == "WorkflowRun":
+		return needChecks
 	case strings.HasPrefix(typeName, "StatusCheckRollup"):
 		return needRollup
+	// Card 144: a branch's rule administration=read, as REST's
+	// repos/get-branch-protection (believed).
+	case strings.HasPrefix(typeName, "BranchProtectionRule"), typeName == "RequiredStatusCheckDescription":
+		return needAdministration
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers
 	case strings.HasPrefix(typeName, "PullRequest"):
@@ -218,8 +232,8 @@ func deniedType(v any, have map[string]string) (string, bool) {
 	return "", false
 }
 
-// appNode is node(id:) of an App ("A_"): seen by the App's bot and its
-// owner (orgproj.Reader.SeesApp), not found by anyone else.
+// appNode is node(id:) of an App ("A_" or legacy): public Apps are seen by
+// anyone; private ones follow orgproj.Reader.SeesApp.
 func (r *Resolver) appNode(ctx context.Context, id int64) (*model.App, error) {
 	a, err := r.reader.AppByIssuer(ctx, strconv.FormatInt(id, 10))
 	if err != nil {
@@ -240,12 +254,40 @@ func appModel(a orgproj.App) (*model.App, error) {
 	if a.URL == nil {
 		return nil, notImplementedArg("App.url of an App registered without its homepage")
 	}
-	return &model.App{
-		ID: ids.Node(ids.App, a.ID), DatabaseID: intp(a.ID), Slug: a.Slug, Name: a.Name,
-		Description: a.Description, URL: *a.URL, ClientID: &a.ClientID,
-		LogoURL: urls.AppAvatar(a.ID, nil),
-		// believed: an App that hasn't chosen one has a white badge.
-		LogoBackgroundColor: "ffffff",
-		CreatedAt:           timestamp(a.CreatedAt), UpdatedAt: timestamp(a.UpdatedAt),
-	}, nil
+	out := &model.App{
+		ID: a.NodeID(), DatabaseID: intp(a.ID), Slug: a.Slug, Name: a.Name,
+		Description: a.Description, URL: *a.URL,
+		LogoURL:   urls.AppAvatar(a.ID, nil),
+		CreatedAt: timestamp(a.CreatedAt), UpdatedAt: timestamp(a.UpdatedAt),
+	}
+	// A built-in App's client ID and logo colour aren't known: its fields
+	// answer "not implemented" (appResolver). Believed for the others: an
+	// App that hasn't chosen a colour has a white badge.
+	if a.ClientID != "" {
+		out.ClientID, out.LogoBackgroundColor = &a.ClientID, "ffffff"
+	}
+	return out, nil
+}
+
+// App is the resolver of App's fields that a built-in App (GitHub Actions,
+// card 146) can't answer.
+func (r *Resolver) App() exec.AppResolver { return appResolver{} }
+
+type appResolver struct{ UnimplementedApp }
+
+// ClientID is the App's client ID; GitHub Actions' isn't known.
+func (appResolver) ClientID(_ context.Context, obj *model.App) (*string, error) {
+	if obj.ClientID == nil {
+		return nil, notImplementedArg("App.clientId of the built-in GitHub Actions App")
+	}
+	return obj.ClientID, nil
+}
+
+// LogoBackgroundColor is the App's badge colour; GitHub Actions' isn't
+// known.
+func (appResolver) LogoBackgroundColor(_ context.Context, obj *model.App) (string, error) {
+	if obj.LogoBackgroundColor == "" {
+		return "", notImplementedArg("App.logoBackgroundColor of the built-in GitHub Actions App")
+	}
+	return obj.LogoBackgroundColor, nil
 }

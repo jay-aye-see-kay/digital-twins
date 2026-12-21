@@ -33,8 +33,8 @@ type CheckStatus string
 
 // A check run's statuses. Waiting, requested and pending are GitHub Actions'
 // own ("Only GitHub Actions can set a status of waiting, pending, or
-// requested"): until card 146 models Actions, an event with one is refused
-// (ErrCheckUnmodelled).
+// requested"): an event with one is refused (ErrCheckUnmodelled), even
+// GitHub Actions' (card 146).
 const (
 	CheckQueued     CheckStatus = "queued"
 	CheckInProgress CheckStatus = "in_progress"
@@ -199,6 +199,12 @@ type CheckRunCreated struct {
 	ExternalID  *string         `json:"external_id,omitempty"`
 	Output      *CheckOutput    `json:"output,omitempty"`
 	Actions     []CheckAction   `json:"actions,omitempty"`
+	// CheckSuite is the workflow run attempt (an Actions suite) a GitHub
+	// Actions job is in (card 146), and 0 for another App's run, which
+	// joins its App's one suite for the commit.
+	CheckSuite int64 `json:"check_suite_id,omitempty"`
+	// Steps are a GitHub Actions job's steps, which no other App's run has.
+	Steps []CheckStep `json:"steps,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -219,6 +225,9 @@ type CheckRunUpdated struct {
 	ExternalID  *string         `json:"external_id,omitempty"`
 	Output      *CheckOutput    `json:"output,omitempty"`
 	Actions     []CheckAction   `json:"actions,omitempty"`
+	// Steps, when given, replace a GitHub Actions job's steps with the
+	// job's steps as they are now.
+	Steps []CheckStep `json:"steps,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -252,6 +261,8 @@ type checkState struct {
 	// auto-trigger preference was set, by App ID.
 	suite map[int64]*checkSuite
 	prefs map[int64]bool
+	// workflows are GitHub Actions' workflows (card 146), by path.
+	workflows map[string]*workflow
 }
 
 func (rs *repoState) checks() *checkState {
@@ -274,6 +285,9 @@ func appSlug(login string) string { return fold(strings.TrimSuffix(login, orgdom
 func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
 	if !d.org.ActorExists(ev.Actor) {
 		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
+	}
+	if orgdomain.IsActions(ev.Actor) {
+		return d.actionsAccess(repo)
 	}
 	if !d.org.IsBot(ev.Actor) {
 		return access{}, fmt.Errorf("%w: %q is not an App", ErrCheckNeedsApp, ev.Actor)
@@ -298,7 +312,10 @@ func checkStatusGiven(s CheckStatus) error {
 	case "", CheckQueued, CheckInProgress, CheckCompleted:
 		return nil
 	case CheckWaiting, CheckRequested, CheckPending:
-		return unmodelled("status %q is GitHub Actions' own (card 146)", s)
+		// Actions' own: a job waiting for an environment's approval or a
+		// concurrency group. Not modelled even for Actions (card 146):
+		// what a suite and the rollup read meanwhile isn't known.
+		return unmodelled("status %q is GitHub Actions' own", s)
 	default:
 		return fmt.Errorf("%w: check run status %q", eventlog.ErrInvalid, s)
 	}
@@ -437,8 +454,21 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
+	if err := checkSteps(ev.Actor, p.Steps); err != nil {
+		return err
+	}
 	cs := a.rs.checks()
-	if suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
+	suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]
+	switch {
+	case orgdomain.IsActions(ev.Actor):
+		if err := cs.checkActionsSuite(p.CheckSuite, p.HeadSHA); err != nil {
+			return err
+		}
+		suite, ok = p.CheckSuite, true
+	case p.CheckSuite != 0:
+		return fmt.Errorf("%w: only GitHub Actions names a check run's suite", eventlog.ErrInvalid)
+	}
+	if ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
 		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, p.Name)
 	}
 	return nil
@@ -448,7 +478,10 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
 	suite, ok := cs.suites[k]
-	if !ok {
+	switch {
+	case p.CheckSuite != 0:
+		suite = p.CheckSuite
+	case !ok:
 		suite = cs.addSuite(k, ids.Child(ev.Seq, 1), ev.Actor)
 	}
 	status := p.Status
@@ -483,6 +516,9 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
 	}
 	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false); err != nil {
+		return err
+	}
+	if err := checkSteps(ev.Actor, p.Steps); err != nil {
 		return err
 	}
 	completed := run.status == CheckCompleted

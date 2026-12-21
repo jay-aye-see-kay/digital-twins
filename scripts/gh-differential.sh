@@ -13,7 +13,10 @@
 # compare file by file once normalised as the fidelity replay normalises (IDs,
 # node IDs, timestamps by format and order: docs/fidelity.md). PRS sets the
 # pull requests of sandbox-a to view (default "1 11": a plain one and one from
-# a fork).
+# a fork). Card 147 uses GH_DIFF_CHECKS_ONLY=1 for just pr status, pr view and
+# pr checks, and GH_DIFF_PERSONAS='alpha bravo charlie' to omit flagged admin.
+# On the twin side, GH_DIFF_SEED_FILE may point to a snapshot taken before
+# fixture cleanup so pr status sees the same open pull request as on GitHub.
 #
 # Only the github side talks to GitHub, and only read-only, with the persona
 # tokens docs/test-org.md sets up (GH_CONFIG_DIR=~/.config/gh-ghtwin/<persona>,
@@ -40,7 +43,8 @@ PRS=${PRS:-1 11}
 ORG=ghtwin-lab
 R=$ORG/sandbox-a
 PRIVATE=$ORG/private-sandbox
-PERSONAS="alpha bravo admin charlie"
+PERSONAS=${GH_DIFF_PERSONAS:-"alpha bravo admin charlie"}
+CHECKS_ONLY=${GH_DIFF_CHECKS_ONLY:-0}
 GH=$(command -v gh)
 GIT=$(command -v git)
 WORK=$(mktemp -d)
@@ -54,10 +58,16 @@ OUT=$(cd "$OUT" && pwd)
 
 if [ "$SIDE" = twin ]; then
   HOST=github.localhost
-  # The twin, serving the lab world on a free port.
-  (cd "$root" && go run ./cmd/fidelity lab-seed "$WORK/lab.jsonl")
+  # The twin, serving the lab world (or an explicit pre-cleanup snapshot).
+  SEED=${GH_DIFF_SEED_FILE:-$WORK/lab.jsonl}
+  if [ -z "${GH_DIFF_SEED_FILE:-}" ]; then
+    (cd "$root" && go run ./cmd/fidelity lab-seed "$SEED")
+  elif [ ! -f "$SEED" ] || [ ! -r "$SEED" ]; then
+    echo "cannot read GH_DIFF_SEED_FILE: $SEED" >&2
+    exit 2
+  fi
   (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin)
-  "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$WORK/lab.jsonl" -clock manual 2>"$WORK/twin.log" &
+  "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$SEED" -clock manual 2>"$WORK/twin.log" &
   TWIN_PID=$!
   for _ in $(seq 1 100); do
     ADDR=$(sed -n 's|^github-twin: listening on http://\([^ ]*\) .*|\1|p' "$WORK/twin.log")
@@ -122,6 +132,15 @@ for p in $PERSONAS; do
     printf '[url "http://x-access-token:%s@%s/"]\n\tinsteadOf = http://%s/\n' "$TOKEN" "$HOST" "$HOST" >"$PWORK/home/gitconfig"
   else
     : >"$PWORK/home/gitconfig"
+  fi
+  if [ "$CHECKS_ONLY" = 1 ]; then
+    run "$p" pr-status "$GH" pr status -R "$R"
+    for n in $PRS; do
+      run "$p" "pr-view-$n-default" "$GH" pr view "$n" -R "$R"
+      run "$p" "pr-view-$n-comments" "$GH" pr view "$n" -R "$R" --comments
+      run "$p" "pr-checks-$n" "$GH" pr checks "$n" -R "$R"
+    done
+    continue
   fi
   run "$p" auth-status "$GH" auth status --hostname "$HOST"
   run "$p" repo-list "$GH" repo list "$ORG" --limit 100 --json "$REPO_FIELDS"

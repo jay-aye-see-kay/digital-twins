@@ -153,14 +153,14 @@ func RepositoryInvitationNode(repoID, invitationID int64) string {
 // database ID. For example, user 1 (mojombo) is "MDQ6VXNlcjE=", "04:User1",
 // and organisation 81 is "MDEyOk9yZ2FuaXphdGlvbjgx", "012:Organization81"
 // (captured, org-users). GitHub's oldest accounts keep them, in both APIs
-// (card 086). typeName is GitHub's: "User", "Organization" or "Bot".
+// (card 086). typeName is GitHub's: "User", "Organization", "Bot" or "App".
 func LegacyNode(typeName string, databaseID int64) string {
 	return base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "0%d:%s%d", len(typeName), typeName, databaseID))
 }
 
-// LegacyKind is the kind of an account's legacy type name ("User",
-// "Organization" or "Bot"; believed for Bot: "03:Bot"), ok false for any
-// other: the types whose legacy IDs the twin gives and ParseNode reads.
+// LegacyKind is the kind of a legacy account or App type name, ok false
+// for types whose legacy IDs the twin doesn't read. Bot ("03:Bot") and App
+// ("03:App") are believed.
 func LegacyKind(typeName string) (Kind, bool) {
 	switch typeName {
 	case "User":
@@ -169,11 +169,13 @@ func LegacyKind(typeName string) (Kind, bool) {
 		return Organization, true
 	case "Bot":
 		return Bot, true
+	case "App":
+		return App, true
 	}
 	return "", false
 }
 
-// parseLegacy reads a legacy account ID, ok false if id isn't one.
+// parseLegacy reads a legacy account or App ID, ok false if id isn't one.
 func parseLegacy(id string) (Kind, int64, bool) {
 	raw, err := base64.StdEncoding.DecodeString(id)
 	if err != nil {
@@ -192,8 +194,8 @@ func parseLegacy(id string) (Kind, int64, bool) {
 	return kind, db, true
 }
 
-// ParseNode is the inverse of Node, and of LegacyNode for an account: GitHub
-// resolves an account's ID in either format (believed; the backlog's
+// ParseNode is the inverse of Node, and of LegacyNode for an account or App:
+// GitHub resolves these IDs in either format (believed; the backlog's
 // graphql-legacy-node-ids has a repository's legacy ID resolving, observed).
 func ParseNode(id string) (Kind, int64, error) {
 	if kind, n, ok := parseLegacy(id); ok {

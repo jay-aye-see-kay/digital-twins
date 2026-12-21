@@ -51,6 +51,9 @@ type CheckRun struct {
 	ExternalID *string
 	Output     CheckRunOutput
 	CreatedAt  time.Time
+	// WorkflowRunID is the workflow run a GitHub Actions job is in (card
+	// 146), 0 for another App's run: its web pages are the job's.
+	WorkflowRunID int64
 }
 
 // NodeID is the run's node ID (ids.CheckRun).
@@ -86,7 +89,8 @@ const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.na
 	CASE WHEN ` + staleNow + ` THEN 'stale' ELSE c.conclusion END,
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
-	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at`
+	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
+	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0)`
 
 type checkRunRow struct {
 	run                  CheckRun
@@ -103,7 +107,7 @@ func scanCheckRun(rows *sql.Rows) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
 	err := rows.Scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
-		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created)
+		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
 	return x, scanErr(err)
 }
 
@@ -233,6 +237,7 @@ func (r *Reader) CheckRunsForSuite(ctx context.Context, v Viewer, repoID, suiteI
 
 // CheckAnnotation is one of a run's annotations.
 type CheckAnnotation struct {
+	ID                     int64
 	Path                   string
 	StartLine, EndLine     int
 	StartColumn, EndColumn *int
@@ -256,11 +261,11 @@ func (r *Reader) CheckRunAnnotations(ctx context.Context, v Viewer, repoID, runI
 		var sc, ec sql.NullInt64
 		var level string
 		var title, raw sql.NullString
-		err := rows.Scan(&a.Path, &a.StartLine, &a.EndLine, &sc, &ec, &level, &a.Message, &title, &raw)
+		err := rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &sc, &ec, &level, &a.Message, &title, &raw)
 		a.StartColumn, a.EndColumn = optionalInt(sc), optionalInt(ec)
 		a.Level, a.Title, a.RawDetails = prdomain.AnnotationLevel(level), optional(title), optional(raw)
 		return a, scanErr(err)
-	}, `SELECT path, start_line, end_line, start_column, end_column, level, message, title, raw_details
+	}, `SELECT id, path, start_line, end_line, start_column, end_column, level, message, title, raw_details
 		FROM check_annotations WHERE run_id = ? ORDER BY pos`, runID)
 }
 

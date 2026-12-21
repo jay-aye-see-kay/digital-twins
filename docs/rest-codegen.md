@@ -112,6 +112,7 @@ Matching is by path segment: a literal beats a parameter, and a parameter matche
     mise run gen      # refresh.sh (fetch and verify the pinned specs), then each generator whose inputs changed
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
+- **Deterministic maps** (card 146): ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `gen/sortmaps` after ogen, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
 - To implement an operation: add its `operationId` to `operations.txt` and the fields of the schemas it returns to `fields.txt`, run `mise run gen`, and implement the method on the ogen `Handler` (`internal/github/rest/service.go`).
 - To move the spec pins: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `openapi.json` and `routes_gen.go`.
 - `mise run verify` runs `gen` first, so the generated files can't drift from the pins and `operations.txt`. The generator is byte-stable.

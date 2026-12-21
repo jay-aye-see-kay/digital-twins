@@ -31,9 +31,10 @@ func checkRunPath(repo string, id int64) string {
 }
 
 // checkRunModel is a check run as GraphQL shows it; repo is its
-// repository's full name. detailsUrl is the one given, else the App's
-// homepage, as REST's details_url (believed, C11). url and permalink are
-// its page, as REST's html_url (believed). Its suite, repository,
+// repository's full name. detailsUrl is the one given, else an Actions
+// job's page or the App's homepage, as REST's details_url (believed, C11).
+// url and permalink are its page, as REST's html_url: an Actions job's is
+// under its workflow run (believed, card 146). Its suite, repository,
 // annotations and steps are read when asked for.
 func checkRunModel(run prproj.CheckRun, repo string) (*model.CheckRun, error) {
 	status := model.CheckStatusState(strings.ToUpper(string(run.Status)))
@@ -44,11 +45,19 @@ func checkRunModel(run prproj.CheckRun, repo string) (*model.CheckRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	path := checkRunPath(repo, run.ID)
+	if run.WorkflowRunID != 0 {
+		path = actionsJobPath(repo, run.WorkflowRunID, run.ID)
+	}
 	details := run.DetailsURL
-	if details == nil {
+	switch {
+	case details != nil:
+	case run.WorkflowRunID != 0: // an Actions job links to its page (believed)
+		u := webURL + strings.TrimPrefix(path, "/")
+		details = &u
+	default:
 		details = run.App.URL
 	}
-	path := checkRunPath(repo, run.ID)
 	return &model.CheckRun{
 		ID: run.NodeID(), DatabaseID: intp(run.ID), Name: run.Name, Status: status, Conclusion: conclusion,
 		StartedAt: optionalTimestamp(run.StartedAt), CompletedAt: optionalTimestamp(run.CompletedAt),
@@ -117,8 +126,7 @@ func (cr checkRunResolver) Repository(ctx context.Context, obj *model.CheckRun) 
 // (believed, C10), with positional cursors. blobUrl is the file's page at
 // the run's commit, its path escaped as a pull request file's blob_url is
 // (believed: REST's blob_href is an API link to the blob instead).
-// Annotations have no ID of their own, so databaseId and fullDatabaseId
-// are not implemented.
+// fullDatabaseId is the annotation's own 64-bit ID; databaseId is deprecated.
 func (cr checkRunResolver) Annotations(ctx context.Context, obj *model.CheckRun, after, before *string, first, last *int) (*model.CheckAnnotationConnection, error) {
 	run, repo, err := cr.r.checkRunOf(ctx, obj.ID)
 	if err != nil {
@@ -139,6 +147,7 @@ func (cr checkRunResolver) Annotations(ctx context.Context, obj *model.CheckRun,
 				return nil, fmt.Errorf("%w: annotation level %q", ErrUnexpected, a.Level)
 			}
 			return &model.CheckAnnotation{
+				FullDatabaseID:  new(strconv.FormatInt(a.ID, 10)),
 				AnnotationLevel: &level, BlobURL: blob + url.PathEscape(a.Path), Path: a.Path,
 				Message: a.Message, Title: a.Title, RawDetails: a.RawDetails,
 				Location: &model.CheckAnnotationSpan{
@@ -149,30 +158,20 @@ func (cr checkRunResolver) Annotations(ctx context.Context, obj *model.CheckRun,
 		}))
 }
 
-// Steps are an Actions job's steps. Every run the twin has is an App's,
-// made through the checks API, which takes no steps, so the list is empty
-// (believed; Actions' jobs are card 146's).
-func (cr checkRunResolver) Steps(ctx context.Context, obj *model.CheckRun, after, before *string, first, last, _ *int) (*model.CheckStepConnection, error) {
-	if _, _, err := cr.r.checkRunOf(ctx, obj.ID); err != nil {
-		return nil, err
-	}
-	return serveConn(ctx, prArgs(first, last, after, before, "steps"), true,
-		func(p projection.PageArgs) (projection.Paged[model.CheckStep], error) {
-			return projection.PaginatePositions([]model.CheckStep{}, p)
-		},
-		plainConn[model.CheckStepEdge, model.CheckStepConnection](infallible(func(s model.CheckStep) *model.CheckStep { return &s })))
-}
-
-// checkSuiteModel is a check suite as GraphQL shows it; repo is its
-// repository's full name. workflowRun is null: only GitHub Actions' suites
-// have one, and the twin has none until card 146. Its App, branch, runs,
-// commit, pull requests and repository are read when asked for.
+// checkSuiteModel is a check suite as GraphQL shows it. workflowRun is the
+// workflow run a GitHub Actions suite is (card 146), and null for
+// another App's suite. Its App, branch, runs, commit, pull requests and
+// repository are read when asked for.
 func checkSuiteModel(s prproj.CheckSuite) (*model.CheckSuite, error) {
 	out := &model.CheckSuite{
 		ID: s.NodeID(), DatabaseID: intp(s.ID),
 		CreatedAt: timestamp(s.CreatedAt), UpdatedAt: timestamp(s.UpdatedAt),
-		WorkflowRun: nil,
 	}
+	if s.WorkflowRun != nil {
+		out.WorkflowRun = workflowRunModel(*s.WorkflowRun, out)
+	}
+	out.ResourcePath = checkSuitePath(s)
+	out.URL = webURL + strings.TrimPrefix(out.ResourcePath, "/")
 	if err := suiteState(s, out); err != nil {
 		return nil, err
 	}

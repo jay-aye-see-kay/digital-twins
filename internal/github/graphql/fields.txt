@@ -1994,8 +1994,10 @@ StatusContext.commit
 # Card 142: the status check rollup, check runs and suites, whoever made
 # them (docs/checks.md). StatusContext.isRequired and CheckRun.isRequired
 # wait for card 144; CheckSuite.push, CheckRun.deployment and
-# pendingDeploymentRequest, CheckAnnotation's IDs and CheckStep's fields are
-# not modelled.
+# pendingDeploymentRequest and CheckStep's fields are not modelled.
+# CheckAnnotation.databaseId is deprecated.
+# pendingDeploymentRequest and CheckAnnotation's IDs are not modelled;
+# CheckStep's fields are card 146's.
 Commit.statusCheckRollup
 PullRequest.statusCheckRollup
 Status.combinedContexts
@@ -2044,6 +2046,7 @@ CheckAnnotationEdge.cursor
 CheckAnnotationEdge.node
 CheckAnnotation.annotationLevel
 CheckAnnotation.blobUrl
+CheckAnnotation.fullDatabaseId
 CheckAnnotation.path
 CheckAnnotation.location
 CheckAnnotation.message
@@ -2061,6 +2064,8 @@ CheckStepEdge.cursor
 CheckStepEdge.node
 CheckSuite.id
 CheckSuite.databaseId
+CheckSuite.url
+CheckSuite.resourcePath
 CheckSuite.app
 CheckSuite.commit
 CheckSuite.repository
@@ -2097,3 +2102,79 @@ ProjectV2ItemConnection.edges
 ProjectV2ItemConnection.nodes
 ProjectV2ItemConnection.pageInfo
 ProjectV2ItemConnection.totalCount
+
+# Card 144: a branch's rule (review_rule_set and branch_checks_rule_set,
+# seeded) and isRequired (docs/checks.md "Required checks"). The rest of
+# BranchProtectionRule is milestone 6's.
+StatusContext.isRequired
+CheckRun.isRequired
+Ref.branchProtectionRule
+Repository.branchProtectionRules
+BranchProtectionRuleConnection.edges
+BranchProtectionRuleConnection.nodes
+BranchProtectionRuleConnection.pageInfo
+BranchProtectionRuleConnection.totalCount
+BranchProtectionRuleEdge.cursor
+BranchProtectionRuleEdge.node
+BranchProtectionRule.id
+BranchProtectionRule.databaseId
+BranchProtectionRule.pattern
+BranchProtectionRule.requiresStatusChecks
+BranchProtectionRule.requiresStrictStatusChecks
+BranchProtectionRule.requiredStatusCheckContexts
+BranchProtectionRule.requiredStatusChecks
+BranchProtectionRule.requiresApprovingReviews
+BranchProtectionRule.requiredApprovingReviewCount
+BranchProtectionRule.dismissesStaleReviews
+BranchProtectionRule.matchingRefs
+BranchProtectionRule.repository
+RequiredStatusCheckDescription.app
+RequiredStatusCheckDescription.context
+# Card 143: the check mutations, on cards 140 and 141's events
+# (docs/checks.md).
+Mutation.createCheckRun
+CreateCheckRunPayload.checkRun
+CreateCheckRunPayload.clientMutationId
+Mutation.updateCheckRun
+UpdateCheckRunPayload.checkRun
+UpdateCheckRunPayload.clientMutationId
+Mutation.createCheckSuite
+CreateCheckSuitePayload.checkSuite
+CreateCheckSuitePayload.clientMutationId
+Mutation.rerequestCheckSuite
+RerequestCheckSuitePayload.checkSuite
+RerequestCheckSuitePayload.clientMutationId
+Mutation.updateCheckSuitePreferences
+UpdateCheckSuitePreferencesPayload.clientMutationId
+UpdateCheckSuitePreferencesPayload.repository
+# Card 146: GitHub Actions as a check source: an Actions suite's workflow run
+# and workflow, and a job's steps (docs/checks.md). Workflow.runs and
+# WorkflowRun's deployments and file are the Actions milestone's.
+CheckStep.completedAt
+CheckStep.conclusion
+CheckStep.externalId
+CheckStep.name
+CheckStep.number
+CheckStep.secondsToCompletion
+CheckStep.startedAt
+CheckStep.status
+Workflow.createdAt
+Workflow.databaseId
+Workflow.id
+Workflow.name
+Workflow.resourcePath
+Workflow.state
+Workflow.updatedAt
+Workflow.url
+WorkflowRun.checkSuite
+WorkflowRun.createdAt
+WorkflowRun.databaseId
+WorkflowRun.displayTitle
+WorkflowRun.event
+WorkflowRun.id
+WorkflowRun.resourcePath
+WorkflowRun.runAttempt
+WorkflowRun.runNumber
+WorkflowRun.updatedAt
+WorkflowRun.url
+WorkflowRun.workflow

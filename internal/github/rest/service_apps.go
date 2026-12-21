@@ -15,7 +15,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -65,13 +64,22 @@ func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
 	for _, name := range sortedKeys(a.Permissions) {
 		perms.set(name, a.Permissions[name])
 	}
-	o := newObj().set("id", a.ID).set("slug", a.Slug).set("node_id", ids.Node(ids.App, a.ID)).
-		set("client_id", a.ClientID).set("owner", x.simpleUser(a.Owner)).set("name", a.Name).
+	// A registered App subscribes to no events: the twin has no webhooks
+	// (a documented constant). A built-in App's are its published ones.
+	events := a.Events
+	if events == nil {
+		events = []string{}
+	}
+	o := newObj().set("id", a.ID).set("slug", a.Slug).set("node_id", a.NodeID())
+	if a.ClientID != "" { // a built-in App's isn't known (believed present on GitHub; card 147 captures it)
+		o.set("client_id", a.ClientID)
+	}
+	o.set("owner", x.simpleUser(a.Owner)).set("name", a.Name).
 		set("description", optString(a.Description)).set("external_url", *a.URL).
 		set("html_url", webURL+"apps/"+a.Slug).
 		set("created_at", timestamp(a.CreatedAt)).set("updated_at", timestamp(a.UpdatedAt)).
 		set("permissions", perms).
-		set("events", []string{}) // documented constant: the twin has no webhooks
+		set("events", events)
 	if count != nil {
 		o.set("installations_count", *count)
 	}

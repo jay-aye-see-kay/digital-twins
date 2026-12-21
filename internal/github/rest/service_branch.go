@@ -44,12 +44,34 @@ func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r or
 	return b, nil
 }
 
-// protection is a branch's protection as the model has it: enabled when the
-// branch has review rules, and status checks off, which the model has none
-// of (captured: git-rest 253 for a protected branch, 298 otherwise).
-func protection(protected bool) *obj {
-	return newObj().set("enabled", protected).
-		set("required_status_checks", newObj().set("checks", []any{}).set("contexts", []any{}).set("enforcement_level", "off"))
+// branchProtection summarizes the branch's rule on the branch endpoints.
+// Without a checks rule the level is off (git-rest 253 and 298). With
+// checks it is non_admins, reflecting the model's admin bypass (believed).
+// This summary schema has no strict field.
+func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.Branches, name string) (*obj, error) {
+	protected := b.Protected[name]
+	var rule prproj.BranchRule
+	if protected {
+		var err error
+		rule, _, err = s.pulls.BranchRule(ctx, v, b.RepoID, name)
+		if err != nil {
+			return nil, fmt.Errorf("branch %s protection: %w", name, err)
+		}
+	}
+	level := "off"
+	if rule.Checks {
+		level = "non_admins"
+	}
+	checks := make([]*obj, 0, len(rule.Required))
+	for _, c := range rule.Required {
+		var appID any
+		if c.App != nil {
+			appID = c.App.ID
+		}
+		checks = append(checks, newObj().set("context", c.Context).set("app_id", appID))
+	}
+	return newObj().set("enabled", protected).set("required_status_checks",
+		newObj().set("checks", checks).set("contexts", rule.Contexts()).set("enforcement_level", level)), nil
 }
 
 // ReposListBranches is GET /repos/{owner}/{repo}/branches: the branches by
@@ -95,12 +117,9 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 	var objs []*obj
 	for i := args.Offset; i < len(names) && i < args.Offset+args.Size; i++ {
 		name := names[i]
-		tip, _ := b.Store.Tip(name)
-		o := newObj().set("name", name).
-			set("commit", newObj().set("sha", tip.SHA).set("url", x.repoAPI(r.FullName())+"/commits/"+tip.SHA)).
-			set("protected", b.Protected[name])
-		if showProtection {
-			o.set("protection", protection(b.Protected[name])).set("protection_url", x.repoAPI(r.FullName())+"/branches/"+name+"/protection")
+		o, err := s.shortBranch(ctx, v, b, x.repoAPI(r.FullName()), name, showProtection)
+		if err != nil {
+			return nil, err
 		}
 		objs = append(objs, o)
 	}
@@ -110,6 +129,22 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 	}
 	link := x.link(fmt.Sprintf("/repositories/%d/branches", r.ID), pg, len(names))
 	return &oas.ReposListBranchesOKHeaders{Link: optLink(link), Response: items}, nil
+}
+
+// shortBranch is a branch as the list endpoint shows it.
+func (s *service) shortBranch(ctx context.Context, v auth.Viewer, b prproj.Branches, repoURL, name string, showProtection bool) (*obj, error) {
+	tip, _ := b.Store.Tip(name)
+	o := newObj().set("name", name).
+		set("commit", newObj().set("sha", tip.SHA).set("url", repoURL+"/commits/"+tip.SHA)).
+		set("protected", b.Protected[name])
+	if showProtection {
+		p, err := s.branchProtection(ctx, v, b, name)
+		if err != nil {
+			return nil, err
+		}
+		o.set("protection", p).set("protection_url", repoURL+"/branches/"+name+"/protection")
+	}
+	return o, nil
 }
 
 // branchWithProtection is a branch as get-branch and rename-branch show it:
@@ -124,10 +159,14 @@ func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.
 	if err != nil {
 		return nil, err
 	}
+	p, err := s.branchProtection(ctx, v, b, name)
+	if err != nil {
+		return nil, err
+	}
 	self := x.repoAPI(r.FullName()) + "/branches/" + name
 	o := newObj().set("name", name).set("commit", c).
 		set("_links", newObj().set("html", webURL+r.FullName()+"/tree/"+name).set("self", self)).
-		set("protected", b.Protected[name]).set("protection", protection(b.Protected[name])).
+		set("protected", b.Protected[name]).set("protection", p).
 		set("protection_url", self+"/protection")
 	var out oas.BranchWithProtection
 	if err := decodeInto(o, &out); err != nil {

@@ -12,7 +12,8 @@ func appAuthTables() []string {
 		// whether it is public (anyone sees it, any organisation installs it).
 		`CREATE TABLE app_details (
 		app_id INTEGER PRIMARY KEY REFERENCES apps (id) ON DELETE NO ACTION,
-		client_id TEXT NOT NULL UNIQUE,
+		-- NULL for a built-in App whose client ID isn't known
+		client_id TEXT UNIQUE,
 		url TEXT,
 		public_key TEXT,
 		permissions_told INTEGER NOT NULL,

@@ -17,7 +17,9 @@ type App struct {
 	Slug, Name  string
 	Description *string
 	// Owner is the user or organisation that owns it.
-	Owner    Actor
+	Owner Actor
+	// ClientID is "" for a built-in App whose client ID the twin doesn't
+	// know (GitHub Actions'), which the APIs leave out or refuse.
 	ClientID string
 	// URL is its homepage, nil if not told.
 	URL *string
@@ -27,7 +29,11 @@ type App struct {
 	Permissions map[string]string
 	// Public is true for a public App: anyone sees it, and any
 	// organisation may install it.
-	Public               bool
+	Public bool
+	// Events are the webhook events a built-in App subscribes to
+	// (builtin_app.go); nil for an App a world registers, which the twin
+	// subscribes to none, as it has no webhooks.
+	Events               []string
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -45,7 +51,7 @@ type Installation struct {
 const appColumns = `ap.id, ap.slug, ap.name, ap.description, o.id, o.kind, o.login, ` + legacyOwner + `, d.client_id, d.url, d.public_key,
 	d.permissions_told, d.public, ap.created_at, ap.updated_at`
 
-const appFrom = ` FROM apps ap JOIN actors o ON o.id = ap.owner_id JOIN app_details d ON d.app_id = ap.id`
+const appFrom = ` FROM apps ap LEFT JOIN actors o ON o.id = ap.owner_id JOIN app_details d ON d.app_id = ap.id`
 
 func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, error) {
 	db, err := r.p.Read(ctx)
@@ -58,13 +64,20 @@ func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, err
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
 		var x row
-		var desc, url, key sql.NullString
+		var desc, url, key, client, ownerKind, ownerLogin sql.NullString
+		var ownerID sql.NullInt64
+		var ownerLegacy sql.NullBool
 		var created, updated string
-		if err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &desc, &x.a.Owner.ID, &x.a.Owner.Kind, &x.a.Owner.Login, &x.a.Owner.Legacy,
-			&x.a.ClientID, &url, &key, &x.told, &x.a.Public, &created, &updated); err != nil {
+		if err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &desc, &ownerID, &ownerKind, &ownerLogin, &ownerLegacy,
+			&client, &url, &key, &x.told, &x.a.Public, &created, &updated); err != nil {
 			return x, scanErr(err)
 		}
 		x.a.Description, x.a.URL, x.a.PublicKey = nullable(desc), nullable(url), nullable(key)
+		x.a.ClientID = client.String
+		x.a.Owner = Actor{ID: ownerID.Int64, Kind: ownerKind.String, Login: ownerLogin.String, Legacy: ownerLegacy.Bool}
+		if !ownerID.Valid {
+			x.a.Owner, x.a.Events = GitHubOrganization(), builtinEvents(x.a.ID)
+		}
 		var err error
 		if x.a.CreatedAt, err = projection.ParseTime(created); err != nil {
 			return x, fmt.Errorf("%w: App created_at: %w", projection.ErrDatabase, err)

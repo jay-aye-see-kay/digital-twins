@@ -1,7 +1,9 @@
 package rest
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -131,5 +133,56 @@ func TestAppPostsCommitStatus(t *testing.T) {
 	o := r.object(t)
 	if u, _ := o["creator"].(map[string]any); u["login"] != "ci[bot]" || u["type"] != "Bot" || !strings.Contains(str(t, o, "avatar_url"), "/in/") {
 		t.Errorf("an App's status: %v", o)
+	}
+}
+
+// A combined status's required (card 144, believed, docs/domain-checks.md
+// C6): by a branch with a rule, whether the rule requires each context; by
+// a SHA, a tag or a branch without a rule, left out, as GitHub's example.
+func TestCombinedStatusRequired(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"CI/Build"}]}}`)
+	main := str(t, f.get(alice, "/repos/acme/api/commits/main").object(t), "sha")
+	for _, c := range []string{"ci/build", "ci/lint"} {
+		wantStatus(t, f.send(http.MethodPost, alice, "/repos/acme/api/statuses/"+main, `{"state":"success","context":"`+c+`"}`), http.StatusCreated, "")
+	}
+	required := func(ref, version string) string {
+		r := f.get(dana, "/repos/acme/api/commits/"+url.PathEscape(ref)+"/status", "X-GitHub-Api-Version", version)
+		wantStatus(t, r, http.StatusOK, "")
+		c := r.object(t)
+		statuses, _ := c["statuses"].([]any)
+		got := make([]string, 0, len(statuses))
+		for _, s := range statuses {
+			s, _ := s.(map[string]any)
+			r, ok := s["required"]
+			if !ok {
+				got = append(got, str(t, s, "context")+"=absent")
+				continue
+			}
+			got = append(got, str(t, s, "context")+"="+fmt.Sprint(r))
+		}
+		return strings.Join(got, " ")
+	}
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		for _, tc := range []struct{ ref, want string }{
+			{"main", "ci/lint=false ci/build=true"},
+			{"heads/main", "ci/lint=false ci/build=true"},
+			{"refs/heads/main", "ci/lint=false ci/build=true"},
+			{main, "ci/lint=absent ci/build=absent"},
+			{"rework-config", "ci/build=absent ci/lint=absent"},
+		} {
+			if got := required(tc.ref, version); got != tc.want {
+				t.Errorf("%s %s: got %q, want %q", version, tc.ref, got, tc.want)
+			}
+		}
+	}
+	// A same-named tag wins over the bare branch name in revision
+	// resolution. Even at the same SHA, the tag doesn't pick up its rule.
+	wantStatus(t, f.send(http.MethodPost, alice, refsPath, `{"ref":"refs/tags/main","sha":"`+main+`"}`), http.StatusCreated, "")
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		if got := required("main", version); got != "ci/lint=absent ci/build=absent" {
+			t.Errorf("%s by tag: %s", version, got)
+		}
 	}
 }

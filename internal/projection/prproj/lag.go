@@ -95,7 +95,9 @@ func holdBefore(ctx context.Context, tx *sql.Tx, id int64, ev eventlog.Event, re
 				before_additions = additions, before_deletions = deletions, before_changed_files = changed_files, before_commit_count = commit_count,
 				before_conflicting = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE conflicting END,
 				before_merge_sha = CASE WHEN mergeable_hidden_until > ?1 THEN shown_merge_sha ELSE test_merge_sha END,
-				before_rebaseable = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE rebaseable END
+				before_rebaseable = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE rebaseable END,
+				before_base_branch = base_branch, before_base_in_head = base_in_head,
+				before_checks_gate = checks_gate, before_checks_behind = checks_behind
 			WHERE id = ?2`, now, id); err != nil {
 			return err
 		}
@@ -140,6 +142,9 @@ const (
 	shownRebaseable = `CASE WHEN ` + lagPending + ` THEN p.before_rebaseable
 		WHEN p.mergeable_hidden_until > ` + projection.ReadNow + ` THEN NULL
 		WHEN i.state = 'closed' AND i.closed_at < ` + projection.ReadNow + ` THEN 0 ELSE p.rebaseable END`
+	// The checks verdicts (gate.go) belong to the same test merge.
+	shownChecksGate   = `CASE WHEN ` + lagPending + ` THEN p.before_checks_gate ELSE p.checks_gate END`
+	shownChecksBehind = `CASE WHEN ` + lagPending + ` THEN p.before_checks_behind ELSE p.checks_behind END`
 )
 
 // shownTables are the tables of a pull request's commits and files a read

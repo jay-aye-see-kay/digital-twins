@@ -24,6 +24,9 @@ type SearchIssue struct {
 	// Labels are the label names, Assignees and Mentions the logins, and
 	// CommentBodies the issue comments' text, in the order they were added.
 	Labels, Assignees, Mentions, CommentBodies []string
+	// RequestedReviewers are the logins asked to review, directly or through
+	// a team visible to the viewer. Populated only for review-requested: searches.
+	RequestedReviewers []string
 	// TypeName is the issue type's name, "" for none.
 	TypeName string
 }
@@ -35,7 +38,7 @@ type SearchIssue struct {
 // read like the delayed updatedAt's, so a read before it doesn't find the
 // issue and one after does. Edits are searchable at once: the twin keeps no
 // earlier version of an issue to show instead.
-func (r *Reader) SearchableIssues(ctx context.Context, v Viewer) ([]SearchIssue, error) {
+func (r *Reader) SearchableIssues(ctx context.Context, v Viewer, withReviewRequests bool) ([]SearchIssue, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return nil, err
@@ -66,6 +69,13 @@ func (r *Reader) SearchableIssues(ctx context.Context, v Viewer) ([]SearchIssue,
 	if err != nil {
 		return nil, err
 	}
+	var reviewers map[int64][]string
+	if withReviewRequests {
+		reviewers, err = e.requestedReviewersByPull(ctx, v)
+		if err != nil {
+			return nil, err
+		}
+	}
 	out := make([]SearchIssue, len(rows))
 	for i, row := range rows {
 		is, err := e.issue(ctx, row)
@@ -73,6 +83,9 @@ func (r *Reader) SearchableIssues(ctx context.Context, v Viewer) ([]SearchIssue,
 			return nil, err
 		}
 		out[i] = SearchIssue{Issue: is, Labels: labels[is.ID], Assignees: assignees[is.ID], Mentions: mentions[is.ID], CommentBodies: comments[is.ID]}
+		if is.Pull != nil {
+			out[i].RequestedReviewers = reviewers[is.Pull.ID]
+		}
 		if t := types[is.ID]; len(t) > 0 {
 			out[i].TypeName = t[0]
 		}
@@ -80,9 +93,42 @@ func (r *Reader) SearchableIssues(ctx context.Context, v Viewer) ([]SearchIssue,
 	return out, nil
 }
 
+// SearchIssueRollupState reads the current head's rollup in the base
+// repository, as PullRequest.statusCheckRollup does (including for forks).
+// A plain issue (nil pull) or a pull without checks or statuses has no state.
+func (r *Reader) SearchIssueRollupState(ctx context.Context, v Viewer, pull *Pull) (RollupState, error) {
+	if pull == nil {
+		return "", nil
+	}
+	ru, err := r.Rollup(ctx, v, pull.RepoID, pull.HeadSHA)
+	if err != nil || ru.Empty() {
+		return "", err
+	}
+	return ru.State()
+}
+
+// requestedReviewersByPull indexes current direct and visible team requests
+// (believed). A parent's membership includes its child teams, as on team reads,
+// but an author cannot be asked to review their own pull request. A search never
+// matches a hidden repository because its issues aren't candidates.
+func (e *env) requestedReviewersByPull(ctx context.Context, v Viewer) (map[int64][]string, error) {
+	return e.namesByIssue(ctx, `WITH RECURSIVE requested_teams(pull_id, team_id) AS (
+		SELECT rr.pull_id, rr.team_id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id
+		WHERE `+orgproj.TeamVisible+`
+		UNION
+		SELECT rt.pull_id, t.id FROM requested_teams rt JOIN teams t ON t.parent_id = rt.team_id
+	)
+	SELECT rr.pull_id, a.login FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
+	UNION
+	SELECT rt.pull_id, a.login FROM requested_teams rt JOIN team_members tm ON tm.team_id = rt.team_id
+	JOIN actors a ON a.id = tm.user_id JOIN issues i ON i.pull_id = rt.pull_id
+	WHERE tm.user_id <> i.author_id
+	ORDER BY 1, 2`, orgproj.TeamVisibleArgs(ctx, v)...)
+}
+
 // namesByIssue runs a query of (issue ID, text) rows and groups the texts by
 // issue, in the query's order.
-func (e *env) namesByIssue(ctx context.Context, query string) (map[int64][]string, error) {
+func (e *env) namesByIssue(ctx context.Context, query string, args ...any) (map[int64][]string, error) {
 	type pair struct {
 		issue int64
 		text  string
@@ -90,7 +136,7 @@ func (e *env) namesByIssue(ctx context.Context, query string) (map[int64][]strin
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair
 		return p, scanErr(rows.Scan(&p.issue, &p.text))
-	}, query)
+	}, query, args...)
 	if err != nil {
 		return nil, err
 	}

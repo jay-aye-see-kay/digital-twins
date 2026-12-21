@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -116,20 +117,23 @@ func (q queryResolver) Search(ctx context.Context, after, before *string, first,
 	if typeArg != model.SearchTypeIssue {
 		return nil, notImplementedArg("search(type: " + string(typeArg) + ")")
 	}
-	parsed, err := search.ParseIssues(query)
+	v := viewerOf(ctx)
+	parsed, err := search.ParseIssues(query, v)
 	if err != nil {
 		return nil, searchFault(err)
 	}
-	v := viewerOf(ctx)
-	all, err := q.r.pulls.SearchableIssues(ctx, v)
-	if err != nil {
-		return nil, fail(err, "Could not resolve to a search result.")
-	}
-	var found []prproj.SearchIssue
-	for _, d := range all {
-		if parsed.Match(d) {
-			found = append(found, d)
+	if err := parsed.CheckPermissions(ctx); err != nil {
+		if errors.Is(err, auth.ErrIntegration) {
+			return nil, integrationForbidden()
 		}
+		return nil, searchFault(err)
+	}
+	found, err := parsed.Find(ctx, q.r.pulls, v)
+	switch {
+	case errors.Is(err, prproj.ErrRollupState):
+		return nil, notImplementedArg("search(query:) with status: qualifier and " + err.Error())
+	case err != nil:
+		return nil, fail(err, "Could not resolve to a search result.")
 	}
 	sort, order := parsed.Sort()
 	if err := search.SortIssues(found, sort, order); err != nil {

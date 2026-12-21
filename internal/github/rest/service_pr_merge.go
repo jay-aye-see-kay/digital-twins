@@ -35,6 +35,14 @@ import (
 // words; a sha that isn't the head, 409; conflicts, 405; the review rule
 // unmet, 405 with the protected branches article as documentation_url.
 //
+// Card 145 (believed, docs/domain-checks.md C7): the base branch's checks
+// rule refuses after the review rule, 405 with the same article: a required
+// context not passed on the head, `Required status check "build" is
+// expected.` (nothing reported it), `... is in progress.` or `... has
+// failed.`, naming the first in the rule's order; then a strict rule's head
+// without the base's tip, "Head branch is not up to date with the base
+// branch". An admin merges past both, as past the review rule.
+//
 // Believed: an archived repository's 403 is the one every issue write
 // gives; the review rule's plural wording; a method the repository's
 // settings turn off, 405 "Merge commits are not allowed on this
@@ -93,25 +101,7 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 	if err != nil {
 		return nil, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
 	}
-	refusal := func(domain error, docs string) refusalCase {
-		return refusalCase{err: domain, answer: func() error {
-			status, message, _ := prdomain.MergeRefusal(domain, merge.Method, required)
-			return x.failDocs(status, message, docs)
-		}}
-	}
-	cs, err := s.mergeCauses(ctx, x, v, p, merge, refusals{
-		notAllowed: x.unrecorded("a merge the domain refuses (without write, closed, a draft, or merged already)"),
-		invalid:    x.unrecorded("a merge the domain refuses as invalid"),
-		reference:  x.unrecorded("merging a pull request whose head branch is gone"),
-		cases: []refusalCase{
-			refusal(prdomain.ErrMergeMethod, x.op.docs),
-			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
-			refusal(prdomain.ErrHeadModified, x.op.docs),
-			refusal(prdomain.ErrMergeConflicts, x.op.docs),
-			refusal(prdomain.ErrNotRebaseable, x.op.docs),
-			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
-		},
-	})
+	cs, err := s.mergeCauses(ctx, x, v, p, merge, mergeWriteRefusals(x, merge, required))
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +116,30 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		return nil, fmt.Errorf("%w: %s#%d", errMergeUnread, p.Repository.FullName(), p.Number)
 	}
 	return mergeResult(got.MergeCommit.SHA), nil
+}
+
+func mergeWriteRefusals(x *exchange, merge prdomain.PRMerged, required int) refusals {
+	refusal := func(domain error, docs string) refusalCase {
+		return refusalCase{err: domain, detail: func(err error) error {
+			status, message, _ := prdomain.MergeRefusal(err, merge.Method, required)
+			return x.failDocs(status, message, docs)
+		}}
+	}
+	return refusals{
+		notAllowed: x.unrecorded("a merge the domain refuses (without write, closed, a draft, or merged already)"),
+		invalid:    x.unrecorded("a merge the domain refuses as invalid"),
+		reference:  x.unrecorded("merging a pull request whose head branch is gone"),
+		cases: []refusalCase{
+			refusal(prdomain.ErrMergeMethod, x.op.docs),
+			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
+			refusal(prdomain.ErrHeadModified, x.op.docs),
+			refusal(prdomain.ErrMergeConflicts, x.op.docs),
+			refusal(prdomain.ErrNotRebaseable, x.op.docs),
+			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
+			refusal(prdomain.ErrChecksRequired, docsProtectedBranches),
+			refusal(prdomain.ErrBehind, docsProtectedBranches),
+		},
+	}
 }
 
 // mergeCauses are a merge's causes (pullwrite.MergeCauses) with the merge's

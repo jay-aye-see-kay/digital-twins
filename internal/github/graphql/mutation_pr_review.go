@@ -71,9 +71,9 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 	}
 	switch state {
 	case prdomain.Approved:
-		rf.cases = []refusalCase{{prdomain.ErrOwnPull, func() error { return unprocessable("%s", msgOwnApproval) }}}
+		rf.cases = []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error { return unprocessable("%s", msgOwnApproval) }}}
 	case prdomain.ChangesRequested:
-		rf.cases = []refusalCase{{prdomain.ErrOwnPull, func() error { return unprocessable("%s", msgOwnChanges) }}}
+		rf.cases = []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error { return unprocessable("%s", msgOwnChanges) }}}
 	case prdomain.Commented:
 	}
 	return rf

@@ -1,7 +1,9 @@
 package rest
 
 import (
+	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -46,6 +48,58 @@ func TestBranchReads(t *testing.T) {
 		t.Errorf("main: %s", one.Raw)
 	}
 	wantStatus(t, f.get(world.Dana, "/repos/acme/api/branches/no-such-branch"), http.StatusNotFound, "Branch not found")
+}
+
+// TestBranchRequiredStatusChecks checks the branch summaries in both REST
+// versions, including the rename response and the review-only baseline.
+func TestBranchRequiredStatusChecks(t *testing.T) {
+	t.Parallel()
+	const path = "/repos/acme/api/branches"
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			f := newBase(t)
+			h := []string{"X-GitHub-Api-Version", version}
+			app := f.get(world.Owner, "/apps/"+world.App, h...)
+			wantStatus(t, app, http.StatusOK, "")
+			appID, ok := app.object(t)["id"].(float64)
+			if !ok {
+				t.Fatalf("no App ID: %s", app.Raw)
+			}
+			f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"fix-typo","strict":true,"checks":[{"context":"ci/lint"},{"context":"ci/build","app_id":%.0f}]}}`, appID))
+
+			checks := map[string]any{
+				"enforcement_level": "non_admins",
+				"contexts":          []any{"ci/lint", "ci/build"},
+				"checks": []any{
+					map[string]any{"context": "ci/lint", "app_id": nil},
+					map[string]any{"context": "ci/build", "app_id": appID},
+				},
+			}
+			assertProtection := func(b map[string]any, name string, want map[string]any) {
+				t.Helper()
+				p := sub(t, b, "protection")
+				if b["name"] != name || b["protected"] != true || p["enabled"] != true || !reflect.DeepEqual(p["required_status_checks"], want) {
+					t.Errorf("%s: name %v, protected %v, protection %v; want enabled with %v", name, b["name"], b["protected"], p, want)
+				}
+			}
+			list := f.get(world.Owner, path+"?protected=true", h...)
+			wantStatus(t, list, http.StatusOK, "")
+			branches := list.list(t)
+			if len(branches) != 2 {
+				t.Fatalf("protected list: %s", list.Raw)
+			}
+			assertProtection(branches[0], "fix-typo", checks)
+			assertProtection(branches[1], "main", map[string]any{"enforcement_level": "off", "contexts": []any{}, "checks": []any{}})
+
+			get := f.get(world.Dana, path+"/fix-typo", h...)
+			wantStatus(t, get, http.StatusOK, "")
+			assertProtection(get.object(t), "fix-typo", checks)
+			renamed := f.send(http.MethodPost, world.Owner, path+"/fix-typo/rename", `{"new_name":"checked"}`, h...)
+			wantStatus(t, renamed, http.StatusCreated, "")
+			assertProtection(renamed.object(t), "checked", checks)
+		})
+	}
 }
 
 // TestBranchWrites: a rename, the old name's 301, a merge and its

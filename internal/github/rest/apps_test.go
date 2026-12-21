@@ -45,6 +45,19 @@ func (f *fixture) clientID(t *testing.T) string {
 	return id
 }
 
+// TestActionsBotUserLookup records the twin's shared-ID model, not an
+// observation of GitHub. Unlike lookup by login, lookup by ID excludes bots.
+func TestActionsBotUserLookup(t *testing.T) {
+	f := newBase(t)
+	r := f.get(anon, "/users/"+orgdomain.ActionsBot)
+	wantStatus(t, r, http.StatusOK, "")
+	bot := r.object(t)
+	if bot["login"] != orgdomain.ActionsBot || bot["type"] != "Bot" || bot["id"] != float64(orgdomain.ActionsAppID) {
+		t.Errorf("Actions bot: %v", bot)
+	}
+	wantStatus(t, f.get(anon, fmt.Sprintf("/user/%d", orgdomain.ActionsAppID)), http.StatusNotFound, "Not Found")
+}
+
 // TestAnAppAuthenticatesAndReads is a consumer's whole flow, as GitHub's docs
 // describe it: a JWT for the App, its installation found, an installation
 // token made with it, a read with the token, and the token revoked.

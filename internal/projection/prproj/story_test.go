@@ -75,7 +75,7 @@ func tellStory(step time.Duration) *story.World {
 	api := w.Repo("acme/api").By("alice")
 	api.Label("feature", "", "") // "bug" is a default label
 	v1 := api.Milestone("v1")
-	api.RequireReviews("main", 1, true)
+	api.RequireReviews("main", 1, true).RequireChecks("main", true, prdomain.RequiredCheck{Context: "ci/build"})
 	firstPull(api, v1)
 	closedAndLocked(api)
 	forcePushed(api)

@@ -65,19 +65,26 @@ func refSubjects(c cast) []string {
 }
 
 // Branches (card 110): REST's repos/list-branches and repos/get-branch
-// against the same refs under refs/heads/, by name and tip. GraphQL's Ref has
-// branchProtectionRule for protected, which the twin doesn't serve.
+// against the same refs under refs/heads/, by name and tip.
 var branchCols = []column{
 	{name: "name", rest: "name", gql: "name"},
 	{name: "tip", rest: "commit.sha", gql: "target.oid"},
 }
 
-var branchesOnlyREST = []reasoned{
-	{"commit.url", "an API URL"},
-	{"protected", "GraphQL's Ref.branchProtectionRule, which the twin doesn't serve (branch protection's writes are later)"},
-	{"protection", "the rules an admin sees, REST's alone"},
+var branchProtectionCols = []column{
+	{name: "name", rest: "name", gql: "name"},
+	{name: "protected", rest: "protected", gql: "branchProtectionRule.id", gqlMap: func(v any) any { return v != nil }},
+}
+
+var branchSummaryOnlyREST = []reasoned{
+	{"protection", "REST's embedded summary does not expose the seeded review or required-check configuration"},
 	{"protection_url", "an API URL"},
 }
+
+var branchesOnlyREST = append(slices.Clone(branchSummaryOnlyREST),
+	reasoned{"commit.url", "an API URL"},
+	reasoned{"protected", "compared by the branch protection entity; the reader installation can read the branch, but not its GraphQL rule"},
+)
 
 var branchOnlyREST = append(slices.Clone(branchesOnlyREST),
 	reasoned{"commit", "compared by its SHA; the rest is the commit, which the commit entity compares"},
@@ -121,8 +128,10 @@ func refEntities() []entity {
 	}
 }
 
+const branchesByName = `refPrefix: "refs/heads/", orderBy: {field: ALPHABETICAL, direction: ASC}`
+
 // branchEntities are a repository's branches and one branch by name (card
-// 110), against the refs under refs/heads/.
+// 110), against the refs under refs/heads/, plus their protection (144).
 func branchEntities() []entity {
 	return []entity{
 		{
@@ -132,7 +141,21 @@ func branchEntities() []entity {
 				return restMany(c, v, "/repos/"+s+"/branches", branchCols)
 			},
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
-				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "refs", args: `refPrefix: "refs/heads/", orderBy: {field: ALPHABETICAL, direction: ASC}`}, branchCols)
+				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "refs", args: branchesByName}, branchCols)
+			},
+		},
+		{
+			name: "branch protection", ops: []string{"repos/list-branches"}, nodeType: "Ref",
+			columns: branchProtectionCols, subjects: repos,
+			restOnly: append(slices.Clone(branchSummaryOnlyREST), reasoned{"commit", "compared by the repository branches entity"}),
+			// The reader installation lacks administration:read. Keep its
+			// branch name/tip reads in the repository branches entity above.
+			viewers: func(v world.Viewer) bool { return !isBot(v) },
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				return restMany(c, v, "/repos/"+s+"/branches", branchProtectionCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "refs", args: branchesByName}, branchProtectionCols)
 			},
 		},
 		{

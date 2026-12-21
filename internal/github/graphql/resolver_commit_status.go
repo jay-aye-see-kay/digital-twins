@@ -19,7 +19,7 @@ import (
 
 func (r *Resolver) Status() exec.StatusResolver { return statusResolver{r: r} }
 
-func (r *Resolver) StatusContext() exec.StatusContextResolver { return statusContextResolver{} }
+func (r *Resolver) StatusContext() exec.StatusContextResolver { return statusContextResolver{r: r} }
 
 // Status is the commit's statuses combined: null when it has none (believed,
 // docs/domain-checks.md C3), else the combined state and the latest status
@@ -90,7 +90,10 @@ func (statusResolver) Context(_ context.Context, obj *model.Status, name string)
 	return nil, nil //nolint:nilnil // no status has that context
 }
 
-type statusContextResolver struct{ UnimplementedStatusContext }
+type statusContextResolver struct {
+	UnimplementedStatusContext
+	r *Resolver
+}
 
 // AvatarURL is its creator's avatar: a user's, or for an App's bot the
 // App's (believed, as REST's avatar_url).

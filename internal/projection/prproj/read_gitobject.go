@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
@@ -45,15 +46,33 @@ func (r *Reader) GitObjects(ctx context.Context, v Viewer, repo string) (GitObje
 // object, else a ref under refs/, refs/tags/ or refs/heads/, in git's
 // order (gitrevisions(7); the tag and refs/ forms believed).
 func (g GitObjects) Resolve(name string) (gitmodel.Object, bool) {
+	o, _, ok := g.resolve(name)
+	return o, ok
+}
+
+// BranchNamed returns the branch name only when the winning ref in Resolve
+// names a branch, not when a SHA or another ref points to the same commit.
+func (g GitObjects) BranchNamed(name string) (string, bool) {
+	_, ref, ok := g.resolve(name)
+	branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
+	if !ok || !isBranch {
+		return "", false
+	}
+	return branch, true
+}
+
+// resolve also returns the full ref that won, empty for an object ID.
+func (g GitObjects) resolve(name string) (gitmodel.Object, string, bool) {
 	if o, ok := g.Store.Object(name); ok {
-		return o, true
+		return o, "", true
 	}
 	for _, ref := range []string{name, "refs/" + name, "refs/tags/" + name, gitmodel.HeadsPrefix + name} {
 		if sha, ok := g.Store.Ref(ref); ok {
-			return g.Store.Object(sha)
+			o, found := g.Store.Object(sha)
+			return o, ref, found
 		}
 	}
-	return gitmodel.Object{}, false
+	return gitmodel.Object{}, "", false
 }
 
 // Tag is an annotated tag as the GraphQL API reads it: its name, message as

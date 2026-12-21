@@ -131,6 +131,23 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		// accepts (X-Accepted-OAuth-Scopes, captured), as Team.invitations
 		// mirrors REST's.
 		"Organization.issueTypes": issueTypeReadScopes,
+		// Card 107: the ref mutations, repo as REST's ref writes (believed).
+		"Mutation.createRef":  repoScopes,
+		"Mutation.updateRef":  repoScopes,
+		"Mutation.updateRefs": repoScopes,
+		"Mutation.deleteRef":  repoScopes,
+		// Card 143: a user's check writes, a suite's rerequest and the
+		// preferences, as REST's (believed: they check repo or public_repo
+		// for a user). Creating or updating a run or a suite is an App's
+		// alone, and an App has no scopes.
+		"Mutation.rerequestCheckSuite":         repoScopes,
+		"Mutation.updateCheckSuitePreferences": repoScopes,
+	}
+	return withScopes(m, issueMutationScopes(), issueLinkAndDraftScopes(), projectFieldScopes())
+}
+
+func issueMutationScopes() map[string][]orgdomain.Scope {
+	return map[string][]orgdomain.Scope{
 		// Card 092: the issue mutations, repo or public_repo, as REST's
 		// issue writes (believed: createIssue's X-Accepted-OAuth-Scopes was
 		// repo, captured, to a token holding it).
@@ -158,13 +175,7 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.replaceActorsForAssignable":    repoScopes,
 		"Mutation.addReaction":                   repoScopes,
 		"Mutation.removeReaction":                repoScopes,
-		// Card 107: the ref mutations, repo as REST's ref writes (believed).
-		"Mutation.createRef":  repoScopes,
-		"Mutation.updateRef":  repoScopes,
-		"Mutation.updateRefs": repoScopes,
-		"Mutation.deleteRef":  repoScopes,
 	}
-	return withScopes(m, issueLinkAndDraftScopes(), projectFieldScopes())
 }
 
 // withScopes is m with the gates of more added.

@@ -122,20 +122,23 @@ func runGit(t *testing.T, dir string, args ...string) string {
 }
 
 // openBehindBase has alice open a pull request adding a file from a new
-// branch, then add another to main, so its test merge holds both: its
-// number.
+// branch, then the owner adds another to protected main. The test merge
+// holds both files. Returns the pull request number.
 func openBehindBase(t *testing.T, alice lifecycleClient) string {
 	t.Helper()
 	tip := alice.object(alice.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)
 	sha := fmt.Sprint(field(t, tip, "object")["sha"])
 	alice.object(alice.do(http.MethodPost, "/repos/acme/api/git/refs", `{"ref":"refs/heads/ci-merge","sha":"`+sha+`"}`), http.StatusCreated)
-	put := func(path, branch string) {
+	put := func(c lifecycleClient, path, branch string) {
+		t.Helper()
 		content := base64.StdEncoding.EncodeToString([]byte(path + "\n"))
-		alice.object(alice.do(http.MethodPut, "/repos/acme/api/contents/"+path, `{"message":"Add `+path+`","content":"`+content+`","branch":"`+branch+`"}`), http.StatusCreated)
+		c.object(c.do(http.MethodPut, "/repos/acme/api/contents/"+path, `{"message":"Add `+path+`","content":"`+content+`","branch":"`+branch+`"}`), http.StatusCreated)
 	}
-	put("ci-head.txt", "ci-merge")
+	put(alice, "ci-head.txt", "ci-merge")
 	opened := alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"CI","head":"ci-merge","base":"main"}`), http.StatusCreated)
-	put("ci-base.txt", "main")
+	owner := alice
+	owner.token = world.Token(world.Owner)
+	put(owner, "ci-base.txt", "main")
 	return fmt.Sprint(opened["number"])
 
 }

@@ -124,6 +124,9 @@ func (p AppPermissionsChanged) check(d *Domain, ev eventlog.Event) error {
 	if a == nil {
 		return fmt.Errorf("%w: App %q", eventlog.ErrReference, p.App)
 	}
+	if err := d.refuseBuiltin(p.App); err != nil {
+		return err
+	}
 	if err := d.requireUserActor(ev); err != nil {
 		return err
 	}
@@ -175,6 +178,9 @@ func (p AppInstalled) check(d *Domain, ev eventlog.Event) error {
 	a := d.apps[fold(p.App)]
 	if a == nil {
 		return fmt.Errorf("%w: App %q", eventlog.ErrReference, p.App)
+	}
+	if err := d.refuseBuiltin(p.App); err != nil {
+		return err
 	}
 	if !a.public && fold(a.owner) != fold(p.Org) {
 		return fmt.Errorf("%w: %s is a private App of %s, which only its owner may install", eventlog.ErrNotAllowed, a.slug, a.owner)

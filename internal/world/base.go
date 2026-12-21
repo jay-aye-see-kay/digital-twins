@@ -29,14 +29,15 @@ const (
 	AppBot        = App + orgdomain.BotSuffix
 	CIApp         = "acme-ci"
 	CIAppBot      = CIApp + orgdomain.BotSuffix
-	RepoAPI       = "acme/api"       // public
-	RepoOps       = "acme/ops"       // private
-	RepoBilling   = "acme/billing"   // private, with an outside collaborator
-	RepoDotfiles  = "frank/dotfiles" // public
-	RepoNotes     = "frank/notes"    // private, alice has write
-	TeamEng       = "engineering"    // acme's closed team: alice maintains, bob is in it
-	TeamPlatform  = "platform"       // engineering's child: mia
-	TeamSecurity  = "security"       // acme's secret team: mia
+	CIWorkflow    = ".github/workflows/ci.yml" // acme/api's GitHub Actions workflow, named CI
+	RepoAPI       = "acme/api"                 // public
+	RepoOps       = "acme/ops"                 // private
+	RepoBilling   = "acme/billing"             // private, with an outside collaborator
+	RepoDotfiles  = "frank/dotfiles"           // public
+	RepoNotes     = "frank/notes"              // private, alice has write
+	TeamEng       = "engineering"              // acme's closed team: alice maintains, bob is in it
+	TeamPlatform  = "platform"                 // engineering's child: mia
+	TeamSecurity  = "security"                 // acme's secret team: mia
 	tokenPrefix   = "fake-token-"
 	installSuffix = "-installation"
 )
@@ -179,7 +180,25 @@ func Base() *story.World {
 	tellPulls(w)
 	tellAccounts(w, acme)
 	tellCIApp(acme)
+	tellActions(w)
 	return w
+}
+
+// tellActions has GitHub Actions run acme/api's CI workflow (card 146) on
+// the head of acme/api#11, the open pull request, twice, as a workflow on
+// both push and pull_request runs: once for alice's push of rework-routes
+// and once for the pull request, each with a build and a lint job that
+// pass. The twin doesn't run workflows: this is what the story says Actions
+// did. main and acme/api#3 are left with no checks, or the ones card 139
+// told. Appended so the IDs before stay put.
+func tellActions(w *story.World) {
+	api := w.Repo(RepoAPI)
+	ci := api.Workflow(CIWorkflow, "CI")
+	head := api.RefSHA("rework-routes")
+	for _, run := range []*story.WorkflowRunRef{ci.Run(head, "push"), ci.Run(head, "pull_request")} {
+		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").Starts().Succeeds()
+		run.Job("lint").Steps("Set up job", "Run golangci-lint", "Complete job").Succeeds()
+	}
 }
 
 // tellAccounts tells what came after the pulls, in the order the cards added

@@ -33,8 +33,8 @@ type cast struct {
 	milestones []string
 	// checkRuns are "owner/name#id", one per creation event plus missing runs.
 	checkRuns []string
-	// checkSuites are "owner/name@ref#id", known from fixture writes even
-	// when the viewer cannot read the ref's runs.
+	// checkSuites are "owner/name@ref#id", from fixture writes and Actions
+	// suite events, even when the viewer cannot read the ref's runs.
 	checkSuites []string
 }
 
@@ -64,12 +64,14 @@ func readCast(e *env) cast {
 			Seq     int64  `json:"seq"`
 			Type    string `json:"type"`
 			Payload struct {
-				Login string `json:"login"`
-				Owner string `json:"owner"`
-				Name  string `json:"name"`
-				Repo  string `json:"repo"`
-				Org   string `json:"org"` // a team's; Name is its (new) name
-				To    string `json:"to"`  // a transferred issue's repository
+				Login       string    `json:"login"`
+				Owner       string    `json:"owner"`
+				Name        string    `json:"name"`
+				Repo        string    `json:"repo"`
+				Org         string    `json:"org"` // a team's; Name is its (new) name
+				To          string    `json:"to"`  // a transferred issue's repository
+				HeadSHA     string    `json:"head_sha"`
+				WorkflowRun *struct{} `json:"workflow_run"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
@@ -97,6 +99,11 @@ func readCast(e *env) cast {
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
 		case "check_run_created":
 			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+		case "check_suite_created":
+			if p := ev.Payload; p.WorkflowRun != nil {
+				// A suite belongs to the triggering commit, even if its branch moves.
+				c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.HeadSHA, ids.Child(ev.Seq, 1)))
+			}
 		case "issue_transferred":
 			numbers[ev.Payload.To]++
 			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.To, numbers[ev.Payload.To]))

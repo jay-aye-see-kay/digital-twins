@@ -42,6 +42,8 @@ func TestSearchIssues(t *testing.T) {
 		{"repo:acme/api is:issue sort:created-asc", "[Issue#13 Issue#14]"},
 		{"repo:acme/api is:pr is:open sort:created-asc", "[PullRequest#3 PullRequest#4 PullRequest#7 PullRequest#11]"},
 		{"repo:acme/api is:open label:docs", "[Issue#14]"},
+		{"repo:acme/api is:open is:pr author:@ME", "[PullRequest#11 PullRequest#7 PullRequest#3]"},
+		{"repo:acme/api is:open is:pr -author:@me", "[PullRequest#4]"},
 		{"repo:acme/api is:issue assignee:bob", "[Issue#13]"},
 		{"repo:acme/api is:pr label:docs is:merged", "[PullRequest#10 PullRequest#8 PullRequest#6]"},
 	} {
@@ -56,6 +58,43 @@ func TestSearchIssues(t *testing.T) {
 	s := obj(obj(r.Data)["search"])
 	if s["issueCount"] != 2.0 || s["issueSearchType"] != "LEXICAL" || obj(s["pageInfo"])["hasNextPage"] != true {
 		t.Errorf("counts and page info: %v", s)
+	}
+}
+
+// TestSearchStatusInstallationPermissions treats a search count like a
+// rollup read: a token cannot infer a kind of report it cannot read.
+func TestSearchStatusInstallationPermissions(t *testing.T) {
+	t.Parallel()
+	f := rollupPermissionsFixture(t)
+	const query = `{ search(type: ISSUE, first: 10, query: "repo:acme/api status:failure") { issueCount } }`
+	f.ask(bothCheckReads, query).want(t, `{"search":{"issueCount":1}}`)
+	f.ask(neitherCheckRead, query).wantError(t, "FORBIDDEN", `["search"]`, integrationError)
+	for _, viewer := range []string{checksOnly, statusesOnly} {
+		f.ask(viewer, query).wantError(t, "NOT_IMPLEMENTED", `["search"]`,
+			"not implemented: search(query:) with status: qualifier"+partialRollupError)
+	}
+}
+
+// TestSearchReviewRequested exercises gh pr status's exact search qualifier.
+func TestSearchReviewRequested(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	f.append(`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`)
+	const q = "repo:acme/api state:open review-requested:@me"
+	for _, c := range []struct{ viewer, query, want string }{
+		{world.Bob, q, "[PullRequest#3]"},
+		{world.Alice, q, "[]"},
+		{"", q, "[]"},
+		{world.Alice, "repo:acme/api state:open review-requested:BOB", "[PullRequest#3]"},
+		{world.Bob, "repo:acme/api is:issue review-requested:@me", "[]"},
+	} {
+		if got := searched(t, f.search(c.viewer, c.query, ", first: 10")); got != c.want {
+			t.Errorf("%q as %q: %s, want %s", c.query, c.viewer, got, c.want)
+		}
+	}
+	f.append(`{"actor":"alice","type":"pr_review_request_removed","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`)
+	if got := searched(t, f.search(world.Bob, q, ", first: 10")); got != "[]" {
+		t.Errorf("removed request still found: %s", got)
 	}
 }
 
@@ -95,6 +134,9 @@ func TestSearchIssuesVisibility(t *testing.T) {
 		if got := searched(t, f.search(who, "repo:acme/ops is:pr", ", first: 10")); got != "[]" {
 			t.Errorf("%q found %s in a private repository", who, got)
 		}
+	}
+	if got := searched(t, f.search("", "repo:acme/api is:pr author:@me", ", first: 10")); got != "[]" {
+		t.Errorf("anonymous author:@me found %s", got)
 	}
 	if n := obj(obj(f.search(world.Erin, "repo:acme/ops is:pr", ", first: 10").Data)["search"])["issueCount"]; n != 0.0 {
 		t.Errorf("issueCount %v", n)

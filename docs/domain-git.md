@@ -123,9 +123,11 @@ A repository's contents are its files at a ref (card [111](../tasks/done/111-con
 
 - `file_committed{repo, branch, path, content_base64, sha, message, author, committer}` writes one file: a create without `sha`, an update with the file's blob SHA (another is a 409 "{path} does not match {sha}", none a 422). The author and committer are the caller unless given; dated now whatever date is sent (captured 269).
 - `file_deleted{repo, branch, path, sha, message, author, committer}` removes one. Every delete captured was refused, so its 200 with a null `content` is believed.
-- `branch_committed{repo, branch, expected_head_oid, headline, body, additions, deletions}` is GraphQL's `createCommitOnBranch`: the files added and deleted in one commit on the tip `expectedHeadOid` names, authored by the caller and committed by GitHub. It isn't recorded (`git-graphql`, card 051 part 2): a head that moved, a missing branch, a path changed twice, a deletion of a missing file and a protected branch are not implemented rather than guessed.
+- `branch_committed{repo, branch, expected_head_oid, headline, body, additions, deletions}` is GraphQL's `createCommitOnBranch`: the files added and deleted in one commit on the tip `expectedHeadOid` names, authored by the caller and committed by GitHub. It isn't recorded (`git-graphql`, card 051 part 2): a head that moved, a missing branch, a path changed twice and a deletion of a missing file are not implemented rather than guessed.
 
-A write to a directory, a protected branch or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with card 109's web-flow causes).
+A branch with a review rule or a [required checks rule](checks.md#required-checks-card-144) is protected for all three commands. The twin models the default admin bypass (REST PUT captured in `merge-gate` 048 and `git-rest` 261; believed for DELETE, `createCommitOnBranch` and checks-only rules). It refuses a non-admin write before changing the branch but does not model GitHub's rule-specific error response (`git-rest` 259 captured a review-rule refusal; the protection API and `enforce_admins` are milestone 6's).
+
+A write to a directory or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with card 109's web-flow causes).
 
 Served over REST (`service_contents.go`):
 

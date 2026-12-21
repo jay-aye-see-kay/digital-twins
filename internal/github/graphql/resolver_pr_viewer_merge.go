@@ -154,13 +154,14 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 }
 
 // ViewerCanMergeAsAdmin is whether mergePullRequest would bypass the base
-// branch's review rule for the viewer: an admin (enforce_admins off, the
+// branch's rule (its review part, and its checks part since card 145) for
+// the viewer: an admin (enforce_admins off, the
 // only setting the twin models, prdomain.PRMerged), outside an archived
 // repository, on an open pull request that isn't a draft, whose head branch
 // is there and doesn't conflict with its base (no one bypasses a
 // conflict). False for everyone else, and in each of those cases. Not
-// implemented on a base branch without a review rule: there is nothing to
-// bypass, and whether GitHub then answers true isn't known.
+// implemented on a base branch without a rule: there is nothing to bypass,
+// and whether GitHub then answers true isn't known.
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
@@ -182,7 +183,7 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 		return false, nil
 	}
 	if !br.Protected[p.BaseBranch] {
-		return false, viewerNI(ctx, "on a base branch without a review rule (nothing to bypass)")
+		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
 	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {

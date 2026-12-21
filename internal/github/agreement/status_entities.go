@@ -2,6 +2,7 @@ package agreement
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -32,8 +33,16 @@ var statusContextCols = []column{
 var statusContextOnlyREST = []reasoned{
 	{"id", "a status's database ID: GraphQL's StatusContext has none"},
 	{"url", "an API URL"},
-	{"required", "card 144 serves it, with StatusContext.isRequired"},
 }
+
+// The checks shard gives acme/api#3's base branch both a required and an
+// optional status. REST needs the branch name (not its SHA) to report
+// required, while GraphQL needs the pull request to select that same rule.
+const requiredStatusBranch = world.RepoAPI + "@main"
+
+var requiredStatusCols = append(slices.Clone(statusContextCols),
+	column{name: "required", rest: "required", gql: "isRequired(pullRequestNumber: 3)"},
+)
 
 // combinedStatusCols are the combined status itself: its state, its commit
 // and how many contexts it has.
@@ -94,16 +103,19 @@ func statusEntities() []entity {
 			columns:   statusContextCols, restOnly: statusContextOnlyREST, subjects: statusSubjects,
 			rest: restStatusContexts,
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
-				c.t.Helper()
-				st, raw, failed := gqlCommitStatus(c, v, s, "contexts { "+selection(statusContextCols, false)+" }")
-				if failed != nil {
-					return *failed
-				}
-				out := result{outcome: answered, rows: []fact{}, detail: raw}
-				for _, n := range list(st["contexts"]) {
-					out.rows = append(out.rows, gqlFact(statusContextCols, obj(n), nil))
-				}
-				return out
+				return gqlStatusContexts(c, v, s, statusContextCols)
+			},
+		},
+		{
+			name: "required commit statuses", ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "StatusContext",
+			columns: requiredStatusCols, restOnly: statusContextOnlyREST,
+			subjects: func(cast) []string { return []string{requiredStatusBranch} },
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				repo, branch, _ := strings.Cut(s, "@")
+				return readStatusContexts(c, v, repo, branch, requiredStatusCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlStatusContexts(c, v, s, requiredStatusCols)
 			},
 		},
 		{
@@ -142,15 +154,33 @@ func restStatusContexts(c *client, v world.Viewer, s string, _ variant) result {
 	if failed != nil {
 		return *failed
 	}
-	r := c.get(v, "/repos/"+repo+"/commits/"+sha+"/status?per_page=100")
+	return readStatusContexts(c, v, repo, sha, statusContextCols)
+}
+
+func readStatusContexts(c *client, v world.Viewer, repo, ref string, cols []column) result {
+	c.t.Helper()
+	r := c.get(v, "/repos/"+repo+"/commits/"+ref+"/status?per_page=100")
 	if out := restOutcome(c.t, r); out != answered {
 		return result{outcome: out, detail: r.raw}
 	}
 	out := result{outcome: answered, rows: []fact{}, detail: r.raw}
 	for _, item := range list(obj(r.body)["statuses"]) {
 		o := obj(item)
-		out.rows = append(out.rows, restFact(statusContextCols, o))
+		out.rows = append(out.rows, restFact(cols, o))
 		out.keys = append(out.keys, keysOf(o)...)
+	}
+	return out
+}
+
+func gqlStatusContexts(c *client, v world.Viewer, s string, cols []column) result {
+	c.t.Helper()
+	st, raw, failed := gqlCommitStatus(c, v, s, "contexts { "+selection(cols, false)+" }")
+	if failed != nil {
+		return *failed
+	}
+	out := result{outcome: answered, rows: []fact{}, detail: raw}
+	for _, n := range list(st["contexts"]) {
+		out.rows = append(out.rows, gqlFact(cols, obj(n), nil))
 	}
 	return out
 }

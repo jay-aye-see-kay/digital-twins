@@ -59,8 +59,19 @@ func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.View
 	api := x.checkRunURL(r.FullName(), run.ID)
 	output := newObj().set("title", optString(run.Output.Title)).set("summary", optString(run.Output.Summary)).
 		set("text", optString(run.Output.Text)).set("annotations_count", run.Output.AnnotationsCount).set("annotations_url", api+"/annotations")
+	// An Actions job's page is under its workflow run, and it links there
+	// unless told otherwise (believed, card 146); another App's run links to
+	// the App's homepage (the create body's description).
+	html := webURL + r.FullName() + "/runs/" + strconv.FormatInt(run.ID, 10)
+	if run.WorkflowRunID != 0 {
+		html = webURL + r.FullName() + "/actions/runs/" + strconv.FormatInt(run.WorkflowRunID, 10) + "/job/" + strconv.FormatInt(run.ID, 10)
+	}
 	details := run.DetailsURL
-	if details == nil {
+	switch {
+	case details != nil:
+	case run.WorkflowRunID != 0:
+		details = &html
+	default:
 		details = run.App.URL
 	}
 	var conclusion any
@@ -69,7 +80,7 @@ func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.View
 	}
 	o := newObj().set("id", run.ID).set("head_sha", run.HeadSHA).set("node_id", run.NodeID()).
 		set("external_id", optString(run.ExternalID)).set("url", api).
-		set("html_url", webURL+r.FullName()+"/runs/"+strconv.FormatInt(run.ID, 10)).
+		set("html_url", html).
 		set("details_url", optString(details)).set("status", string(run.Status)).set("conclusion", conclusion).
 		set("started_at", optTimestamp(run.StartedAt)).set("completed_at", optTimestamp(run.CompletedAt)).
 		set("output", output).set("name", run.Name).set("check_suite", newObj().set("id", run.SuiteID)).

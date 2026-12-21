@@ -194,6 +194,7 @@ type app struct {
 	clientID    string
 	permissions map[string]string // nil if not told
 	public      bool
+	builtin     bool // GitHub Actions (builtinApps): in every world, never registered
 }
 
 // Origin is what the initial commit of an auto-initialised repository is made
@@ -237,7 +238,7 @@ func New() *Domain {
 		users:         map[string]*user{},
 		orgs:          map[string]*org{},
 		repos:         map[string]*repo{},
-		apps:          map[string]*app{},
+		apps:          builtinApps(),
 		installations: map[string]*installation{},
 		tokens:        map[string]string{},
 		teams:         map[string]*team{},
@@ -293,6 +294,9 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		return fmt.Errorf("%w: %T is not an organisation event", eventlog.ErrInvalid, ev.Payload)
 	}
 	if err := d.CheckActing(ev); err != nil {
+		return err
+	}
+	if err := reservedActorID(ev); err != nil {
 		return err
 	}
 	return p.check(d, ev)

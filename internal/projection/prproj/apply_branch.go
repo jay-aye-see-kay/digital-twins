@@ -41,7 +41,13 @@ func applyBranchRenamed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	if err := exec(ctx, tx, `UPDATE repos SET default_branch = ? WHERE id = ? AND default_branch = ?`, p.NewName, repoID, p.Branch); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `UPDATE review_rules SET branch = ? WHERE repo_id = ? AND branch = ?`, p.NewName, repoID, p.Branch); err != nil {
+	if err := renameRules(ctx, tx, repoID, p.Branch, p.NewName); err != nil {
+		return err
+	}
+	// While a push is pending, the visible test merge may still use the
+	// old base after a retarget. Follow its renamed rule too.
+	if err := exec(ctx, tx, `UPDATE pulls SET before_base_branch = ? WHERE repo_id = ? AND before_base_branch = ?
+		AND before_visible_at > ? AND `+pullIsOpen, p.NewName, repoID, p.Branch, ts(ev)); err != nil {
 		return err
 	}
 	if err := execOne(ctx, tx, `UPDATE git_branches SET name = ? WHERE repo_id = ? AND name = ?`, p.NewName, repoID, p.Branch); err != nil {

@@ -57,8 +57,14 @@ func searchIssueUnsupported(params oas.SearchIssuesAndPullRequestsParams) string
 // there or can't be seen is the 422 of the other searches.
 func (s *service) SearchIssuesAndPullRequests(ctx context.Context, params oas.SearchIssuesAndPullRequestsParams) (oas.SearchIssuesAndPullRequestsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	q, err := search.ParseIssues(params.Q.Value)
+	q, err := search.ParseIssues(params.Q.Value, v)
 	if err != nil {
+		return nil, x.queryError(err)
+	}
+	if err := q.CheckPermissions(ctx); err != nil {
+		if errors.Is(err, auth.ErrIntegration) {
+			return nil, x.fail(http.StatusForbidden, msgIntegration)
+		}
 		return nil, x.queryError(err)
 	}
 	if what := searchIssueUnsupported(params); what != "" {
@@ -74,15 +80,12 @@ func (s *service) SearchIssuesAndPullRequests(ctx context.Context, params oas.Se
 	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
-	all, err := s.pulls.SearchableIssues(ctx, v)
-	if err != nil {
-		return nil, fmt.Errorf("search issues: %w", err)
-	}
-	var found []prproj.SearchIssue
-	for _, d := range all {
-		if q.Match(d) {
-			found = append(found, d)
-		}
+	found, err := q.Find(ctx, s.pulls, v)
+	switch {
+	case errors.Is(err, prproj.ErrRollupState):
+		return nil, x.notImplemented("status: qualifier with " + err.Error())
+	case err != nil:
+		return nil, x.queryError(err)
 	}
 	sort, order := params.Sort.Value, params.Order.Value
 	if sort == "" {

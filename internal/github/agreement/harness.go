@@ -93,6 +93,7 @@ func newEnvFor(t, owner *testing.T) *env {
 	en := &env{t: t, h: h, tw: tw}
 	if running == "checks" {
 		en.checks = tellCheckRuns(t, en)
+		tellRequiredStatuses(en)
 	}
 	return en
 }

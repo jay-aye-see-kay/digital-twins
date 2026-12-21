@@ -1,5 +1,5 @@
-// Package checks is the agreement suite's shard "checks": its check run
-// entities are compared over REST pending a GraphQL counterpart.
+// Package checks compares check suites, runs, rollups and required statuses
+// across REST and GraphQL, and checks REST-only reads and API version agreement.
 package checks
 
 import (
