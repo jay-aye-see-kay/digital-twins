@@ -21,5 +21,6 @@ fi
 golangci-lint run $(go list ./... | grep -v -E '/internal/github/graphql/(exec|model)$' | sed 's|^github.com/jay-aye-see-kay/digital-twins|.|')
 golangci-lint fmt --diff
 oxfmt --check --disable-nested-config
-go test ./...
+# The full fidelity package can exceed Go's default 10-minute timeout on CI.
+go test -timeout 30m ./...
 mise run fidelity
