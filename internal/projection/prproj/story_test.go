@@ -103,6 +103,7 @@ func tellStory(step time.Duration) *story.World {
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
+	tellCheckRuns(acme, api, scratch)
 	scratch.Delete()
 	return w
 }
@@ -115,6 +116,23 @@ func tellStatuses(api, scratch *story.RepoRef) {
 	api.Status(tip, "CI/Build").By("alice").Description("ok").TargetURL("https://ci.test/1").Success()
 	api.Status(tip, "lint").By("bob").Error()
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
+}
+
+// tellCheckRuns (card 140) installs the ci App, with checks write, and has it
+// run two checks on api's main tip,
+// one queued, started and completed with annotations over two requests, one
+// rerun in the same suite; and one on scratch, which is about to be deleted.
+func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) {
+	acme.App("ci", "CI").Install(map[string]string{"checks": "write", "metadata": "read"})
+	tip := api.RefSHA("main")
+	ci := api.App("ci")
+	out := story.Output("Build failed", "1 error")
+	out.Annotations = []prdomain.CheckAnnotation{story.Annotation("main.go", 3, 3, prdomain.AnnotationFailure, "undefined: x")}
+	build := ci.CheckRun(tip, "build").DetailsURL("https://ci.test/b/1").ExternalID("b1").Queues().Starts().Completes("failure", out)
+	build.Reports(prdomain.CheckOutput{Summary: new("2 errors"), Annotations: []prdomain.CheckAnnotation{story.Annotation("go.mod", 1, 2, prdomain.AnnotationWarning, "old")}})
+	ci.CheckRun(tip, "build").Starts()
+	ci.CheckRun(tip, "lint").Completes("success", story.Output("Clean", "No findings"))
+	scratch.App("ci").CheckRun(scratch.RefSHA("try"), "build").Queues()
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

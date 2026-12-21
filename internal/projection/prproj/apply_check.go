@@ -1,0 +1,242 @@
+package prproj
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// Card 140: check runs, and the suites their first run makes. A run's row
+// holds its state as its events left it (the effective status, the times
+// filled in when not given); whether it reads stale is decided at read time
+// (read_check.go), from stale_at and the read clock. Images and requested
+// actions stay in the events: nothing reads them.
+
+func checkTables() []string {
+	return []string{
+		`CREATE TABLE check_suites (
+		-- id is ids.Child of the event that made it (a run's create, card 140;
+		-- check_suite_created, card 141)
+		id INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
+		head_sha TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		-- moves with its runs (believed)
+		updated_at TEXT NOT NULL
+	) STRICT`,
+		`CREATE INDEX check_suites_by_commit ON check_suites (repo_id, head_sha, app_id, id)`,
+		`CREATE TABLE check_runs (
+		-- id is the sequence of the check_run_created
+		id INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		suite_id INTEGER NOT NULL REFERENCES check_suites (id) ON DELETE CASCADE,
+		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
+		head_sha TEXT NOT NULL,
+		name TEXT NOT NULL,
+		-- as the events left it; completed exactly when it has a conclusion
+		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed')),
+		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
+		started_at TEXT,
+		completed_at TEXT,
+		details_url TEXT,
+		external_id TEXT,
+		output_title TEXT,
+		output_summary TEXT,
+		output_text TEXT,
+		annotations_count INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		-- created_at plus prdomain.CheckRunStaleAfter: from then an
+		-- incomplete run reads completed and stale
+		stale_at TEXT NOT NULL,
+		CHECK ((status = 'completed') = (conclusion IS NOT NULL))
+	) STRICT`,
+		`CREATE INDEX check_runs_by_commit ON check_runs (repo_id, head_sha, id)`,
+		`CREATE INDEX check_runs_by_suite ON check_runs (suite_id, id)`,
+		`CREATE TABLE check_annotations (
+		run_id INTEGER NOT NULL REFERENCES check_runs (id) ON DELETE CASCADE,
+		-- from 1, in the order the run's events gave them
+		pos INTEGER NOT NULL,
+		path TEXT NOT NULL,
+		start_line INTEGER NOT NULL,
+		end_line INTEGER NOT NULL,
+		start_column INTEGER,
+		end_column INTEGER,
+		level TEXT NOT NULL CHECK (level IN ('notice', 'warning', 'failure')),
+		message TEXT NOT NULL,
+		title TEXT,
+		raw_details TEXT,
+		PRIMARY KEY (run_id, pos)
+	) STRICT, WITHOUT ROWID`,
+	}
+}
+
+// applyCheckRunCreated records a run, in its App's suite for the commit,
+// making the suite if it is the first.
+func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunCreated) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	app, err := actorIDOf(ctx, tx, ev.Actor) // an App's bot has its App's ID
+	if err != nil {
+		return err
+	}
+	suite, err := suiteFor(ctx, tx, ev, repo, app, p.HeadSHA)
+	if err != nil {
+		return err
+	}
+	status, conclusion := p.Status, p.Conclusion
+	if status == "" {
+		status = prdomain.CheckQueued
+	}
+	var completed any
+	if conclusion != "" {
+		status, completed = prdomain.CheckCompleted, ts(ev)
+		if p.CompletedAt != nil {
+			completed = projection.FormatTime(*p.CompletedAt)
+		}
+	}
+	started := ts(ev) // believed: a run made without started_at starts when made
+	if p.StartedAt != nil {
+		started = projection.FormatTime(*p.StartedAt)
+	}
+	var title, summary, text *string
+	if p.Output != nil {
+		title, summary, text = p.Output.Title, p.Output.Summary, p.Output.Text
+	}
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, status, conclusion,
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, string(status), null(string(conclusion)),
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev),
+		projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))); err != nil {
+		return err
+	}
+	return annotate(ctx, tx, ev.Seq, p.Output)
+}
+
+// suiteFor is the App's suite for the commit, made now, with the event's
+// child ID, if there is none (believed: one per App per head SHA).
+func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int64, sha string) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`,
+		repo, sha, app).Scan(&id)
+	switch {
+	case err == nil:
+		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), id)
+	case !errors.Is(err, sql.ErrNoRows):
+		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	id = ids.Child(ev.Seq, 1)
+	return id, execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, head_sha, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		id, repo, app, sha, ts(ev), ts(ev))
+}
+
+// annotate appends an output's annotations to a run's.
+func annotate(ctx context.Context, tx *sql.Tx, run int64, out *prdomain.CheckOutput) error {
+	if out == nil || len(out.Annotations) == 0 {
+		return nil
+	}
+	n, err := one[int](ctx, tx, `SELECT annotations_count FROM check_runs WHERE id = ?`, run)
+	if err != nil {
+		return err
+	}
+	for i, a := range out.Annotations {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO check_annotations (run_id, pos, path, start_line, end_line, start_column, end_column,
+			level, message, title, raw_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails); err != nil {
+			return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+		}
+	}
+	return execOne(ctx, tx, `UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
+}
+
+// applyCheckRunUpdated changes the fields an update gives. A conclusion
+// completes the run; completed_at, when not given, is the time it completed
+// (believed), kept if it had already.
+func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+	var suite int64
+	var status string
+	if err := tx.QueryRowContext(ctx, `SELECT suite_id, status FROM check_runs WHERE id = ?`, p.Run).Scan(&suite, &status); err != nil {
+		return fmt.Errorf("%w: check run %d: %w", projection.ErrApply, p.Run, err)
+	}
+	set := map[string]any{}
+	if p.Name != nil {
+		set["name"] = *p.Name
+	}
+	if p.Status != "" {
+		set["status"] = string(p.Status)
+	}
+	if p.Conclusion != "" {
+		set["status"], set["conclusion"] = string(prdomain.CheckCompleted), string(p.Conclusion)
+		if status != string(prdomain.CheckCompleted) {
+			set["completed_at"] = ts(ev)
+		}
+	}
+	if p.CompletedAt != nil {
+		set["completed_at"] = projection.FormatTime(*p.CompletedAt)
+	}
+	if p.StartedAt != nil {
+		set["started_at"] = projection.FormatTime(*p.StartedAt)
+	}
+	if p.DetailsURL != nil {
+		set["details_url"] = *p.DetailsURL
+	}
+	if p.ExternalID != nil {
+		set["external_id"] = *p.ExternalID
+	}
+	if o := p.Output; o != nil {
+		set["output_summary"] = *o.Summary
+		if o.Title != nil {
+			set["output_title"] = *o.Title
+		}
+		if o.Text != nil {
+			set["output_text"] = *o.Text
+		}
+	}
+	if len(set) > 0 {
+		cols := slices.Sorted(maps.Keys(set))
+		args := make([]any, 0, len(cols)+1)
+		for i, col := range cols {
+			args = append(args, set[col])
+			cols[i] = col + " = ?"
+		}
+		// One statement, so the status and conclusion change together.
+		if err := execOne(ctx, tx, `UPDATE check_runs SET `+strings.Join(cols, ", ")+` WHERE id = ?`, append(args, p.Run)...); err != nil {
+			return err
+		}
+	}
+	if err := annotate(ctx, tx, p.Run, p.Output); err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), suite)
+}
+
+// checkHandlers are card 140's event types' applies.
+func checkHandlers() map[eventlog.Type]handler {
+	return map[eventlog.Type]handler{
+		prdomain.TypeCheckRunCreated: handle(applyCheckRunCreated),
+		prdomain.TypeCheckRunUpdated: handle(applyCheckRunUpdated),
+	}
+}
+
+// checkBumpRules are card 140's rows of the bump table: a check run is on a
+// commit, not on a pull request, and moves nothing (believed:
+// docs/domain-checks.md C9).
+func checkBumpRules() map[eventlog.Type]rule {
+	why := "domain-checks.md updatedAt: a check run is the commit's (C9)"
+	return map[eventlog.Type]rule{
+		prdomain.TypeCheckRunCreated: none(projection.Believed, why),
+		prdomain.TypeCheckRunUpdated: none(projection.Believed, why),
+	}
+}

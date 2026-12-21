@@ -294,7 +294,7 @@ func TestAppAndBotReads(t *testing.T) {
 	}
 	r = f.get(world.Owner, "/orgs/acme/installations")
 	wantStatus(t, r, http.StatusOK, "")
-	if got := r.object(t)["total_count"]; got != float64(1) {
+	if got := r.object(t)["total_count"]; got != float64(2) { // acme-reader and acme-ci
 		t.Errorf("total_count %v", got)
 	}
 	wantStatus(t, f.get(world.Alice, "/orgs/acme/installations"), http.StatusNotFound, "Not Found")

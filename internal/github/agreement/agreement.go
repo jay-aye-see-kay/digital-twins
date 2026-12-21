@@ -147,7 +147,12 @@ func checkThen(t *testing.T, steps []step) {
 func AgreementUnderChange(t *testing.T) {
 	t.Helper()
 	t.Parallel()
-	checkThrough(t, underChangeSteps(), shardEntities(t))
+	steps := underChangeSteps()
+	if running == "checks" {
+		// Read traces must notice staleness even though no event or row changes.
+		steps = append(steps, step{name: "unfinished runs go stale", advance: checkRunStaleAge})
+	}
+	checkThrough(t, steps, shardEntities(t))
 }
 
 // AgreementAtTheSameClockTime is TestAgreementAtTheSameClockTime: an event
@@ -216,9 +221,7 @@ func RESTVersionsAgree(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 	en := newEnv(t)
-	// 2026-03-10 isn't a version until the simulated clock reaches its
-	// release date (docs/domain.md, REST API versions).
-	en.advance(70 * 24 * time.Hour)
+	en.prepareRESTVersions()
 	c := readCast(en)
 	en.memo = newMemo() // the state changes no more (memo.go)
 	for _, e := range shardEntities(t) {
@@ -230,4 +233,20 @@ func RESTVersionsAgree(t *testing.T) {
 			compareVersions(t, en, e, c)
 		})
 	}
+}
+
+// prepareRESTVersions moves past the new version's release date and returns
+// the fresh queued run's subject if this shard has check-run fixtures.
+func (en *env) prepareRESTVersions() string {
+	en.t.Helper()
+	// 2026-03-10 isn't a version until the simulated clock reaches its
+	// release date (docs/domain.md, REST API versions).
+	en.advance(70 * 24 * time.Hour)
+	if en.checks.head == "" {
+		return ""
+	}
+	// The older retry is now stale. Queue another on the same ref and suite
+	// so both versions also compare queued rows and their explicit nulls.
+	fresh, _ := queueCheckRun(en.client(en.t, "", 100), world.RepoAPI, "build", en.checks.head)
+	return fresh
 }

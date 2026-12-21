@@ -71,6 +71,9 @@ type refusals struct {
 type refusalCase struct {
 	err    error
 	answer func() error
+	// detail is used instead of answer when the domain's reason is needed
+	// for a named not-implemented response.
+	detail func(error) error
 }
 
 // answerTo is the operation's answer to the refusal err, of kind k: a case
@@ -78,6 +81,9 @@ type refusalCase struct {
 func (r refusals) answerTo(err error, k orgdomain.Refusal) func() error {
 	for _, c := range r.cases {
 		if errors.Is(err, c.err) {
+			if c.detail != nil {
+				return func() error { return c.detail(err) }
+			}
 			return c.answer
 		}
 	}

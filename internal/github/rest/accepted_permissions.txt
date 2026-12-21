@@ -372,3 +372,10 @@ pulls/get-merge-async-result                   | pull_requests=read
 repos/create-commit-status                     | statuses=write
 repos/list-commit-statuses-for-ref             | statuses=read
 repos/get-combined-status-for-ref              | statuses=read
+# Check runs (card 140), believed from the operation documentation.
+checks/create                                  | checks=write
+checks/update                                  | checks=write
+checks/get                                     | checks=read
+checks/list-for-ref                            | checks=read
+checks/list-for-suite                          | checks=read
+checks/list-annotations                        | checks=read

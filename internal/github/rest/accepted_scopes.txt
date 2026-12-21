@@ -460,3 +460,11 @@ pulls/get-merge-async-result                   |                                
 repos/create-commit-status                     | repo, repo:status                        | -
 repos/list-commit-statuses-for-ref             | repo, repo:status                        | -
 repos/get-combined-status-for-ref              | repo, repo:status                        | -
+# Check runs (card 140): App-only writes; the descriptions document
+# repo for classic tokens on private reads. Headers not captured (card 147).
+checks/create                                  |                                          | -
+checks/update                                  |                                          | -
+checks/get                                     | repo                                     | -
+checks/list-for-ref                            | repo                                     | -
+checks/list-for-suite                          | repo                                     | -
+checks/list-annotations                        | repo                                     | -

@@ -140,7 +140,7 @@ auto-merge: enabled_by merge_method commit_title commit_message
 # A team asked to review, in a pull request's requested_teams (milestone 4;
 # captured: graphql-shape 068, the same keys as team in a list).
 team-simple: id node_id url members_url name description permission privacy notification_setting html_url repositories_url slug type organization_id parent
-unserved: nullable-license-simple auto-merge team-repository nullable-integration issue-field-value
+unserved: nullable-license-simple auto-merge team-repository issue-field-value
 diff-entry: sha filename status additions deletions changes blob_url raw_url contents_url patch previous_filename
 commit: url sha node_id html_url comments_url commit author committer parents stats files
 commit.stats: additions deletions total
@@ -168,10 +168,8 @@ issue: id node_id url repository_url labels_url comments_url events_url html_url
 issue.labels: id node_id url name description color default archived_at archived_by
 issue.pull_request: merged_at diff_url html_url patch_url url
 label: id node_id url name description color default archived_at archived_by
-# Never produced: no App acts through the API yet and the twin has no issue
-# fields, so each of these is null or empty (constants.go). Listed, cut to a
-# few fields, so the generated types exist.
-nullable-integration: id node_id name
+# Never produced: the twin has no issue fields (constants.go). Listed,
+# cut to a few fields, so the generated types exist.
 issue-field-value: issue_field_id node_id data_type value
 # A comment is minimized behind a reason (card 094).
 nullable-issue-comment-minimized: reason
@@ -289,3 +287,15 @@ commit-search-result-item.parents: sha url html_url
 status: url avatar_url id node_id state description target_url context created_at updated_at creator
 combined-commit-status: state statuses sha total_count repository commit_url url
 simple-commit-status: description id node_id state context target_url avatar_url url created_at updated_at
+# Check runs (card 140). Deployment is not modelled.
+check-run: id head_sha node_id external_id url html_url details_url status conclusion started_at completed_at output name check_suite app pull_requests
+check-run.check_suite: id
+check-run.output: title summary text annotations_count annotations_url
+check-annotation: path start_line end_line start_column end_column annotation_level title message raw_details blob_href
+nullable-integration: id slug node_id client_id owner name description external_url html_url created_at updated_at permissions events
+nullable-integration.permissions: issues checks metadata contents deployments
+pull-request-minimal: id number url head base
+pull-request-minimal.head: ref sha repo
+pull-request-minimal.head.repo: id url name
+pull-request-minimal.base: ref sha repo
+pull-request-minimal.base.repo: id url name

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -30,7 +31,19 @@ type cast struct {
 	// milestones are "owner/name#number", each milestone made (card 095), a
 	// deleted one too: it reads as missing.
 	milestones []string
+	// checkRuns are "owner/name#id", one per creation event plus missing runs.
+	checkRuns []string
+	// checkSuites are "owner/name@ref#id", known from fixture writes even
+	// when the viewer cannot read the ref's runs.
+	checkSuites []string
 }
+
+// missingCheckID is outside the IDs assigned by the agreement fixtures.
+const (
+	missingCheckID        = "999999999"
+	missingCheckRun       = world.RepoAPI + "#" + missingCheckID
+	checkRunInMissingRepo = missingRepo + "#" + missingCheckID
+)
 
 // missingPulls are pull requests that don't exist: a number past the last in
 // a real repository, and one in a repository that doesn't exist.
@@ -39,7 +52,8 @@ var missingPulls = []string{world.RepoAPI + "#999", "acme/missing#1"}
 func readCast(e *env) cast {
 	e.t.Helper()
 	c := cast{users: []string{missingUser}, orgs: []string{missingOrg}, repos: []string{missingRepo},
-		teams: []string{missingTeam}, pulls: append([]string{}, missingPulls...)}
+		teams: []string{missingTeam}, pulls: append([]string{}, missingPulls...),
+		checkRuns: []string{missingCheckRun, checkRunInMissingRepo}, checkSuites: e.checks.suiteSubjects()}
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
 	for line := range strings.SplitSeq(e.control("GET", "/_twin/events", "").raw, "\n") {
@@ -47,6 +61,7 @@ func readCast(e *env) cast {
 			continue
 		}
 		var ev struct {
+			Seq     int64  `json:"seq"`
 			Type    string `json:"type"`
 			Payload struct {
 				Login string `json:"login"`
@@ -80,6 +95,8 @@ func readCast(e *env) cast {
 		case "milestone_created":
 			milestones[ev.Payload.Repo]++
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
+		case "check_run_created":
+			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
 		case "issue_transferred":
 			numbers[ev.Payload.To]++
 			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.To, numbers[ev.Payload.To]))
@@ -121,7 +138,7 @@ const (
 	mustAuthenticate
 )
 
-// entity is one kind of thing both APIs serve, and how to read it both ways.
+// entity is one kind of thing the APIs serve, and how to compare its reads.
 type entity struct {
 	name string
 	// ops are the REST operations (operations.txt) this compares.
@@ -143,6 +160,9 @@ type entity struct {
 	rest        func(c *client, v world.Viewer, subject string, vr variant) result
 	restPending string
 	graphql     func(c *client, v world.Viewer, subject string, vr variant) result
+	// restWant gives entities with no GraphQL side an independent outcome
+	// oracle. Their REST readers check invariants and version agreement checks rows.
+	restWant func(c *client, v world.Viewer, subject string) outcome
 	// differences are this entity's declared differences. The global ones
 	// (below) apply to every entity.
 	differences []difference
@@ -308,6 +328,15 @@ func (e entity) compareOne(t *testing.T, cl *client, c cast, v world.Viewer, s s
 	rest := e.rest(cl, v, s, vr)
 	for _, k := range rest.keys {
 		rep.restKeys[k] = true
+	}
+	if e.restWant != nil {
+		if rest.outcome == notImplemented {
+			t.Errorf("%s: REST isn't implemented: %s", label, trim(rest.detail))
+		} else if want := e.restWant(cl, v, s); rest.outcome != want {
+			t.Errorf("%s: REST %s, want %s based on repository access and fixture state\n  %s", label, rest.outcome, want, trim(rest.detail))
+		}
+		rep.compared++
+		return
 	}
 	if v.Login == "" && e.anonymous == mustAuthenticate {
 		if rest.outcome != unauthenticated {

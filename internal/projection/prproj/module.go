@@ -201,7 +201,7 @@ func handlers() map[eventlog.Type]handler {
 		prdomain.TypeReactionAdded:          handle(applyReactionAdded),
 		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
 	}
-	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers()} {
+	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers()} {
 		maps.Copy(h, more)
 	}
 	return h

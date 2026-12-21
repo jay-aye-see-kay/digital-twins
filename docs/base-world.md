@@ -23,6 +23,7 @@ The seed is generated, never edited by hand. `mise run gen` regenerates it (it r
 | `erin` | Non-member | Nothing | the authenticated non-member (`charlie`), as `ghtwin-outsider` was never created |
 | `frank` | User account that owns repositories | Nothing | none |
 | `acme-reader[bot]` | App installation | Installed on all repositories, read on contents, issues, members, metadata and pull requests | `ghtwin-app-reader` |
+| `acme-ci[bot]` | CI App installation | Installed on all `acme` repositories with `checks:write`, `statuses:write` and `metadata:read` | none |
 | anonymous | No credential | n/a | n/a |
 
 ## Organisation and repositories
@@ -61,17 +62,20 @@ Every viewer has a bearer token, issued by a `token_issued` event at the end of 
 | --- | --- |
 | `owen`, `alice`, `bob`, `dana`, `mia`, `tom`, `carol`, `dave`, `erin`, `frank` | `fake-token-<login>`, for example `fake-token-alice` |
 | `acme-reader[bot]` | `fake-token-acme-reader-installation` |
+| `acme-ci[bot]` | `fake-token-acme-ci-installation` |
 | anonymous | none: send no `Authorization` header |
 
 A user's token has gh's default scopes plus `user` (`gist, read:org, repo, user`), and the owner's also `admin:org` and `delete_repo` (`world.Scopes`), so every implemented field reads for the viewer it's meant for, and only the owner passes GraphQL's `admin:org` check ([token scopes](server.md#token-scopes)). A test that needs a narrower token issues its own. The bot's token has none.
 
 `acme-reader` is registered with a homepage, the permissions it asks for, and a public key (card 081). Its RSA key is derived from the App's slug (`internal/appkey`), so every run has the same key and nothing secret is committed: `go run ./cmd/app-key acme-reader` prints the private key in PEM, for signing the App's JWT by hand (`world.AppKey()` in tests). The bot's fixed token stands in for an installation token; one made through `POST /app/installations/{id}/access_tokens` expires an hour after it is made ([server: Apps](server.md#apps)).
 
-`world.Viewers()` lists them with their kinds, and `world.Token(login)` builds one, so tests don't spell them out:
+`acme-ci` is installed at the end of the base seed (card 140), so earlier event IDs stay put. It uses the same slug-based fixture key derivation: `go run ./cmd/app-key acme-ci` prints its private key for local use, and tests can use `world.CIAppKey()` or the fixed installation token `world.CIAppToken`. The fixture does not seed any check runs.
+
+`world.Viewers()` lists the shared test matrix (the CI App is used separately in CI workflows), and `world.Token(login)` builds a user's token:
 
     curl -H "Authorization: Bearer fake-token-erin" http://127.0.0.1:8080/orgs/acme
 
-Dates are fixed, all in 2025 and in the order things happen: `frank` joins in January, `mia` and `tom` last, on 2025-03-31, `acme` is created on 2025-04-07, the repositories on 04-08, the App on 04-14 and the tokens on 04-15.
+Dates are fixed, all in 2025 and in the order things happen: `frank` joins in January, `mia` and `tom` last, on 2025-03-31, `acme` is created on 2025-04-07, the repositories on 04-08, the reader App on 04-14 and its and the users' tokens on 04-15.
 
 ## The story builder
 

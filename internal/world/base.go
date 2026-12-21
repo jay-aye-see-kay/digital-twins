@@ -27,6 +27,8 @@ const (
 	Frank         = "frank" // a user account that owns its own repositories
 	App           = "acme-reader"
 	AppBot        = App + orgdomain.BotSuffix
+	CIApp         = "acme-ci"
+	CIAppBot      = CIApp + orgdomain.BotSuffix
 	RepoAPI       = "acme/api"       // public
 	RepoOps       = "acme/ops"       // private
 	RepoBilling   = "acme/billing"   // private, with an outside collaborator
@@ -51,8 +53,14 @@ func Token(login string) string { return tokenPrefix + login }
 // prints it as a PEM).
 func AppKey() *rsa.PrivateKey { return appkey.For(App) }
 
-// AppToken is the installation token the base world issues to the App's bot.
-const AppToken = tokenPrefix + App + installSuffix
+// CIAppKey is the CI App's deterministic fixture key, derived from its slug.
+func CIAppKey() *rsa.PrivateKey { return appkey.For(CIApp) }
+
+// Installation tokens the base world issues to its Apps' bots.
+const (
+	AppToken   = tokenPrefix + App + installSuffix
+	CIAppToken = tokenPrefix + CIApp + installSuffix
+)
 
 // A Viewer is one kind of caller of the twin and the token that acts as it.
 type Viewer struct {
@@ -77,7 +85,8 @@ func Scopes(login string) []string {
 }
 
 // Viewers are the base world's viewer kinds, in a fixed order, each with its
-// token. Anonymous is last and has no token.
+// token. This is the shared test matrix; the CI App is a separate workflow
+// fixture. Anonymous is last and has no token.
 func Viewers() []Viewer {
 	return []Viewer{
 		{"owner", Owner, Token(Owner)},
@@ -169,6 +178,7 @@ func Base() *story.World {
 	issueTokens(w, reader)
 	tellPulls(w)
 	tellAccounts(w, acme)
+	tellCIApp(acme)
 	return w
 }
 
@@ -192,13 +202,22 @@ func tellAccounts(w *story.World, acme *story.Org) {
 // went pending and then passed, so its first status is superseded, and
 // ci/lint failed, so the commit's combined state is failure. Bob's script
 // posts them with his token: who posts a status isn't modelled, only that
-// they may. Told last so the IDs before stay put.
+// they may. Appended so the IDs before stay put.
 func tellStatuses(w *story.World) {
 	api := w.Repo(RepoAPI).By(Bob)
 	head := api.RefSHA("rework-config")
 	api.Status(head, "ci/build").Description("Build started").TargetURL("https://ci.acme.test/builds/41").Pending()
 	api.Status(head, "ci/lint").Description("2 problems").TargetURL("https://ci.acme.test/lint/41").Failure()
 	api.Status(head, "ci/build").Description("Build passed").TargetURL("https://ci.acme.test/builds/41").Success()
+}
+
+// tellCIApp appends the installation after the existing seed events so their
+// IDs stay put. CI workflows use its token to report on acme's commits.
+func tellCIApp(acme *story.Org) {
+	perms := map[string]string{"checks": "write", "statuses": "write", "metadata": read}
+	acme.App(CIApp, "Acme CI").Describe("Reports CI results in acme").
+		Homepage("https://acme.test/ci").Key(appkey.PublicPEM(CIAppKey())).Asks(perms).
+		Install(perms).Token(CIAppToken)
 }
 
 // tellInvitationLifetime has the harness keep invitations from expiring

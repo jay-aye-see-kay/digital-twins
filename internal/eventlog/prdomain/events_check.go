@@ -1,0 +1,521 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+)
+
+// Check runs (card 140, docs/domain-checks.md): an App creates a run on a
+// commit, which joins that App's check suite for the commit (made by the
+// first run, implicitly), and updates it as it queues, starts and completes.
+// Every rule here is believed from GitHub's pinned descriptions and docs: no
+// capture has a check run yet (card 147).
+
+// Event types of check runs.
+const (
+	// TypeCheckRunCreated is an App creating a check run
+	// (POST /repos/{owner}/{repo}/check-runs).
+	TypeCheckRunCreated eventlog.Type = "check_run_created"
+	// TypeCheckRunUpdated is the App that made a run updating it
+	// (PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}).
+	TypeCheckRunUpdated eventlog.Type = "check_run_updated"
+)
+
+// CheckStatus is a check run's status.
+type CheckStatus string
+
+// A check run's statuses. Waiting, requested and pending are GitHub Actions'
+// own ("Only GitHub Actions can set a status of waiting, pending, or
+// requested"): until card 146 models Actions, an event with one is refused
+// (ErrCheckUnmodelled).
+const (
+	CheckQueued     CheckStatus = "queued"
+	CheckInProgress CheckStatus = "in_progress"
+	CheckCompleted  CheckStatus = "completed"
+	CheckWaiting    CheckStatus = "waiting"
+	CheckRequested  CheckStatus = "requested"
+	CheckPending    CheckStatus = "pending"
+)
+
+// CheckConclusion is a completed check run's conclusion.
+type CheckConclusion string
+
+// A check run's conclusions. Stale is GitHub's alone ("You cannot change a
+// check run conclusion to stale, only GitHub can set this"): the projection
+// shows it for a run left incomplete (CheckRunStaleAfter). Startup failure
+// is Actions' and never accepted in an event; it is here for the readers.
+const (
+	ConclusionActionRequired CheckConclusion = "action_required"
+	ConclusionCancelled      CheckConclusion = "cancelled"
+	ConclusionFailure        CheckConclusion = "failure"
+	ConclusionNeutral        CheckConclusion = "neutral"
+	ConclusionSuccess        CheckConclusion = "success"
+	ConclusionSkipped        CheckConclusion = "skipped"
+	ConclusionStale          CheckConclusion = "stale"
+	ConclusionTimedOut       CheckConclusion = "timed_out"
+	ConclusionStartupFailure CheckConclusion = "startup_failure"
+)
+
+// AnnotationLevel is a check run annotation's level.
+type AnnotationLevel string
+
+// The levels an annotation may have.
+const (
+	AnnotationNotice  AnnotationLevel = "notice"
+	AnnotationWarning AnnotationLevel = "warning"
+	AnnotationFailure AnnotationLevel = "failure"
+)
+
+// The documented limits of a check run's request (the create and update
+// bodies' descriptions).
+const (
+	// MaxAnnotationsPerRequest is how many annotations one create or update
+	// may add ("a maximum of 50 per API request").
+	MaxAnnotationsPerRequest = 50
+	// MaxRunsPerName is how many runs of one name a suite may have. GitHub
+	// deletes the oldest beyond it (believed, docs/domain-checks.md "Not
+	// modelled"); the twin refuses the next one instead (ErrCheckUnmodelled).
+	MaxRunsPerName = 1000
+	// MaxOutputText is the most characters an output's summary or text may
+	// have.
+	MaxOutputText = 65535
+	// MaxActions is how many requested actions a run may have.
+	MaxActions = 3
+	// maxActionLabel, maxActionDescription and maxActionIdentifier are a
+	// requested action's fields' limits, in characters.
+	maxActionLabel       = 20
+	maxActionDescription = 40
+	maxActionIdentifier  = 20
+	// maxAnnotationText is an annotation's message's and raw details' limit
+	// ("The maximum size is 64 KB"), in bytes, and maxAnnotationTitle its
+	// title's ("255 characters").
+	maxAnnotationText  = 64 * 1024
+	maxAnnotationTitle = 255
+)
+
+// CheckRunStaleAfter is how long a check run may stay incomplete: one not
+// completed this long after it was made reads completed with the conclusion
+// stale (GitHub's docs: "GitHub automatically changes incomplete check runs
+// to stale after 14 days"). A visibility rule the projection applies at read
+// time, on the simulated clock.
+const CheckRunStaleAfter = 14 * 24 * time.Hour
+
+var (
+	// ErrCheckNeedsApp is a check run written by something other than an
+	// App's bot: a user's token (GitHub: 403 "You must authenticate via a
+	// GitHub App", believed wording). It wraps eventlog.ErrNotAllowed.
+	ErrCheckNeedsApp = fmt.Errorf("%w: only a GitHub App may write check runs", eventlog.ErrNotAllowed)
+	// ErrCheckPermission is an App's bot whose installation doesn't give it
+	// checks at write on the repository (GitHub: 403 "Resource not
+	// accessible by integration"). It wraps eventlog.ErrNotAllowed.
+	ErrCheckPermission = fmt.Errorf("%w: no checks write permission", eventlog.ErrNotAllowed)
+	// ErrCheckRunApp is an update of a run another App made (believed: a
+	// 404, as for a run that doesn't exist). It wraps eventlog.ErrReference.
+	ErrCheckRunApp = fmt.Errorf("%w: the check run is another App's", eventlog.ErrReference)
+	// ErrCheckIncomplete is a run completed (its status, or a completed_at)
+	// with no conclusion ("Required if you provide completed_at or a status
+	// of completed"). It wraps eventlog.ErrInvalid.
+	ErrCheckIncomplete = fmt.Errorf("%w: a completed check run needs a conclusion", eventlog.ErrInvalid)
+	// ErrCheckConclusionStale is a conclusion of stale, which only GitHub
+	// sets. It wraps eventlog.ErrInvalid.
+	ErrCheckConclusionStale = fmt.Errorf("%w: only GitHub sets a check run's conclusion to stale", eventlog.ErrInvalid)
+	// ErrCheckTooManyAnnotations is more than MaxAnnotationsPerRequest in
+	// one event. It wraps eventlog.ErrInvalid.
+	ErrCheckTooManyAnnotations = fmt.Errorf("%w: more than %d annotations in one request", eventlog.ErrInvalid, MaxAnnotationsPerRequest)
+	// ErrCheckUnmodelled is a check run write whose answer no capture or
+	// document settles, refused by name rather than guessed: an Actions-only
+	// status, a suite's 1001st run of a name, reopening a completed run,
+	// updating a stale one, and annotations outside the documented shape. It
+	// is wrapped with eventlog.ErrInvalid.
+	ErrCheckUnmodelled = errors.New("check run write not modelled")
+)
+
+// CheckAnnotation is one annotation on a check run's output: a level and a
+// message on lines of a file.
+type CheckAnnotation struct {
+	Path        string          `json:"path"`
+	StartLine   int             `json:"start_line"`
+	EndLine     int             `json:"end_line"`
+	StartColumn *int            `json:"start_column,omitempty"`
+	EndColumn   *int            `json:"end_column,omitempty"`
+	Level       AnnotationLevel `json:"annotation_level"`
+	Message     string          `json:"message"`
+	Title       *string         `json:"title,omitempty"`
+	RawDetails  *string         `json:"raw_details,omitempty"`
+}
+
+// CheckImage is an image on a check run's output. Nothing reads it yet: the
+// REST check run shows no images (kept for the web UI and webhooks).
+type CheckImage struct {
+	Alt      string  `json:"alt"`
+	ImageURL string  `json:"image_url"`
+	Caption  *string `json:"caption,omitempty"`
+}
+
+// CheckOutput is what a create or update says of a run's output. A create
+// needs Title and Summary; an update needs Summary, and its Title or Text
+// left nil keeps the run's (believed). Annotations and Images are appended
+// to the run's, never replaced (the docs: "annotations are appended to the
+// list of annotations that already exist").
+type CheckOutput struct {
+	Title       *string           `json:"title,omitempty"`
+	Summary     *string           `json:"summary"` // required, but the in-progress OpenAPI example sends ""
+	Text        *string           `json:"text,omitempty"`
+	Annotations []CheckAnnotation `json:"annotations,omitempty"`
+	Images      []CheckImage      `json:"images,omitempty"`
+}
+
+// CheckAction is a requested action: a button the App offers. Kept for the
+// webhooks milestone; nothing reads it.
+type CheckAction struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Identifier  string `json:"identifier"`
+}
+
+// CheckRunCreated is an App creating a check run on a commit of a
+// repository. The run joins the App's check suite for the commit, which the
+// first run makes (docs/domain-checks.md). Status "" is queued, the body's
+// default; a conclusion makes the run completed whatever Status says ("
+// Providing conclusion will automatically set the status parameter to
+// completed"). The run's database ID is the event's sequence, and a suite it
+// makes is ids.Child(sequence, 1).
+type CheckRunCreated struct {
+	Repo        string          `json:"repo"`
+	HeadSHA     string          `json:"head_sha"`
+	Name        string          `json:"name"`
+	Status      CheckStatus     `json:"status,omitempty"`
+	Conclusion  CheckConclusion `json:"conclusion,omitempty"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	CompletedAt *time.Time      `json:"completed_at,omitempty"`
+	DetailsURL  *string         `json:"details_url,omitempty"`
+	ExternalID  *string         `json:"external_id,omitempty"`
+	Output      *CheckOutput    `json:"output,omitempty"`
+	Actions     []CheckAction   `json:"actions,omitempty"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckRunCreated) EventType() eventlog.Type { return TypeCheckRunCreated }
+
+// CheckRunUpdated is the App that made a check run changing it. A field left
+// nil (or "") is not given and keeps the run's value; Output's annotations
+// and images are appended; Actions, when given, replace the run's.
+type CheckRunUpdated struct {
+	Repo        string          `json:"repo"`
+	Run         int64           `json:"run"`
+	Name        *string         `json:"name,omitempty"`
+	Status      CheckStatus     `json:"status,omitempty"`
+	Conclusion  CheckConclusion `json:"conclusion,omitempty"`
+	StartedAt   *time.Time      `json:"started_at,omitempty"`
+	CompletedAt *time.Time      `json:"completed_at,omitempty"`
+	DetailsURL  *string         `json:"details_url,omitempty"`
+	ExternalID  *string         `json:"external_id,omitempty"`
+	Output      *CheckOutput    `json:"output,omitempty"`
+	Actions     []CheckAction   `json:"actions,omitempty"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckRunUpdated) EventType() eventlog.Type { return TypeCheckRunUpdated }
+
+// checkRun is what the domain knows of a check run, for its rules.
+type checkRun struct {
+	app        string // the App's slug, case-folded
+	suite      int64
+	name       string
+	completed  bool
+	conclusion CheckConclusion
+	created    time.Time
+}
+
+// suiteKey is an App's suite for a commit: one per App per head SHA.
+type suiteKey struct{ app, sha string }
+
+// nameKey is a suite's runs of one name, for MaxRunsPerName.
+type nameKey struct {
+	suite int64
+	name  string
+}
+
+// checkState is a repository's check runs and suites, made on first use.
+type checkState struct {
+	runs   map[int64]*checkRun
+	suites map[suiteKey]int64
+	names  map[nameKey]int
+}
+
+func (rs *repoState) checks() *checkState {
+	if rs.check == nil {
+		rs.check = &checkState{runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{}}
+	}
+	return rs.check
+}
+
+// appSlug is the App whose bot login is, case-folded.
+func appSlug(login string) string { return fold(strings.TrimSuffix(login, orgdomain.BotSuffix)) }
+
+// checkAccess is who may write a check run (believed from the operations'
+// descriptions): an App's bot, through an installation that gives it checks
+// at write on the repository. A user is refused before anything else
+// (ErrCheckNeedsApp), so the answer says nothing of the repository.
+func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
+	if !d.org.ActorExists(ev.Actor) {
+		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
+	}
+	if !d.org.IsBot(ev.Actor) {
+		return access{}, fmt.Errorf("%w: %q is not an App", ErrCheckNeedsApp, ev.Actor)
+	}
+	a, err := d.repoAccess(ev, repo, orgdomain.Read)
+	if err != nil {
+		return access{}, err
+	}
+	if orgdomain.LevelRank(d.org.BotGrant(ev, repo, "checks")) < orgdomain.LevelRank("write") {
+		return access{}, fmt.Errorf("%w: %q on %s", ErrCheckPermission, ev.Actor, repo)
+	}
+	return a, nil
+}
+
+func unmodelled(format string, args ...any) error {
+	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrCheckUnmodelled, fmt.Sprintf(format, args...))
+}
+
+// checkStatusGiven checks a status a create or update names ("" for none).
+func checkStatusGiven(s CheckStatus) error {
+	switch s {
+	case "", CheckQueued, CheckInProgress, CheckCompleted:
+		return nil
+	case CheckWaiting, CheckRequested, CheckPending:
+		return unmodelled("status %q is GitHub Actions' own (card 146)", s)
+	default:
+		return fmt.Errorf("%w: check run status %q", eventlog.ErrInvalid, s)
+	}
+}
+
+// checkConclusionGiven checks a conclusion a create or update names.
+func checkConclusionGiven(c CheckConclusion) error {
+	switch c {
+	case "", ConclusionActionRequired, ConclusionCancelled, ConclusionFailure, ConclusionNeutral,
+		ConclusionSuccess, ConclusionSkipped, ConclusionTimedOut:
+		return nil
+	case ConclusionStale:
+		return ErrCheckConclusionStale
+	case ConclusionStartupFailure:
+		return fmt.Errorf("%w: conclusion %q is GitHub Actions' own", eventlog.ErrInvalid, c)
+	default:
+		return fmt.Errorf("%w: check run conclusion %q", eventlog.ErrInvalid, c)
+	}
+}
+
+// checkTimes checks the times a create or update gives.
+func checkTimes(started, completed *time.Time) error {
+	if err := requireWholeSecond(started, "started_at"); err != nil {
+		return err
+	}
+	return requireWholeSecond(completed, "completed_at")
+}
+
+// checkOutput checks an output; create says whether it is a create's, which
+// needs a title.
+func checkOutput(o *CheckOutput, create bool) error {
+	if o == nil {
+		return nil
+	}
+	if create && o.Title == nil {
+		return fmt.Errorf("%w: a check run's output needs a title", eventlog.ErrInvalid)
+	}
+	if o.Summary == nil {
+		return fmt.Errorf("%w: a check run's output needs a summary", eventlog.ErrInvalid)
+	}
+	if utf8.RuneCountInString(*o.Summary) > MaxOutputText || (o.Text != nil && utf8.RuneCountInString(*o.Text) > MaxOutputText) {
+		return fmt.Errorf("%w: an output's summary and text have at most %d characters", eventlog.ErrInvalid, MaxOutputText)
+	}
+	if len(o.Annotations) > MaxAnnotationsPerRequest {
+		return fmt.Errorf("%w: %d", ErrCheckTooManyAnnotations, len(o.Annotations))
+	}
+	for i, a := range o.Annotations {
+		if err := checkAnnotation(a); err != nil {
+			return fmt.Errorf("annotation %d: %w", i, err)
+		}
+	}
+	for i, im := range o.Images {
+		if im.Alt == "" || im.ImageURL == "" {
+			return fmt.Errorf("%w: image %d needs alt and image_url", eventlog.ErrInvalid, i)
+		}
+	}
+	return nil
+}
+
+// checkAnnotation checks one annotation: the documented required fields and
+// level are invalid without them; a shape the docs only advise against
+// (columns across lines) or don't describe (lines out of order, over-long
+// text) is refused as unmodelled.
+func checkAnnotation(a CheckAnnotation) error {
+	if a.Path == "" || a.Message == "" {
+		return fmt.Errorf("%w: an annotation needs a path and a message", eventlog.ErrInvalid)
+	}
+	switch a.Level {
+	case AnnotationNotice, AnnotationWarning, AnnotationFailure:
+	default:
+		return fmt.Errorf("%w: annotation level %q", eventlog.ErrInvalid, a.Level)
+	}
+	switch {
+	case a.StartLine < 1 || a.EndLine < a.StartLine:
+		return unmodelled("annotation lines %d to %d", a.StartLine, a.EndLine)
+	case (a.StartColumn != nil || a.EndColumn != nil) && a.StartLine != a.EndLine:
+		return unmodelled("annotation columns across lines %d to %d", a.StartLine, a.EndLine)
+	case a.StartColumn != nil && *a.StartColumn < 1, a.EndColumn != nil && *a.EndColumn < 1,
+		a.StartColumn != nil && a.EndColumn != nil && *a.EndColumn < *a.StartColumn:
+		return unmodelled("annotation columns out of range")
+	case len(a.Message) > maxAnnotationText, a.RawDetails != nil && len(*a.RawDetails) > maxAnnotationText,
+		a.Title != nil && utf8.RuneCountInString(*a.Title) > maxAnnotationTitle:
+		return unmodelled("an annotation beyond the documented sizes")
+	}
+	return nil
+}
+
+// checkActions checks requested actions against the documented limits.
+func checkActions(as []CheckAction) error {
+	if len(as) > MaxActions {
+		return fmt.Errorf("%w: at most %d actions", eventlog.ErrInvalid, MaxActions)
+	}
+	for _, a := range as {
+		if a.Label == "" || a.Description == "" || a.Identifier == "" ||
+			utf8.RuneCountInString(a.Label) > maxActionLabel || utf8.RuneCountInString(a.Description) > maxActionDescription ||
+			utf8.RuneCountInString(a.Identifier) > maxActionIdentifier {
+			return fmt.Errorf("%w: an action needs a label (at most %d characters), a description (%d) and an identifier (%d)",
+				eventlog.ErrInvalid, maxActionLabel, maxActionDescription, maxActionIdentifier)
+		}
+	}
+	return nil
+}
+
+// checkRequest checks what a create and an update share: the status,
+// conclusion, times, output and actions given.
+func checkRequest(status CheckStatus, conclusion CheckConclusion, started, completed *time.Time, out *CheckOutput, actions []CheckAction, create bool) error {
+	if err := checkStatusGiven(status); err != nil {
+		return err
+	}
+	if err := checkConclusionGiven(conclusion); err != nil {
+		return err
+	}
+	if err := checkTimes(started, completed); err != nil {
+		return err
+	}
+	if err := checkOutput(out, create); err != nil {
+		return err
+	}
+	return checkActions(actions)
+}
+
+func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.checkAccess(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	if p.Name == "" {
+		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
+	}
+	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, true); err != nil {
+		return err
+	}
+	if p.Conclusion == "" && (p.Status == CheckCompleted || p.CompletedAt != nil) {
+		return ErrCheckIncomplete
+	}
+	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
+		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
+	}
+	cs := a.rs.checks()
+	if suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
+		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, p.Name)
+	}
+	return nil
+}
+
+func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
+	suite, ok := cs.suites[k]
+	if !ok {
+		suite = ids.Child(ev.Seq, 1)
+		cs.suites[k] = suite
+	}
+	cs.runs[ev.Seq] = &checkRun{
+		app: k.app, suite: suite, name: p.Name, completed: p.Conclusion != "",
+		conclusion: p.Conclusion, created: ev.At,
+	}
+	cs.names[nameKey{suite, p.Name}]++
+}
+
+func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.checkAccess(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	run := a.rs.checks().runs[p.Run]
+	if run == nil {
+		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	}
+	if run.app != appSlug(ev.Actor) {
+		return fmt.Errorf("%w: run %d", ErrCheckRunApp, p.Run)
+	}
+	if p.Name != nil && *p.Name == "" {
+		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
+	}
+	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false); err != nil {
+		return err
+	}
+	if !run.completed && !ev.At.Before(run.created.Add(CheckRunStaleAfter)) {
+		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
+	}
+	if p.Conclusion == "" {
+		switch {
+		case run.completed && (p.Status == CheckQueued || p.Status == CheckInProgress):
+			return unmodelled("reopening completed run %d", p.Run)
+		case !run.completed && (p.Status == CheckCompleted || p.CompletedAt != nil):
+			return ErrCheckIncomplete
+		}
+	}
+	if p.Name != nil && *p.Name != run.name && a.rs.checks().names[nameKey{run.suite, *p.Name}] >= MaxRunsPerName {
+		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, *p.Name)
+	}
+	return nil
+}
+
+func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	run := cs.runs[p.Run]
+	if p.Name != nil && *p.Name != run.name {
+		cs.names[nameKey{run.suite, run.name}]--
+		run.name = *p.Name
+		cs.names[nameKey{run.suite, run.name}]++
+	}
+	if p.Conclusion != "" {
+		run.completed, run.conclusion = true, p.Conclusion
+	}
+}
+
+// CheckRunInfo is what the index says of a check run, for tests that
+// compare it with the projection. It is not served.
+type CheckRunInfo struct {
+	App        string
+	Suite      int64
+	Name       string
+	Completed  bool
+	Conclusion CheckConclusion
+}
+
+// CheckRun returns what the index says of a check run in a repository.
+func (d *Domain) CheckRun(repo string, id int64) (CheckRunInfo, bool) {
+	rs := d.current(repo)
+	if rs == nil || rs.check == nil || rs.check.runs[id] == nil {
+		return CheckRunInfo{}, false
+	}
+	r := rs.check.runs[id]
+	return CheckRunInfo{App: r.app, Suite: r.suite, Name: r.name, Completed: r.completed, Conclusion: r.conclusion}, true
+}

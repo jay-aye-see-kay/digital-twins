@@ -387,6 +387,11 @@ var WriteEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // the 
 	"pulls/merge-async":   {prdomain.TypePRMerged, prdomain.TypeHeadRefDeleted},
 	// Card 139.
 	"repos/create-commit-status": {prdomain.TypeStatusPosted},
+
+	// Check runs (card 140). The implicit suite is an effect of creation,
+	// not a separate cause.
+	"checks/create": {prdomain.TypeCheckRunCreated},
+	"checks/update": {prdomain.TypeCheckRunUpdated},
 }
 
 // RefusingWrites are implemented writes that never append: they answer

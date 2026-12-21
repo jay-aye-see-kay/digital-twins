@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -37,6 +37,8 @@ type env struct {
 	t  *testing.T
 	h  http.Handler
 	tw *twin.Twin // for verifying read traces (traces.go), which reads it directly
+	// checks holds the fixture's write results, including the suite IDs.
+	checks checkRunFixture
 	// at is the number of change steps made, for the cell recorder and the
 	// request counter (0 for a twin not from a pool).
 	at int
@@ -88,7 +90,11 @@ func newEnvFor(t, owner *testing.T) *env {
 			owner.Error(err)
 		}
 	})
-	return &env{t: t, h: h, tw: tw}
+	en := &env{t: t, h: h, tw: tw}
+	if running == "checks" {
+		en.checks = tellCheckRuns(t, en)
+	}
+	return en
 }
 
 // twins lends out twins of the base world, each after the first n of a list

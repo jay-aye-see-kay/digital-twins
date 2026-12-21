@@ -24,6 +24,14 @@ Suite operations, rerequests and preferences (141); GraphQL (142, 143); Actions 
 
 ## Done when
 
-- [ ] Workflow test `TestConsumerReadsAppCheckRuns` (the CI App queues, starts and completes two runs with annotations on a pull request's head; a consumer lists them for the ref and reads the annotations; alice's token is refused), registered in `cmd/contracts`.
-- [ ] Docs: `docs/checks.md` and domain-checks.md updated; base-world.md for `acme-ci`; milestones row 5.
-- [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+- [x] Workflow test `TestConsumerReadsAppCheckRuns` (the CI App queues, starts and completes two runs with annotations on a pull request's head; a consumer lists them for the ref and reads the annotations; alice's token is refused), registered in `cmd/contracts`.
+- [x] Docs: `docs/checks.md` and domain-checks.md updated; base-world.md for `acme-ci`; milestones row 5.
+- [x] `mise run verify` passes; `mise run fidelity` 0 unexplained.
+
+## Outcome
+
+The base world's `acme-ci` installation reports check runs through both REST versions. Creation and updates share the event log with the story builder. The first run establishes the suite; the projection derives staleness from simulated time. The two consumer workflows cover reading runs and their appended annotations, refusing user writes, and reconciling a named App check across head changes without duplicating unchanged results.
+
+Agreement adds a checks shard with REST-only entities, both-version comparisons, write/read-back cases and a checks-only clock advance. Existing sampling, canary and trace-skip rules are unchanged. The bump suite checks that neither event changes its pull request's `updatedAt`.
+
+`mise run verify` passed. Offline `mise run fidelity` reported zero unexplained differences; milestone 5 has 9 of 15 REST operations, 16 of 177 GraphQL fields and no mutations implemented. No check scenarios are recorded: the new behaviour remains believed, not verified against GitHub. See [checks](../../docs/checks.md) and [the domain model](../../docs/domain-checks.md) for assumptions and refusals.

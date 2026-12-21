@@ -127,8 +127,48 @@ func trimOperation(op any) error {
 		anyBody(o)
 		anyResponse(o)
 		dropRequiredOnlyChoice(o)
+		checkRunBody(o)
 	}
 	return defaultMedia(op)
+}
+
+// checkRunBody leaves the typed create/update object's fields intact but
+// drops the status-dependent alternatives ogen cannot generate. They also
+// exclude documented valid bodies (e.g. a conclusion without a status).
+// The domain validates the relationship between status and conclusion.
+func checkRunBody(op *object) {
+	if id := op.str("operationId"); id != "checks/create" && id != "checks/update" {
+		return
+	}
+	rb, err := op.child("requestBody")
+	if err != nil {
+		return
+	}
+	content, err := rb.child("content")
+	if err != nil {
+		return
+	}
+	media, err := content.child("application/json")
+	if err != nil {
+		return
+	}
+	schema, err := media.child("schema")
+	if err != nil {
+		return
+	}
+	schema.del("discriminator")
+	schema.del("oneOf")
+	schema.del(anyOf)
+	// Let the domain enforce the per-request annotation limit and the
+	// operation report it as a 422, instead of ogen's generic body refusal.
+	annotations := schema
+	for _, key := range []string{"properties", "output", "properties", "annotations"} {
+		annotations, err = annotations.child(key)
+		if err != nil {
+			return
+		}
+	}
+	annotations.del("maxItems")
 }
 
 // dropRequiredOnlyChoice drops an anyOf from the top of an
@@ -528,16 +568,12 @@ func cutSchema(schema *object, f fieldSet, later []*object) error {
 			props.del(name)
 			continue
 		}
-		if p, err := props.child(name); err == nil {
-			tidyProperty(p)
-			if slices.Contains(localTimes[f.schema], name) {
-				p.del("format")
-			}
-			if slices.Contains(f.nullable, name) {
-				if err := markNullable(p); err != nil {
-					return fmt.Errorf("%w: %s.%s", err, f.schema, name)
-				}
-			}
+		p, err := props.child(name)
+		if err != nil {
+			continue
+		}
+		if err := tidyServedProperty(p, f, name); err != nil {
+			return err
 		}
 	}
 	if req, ok := schema.get("required"); ok {
@@ -550,6 +586,26 @@ func cutSchema(schema *object, f fieldSet, later []*object) error {
 			}
 		}
 		schema.set("required", kept)
+	}
+	return nil
+}
+
+func tidyServedProperty(p *object, f fieldSet, name string) error {
+	tidyProperty(p)
+	if f.schema == "check-run" && name == "conclusion" {
+		// GitHub's Checks docs describe auto-staling after 14 days;
+		// the response enum in both pins omits that conclusion.
+		if values, ok := p.vals["enum"].([]any); ok && !slices.Contains(values, any("stale")) {
+			p.set("enum", append(values, "stale"))
+		}
+	}
+	if slices.Contains(localTimes[f.schema], name) {
+		p.del("format")
+	}
+	if slices.Contains(f.nullable, name) {
+		if err := markNullable(p); err != nil {
+			return fmt.Errorf("%w: %s.%s", err, f.schema, name)
+		}
 	}
 	return nil
 }

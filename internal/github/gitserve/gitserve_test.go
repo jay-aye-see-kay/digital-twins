@@ -936,13 +936,16 @@ func TestInstallationTokensClone(t *testing.T) {
 	var inst int64
 	for line := range strings.Lines(string(world.BaseJSONL())) {
 		var ev struct {
-			Seq  int64  `json:"seq"`
-			Type string `json:"type"`
+			Seq     int64  `json:"seq"`
+			Type    string `json:"type"`
+			Payload struct {
+				App string `json:"app"`
+			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			t.Fatal(err)
 		}
-		if ev.Type == "app_installed" {
+		if ev.Type == "app_installed" && ev.Payload.App == world.App {
 			inst = ev.Seq
 		}
 	}

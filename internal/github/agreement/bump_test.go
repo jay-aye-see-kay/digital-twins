@@ -540,7 +540,26 @@ func commentStateCases() []bumpCase {
 
 // commentCases are comments, reviews, threads and reactions.
 func commentCases() []bumpCase {
-	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases())
+	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases(), checkBumpCases())
+}
+
+func checkBumpCases() []bumpCase {
+	return []bumpCase{
+		// Card 139: a status is the commit's (believed, C9).
+		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
+			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
+			return `{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":"` + head + `","state":"success","context":"ci/bump"}}`
+		}, want: nothing},
+		{name: "a check on the head", typ: "check_run_created", event: func(b *bumpRun) string {
+			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
+			return `{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":"` + head + `","name":"ci/bump"}}`
+		}, want: nothing},
+		{name: "a check completes", typ: "check_run_updated", event: func(b *bumpRun) string {
+			runs := readCast(b.en).checkRuns
+			_, id, _ := strings.Cut(runs[len(runs)-1], "#")
+			return `{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":` + id + `,"conclusion":"success"}}`
+		}, want: nothing},
+	}
 }
 
 func commentHeadCases() []bumpCase {
@@ -603,11 +622,6 @@ func commentTailCases() []bumpCase {
 		}, want: func(b *bumpRun) []string { return []string{fmt.Sprintf("review comment %d", b.ids["bob's comment"])} }},
 		{name: "reaction on a review comment", typ: "reaction_added", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"erin","type":"reaction_added","payload":{`+p3+`,"subject":"review_comment","id":%d,"content":"eyes"}}`, b.ids["bob's comment"])
-		}, want: nothing},
-		// Card 139: a status is the commit's (believed, C9).
-		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
-			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
-			return `{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":"` + head + `","state":"success","context":"ci/bump"}}`
 		}, want: nothing},
 		{name: "file marked viewed", typ: "pr_file_viewed", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"erin","type":"pr_file_viewed","payload":{`+p3+`,"path":%q}}`, firstFile(b))

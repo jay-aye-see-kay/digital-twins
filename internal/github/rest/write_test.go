@@ -141,7 +141,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	// name gets its own here.
 	params := strings.NewReplacer("{org}", "acme", "{owner}", "acme", "{repo}", "api", "{username}", "dave",
 		"{invitation_id}", "1", "{installation_id}", "1", "{key_id}", "1", "{ssh_signing_key_id}", "1",
-		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1")
+		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1", "{check_run_id}", "1")
 	n := 0
 	for i, op := range operations {
 		if !op.generated || op.method == http.MethodGet || op.method == http.MethodHead {
@@ -191,6 +191,7 @@ func gateBodies() map[string]string {
 		"pulls/create-reply-for-review-comment": `{"body":"x"}`,                                                     // milestone 4
 		"pulls/update-review-comment":           `{"body":"x"}`,                                                     // card 126
 		"pulls/update-review":                   `{"body":"x"}`,                                                     // card 126
+		"checks/create":                         `{"name":"x","head_sha":"x"}`,                                      // card 140: only the decoder must accept it
 	}
 }
 

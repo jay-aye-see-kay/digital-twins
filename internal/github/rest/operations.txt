@@ -383,3 +383,10 @@ pulls/rerequest-reviewers
 repos/create-commit-status
 repos/list-commit-statuses-for-ref
 repos/get-combined-status-for-ref
+# Check runs (card 140, docs/checks.md)
+checks/create
+checks/update
+checks/get
+checks/list-for-ref
+checks/list-for-suite
+checks/list-annotations

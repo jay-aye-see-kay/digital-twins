@@ -259,6 +259,90 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// ChecksCreate implements checks/create operation.
+	//
+	// Creates a new check run for a specific commit in a repository.
+	//
+	// To create a check run, you must use a GitHub App. OAuth apps and authenticated users are not able to
+	// create a check suite.
+	//
+	// In a check suite, GitHub limits the number of check runs with the same name to 1000. Once these
+	// check runs exceed 1000, GitHub will start to automatically delete older check runs.
+	//
+	// 	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+	// 	were created. Pushes to a branch in a forked repository are not detected and return an empty
+	// 	`pull_requests` array.
+	//
+	// POST /repos/{owner}/{repo}/check-runs
+	ChecksCreate(ctx context.Context, req *ChecksCreateReq, params ChecksCreateParams) (*CheckRun, error)
+	// ChecksGet implements checks/get operation.
+	//
+	// Gets a single check run using its `id`.
+	//
+	// 	[!NOTE] The Checks API only looks for pushes in the repository where the check suite or check run
+	// 	were created. Pushes to a branch in a forked repository are not detected and return an empty
+	// 	`pull_requests` array.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// GET /repos/{owner}/{repo}/check-runs/{check_run_id}
+	ChecksGet(ctx context.Context, params ChecksGetParams) (*CheckRun, error)
+	// ChecksListAnnotations implements checks/list-annotations operation.
+	//
+	// Lists annotations for a check run using the annotation `id`.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations
+	ChecksListAnnotations(ctx context.Context, params ChecksListAnnotationsParams) (*ChecksListAnnotationsOKHeaders, error)
+	// ChecksListForRef implements checks/list-for-ref operation.
+	//
+	// Lists check runs for a commit ref. The `ref` can be a SHA, branch name, or a tag name.
+	//
+	// 	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+	// 	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+	// 	empty `pull_requests` array.
+	//
+	// If there are more than 1000 check suites on a single git reference, this endpoint will limit check
+	// runs to the 1000 most recent check suites. To iterate over all possible check runs, use the
+	// [List check suites for a Git reference] endpoint and provide the `check_suite_id` parameter to the
+	// [List check runs in a check suite] endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// [List check suites for a Git reference]: https://docs.github.com/rest/reference/checks#list-check-suites-for-a-git-reference
+	// [List check runs in a check suite]: https://docs.github.com/rest/reference/checks#list-check-runs-in-a-check-suite
+	//
+	// GET /repos/{owner}/{repo}/commits/{ref}/check-runs
+	ChecksListForRef(ctx context.Context, params ChecksListForRefParams) (*ChecksListForRefOKHeaders, error)
+	// ChecksListForSuite implements checks/list-for-suite operation.
+	//
+	// Lists check runs for a check suite using its `id`.
+	//
+	// 	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+	// 	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+	// 	empty `pull_requests` array.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint on
+	// a private repository.
+	//
+	// GET /repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs
+	ChecksListForSuite(ctx context.Context, params ChecksListForSuiteParams) (*ChecksListForSuiteOKHeaders, error)
+	// ChecksUpdate implements checks/update operation.
+	//
+	// Updates a check run for a specific commit in a repository.
+	//
+	// 	[!NOTE] The endpoints to manage checks only look for pushes in the repository where the check suite
+	// 	or check run were created. Pushes to a branch in a forked repository are not detected and return an
+	// 	empty `pull_requests` array.
+	//
+	// OAuth apps and personal access tokens (classic) cannot use this endpoint.
+	//
+	// PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}
+	ChecksUpdate(ctx context.Context, req *ChecksUpdateReq, params ChecksUpdateParams) (*CheckRun, error)
 	// GitCreateBlob implements git/create-blob operation.
 	//
 	// Create a blob.

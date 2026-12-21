@@ -3,11 +3,13 @@ package world_test
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -161,10 +163,45 @@ func TestEveryViewersTokenActsAsThem(t *testing.T) {
 	}
 }
 
+func TestBaseCIAppInstallation(t *testing.T) {
+	t.Parallel()
+
+	r := newTwin(t).Reader()
+	ctx := t.Context()
+	app, err := r.AppBySlug(ctx, world.CIApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	perms := map[string]string{"checks": "write", "statuses": "write", "metadata": "read"}
+	if app.Owner.Login != world.Org || !maps.Equal(app.Permissions, perms) {
+		t.Errorf("App owner and permissions = %q, %v; want %q, %v", app.Owner.Login, app.Permissions, world.Org, perms)
+	}
+	if app.PublicKey == nil || *app.PublicKey != appkey.PublicPEM(world.CIAppKey()) {
+		t.Error("the registered public key does not match the derived CI App key")
+	}
+	cred, err := r.CredentialForToken(ctx, world.CIAppToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cred.Viewer != world.CIAppBot || cred.OAuth {
+		t.Errorf("CI token viewer = %q (OAuth: %t); want installation bot %q", cred.Viewer, cred.OAuth, world.CIAppBot)
+	}
+	g := cred.Installation
+	if g == nil {
+		t.Fatal("CI token has no installation grant")
+	}
+	if g.App != world.CIApp || g.Org != world.Org || g.Selection != string(orgdomain.SelectionAll) || g.Narrowed() || g.ExpiresAt != nil || !maps.Equal(g.Permissions, perms) {
+		t.Errorf("CI token is not a fixed token with %v on all %s repositories: %+v", perms, world.Org, g)
+	}
+}
+
 func TestTokensAreObviouslyFakeAndUnique(t *testing.T) {
 	t.Parallel()
 
-	seen := map[string]bool{}
+	if !strings.HasPrefix(world.CIAppToken, "fake-token-") {
+		t.Error("CI App token must be an obviously fake fixture")
+	}
+	seen := map[string]bool{world.CIAppToken: true}
 	for _, v := range world.Viewers() {
 		if v.Token == "" {
 			continue

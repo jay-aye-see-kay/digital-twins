@@ -42,6 +42,9 @@ type repoState struct {
 	// statuses counts the commit statuses of each commit and case-folded
 	// context (statusKey), for the limit (card 139).
 	statuses map[string]int
+	// check is the repository's check runs and suites (card 140), nil
+	// until the first.
+	check *checkState
 }
 
 type label struct{ name string }
@@ -288,7 +291,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		ReviewSubmitted{}, ReviewDismissed{}, ReviewEdited{}, ReviewThreadResolved{}, ReviewThreadUnresolved{},
 		ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{},
 		ReviewCommentEdited{}, ReviewCommentDeleted{}, PRFileViewed{}, PRFileUnviewed{},
-		ReactionAdded{}, ReactionRemoved{}, StatusPosted{},
+		ReactionAdded{}, ReactionRemoved{}, StatusPosted{}, CheckRunCreated{}, CheckRunUpdated{},
 		SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{},
 	}
 }

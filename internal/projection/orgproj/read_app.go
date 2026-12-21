@@ -101,6 +101,19 @@ func (r *Reader) AppBySlug(ctx context.Context, slug string) (App, error) {
 	return apps[0], nil
 }
 
+// AppByID is the App with the database ID (its bot's account ID), or
+// ErrNotFound: what a check run or suite shows as its app (card 140).
+func (r *Reader) AppByID(ctx context.Context, id int64) (App, error) {
+	apps, err := r.apps(ctx, `ap.id = ?`, id)
+	if err != nil {
+		return App{}, err
+	}
+	if len(apps) == 0 {
+		return App{}, fmt.Errorf("%w: App %d", ErrNotFound, id)
+	}
+	return apps[0], nil
+}
+
 // AppByIssuer is the App a JWT's iss names: its ID, or its client ID
 // (GitHub takes either), or ErrNotFound.
 func (r *Reader) AppByIssuer(ctx context.Context, iss string) (App, error) {

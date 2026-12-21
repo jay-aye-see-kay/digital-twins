@@ -1,6 +1,6 @@
 # Checks and statuses over REST and GraphQL
 
-> How the twin serves milestone 5 over both APIs: the operations and fields built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model; later cards (140 to 146) extend this file.
+> How the twin serves milestone 5 over both APIs: the operations and fields built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model; later cards (141 to 146) extend this file.
 
 Checks and statuses are an API surface, independent of who produces them: nothing here assumes GitHub Actions or any CI. A CI system (a future Buildkite twin, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
 
@@ -15,6 +15,17 @@ flowchart LR
   comb --> gql["Commit.status"]
   proj --> list["GET /commits/{ref}/statuses<br/>newest first"]
 ```
+
+## Check runs over REST (card 140)
+
+Use the [base world's CI App](base-world.md) to report a check on a pull request's head. A commit status can come from a user; a check run belongs to an App. Only an installation with `checks:write` can create one, and only the same App can update it.
+
+1. Look up existing runs with `GET /repos/{owner}/{repo}/commits/{ref}/check-runs`. Filter by `check_name` and `app_id` so another App's identically named run doesn't count. Percent-encode slashes in a ref (for example `feature%2Fbuild`). Use `status` to narrow the lifecycle state and `filter=all` to include earlier attempts instead of just the latest.
+2. If there is no run, `POST /repos/{owner}/{repo}/check-runs` with `name`, `head_sha` and `status`. The first run creates its App's implicit suite for that commit. A new head needs a new run.
+3. Update the run with `PATCH /repos/{owner}/{repo}/check-runs/{id}`. A conclusion completes it; completing it requires a conclusion. When sending `output`, include `summary` even if it is the empty string (as in the pinned in-progress example). Each request can append up to 50 annotations in `output.annotations`. Don't resend earlier batches. The twin returns `501` before writing if it can't build an annotation's `blob_href` because its path isn't a file at the head commit. An explicitly empty `check_name=` filter is also unmodelled.
+4. Read it back with `GET /repos/{owner}/{repo}/check-runs/{id}`, its annotations at the same path plus `/annotations`, or its peers at `GET /repos/{owner}/{repo}/check-suites/{suite_id}/check-runs`.
+
+Both REST versions read the same `check_run_created` and `check_run_updated` history. An unfinished run reads as completed with conclusion `stale` after 14 days on the simulated clock; reading it doesn't append an event. The twin refuses to model eviction at the 1000-runs-per-name limit. See [the domain model](domain-checks.md) for IDs, permissions and open questions.
 
 ## Commit statuses (card 139)
 

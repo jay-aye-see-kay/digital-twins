@@ -128,6 +128,9 @@ func prSafe() []string {
 		// Card 139: a commit status is the commit's, not the repository's or
 		// an account's.
 		"status_posted",
+		// Card 140: checks change run and suite rows, not account or
+		// repository constants.
+		"check_run_created", "check_run_updated",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

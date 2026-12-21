@@ -7721,6 +7721,1870 @@ func (s *BranchWithProtectionLinks) SetSelf(val string) {
 	s.Self = val
 }
 
+// Check Annotation.
+// Ref: #/components/schemas/check-annotation
+type CheckAnnotation struct {
+	Path            string    `json:"path"`
+	StartLine       int       `json:"start_line"`
+	EndLine         int       `json:"end_line"`
+	StartColumn     NilInt    `json:"start_column"`
+	EndColumn       NilInt    `json:"end_column"`
+	AnnotationLevel NilString `json:"annotation_level"`
+	Title           NilString `json:"title"`
+	Message         NilString `json:"message"`
+	RawDetails      NilString `json:"raw_details"`
+	BlobHref        string    `json:"blob_href"`
+}
+
+// GetPath returns the value of Path.
+func (s *CheckAnnotation) GetPath() string {
+	return s.Path
+}
+
+// GetStartLine returns the value of StartLine.
+func (s *CheckAnnotation) GetStartLine() int {
+	return s.StartLine
+}
+
+// GetEndLine returns the value of EndLine.
+func (s *CheckAnnotation) GetEndLine() int {
+	return s.EndLine
+}
+
+// GetStartColumn returns the value of StartColumn.
+func (s *CheckAnnotation) GetStartColumn() NilInt {
+	return s.StartColumn
+}
+
+// GetEndColumn returns the value of EndColumn.
+func (s *CheckAnnotation) GetEndColumn() NilInt {
+	return s.EndColumn
+}
+
+// GetAnnotationLevel returns the value of AnnotationLevel.
+func (s *CheckAnnotation) GetAnnotationLevel() NilString {
+	return s.AnnotationLevel
+}
+
+// GetTitle returns the value of Title.
+func (s *CheckAnnotation) GetTitle() NilString {
+	return s.Title
+}
+
+// GetMessage returns the value of Message.
+func (s *CheckAnnotation) GetMessage() NilString {
+	return s.Message
+}
+
+// GetRawDetails returns the value of RawDetails.
+func (s *CheckAnnotation) GetRawDetails() NilString {
+	return s.RawDetails
+}
+
+// GetBlobHref returns the value of BlobHref.
+func (s *CheckAnnotation) GetBlobHref() string {
+	return s.BlobHref
+}
+
+// SetPath sets the value of Path.
+func (s *CheckAnnotation) SetPath(val string) {
+	s.Path = val
+}
+
+// SetStartLine sets the value of StartLine.
+func (s *CheckAnnotation) SetStartLine(val int) {
+	s.StartLine = val
+}
+
+// SetEndLine sets the value of EndLine.
+func (s *CheckAnnotation) SetEndLine(val int) {
+	s.EndLine = val
+}
+
+// SetStartColumn sets the value of StartColumn.
+func (s *CheckAnnotation) SetStartColumn(val NilInt) {
+	s.StartColumn = val
+}
+
+// SetEndColumn sets the value of EndColumn.
+func (s *CheckAnnotation) SetEndColumn(val NilInt) {
+	s.EndColumn = val
+}
+
+// SetAnnotationLevel sets the value of AnnotationLevel.
+func (s *CheckAnnotation) SetAnnotationLevel(val NilString) {
+	s.AnnotationLevel = val
+}
+
+// SetTitle sets the value of Title.
+func (s *CheckAnnotation) SetTitle(val NilString) {
+	s.Title = val
+}
+
+// SetMessage sets the value of Message.
+func (s *CheckAnnotation) SetMessage(val NilString) {
+	s.Message = val
+}
+
+// SetRawDetails sets the value of RawDetails.
+func (s *CheckAnnotation) SetRawDetails(val NilString) {
+	s.RawDetails = val
+}
+
+// SetBlobHref sets the value of BlobHref.
+func (s *CheckAnnotation) SetBlobHref(val string) {
+	s.BlobHref = val
+}
+
+// A check performed on the code of a given code change.
+// Ref: #/components/schemas/check-run
+type CheckRun struct {
+	// The id of the check.
+	ID int64 `json:"id"`
+	// The SHA of the commit that is being checked.
+	HeadSha    string    `json:"head_sha"`
+	NodeID     string    `json:"node_id"`
+	ExternalID NilString `json:"external_id"`
+	URL        string    `json:"url"`
+	HTMLURL    NilString `json:"html_url"`
+	DetailsURL NilString `json:"details_url"`
+	// The phase of the lifecycle that the check is currently in. Statuses of waiting, requested, and
+	// pending are reserved for GitHub Actions check runs.
+	Status      CheckRunStatus        `json:"status"`
+	Conclusion  NilCheckRunConclusion `json:"conclusion"`
+	StartedAt   NilDateTime           `json:"started_at"`
+	CompletedAt NilDateTime           `json:"completed_at"`
+	Output      CheckRunOutput        `json:"output"`
+	// The name of the check.
+	Name       string                 `json:"name"`
+	CheckSuite NilCheckRunCheckSuite  `json:"check_suite"`
+	App        NilNullableIntegration `json:"app"`
+	// Pull requests that are open with a `head_sha` or `head_branch` that matches the check. The returned
+	// pull requests do not necessarily indicate pull requests that triggered the check.
+	PullRequests []PullRequestMinimal `json:"pull_requests"`
+}
+
+// GetID returns the value of ID.
+func (s *CheckRun) GetID() int64 {
+	return s.ID
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *CheckRun) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *CheckRun) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetExternalID returns the value of ExternalID.
+func (s *CheckRun) GetExternalID() NilString {
+	return s.ExternalID
+}
+
+// GetURL returns the value of URL.
+func (s *CheckRun) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *CheckRun) GetHTMLURL() NilString {
+	return s.HTMLURL
+}
+
+// GetDetailsURL returns the value of DetailsURL.
+func (s *CheckRun) GetDetailsURL() NilString {
+	return s.DetailsURL
+}
+
+// GetStatus returns the value of Status.
+func (s *CheckRun) GetStatus() CheckRunStatus {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *CheckRun) GetConclusion() NilCheckRunConclusion {
+	return s.Conclusion
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *CheckRun) GetStartedAt() NilDateTime {
+	return s.StartedAt
+}
+
+// GetCompletedAt returns the value of CompletedAt.
+func (s *CheckRun) GetCompletedAt() NilDateTime {
+	return s.CompletedAt
+}
+
+// GetOutput returns the value of Output.
+func (s *CheckRun) GetOutput() CheckRunOutput {
+	return s.Output
+}
+
+// GetName returns the value of Name.
+func (s *CheckRun) GetName() string {
+	return s.Name
+}
+
+// GetCheckSuite returns the value of CheckSuite.
+func (s *CheckRun) GetCheckSuite() NilCheckRunCheckSuite {
+	return s.CheckSuite
+}
+
+// GetApp returns the value of App.
+func (s *CheckRun) GetApp() NilNullableIntegration {
+	return s.App
+}
+
+// GetPullRequests returns the value of PullRequests.
+func (s *CheckRun) GetPullRequests() []PullRequestMinimal {
+	return s.PullRequests
+}
+
+// SetID sets the value of ID.
+func (s *CheckRun) SetID(val int64) {
+	s.ID = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *CheckRun) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *CheckRun) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetExternalID sets the value of ExternalID.
+func (s *CheckRun) SetExternalID(val NilString) {
+	s.ExternalID = val
+}
+
+// SetURL sets the value of URL.
+func (s *CheckRun) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *CheckRun) SetHTMLURL(val NilString) {
+	s.HTMLURL = val
+}
+
+// SetDetailsURL sets the value of DetailsURL.
+func (s *CheckRun) SetDetailsURL(val NilString) {
+	s.DetailsURL = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CheckRun) SetStatus(val CheckRunStatus) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *CheckRun) SetConclusion(val NilCheckRunConclusion) {
+	s.Conclusion = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *CheckRun) SetStartedAt(val NilDateTime) {
+	s.StartedAt = val
+}
+
+// SetCompletedAt sets the value of CompletedAt.
+func (s *CheckRun) SetCompletedAt(val NilDateTime) {
+	s.CompletedAt = val
+}
+
+// SetOutput sets the value of Output.
+func (s *CheckRun) SetOutput(val CheckRunOutput) {
+	s.Output = val
+}
+
+// SetName sets the value of Name.
+func (s *CheckRun) SetName(val string) {
+	s.Name = val
+}
+
+// SetCheckSuite sets the value of CheckSuite.
+func (s *CheckRun) SetCheckSuite(val NilCheckRunCheckSuite) {
+	s.CheckSuite = val
+}
+
+// SetApp sets the value of App.
+func (s *CheckRun) SetApp(val NilNullableIntegration) {
+	s.App = val
+}
+
+// SetPullRequests sets the value of PullRequests.
+func (s *CheckRun) SetPullRequests(val []PullRequestMinimal) {
+	s.PullRequests = val
+}
+
+type CheckRunCheckSuite struct {
+	ID int `json:"id"`
+}
+
+// GetID returns the value of ID.
+func (s *CheckRunCheckSuite) GetID() int {
+	return s.ID
+}
+
+// SetID sets the value of ID.
+func (s *CheckRunCheckSuite) SetID(val int) {
+	s.ID = val
+}
+
+type CheckRunConclusion string
+
+const (
+	CheckRunConclusionSuccess        CheckRunConclusion = "success"
+	CheckRunConclusionFailure        CheckRunConclusion = "failure"
+	CheckRunConclusionNeutral        CheckRunConclusion = "neutral"
+	CheckRunConclusionCancelled      CheckRunConclusion = "cancelled"
+	CheckRunConclusionSkipped        CheckRunConclusion = "skipped"
+	CheckRunConclusionTimedOut       CheckRunConclusion = "timed_out"
+	CheckRunConclusionActionRequired CheckRunConclusion = "action_required"
+	CheckRunConclusionStale          CheckRunConclusion = "stale"
+)
+
+// AllValues returns all CheckRunConclusion values.
+func (CheckRunConclusion) AllValues() []CheckRunConclusion {
+	return []CheckRunConclusion{
+		CheckRunConclusionSuccess,
+		CheckRunConclusionFailure,
+		CheckRunConclusionNeutral,
+		CheckRunConclusionCancelled,
+		CheckRunConclusionSkipped,
+		CheckRunConclusionTimedOut,
+		CheckRunConclusionActionRequired,
+		CheckRunConclusionStale,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CheckRunConclusion) MarshalText() ([]byte, error) {
+	switch s {
+	case CheckRunConclusionSuccess:
+		return []byte(s), nil
+	case CheckRunConclusionFailure:
+		return []byte(s), nil
+	case CheckRunConclusionNeutral:
+		return []byte(s), nil
+	case CheckRunConclusionCancelled:
+		return []byte(s), nil
+	case CheckRunConclusionSkipped:
+		return []byte(s), nil
+	case CheckRunConclusionTimedOut:
+		return []byte(s), nil
+	case CheckRunConclusionActionRequired:
+		return []byte(s), nil
+	case CheckRunConclusionStale:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CheckRunConclusion) UnmarshalText(data []byte) error {
+	switch CheckRunConclusion(data) {
+	case CheckRunConclusionSuccess:
+		*s = CheckRunConclusionSuccess
+		return nil
+	case CheckRunConclusionFailure:
+		*s = CheckRunConclusionFailure
+		return nil
+	case CheckRunConclusionNeutral:
+		*s = CheckRunConclusionNeutral
+		return nil
+	case CheckRunConclusionCancelled:
+		*s = CheckRunConclusionCancelled
+		return nil
+	case CheckRunConclusionSkipped:
+		*s = CheckRunConclusionSkipped
+		return nil
+	case CheckRunConclusionTimedOut:
+		*s = CheckRunConclusionTimedOut
+		return nil
+	case CheckRunConclusionActionRequired:
+		*s = CheckRunConclusionActionRequired
+		return nil
+	case CheckRunConclusionStale:
+		*s = CheckRunConclusionStale
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type CheckRunOutput struct {
+	Title            NilString `json:"title"`
+	Summary          NilString `json:"summary"`
+	Text             NilString `json:"text"`
+	AnnotationsCount int       `json:"annotations_count"`
+	AnnotationsURL   string    `json:"annotations_url"`
+}
+
+// GetTitle returns the value of Title.
+func (s *CheckRunOutput) GetTitle() NilString {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *CheckRunOutput) GetSummary() NilString {
+	return s.Summary
+}
+
+// GetText returns the value of Text.
+func (s *CheckRunOutput) GetText() NilString {
+	return s.Text
+}
+
+// GetAnnotationsCount returns the value of AnnotationsCount.
+func (s *CheckRunOutput) GetAnnotationsCount() int {
+	return s.AnnotationsCount
+}
+
+// GetAnnotationsURL returns the value of AnnotationsURL.
+func (s *CheckRunOutput) GetAnnotationsURL() string {
+	return s.AnnotationsURL
+}
+
+// SetTitle sets the value of Title.
+func (s *CheckRunOutput) SetTitle(val NilString) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *CheckRunOutput) SetSummary(val NilString) {
+	s.Summary = val
+}
+
+// SetText sets the value of Text.
+func (s *CheckRunOutput) SetText(val NilString) {
+	s.Text = val
+}
+
+// SetAnnotationsCount sets the value of AnnotationsCount.
+func (s *CheckRunOutput) SetAnnotationsCount(val int) {
+	s.AnnotationsCount = val
+}
+
+// SetAnnotationsURL sets the value of AnnotationsURL.
+func (s *CheckRunOutput) SetAnnotationsURL(val string) {
+	s.AnnotationsURL = val
+}
+
+// The phase of the lifecycle that the check is currently in. Statuses of waiting, requested, and
+// pending are reserved for GitHub Actions check runs.
+type CheckRunStatus string
+
+const (
+	CheckRunStatusQueued     CheckRunStatus = "queued"
+	CheckRunStatusInProgress CheckRunStatus = "in_progress"
+	CheckRunStatusCompleted  CheckRunStatus = "completed"
+	CheckRunStatusWaiting    CheckRunStatus = "waiting"
+	CheckRunStatusRequested  CheckRunStatus = "requested"
+	CheckRunStatusPending    CheckRunStatus = "pending"
+)
+
+// AllValues returns all CheckRunStatus values.
+func (CheckRunStatus) AllValues() []CheckRunStatus {
+	return []CheckRunStatus{
+		CheckRunStatusQueued,
+		CheckRunStatusInProgress,
+		CheckRunStatusCompleted,
+		CheckRunStatusWaiting,
+		CheckRunStatusRequested,
+		CheckRunStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CheckRunStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case CheckRunStatusQueued:
+		return []byte(s), nil
+	case CheckRunStatusInProgress:
+		return []byte(s), nil
+	case CheckRunStatusCompleted:
+		return []byte(s), nil
+	case CheckRunStatusWaiting:
+		return []byte(s), nil
+	case CheckRunStatusRequested:
+		return []byte(s), nil
+	case CheckRunStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CheckRunStatus) UnmarshalText(data []byte) error {
+	switch CheckRunStatus(data) {
+	case CheckRunStatusQueued:
+		*s = CheckRunStatusQueued
+		return nil
+	case CheckRunStatusInProgress:
+		*s = CheckRunStatusInProgress
+		return nil
+	case CheckRunStatusCompleted:
+		*s = CheckRunStatusCompleted
+		return nil
+	case CheckRunStatusWaiting:
+		*s = CheckRunStatusWaiting
+		return nil
+	case CheckRunStatusRequested:
+		*s = CheckRunStatusRequested
+		return nil
+	case CheckRunStatusPending:
+		*s = CheckRunStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ChecksCreateReq struct {
+	// The name of the check. For example, "code-coverage".
+	Name string `json:"name"`
+	// The SHA of the commit.
+	HeadSha string `json:"head_sha"`
+	// The URL of the integrator's site that has the full details of the check. If the integrator does not
+	// provide this, then the homepage of the GitHub app is used.
+	DetailsURL OptString `json:"details_url"`
+	// A reference for the run on the integrator's system.
+	ExternalID OptString `json:"external_id"`
+	// The current status of the check run. Only GitHub Actions can set a status of `waiting`, `pending`,
+	// or `requested`.
+	Status OptChecksCreateReqStatus `json:"status"`
+	// The time that the check run began. This is a timestamp in [ISO 8601] format: `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	StartedAt OptDateTime `json:"started_at"`
+	// Required if you provide `completed_at` or a `status` of `completed`. The final conclusion of the
+	// check. Note: Providing `conclusion` will automatically set the `status` parameter to `completed`.
+	// You cannot change a check run conclusion to `stale`, only GitHub can set this.
+	Conclusion OptChecksCreateReqConclusion `json:"conclusion"`
+	// The time the check completed. This is a timestamp in [ISO 8601] format: `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	CompletedAt OptDateTime `json:"completed_at"`
+	// Check runs can accept a variety of data in the `output` object, including a `title` and `summary`
+	// and can optionally provide descriptive details about the run.
+	Output OptChecksCreateReqOutput `json:"output"`
+	// Displays a button on GitHub that can be clicked to alert your app to do additional tasks. For
+	// example, a code linting app can display a button that automatically fixes detected errors. The
+	// button created in this object is displayed after the check run completes. When a user clicks the
+	// button, GitHub sends the [check_run.requested_action webhook] to your app. Each action includes a
+	// `label`, `identifier` and `description`. A maximum of three actions are accepted. To learn more
+	// about check runs and requested actions, see "[Check runs and requested actions].".
+	//
+	// [check_run.requested_action webhook]: https://docs.github.com/webhooks/event-payloads/#check_run
+	// [Check runs and requested actions]: https://docs.github.com/rest/guides/using-the-rest-api-to-interact-with-checks#check-runs-and-requested-actions
+	Actions []ChecksCreateReqActionsItem `json:"actions"`
+}
+
+// GetName returns the value of Name.
+func (s *ChecksCreateReq) GetName() string {
+	return s.Name
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *ChecksCreateReq) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// GetDetailsURL returns the value of DetailsURL.
+func (s *ChecksCreateReq) GetDetailsURL() OptString {
+	return s.DetailsURL
+}
+
+// GetExternalID returns the value of ExternalID.
+func (s *ChecksCreateReq) GetExternalID() OptString {
+	return s.ExternalID
+}
+
+// GetStatus returns the value of Status.
+func (s *ChecksCreateReq) GetStatus() OptChecksCreateReqStatus {
+	return s.Status
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *ChecksCreateReq) GetStartedAt() OptDateTime {
+	return s.StartedAt
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ChecksCreateReq) GetConclusion() OptChecksCreateReqConclusion {
+	return s.Conclusion
+}
+
+// GetCompletedAt returns the value of CompletedAt.
+func (s *ChecksCreateReq) GetCompletedAt() OptDateTime {
+	return s.CompletedAt
+}
+
+// GetOutput returns the value of Output.
+func (s *ChecksCreateReq) GetOutput() OptChecksCreateReqOutput {
+	return s.Output
+}
+
+// GetActions returns the value of Actions.
+func (s *ChecksCreateReq) GetActions() []ChecksCreateReqActionsItem {
+	return s.Actions
+}
+
+// SetName sets the value of Name.
+func (s *ChecksCreateReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *ChecksCreateReq) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
+// SetDetailsURL sets the value of DetailsURL.
+func (s *ChecksCreateReq) SetDetailsURL(val OptString) {
+	s.DetailsURL = val
+}
+
+// SetExternalID sets the value of ExternalID.
+func (s *ChecksCreateReq) SetExternalID(val OptString) {
+	s.ExternalID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ChecksCreateReq) SetStatus(val OptChecksCreateReqStatus) {
+	s.Status = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *ChecksCreateReq) SetStartedAt(val OptDateTime) {
+	s.StartedAt = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ChecksCreateReq) SetConclusion(val OptChecksCreateReqConclusion) {
+	s.Conclusion = val
+}
+
+// SetCompletedAt sets the value of CompletedAt.
+func (s *ChecksCreateReq) SetCompletedAt(val OptDateTime) {
+	s.CompletedAt = val
+}
+
+// SetOutput sets the value of Output.
+func (s *ChecksCreateReq) SetOutput(val OptChecksCreateReqOutput) {
+	s.Output = val
+}
+
+// SetActions sets the value of Actions.
+func (s *ChecksCreateReq) SetActions(val []ChecksCreateReqActionsItem) {
+	s.Actions = val
+}
+
+type ChecksCreateReqActionsItem struct {
+	// The text to be displayed on a button in the web UI. The maximum size is 20 characters.
+	Label string `json:"label"`
+	// A short explanation of what this action would do. The maximum size is 40 characters.
+	Description string `json:"description"`
+	// A reference for the action on the integrator's system. The maximum size is 20 characters.
+	Identifier string `json:"identifier"`
+}
+
+// GetLabel returns the value of Label.
+func (s *ChecksCreateReqActionsItem) GetLabel() string {
+	return s.Label
+}
+
+// GetDescription returns the value of Description.
+func (s *ChecksCreateReqActionsItem) GetDescription() string {
+	return s.Description
+}
+
+// GetIdentifier returns the value of Identifier.
+func (s *ChecksCreateReqActionsItem) GetIdentifier() string {
+	return s.Identifier
+}
+
+// SetLabel sets the value of Label.
+func (s *ChecksCreateReqActionsItem) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ChecksCreateReqActionsItem) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetIdentifier sets the value of Identifier.
+func (s *ChecksCreateReqActionsItem) SetIdentifier(val string) {
+	s.Identifier = val
+}
+
+// Required if you provide `completed_at` or a `status` of `completed`. The final conclusion of the
+// check. Note: Providing `conclusion` will automatically set the `status` parameter to `completed`.
+// You cannot change a check run conclusion to `stale`, only GitHub can set this.
+type ChecksCreateReqConclusion string
+
+const (
+	ChecksCreateReqConclusionActionRequired ChecksCreateReqConclusion = "action_required"
+	ChecksCreateReqConclusionCancelled      ChecksCreateReqConclusion = "cancelled"
+	ChecksCreateReqConclusionFailure        ChecksCreateReqConclusion = "failure"
+	ChecksCreateReqConclusionNeutral        ChecksCreateReqConclusion = "neutral"
+	ChecksCreateReqConclusionSuccess        ChecksCreateReqConclusion = "success"
+	ChecksCreateReqConclusionSkipped        ChecksCreateReqConclusion = "skipped"
+	ChecksCreateReqConclusionStale          ChecksCreateReqConclusion = "stale"
+	ChecksCreateReqConclusionTimedOut       ChecksCreateReqConclusion = "timed_out"
+)
+
+// AllValues returns all ChecksCreateReqConclusion values.
+func (ChecksCreateReqConclusion) AllValues() []ChecksCreateReqConclusion {
+	return []ChecksCreateReqConclusion{
+		ChecksCreateReqConclusionActionRequired,
+		ChecksCreateReqConclusionCancelled,
+		ChecksCreateReqConclusionFailure,
+		ChecksCreateReqConclusionNeutral,
+		ChecksCreateReqConclusionSuccess,
+		ChecksCreateReqConclusionSkipped,
+		ChecksCreateReqConclusionStale,
+		ChecksCreateReqConclusionTimedOut,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksCreateReqConclusion) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksCreateReqConclusionActionRequired:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionCancelled:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionFailure:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionNeutral:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionSuccess:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionSkipped:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionStale:
+		return []byte(s), nil
+	case ChecksCreateReqConclusionTimedOut:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksCreateReqConclusion) UnmarshalText(data []byte) error {
+	switch ChecksCreateReqConclusion(data) {
+	case ChecksCreateReqConclusionActionRequired:
+		*s = ChecksCreateReqConclusionActionRequired
+		return nil
+	case ChecksCreateReqConclusionCancelled:
+		*s = ChecksCreateReqConclusionCancelled
+		return nil
+	case ChecksCreateReqConclusionFailure:
+		*s = ChecksCreateReqConclusionFailure
+		return nil
+	case ChecksCreateReqConclusionNeutral:
+		*s = ChecksCreateReqConclusionNeutral
+		return nil
+	case ChecksCreateReqConclusionSuccess:
+		*s = ChecksCreateReqConclusionSuccess
+		return nil
+	case ChecksCreateReqConclusionSkipped:
+		*s = ChecksCreateReqConclusionSkipped
+		return nil
+	case ChecksCreateReqConclusionStale:
+		*s = ChecksCreateReqConclusionStale
+		return nil
+	case ChecksCreateReqConclusionTimedOut:
+		*s = ChecksCreateReqConclusionTimedOut
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Check runs can accept a variety of data in the `output` object, including a `title` and `summary`
+// and can optionally provide descriptive details about the run.
+type ChecksCreateReqOutput struct {
+	// The title of the check run.
+	Title string `json:"title"`
+	// The summary of the check run. This parameter supports Markdown. Maximum length: 65535 characters.
+	Summary string `json:"summary"`
+	// The details of the check run. This parameter supports Markdown. Maximum length: 65535 characters.
+	Text OptString `json:"text"`
+	// Adds information from your analysis to specific lines of code. Annotations are visible on GitHub in
+	// the Checks and Files changed tab of the pull request. The Checks API limits the number of
+	// annotations to a maximum of 50 per API request. To create more than 50 annotations, you have to make
+	// multiple requests to the [Update a check run] endpoint. Each time you update the check run,
+	// annotations are appended to the list of annotations that already exist for the check run. GitHub
+	// Actions are limited to 10 warning annotations and 10 error annotations per step. For details about
+	// how you can view annotations on GitHub, see "[About status checks]".
+	//
+	// [Update a check run]: https://docs.github.com/rest/checks/runs#update-a-check-run
+	// [About status checks]: https://docs.github.com/articles/about-status-checks#checks
+	Annotations []ChecksCreateReqOutputAnnotationsItem `json:"annotations"`
+	// Adds images to the output displayed in the GitHub pull request UI.
+	Images []ChecksCreateReqOutputImagesItem `json:"images"`
+}
+
+// GetTitle returns the value of Title.
+func (s *ChecksCreateReqOutput) GetTitle() string {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *ChecksCreateReqOutput) GetSummary() string {
+	return s.Summary
+}
+
+// GetText returns the value of Text.
+func (s *ChecksCreateReqOutput) GetText() OptString {
+	return s.Text
+}
+
+// GetAnnotations returns the value of Annotations.
+func (s *ChecksCreateReqOutput) GetAnnotations() []ChecksCreateReqOutputAnnotationsItem {
+	return s.Annotations
+}
+
+// GetImages returns the value of Images.
+func (s *ChecksCreateReqOutput) GetImages() []ChecksCreateReqOutputImagesItem {
+	return s.Images
+}
+
+// SetTitle sets the value of Title.
+func (s *ChecksCreateReqOutput) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *ChecksCreateReqOutput) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetText sets the value of Text.
+func (s *ChecksCreateReqOutput) SetText(val OptString) {
+	s.Text = val
+}
+
+// SetAnnotations sets the value of Annotations.
+func (s *ChecksCreateReqOutput) SetAnnotations(val []ChecksCreateReqOutputAnnotationsItem) {
+	s.Annotations = val
+}
+
+// SetImages sets the value of Images.
+func (s *ChecksCreateReqOutput) SetImages(val []ChecksCreateReqOutputImagesItem) {
+	s.Images = val
+}
+
+type ChecksCreateReqOutputAnnotationsItem struct {
+	// The path of the file to add an annotation to. For example, `assets/css/main.css`.
+	Path string `json:"path"`
+	// The start line of the annotation. Line numbers start at 1.
+	StartLine int `json:"start_line"`
+	// The end line of the annotation.
+	EndLine int `json:"end_line"`
+	// The start column of the annotation. Annotations only support `start_column` and `end_column` on the
+	// same line. Omit this parameter if `start_line` and `end_line` have different values. Column numbers
+	// start at 1.
+	StartColumn OptInt `json:"start_column"`
+	// The end column of the annotation. Annotations only support `start_column` and `end_column` on the
+	// same line. Omit this parameter if `start_line` and `end_line` have different values.
+	EndColumn OptInt `json:"end_column"`
+	// The level of the annotation.
+	AnnotationLevel ChecksCreateReqOutputAnnotationsItemAnnotationLevel `json:"annotation_level"`
+	// A short description of the feedback for these lines of code. The maximum size is 64 KB.
+	Message string `json:"message"`
+	// The title that represents the annotation. The maximum size is 255 characters.
+	Title OptString `json:"title"`
+	// Details about this annotation. The maximum size is 64 KB.
+	RawDetails OptString `json:"raw_details"`
+}
+
+// GetPath returns the value of Path.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetPath() string {
+	return s.Path
+}
+
+// GetStartLine returns the value of StartLine.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetStartLine() int {
+	return s.StartLine
+}
+
+// GetEndLine returns the value of EndLine.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetEndLine() int {
+	return s.EndLine
+}
+
+// GetStartColumn returns the value of StartColumn.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetStartColumn() OptInt {
+	return s.StartColumn
+}
+
+// GetEndColumn returns the value of EndColumn.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetEndColumn() OptInt {
+	return s.EndColumn
+}
+
+// GetAnnotationLevel returns the value of AnnotationLevel.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetAnnotationLevel() ChecksCreateReqOutputAnnotationsItemAnnotationLevel {
+	return s.AnnotationLevel
+}
+
+// GetMessage returns the value of Message.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetMessage() string {
+	return s.Message
+}
+
+// GetTitle returns the value of Title.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetTitle() OptString {
+	return s.Title
+}
+
+// GetRawDetails returns the value of RawDetails.
+func (s *ChecksCreateReqOutputAnnotationsItem) GetRawDetails() OptString {
+	return s.RawDetails
+}
+
+// SetPath sets the value of Path.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetPath(val string) {
+	s.Path = val
+}
+
+// SetStartLine sets the value of StartLine.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetStartLine(val int) {
+	s.StartLine = val
+}
+
+// SetEndLine sets the value of EndLine.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetEndLine(val int) {
+	s.EndLine = val
+}
+
+// SetStartColumn sets the value of StartColumn.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetStartColumn(val OptInt) {
+	s.StartColumn = val
+}
+
+// SetEndColumn sets the value of EndColumn.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetEndColumn(val OptInt) {
+	s.EndColumn = val
+}
+
+// SetAnnotationLevel sets the value of AnnotationLevel.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetAnnotationLevel(val ChecksCreateReqOutputAnnotationsItemAnnotationLevel) {
+	s.AnnotationLevel = val
+}
+
+// SetMessage sets the value of Message.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTitle sets the value of Title.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetRawDetails sets the value of RawDetails.
+func (s *ChecksCreateReqOutputAnnotationsItem) SetRawDetails(val OptString) {
+	s.RawDetails = val
+}
+
+// The level of the annotation.
+type ChecksCreateReqOutputAnnotationsItemAnnotationLevel string
+
+const (
+	ChecksCreateReqOutputAnnotationsItemAnnotationLevelNotice  ChecksCreateReqOutputAnnotationsItemAnnotationLevel = "notice"
+	ChecksCreateReqOutputAnnotationsItemAnnotationLevelWarning ChecksCreateReqOutputAnnotationsItemAnnotationLevel = "warning"
+	ChecksCreateReqOutputAnnotationsItemAnnotationLevelFailure ChecksCreateReqOutputAnnotationsItemAnnotationLevel = "failure"
+)
+
+// AllValues returns all ChecksCreateReqOutputAnnotationsItemAnnotationLevel values.
+func (ChecksCreateReqOutputAnnotationsItemAnnotationLevel) AllValues() []ChecksCreateReqOutputAnnotationsItemAnnotationLevel {
+	return []ChecksCreateReqOutputAnnotationsItemAnnotationLevel{
+		ChecksCreateReqOutputAnnotationsItemAnnotationLevelNotice,
+		ChecksCreateReqOutputAnnotationsItemAnnotationLevelWarning,
+		ChecksCreateReqOutputAnnotationsItemAnnotationLevelFailure,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksCreateReqOutputAnnotationsItemAnnotationLevel) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelNotice:
+		return []byte(s), nil
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelWarning:
+		return []byte(s), nil
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelFailure:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksCreateReqOutputAnnotationsItemAnnotationLevel) UnmarshalText(data []byte) error {
+	switch ChecksCreateReqOutputAnnotationsItemAnnotationLevel(data) {
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelNotice:
+		*s = ChecksCreateReqOutputAnnotationsItemAnnotationLevelNotice
+		return nil
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelWarning:
+		*s = ChecksCreateReqOutputAnnotationsItemAnnotationLevelWarning
+		return nil
+	case ChecksCreateReqOutputAnnotationsItemAnnotationLevelFailure:
+		*s = ChecksCreateReqOutputAnnotationsItemAnnotationLevelFailure
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ChecksCreateReqOutputImagesItem struct {
+	// The alternative text for the image.
+	Alt string `json:"alt"`
+	// The full URL of the image.
+	ImageURL string `json:"image_url"`
+	// A short image description.
+	Caption OptString `json:"caption"`
+}
+
+// GetAlt returns the value of Alt.
+func (s *ChecksCreateReqOutputImagesItem) GetAlt() string {
+	return s.Alt
+}
+
+// GetImageURL returns the value of ImageURL.
+func (s *ChecksCreateReqOutputImagesItem) GetImageURL() string {
+	return s.ImageURL
+}
+
+// GetCaption returns the value of Caption.
+func (s *ChecksCreateReqOutputImagesItem) GetCaption() OptString {
+	return s.Caption
+}
+
+// SetAlt sets the value of Alt.
+func (s *ChecksCreateReqOutputImagesItem) SetAlt(val string) {
+	s.Alt = val
+}
+
+// SetImageURL sets the value of ImageURL.
+func (s *ChecksCreateReqOutputImagesItem) SetImageURL(val string) {
+	s.ImageURL = val
+}
+
+// SetCaption sets the value of Caption.
+func (s *ChecksCreateReqOutputImagesItem) SetCaption(val OptString) {
+	s.Caption = val
+}
+
+// The current status of the check run. Only GitHub Actions can set a status of `waiting`, `pending`,
+// or `requested`.
+type ChecksCreateReqStatus string
+
+const (
+	ChecksCreateReqStatusQueued     ChecksCreateReqStatus = "queued"
+	ChecksCreateReqStatusInProgress ChecksCreateReqStatus = "in_progress"
+	ChecksCreateReqStatusCompleted  ChecksCreateReqStatus = "completed"
+	ChecksCreateReqStatusWaiting    ChecksCreateReqStatus = "waiting"
+	ChecksCreateReqStatusRequested  ChecksCreateReqStatus = "requested"
+	ChecksCreateReqStatusPending    ChecksCreateReqStatus = "pending"
+)
+
+// AllValues returns all ChecksCreateReqStatus values.
+func (ChecksCreateReqStatus) AllValues() []ChecksCreateReqStatus {
+	return []ChecksCreateReqStatus{
+		ChecksCreateReqStatusQueued,
+		ChecksCreateReqStatusInProgress,
+		ChecksCreateReqStatusCompleted,
+		ChecksCreateReqStatusWaiting,
+		ChecksCreateReqStatusRequested,
+		ChecksCreateReqStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksCreateReqStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksCreateReqStatusQueued:
+		return []byte(s), nil
+	case ChecksCreateReqStatusInProgress:
+		return []byte(s), nil
+	case ChecksCreateReqStatusCompleted:
+		return []byte(s), nil
+	case ChecksCreateReqStatusWaiting:
+		return []byte(s), nil
+	case ChecksCreateReqStatusRequested:
+		return []byte(s), nil
+	case ChecksCreateReqStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksCreateReqStatus) UnmarshalText(data []byte) error {
+	switch ChecksCreateReqStatus(data) {
+	case ChecksCreateReqStatusQueued:
+		*s = ChecksCreateReqStatusQueued
+		return nil
+	case ChecksCreateReqStatusInProgress:
+		*s = ChecksCreateReqStatusInProgress
+		return nil
+	case ChecksCreateReqStatusCompleted:
+		*s = ChecksCreateReqStatusCompleted
+		return nil
+	case ChecksCreateReqStatusWaiting:
+		*s = ChecksCreateReqStatusWaiting
+		return nil
+	case ChecksCreateReqStatusRequested:
+		*s = ChecksCreateReqStatusRequested
+		return nil
+	case ChecksCreateReqStatusPending:
+		*s = ChecksCreateReqStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ChecksListAnnotationsOKHeaders wraps []CheckAnnotation with response headers.
+type ChecksListAnnotationsOKHeaders struct {
+	Link     OptString
+	Response []CheckAnnotation
+}
+
+// GetLink returns the value of Link.
+func (s *ChecksListAnnotationsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ChecksListAnnotationsOKHeaders) GetResponse() []CheckAnnotation {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ChecksListAnnotationsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ChecksListAnnotationsOKHeaders) SetResponse(val []CheckAnnotation) {
+	s.Response = val
+}
+
+type ChecksListForRefOK struct {
+	TotalCount int        `json:"total_count"`
+	CheckRuns  []CheckRun `json:"check_runs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ChecksListForRefOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetCheckRuns returns the value of CheckRuns.
+func (s *ChecksListForRefOK) GetCheckRuns() []CheckRun {
+	return s.CheckRuns
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ChecksListForRefOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetCheckRuns sets the value of CheckRuns.
+func (s *ChecksListForRefOK) SetCheckRuns(val []CheckRun) {
+	s.CheckRuns = val
+}
+
+// ChecksListForRefOKHeaders wraps ChecksListForRefOK with response headers.
+type ChecksListForRefOKHeaders struct {
+	Link     OptString
+	Response ChecksListForRefOK
+}
+
+// GetLink returns the value of Link.
+func (s *ChecksListForRefOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ChecksListForRefOKHeaders) GetResponse() ChecksListForRefOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ChecksListForRefOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ChecksListForRefOKHeaders) SetResponse(val ChecksListForRefOK) {
+	s.Response = val
+}
+
+type ChecksListForSuiteOK struct {
+	TotalCount int        `json:"total_count"`
+	CheckRuns  []CheckRun `json:"check_runs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ChecksListForSuiteOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetCheckRuns returns the value of CheckRuns.
+func (s *ChecksListForSuiteOK) GetCheckRuns() []CheckRun {
+	return s.CheckRuns
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ChecksListForSuiteOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetCheckRuns sets the value of CheckRuns.
+func (s *ChecksListForSuiteOK) SetCheckRuns(val []CheckRun) {
+	s.CheckRuns = val
+}
+
+// ChecksListForSuiteOKHeaders wraps ChecksListForSuiteOK with response headers.
+type ChecksListForSuiteOKHeaders struct {
+	Link     OptString
+	Response ChecksListForSuiteOK
+}
+
+// GetLink returns the value of Link.
+func (s *ChecksListForSuiteOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ChecksListForSuiteOKHeaders) GetResponse() ChecksListForSuiteOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ChecksListForSuiteOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ChecksListForSuiteOKHeaders) SetResponse(val ChecksListForSuiteOK) {
+	s.Response = val
+}
+
+type ChecksUpdateReq struct {
+	// The name of the check. For example, "code-coverage".
+	Name OptString `json:"name"`
+	// The URL of the integrator's site that has the full details of the check.
+	DetailsURL OptString `json:"details_url"`
+	// A reference for the run on the integrator's system.
+	ExternalID OptString `json:"external_id"`
+	// This is a timestamp in [ISO 8601] format: `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	StartedAt OptDateTime `json:"started_at"`
+	// The current status of the check run. Only GitHub Actions can set a status of `waiting`, `pending`,
+	// or `requested`.
+	Status OptChecksUpdateReqStatus `json:"status"`
+	// Required if you provide `completed_at` or a `status` of `completed`. The final conclusion of the
+	// check. Note: Providing `conclusion` will automatically set the `status` parameter to `completed`.
+	// You cannot change a check run conclusion to `stale`, only GitHub can set this.
+	Conclusion OptChecksUpdateReqConclusion `json:"conclusion"`
+	// The time the check completed. This is a timestamp in [ISO 8601] format: `YYYY-MM-DDTHH:MM:SSZ`.
+	//
+	// [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
+	CompletedAt OptDateTime `json:"completed_at"`
+	// Check runs can accept a variety of data in the `output` object, including a `title` and `summary`
+	// and can optionally provide descriptive details about the run.
+	Output OptChecksUpdateReqOutput `json:"output"`
+	// Possible further actions the integrator can perform, which a user may trigger. Each action includes
+	// a `label`, `identifier` and `description`. A maximum of three actions are accepted. To learn more
+	// about check runs and requested actions, see "[Check runs and requested actions].".
+	//
+	// [Check runs and requested actions]: https://docs.github.com/rest/guides/using-the-rest-api-to-interact-with-checks#check-runs-and-requested-actions
+	Actions []ChecksUpdateReqActionsItem `json:"actions"`
+}
+
+// GetName returns the value of Name.
+func (s *ChecksUpdateReq) GetName() OptString {
+	return s.Name
+}
+
+// GetDetailsURL returns the value of DetailsURL.
+func (s *ChecksUpdateReq) GetDetailsURL() OptString {
+	return s.DetailsURL
+}
+
+// GetExternalID returns the value of ExternalID.
+func (s *ChecksUpdateReq) GetExternalID() OptString {
+	return s.ExternalID
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *ChecksUpdateReq) GetStartedAt() OptDateTime {
+	return s.StartedAt
+}
+
+// GetStatus returns the value of Status.
+func (s *ChecksUpdateReq) GetStatus() OptChecksUpdateReqStatus {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ChecksUpdateReq) GetConclusion() OptChecksUpdateReqConclusion {
+	return s.Conclusion
+}
+
+// GetCompletedAt returns the value of CompletedAt.
+func (s *ChecksUpdateReq) GetCompletedAt() OptDateTime {
+	return s.CompletedAt
+}
+
+// GetOutput returns the value of Output.
+func (s *ChecksUpdateReq) GetOutput() OptChecksUpdateReqOutput {
+	return s.Output
+}
+
+// GetActions returns the value of Actions.
+func (s *ChecksUpdateReq) GetActions() []ChecksUpdateReqActionsItem {
+	return s.Actions
+}
+
+// SetName sets the value of Name.
+func (s *ChecksUpdateReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetDetailsURL sets the value of DetailsURL.
+func (s *ChecksUpdateReq) SetDetailsURL(val OptString) {
+	s.DetailsURL = val
+}
+
+// SetExternalID sets the value of ExternalID.
+func (s *ChecksUpdateReq) SetExternalID(val OptString) {
+	s.ExternalID = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *ChecksUpdateReq) SetStartedAt(val OptDateTime) {
+	s.StartedAt = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ChecksUpdateReq) SetStatus(val OptChecksUpdateReqStatus) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ChecksUpdateReq) SetConclusion(val OptChecksUpdateReqConclusion) {
+	s.Conclusion = val
+}
+
+// SetCompletedAt sets the value of CompletedAt.
+func (s *ChecksUpdateReq) SetCompletedAt(val OptDateTime) {
+	s.CompletedAt = val
+}
+
+// SetOutput sets the value of Output.
+func (s *ChecksUpdateReq) SetOutput(val OptChecksUpdateReqOutput) {
+	s.Output = val
+}
+
+// SetActions sets the value of Actions.
+func (s *ChecksUpdateReq) SetActions(val []ChecksUpdateReqActionsItem) {
+	s.Actions = val
+}
+
+type ChecksUpdateReqActionsItem struct {
+	// The text to be displayed on a button in the web UI. The maximum size is 20 characters.
+	Label string `json:"label"`
+	// A short explanation of what this action would do. The maximum size is 40 characters.
+	Description string `json:"description"`
+	// A reference for the action on the integrator's system. The maximum size is 20 characters.
+	Identifier string `json:"identifier"`
+}
+
+// GetLabel returns the value of Label.
+func (s *ChecksUpdateReqActionsItem) GetLabel() string {
+	return s.Label
+}
+
+// GetDescription returns the value of Description.
+func (s *ChecksUpdateReqActionsItem) GetDescription() string {
+	return s.Description
+}
+
+// GetIdentifier returns the value of Identifier.
+func (s *ChecksUpdateReqActionsItem) GetIdentifier() string {
+	return s.Identifier
+}
+
+// SetLabel sets the value of Label.
+func (s *ChecksUpdateReqActionsItem) SetLabel(val string) {
+	s.Label = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ChecksUpdateReqActionsItem) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetIdentifier sets the value of Identifier.
+func (s *ChecksUpdateReqActionsItem) SetIdentifier(val string) {
+	s.Identifier = val
+}
+
+// Required if you provide `completed_at` or a `status` of `completed`. The final conclusion of the
+// check. Note: Providing `conclusion` will automatically set the `status` parameter to `completed`.
+// You cannot change a check run conclusion to `stale`, only GitHub can set this.
+type ChecksUpdateReqConclusion string
+
+const (
+	ChecksUpdateReqConclusionActionRequired ChecksUpdateReqConclusion = "action_required"
+	ChecksUpdateReqConclusionCancelled      ChecksUpdateReqConclusion = "cancelled"
+	ChecksUpdateReqConclusionFailure        ChecksUpdateReqConclusion = "failure"
+	ChecksUpdateReqConclusionNeutral        ChecksUpdateReqConclusion = "neutral"
+	ChecksUpdateReqConclusionSuccess        ChecksUpdateReqConclusion = "success"
+	ChecksUpdateReqConclusionSkipped        ChecksUpdateReqConclusion = "skipped"
+	ChecksUpdateReqConclusionStale          ChecksUpdateReqConclusion = "stale"
+	ChecksUpdateReqConclusionTimedOut       ChecksUpdateReqConclusion = "timed_out"
+)
+
+// AllValues returns all ChecksUpdateReqConclusion values.
+func (ChecksUpdateReqConclusion) AllValues() []ChecksUpdateReqConclusion {
+	return []ChecksUpdateReqConclusion{
+		ChecksUpdateReqConclusionActionRequired,
+		ChecksUpdateReqConclusionCancelled,
+		ChecksUpdateReqConclusionFailure,
+		ChecksUpdateReqConclusionNeutral,
+		ChecksUpdateReqConclusionSuccess,
+		ChecksUpdateReqConclusionSkipped,
+		ChecksUpdateReqConclusionStale,
+		ChecksUpdateReqConclusionTimedOut,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksUpdateReqConclusion) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksUpdateReqConclusionActionRequired:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionCancelled:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionFailure:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionNeutral:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionSuccess:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionSkipped:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionStale:
+		return []byte(s), nil
+	case ChecksUpdateReqConclusionTimedOut:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksUpdateReqConclusion) UnmarshalText(data []byte) error {
+	switch ChecksUpdateReqConclusion(data) {
+	case ChecksUpdateReqConclusionActionRequired:
+		*s = ChecksUpdateReqConclusionActionRequired
+		return nil
+	case ChecksUpdateReqConclusionCancelled:
+		*s = ChecksUpdateReqConclusionCancelled
+		return nil
+	case ChecksUpdateReqConclusionFailure:
+		*s = ChecksUpdateReqConclusionFailure
+		return nil
+	case ChecksUpdateReqConclusionNeutral:
+		*s = ChecksUpdateReqConclusionNeutral
+		return nil
+	case ChecksUpdateReqConclusionSuccess:
+		*s = ChecksUpdateReqConclusionSuccess
+		return nil
+	case ChecksUpdateReqConclusionSkipped:
+		*s = ChecksUpdateReqConclusionSkipped
+		return nil
+	case ChecksUpdateReqConclusionStale:
+		*s = ChecksUpdateReqConclusionStale
+		return nil
+	case ChecksUpdateReqConclusionTimedOut:
+		*s = ChecksUpdateReqConclusionTimedOut
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Check runs can accept a variety of data in the `output` object, including a `title` and `summary`
+// and can optionally provide descriptive details about the run.
+type ChecksUpdateReqOutput struct {
+	// Required.
+	Title OptString `json:"title"`
+	// Can contain Markdown.
+	Summary string `json:"summary"`
+	// Can contain Markdown.
+	Text OptString `json:"text"`
+	// Adds information from your analysis to specific lines of code. Annotations are visible in GitHub's
+	// pull request UI. Annotations are visible in GitHub's pull request UI. The Checks API limits the
+	// number of annotations to a maximum of 50 per API request. To create more than 50 annotations, you
+	// have to make multiple requests to the [Update a check run] endpoint. Each time you update the check
+	// run, annotations are appended to the list of annotations that already exist for the check run.
+	// GitHub Actions are limited to 10 warning annotations and 10 error annotations per step. For details
+	// about annotations in the UI, see "[About status checks]".
+	//
+	// [Update a check run]: https://docs.github.com/rest/checks/runs#update-a-check-run
+	// [About status checks]: https://docs.github.com/articles/about-status-checks#checks
+	Annotations []ChecksUpdateReqOutputAnnotationsItem `json:"annotations"`
+	// Adds images to the output displayed in the GitHub pull request UI.
+	Images []ChecksUpdateReqOutputImagesItem `json:"images"`
+}
+
+// GetTitle returns the value of Title.
+func (s *ChecksUpdateReqOutput) GetTitle() OptString {
+	return s.Title
+}
+
+// GetSummary returns the value of Summary.
+func (s *ChecksUpdateReqOutput) GetSummary() string {
+	return s.Summary
+}
+
+// GetText returns the value of Text.
+func (s *ChecksUpdateReqOutput) GetText() OptString {
+	return s.Text
+}
+
+// GetAnnotations returns the value of Annotations.
+func (s *ChecksUpdateReqOutput) GetAnnotations() []ChecksUpdateReqOutputAnnotationsItem {
+	return s.Annotations
+}
+
+// GetImages returns the value of Images.
+func (s *ChecksUpdateReqOutput) GetImages() []ChecksUpdateReqOutputImagesItem {
+	return s.Images
+}
+
+// SetTitle sets the value of Title.
+func (s *ChecksUpdateReqOutput) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetSummary sets the value of Summary.
+func (s *ChecksUpdateReqOutput) SetSummary(val string) {
+	s.Summary = val
+}
+
+// SetText sets the value of Text.
+func (s *ChecksUpdateReqOutput) SetText(val OptString) {
+	s.Text = val
+}
+
+// SetAnnotations sets the value of Annotations.
+func (s *ChecksUpdateReqOutput) SetAnnotations(val []ChecksUpdateReqOutputAnnotationsItem) {
+	s.Annotations = val
+}
+
+// SetImages sets the value of Images.
+func (s *ChecksUpdateReqOutput) SetImages(val []ChecksUpdateReqOutputImagesItem) {
+	s.Images = val
+}
+
+type ChecksUpdateReqOutputAnnotationsItem struct {
+	// The path of the file to add an annotation to. For example, `assets/css/main.css`.
+	Path string `json:"path"`
+	// The start line of the annotation. Line numbers start at 1.
+	StartLine int `json:"start_line"`
+	// The end line of the annotation.
+	EndLine int `json:"end_line"`
+	// The start column of the annotation. Annotations only support `start_column` and `end_column` on the
+	// same line. Omit this parameter if `start_line` and `end_line` have different values. Column numbers
+	// start at 1.
+	StartColumn OptInt `json:"start_column"`
+	// The end column of the annotation. Annotations only support `start_column` and `end_column` on the
+	// same line. Omit this parameter if `start_line` and `end_line` have different values.
+	EndColumn OptInt `json:"end_column"`
+	// The level of the annotation.
+	AnnotationLevel ChecksUpdateReqOutputAnnotationsItemAnnotationLevel `json:"annotation_level"`
+	// A short description of the feedback for these lines of code. The maximum size is 64 KB.
+	Message string `json:"message"`
+	// The title that represents the annotation. The maximum size is 255 characters.
+	Title OptString `json:"title"`
+	// Details about this annotation. The maximum size is 64 KB.
+	RawDetails OptString `json:"raw_details"`
+}
+
+// GetPath returns the value of Path.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetPath() string {
+	return s.Path
+}
+
+// GetStartLine returns the value of StartLine.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetStartLine() int {
+	return s.StartLine
+}
+
+// GetEndLine returns the value of EndLine.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetEndLine() int {
+	return s.EndLine
+}
+
+// GetStartColumn returns the value of StartColumn.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetStartColumn() OptInt {
+	return s.StartColumn
+}
+
+// GetEndColumn returns the value of EndColumn.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetEndColumn() OptInt {
+	return s.EndColumn
+}
+
+// GetAnnotationLevel returns the value of AnnotationLevel.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetAnnotationLevel() ChecksUpdateReqOutputAnnotationsItemAnnotationLevel {
+	return s.AnnotationLevel
+}
+
+// GetMessage returns the value of Message.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetMessage() string {
+	return s.Message
+}
+
+// GetTitle returns the value of Title.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetTitle() OptString {
+	return s.Title
+}
+
+// GetRawDetails returns the value of RawDetails.
+func (s *ChecksUpdateReqOutputAnnotationsItem) GetRawDetails() OptString {
+	return s.RawDetails
+}
+
+// SetPath sets the value of Path.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetPath(val string) {
+	s.Path = val
+}
+
+// SetStartLine sets the value of StartLine.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetStartLine(val int) {
+	s.StartLine = val
+}
+
+// SetEndLine sets the value of EndLine.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetEndLine(val int) {
+	s.EndLine = val
+}
+
+// SetStartColumn sets the value of StartColumn.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetStartColumn(val OptInt) {
+	s.StartColumn = val
+}
+
+// SetEndColumn sets the value of EndColumn.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetEndColumn(val OptInt) {
+	s.EndColumn = val
+}
+
+// SetAnnotationLevel sets the value of AnnotationLevel.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetAnnotationLevel(val ChecksUpdateReqOutputAnnotationsItemAnnotationLevel) {
+	s.AnnotationLevel = val
+}
+
+// SetMessage sets the value of Message.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTitle sets the value of Title.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetTitle(val OptString) {
+	s.Title = val
+}
+
+// SetRawDetails sets the value of RawDetails.
+func (s *ChecksUpdateReqOutputAnnotationsItem) SetRawDetails(val OptString) {
+	s.RawDetails = val
+}
+
+// The level of the annotation.
+type ChecksUpdateReqOutputAnnotationsItemAnnotationLevel string
+
+const (
+	ChecksUpdateReqOutputAnnotationsItemAnnotationLevelNotice  ChecksUpdateReqOutputAnnotationsItemAnnotationLevel = "notice"
+	ChecksUpdateReqOutputAnnotationsItemAnnotationLevelWarning ChecksUpdateReqOutputAnnotationsItemAnnotationLevel = "warning"
+	ChecksUpdateReqOutputAnnotationsItemAnnotationLevelFailure ChecksUpdateReqOutputAnnotationsItemAnnotationLevel = "failure"
+)
+
+// AllValues returns all ChecksUpdateReqOutputAnnotationsItemAnnotationLevel values.
+func (ChecksUpdateReqOutputAnnotationsItemAnnotationLevel) AllValues() []ChecksUpdateReqOutputAnnotationsItemAnnotationLevel {
+	return []ChecksUpdateReqOutputAnnotationsItemAnnotationLevel{
+		ChecksUpdateReqOutputAnnotationsItemAnnotationLevelNotice,
+		ChecksUpdateReqOutputAnnotationsItemAnnotationLevelWarning,
+		ChecksUpdateReqOutputAnnotationsItemAnnotationLevelFailure,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksUpdateReqOutputAnnotationsItemAnnotationLevel) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelNotice:
+		return []byte(s), nil
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelWarning:
+		return []byte(s), nil
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelFailure:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksUpdateReqOutputAnnotationsItemAnnotationLevel) UnmarshalText(data []byte) error {
+	switch ChecksUpdateReqOutputAnnotationsItemAnnotationLevel(data) {
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelNotice:
+		*s = ChecksUpdateReqOutputAnnotationsItemAnnotationLevelNotice
+		return nil
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelWarning:
+		*s = ChecksUpdateReqOutputAnnotationsItemAnnotationLevelWarning
+		return nil
+	case ChecksUpdateReqOutputAnnotationsItemAnnotationLevelFailure:
+		*s = ChecksUpdateReqOutputAnnotationsItemAnnotationLevelFailure
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ChecksUpdateReqOutputImagesItem struct {
+	// The alternative text for the image.
+	Alt string `json:"alt"`
+	// The full URL of the image.
+	ImageURL string `json:"image_url"`
+	// A short image description.
+	Caption OptString `json:"caption"`
+}
+
+// GetAlt returns the value of Alt.
+func (s *ChecksUpdateReqOutputImagesItem) GetAlt() string {
+	return s.Alt
+}
+
+// GetImageURL returns the value of ImageURL.
+func (s *ChecksUpdateReqOutputImagesItem) GetImageURL() string {
+	return s.ImageURL
+}
+
+// GetCaption returns the value of Caption.
+func (s *ChecksUpdateReqOutputImagesItem) GetCaption() OptString {
+	return s.Caption
+}
+
+// SetAlt sets the value of Alt.
+func (s *ChecksUpdateReqOutputImagesItem) SetAlt(val string) {
+	s.Alt = val
+}
+
+// SetImageURL sets the value of ImageURL.
+func (s *ChecksUpdateReqOutputImagesItem) SetImageURL(val string) {
+	s.ImageURL = val
+}
+
+// SetCaption sets the value of Caption.
+func (s *ChecksUpdateReqOutputImagesItem) SetCaption(val OptString) {
+	s.Caption = val
+}
+
+// The current status of the check run. Only GitHub Actions can set a status of `waiting`, `pending`,
+// or `requested`.
+type ChecksUpdateReqStatus string
+
+const (
+	ChecksUpdateReqStatusQueued     ChecksUpdateReqStatus = "queued"
+	ChecksUpdateReqStatusInProgress ChecksUpdateReqStatus = "in_progress"
+	ChecksUpdateReqStatusCompleted  ChecksUpdateReqStatus = "completed"
+	ChecksUpdateReqStatusWaiting    ChecksUpdateReqStatus = "waiting"
+	ChecksUpdateReqStatusRequested  ChecksUpdateReqStatus = "requested"
+	ChecksUpdateReqStatusPending    ChecksUpdateReqStatus = "pending"
+)
+
+// AllValues returns all ChecksUpdateReqStatus values.
+func (ChecksUpdateReqStatus) AllValues() []ChecksUpdateReqStatus {
+	return []ChecksUpdateReqStatus{
+		ChecksUpdateReqStatusQueued,
+		ChecksUpdateReqStatusInProgress,
+		ChecksUpdateReqStatusCompleted,
+		ChecksUpdateReqStatusWaiting,
+		ChecksUpdateReqStatusRequested,
+		ChecksUpdateReqStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ChecksUpdateReqStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ChecksUpdateReqStatusQueued:
+		return []byte(s), nil
+	case ChecksUpdateReqStatusInProgress:
+		return []byte(s), nil
+	case ChecksUpdateReqStatusCompleted:
+		return []byte(s), nil
+	case ChecksUpdateReqStatusWaiting:
+		return []byte(s), nil
+	case ChecksUpdateReqStatusRequested:
+		return []byte(s), nil
+	case ChecksUpdateReqStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ChecksUpdateReqStatus) UnmarshalText(data []byte) error {
+	switch ChecksUpdateReqStatus(data) {
+	case ChecksUpdateReqStatusQueued:
+		*s = ChecksUpdateReqStatusQueued
+		return nil
+	case ChecksUpdateReqStatusInProgress:
+		*s = ChecksUpdateReqStatusInProgress
+		return nil
+	case ChecksUpdateReqStatusCompleted:
+		*s = ChecksUpdateReqStatusCompleted
+		return nil
+	case ChecksUpdateReqStatusWaiting:
+		*s = ChecksUpdateReqStatusWaiting
+		return nil
+	case ChecksUpdateReqStatusRequested:
+		*s = ChecksUpdateReqStatusRequested
+		return nil
+	case ChecksUpdateReqStatusPending:
+		*s = ChecksUpdateReqStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Collaborator.
 // Ref: #/components/schemas/collaborator
 type Collaborator struct {
@@ -22954,6 +24818,96 @@ func (o NilBool) Or(d bool) bool {
 	return d
 }
 
+// NewNilCheckRunCheckSuite returns new NilCheckRunCheckSuite with value set to v.
+func NewNilCheckRunCheckSuite(v CheckRunCheckSuite) NilCheckRunCheckSuite {
+	return NilCheckRunCheckSuite{
+		Value: v,
+	}
+}
+
+// NilCheckRunCheckSuite is nullable CheckRunCheckSuite.
+type NilCheckRunCheckSuite struct {
+	Value CheckRunCheckSuite
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilCheckRunCheckSuite) SetTo(v CheckRunCheckSuite) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilCheckRunCheckSuite) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilCheckRunCheckSuite) SetToNull() {
+	o.Null = true
+	var v CheckRunCheckSuite
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilCheckRunCheckSuite) Get() (v CheckRunCheckSuite, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilCheckRunCheckSuite) Or(d CheckRunCheckSuite) CheckRunCheckSuite {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilCheckRunConclusion returns new NilCheckRunConclusion with value set to v.
+func NewNilCheckRunConclusion(v CheckRunConclusion) NilCheckRunConclusion {
+	return NilCheckRunConclusion{
+		Value: v,
+	}
+}
+
+// NilCheckRunConclusion is nullable CheckRunConclusion.
+type NilCheckRunConclusion struct {
+	Value CheckRunConclusion
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilCheckRunConclusion) SetTo(v CheckRunConclusion) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilCheckRunConclusion) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilCheckRunConclusion) SetToNull() {
+	o.Null = true
+	var v CheckRunConclusion
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilCheckRunConclusion) Get() (v CheckRunConclusion, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilCheckRunConclusion) Or(d CheckRunConclusion) CheckRunConclusion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilCommitAuthor returns new NilCommitAuthor with value set to v.
 func NewNilCommitAuthor(v CommitAuthor) NilCommitAuthor {
 	return NilCommitAuthor{
@@ -23448,6 +25402,51 @@ func (o NilNullableGitUser) Get() (v NullableGitUser, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilNullableGitUser) Or(d NullableGitUser) NullableGitUser {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilNullableIntegration returns new NilNullableIntegration with value set to v.
+func NewNilNullableIntegration(v NullableIntegration) NilNullableIntegration {
+	return NilNullableIntegration{
+		Value: v,
+	}
+}
+
+// NilNullableIntegration is nullable NullableIntegration.
+type NilNullableIntegration struct {
+	Value NullableIntegration
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilNullableIntegration) SetTo(v NullableIntegration) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilNullableIntegration) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilNullableIntegration) SetToNull() {
+	o.Null = true
+	var v NullableIntegration
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilNullableIntegration) Get() (v NullableIntegration, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilNullableIntegration) Or(d NullableIntegration) NullableIntegration {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -24167,10 +26166,24 @@ func (s *NullableGitUser) SetDate(val OptDateTime) {
 // Ref: #/components/schemas/nullable-integration
 type NullableIntegration struct {
 	// Unique identifier of the GitHub app.
-	ID     int    `json:"id"`
-	NodeID string `json:"node_id"`
+	ID int `json:"id"`
+	// The slug name of the GitHub app.
+	Slug     OptString  `json:"slug"`
+	NodeID   string     `json:"node_id"`
+	ClientID OptString  `json:"client_id"`
+	Owner    SimpleUser `json:"owner"`
 	// The name of the GitHub app.
-	Name string `json:"name"`
+	Name        string    `json:"name"`
+	Description NilString `json:"description"`
+	ExternalURL string    `json:"external_url"`
+	HTMLURL     string    `json:"html_url"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	// The set of permissions for the GitHub app.
+	Permissions NullableIntegrationPermissions `json:"permissions"`
+	// The list of events for the GitHub app. Note that the `installation_target`, `security_advisory`, and
+	// `meta` events are not included because they are global events and not specific to an installation.
+	Events []string `json:"events"`
 }
 
 // GetID returns the value of ID.
@@ -24178,9 +26191,24 @@ func (s *NullableIntegration) GetID() int {
 	return s.ID
 }
 
+// GetSlug returns the value of Slug.
+func (s *NullableIntegration) GetSlug() OptString {
+	return s.Slug
+}
+
 // GetNodeID returns the value of NodeID.
 func (s *NullableIntegration) GetNodeID() string {
 	return s.NodeID
+}
+
+// GetClientID returns the value of ClientID.
+func (s *NullableIntegration) GetClientID() OptString {
+	return s.ClientID
+}
+
+// GetOwner returns the value of Owner.
+func (s *NullableIntegration) GetOwner() SimpleUser {
+	return s.Owner
 }
 
 // GetName returns the value of Name.
@@ -24188,9 +26216,49 @@ func (s *NullableIntegration) GetName() string {
 	return s.Name
 }
 
+// GetDescription returns the value of Description.
+func (s *NullableIntegration) GetDescription() NilString {
+	return s.Description
+}
+
+// GetExternalURL returns the value of ExternalURL.
+func (s *NullableIntegration) GetExternalURL() string {
+	return s.ExternalURL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *NullableIntegration) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NullableIntegration) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *NullableIntegration) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetPermissions returns the value of Permissions.
+func (s *NullableIntegration) GetPermissions() NullableIntegrationPermissions {
+	return s.Permissions
+}
+
+// GetEvents returns the value of Events.
+func (s *NullableIntegration) GetEvents() []string {
+	return s.Events
+}
+
 // SetID sets the value of ID.
 func (s *NullableIntegration) SetID(val int) {
 	s.ID = val
+}
+
+// SetSlug sets the value of Slug.
+func (s *NullableIntegration) SetSlug(val OptString) {
+	s.Slug = val
 }
 
 // SetNodeID sets the value of NodeID.
@@ -24198,9 +26266,135 @@ func (s *NullableIntegration) SetNodeID(val string) {
 	s.NodeID = val
 }
 
+// SetClientID sets the value of ClientID.
+func (s *NullableIntegration) SetClientID(val OptString) {
+	s.ClientID = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *NullableIntegration) SetOwner(val SimpleUser) {
+	s.Owner = val
+}
+
 // SetName sets the value of Name.
 func (s *NullableIntegration) SetName(val string) {
 	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *NullableIntegration) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetExternalURL sets the value of ExternalURL.
+func (s *NullableIntegration) SetExternalURL(val string) {
+	s.ExternalURL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *NullableIntegration) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NullableIntegration) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *NullableIntegration) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetPermissions sets the value of Permissions.
+func (s *NullableIntegration) SetPermissions(val NullableIntegrationPermissions) {
+	s.Permissions = val
+}
+
+// SetEvents sets the value of Events.
+func (s *NullableIntegration) SetEvents(val []string) {
+	s.Events = val
+}
+
+// The set of permissions for the GitHub app.
+type NullableIntegrationPermissions struct {
+	Issues          OptString `json:"issues"`
+	Checks          OptString `json:"checks"`
+	Metadata        OptString `json:"metadata"`
+	Contents        OptString `json:"contents"`
+	Deployments     OptString `json:"deployments"`
+	AdditionalProps NullableIntegrationPermissionsAdditional
+}
+
+// GetIssues returns the value of Issues.
+func (s *NullableIntegrationPermissions) GetIssues() OptString {
+	return s.Issues
+}
+
+// GetChecks returns the value of Checks.
+func (s *NullableIntegrationPermissions) GetChecks() OptString {
+	return s.Checks
+}
+
+// GetMetadata returns the value of Metadata.
+func (s *NullableIntegrationPermissions) GetMetadata() OptString {
+	return s.Metadata
+}
+
+// GetContents returns the value of Contents.
+func (s *NullableIntegrationPermissions) GetContents() OptString {
+	return s.Contents
+}
+
+// GetDeployments returns the value of Deployments.
+func (s *NullableIntegrationPermissions) GetDeployments() OptString {
+	return s.Deployments
+}
+
+// GetAdditionalProps returns the value of AdditionalProps.
+func (s *NullableIntegrationPermissions) GetAdditionalProps() NullableIntegrationPermissionsAdditional {
+	return s.AdditionalProps
+}
+
+// SetIssues sets the value of Issues.
+func (s *NullableIntegrationPermissions) SetIssues(val OptString) {
+	s.Issues = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *NullableIntegrationPermissions) SetChecks(val OptString) {
+	s.Checks = val
+}
+
+// SetMetadata sets the value of Metadata.
+func (s *NullableIntegrationPermissions) SetMetadata(val OptString) {
+	s.Metadata = val
+}
+
+// SetContents sets the value of Contents.
+func (s *NullableIntegrationPermissions) SetContents(val OptString) {
+	s.Contents = val
+}
+
+// SetDeployments sets the value of Deployments.
+func (s *NullableIntegrationPermissions) SetDeployments(val OptString) {
+	s.Deployments = val
+}
+
+// SetAdditionalProps sets the value of AdditionalProps.
+func (s *NullableIntegrationPermissions) SetAdditionalProps(val NullableIntegrationPermissionsAdditional) {
+	s.AdditionalProps = val
+}
+
+type NullableIntegrationPermissionsAdditional map[string]string
+
+func (s *NullableIntegrationPermissionsAdditional) init() NullableIntegrationPermissionsAdditional {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
 }
 
 // Comments provide a way for people to collaborate on an issue.
@@ -30109,6 +32303,282 @@ func (o OptBranchProtection) Get() (v BranchProtection, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptBranchProtection) Or(d BranchProtection) BranchProtection {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksCreateReqConclusion returns new OptChecksCreateReqConclusion with value set to v.
+func NewOptChecksCreateReqConclusion(v ChecksCreateReqConclusion) OptChecksCreateReqConclusion {
+	return OptChecksCreateReqConclusion{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksCreateReqConclusion is optional ChecksCreateReqConclusion.
+type OptChecksCreateReqConclusion struct {
+	Value ChecksCreateReqConclusion
+	Set   bool
+}
+
+// IsSet returns true if OptChecksCreateReqConclusion was set.
+func (o OptChecksCreateReqConclusion) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksCreateReqConclusion) Reset() {
+	var v ChecksCreateReqConclusion
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksCreateReqConclusion) SetTo(v ChecksCreateReqConclusion) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksCreateReqConclusion) Get() (v ChecksCreateReqConclusion, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksCreateReqConclusion) Or(d ChecksCreateReqConclusion) ChecksCreateReqConclusion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksCreateReqOutput returns new OptChecksCreateReqOutput with value set to v.
+func NewOptChecksCreateReqOutput(v ChecksCreateReqOutput) OptChecksCreateReqOutput {
+	return OptChecksCreateReqOutput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksCreateReqOutput is optional ChecksCreateReqOutput.
+type OptChecksCreateReqOutput struct {
+	Value ChecksCreateReqOutput
+	Set   bool
+}
+
+// IsSet returns true if OptChecksCreateReqOutput was set.
+func (o OptChecksCreateReqOutput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksCreateReqOutput) Reset() {
+	var v ChecksCreateReqOutput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksCreateReqOutput) SetTo(v ChecksCreateReqOutput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksCreateReqOutput) Get() (v ChecksCreateReqOutput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksCreateReqOutput) Or(d ChecksCreateReqOutput) ChecksCreateReqOutput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksCreateReqStatus returns new OptChecksCreateReqStatus with value set to v.
+func NewOptChecksCreateReqStatus(v ChecksCreateReqStatus) OptChecksCreateReqStatus {
+	return OptChecksCreateReqStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksCreateReqStatus is optional ChecksCreateReqStatus.
+type OptChecksCreateReqStatus struct {
+	Value ChecksCreateReqStatus
+	Set   bool
+}
+
+// IsSet returns true if OptChecksCreateReqStatus was set.
+func (o OptChecksCreateReqStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksCreateReqStatus) Reset() {
+	var v ChecksCreateReqStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksCreateReqStatus) SetTo(v ChecksCreateReqStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksCreateReqStatus) Get() (v ChecksCreateReqStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksCreateReqStatus) Or(d ChecksCreateReqStatus) ChecksCreateReqStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksUpdateReqConclusion returns new OptChecksUpdateReqConclusion with value set to v.
+func NewOptChecksUpdateReqConclusion(v ChecksUpdateReqConclusion) OptChecksUpdateReqConclusion {
+	return OptChecksUpdateReqConclusion{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksUpdateReqConclusion is optional ChecksUpdateReqConclusion.
+type OptChecksUpdateReqConclusion struct {
+	Value ChecksUpdateReqConclusion
+	Set   bool
+}
+
+// IsSet returns true if OptChecksUpdateReqConclusion was set.
+func (o OptChecksUpdateReqConclusion) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksUpdateReqConclusion) Reset() {
+	var v ChecksUpdateReqConclusion
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksUpdateReqConclusion) SetTo(v ChecksUpdateReqConclusion) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksUpdateReqConclusion) Get() (v ChecksUpdateReqConclusion, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksUpdateReqConclusion) Or(d ChecksUpdateReqConclusion) ChecksUpdateReqConclusion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksUpdateReqOutput returns new OptChecksUpdateReqOutput with value set to v.
+func NewOptChecksUpdateReqOutput(v ChecksUpdateReqOutput) OptChecksUpdateReqOutput {
+	return OptChecksUpdateReqOutput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksUpdateReqOutput is optional ChecksUpdateReqOutput.
+type OptChecksUpdateReqOutput struct {
+	Value ChecksUpdateReqOutput
+	Set   bool
+}
+
+// IsSet returns true if OptChecksUpdateReqOutput was set.
+func (o OptChecksUpdateReqOutput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksUpdateReqOutput) Reset() {
+	var v ChecksUpdateReqOutput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksUpdateReqOutput) SetTo(v ChecksUpdateReqOutput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksUpdateReqOutput) Get() (v ChecksUpdateReqOutput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksUpdateReqOutput) Or(d ChecksUpdateReqOutput) ChecksUpdateReqOutput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptChecksUpdateReqStatus returns new OptChecksUpdateReqStatus with value set to v.
+func NewOptChecksUpdateReqStatus(v ChecksUpdateReqStatus) OptChecksUpdateReqStatus {
+	return OptChecksUpdateReqStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptChecksUpdateReqStatus is optional ChecksUpdateReqStatus.
+type OptChecksUpdateReqStatus struct {
+	Value ChecksUpdateReqStatus
+	Set   bool
+}
+
+// IsSet returns true if OptChecksUpdateReqStatus was set.
+func (o OptChecksUpdateReqStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptChecksUpdateReqStatus) Reset() {
+	var v ChecksUpdateReqStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptChecksUpdateReqStatus) SetTo(v ChecksUpdateReqStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptChecksUpdateReqStatus) Get() (v ChecksUpdateReqStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptChecksUpdateReqStatus) Or(d ChecksUpdateReqStatus) ChecksUpdateReqStatus {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -44687,6 +47157,209 @@ func (s *PullRequestMergeResult) SetMessage(val string) {
 }
 
 func (*PullRequestMergeResult) pullsMergeRes() {}
+
+// Ref: #/components/schemas/pull-request-minimal
+type PullRequestMinimal struct {
+	ID     int64                  `json:"id"`
+	Number int                    `json:"number"`
+	URL    string                 `json:"url"`
+	Head   PullRequestMinimalHead `json:"head"`
+	Base   PullRequestMinimalBase `json:"base"`
+}
+
+// GetID returns the value of ID.
+func (s *PullRequestMinimal) GetID() int64 {
+	return s.ID
+}
+
+// GetNumber returns the value of Number.
+func (s *PullRequestMinimal) GetNumber() int {
+	return s.Number
+}
+
+// GetURL returns the value of URL.
+func (s *PullRequestMinimal) GetURL() string {
+	return s.URL
+}
+
+// GetHead returns the value of Head.
+func (s *PullRequestMinimal) GetHead() PullRequestMinimalHead {
+	return s.Head
+}
+
+// GetBase returns the value of Base.
+func (s *PullRequestMinimal) GetBase() PullRequestMinimalBase {
+	return s.Base
+}
+
+// SetID sets the value of ID.
+func (s *PullRequestMinimal) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNumber sets the value of Number.
+func (s *PullRequestMinimal) SetNumber(val int) {
+	s.Number = val
+}
+
+// SetURL sets the value of URL.
+func (s *PullRequestMinimal) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHead sets the value of Head.
+func (s *PullRequestMinimal) SetHead(val PullRequestMinimalHead) {
+	s.Head = val
+}
+
+// SetBase sets the value of Base.
+func (s *PullRequestMinimal) SetBase(val PullRequestMinimalBase) {
+	s.Base = val
+}
+
+type PullRequestMinimalBase struct {
+	Ref  string                     `json:"ref"`
+	Sha  string                     `json:"sha"`
+	Repo PullRequestMinimalBaseRepo `json:"repo"`
+}
+
+// GetRef returns the value of Ref.
+func (s *PullRequestMinimalBase) GetRef() string {
+	return s.Ref
+}
+
+// GetSha returns the value of Sha.
+func (s *PullRequestMinimalBase) GetSha() string {
+	return s.Sha
+}
+
+// GetRepo returns the value of Repo.
+func (s *PullRequestMinimalBase) GetRepo() PullRequestMinimalBaseRepo {
+	return s.Repo
+}
+
+// SetRef sets the value of Ref.
+func (s *PullRequestMinimalBase) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetSha sets the value of Sha.
+func (s *PullRequestMinimalBase) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetRepo sets the value of Repo.
+func (s *PullRequestMinimalBase) SetRepo(val PullRequestMinimalBaseRepo) {
+	s.Repo = val
+}
+
+type PullRequestMinimalBaseRepo struct {
+	ID   int64  `json:"id"`
+	URL  string `json:"url"`
+	Name string `json:"name"`
+}
+
+// GetID returns the value of ID.
+func (s *PullRequestMinimalBaseRepo) GetID() int64 {
+	return s.ID
+}
+
+// GetURL returns the value of URL.
+func (s *PullRequestMinimalBaseRepo) GetURL() string {
+	return s.URL
+}
+
+// GetName returns the value of Name.
+func (s *PullRequestMinimalBaseRepo) GetName() string {
+	return s.Name
+}
+
+// SetID sets the value of ID.
+func (s *PullRequestMinimalBaseRepo) SetID(val int64) {
+	s.ID = val
+}
+
+// SetURL sets the value of URL.
+func (s *PullRequestMinimalBaseRepo) SetURL(val string) {
+	s.URL = val
+}
+
+// SetName sets the value of Name.
+func (s *PullRequestMinimalBaseRepo) SetName(val string) {
+	s.Name = val
+}
+
+type PullRequestMinimalHead struct {
+	Ref  string                     `json:"ref"`
+	Sha  string                     `json:"sha"`
+	Repo PullRequestMinimalHeadRepo `json:"repo"`
+}
+
+// GetRef returns the value of Ref.
+func (s *PullRequestMinimalHead) GetRef() string {
+	return s.Ref
+}
+
+// GetSha returns the value of Sha.
+func (s *PullRequestMinimalHead) GetSha() string {
+	return s.Sha
+}
+
+// GetRepo returns the value of Repo.
+func (s *PullRequestMinimalHead) GetRepo() PullRequestMinimalHeadRepo {
+	return s.Repo
+}
+
+// SetRef sets the value of Ref.
+func (s *PullRequestMinimalHead) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetSha sets the value of Sha.
+func (s *PullRequestMinimalHead) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetRepo sets the value of Repo.
+func (s *PullRequestMinimalHead) SetRepo(val PullRequestMinimalHeadRepo) {
+	s.Repo = val
+}
+
+type PullRequestMinimalHeadRepo struct {
+	ID   int64  `json:"id"`
+	URL  string `json:"url"`
+	Name string `json:"name"`
+}
+
+// GetID returns the value of ID.
+func (s *PullRequestMinimalHeadRepo) GetID() int64 {
+	return s.ID
+}
+
+// GetURL returns the value of URL.
+func (s *PullRequestMinimalHeadRepo) GetURL() string {
+	return s.URL
+}
+
+// GetName returns the value of Name.
+func (s *PullRequestMinimalHeadRepo) GetName() string {
+	return s.Name
+}
+
+// SetID sets the value of ID.
+func (s *PullRequestMinimalHeadRepo) SetID(val int64) {
+	s.ID = val
+}
+
+// SetURL sets the value of URL.
+func (s *PullRequestMinimalHeadRepo) SetURL(val string) {
+	s.URL = val
+}
+
+// SetName sets the value of Name.
+func (s *PullRequestMinimalHeadRepo) SetName(val string) {
+	s.Name = val
+}
 
 // Pull Request Reviews are reviews on pull requests.
 // Ref: #/components/schemas/pull-request-review
