@@ -136,7 +136,8 @@ type Pull struct {
 	LastEditedAt *time.Time
 	Editor       *orgproj.Account
 	// Decision is reviewDecision as the reviews system last computed it
-	// (one of the Decision constants), "" for GraphQL's null.
+	// (one of the Decision constants, the unmodelled ones included), "" for
+	// GraphQL's null.
 	Decision string
 	// Milestone is nil without one.
 	Milestone                          *Milestone
@@ -205,7 +206,10 @@ const (
 // whatever the reviews (merge-gate 083); BLOCKED when the base's rule
 // requires approvals and reviewDecision isn't APPROVED; CLEAN otherwise, a
 // draft and a closed pull request included (a change request without a rule
-// is CLEAN).
+// is CLEAN). Where that decision is DecisionUnmodelled it is UNKNOWN, "the
+// state cannot currently be determined", unless something else blocks: the
+// twin's own answer, not GitHub's, as REST has no way to refuse one field.
+// The merge itself is refused by name (docs/app-writers.md).
 //
 // Card 145 (believed, docs/domain-checks.md C7): BLOCKED too while a context
 // the base's checks rule requires hasn't passed on the head (missing,
@@ -222,7 +226,11 @@ func (p Pull) MergeState() string {
 		return MergeStateUnknown
 	case !ok:
 		return MergeStateDirty
-	case p.RequiresReview && p.Decision != DecisionApproved, p.checksGate == "blocked":
+	case p.checksGate == "blocked":
+		return MergeStateBlocked
+	case p.RequiresReview && p.Decision == DecisionUnmodelled:
+		return MergeStateUnknown
+	case p.RequiresReview && p.Decision != DecisionApproved:
 		return MergeStateBlocked
 	case p.behind:
 		return MergeStateBehind

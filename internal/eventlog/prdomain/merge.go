@@ -23,6 +23,10 @@ var (
 	ErrMergeConflicts = errors.New("the pull request has merge conflicts")
 	// ErrReviewRequired means the base branch's review rule isn't met.
 	ErrReviewRequired = errors.New("the review rule is not met")
+	// ErrReviewUnmodelled means whether the review rule is met turns on an
+	// App's verdict whose effect isn't known (DecisionUnmodelled): the twin's
+	// refusal, not GitHub's, so MergeRefusal has no answer for it.
+	ErrReviewUnmodelled = errors.New("whether the review rule is met isn't modelled")
 	// ErrHeadModified means the head isn't the SHA the merger expected.
 	ErrHeadModified = errors.New("the head branch was modified")
 	// ErrMergeMethod means the merge method is none of the three.
@@ -286,24 +290,34 @@ func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
 // reviewDecision counts them (decision). An admin bypasses it (captured: an
 // admin squash-merged with no approval, enforce_admins false), and the author
 // doesn't (captured: refused alike). believed: a standing change request
-// refuses with the same answer as a missing approval.
+// refuses with the same answer as a missing approval. Where the decision turns
+// on an App's verdict whose effect isn't known, so does the merge.
 func (d *Domain) reviewGate(a access, pr *pull, repo string) error {
 	rule := a.rs.rules[pr.base]
 	if rule.RequiredApprovals == 0 || a.perm.AtLeast(orgdomain.Admin) {
 		return nil
 	}
-	if decision := d.decision(a.rs, pr, repo); decision != DecisionApproved {
+	switch decision := d.decision(a.rs, pr, repo); decision {
+	case DecisionApproved:
+	case DecisionUnmodelled:
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrReviewUnmodelled, pr.number)
+	default:
 		return fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, rule.RequiredApprovals)
 	}
 	return nil
 }
 
 // The values of reviewDecision, GraphQL's PullRequestReviewDecision, with ""
-// for its null.
+// for its null, and two that are never served: the decision turns on an App's
+// verdict whose effect isn't known (Decide). With DecisionUnmodelled so does
+// whether a review rule is met; with DecisionUnmodelledUnmet it isn't met
+// either way.
 const (
 	DecisionApproved         = "APPROVED"
 	DecisionChangesRequested = "CHANGES_REQUESTED"
 	DecisionReviewRequired   = "REVIEW_REQUIRED"
+	DecisionUnmodelled       = "UNMODELLED"
+	DecisionUnmodelledUnmet  = "UNMODELLED_UNMET"
 )
 
 // decision is the pull request's reviewDecision from the index, by Decide,
@@ -314,25 +328,93 @@ func (d *Domain) decision(rs *repoState, pr *pull, repo string) string {
 	var votes []Vote
 	for _, id := range slices.Sorted(maps.Keys(pr.reviews)) {
 		r := pr.reviews[id]
-		if perm, _ := d.org.Permission(r.author, repo); r.pending || !perm.AtLeast(orgdomain.Write) {
+		if r.pending {
 			continue
 		}
-		votes = append(votes, Vote{Reviewer: fold(r.author), State: r.state, Dismissed: r.dismissed})
+		votes = append(votes, Vote{Reviewer: fold(r.author), State: r.state, Dismissed: r.dismissed, By: d.voter(r.author, repo)})
 	}
 	return Decide(rs.rules[pr.base].RequiredApprovals, votes)
 }
 
+// voter is what a reviewer may do on the repository now, by any installation
+// of a bot's App there: an event's own installation doesn't matter, as the
+// verdict is the bot's.
+func (d *Domain) voter(login, repo string) Voter {
+	perm, _ := d.org.Permission(login, repo)
+	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, permContents)
+	return VoterOf(login, d.org.IsBot(login), perm, contents)
+}
+
 // Vote is a submitted review as reviewDecision counts it: who wrote it (any
-// key that tells reviewers apart), its state and whether it is dismissed.
+// key that tells reviewers apart) and what they may do now, its state and
+// whether it is dismissed.
 type Vote struct {
 	Reviewer  string
 	State     ReviewState
 	Dismissed bool
+	By        Voter
+}
+
+// Voter is what a reviewer may do on the repository, as far as it decides
+// whether their verdict counts.
+type Voter string
+
+// The voters. A bot is judged by its installation's contents, never by its
+// role, which administration raises too.
+const (
+	// VoterWriter is a person with write, or a bot with contents:write: its
+	// verdict counts (for a bot inferred, with public observations).
+	VoterWriter Voter = "writer"
+	// VoterReader is a person without write: their verdict never counts.
+	VoterReader Voter = "reader"
+	// VoterReaderBot is a bot that can't push: its installation has no
+	// contents:write, no longer covers the repository, or is gone.
+	VoterReaderBot Voter = "reader bot"
+	// VoterUnclearBot is a bot nothing is known of: one with
+	// administration:write and no contents:write, and GitHub Actions', whose
+	// job token's permissions aren't modelled.
+	VoterUnclearBot Voter = "unclear bot"
+)
+
+// VoterOf is the voter with that role on the repository and, for a bot, its
+// App's installation's contents permission there ("" for none).
+func VoterOf(login string, bot bool, role orgdomain.Permission, contents string) Voter {
+	write := role.AtLeast(orgdomain.Write)
+	switch {
+	case !bot && write:
+		return VoterWriter
+	case !bot:
+		return VoterReader
+	case orgdomain.LevelRank(contents) >= orgdomain.LevelRank("write"):
+		return VoterWriter
+	case write || orgdomain.IsActions(login):
+		return VoterUnclearBot
+	}
+	return VoterReaderBot
+}
+
+// Counts says whether a voter's standing verdict counts on a base branch that
+// requires that many approvals, and whether that is known
+// (docs/app-writers.md#who-a-verdict-counts-for): the one rule for the
+// projection, the merge gate and what the APIs accept from an App. Of a bot
+// that can't push, only an approval where approvals are required is: it isn't
+// from a reviewer with write (inferred).
+func (v Voter) Counts(state ReviewState, required int) (counts, known bool) {
+	switch v {
+	case VoterWriter:
+		return true, true
+	case VoterReader:
+		return false, true
+	case VoterReaderBot:
+		return false, state == Approved && required > 0
+	case VoterUnclearBot:
+	}
+	return false, false
 }
 
 // Decide is reviewDecision (docs/domain-pull-requests.md "Review decision"),
 // the one rule the domain's merge gate and the projection's reviews system
-// both use. reviews are the submitted reviews of reviewers with write, in ID
+// both use. reviews are the submitted reviews, in ID
 // order, which is submission order (a reviewer has one pending review and
 // can't review beside it, ReviewSubmitted); required is the number of
 // approvals the base branch's rule requires, 0 for no rule.
@@ -346,6 +428,12 @@ type Vote struct {
 // state, so it persists after close and merge (rule 8) and a rule change
 // applies at once (rule 9). believed: a rule requiring no approvals behaves
 // as no rule.
+//
+// Whose verdict counts is Voter.Counts. Where that isn't known, the decision
+// is DecisionUnmodelled, or DecisionUnmodelledUnmet, if it depends on it. A
+// change request always wins and approvals only add up, so it is enough to
+// count none of those verdicts, only the approvals, and only the change
+// requests.
 func Decide(required int, reviews []Vote) string {
 	latest := map[string]Vote{}
 	for _, v := range reviews {
@@ -353,16 +441,46 @@ func Decide(required int, reviews []Vote) string {
 			latest[v.Reviewer] = v
 		}
 	}
-	approvals, changes := 0, false
+	var sure, unsure tally
 	for _, v := range latest {
+		counts, known := v.By.Counts(v.State, required)
 		switch {
 		case v.Dismissed:
-		case v.State == Approved:
-			approvals++
-		default:
-			changes = true
+		case !known:
+			unsure.add(v.State)
+		case counts:
+			sure.add(v.State)
 		}
 	}
+	// The most approvals and the fewest change requests, and the reverse.
+	most := decide(required, sure.approvals+unsure.approvals, sure.changes)
+	least := decide(required, sure.approvals, sure.changes || unsure.changes)
+	none := decide(required, sure.approvals, sure.changes)
+	switch {
+	case most == none && least == none:
+		return none
+	case most == DecisionApproved:
+		return DecisionUnmodelled
+	}
+	return DecisionUnmodelledUnmet
+}
+
+// tally is what some reviewers' votes add up to.
+type tally struct {
+	approvals int
+	changes   bool
+}
+
+func (t *tally) add(state ReviewState) {
+	if state == Approved {
+		t.approvals++
+	} else {
+		t.changes = true
+	}
+}
+
+// decide is Decide once the votes are counted.
+func decide(required, approvals int, changes bool) string {
 	switch {
 	case changes:
 		return DecisionChangesRequested

@@ -55,46 +55,70 @@ func AppWrite(bot, author string, locked bool) *Unsupported {
 
 // AppVerdict refuses an App's installation token (g, nil for a person's) a
 // review of p with a verdict, submitted at once or from a pending review,
-// where what it would count for isn't known (appDecides). A comment decides
-// nothing, and the App's own pull request takes no verdict from it whatever it
-// may do: the domain's refusal (prdomain.ErrOwnPull).
+// where what it would count for isn't known: prdomain.Voter.Counts, by the
+// installation's grants, as the decision itself reads them. A token whose
+// contents is narrowed below its installation's is refused whatever the
+// verdict, as an event can't say it was and which one GitHub judges by isn't
+// known. A comment decides nothing, and the App's own pull request takes no
+// verdict from it whatever it may do: the domain's refusal
+// (prdomain.ErrOwnPull).
 func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull, state prdomain.ReviewState) (*Unsupported, error) {
-	if state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
+	if g == nil || state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
 		return nil, nil //nolint:nilnil // nothing to refuse
 	}
-	return appDecides(ctx, pulls, g, v, p, "a verdict")
+	contents := g.Installed[permContents]
+	if g.Permissions[permContents] != contents {
+		return notModelled("a verdict by an App's installation token whose contents permission is narrowed below its installation's"), nil
+	}
+	required, err := pulls.RequiredApprovals(ctx, v, p)
+	if err != nil {
+		return nil, fmt.Errorf("the base branch's rule: %w", err)
+	}
+	voter := prdomain.VoterOf(string(v), true, orgdomain.BotLevel(g.Installed), contents)
+	if _, known := voter.Counts(state, required); known {
+		return nil, nil //nolint:nilnil // nothing to refuse
+	}
+	if state == prdomain.Approved {
+		return notModelled("an approval by an App's installation token without contents:write, unless the base branch requires approvals and the App has no administration:write"), nil
+	}
+	return notModelled("a request for changes by an App's installation token without contents:write"), nil
 }
 
 // AppDismissal refuses an App's installation token (g, nil for a person's) a
-// dismissal on p where who may dismiss isn't known (appDecides).
-func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull) (*Unsupported, error) {
-	return appDecides(ctx, pulls, g, v, p, "a dismissal")
-}
-
-// appDecides is the one case where an App may change what p's reviews decide
-// (docs/app-writers.md#who-a-verdict-counts-for; inferred): with
+// dismissal on p where who may dismiss isn't known
+// (docs/app-writers.md#who-a-verdict-counts-for; inferred): it may with
 // contents:write on the token and its installation, onto a base branch with no
 // review rule, even one that requires no approval. The domain knows neither
 // what the token was narrowed to nor that the answer is a guess, so each API
 // asks before it appends. A grant's permissions are already capped at the
 // installation's, so they speak for both; the role won't do, as
 // administration raises it without contents.
-func appDecides(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull, what string) (*Unsupported, error) {
+func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull) (*Unsupported, error) {
 	if g == nil {
 		return nil, nil //nolint:nilnil // a person: nothing to refuse
 	}
-	if orgdomain.LevelRank(g.Permissions["contents"]) < orgdomain.LevelRank("write") {
-		return notModelled(what + " by an App's installation token without contents:write on both the token and its installation"), nil
+	if orgdomain.LevelRank(g.Permissions[permContents]) < orgdomain.LevelRank("write") {
+		return notModelled("a dismissal by an App's installation token without contents:write on both the token and its installation"), nil
 	}
 	rule, _, err := pulls.PullBaseRule(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the base branch's rule: %w", err)
 	}
 	if rule.Reviews {
-		return notModelled(what + " by an App's installation token on a base branch with a review rule"), nil
+		return notModelled("a dismissal by an App's installation token on a base branch with a review rule"), nil
 	}
 	return nil, nil //nolint:nilnil // nothing to refuse
 }
+
+// permContents is the App permission that lets it push, and so be a reviewer
+// with write.
+const permContents = "contents"
+
+// UnknownDecision is why neither reviewDecision nor a merge under the review
+// rule is served: they turn on an App's verdict, accepted before its
+// installation or the base branch's rule changed, whose effect now isn't
+// known (prdomain.DecisionUnmodelled).
+const UnknownDecision = "while it depends on what an App's review without contents:write counts for (dismiss that review, or review again)"
 
 // AppInline refuses an App's installation token (g, nil for a person's) a
 // review with comments of its own: the threads they start are card 157's.

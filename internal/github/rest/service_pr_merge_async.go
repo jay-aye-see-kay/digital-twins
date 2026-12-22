@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -142,6 +143,7 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 		reference:  x.unrecorded("an asynchronous merge of a pull request whose head branch is gone"),
 		cases: []refusalCase{
 			{err: prdomain.ErrMethodNotAllowed, answer: x.unrecorded("an asynchronous merge by a method the repository doesn't allow")},
+			{err: prdomain.ErrReviewUnmodelled, answer: func() error { return x.notImplemented("an asynchronous merge " + reviewwrite.UnknownDecision) }},
 		},
 	})
 	if err != nil {
@@ -193,6 +195,9 @@ func (s *service) asyncMergeable(ctx context.Context, x *exchange, v auth.Viewer
 	required, err := s.pulls.RequiredApprovals(ctx, v, p)
 	if err != nil {
 		return fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
+	}
+	if required > 0 && p.Decision == prdomain.DecisionUnmodelled {
+		return x.notImplemented("an admin's asynchronous merge " + reviewwrite.UnknownDecision)
 	}
 	if required > 0 && p.Decision != prdomain.DecisionApproved {
 		return x.unrecorded("an admin's asynchronous merge past an unmet review rule without bypass_rules")()

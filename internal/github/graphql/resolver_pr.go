@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -183,7 +184,8 @@ func (pr pullRequestResolver) HeadRepositoryOwner(ctx context.Context, obj *mode
 }
 
 // ReviewDecision is the projection's reviewDecision (prproj decision.go):
-// null without a rule requiring reviews until someone gives a verdict.
+// null without a rule requiring reviews until someone gives a verdict, and not
+// implemented where it turns on an App's verdict whose effect isn't known.
 func (pr pullRequestResolver) ReviewDecision(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReviewDecision, error) {
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
@@ -195,6 +197,9 @@ func (pr pullRequestResolver) ReviewDecision(ctx context.Context, obj *model.Pul
 	}
 	if decision == nil {
 		return nil, nil //nolint:nilnil // null: no rule requiring reviews and no verdict
+	}
+	if *decision == prproj.DecisionUnmodelled || *decision == prproj.DecisionUnmodelledUnmet {
+		return nil, notImplementedArg("PullRequest.reviewDecision " + reviewwrite.UnknownDecision)
 	}
 	d := model.PullRequestReviewDecision(*decision)
 	if !d.IsValid() {

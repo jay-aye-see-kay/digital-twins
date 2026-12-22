@@ -89,7 +89,9 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	rf.reference = func() error {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to merging a pull request whose head branch is gone")
 	}
-	rf.cases = mergeRuleCases(merge, required)
+	rf.cases = append(mergeRuleCases(merge, required), refusalCase{err: prdomain.ErrReviewUnmodelled, answer: func() error {
+		return notImplementedArg("Mutation." + field + " " + reviewwrite.UnknownDecision)
+	}})
 	ps, u, err := pullwrite.MergeCauses(ctx, m.r.pulls, viewerOf(ctx), p, merge)
 	switch {
 	case err != nil:

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -375,6 +374,9 @@ const (
 	// Words of the refusals App reviews have of their own.
 	needsContents = "without contents:write on both the token and its installation"
 	underRule     = "on a base branch with a review rule"
+	noApproval    = "an approval by an App's installation token without contents:write"
+	noObjection   = "a request for changes by an App's installation token without contents:write"
+	narrowedToken = "whose contents permission is narrowed below its installation's"
 )
 
 func reviewRule(branch string, approvals int, stale bool) string {
@@ -763,31 +765,44 @@ func TestAppReviewStale(t *testing.T) {
 	})
 }
 
+// steward is an App the repository's role calls an admin, without
+// contents:write, and stewardApp its registration and installation.
+const steward = "steward"
+
+func stewardApp() string {
+	const grants = `"permissions":{"metadata":"read","contents":"read","administration":"write","pull_requests":"write"}`
+	return fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"steward","name":"Steward","owner":"acme","url":"https://acme.test/steward","client_id":%q,"public_key":%q,%s}}
+{"actor":"owen","type":"app_installed","payload":{"app":"steward","org":"acme","repository_selection":"all",%s}}`,
+		world.WriterClientID(steward), appkey.PublicPEM(appkey.For(steward)), grants, grants)
+}
+
 // TestAppVerdictRefusals: a verdict whose effect isn't known is refused by
-// name, sent at once or for a pending review, and so is a dismissal where one
-// may follow; a comment by the same token isn't. The API is what asks the
+// name, sent at once or for a pending review, and so is a dismissal where who
+// may isn't known; a comment by the same token isn't. The API is what asks the
 // token: its installation could.
 func TestAppVerdictRefusals(t *testing.T) {
 	t.Parallel()
 	narrowed := apptest.Ask{Permissions: map[string]string{"pull_requests": "write", "contents": "read"}}
-	// An App the repository's role calls an admin, without contents:write.
-	const steward = "steward"
-	grants := `"permissions":{"metadata":"read","contents":"read","administration":"write","pull_requests":"write"}`
-	registered := fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"steward","name":"Steward","owner":"acme","url":"https://acme.test/steward","client_id":%q,"public_key":%q,%s}}
-{"actor":"owen","type":"app_installed","payload":{"app":"steward","org":"acme","repository_selection":"all",%s}}`,
-		world.WriterClientID(steward), appkey.PublicPEM(appkey.For(steward)), grants, grants)
+	away := apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}
+	one, none := reviewRule("main", 1, false), reviewRule("main", 0, true)
 	for _, c := range []struct {
 		name, app string
 		ask       apptest.Ask
 		then      string // told first
-		words     string
+		// How each is refused; "" if it isn't.
+		approval, objection, dismissal string
 	}{
-		{"contents:read", world.Gate, apptest.Ask{}, "", needsContents},
-		{"contents narrowed to read", world.Mender, narrowed, "", needsContents},
-		{"contents narrowed away", world.Mender, apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}, "", needsContents},
-		{"contents:read with administration:write", steward, apptest.Ask{}, registered, needsContents},
-		{"a review rule", world.Mender, apptest.Ask{}, reviewRule("main", 1, false), underRule},
-		{"a review rule that needs no approval", world.Mender, apptest.Ask{}, reviewRule("main", 0, true), underRule},
+		{"contents:read", world.Gate, apptest.Ask{}, "", noApproval, noObjection, needsContents},
+		{"contents:read, approvals required", world.Gate, apptest.Ask{}, one, "", noObjection, needsContents},
+		{"contents:read, a rule that needs none", world.Gate, apptest.Ask{}, none, noApproval, noObjection, needsContents},
+		{"contents narrowed to read", world.Mender, narrowed, "", narrowedToken, narrowedToken, needsContents},
+		{"contents narrowed to read, approvals required", world.Mender, narrowed, one, narrowedToken, narrowedToken, needsContents},
+		{"contents narrowed away", world.Mender, away, "", narrowedToken, narrowedToken, needsContents},
+		{"contents:read narrowed away, approvals required", world.Gate, away, one, narrowedToken, narrowedToken, needsContents},
+		{"contents:read with administration:write", steward, apptest.Ask{}, stewardApp(), noApproval, noObjection, needsContents},
+		{"… approvals required", steward, apptest.Ask{}, stewardApp() + "\n" + one, noApproval, noObjection, needsContents},
+		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", underRule},
+		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", underRule},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -797,21 +812,24 @@ func TestAppVerdictRefusals(t *testing.T) {
 					tell(t, f, c.then)
 				}
 				token := apps.Token(c.app, world.Org, c.ask).Token
-				refused := func(write func() (reviewed, answer)) {
+				refused := func(words string, write func() (reviewed, answer)) {
 					t.Helper()
-					wantRefusal(t, f, api, kindUnsupported, c.words, func() answer { _, a := write(); return a })
+					if words == "" {
+						return // TestAppVerdictCounts has what is accepted
+					}
+					wantRefusal(t, f, api, kindUnsupported, words, func() answer { _, a := write(); return a })
 				}
-				verdicts := []string{approve, requestChanges}
-				for _, event := range verdicts {
-					refused(func() (reviewed, answer) { return api.review(t, f, token, world.RepoShop, 1, event, "x") })
+				verdicts := map[string]string{approve: c.approval, requestChanges: c.objection}
+				for event, words := range verdicts {
+					refused(words, func() (reviewed, answer) { return api.review(t, f, token, world.RepoShop, 1, event, "x") })
 				}
-				refused(func() (reviewed, answer) { return api.dismiss(t, f, token, owens, "x") })
+				refused(c.dismissal, func() (reviewed, answer) { return api.dismiss(t, f, token, owens, "x") })
 				draft, _ := accepted(t, f, c.app, token, func(token string) (reviewed, answer) {
 					return api.review(t, f, token, world.RepoShop, 1, pending, "x")
 				})
 				id := reviewID(t, f, token, draft.NodeID)
-				for _, event := range verdicts {
-					refused(func() (reviewed, answer) { return api.submit(t, f, token, id, event, "x") })
+				for event, words := range verdicts {
+					refused(words, func() (reviewed, answer) { return api.submit(t, f, token, id, event, "x") })
 				}
 				before := readReviews(t, f, world.Token(world.Owner)).Decision
 				if got, _ := accepted(t, f, c.app, token, func(token string) (reviewed, answer) { return api.submit(t, f, token, id, justComment, "x") }); got.State != stateCommented {
@@ -903,44 +921,4 @@ func TestAppReviewPeople(t *testing.T) {
 			t.Errorf("dana's draft with a thread: %+v", a)
 		}
 	})
-}
-
-// TestAppVerdictBeforeRule pins what an App's accepted verdict does once its
-// base branch has a review rule, set since or met by a change of base: it is
-// counted as a person's with write is, for reviewDecision and for a merge. The
-// same verdict sent now would be refused, so this is a gap between the two,
-// not a rule of GitHub's: card 156 decides it.
-func TestAppVerdictBeforeRule(t *testing.T) {
-	t.Parallel()
-	const merge = shopPull + "/merge"
-	for _, c := range []struct{ event, decision, state string }{
-		{approve, stateApproved, "CLEAN"}, {requestChanges, stateChanges, "BLOCKED"},
-	} {
-		for name, onto := range map[string]string{"a rule set": "", "a changed base": "release"} {
-			t.Run(c.event+" then "+name, func(t *testing.T) {
-				t.Parallel()
-				f, apps := newMarkerWriters(t)
-				mender := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
-				accepted(t, f, world.Mender, mender, func(token string) (reviewed, answer) {
-					return restReviews{restDefault}.review(t, f, token, world.RepoShop, 1, c.event, "x")
-				})
-				tell(t, f, reviewRule(cmp.Or(onto, "main"), 1, false))
-				if onto != "" {
-					if r := f.do(http.MethodPatch, shopPull, world.Token(world.Alice), `{"base":"release"}`); r.status != http.StatusOK {
-						t.Fatalf("the new base: %d %s", r.status, r.body)
-					}
-				}
-				if got := readReviews(t, f, world.Token(world.Owner)); got.Decision != c.decision || got.Merge != c.state {
-					t.Errorf("%s and %s, want %s and %s", got.Decision, got.Merge, c.decision, c.state)
-				}
-				want := http.StatusOK
-				if c.event == requestChanges {
-					want = http.StatusMethodNotAllowed
-				}
-				if r := f.do(http.MethodPut, merge, world.Token(world.Bob), `{}`); r.status != want {
-					t.Errorf("bob merges: %d %s, want %d", r.status, r.body, want)
-				}
-			})
-		}
-	}
 }

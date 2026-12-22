@@ -49,6 +49,9 @@ type Grant struct {
 	// what the installation holds now (orgdomain.Capped), or the
 	// installation's as they are now.
 	Permissions map[string]string
+	// Installed are the permissions the installation holds now, whatever the
+	// token was narrowed to.
+	Installed map[string]string
 	// Repos are the IDs of the repositories the token was narrowed to; nil if
 	// it wasn't, when it reaches every repository the installation does.
 	Repos []int64
@@ -222,6 +225,7 @@ func (x tokenRow) grant(ctx context.Context, db projection.Querier, token string
 	if g.Permissions, err = levels(ctx, db, `SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, g.Installation); err != nil {
 		return nil, err
 	}
+	g.Installed = g.Permissions
 	if x.permsT.Bool {
 		told, err := levels(ctx, db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, token)
 		if err != nil {

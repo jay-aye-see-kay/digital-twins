@@ -136,6 +136,7 @@ func mergeWriteRefusals(x *exchange, merge prdomain.PRMerged, required int) refu
 			refusal(prdomain.ErrMergeConflicts, x.op.docs),
 			refusal(prdomain.ErrNotRebaseable, x.op.docs),
 			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
+			{err: prdomain.ErrReviewUnmodelled, answer: func() error { return x.notImplemented("a merge " + reviewwrite.UnknownDecision) }},
 			refusal(prdomain.ErrChecksRequired, docsProtectedBranches),
 			refusal(prdomain.ErrBehind, docsProtectedBranches),
 		},

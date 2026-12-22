@@ -17,6 +17,10 @@ const (
 	DecisionApproved         = prdomain.DecisionApproved
 	DecisionChangesRequested = prdomain.DecisionChangesRequested
 	DecisionReviewRequired   = prdomain.DecisionReviewRequired
+	// DecisionUnmodelled and DecisionUnmodelledUnmet are the twin's own, never
+	// served.
+	DecisionUnmodelled      = prdomain.DecisionUnmodelled
+	DecisionUnmodelledUnmet = prdomain.DecisionUnmodelledUnmet
 )
 
 // runReviews is the reviews system (card 014), by the rules of
@@ -24,7 +28,8 @@ const (
 // approvals it makes stale; then every pull request's reviewDecision is worked
 // out again from its reviews, its base branch's rule and its reviewers'
 // permissions. It runs for every event, the organisation domain's too,
-// because a reviewer losing write changes what their review counts for.
+// because a reviewer losing write, or an App's installation changing, changes
+// what their review counts for.
 func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	var repo, branch string
 	switch p := ev.Payload.(type) {
@@ -106,19 +111,30 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 		pull, author int64
 		state        string
 		dismissed    bool
+		login        string
+		bot          bool
+		role         string
+		contents     string
 	}
-	// The submitted approvals and change requests of reviewers with write,
-	// in ID order, which Decide needs. believed: only a reviewer with write
-	// counts (domain-pull-requests.md rules 2 and 4: the sample's approvals
-	// that left it null, and the change request an approval outvoted).
+	// The submitted approvals and change requests, in ID order, with what
+	// their author may do now, which Decide needs. believed: only a reviewer
+	// with write counts (domain-pull-requests.md rules 2 and 4: the sample's
+	// approvals that left it null, and the change request an approval
+	// outvoted). A bot has its App's ID; one uninstalled has no permission row.
 	reviews, err := queryAll(ctx, tx, func(r *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(r.Scan(&x.pull, &x.author, &x.state, &x.dismissed))
-	}, `SELECT r.pull_id, r.author_id, r.state, r.dismissed FROM reviews r
+		return x, scanErr(r.Scan(&x.pull, &x.author, &x.state, &x.dismissed, &x.login, &x.bot, &x.role, &x.contents))
+	}, `SELECT r.pull_id, r.author_id, r.state, r.dismissed, a.login, a.kind = 'Bot', coalesce(rp.permission, ?), coalesce(ip.level, '')
+		FROM reviews r
 		JOIN pulls p ON p.id = r.pull_id
-		JOIN repo_permissions rp ON rp.repo_id = p.repo_id AND rp.actor_id = r.author_id
-		WHERE r.state IN ('approved', 'changes_requested') AND rp.rank >= ?
-		ORDER BY r.pull_id, r.id`, orgdomain.Write.Rank())
+		JOIN repos rs ON rs.id = p.repo_id
+		JOIN actors a ON a.id = r.author_id
+		LEFT JOIN repo_permissions rp ON rp.repo_id = p.repo_id AND rp.actor_id = r.author_id
+		LEFT JOIN installations i ON i.app_id = r.author_id AND i.org_id = rs.owner_id
+			AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = p.repo_id))
+		LEFT JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'contents'
+		WHERE r.state IN ('approved', 'changes_requested')
+		ORDER BY r.pull_id, r.id`, string(orgdomain.None))
 	if err != nil {
 		return err
 	}
@@ -126,6 +142,7 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 	for _, r := range reviews {
 		votes[r.pull] = append(votes[r.pull], prdomain.Vote{
 			Reviewer: strconv.FormatInt(r.author, 10), State: prdomain.ReviewState(r.state), Dismissed: r.dismissed,
+			By: prdomain.VoterOf(r.login, r.bot, orgdomain.Permission(r.role), r.contents),
 		})
 	}
 

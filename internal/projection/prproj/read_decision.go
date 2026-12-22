@@ -11,6 +11,8 @@ import (
 // ReviewDecision is the pull request's reviewDecision, as the reviews system
 // (decision.go) last computed it: one of the Decision constants, or nil for
 // GraphQL's null (no rule requiring reviews and no verdict yet).
+// DecisionUnmodelled and DecisionUnmodelledUnmet are for the caller to refuse
+// by name.
 func (r *Reader) ReviewDecision(ctx context.Context, v Viewer, pullID int64) (*string, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {

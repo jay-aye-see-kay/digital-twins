@@ -256,8 +256,9 @@ func pullTables() []string {
 		commit_count INTEGER NOT NULL DEFAULT 0,
 		review_comment_count INTEGER NOT NULL DEFAULT 0,
 		review_count INTEGER NOT NULL DEFAULT 0,
-		-- the reviews system's (card 014); NULL is GraphQL's null
-		review_decision TEXT CHECK (review_decision IN ('APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED')),
+		-- the reviews system's (card 014); NULL is GraphQL's null, and
+		-- UNMODELLED... are never served (prdomain.DecisionUnmodelled)
+		review_decision TEXT CHECK (review_decision IN ('APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED', 'UNMODELLED', 'UNMODELLED_UNMET')),
 		UNIQUE (repo_id, number)
 	) STRICT`,
 	}
