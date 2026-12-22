@@ -4,7 +4,7 @@ package fidelity
 // minimized, over REST and GraphQL. Their steps in issues-rest and
 // issues-graphql are left out of card 050's scenario-wide cause and
 // compared, as are the comment creates, edits and deletes of ties, pr-bumps
-// and edges, which the lab no longer tells (WriteEffects).
+// and edges, which the lab no longer tells (optable).
 
 const wherePin = "body[*].pin|body.pin"
 

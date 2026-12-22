@@ -3,10 +3,8 @@
 # sides added, or changed differently, ends up twice, and each list's
 # generator or loader refuses a duplicate, naming it: remove one.
 internal/github/graphql/fields.txt merge=union
-internal/github/rest/operations.txt merge=union
 internal/github/rest/fields.txt merge=union
-internal/github/rest/accepted_scopes.txt merge=union
-internal/github/rest/accepted_permissions.txt merge=union
+internal/github/optable/*.txt merge=union
 
 # Generated code: collapsed in review, and merged as a whole file. On a
 # conflict, take either side and run `mise run -f gen` (AGENTS.md).

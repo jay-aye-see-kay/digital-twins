@@ -212,11 +212,10 @@ type mutationWrite struct {
 }
 
 // mutationWrites is how each mutation treats an App, and the installation
-// permission it needs (believed, as REST's botWrites and
-// accepted_permissions.txt have the same writes): a repository's settings
-// are the bot's with administration=write; creating a repository and an
-// organisation's settings aren't modelled for a bot. A mutation not listed
-// refuses Apps.
+// permission it needs (believed, as REST's rows in optable have the same
+// writes): a repository's settings are the bot's with administration=write;
+// creating a repository and an organisation's settings aren't modelled for a
+// bot. A mutation not listed refuses Apps.
 var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a constant table
 	"updateRepository":                                       {auth.BotAllowed, adminWrite},
 	"archiveRepository":                                      {auth.BotAllowed, adminWrite},
@@ -240,7 +239,7 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"unfollowOrganization": {auth.BotRefused, nil},
 	// Card 080: a user's own status; a bot has none.
 	"changeUserStatus": {auth.BotRefused, nil},
-	// Card 090: an organisation's issue types, as REST's (botWrites).
+	// Card 090: an organisation's issue types, as REST's (optable).
 	"createIssueType": {auth.BotUnmodelled, issueTypesWrite},
 	"updateIssueType": {auth.BotUnmodelled, issueTypesWrite},
 	"deleteIssueType": {auth.BotUnmodelled, issueTypesWrite},
@@ -258,7 +257,7 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"transferIssue":          {auth.BotUnmodelled, issuesWrite},
 	"lockLockable":           {auth.BotUnmodelled, issuesOrPullsWrite},
 	"unlockLockable":         {auth.BotUnmodelled, issuesOrPullsWrite},
-	// Card 094: the comment mutations, as REST's botWrites for the comment
+	// Card 094: the comment mutations, as REST's rows for the comment
 	// writes (a pin needs issues). An App writes its own comments on a pull
 	// request (card 154); appMayComment refuses the rest.
 	"addComment":         {auth.BotAllowed, issuesOrPullsWrite},
@@ -268,7 +267,7 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"unminimizeComment":  {auth.BotUnmodelled, issuesOrPullsWrite},
 	"pinIssueComment":    {auth.BotUnmodelled, issuesWrite},
 	"unpinIssueComment":  {auth.BotUnmodelled, issuesWrite},
-	// Card 095: the label mutations, as REST's botWrites for the label
+	// Card 095: the label mutations, as REST's rows for the label
 	// writes (a pull request's labels need pull_requests=write too).
 	"createLabel": {auth.BotUnmodelled, issuesOrPullsWrite},
 	// Card 107: refs, contents=write as REST's (believed); a bot's ref
@@ -285,14 +284,14 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"addLabelsToLabelable":      {auth.BotUnmodelled, issuesOrPullsWrite},
 	"removeLabelsFromLabelable": {auth.BotUnmodelled, issuesOrPullsWrite},
 	"clearLabelsFromLabelable":  {auth.BotUnmodelled, issuesOrPullsWrite},
-	// Card 096: the assignee and reaction mutations, as REST's botWrites for
+	// Card 096: the assignee and reaction mutations, as REST's rows for
 	// the same writes (a pull request's need pull_requests=write too).
 	"addAssigneesToAssignable":      {auth.BotUnmodelled, issuesOrPullsWrite},
 	"removeAssigneesFromAssignable": {auth.BotUnmodelled, issuesOrPullsWrite},
 	"replaceActorsForAssignable":    {auth.BotUnmodelled, issuesOrPullsWrite},
 	"addReaction":                   {auth.BotUnmodelled, issuesOrPullsWrite},
 	"removeReaction":                {auth.BotUnmodelled, issuesOrPullsWrite},
-	// Card 097: sub-issues, dependencies and pins, as REST's botWrites for
+	// Card 097: sub-issues, dependencies and pins, as REST's rows for
 	// the same writes (a plain issue's: issues=write).
 	"addSubIssue":          {auth.BotUnmodelled, issuesWrite},
 	"removeSubIssue":       {auth.BotUnmodelled, issuesWrite},
@@ -349,9 +348,9 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"unarchivePullRequest":           {auth.BotUnmodelled, pullsWrite},
 	"disablePullRequestAutoMerge":    {auth.BotUnmodelled, pullsWrite},
 	// Card 143: the check mutations, an App's with checks=write as REST's
-	// (accepted_permissions.txt); a user may rerequest a suite, and only an
-	// App create or update a run or a suite (checkWriteRepo). Preferences
-	// are an admin's, the bot's with administration=write.
+	// (optable); a user may rerequest a suite, and only an App create or
+	// update a run or a suite (checkWriteRepo). Preferences are an admin's,
+	// the bot's with administration=write.
 	"createCheckRun":              {auth.BotAllowed, checksWrite},
 	"updateCheckRun":              {auth.BotAllowed, checksWrite},
 	"createCheckSuite":            {auth.BotAllowed, checksWrite},

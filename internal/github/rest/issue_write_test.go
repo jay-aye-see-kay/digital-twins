@@ -279,7 +279,7 @@ func TestAnonymousWrite401RateLimitHeaders(t *testing.T) {
 
 // An installation token with pull_requests=write and no issues may write a
 // pull request's issue facet but not a plain issue (review fixes for 091;
-// believed). Tested on the guard itself: botWrites has the writes
+// believed). Tested on the guard itself: the operations table has the writes
 // unmodelled, so no token reaches it yet.
 func TestPlainIssueWriteHidden(t *testing.T) {
 	t.Parallel()

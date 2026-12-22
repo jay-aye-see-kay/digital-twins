@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -18,7 +19,7 @@ import (
 )
 
 // service is the organisation domain over REST: one method per operation in
-// operations.txt, on the ogen server's Handler interface (a new operation
+// the operations table (optable), on the ogen server's Handler interface (a new operation
 // there fails to compile until it is implemented here). It decides nothing
 // about who may see what: orgproj.Reader does, once, for REST and GraphQL
 // alike. What lives here is REST's own: statuses, GitHub's messages, the
@@ -31,9 +32,9 @@ type service struct {
 	pulls  *prproj.Reader
 	// writer appends a write operation's event (write.go).
 	writer Writer
-	// bots is how each write treats an App: botWrites, but for this
-	// package's tests of a write that isn't open to Apps yet.
-	bots map[string]auth.BotWrite
+	// table says how each write treats an App: the operations table, but for
+	// this package's tests of a write that isn't open to Apps yet.
+	table optable.Table
 	// clock and random are the twin's, for what depends on neither domain:
 	// the versions served now (GET /versions) and GitHub's random choices
 	// (GET /zen).

@@ -44,9 +44,9 @@ var (
 	needRollup         = auth.Permissions{{permChecks: levelRead, "statuses": levelRead}}  //nolint:gochecknoglobals // a constant set (card 142)
 )
 
-// fieldPermissions describes ordinary permission gates, where any one set
-// will do, as in REST's accepted_permissions.txt. Mixed checks and statuses
-// reads instead use requireRollupPermissions.
+// fieldPermissions describes ordinary permission gates, where any one set will
+// do, as in REST's optable. Mixed checks and statuses reads instead use
+// requireRollupPermissions.
 func fieldPermissions(coord string) auth.Permissions {
 	switch coord {
 	case "Repository.pullRequests", "Repository.pullRequest":
@@ -92,7 +92,7 @@ func fieldPermissions(coord string) auth.Permissions {
 // team's members, a pull request's comments): a team and its connections
 // members=read, a pull request and its parts pull_requests=read, a label or
 // an issue comment issues=read or pull_requests=read, as REST's operations
-// reading the same accept (accepted_permissions.txt). Believed, as
+// reading the same accept (optable). Believed, as
 // fieldPermissions.
 func typePermissions(typeName string) auth.Permissions {
 	switch {

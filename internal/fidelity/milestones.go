@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
@@ -59,7 +60,7 @@ type MilestoneResult struct {
 	Name      string
 
 	Operations                  int            // REST operations in scope
-	Implemented                 int            // of them in operations.txt
+	Implemented                 int            // of them in the operations table
 	Recorded                    map[string]int // of them with a recorded call, per API version
 	Fields, Mutations           int            // GraphQL fields and mutations in scope
 	FieldsDone, MutDone         int            // of them in fields.txt
@@ -137,8 +138,13 @@ func loadScope(root string) (*scopeFiles, error) {
 	if f.fields, err = scope.LoadFields(root); err != nil {
 		return nil, fmt.Errorf("milestones: %w", err)
 	}
-	if f.opsDone, err = lines(filepath.Join(root, "internal/github/rest/operations.txt")); err != nil {
-		return nil, err
+	table, err := optable.Load()
+	if err != nil {
+		return nil, fmt.Errorf("milestones: %w", err)
+	}
+	f.opsDone = map[string]bool{}
+	for _, id := range table.REST() {
+		f.opsDone[id] = true
 	}
 	if f.fieldsDone, err = lines(filepath.Join(root, "internal/github/graphql/fields.txt")); err != nil {
 		return nil, err

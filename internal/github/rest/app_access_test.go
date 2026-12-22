@@ -18,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -27,21 +28,23 @@ import (
 )
 
 // openToApps serves the fixture's twin with the operations open to Apps, as
-// their lines in botWrites would once they say "allowed": how a write's path
-// is tested before it is enabled. botWrites itself is left alone. A card that
-// enables one deletes it from its tests' calls.
+// their rows in the operations table would once they say "allowed": how a
+// write's path is tested before it is enabled. The table itself is left alone.
+// A card that enables one deletes it from its tests' calls.
 func (f *fixture) openToApps(ops ...string) {
 	f.t.Helper()
-	bots := maps.Clone(botWrites)
+	table := maps.Clone(optable.Must())
 	for _, op := range ops {
-		if bots[op] != auth.BotUnmodelled {
+		row := table[op]
+		if row.App != optable.AppUnmodelled {
 			f.t.Fatalf("%s isn't closed to Apps: test it as it is served", op)
 		}
-		bots[op] = auth.BotAllowed
+		row.App = optable.AppAllowed
+		table[op] = row
 	}
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
 	h, err := newAPI(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw.Clock()), f.tw.Clock()),
-		f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", bots)
+		f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", table)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -184,7 +187,7 @@ func conversationOps() []operation {
 
 // closedConversationOps are the conversationOps not yet open to Apps.
 func closedConversationOps() []string {
-	return slices.DeleteFunc(opIDs(conversationOps()), func(op string) bool { return botWrites[op] == auth.BotAllowed })
+	return slices.DeleteFunc(opIDs(conversationOps()), func(op string) bool { return optable.Must()[op].App == optable.AppAllowed })
 }
 
 func opIDs(ops []operation) []string {

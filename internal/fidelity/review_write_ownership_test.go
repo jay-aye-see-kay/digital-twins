@@ -3,7 +3,6 @@ package fidelity
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
 // The review writes after submission (milestone 4): pulls/dismiss-review
@@ -38,9 +38,9 @@ func unservedREST(method string, path *regexp.Regexp, op string) func(http.Handl
 	}
 }
 
-// without is WriteEffects as it was before the twin implemented op.
+// without is the operations table's effects as it was before the twin implemented op.
 func without(op string) map[string][]eventlog.Type {
-	out := maps.Clone(WriteEffects)
+	out := optable.Must().Effects()
 	delete(out, op)
 	return out
 }
@@ -121,7 +121,7 @@ func TestReviewDismissOwnershipReplay(t *testing.T) {
 		t.Run(c.scenario, func(t *testing.T) { dismissalReplays(t, c.scenario, c.step) })
 	}
 	unserved := unservedREST(http.MethodPut, dismissalsPath, "pulls/dismiss-review")
-	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/dismiss-review") {
+	if _, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/dismiss-review") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 }
@@ -130,7 +130,7 @@ func TestReviewDismissOwnershipReplay(t *testing.T) {
 // with the twin's own pulls/dismiss-review, and told by the lab as well.
 func dismissalReplays(t *testing.T, scenario string, n int) {
 	t.Helper()
-	results, err := replayScenarioWith(scenario, WriteEffects, nil)
+	results, err := replayScenarioWith(scenario, optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestReviewDeleteOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
-	results, err := replayScenarioWith(scReviewExtras, WriteEffects, nil)
+	results, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestReviewDeleteOwnershipReplay(t *testing.T) {
 		}
 	}
 	unserved := unservedREST(http.MethodDelete, pendingReviewPath, "pulls/delete-pending-review")
-	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/delete-pending-review") {
+	if _, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/delete-pending-review") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	if _, err := replayScenarioWith(scReviewExtras, without("pulls/delete-pending-review"), nil); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "review_deleted") {

@@ -5,7 +5,7 @@
 ## Decision
 
 - **Route table for all of GitHub's REST API.** `internal/github/rest/routes_gen.go` lists every operation in GitHub's description (1,281 at the pinned commit) with its method, path template, `operationId` and documentation URL. Every request is matched against it first. A path GitHub doesn't have gets GitHub's 404, and any operation the twin doesn't serve gets "not implemented".
-- **ogen only for the operations we implement.** `internal/github/rest/operations.txt` lists them by `operationId`. A generator (`internal/github/rest/gen`) trims GitHub's description to those operations and the components they reach, and ogen generates a typed server from that (`internal/github/rest/oas`). All of it is committed, so a clone builds and `go install` works without fetching specs.
+- **ogen only for the operations we implement.** The [operations table](../internal/github/optable/optable.go) has a row for each, by `operationId`. A generator (`internal/github/rest/gen`) trims GitHub's description to those operations and the components they reach, and ogen generates a typed server from that (`internal/github/rest/oas`). All of it is committed, so a clone builds and `go install` works without fetching specs.
 - **Generated from the 2022-11-28 description.** It's the default version. The two versions have the same operations (the generator fails if that changes). 2026-03-10's differences are served without duplicating handlers (card 011): the generator makes a field that 2026-03-10 removes optional, and a handler sets it only for 2022-11-28 ([REST organisation domain](rest-organisation.md#rest-api-versions)).
 
 ```mermaid
@@ -15,7 +15,7 @@ flowchart LR
   rt -- match --> v{X-GitHub-Api-Version}
   v -- unknown --> e400[400]
   v -- retired at the clock's now --> e410[410]
-  v -- ok --> g{In operations.txt?}
+  v -- ok --> g{In the operations table?}
   g -- no --> ni[501 not implemented]
   g -- yes --> m{Accept a media type it serves?}
   m -- no --> nm[501 not implemented: media type]
@@ -26,7 +26,7 @@ flowchart LR
 
 Measured 2026-11-29 on the 2022-11-28 description at the pinned commit, ogen v1.25.0, Go 1.27.4.
 
-|  | Whole description, server only | Operations in `operations.txt` (20) |
+|  | Whole description, server only | Implemented operations (20) |
 | --- | --- | --- |
 | Generates as published | No: fails on the first schema it can't handle | Yes |
 | Preparation needed | 33 parameter schemas hoisted to named schemas (name collisions), 3 `oneOf` merges patched (actions policies, rulesets), 1 component renamed (code scanning), 1 field renamed (`validate` clashes with ogen's `Validate()`) | Query parameters loosened (below); no patches |
@@ -113,9 +113,9 @@ Matching is by path segment: a literal beats a parameter, and a parameter matche
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
 - **Deterministic maps** (card 146): ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `gen/sortmaps` after ogen, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
-- To implement an operation: add its `operationId` to `operations.txt` and the fields of the schemas it returns to `fields.txt`, run `mise run gen`, and implement the method on the ogen `Handler` (`internal/github/rest/service.go`).
+- To implement an operation: add its row to the operations table (`internal/github/optable`, in its domain's file; `optable.go` says what each column means) and the fields of the schemas it returns to `fields.txt`, run `mise run gen`, and implement the method on the ogen `Handler` (`internal/github/rest/service.go`).
 - To move the spec pins: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `openapi.json` and `routes_gen.go`.
-- `mise run verify` runs `gen` first, so the generated files can't drift from the pins and `operations.txt`. The generator is byte-stable.
+- `mise run verify` runs `gen` first, so the generated files can't drift from the pins and the operations table. The generator is byte-stable.
 - ogen is pinned in `go.mod` as a `tool`. `ogen.yml` turns on only the server and the unimplemented handler, and doesn't skip unsupported features: an operation we list must generate, or generation fails.
 - Generated Go files carry the `DO NOT EDIT` header, so lint skips them. `openapi.json` is excluded from oxfmt.
 
@@ -126,7 +126,7 @@ Matching is by path segment: a literal beats a parameter, and a parameter matche
 | Input | Why |
 | --- | --- |
 | `specs/github/api.github.com.*.json` | GitHub's descriptions, one per API version, fetched by `refresh.sh` |
-| `internal/github/rest/operations.txt`, `fields.txt` | what is served |
+| `internal/github/optable/*.txt`, `internal/github/rest/fields.txt` | what is served |
 | `internal/github/rest/overlay.txt` | properties GitHub sends that its description lacks |
 | `internal/github/rest/gen/*.go`, `internal/genfile/*.go` | the trim, the route table and the omitted fields |
 | `internal/github/rest/generate.go` | the `go:generate` lines and their flags |

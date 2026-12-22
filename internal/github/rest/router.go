@@ -13,7 +13,7 @@ type operation struct {
 	path      string // GitHub's template, e.g. /repos/{owner}/{repo}
 	id        string // GitHub's operationId, e.g. repos/get
 	docs      string // GitHub's documentation URL for the operation
-	generated bool   // whether ogen serves it (operations.txt)
+	generated bool   // whether ogen serves it (optable)
 }
 
 // router matches a request path against GitHub's path templates.

@@ -2,7 +2,7 @@
 
 The two APIs disagree on what an installation token needs, though `mutationWrites` ([mutation.go](../../internal/github/graphql/mutation.go)) says its merge mutations are as REST's. [GitHub's permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) (read 2026-12-22) lists the merge under Contents and update-branch under Pull requests, both at write.
 
-| Write | REST (`accepted_permissions.txt`) | GraphQL (`mutationWrites`) | GitHub's table |
+| Write | REST (`internal/github/optable`) | GraphQL (`mutationWrites`) | GitHub's table |
 | --- | --- | --- | --- |
 | Merge | `contents=write` | `pull_requests=write` | `contents=write` |
 | Update branch | `contents=write` | `pull_requests=write` | `pull_requests=write` |

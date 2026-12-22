@@ -24,7 +24,7 @@ import (
 // nothing appended. All believed, none recorded: org-writes.sh's
 // "watching, starring and following" pass would confirm each answer.
 
-// The scopes a classic token needs (accepted_scopes.txt, believed): a star
+// The scopes a classic token needs (optable, believed): a star
 // as the starred check, a subscription as its read, a follow user:follow
 // (which user includes).
 var (

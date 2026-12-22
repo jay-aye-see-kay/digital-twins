@@ -13,11 +13,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 )
 
-// The write operations the suite's clients sent through the APIs, by
-// operations.txt's ID or Mutation.<field> as fields.txt names it: a write is
+// The write operations the suite's clients sent through the APIs, by the
+// operations table's ID, a REST operationId or Mutation.<field>: a write is
 // exempt from the coverage lists (coverage_test.go) because some writes test
-// (writes_<domain>_test.go) sends it, and this is how the package checks
-// that one does (Main's after-run check, main_test.go).
+// (writes_<domain>_test.go) sends it, and this is how the package checks that
+// one does (Main's after-run check, main_test.go).
 var sentWrites = struct {
 	sync.Mutex
 	ops map[string]bool

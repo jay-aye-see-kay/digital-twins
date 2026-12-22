@@ -185,7 +185,7 @@ A milestone is at **100%** when its block reads **MET**, which means all of:
 
 | Condition | Where it comes from |
 | --- | --- |
-| Every `in` operation is implemented | `internal/github/rest/operations.txt` against `rest.txt` |
+| Every `in` operation is implemented | The [operations table](../internal/github/optable/optable.go) against `rest.txt` |
 | Every `in` field and mutation is implemented | `internal/github/graphql/fields.txt` against `graphql.txt` |
 | Every `in` GraphQL field and mutation is selected by a valid recorded operation | [GraphQL coverage](fidelity.md#graphql-selection-coverage); non-null evidence is reported separately |
 | No request in the milestone's scenarios needs pruning or gets an unsupported answer | the original requests, before any partial credit for reduced queries |

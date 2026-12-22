@@ -4,7 +4,7 @@ package fidelity
 // reactions, and who can be assigned, over REST and GraphQL: their steps in
 // issues-rest and issues-graphql are left out of card 050's scenario-wide
 // cause and compared, as are the assignee and reaction writes of pr-bumps,
-// which the lab no longer tells (WriteEffects). What is left of them is
+// which the lab no longer tells (optable). What is left of them is
 // declared below.
 
 // causeHiddenReactions is GitHub hiding flagged accounts' reactions.

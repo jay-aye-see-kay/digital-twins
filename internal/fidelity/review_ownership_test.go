@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
@@ -37,10 +37,10 @@ func reviewCreateUnserved(next http.Handler) http.Handler {
 
 var reviewsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews$`)
 
-// withoutCreateReview is WriteEffects as it was before the twin implemented
+// withoutCreateReview is the operations table's effects as it was before the twin implemented
 // pulls/create-review.
 func withoutCreateReview() map[string][]eventlog.Type {
-	out := maps.Clone(WriteEffects)
+	out := optable.Must().Effects()
 	delete(out, "pulls/create-review")
 	return out
 }
@@ -159,7 +159,7 @@ func TestReviewSourceOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	results, err := replayWith(WriteEffects, nil)
+	results, err := replayWith(optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestReviewSourceOwnershipReplay(t *testing.T) {
 	if step(results, 303).Step.N != 303 {
 		t.Fatal("did not reach dependent reply deletion")
 	}
-	if _, err := replayWith(WriteEffects, reviewCreateUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review") {
+	if _, err := replayWith(optable.Must().Effects(), reviewCreateUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	if _, err := replayWith(withoutCreateReview(), nil); !errors.Is(err, ErrReplay) {
@@ -204,10 +204,10 @@ func reviewSubmitUnserved(next http.Handler) http.Handler {
 
 var reviewEventsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews/\d+/events$`)
 
-// withoutSubmitReview is WriteEffects as it was before the twin implemented
+// withoutSubmitReview is the operations table's effects as it was before the twin implemented
 // pulls/submit-review.
 func withoutSubmitReview() map[string][]eventlog.Type {
-	out := maps.Clone(WriteEffects)
+	out := optable.Must().Effects()
 	delete(out, "pulls/submit-review")
 	return out
 }
@@ -241,7 +241,7 @@ func TestReviewSubmitOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
-	results, err := replayScenarioWith(scReviewExtras, WriteEffects, nil)
+	results, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestReviewSubmitOwnershipReplay(t *testing.T) {
 			}
 		}
 	}
-	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, reviewSubmitUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/submit-review") {
+	if _, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), reviewSubmitUnserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/submit-review") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	// Told by the lab too, the submission reaches the twin already made:

@@ -3,7 +3,6 @@ package graphql
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -148,13 +148,9 @@ func TestNoProjectCause(t *testing.T) {
 			t.Errorf("fields.txt serves %s: make projectItems read the projection", line)
 		}
 	}
-	ops, err := os.ReadFile("../rest/operations.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for line := range strings.Lines(string(ops)) {
-		if strings.HasPrefix(strings.TrimSpace(line), "projects/") {
-			t.Errorf("operations.txt serves %s: make projectItems read the projection", strings.TrimSpace(line))
+	for _, op := range optable.Must().REST() {
+		if strings.HasPrefix(op, "projects/") {
+			t.Errorf("the operations table serves %s: make projectItems read the projection", op)
 		}
 	}
 	// The writes that take projects refuse them, before anything is appended.

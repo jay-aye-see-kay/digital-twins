@@ -627,7 +627,7 @@ func (d *Domain) botPermission(actor string, installation int64, o *org, r *repo
 // and the collaborator reads show, and what a write's domain rule checks.
 // What each operation may do is decided per resource instead (card 081: the
 // operation's accepted permissions, internal/github/rest
-// accepted_permissions.txt). Believed, from what each permission allows:
+// internal/github/optable). Believed, from what each permission allows:
 // administration at write or above is admin, contents at write or above is
 // write, and anything else is read, which metadata (every App's) gives.
 func BotLevel(permissions map[string]string) Permission {

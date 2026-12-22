@@ -640,10 +640,10 @@ const msgIntegration = "Resource not accessible by integration"
 
 // plainIssuesHidden says the caller is an installation token without
 // issues=read. The comment reads accept issues=read or pull_requests=read
-// (accepted_permissions.txt); with pull_requests alone a token reads a pull
-// request's comments but not a plain issue's, which is a 403, and the
-// repository's list leaves them out (believed, from GitHub's docs on the
-// two permissions: no capture has an installation token reading issues).
+// (optable); with pull_requests alone a token reads a pull request's comments
+// but not a plain issue's, which is a 403, and the repository's list leaves
+// them out (believed, from GitHub's docs on the two permissions: no capture
+// has an installation token reading issues).
 func plainIssuesHidden(ctx context.Context) bool {
 	g := auth.CredentialFrom(ctx).Installation
 	return g != nil && g.Permissions["issues"] == ""

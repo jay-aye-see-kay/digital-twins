@@ -71,7 +71,7 @@ echo "ok: $((SECONDS - start)) s, no mtime changed"
 
 echo "== each input re-runs its generator, and only it"
 expect internal/github/rest/fields.txt rest
-expect internal/github/rest/operations.txt rest
+expect internal/github/optable/pulls.txt rest
 expect internal/github/rest/ogen.yml rest
 expect internal/github/rest/generate.go rest
 expect internal/github/rest/gen/trim.go rest

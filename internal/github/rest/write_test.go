@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -125,7 +125,7 @@ func TestCreateBodyDefaults(t *testing.T) {
 }
 
 // TestEveryWritePassesTheWriteGate: every write operation served says how it
-// treats an App (botWrites), and passes the one gate (writeGate,
+// treats an App (optable), and passes the one gate (writeGate,
 // auth.MayWrite) before it appends: sent with the base world's read-only
 // installation token, each is GitHub's integration 403 and appends nothing,
 // but the App's own, revoking its token (204) and making one (a JWT's
@@ -148,8 +148,8 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 			continue
 		}
 		n++
-		if _, ok := botWrites[op.id]; !ok {
-			t.Errorf("%s: no line in botWrites", op.id)
+		if f.h.table[op.id].App == "" {
+			t.Errorf("%s: its row doesn't say how it treats an App", op.id)
 		}
 		t.Run(op.id, func(t *testing.T) {
 			body := gateBody(op)
@@ -267,8 +267,8 @@ func gitGateBody(op string) (string, bool) {
 func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 	t.Helper()
 	all := map[string]string{}
-	for _, ps := range f.h.permissions {
-		for _, set := range ps.sets {
+	for _, row := range f.h.table {
+		for _, set := range row.Permissions.Sets {
 			for name := range set {
 				all[name] = "write"
 			}
@@ -282,14 +282,14 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 {"actor":"owen","type":"app_installed","payload":{"app":"everything","org":"acme","repository_selection":"all","permissions":` + string(perms) + `}}
 {"actor":"twin","type":"token_issued","payload":{"token":"everything-token","login":"everything[bot]"}}`)
 	for _, op := range operations {
-		w, ok := botWrites[op.id]
-		if !ok || (w != auth.BotUnmodelled && w != auth.BotRefused) {
+		app := f.h.table[op.id].App
+		if app != optable.AppUnmodelled && app != optable.AppRefused {
 			continue
 		}
 		t.Run("writer/"+op.id, func(t *testing.T) {
 			var r reply
 			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:everything-token", params.Replace(op.path), gateBody(op)) })
-			if w == auth.BotUnmodelled {
+			if app == optable.AppUnmodelled {
 				wantStatus(t, r, http.StatusNotImplemented, "")
 			} else {
 				wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")

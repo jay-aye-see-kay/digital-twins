@@ -105,7 +105,7 @@ func jsonNumber(v any) string {
 }
 
 // TestRepositoryInvitationByAnApp: an App's bot may add a collaborator
-// (botWrites), so it can be an invitation's inviter, rendered as the bot
+// (optable), so it can be an invitation's inviter, rendered as the bot
 // account in the invitation, the repository's list and the invitee's
 // (believed: no capture has a bot's invitation).
 func TestRepositoryInvitationByAnApp(t *testing.T) {

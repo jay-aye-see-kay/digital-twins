@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
 // The review comment writes (milestone 4): pulls/create-review-comment and
@@ -54,7 +55,7 @@ func TestReviewCommentOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
-	results, err := replayScenarioWith(scReviewExtras, WriteEffects, nil)
+	results, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestReviewCommentOwnershipReplay(t *testing.T) {
 		}
 	}
 	unserved := unservedREST(http.MethodPost, reviewCommentsPath, "pulls/create-review-comment")
-	if _, err := replayScenarioWith(scReviewExtras, WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review-comment") {
+	if _, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-review-comment") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	told, err := replayScenarioWith(scReviewExtras, without("pulls/create-review-comment"), nil)
@@ -135,7 +136,7 @@ func TestReviewReplyOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	results, err := replayWith(WriteEffects, nil)
+	results, err := replayWith(optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestReviewReplyOwnershipReplay(t *testing.T) {
 		}
 	}
 	unserved := unservedREST(http.MethodPost, repliesPath, "pulls/create-reply-for-review-comment")
-	if _, err := replayWith(WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-reply-for-review-comment") {
+	if _, err := replayWith(optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/create-reply-for-review-comment") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	// Told by the lab too, the twin's reply is a second one, which moves the
@@ -235,7 +236,7 @@ func TestReviewEditOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	results, err := replayWith(WriteEffects, nil)
+	results, err := replayWith(optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +256,7 @@ func TestReviewEditOwnershipReplay(t *testing.T) {
 		}
 	}
 	unserved := unservedREST(http.MethodPatch, reviewCommentPath, "pulls/update-review-comment")
-	if _, err := replayWith(WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/update-review-comment") {
+	if _, err := replayWith(optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/update-review-comment") {
 		t.Errorf("claimed but unimplemented: %v", err)
 	}
 	told, err := replayWith(without("pulls/delete-review-comment"), nil)

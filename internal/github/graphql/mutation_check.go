@@ -44,7 +44,7 @@ import (
 const msgCheckAppRequired = "You must authenticate via a GitHub App."
 
 // checksWrite is what a check write needs of an installation, as REST's
-// accepted_permissions.txt has it.
+// optable has it.
 var checksWrite = auth.Permissions{{permChecks: levelWrite}} //nolint:gochecknoglobals // a constant set
 
 // fullSHA is a commit's full SHA, as REST's check writes take it.

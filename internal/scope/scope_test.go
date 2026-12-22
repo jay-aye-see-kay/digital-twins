@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
 const root = "../.."
@@ -56,10 +58,8 @@ func TestEveryOperationIsClassified(t *testing.T) {
 		t.Fatalf("%d operations, want all of GitHub's", len(ops))
 	}
 	implemented := map[string]bool{}
-	for l := range strings.SplitSeq(read(t, "internal/github/rest/operations.txt"), "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
-			implemented[l] = true
-		}
+	for _, id := range optable.Must().REST() {
+		implemented[id] = true
 	}
 	for _, o := range ops {
 		switch o.Viewers {
@@ -81,7 +81,7 @@ func TestEveryOperationIsClassified(t *testing.T) {
 		}
 	}
 	for id := range implemented {
-		t.Errorf("operations.txt lists %s, which GitHub's description doesn't", id)
+		t.Errorf("the operations table lists %s, which GitHub's description doesn't", id)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
 // The coverage checks make "every entity in domain.md is compared" a test:
@@ -16,9 +16,9 @@ import (
 // with the reason it isn't. Adding an operation or a field without teaching
 // the agreement tests about it fails.
 
-// restUnmatched are served operations no entity compares, and why. A write
-// (fidelity's WriteEffects) needs no line: a writes test sends it and reads
-// back what it did, which everyWriteSent (main_test.go) checks.
+// restUnmatched are served operations no entity compares, and why. A write (a
+// row of the operations table with events) needs no line: a writes test sends
+// it and reads back what it did, which everyWriteSent (main_test.go) checks.
 var restUnmatched = []reasoned{
 	// card 121
 	{"pulls/get-merge-async-result", "an asynchronous merge request's result by its UUID: GraphQL has no merge requests; its sha is the merge commit the pull request entity compares, and TestPullMergeAsyncReadsBackAcrossAPIs reads it against GraphQL's mergeCommit; tested by TestPullRequestMergeAsync in internal/github/rest"},
@@ -389,9 +389,10 @@ func TestEveryServedOperationIsCompared(t *testing.T) {
 		}
 	}
 	served := map[string]bool{}
-	for _, op := range readList(t, "../rest/operations.txt") {
+	table := optable.Must()
+	for _, op := range table.REST() {
 		served[op] = true
-		if _, write := fidelity.WriteEffects[op]; write {
+		if len(table[op].Events) > 0 {
 			if declared(restUnmatched, op) {
 				t.Errorf("%s is a write, which needs no restUnmatched line (everyWriteSent checks a writes test sends it)", op)
 			}
@@ -403,7 +404,7 @@ func TestEveryServedOperationIsCompared(t *testing.T) {
 	}
 	for op := range compared {
 		if !served[op] {
-			t.Errorf("an entity compares %s, which operations.txt doesn't serve", op)
+			t.Errorf("an entity compares %s, which the operations table doesn't have", op)
 		}
 	}
 	for _, r := range restUnmatched {

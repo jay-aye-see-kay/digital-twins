@@ -47,20 +47,19 @@ var repoScopes = []orgdomain.Scope{"public_repo", scopeRepo} //nolint:gochecknog
 // issueTypeScopes are what the issue type mutations take (card 090).
 var issueTypeScopes = []orgdomain.Scope{scopeAdminOrg, scopeUser} //nolint:gochecknoglobals // a constant list
 
-// issueTypeReadScopes are what REST's orgs/list-issue-types accepts
-// (accepted_scopes.txt), and so Organization.issueTypes.
+// issueTypeReadScopes are what REST's orgs/list-issue-types accepts (optable),
+// and so Organization.issueTypes.
 var issueTypeReadScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", scopeWriteOrg} //nolint:gochecknoglobals // a constant list
 
-// teamScopes are what REST's team reads accept (accepted_scopes.txt), and
-// so updateTeamsRepository (card 077) and Team.invitations (card 085).
+// teamScopes are what REST's team reads accept (optable), and so
+// updateTeamsRepository (card 077) and Team.invitations (card 085).
 var teamScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", scopeRepo, scopeUser, scopeWriteOrg} //nolint:gochecknoglobals // a constant list
 
-// orgInvitationScopes are what REST's orgs/list-pending-invitations
-// accepts, and repoInviteeScopes what
-// repos/list-invitations-for-authenticated-user does (accepted_scopes.txt):
-// an organisation's invitation, and a repository's for its invitee
-// (scopeGate). A repository's admins need none, as repos/list-invitations
-// names none.
+// orgInvitationScopes are what REST's orgs/list-pending-invitations accepts,
+// and repoInviteeScopes what repos/list-invitations-for-authenticated-user
+// does (optable): an organisation's invitation, and a repository's for its
+// invitee (scopeGate). A repository's admins need none, as
+// repos/list-invitations names none.
 var (
 	orgInvitationScopes = []orgdomain.Scope{scopeAdminOrg, scopeRepo}                //nolint:gochecknoglobals // a constant list
 	repoInviteeScopes   = []orgdomain.Scope{"public_repo", scopeRepo, "repo:invite"} //nolint:gochecknoglobals // a constant list
@@ -106,7 +105,7 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.updateTeamsRepository":      teamScopes,
 		"Mutation.updateTeamReviewAssignment": {scopeAdminOrg, scopeRepo},
 		// believed (card 079): REST's star and follow writes'
-		// (accepted_scopes.txt). updateSubscription's notifications alone
+		// (optable). updateSubscription's notifications alone
 		// is captured (org-writes-graphql 027): a repo token is refused.
 		"Mutation.addStar":              repoScopes,
 		"Mutation.removeStar":           repoScopes,

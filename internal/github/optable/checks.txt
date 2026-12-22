@@ -1,0 +1,41 @@
+# Milestone 5: commit statuses and checks (docs/checks.md).
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+
+# Commit statuses (card 139, docs/checks.md)
+# Scopes: believed, not captured (card 147's capture list): repo:status is the
+# classic scope GitHub's docs name for statuses, so "repo, repo:status" as the
+# docs' table of scopes reads. No 404 header.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# creating a commit status under commit statuses at write, and the two reads at
+# read. No capture has an installation token (card 147).
+repos/create-commit-status         | repo, repo:status | - | statuses=write | allowed | status_posted
+repos/list-commit-statuses-for-ref | repo, repo:status | - | statuses=read
+repos/get-combined-status-for-ref  | repo, repo:status | - | statuses=read
+
+# Check runs (card 140, docs/checks.md)
+# Scopes: App-only writes; the descriptions document repo for classic tokens on
+# private reads. Headers not captured (card 147).
+# Permissions: believed from the operation documentation.
+# Events: The implicit suite is an effect of creation, not a separate cause.
+# Card 141: existing-suite 200 is a read, not another creation.
+checks/create                 | ""   | - | checks=write         | allowed | check_run_created
+checks/update                 | ""   | - | checks=write         | allowed | check_run_updated
+checks/get                    | repo | - | checks=read
+checks/list-for-ref           | repo | - | checks=read
+checks/list-for-suite         | repo | - | checks=read
+checks/list-annotations       | repo | - | checks=read
+checks/get-suite              | repo | - | checks=read
+checks/list-suites-for-ref    | repo | - | checks=read
+checks/create-suite           | ""   | - | checks=write         | allowed | check_suite_created
+checks/rerequest-suite        | ""   | - | checks=write         | allowed | check_suite_rerequested
+checks/rerequest-run          | ""   | - | checks=write         | allowed | check_run_rerequested
+checks/set-suites-preferences | ""   | - | administration=write | allowed | check_suite_preferences_set
+# Card 143: the same events over GraphQL.
+Mutation.createCheckRun              | check_run_created
+Mutation.updateCheckRun              | check_run_updated
+Mutation.createCheckSuite            | check_suite_created
+Mutation.rerequestCheckSuite         | check_suite_rerequested
+Mutation.updateCheckSuitePreferences | check_suite_preferences_set

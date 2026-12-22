@@ -93,10 +93,10 @@ type exchange struct {
 	// requires before it appends.
 	writeGated bool
 	// needs is what an installation token needs to call the operation
-	// (accepted_permissions.txt), for writeGate.
+	// (its row in optable), for installationGate and writeGate.
 	needs auth.Permissions
 
-	// acceptedScopes replaces accepted_scopes.txt's X-Accepted-OAuth-Scopes
+	// acceptedScopes replaces the operations table's X-Accepted-OAuth-Scopes
 	// for this answer, when GitHub's differs by case (a search without q,
 	// card 071).
 	acceptedScopes *string

@@ -1,0 +1,353 @@
+# Milestone 1: the API root, users, organisations, teams, repositories, stars,
+# search and Apps.
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+# How a write treats an App, believed, from GitHub's docs on which endpoints
+# installation tokens may call; no capture has an installation token writing. A
+# repository's own writes (its settings, deleting it, its collaborators and
+# invitations) are the bot's to make with administration=write: the domain
+# checks its role (orgdomain.BotLevel, admin with administration=write) as for
+# anyone. An organisation's (its settings, its blocks, a new repository in it,
+# its invitations and members: card 076; its teams: card 077; its issue types:
+# card 090) need rules for a bot the domain doesn't have: an owner's check, the
+# creator's grant. Not implemented, with the permission. A user's own
+# (/user/... and an invitee's answer) refuse any installation token.
+
+# The API root (card 040), and the rest of meta (card 064)
+# Scopes: meta/root is believed, not captured (card 040): no scope needed, as
+# for GET /user; scripts/capture/root.sh records it. GET /meta and GET
+# /versions: captured (org-users, card 064). GET /zen and GET /octocat send no
+# OAuth headers at all (captured: org-users).
+meta/root             | ""     | - | permissionless
+meta/get              | ""     | - | permissionless
+meta/get-octocat      | (none) | - | permissionless
+meta/get-all-versions | ""     | - | permissionless
+meta/get-zen          | (none) | - | permissionless
+
+# GET /rate_limit (card 064): its body is written by hand (conditional.go),
+# through the generated operation
+rate-limit/get | "" | - | permissionless
+
+# Actors
+users/get-authenticated | "" | -    | permissionless
+users/get-by-username   | "" | repo | permissionless
+
+# Users (card 067): by ID, GitHub's whole list, the hovercard, and the viewer's
+# emails
+# Scopes (org-users): get-by-id and list send "" on every 200 captured; no 404
+# was. The hovercard's 422 (a flagged account) sent repo too; its 404 wasn't
+# captured. /user/emails' 404 is captured, its 200 believed the same.
+users/get-by-id                                 | ""               | - | permissionless
+users/list                                      | ""               | - | permissionless
+users/get-context-for-user                      | repo             | - | permissionless
+users/list-emails-for-authenticated-user        | user, user:email | = | permissionless
+users/list-public-emails-for-authenticated-user | ""               | - | permissionless
+
+# Follows, SSH and signing keys, and social accounts (card 068)
+# Scopes (org-users, every persona): the follow and social account reads send
+# "" on every 200 and 404 captured. GET /user/keys and its get, and GET
+# /user/ssh_signing_keys, 404 without the read scope, naming the key scopes;
+# GET /user/ssh_signing_keys/{id}'s 404 sent "" (captured), its 200 is believed
+# the same. The per-user lists' 404 wasn't captured.
+# Permissions: public, or a user's own.
+users/list-followers-for-authenticated-user        | ""                                                                 | - | permissionless
+users/list-followed-by-authenticated-user          | ""                                                                 | - | permissionless
+users/check-person-is-followed-by-authenticated    | ""                                                                 | = | permissionless
+users/list-followers-for-user                      | ""                                                                 | - | permissionless
+users/list-following-for-user                      | ""                                                                 | - | permissionless
+users/check-following-for-user                     | ""                                                                 | = | permissionless
+users/list-public-ssh-keys-for-authenticated-user  | admin:public_key, read:public_key, write:public_key                | = | permissionless
+users/get-public-ssh-key-for-authenticated-user    | admin:public_key, read:public_key, write:public_key                | = | permissionless
+users/list-public-keys-for-user                    | ""                                                                 | - | permissionless
+users/list-ssh-signing-keys-for-authenticated-user | admin:ssh_signing_key, read:ssh_signing_key, write:ssh_signing_key | = | permissionless
+users/get-ssh-signing-key-for-authenticated-user   | ""                                                                 | = | permissionless
+users/list-ssh-signing-keys-for-user               | ""                                                                 | - | permissionless
+users/list-social-accounts-for-authenticated-user  | ""                                                                 | - | permissionless
+users/list-social-accounts-for-user                | ""                                                                 | - | permissionless
+
+# Organisations and membership
+orgs/get                              | admin:org, read:org, repo, user, write:org | = | permissionless
+orgs/list-for-authenticated-user      | admin:org, read:org, repo, user, write:org | - | permissionless
+orgs/list-members                     | ""                                         | - | members=read
+orgs/check-membership-for-user        | read:org, repo, user                       | = | members=read
+orgs/list-public-members              | ""                                         | - | members=read
+orgs/check-public-membership-for-user | ""                                         | = | members=read
+# Scopes: get-membership-for-user's and get-membership-for-authenticated-user's
+# 404 send the same (captured: org-lifecycle 008 and 009).
+orgs/get-membership-for-user                 | admin:org, read:org, repo, user, write:org | = | members=read
+orgs/list-memberships-for-authenticated-user | admin:org, read:org, repo, user, write:org | - | permissionless
+orgs/get-membership-for-authenticated-user   | admin:org, read:org, repo, user, write:org | = | permissionless
+orgs/list-pending-invitations                | admin:org, repo                            | - | members=read
+orgs/list-outside-collaborators              | admin:org, read:org, repo, write:org       | - | members=read
+# Card 065, scopes: captured in org-users.
+orgs/list                    | ""              | - | permissionless
+orgs/list-for-user           | ""              | - | permissionless
+orgs/list-failed-invitations | admin:org, repo | - | members=read
+orgs/list-org-roles          | admin:org       | = | organization_custom_roles=read
+orgs/get-org-role            | admin:org       | = | organization_custom_roles=read
+
+# Repositories and permissions
+repos/get                                     | repo                           | = | metadata=read
+repos/list-for-org                            | ""                             | - | metadata=read
+repos/list-for-user                           | ""                             | - | metadata=read
+repos/list-for-authenticated-user             | ""                             | - | permissionless
+repos/list-forks                              | ""                             | = | metadata=read
+repos/list-collaborators                      | ""                             | = | metadata=read
+repos/get-collaborator-permission-level       | ""                             | = | metadata=read
+repos/check-collaborator                      | ""                             | = | metadata=read
+repos/list-invitations                        | ""                             | = | administration=read
+repos/list-invitations-for-authenticated-user | public_repo, repo, repo:invite | - | permissionless
+apps/list-repos-accessible-to-installation    | ""                             | - | permissionless
+
+# Repository writes (card 072): the first writes, command handlers (write.go)
+# Scopes: create-in-org and delete captured (new-repos, forks), and
+# create-for-authenticated-user the same (org-writes create). No 404 was
+# captured. A private repository's delete sends none instead (ReposDelete;
+# believed from new-repos 078).
+repos/create-in-org                 | public_repo, repo | -    | administration=write | unmodelled | repo_created
+repos/create-for-authenticated-user | public_repo, repo | -    | permissionless       | refused    | repo_created
+repos/delete                        | delete_repo       | repo | administration=write | allowed    | repo_deleted
+Mutation.createRepository           | repo_created
+
+# Collaborator and invitation writes (card 075), command handlers (write.go)
+# Scopes: captured in org-reads: add-collaborator's 201 and 204 (and the issue
+# and git captures' 204s) and remove-collaborator's 204 send it empty;
+# delete-invitation was captured only as a 404, empty, and its other answers
+# and update-invitation's are believed the same. The invitee's accept is
+# captured (066), and org-writes repo (2026-12-13) captured the rest: every
+# collaborator and invitation answer empty, the 404s too, and the invitee's
+# accept and decline alike, with repo alone on their 404s.
+# Permissions (cards 073, 075): a repository's settings and collaborators are
+# its administration, the organisation's settings its
+# organization_administration; an invitee's accept and decline are a user's
+# own.
+# Events: Adding a collaborator invites, grants or changes a grant, by where
+# the user stands.
+repos/add-collaborator                          | ""                             | =    | administration=write | allowed | collaborator_invited, collaborator_added, collaborator_permission_changed
+repos/remove-collaborator                       | ""                             | =    | administration=write | allowed | collaborator_removed
+repos/update-invitation                         | ""                             | =    | administration=write | allowed | collaborator_invitation_changed
+repos/delete-invitation                         | ""                             | =    | administration=write | allowed | collaborator_invitation_removed
+repos/accept-invitation-for-authenticated-user  | public_repo, repo, repo:invite | repo | permissionless       | refused | collaborator_invitation_accepted
+repos/decline-invitation-for-authenticated-user | public_repo, repo, repo:invite | repo | permissionless       | refused | collaborator_invitation_declined
+
+# Settings writes (card 073): PATCH a repository and an organisation
+# Scopes: captured (org-writes, 2026-12-10 and 13): repos/update sends "" on
+# every status, orgs/update admin:org and repo (its 404 too; its 422 for a
+# value outside an enum sends repo alone, which write.go sets).
+repos/update                                                    | ""              | = | administration=write              | allowed    | repo_settings_changed, repo_visibility_changed, repo_archived, repo_unarchived
+orgs/update                                                     | admin:org, repo | = | organization_administration=write | unmodelled | org_profile_changed, org_setting_changed
+Mutation.updateRepository                                       | repo_settings_changed
+Mutation.archiveRepository                                      | repo_archived
+Mutation.unarchiveRepository                                    | repo_unarchived
+Mutation.updateRepositoryWebCommitSignoffSetting                | repo_settings_changed
+Mutation.updateOrganizationWebCommitSignoffSetting              | org_setting_changed
+Mutation.updateOrganizationAllowPrivateRepositoryForkingSetting | org_setting_changed
+
+# Topics (card 074)
+# Scopes: get-all-topics captured (org-users: repo on the 200s and the 404s),
+# and replace-all-topics (org-writes repo, 200, 404 and 422).
+repos/get-all-topics     | repo | = | metadata=read
+repos/replace-all-topics | repo | = | administration=write | allowed | repo_topics_replaced
+Mutation.updateTopics    | repo_topics_replaced
+
+# Blocks (card 078): an organisation's and the viewer's, reads and writes
+# Scopes: the reads captured (org-users, both versions: the owner's 200 and
+# every 404 send the same); the writes too (org-writes blocks, 2026-12-13: the
+# organisation's as its reads, on the 404s too, and the viewer's user).
+# Permissions: the organisation's need organization_user_blocking; a user's own
+# are a user's.
+orgs/list-blocked-users                  | admin:org, repo | = | organization_user_blocking=read
+orgs/check-blocked-user                  | admin:org, repo | = | organization_user_blocking=read
+orgs/block-user                          | admin:org, repo | = | organization_user_blocking=write | unmodelled | user_blocked
+orgs/unblock-user                        | admin:org, repo | = | organization_user_blocking=write | unmodelled | user_unblocked
+users/list-blocked-by-authenticated-user | user            | = | permissionless
+users/check-blocked                      | user            | = | permissionless
+users/block                              | user            | - | permissionless                   | refused    | user_blocked
+users/unblock                            | user            | - | permissionless                   | refused    | user_unblocked
+
+# Teams (card 070): the /orgs/{org}/teams reads, the viewer's and a
+# repository's teams. The legacy /teams/{id} routes are out (milestone 1).
+# Scopes: captured in org-users for teams/list, the viewer's and a repository's
+# teams and an invitation's teams, and a missing team's routes as 404s
+# ("repo"). org-writes teams (2026-12-13) captured a team's own: a 404 for a
+# team that exists, hidden or not, sends the operation's own, and for one that
+# doesn't repo, which the handler sends (service_team.go's team).
+# Permissions: teams are the organisation's members.
+teams/list                              | admin:org, read:org, repo, user, write:org | - | members=read
+teams/get-by-name                       | admin:org, read:org, repo, user, write:org | = | members=read
+teams/list-members-in-org               | admin:org, read:org, repo, user, write:org | = | members=read
+teams/get-membership-for-user-in-org    | admin:org, read:org, repo, write:org       | = | members=read
+teams/list-pending-invitations-in-org   | admin:org, repo                            | = | members=read
+teams/list-repos-in-org                 | admin:org, read:org, repo, write:org       | = | members=read
+teams/check-permissions-for-repo-in-org | admin:org, read:org, repo, user, write:org | = | members=read
+teams/list-child-in-org                 | admin:org, read:org, repo, user, write:org | = | members=read
+teams/list-for-authenticated-user       | admin:org, read:org, repo, user, write:org | - | permissionless
+repos/list-teams                        | ""                                         | = | metadata=read
+# Scopes: an unknown invitation: org-writes 036 (2026-12-10 and 13)
+orgs/list-invitation-teams | admin:org | repo | members=read
+
+# Team writes (card 077): a team made, changed and deleted, its members and its
+# repositories
+# Scopes: create and delete captured (graphql-shape 002 and 070, the owner's
+# 201 and 204), and the repository permission (003, its 204). org-writes teams
+# (2026-12-13) captured the rest: the edit's and the delete's 404s as their
+# 2xx, and the memberships and the repository's removal admin:org and repo,
+# unlike the permission.
+# Permissions: an organisation's members permission, as the team reads'
+# members=read (believed, from GitHub's "Permissions required for GitHub Apps":
+# the team endpoints are under Members).
+# Events: Adding a member adds an organisation member, or invites a non-member
+# with the team.
+teams/create                                   | admin:org, repo                            | - | members=write | unmodelled | team_created
+teams/update-in-org                            | admin:org, repo                            | = | members=write | unmodelled | team_changed
+teams/delete-in-org                            | admin:org, repo                            | = | members=write | unmodelled | team_deleted
+teams/add-or-update-membership-for-user-in-org | admin:org, repo                            | - | members=write | unmodelled | team_member_added, member_invited
+teams/remove-membership-for-user-in-org        | admin:org, repo                            | - | members=write | unmodelled | team_member_removed
+teams/add-or-update-repo-permissions-in-org    | admin:org, read:org, repo, user, write:org | - | members=write | unmodelled | team_repo_added
+teams/remove-repo-in-org                       | admin:org, repo                            | - | members=write | unmodelled | team_repo_removed
+Mutation.updateTeamsRepository                 | teams_repo_granted
+Mutation.updateTeamReviewAssignment            | team_review_assignment_changed
+
+# Organisation membership and invitation writes (card 076)
+# Scopes: Captured in org-lifecycle (both versions): an invitation's create and
+# cancel, a membership's removal and a member's removal accept admin:org alone,
+# on their 403 and (removing a member) their 404 too; the outside collaborator
+# writes admin:org and repo, on the convert's 404 too; accepting an invitation
+# is not what reading one's membership is: no read:org (its 202 and a flagged
+# account's 422). org-writes (2026-12-10 and 13) captured the rest: setting a
+# role admin:org (repo on an unknown user's 404), the public membership writes
+# every org scope and repo, and the cancel's 404.
+# Permissions: an organisation's members permission; a user's own membership
+# (accepting, its visibility) needs none.
+# Events: set-membership invites a non-member or changes a member's role;
+# remove-membership removes a member or cancels an invitee's invitation.
+orgs/create-invitation                               | admin:org                        | -    | members=write  | unmodelled | member_invited
+orgs/cancel-invitation                               | admin:org                        | =    | members=write  | unmodelled | org_invitation_cancelled
+orgs/set-membership-for-user                         | admin:org                        | repo | members=write  | unmodelled | member_invited, member_role_changed
+orgs/remove-membership-for-user                      | admin:org                        | -    | members=write  | unmodelled | member_removed
+orgs/remove-member                                   | admin:org                        | =    | members=write  | unmodelled | member_removed
+orgs/update-membership-for-authenticated-user        | admin:org, repo, user, write:org | -    | permissionless | refused    | invitation_accepted
+orgs/set-public-membership-for-authenticated-user    | admin:org, repo, user, write:org | -    | permissionless | refused    | membership_publicised
+orgs/remove-public-membership-for-authenticated-user | admin:org, repo, user, write:org | -    | permissionless | refused    | membership_concealed
+orgs/remove-outside-collaborator                     | admin:org, repo                  | -    | members=write  | unmodelled | outside_collaborator_removed
+orgs/convert-member-to-outside-collaborator          | admin:org, repo                  | =    | members=write  | unmodelled | member_converted_to_outside_collaborator
+Mutation.removeOutsideCollaborator                   | outside_collaborator_removed
+
+# Stars and watching (card 069)
+# Scopes: captured in org-users. The starred check's line is a public
+# repository's; a private one's sends repo alone, 204 or 404 (org-writes repo
+# pieces, service_star.go).
+# Permissions: a repository's lists are its metadata; the viewer's own are a
+# user's (an installation token is refused by the handler, s.user, with the
+# integration 403).
+activity/list-stargazers-for-repo                    | ""                  | = | metadata=read
+activity/get-stargazer-count-for-repo                | repo                | = | metadata=read
+activity/get-stargazer-history-for-repo              | ""                  | = | metadata=read
+activity/list-repos-starred-by-authenticated-user    | ""                  | - | permissionless
+activity/check-repo-is-starred-by-authenticated-user | public_repo, repo   | = | permissionless
+activity/list-repos-starred-by-user                  | ""                  | - | permissionless
+activity/list-watchers-for-repo                      | ""                  | = | metadata=read
+activity/get-repo-subscription                       | notifications, repo | = | metadata=read
+activity/list-watched-repos-for-authenticated-user   | ""                  | - | permissionless
+activity/list-repos-watched-by-user                  | ""                  | - | permissionless
+
+# Stars, watching and follows writes (card 079): the viewer's own star,
+# subscription and follow, appending card 069's and 068's events
+# Scopes: captured (org-writes repo, 2026-12-13): a star public_repo and repo
+# on a public repository (search 082 and 086) and repo alone on a private one
+# (service_social_write.go, as the starred check); a subscription's set
+# notifications and repo, and its delete no header at all; a follow user and
+# user:follow, with repo on an unknown user's 404.
+# Permissions: the viewer's own, as their reads (the starred and follow checks
+# need none, the subscription metadata=read). An installation token is refused
+# them all.
+activity/star-repo-for-authenticated-user   | public_repo, repo   | -    | permissionless | refused | repo_starred
+activity/unstar-repo-for-authenticated-user | public_repo, repo   | -    | permissionless | refused | repo_unstarred
+activity/set-repo-subscription              | notifications, repo | -    | metadata=read  | refused | repo_subscription_set
+activity/delete-repo-subscription           | (none)              | -    | metadata=read  | refused | repo_subscription_set
+users/follow                                | user, user:follow   | repo | permissionless | refused | user_followed
+users/unfollow                              | user, user:follow   | -    | permissionless | refused | user_unfollowed
+Mutation.addStar                            | repo_starred
+Mutation.removeStar                         | repo_unstarred
+# Card 101: updateSubscription watches a repository or an issue's thread,
+# whichever its ID names.
+Mutation.updateSubscription   | repo_subscription_set, issue_subscription_set
+Mutation.followUser           | user_followed
+Mutation.unfollowUser         | user_unfollowed
+Mutation.followOrganization   | user_followed
+Mutation.unfollowOrganization | user_unfollowed
+
+# Profile writes (card 080): the viewer's profile, email visibility, SSH and
+# signing keys, and social accounts
+# Scopes: captured (org-writes profile, 2026-12-13): the profile, email
+# visibility and social accounts user; adding a key write:public_key or
+# write:ssh_signing_key with its admin scope, deleting one the admin scope, on
+# a 404 too.
+# Permissions: a user's own, which an installation token never makes (refused),
+# so no installation permission; believed, as card 078's user blocks.
+users/update-authenticated                                | user                                         | - | permissionless | refused | user_profile_changed
+users/set-primary-email-visibility-for-authenticated-user | user                                         | - | permissionless | refused | user_email_visibility_set
+users/create-public-ssh-key-for-authenticated-user        | admin:public_key, write:public_key           | - | permissionless | refused | ssh_key_added
+users/delete-public-ssh-key-for-authenticated-user        | admin:public_key                             | = | permissionless | refused | ssh_key_removed
+users/create-ssh-signing-key-for-authenticated-user       | admin:ssh_signing_key, write:ssh_signing_key | - | permissionless | refused | ssh_key_added
+users/delete-ssh-signing-key-for-authenticated-user       | admin:ssh_signing_key                        | - | permissionless | refused | ssh_key_removed
+users/add-social-account-for-authenticated-user           | user                                         | - | permissionless | refused | social_account_added
+users/delete-social-account-for-authenticated-user        | user                                         | - | permissionless | refused | social_account_removed
+Mutation.changeUserStatus                                 | user_status_changed
+
+# Search (card 071; docs/rest-organisation.md "Search"): users and
+# repositories, from the projection, with the qualifiers the twin models
+# Scopes (org-users, every persona): "" on every 200 and on charlie's flagged
+# 422; a search without q names repo (service_search.go sets it). No 404 was
+# captured.
+# Permissions: no permission (believed); an installation finds only the
+# repositories it can read, as on every list.
+search/users | "" | - | permissionless
+search/repos | "" | - | permissionless
+
+# Apps (card 081): the App's own operations (a JWT), its installation token's
+# making and revoking, and the installations an owner reads
+# Scopes: GET /orgs/{org}/installations is captured (org-users 023, 055, 624
+# and 656: the owner's 200 and the members' 404 alike). GET /apps/{slug} sends
+# "" on its 200 and its 404 (captured: org-apps 027 and 029). The JWT
+# operations send no OAuth headers (jwt); the installation token's send "" on a
+# user's 403 (captured: org-apps 035 and 036), and their 404 can't happen to a
+# user.
+# Events: an App's installation tokens, made with its JWT and revoked by
+# themselves.
+apps/get-authenticated                | (none)                         | - | jwt
+apps/list-installations               | (none)                         | - | jwt
+apps/get-installation                 | (none)                         | - | jwt
+apps/get-by-slug                      | ""                             | = | permissionless
+apps/get-org-installation             | (none)                         | - | jwt
+apps/get-repo-installation            | (none)                         | - | jwt
+apps/get-user-installation            | (none)                         | - | jwt
+apps/create-installation-access-token | (none)                         | - | jwt            | own | token_issued
+apps/revoke-installation-access-token | ""                             | - | permissionless | own | token_revoked
+orgs/list-app-installations           | admin:org, read:org, write:org | = | organization_administration=read
+
+# Issue types (card 090): an organisation's, listed and written by its owners;
+# a repository's, inherited from its owner; and the viewer's own, GitHub's
+# recorded 403
+# Scopes: captured (issues-rest, both versions): the list's 200 (admin, bravo)
+# and 404 (charlie) send the same; the create's 200 and 404 (bravo) and the
+# delete's 204 and 404 admin:org, the update's 200 admin:org (its 404 believed
+# the same); the repository's list repo on a 200 (its 404 was anonymous, with
+# no header); the viewer's read:user, user on its 403s.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# the organisation's issue types under issue_types, and the repository's list
+# under metadata (its description). The viewer's own list is not enabled for
+# Apps (an installation token gets the integration 403), so it needs none.
+# Events: No lab act told one (the twin had no event for them), so the issue
+# captures' writes now make them.
+orgs/list-issue-types                         | admin:org, read:org, write:org | = | issue_types=read
+orgs/create-issue-type                        | admin:org                      | = | issue_types=write | unmodelled | issue_type_created
+orgs/update-issue-type                        | admin:org                      | = | issue_types=write | unmodelled | issue_type_updated
+orgs/delete-issue-type                        | admin:org                      | = | issue_types=write | unmodelled | issue_type_deleted
+repos/list-issue-types                        | repo                           | - | metadata=read
+users/list-issue-types-for-authenticated-user | read:user, user                | - | permissionless
+Mutation.createIssueType                      | issue_type_created
+Mutation.updateIssueType                      | issue_type_updated
+Mutation.deleteIssueType                      | issue_type_deleted

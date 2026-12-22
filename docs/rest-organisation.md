@@ -10,7 +10,7 @@ flowchart LR
   rt -- no match --> nf[404]
   rt -- match --> au[auth: token to viewer]
   au --> v[API version]
-  v --> g{In operations.txt?}
+  v --> g{In the operations table?}
   g -- no --> ni[501 not implemented]
   g -- yes --> op["ogen server:<br/>service method"]
   op --> rd["orgproj.Reader<br/>(viewer-aware reads)"]
@@ -23,7 +23,7 @@ flowchart LR
 
 ## What responds
 
-Every operation in [`operations.txt`](../internal/github/rest/operations.txt) that reads the organisation domain, teams (card 070) included, and its [writes](#writes).
+Every operation in the [operations table](../internal/github/optable/optable.go) that reads the organisation domain, teams (card 070) included, and its [writes](#writes).
 
 | Operation | Who gets what |
 | --- | --- |
@@ -83,7 +83,7 @@ Card 077, in [`service_team_write.go`](../internal/github/rest/service_team_writ
 - **Delete**: 204. An owner's delete takes its child teams too ("If you are an organization owner, deleting a parent team will delete all of its child teams as well"); a maintainer who isn't an owner is 403 for a team with child teams (believed, the conservative reading: GitHub doesn't say what a maintainer's delete does to them).
 - **Memberships** (`PUT`/`DELETE .../memberships/{username}`): an active member is added or has their role changed (200, `active`; the same role again changes nothing). An owner adding a non-member invites them to the organisation with the team (card 076's `MemberInvited`, under its rate limit's 403), and the membership reads `pending`; a maintainer who isn't an owner gets 403. An organisation is 422, an unknown user 404. Not implemented: a non-member as maintainer, a pending invitee as maintainer of a team their invitation has, and a pending invitee whose invitation hasn't the team (each would change an invitation). An invitee whose invitation has expired is invited afresh, as a non-member. Removing someone not in the team itself is 204 with nothing changed; removing a pending invitee is 501.
 - **Repositories** (`PUT`/`DELETE .../repos/{owner}/{repo}`): 204. `pull`, `triage`, `push`, `maintain` and `admin`; none sent is the team's `pull`; `moderate` and custom roles are 501. The same permission again, or removing one the team hasn't itself, changes nothing. A repository the viewer can't see is 404, another account's 422.
-- **Apps.** Every team write is not implemented for an installation token (`botWrites`), with `members=write` (believed).
+- **Apps.** Every team write is not implemented for an installation token (their rows in the operations table), with `members=write` (believed).
 
 ## How a body is made
 
@@ -156,7 +156,7 @@ Observed 2026-11-29 against `ghtwin-lab` as `admin`, `alpha`, `charlie` (the non
 
 An App's bot is treated as believed everywhere: a non-member of the organisation for the profile tiers, the `members` permission for concealed members, 403 on `/user` and the routes that are the user's own, and no `administration` for invitations and outside collaborators.
 
-**Installation tokens (card 081).** Each operation names the installation permissions it accepts in [`accepted_permissions.txt`](../internal/github/rest/accepted_permissions.txt) (from GitHub's permissions page: any one set will do, a higher level covers a lower one, and `metadata` read is always held). An installation token without them gets **403** "Resource not accessible by integration" with `X-Accepted-GitHub-Permissions` naming the sets; every answer an installation token gets carries the header. A token reaches only its installation's organisation, narrowed to the repositories it was made for ([server: Apps](server.md#apps)): it gets a 404 for any other private repository and a 403 for a write to a public one, and a list across repositories (`/orgs/{org}/repos`, a team's or a user's repositories, stars and watching, search) holds only what it reaches. The App's own routes (`/app`, `/app/installations...`, the installation lookups) take the App's JWT, not a token. The permission sets and the narrowing are believed; the rest of this was captured in `org-apps` (2026-12-09, the lab's reader App, as its JWT and its tokens):
+**Installation tokens (card 081).** Each operation names the installation permissions it accepts in its row of the [operations table](../internal/github/optable/optable.go) (from GitHub's permissions page: any one set will do, a higher level covers a lower one, and `metadata` read is always held). An installation token without them gets **403** "Resource not accessible by integration" with `X-Accepted-GitHub-Permissions` naming the sets; every answer an installation token gets carries the header. A token reaches only its installation's organisation, narrowed to the repositories it was made for ([server: Apps](server.md#apps)): it gets a 404 for any other private repository and a 403 for a write to a public one, and a list across repositories (`/orgs/{org}/repos`, a team's or a user's repositories, stars and watching, search) holds only what it reaches. The App's own routes (`/app`, `/app/installations...`, the installation lookups) take the App's JWT, not a token. The permission sets and the narrowing are believed; the rest of this was captured in `org-apps` (2026-12-09, the lab's reader App, as its JWT and its tokens):
 
 - **An installation token's `permissions` on a repository are all false**, `pull` included, on every repository it reads (`GET /repos/...` and `/installation/repositories`): it has permissions, not a role. The access token's 201 lists its repositories without `permissions`.
 - **The JWT's answers carry no `X-RateLimit-*`**, a refusal's included, and a 200 or 201 is cached as an anonymous read is: `Cache-Control: public, max-age=60, s-maxage=60` and `Vary` without `Authorization` (no `Accept-Ranges`).
@@ -219,7 +219,7 @@ Card 073, in [`service_settings_write.go`](../internal/github/rest/service_setti
 
 501, rather than half done: a rename (`name` other than the current one; backlog `repository-rename`), `security_and_analysis`, `use_squash_pr_title_as_default: false` without a squash title (what the title becomes isn't known), a visibility change of a fork or of a repository with forks (what becomes of the network isn't modelled), and one body changing two of settings, visibility and archiving. On an organisation: `company`, `blog` and `twitter_username` (not modelled, always null), `members_can_create_internal_repositories` (GitHub Enterprise Cloud's; what Free answers isn't known), and one body changing both profile and settings.
 
-Every refusal, its wording and status, the scopes (`accepted_scopes.txt`), and the 200's headers are believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s settings block runs against the test org. Each is labelled `believed:` in the code. `updated_at` bumps on each event, `pushed_at` on none ([domain](domain.md#repository)).
+Every refusal, its wording and status, the scopes (their rows in the operations table), and the 200's headers are believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s settings block runs against the test org. Each is labelled `believed:` in the code. `updated_at` bumps on each event, `pushed_at` on none ([domain](domain.md#repository)).
 
 ### Topics
 
@@ -230,7 +230,7 @@ Card 074, in [`service_topics.go`](../internal/github/rest/service_topics.go). E
 | `GET /repos/{o}/{r}/topics` | none | 200 `{"names": [...]}` to anyone who can read the repository, 404 otherwise, no `Last-Modified` (captured: `org-users`, both versions, `{"names": []}` for each lab repository) |
 | `PUT /repos/{o}/{r}/topics` | `RepoTopicsReplaced` | 200 with the list a read gives: the names sent, lowercased and each once. 401 anonymous; 403 "Resource not accessible by integration" for an App's bot; 404 for a repository the viewer can't see or a token without `repo` (`public_repo` for a public one); 404 below maintain (captured: a writer and a public reader); 403 "Repository was archived so is read-only." on an archived one; 422 "Validation Failed" whose `errors` are plain strings, not objects: "must start with a lowercase letter or number, consist of 50 characters or less, and can include hyphens." for a name that isn't a topic, "A repository cannot have more than 20 topics." for too many (captured); 422 `Invalid request.` without `names` |
 
-Believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s topics block runs: every answer of the PUT but the body's shape, its scopes (`accepted_scopes.txt`), its headers, that a repeated name is dropped rather than refused, and the `updated_at` bump. Each is labelled `believed:` in the code.
+Believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s topics block runs: every answer of the PUT but the body's shape, its scopes (their rows in the operations table), its headers, that a repeated name is dropped rather than refused, and the `updated_at` bump. Each is labelled `believed:` in the code.
 
 ### Collaborators and invitations
 
@@ -270,7 +270,7 @@ Card 076, in [`service_membership_write.go`](../internal/github/rest/service_mem
 
 Removing a member (either `DELETE`) takes their team memberships and their access through the organisation and its teams; their direct grants stay, so they show as an outside collaborator. Removing or converting a user who has forks of the organisation's private repositories is 501: GitHub deletes those forks, and the twin deletes no repository as an effect.
 
-`X-Accepted-OAuth-Scopes` was captured in org-lifecycle ([`accepted_scopes.txt`](../internal/github/rest/accepted_scopes.txt)): `admin:org` on creating and cancelling an invitation and on both member removals; `admin:org, repo` on removing an outside collaborator and converting a member; `admin:org, repo, user, write:org` on accepting (`PATCH /user/memberships/orgs/{org}`). Setting a membership stays believed at `admin:org, write:org`. An App's bot gets 501 on the owner's writes (it would need `members: write`, not modelled) and the integration 403 on the viewer's own.
+`X-Accepted-OAuth-Scopes` was captured in org-lifecycle ([`organisation.txt`](../internal/github/optable/organisation.txt)): `admin:org` on creating and cancelling an invitation and on both member removals; `admin:org, repo` on removing an outside collaborator and converting a member; `admin:org, repo, user, write:org` on accepting (`PATCH /user/memberships/orgs/{org}`). Setting a membership stays believed at `admin:org, write:org`. An App's bot gets 501 on the owner's writes (it would need `members: write`, not modelled) and the integration 403 on the viewer's own.
 
 Believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s membership block runs against the test org: every answer above but the three captured ones (the rate limit's two wordings, the repeated invitation's 201 and the second cancel's 204), every refusal's wording, the scopes, the 202 being immediate, that an expired invitation is 404 to accept and may be made again, which teams an accepted invitation joins when one was deleted since, what an outside collaborator's removal takes beyond grants and invitations, and all ten in `2026-03-10`. Each is labelled `believed:` in the code.
 
@@ -306,7 +306,7 @@ Card 090, in [`service_issue_type.go`](../internal/github/rest/service_issue_typ
 | `GET /repos/{o}/{r}/issue-types` | The owner's enabled types to a signed-in viewer who can read the repository (captured: admin); 404 anonymously, even on a public repository (captured), and where the repository is hidden; `[]` for a user's repository (believed) |
 | `GET /user/issue-types` | 403 "Must have admin rights to Repository." to every user (captured: admin and bravo), 401 anonymously and the integration 403 to an App (believed) |
 
-`X-Accepted-OAuth-Scopes` is `admin:org, read:org, write:org` on the organisation's list (200s and 404 alike), `admin:org` on the writes, `repo` on the repository's list and `read:user, user` on the viewer's (captured). An installation token needs `issue_types` read or write for the organisation's (believed: GitHub's App permissions page); the writes are "not implemented" for a bot, as other organisation writes (`botWrites`). The repository's list needs only `metadata`. `TestIssueTypeWritesReadBackAcrossAPIs` sends every write over both APIs and compares the organisation's and a repository's types after each.
+`X-Accepted-OAuth-Scopes` is `admin:org, read:org, write:org` on the organisation's list (200s and 404 alike), `admin:org` on the writes, `repo` on the repository's list and `read:user, user` on the viewer's (captured). An installation token needs `issue_types` read or write for the organisation's (believed: GitHub's App permissions page); the writes are "not implemented" for a bot, as other organisation writes (their rows in the operations table). The repository's list needs only `metadata`. `TestIssueTypeWritesReadBackAcrossAPIs` sends every write over both APIs and compares the organisation's and a repository's types after each.
 
 ## Follows, keys and social accounts
 
@@ -337,7 +337,7 @@ Card 079, in [`service_social_write.go`](../internal/github/rest/service_social_
 | `PUT /user/following/{u}` | `UserFollowed` | 204; following already is 204 with nothing appended. 422 "You can't follow yourself" (the description lists a 422; the wording is the block's, and GraphQL's `followUser` uses the same, `orgdomain.FollowSelfMessage`). An organisation's login is a 404: the operation follows a user, and REST's following lists leave organisations out (GraphQL's `followOrganization` follows one) |
 | `DELETE /user/following/{u}` | `UserUnfollowed` | 204, followed or not, the viewer's own login included |
 
-All six: 401 anonymous, 403 "Resource not accessible by integration" for an App's bot or installation token (`botWrites`: a user's own), and 404 for a repository the viewer can't read, a user that isn't one, or a token without the scope. A star, a watch or a follow a block refuses (`ErrBlocked`: the repository's owner, or the user, has blocked the viewer) is 403 "Forbidden"; unstarring and dropping a subscription stay allowed. `X-Accepted-OAuth-Scopes` is believed to be the reads': `public_repo, repo` on the star writes (the starred check's, captured), `notifications, repo` on the subscription writes (the subscription read's, captured), and `user, user:follow` on the follows (GitHub's docs name `user:follow`). A star and a watch bump the repository's `updated_at` (captured: repo-2 073 to 083; unstarring and unwatching believed); a follow bumps nothing. `TestSocialWritesReadBackAcrossAPIs` (agreement) sends all six and GraphQL's seven and compares the star, watch and follow entities after each.
+All six: 401 anonymous, 403 "Resource not accessible by integration" for an App's bot or installation token (`refused`: a user's own), and 404 for a repository the viewer can't read, a user that isn't one, or a token without the scope. A star, a watch or a follow a block refuses (`ErrBlocked`: the repository's owner, or the user, has blocked the viewer) is 403 "Forbidden"; unstarring and dropping a subscription stay allowed. `X-Accepted-OAuth-Scopes` is believed to be the reads': `public_repo, repo` on the star writes (the starred check's, captured), `notifications, repo` on the subscription writes (the subscription read's, captured), and `user, user:follow` on the follows (GitHub's docs name `user:follow`). A star and a watch bump the repository's `updated_at` (captured: repo-2 073 to 083; unstarring and unwatching believed); a follow bumps nothing. `TestSocialWritesReadBackAcrossAPIs` (agreement) sends all six and GraphQL's seven and compares the star, watch and follow entities after each.
 
 ## Profile writes
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
 // This package's own tests are the checks of the whole suite: coverage over
@@ -22,8 +22,8 @@ func TestMain(m *testing.M) { Main(m, "", everyWriteSent) }
 var errWriteUnsent = errors.New("agreement: no writes test sends")
 
 // everyWriteSent is the check that exempts writes from the coverage lists
-// (coverage_test.go): every write the twin implements (fidelity's
-// WriteEffects) was sent by some test of this package, a writes test
+// (coverage_test.go): every write the twin implements (the operations table's
+// rows with events) was sent by some test of this package, a writes test
 // (writes_<domain>_test.go) that reads what it did back through both APIs.
 // Only a whole run can tell, so with -run, -skip or -list it says nothing.
 func everyWriteSent() error {
@@ -34,7 +34,7 @@ func everyWriteSent() error {
 	}
 	sent := SentWrites()
 	var missing []string
-	for op := range fidelity.WriteEffects {
+	for op := range optable.Must().Effects() {
 		if !slices.Contains(sent, op) {
 			missing = append(missing, op)
 		}

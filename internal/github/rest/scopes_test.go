@@ -1,9 +1,7 @@
 package rest
 
 import (
-	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -61,15 +59,4 @@ func header(r reply, name string) string {
 		return v[0]
 	}
 	return "<none>"
-}
-
-// TestAcceptedScopesListedOnce: accepted_scopes.txt is union-merged
-// (.gitattributes), so an operation two branches both added is listed
-// twice, which fails loudly.
-func TestAcceptedScopesListedOnce(t *testing.T) {
-	t.Parallel()
-	_, err := parseAcceptedScopes("users/get-authenticated | | -\nusers/get-authenticated | | -\n", "users/get-authenticated\n")
-	if !errors.Is(err, ErrAcceptedScopes) || !strings.Contains(err.Error(), "users/get-authenticated listed twice") {
-		t.Errorf("got %v", err)
-	}
 }

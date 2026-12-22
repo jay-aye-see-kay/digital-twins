@@ -1,0 +1,85 @@
+# Milestone 3: a repository's refs, objects, commits, branches and contents.
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+
+# Git refs (card 107): a repository's refs read, made, moved and deleted
+# Scopes: captured, git-rest (a reader's 404s send the same).
+# Permissions: GitHub's App permissions page, contents.
+# Events: A branch that heads only closed pull requests is a head_ref_deleted.
+git/get-ref            | repo | = | contents=read
+git/list-matching-refs | repo | = | contents=read
+git/create-ref         | repo | = | contents=write | unmodelled | ref_created
+git/update-ref         | repo | = | contents=write | unmodelled | ref_updated
+git/delete-ref         | repo | = | contents=write | unmodelled | ref_deleted, head_ref_deleted
+Mutation.createRef     | ref_created
+Mutation.updateRef     | ref_updated
+Mutation.updateRefs    | ref_created, ref_updated, ref_deleted
+Mutation.deleteRef     | ref_deleted, head_ref_deleted
+
+# Git objects (card 108): the Git Data API's blobs, trees, commits and tags
+# Scopes (captured: git-rest): "" on every 200, 201 and 404.
+# Permissions: GitHub's App permissions page, contents.
+git/create-blob   | "" | = | contents=write | unmodelled | blob_created
+git/get-blob      | "" | = | contents=read
+git/create-tree   | "" | = | contents=write | unmodelled | tree_created
+git/get-tree      | "" | = | contents=read
+git/create-commit | "" | = | contents=write | unmodelled | commit_created
+git/get-commit    | "" | = | contents=read
+git/create-tag    | "" | = | contents=write | unmodelled | tag_created
+git/get-tag       | "" | = | contents=read
+
+# Repository commits (card 109)
+# Scopes: compare's 404s (a missing ... , an unknown ref, the two-dot form)
+# sent "" (captured: git-rest 319, 322 and 323).
+repos/list-commits                  | "" | - | contents=read
+repos/get-commit                    | "" | - | contents=read
+repos/compare-commits               | "" | = | contents=read
+repos/list-branches-for-head-commit | "" | - | contents=read
+
+# The pull requests that brought a commit in, or hold it (card 127)
+# Scopes: believed, not captured: "" as the other commit reads send.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# it with the other commit reads under contents.
+repos/list-pull-requests-associated-with-commit | "" | - | contents=read
+
+# Branches (card 110): listed, read, renamed and merged
+# Scopes: get-branch's 404 sent "" (captured: git-rest 302).
+# rename-branch's 404 for a missing branch sent repo (captured: git-rest 332).
+# merge's 404 for a missing head sent "" (captured: git-rest 335).
+# Events: a branch renamed, and one merged into another.
+repos/list-branches  | "" | -    | contents=read
+repos/get-branch     | "" | =    | contents=read
+repos/rename-branch  | "" | repo | contents=write | unmodelled | branch_renamed
+repos/merge          | "" | =    | contents=write | unmodelled | branches_merged
+Mutation.mergeBranch | branches_merged
+
+# Contents (card 111): files, directories, the readme, archives and writes
+# Scopes (captured: git-rest, new-repos and the pull request captures' writes):
+# a contents read sends repo, on its 404s too; the readme and the writes "", on
+# theirs too; an archive's 302 sends none.
+# Permissions: GitHub's App permissions page, contents.
+# Events: a contents write is one commit on a branch.
+repos/get-content                    | repo   | = | contents=read
+repos/create-or-update-file-contents | ""     | = | contents=write | unmodelled | file_committed
+repos/delete-file                    | ""     | = | contents=write | unmodelled | file_deleted
+repos/get-readme                     | ""     | = | contents=read
+repos/get-readme-in-directory        | ""     | = | contents=read
+repos/download-tarball-archive       | (none) | - | contents=read
+repos/download-zipball-archive       | (none) | - | contents=read
+Mutation.createCommitOnBranch        | branch_committed
+
+# Tags, contributors, the hash algorithm, forks, templates and commit search
+# (card 112)
+# Scopes: list-tags sent "" (captured: page-cap 002, cli/cli), and create-fork
+# "" (forks 002), get-hash-algorithm "repo" and list-contributors "" (git-rest
+# 324 and 325); create-using-template is believed the same as the creates.
+# Permissions: GitHub's App permissions page (create-fork and
+# create-using-template need administration=write and contents=read).
+repos/list-tags             | ""                | - | metadata=read
+repos/list-contributors     | ""                | - | metadata=read
+repos/get-hash-algorithm    | repo              | - | metadata=read
+repos/create-fork           | ""                | - | administration=write,contents=read | unmodelled | repo_forked
+repos/create-using-template | public_repo, repo | - | administration=write,contents=read | unmodelled | repo_generated
+search/commits              | ""                | - | permissionless

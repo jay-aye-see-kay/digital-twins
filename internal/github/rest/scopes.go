@@ -1,95 +1,52 @@
 package rest
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
+	"sync"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
 
-// ErrAcceptedScopes means accepted_scopes.txt is malformed, or doesn't match
-// operations.txt.
-var ErrAcceptedScopes = errors.New("bad accepted_scopes.txt")
-
-//go:embed accepted_scopes.txt
-var acceptedScopesTxt string
-
-// operations.txt is the codegen's list of implemented operations.
-//
-//go:embed operations.txt
-var operationsTxt string
-
-// accepted is an operation's X-Accepted-OAuth-Scopes (accepted_scopes.txt).
-type accepted struct {
-	ok string
-	// none says the operation sends no X-Accepted-OAuth-Scopes at all
-	// ("(none)" in the table), on any status.
-	none bool
-	// notFound is the value on a 404, if one was captured; nil means no 404
-	// was, and the twin sends no header rather than guess.
-	notFound *string
-}
-
-// installationOnly reports whether an implemented operation has no scopes:
-// it takes an App's JWT (apps_auth.go), never a user's token, which it
-// answers 401 with no OAuth headers (captured: org-apps 033). The
-// installation token's operations answer a user's token 403 with an empty
-// X-Accepted-OAuth-Scopes (captured: org-apps 035 and 036), so they have a
-// line.
-func installationOnly(op string) bool { return jwtOp(op) }
-
-// parseAcceptedScopes reads accepted_scopes.txt, and fails unless it has
-// exactly one line for each implemented operation (operations.txt) but the
-// installation's and the plain ones (plainOp), which send no OAuth headers.
-func parseAcceptedScopes(table, implementedTxt string) (map[string]accepted, error) {
-	out := map[string]accepted{}
-	for line := range strings.Lines(table) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		cols := strings.Split(line, "|")
-		if len(cols) != 3 {
-			return nil, fmt.Errorf("%w: %q has %d columns, want 3", ErrAcceptedScopes, line, len(cols))
-		}
-		op, ok, nf := strings.TrimSpace(cols[0]), strings.TrimSpace(cols[1]), strings.TrimSpace(cols[2])
-		if _, dup := out[op]; dup {
-			return nil, fmt.Errorf("%w: %s listed twice", ErrAcceptedScopes, op)
-		}
-		a := accepted{ok: ok}
-		if ok == "(none)" {
-			a = accepted{none: true}
-			nf = "-"
-		}
-		switch nf {
-		case "-":
-		case "=":
-			a.notFound = &a.ok
-		default:
-			a.notFound = &nf
-		}
-		out[op] = a
+// loadTable is the operations table (optable), read once, with every row
+// checked against GitHub's operations, the domains' event types and the
+// credentials this package takes.
+var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gochecknoglobals // a constant table, checked once
+	t, err := optable.Load()
+	if err != nil {
+		return nil, fmt.Errorf("rest: %w", err)
 	}
-	var want []string
-	for line := range strings.Lines(implementedTxt) {
-		if op := strings.TrimSpace(line); op != "" && !strings.HasPrefix(op, "#") && !installationOnly(op) && !plainOp(op) {
-			want = append(want, op)
+	methods := map[string]string{}
+	for _, op := range operations {
+		methods[op.id] = op.method
+	}
+	if err := errors.Join(t.CheckOperations(methods), t.CheckEvents(domains.All()), checkCredentials(t)); err != nil {
+		return nil, fmt.Errorf("rest: %w", err)
+	}
+	return t, nil
+})
+
+// checkCredentials refuses a row that disagrees with jwtOp and plainOp. An
+// operation that takes an App's JWT has no scopes: it never takes a user's
+// token, which it answers 401 with no OAuth headers (captured: org-apps 033).
+// The installation token's operations answer a user's token 403 with an empty
+// X-Accepted-OAuth-Scopes (captured: org-apps 035 and 036), so they have
+// scopes. The plain ones send no OAuth headers either.
+func checkCredentials(t optable.Table) error {
+	for _, id := range t.REST() {
+		r := t[id]
+		if r.Permissions.JWT != jwtOp(id) {
+			return fmt.Errorf("%w: %s: its App permissions are jwt exactly when it takes only an App's JWT (jwtOp)", optable.ErrTable, id)
+		}
+		if (jwtOp(id) || plainOp(id)) && !r.Scopes.None {
+			return fmt.Errorf("%w: %s: it sends no OAuth headers, so its scopes are (none)", optable.ErrTable, id)
 		}
 	}
-	var got []string
-	for op := range out {
-		got = append(got, op)
-	}
-	slices.Sort(want)
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		return nil, fmt.Errorf("%w: it lists %v, operations.txt implements %v", ErrAcceptedScopes, got, want)
-	}
-	return out, nil
+	return nil
 }
 
 // setScopeHeaders adds GitHub's OAuth headers to an answer for a user's token
@@ -102,12 +59,12 @@ func (h *Handler) setScopeHeaders(hd http.Header, op string, status int, c auth.
 		return
 	}
 	hd.Set("X-OAuth-Scopes", strings.Join(c.Scopes, ", ")) //nolint:canonicalheader // GitHub's spelling, as it sends it
-	if a, ok := h.accepted[op]; ok && !a.none {
+	if row, ok := h.table[op]; ok && !row.Scopes.None {
 		switch {
 		case status != http.StatusNotFound:
-			hd.Set("X-Accepted-OAuth-Scopes", a.ok) //nolint:canonicalheader // GitHub's spelling
-		case a.notFound != nil:
-			hd.Set("X-Accepted-OAuth-Scopes", *a.notFound) //nolint:canonicalheader // GitHub's spelling
+			hd.Set("X-Accepted-OAuth-Scopes", row.Scopes.Value) //nolint:canonicalheader // GitHub's spelling
+		case row.Scopes.NotFound != nil:
+			hd.Set("X-Accepted-OAuth-Scopes", *row.Scopes.NotFound) //nolint:canonicalheader // GitHub's spelling
 		}
 	}
 	if c.ClientID != "" {

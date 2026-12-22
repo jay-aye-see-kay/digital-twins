@@ -1,0 +1,213 @@
+# Milestone 2: issues, their comments, labels, milestones, assignees,
+# reactions, links and events.
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+
+# Issue, comment, label and reaction reads, first served for pull requests
+# (docs/rest-pull-requests.md)
+issues/get                       | repo | =    | issues=read
+issues/list-for-repo             | repo | =    | issues=read
+issues/list-comments             | ""   | repo | issues=read; pull_requests=read
+issues/list-comments-for-repo    | repo | -    | issues=read; pull_requests=read
+issues/get-comment               | ""   | repo | issues=read; pull_requests=read
+issues/list-labels-for-repo      | repo | -    | issues=read; pull_requests=read
+issues/get-label                 | repo | =    | issues=read; pull_requests=read
+reactions/list-for-issue         | repo | -    | issues=read
+reactions/list-for-issue-comment | ""   | -    | issues=read
+
+# Issue and label search (card 098)
+# Scopes (issues-rest 340 to 344 and 666 to 670, both versions): the issue
+# search sends "" on its 200 and repo on a missing q's 422, the label search
+# repo on both its 200 and its 422. No 404 was captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" gives
+# search no permission, and an installation's results hold only what its token
+# reaches (the read is as the token).
+search/issues-and-pull-requests | ""   | - | permissionless
+search/labels                   | repo | - | permissionless
+
+# Issue lists (card 093): the viewer's issues across repositories, and an
+# organisation's
+# Scopes: captured (issues-rest 328 to 338, both versions): no scope for the
+# three, and the org list's 404 for a non-member sends the same.
+# Permissions: believed: issues=read for the organisation's list (GitHub's page
+# for it). The viewer's two take no installation token's: they are
+# user-to-server only, so an installation token's call is not implemented
+# rather than guessed (card 050 has no capture of one).
+issues/list                        | "" | - | issues=read
+issues/list-for-authenticated-user | "" | - | issues=read
+issues/list-for-org                | "" | = | issues=read
+
+# Issue writes (card 091): a plain issue opened, edited, closed, reopened,
+# locked and unlocked, and a pull request's issue facet updated and locked
+# Scopes: captured (issues-rest, both versions; pr-bumps): the create's and
+# update's 201, 200, 403 and 422 send "", the lock's and unlock's every answer
+# public_repo, repo. A 404 for no such repository or issue sends repo; a hidden
+# repository's (charlie's create in private-sandbox, 028) and bravo's
+# unexplained ones (062, 402) sent "", which the twin doesn't follow
+# (declarations_091_issues.go). The unlock's 404 wasn't captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# the create under issues, and the update, lock and unlock under issues and
+# pull requests (they work on a pull request's issue too).
+# App: an App's isn't modelled, and an issue a bot opened isn't served
+# (issueObj). Not implemented, with the permission. When they are allowed:
+# update, lock and unlock accept pull_requests=write, and already answer a
+# plain issue's write with that alone 403 (plainIssueWriteHidden, review fixes
+# for 091).
+# Events: The update also labels, assigns and edits, closes and reopens a pull
+# request, but the lab tells those through writes the twin doesn't make yet
+# (issues/add-labels, issues/add-assignees, pulls/update), whose acts would be
+# left out of the replay if their types were claimed here; so the update claims
+# only the types no other write's act makes. The create's new labels are the
+# same (label_created is labels' own).
+issues/create | ""                | repo | issues=write                      | unmodelled | issue_opened
+issues/update | ""                | repo | issues=write; pull_requests=write | unmodelled | issue_edited, issue_closed, issue_reopened, issue_reason_changed, issue_type_changed, issue_milestoned, issue_demilestoned
+issues/lock   | public_repo, repo | repo | issues=write; pull_requests=write | unmodelled | issue_locked
+issues/unlock | public_repo, repo | -    | issues=write; pull_requests=write | unmodelled | issue_unlocked
+# Card 092: the issue mutations. updateIssue appends one event per cause its
+# input sets.
+Mutation.createIssue            | issue_opened
+Mutation.updateIssue            | issue_edited, issue_labeled, issue_unlabeled, issue_assigned, issue_unassigned, issue_milestoned, issue_demilestoned, issue_closed, issue_reopened, issue_type_changed
+Mutation.closeIssue             | issue_closed, issue_reason_changed
+Mutation.reopenIssue            | issue_reopened
+Mutation.unmarkIssueAsDuplicate | issue_reason_changed
+Mutation.lockLockable           | issue_locked
+Mutation.unlockLockable         | issue_unlocked
+Mutation.updateIssueIssueType   | issue_type_changed
+Mutation.deleteIssue            | issue_deleted
+Mutation.transferIssue          | issue_transferred
+
+# Issue comments (card 094): posted, edited, deleted, pinned and unpinned, on
+# plain issues and pull requests
+# Scopes: captured (issues-rest 077 to 134, both versions): every answer sends
+# no scope but a 404, which sends repo (the create's 109, the delete's 130); no
+# 404 of the other three was captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# the comment writes under issues and pull requests (they work on a pull
+# request's conversation too), and pinning under issues.
+# App: a pull request's conversation comments (card 154): the bot posts, edits
+# and deletes its own. commentForWrite and IssuesCreateComment refuse the rest
+# by name (docs/app-writers.md#marker-comments).
+# Events: an issue comment posted, edited, deleted, pinned, unpinned, minimized
+# and shown again, over REST and GraphQL.
+issues/create-comment       | "" | repo | issues=write; pull_requests=write | allowed    | issue_comment_posted
+issues/update-comment       | "" | -    | issues=write; pull_requests=write | allowed    | issue_comment_edited
+issues/delete-comment       | "" | repo | issues=write; pull_requests=write | allowed    | issue_comment_deleted
+issues/pin-comment          | "" | -    | issues=write                      | unmodelled | issue_comment_pinned
+issues/unpin-comment        | "" | -    | issues=write                      | unmodelled | issue_comment_unpinned
+Mutation.addComment         | issue_comment_posted
+Mutation.updateIssueComment | issue_comment_edited
+Mutation.deleteIssueComment | issue_comment_deleted
+Mutation.pinIssueComment    | issue_comment_pinned
+Mutation.unpinIssueComment  | issue_comment_unpinned
+Mutation.minimizeComment    | comment_minimized
+Mutation.unminimizeComment  | comment_unminimized
+
+# Labels and milestones (card 095): a repository's labels and milestones made,
+# changed and deleted, an issue's labels added, set, removed and cleared, and
+# the lists that hang off them
+# Scopes: captured (issues-rest, both versions; pr-bumps; new-repos): every
+# write sends no scope on every answer, but a 404 for a missing issue
+# (add-labels, which sends repo). The reads send repo on a 200 and, where one
+# was captured, on a 404; a list's 404 wasn't. remove-label's 404 was for a
+# label (no scope); a missing issue's isn't captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# the label and milestone writes under issues and pull requests (they work on a
+# pull request's too), and the reads under issues and pull requests as the
+# other issue reads.
+# Events: add-labels and set-labels also make the labels the repository lacks
+# (as an issue's create does).
+issues/create-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | label_created
+issues/update-label              | ""   | -    | issues=write; pull_requests=write | unmodelled | label_changed
+issues/delete-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | label_deleted
+issues/list-labels-on-issue      | repo | -    | issues=read; pull_requests=read
+issues/add-labels                | ""   | repo | issues=write; pull_requests=write | unmodelled | label_created, issue_labeled
+issues/set-labels                | ""   | -    | issues=write; pull_requests=write | unmodelled | label_created, issue_labeled, issue_unlabeled
+issues/remove-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | issue_unlabeled
+issues/remove-all-labels         | ""   | -    | issues=write; pull_requests=write | unmodelled | issue_unlabeled
+issues/list-labels-for-milestone | repo | -    | issues=read; pull_requests=read
+issues/list-milestones           | repo | -    | issues=read; pull_requests=read
+issues/get-milestone             | repo | =    | issues=read; pull_requests=read
+issues/create-milestone          | ""   | =    | issues=write; pull_requests=write | unmodelled | milestone_created, milestone_changed
+issues/update-milestone          | ""   | -    | issues=write; pull_requests=write | unmodelled | milestone_changed
+issues/delete-milestone          | ""   | =    | issues=write; pull_requests=write | unmodelled | milestone_deleted
+# The mutations: addLabelsToLabelable and the others make the issue facets'
+# events.
+Mutation.createLabel               | label_created
+Mutation.updateLabel               | label_changed
+Mutation.deleteLabel               | label_deleted
+Mutation.addLabelsToLabelable      | issue_labeled
+Mutation.removeLabelsFromLabelable | issue_unlabeled
+Mutation.clearLabelsFromLabelable  | issue_unlabeled
+
+# Assignees and reactions (card 096): who can be assigned, an issue's or pull
+# request's assignees added and removed, and the reactions on an issue and on
+# an issue comment made and taken back
+# Scopes: captured (issues-rest, pr-bumps): the assignee reads send repo on
+# every 200 and 404 (an anonymous caller none); the check against an issue is
+# believed to send repo on its 204 as it does on its 404, and the repository
+# check's. The writes send no scope on any answer but a 404 for a missing issue
+# (repo); an add's 404 for an assignee who can't be assigned sent none (180),
+# which the handler sets. A comment's reaction write's 404 wasn't captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# the assignee operations and the reaction writes under issues and pull
+# requests (they work on a pull request's too).
+# Events: an issue's or pull request's assignees and its reactions and its
+# comments', over REST and GraphQL. The mutations' reactions also reach a
+# review's and a review comment's (addReaction on a review, pr-bumps 327),
+# which claims the type for the whole of that capture.
+issues/list-assignees                      | repo | -    | issues=read; pull_requests=read
+issues/check-user-can-be-assigned          | repo | =    | issues=read; pull_requests=read
+issues/check-user-can-be-assigned-to-issue | repo | =    | issues=read; pull_requests=read
+issues/add-assignees                       | ""   | repo | issues=write; pull_requests=write | unmodelled | issue_assigned
+issues/remove-assignees                    | ""   | -    | issues=write; pull_requests=write | unmodelled | issue_unassigned
+reactions/create-for-issue                 | ""   | repo | issues=write; pull_requests=write | unmodelled | reaction_added
+reactions/create-for-issue-comment         | ""   | -    | issues=write; pull_requests=write | unmodelled | reaction_added
+reactions/delete-for-issue                 | ""   | repo | issues=write; pull_requests=write | unmodelled | reaction_removed
+reactions/delete-for-issue-comment         | ""   | -    | issues=write; pull_requests=write | unmodelled | reaction_removed
+Mutation.addAssigneesToAssignable          | issue_assigned
+Mutation.removeAssigneesFromAssignable     | issue_unassigned
+Mutation.replaceActorsForAssignable        | issue_assigned, issue_unassigned
+Mutation.addReaction                       | reaction_added
+Mutation.removeReaction                    | reaction_removed
+
+# Sub-issues, dependencies and pins (card 097): an issue's sub-issues and
+# parent, and the issues it is blocked by and blocks (GitHub's REST has no pin
+# operation; pins are GraphQL's)
+# Scopes: captured (issues-rest 222 to 244, 558 to 578, both versions): the
+# sub-issue operations send "" on every answer captured, a 404 included; the
+# dependency writes' add sends repo on its 201, 404 and 422, and its read, its
+# removal and the blocking list "". The two lists' 404 for an issue that
+# doesn't exist, and the removal's, weren't captured.
+# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
+# them under issues (they work on a pull request's issue too, which the twin
+# doesn't serve here).
+# Events: an issue's sub-issues and dependencies over REST and GraphQL, and
+# pins (GraphQL only). The lab tells none of them.
+issues/add-sub-issue                | ""   | = | issues=write | unmodelled | sub_issue_added
+issues/remove-sub-issue             | ""   | = | issues=write | unmodelled | sub_issue_removed
+issues/reprioritize-sub-issue       | ""   | - | issues=write | unmodelled | sub_issue_reprioritized
+issues/list-sub-issues              | ""   | - | issues=read
+issues/get-parent                   | ""   | = | issues=read
+issues/add-blocked-by-dependency    | repo | = | issues=write | unmodelled | blocked_by_added
+issues/remove-dependency-blocked-by | ""   | - | issues=write | unmodelled | blocked_by_removed
+issues/list-dependencies-blocked-by | ""   | - | issues=read
+issues/list-dependencies-blocking   | ""   | - | issues=read
+Mutation.addSubIssue                | sub_issue_added
+Mutation.removeSubIssue             | sub_issue_removed
+Mutation.reprioritizeSubIssue       | sub_issue_reprioritized
+Mutation.addBlockedBy               | blocked_by_added
+Mutation.removeBlockedBy            | blocked_by_removed
+Mutation.pinIssue                   | issue_pinned
+Mutation.unpinIssue                 | issue_unpinned
+
+# An issue's events and timeline, and a repository's events (card 099): the
+# four reads of the event stream card 100 serves as GraphQL timeline items
+# Scopes: repo on a 200 and, where captured, on a 404 (issues-rest 207 to 220:
+# the single event's and the issue's lists' 404s send repo too; the
+# repository's list has no 404).
+issues/list-events              | repo | = | issues=read; pull_requests=read
+issues/get-event                | repo | = | issues=read; pull_requests=read
+issues/list-events-for-repo     | repo | - | issues=read; pull_requests=read
+issues/list-events-for-timeline | repo | = | issues=read; pull_requests=read

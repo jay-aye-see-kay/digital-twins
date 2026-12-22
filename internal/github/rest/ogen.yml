@@ -1,5 +1,5 @@
 # ogen configuration for the twin's REST server. The input is openapi.json,
-# already trimmed by ./gen to the operations in operations.txt, so no filters
+# already trimmed by ./gen to the operations in optable, so no filters
 # here. Unsupported features fail generation rather than being skipped: an
 # operation we list must generate. See docs/rest-codegen.md.
 generator:

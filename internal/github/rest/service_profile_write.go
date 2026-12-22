@@ -17,7 +17,7 @@ import (
 // The viewer's own profile writes (card 080), as command handlers
 // (write.go): the profile, the primary address's visibility, SSH
 // authentication and signing keys, and social accounts. Every one is the
-// viewer's alone (/user/...), refused to an installation token (botWrites),
+// viewer's alone (/user/...), refused to an installation token (optable),
 // and 404 to a classic token without the scope, as the key reads answer
 // (captured: org-users, every persona). Everything else is believed from
 // GitHub's descriptions and docs; no capture writes a profile, and

@@ -130,15 +130,15 @@ var errUngated = errors.New("a write appended without its write gate")
 // caller, then auth.MayWrite, the one rule for who may write (card 081): an
 // installation token without the operation's permission, or on a user's own
 // write, gets GitHub's integration 403 (believed: no installation token has
-// written in a capture), and one GitHub would let write where the twin
-// doesn't model a bot's write is not implemented. How each write treats an
-// App is botWrites (apps_auth.go). command refuses to append for an
+// written in a capture), and one GitHub would let write where the twin doesn't
+// model a bot's write is not implemented. How each write treats an App is in
+// its row of the operations table (optable). command refuses to append for an
 // operation that didn't pass it.
 func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 	if err := x.requireAuth(v, genericDocs); err != nil {
 		return err
 	}
-	switch err := auth.MayWrite(x.cred, s.bots[x.op.id], x.needs); {
+	switch err := auth.MayWrite(x.cred, botWrite(s.table[x.op.id].App), x.needs); {
 	case errors.Is(err, auth.ErrIntegration):
 		return x.bot()
 	case errors.Is(err, auth.ErrBotUnmodelled):

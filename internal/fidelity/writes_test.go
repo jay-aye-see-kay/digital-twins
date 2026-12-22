@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
@@ -28,10 +29,10 @@ var reviewerOps = map[string]string{ //nolint:gochecknoglobals // a test table, 
 	http.MethodDelete: "pulls/remove-requested-reviewers",
 }
 
-// withoutReviewers is WriteEffects without the review request writes: the
+// withoutReviewers is the operations table's effects without the review request writes: the
 // table as it was before the twin implemented them.
 func withoutReviewers() map[string][]eventlog.Type {
-	out := maps.Clone(WriteEffects)
+	out := optable.Must().Effects()
 	for _, op := range reviewerOps {
 		delete(out, op)
 	}
@@ -63,9 +64,9 @@ var unimplementedEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals
 	"repos/update-branch-protection": {prdomain.TypeRefUpdated},
 }
 
-// withEffects is WriteEffects, what the twin implements, and extra.
+// withEffects is the operations table's effects, what the twin implements, and extra.
 func withEffects(extra map[string][]eventlog.Type) map[string][]eventlog.Type {
-	out := maps.Clone(WriteEffects)
+	out := optable.Must().Effects()
 	maps.Copy(out, extra)
 	return out
 }
@@ -168,7 +169,7 @@ func TestWriteMovesToReplay(t *testing.T) {
 
 	// Implemented: the lab leaves the review requests out, the replay sends them, and
 	// the twin answers as GitHub did, so the reads see the same world.
-	moved := mustReplay(t, WriteEffects, nil)
+	moved := mustReplay(t, optable.Must().Effects(), nil)
 	for _, n := range reviewerSteps {
 		for _, d := range step(moved, n).Divergences {
 			if d.Where == "status" || d.NotImplemented != "" {
@@ -191,7 +192,7 @@ func TestWriteMovesToReplay(t *testing.T) {
 	// Neither: the table says the twin makes the requests, so the lab leaves
 	// them out, and the twin answers "not implemented": the replay fails
 	// naming the operation.
-	if _, err := replayWith(WriteEffects, unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/request-reviewers") {
+	if _, err := replayWith(optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/request-reviewers") {
 		t.Errorf("a review request told nowhere: %v; want the replay to fail naming pulls/request-reviewers", err)
 	}
 }
@@ -199,7 +200,7 @@ func TestWriteMovesToReplay(t *testing.T) {
 // TestWriteEffects checks the table against what the twin implements, and
 // that a line for a write nothing implements fails.
 func TestWriteEffects(t *testing.T) {
-	if err := CheckWriteEffects(root, WriteEffects); err != nil {
+	if err := CheckWriteEffects(root, optable.Must().Effects()); err != nil {
 		t.Error(err)
 	}
 	err := CheckWriteEffects(root, withEffects(unimplementedEffects))
@@ -214,7 +215,7 @@ func TestImplementedWriteAnswering501(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays recordings")
 	}
-	_, err := run(context.Background(), root, WriteEffects, unserved)
+	_, err := run(context.Background(), root, optable.Must().Effects(), unserved)
 	if !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/request-reviewers") {
 		t.Errorf("run = %v; want ErrReplay naming pulls/request-reviewers", err)
 	}

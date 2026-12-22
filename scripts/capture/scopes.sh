@@ -33,7 +33,7 @@ ISSUE_COMMENT=$(last -r '.[0].id')
 ISSUE=$(last -r '.[0].issue_url | split("/") | last')
 
 # Every implemented REST operation but apps/list-repos-accessible-to-installation,
-# which needs an installation token (internal/github/rest/operations.txt).
+# which needs an installation token (internal/github/optable).
 operations() { # <persona>
   local p=$1
   rest "$p" GET /user

@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 )
 
@@ -81,7 +82,11 @@ func CheckRecordings(root string) error {
 // Run replays every replayed scenario's recording under root against the lab
 // world and explains what it can with the declarations.
 func Run(ctx context.Context, root string) (*Report, error) {
-	return run(ctx, root, WriteEffects, nil)
+	table, err := optable.Load()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReplay, err)
+	}
+	return run(ctx, root, table.Effects(), nil)
 }
 
 // run is Run with the table of implemented writes and a wrapper for the

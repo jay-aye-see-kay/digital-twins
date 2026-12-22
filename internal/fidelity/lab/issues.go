@@ -58,7 +58,7 @@ func issuesGraphQL() []act {
 // GitHub stored, 2027-01-30, a day before the 2027-01-31 sent (its time
 // zone; the milestone writes' card models it). The issues those comments
 // are on are told too, bare, so the lab's own story holds (issues 1 to 7,
-// at their 201s' Dates): the replay makes them (WriteEffects claims
+// at their 201s' Dates): the replay makes them (optable claims
 // issue_opened), so the lab leaves them out. The later sections' writes
 // (comments, labels, assignees, reactions, sub-issues) stay untold, their
 // reads card 050's.

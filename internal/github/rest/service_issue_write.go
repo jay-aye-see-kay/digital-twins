@@ -210,13 +210,13 @@ func (x *exchange) unrecorded(what string) func() error {
 	return func() error { return x.notImplemented("GitHub's answer to " + what) }
 }
 
-// plainIssueWriteHidden is the 403 for an installation token without
-// issues that writes a plain issue (review fixes for 091): issues/update,
-// lock and unlock accept pull_requests=write (accepted_permissions.txt), which
-// covers a pull request's issue facet but not a plain issue, as the reads'
-// plainIssuesHidden, and nor does issues=read. Believed, from GitHub's docs on the two permissions
-// (no capture has an installation token writing an issue); unreachable
-// while botWrites has these writes unmodelled.
+// plainIssueWriteHidden is the 403 for an installation token without issues
+// that writes a plain issue (review fixes for 091): issues/update, lock and
+// unlock accept pull_requests=write (optable), which covers a pull request's
+// issue facet but not a plain issue, as the reads' plainIssuesHidden, and nor
+// does issues=read. Believed, from GitHub's docs on the two permissions (no
+// capture has an installation token writing an issue); unreachable while the
+// operations table has these writes unmodelled.
 func (x *exchange) plainIssueWriteHidden(ctx context.Context, is prproj.Issue) error {
 	g := auth.CredentialFrom(ctx).Installation
 	if is.Pull == nil && g != nil && !issuesWrite.Permits(g.Permissions) {

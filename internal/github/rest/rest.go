@@ -3,10 +3,11 @@
 // Every request is matched against the route table of GitHub's whole REST API
 // (routes_gen.go). A path GitHub doesn't have gets GitHub's 404. A known
 // operation gets the REST API version checks, then either the typed server
-// ogen generates for the operations in operations.txt (the organisation
-// domain: service.go; pull requests: service_pr.go) or, for everything else,
-// the twin's "not implemented" response. See docs/rest-codegen.md,
-// docs/rest-organisation.md and docs/rest-pull-requests.md.
+// ogen generates for the operations in the operations table (package optable;
+// the organisation domain: service.go; pull requests: service_pr.go) or, for
+// everything else, the twin's "not implemented" response. See
+// docs/rest-codegen.md, docs/rest-organisation.md and
+// docs/rest-pull-requests.md.
 package rest
 
 import (
@@ -28,6 +29,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -77,10 +79,9 @@ type Handler struct {
 	reader *orgproj.Reader
 	pulls  *prproj.Reader
 	api    *oas.Server
-	// accepted is each operation's X-Accepted-OAuth-Scopes, and permissions
-	// what an installation token needs to call it (apps_auth.go).
-	accepted    map[string]accepted
-	permissions map[string]permissionSets
+	// table is each operation's X-Accepted-OAuth-Scopes and what an
+	// installation token needs to call it.
+	table optable.Table
 	// apiURL overrides the origin of API URLs (urls.Origin).
 	apiURL string
 }
@@ -93,22 +94,18 @@ type Handler struct {
 // if not empty, is the origin API URLs are rooted at instead of the
 // request's.
 func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string) (*Handler, error) {
-	return newAPI(clock, random, authn, meters, reader, pulls, writer, apiURL, botWrites)
+	table, err := loadTable()
+	if err != nil {
+		return nil, err
+	}
+	return newAPI(clock, random, authn, meters, reader, pulls, writer, apiURL, table)
 }
 
-// newAPI is New with how each write treats an App. Only New and this
-// package's tests call it, so the binary always serves botWrites.
-func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, bots map[string]auth.BotWrite) (*Handler, error) {
-	acc, err := parseAcceptedScopes(acceptedScopesTxt, operationsTxt)
-	if err != nil {
-		return nil, err
-	}
-	perms, err := parseAcceptedPermissions(acceptedPermissionsTxt, operationsTxt)
-	if err != nil {
-		return nil, err
-	}
-	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: newRouter(operations), reader: reader, pulls: pulls, accepted: acc, permissions: perms, apiURL: apiURL}
-	api, err := oas.NewServer(&service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, bots: bots},
+// newAPI is New with the operations table. Only New and this package's tests
+// call it, so the binary always serves the table as it is written.
+func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table) (*Handler, error) {
+	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: newRouter(operations), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
+	api, err := oas.NewServer(&service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table},
 		oas.WithErrorHandler(h.apiError),
 		oas.WithNotFound(h.routingBug),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { h.routingBug(w, r) }),
@@ -298,7 +295,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		return
 	}
 	w = x.mediaChosen(w, choice)
-	x.needs = h.permissions[op.id].sets
+	x.needs = h.table[op.id].Permissions.Sets
 	ctx := context.WithValue(auth.WithCredential(r.Context(), x.cred), exchangeKey{}, x)
 	if h.installationGate(w, r.WithContext(ctx), x, path) || h.serveDownload(ctx, w, r, x) {
 		return
