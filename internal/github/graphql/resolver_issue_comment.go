@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -144,46 +145,85 @@ func (k commentViewer) authorOrWrite() bool {
 	return k.viewer != "" && !k.archived && (k.author || k.perm.AtLeast(orgdomain.Write))
 }
 
+// mayWrite is whether the mutation would take the viewer's write to the
+// comment. people is the rule for a person's; an App's token must also pass
+// the mutation's own guards (writeGateOf and appMayComment): where they refuse
+// it as GitHub would the answer is false, and where the write isn't modelled
+// for an App (a mutation closed to Apps, another actor's comment, a locked
+// conversation) it is the mutation's NOT_IMPLEMENTED
+// (docs/app-writers.md#who-wrote-it).
+func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mutation string, people bool) (bool, error) {
+	if !isBot(k.viewer) {
+		return people, nil
+	}
+	err := ic.r.writeGateOf(ctx, mutation)
+	if err == nil {
+		// A record of reach of its own: a query's fields resolve side by side,
+		// and the request's record (withReached) is a mutation's, without a lock.
+		err = ic.r.appMayComment(withReached(ctx), mutation, ids.NodeInRepo(ids.IssueComment, k.c.RepoID, k.c.ID), k.c.IssueRef, k.c.Author.Login)
+	}
+	if errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil && people, err
+}
+
 // ViewerCanDelete is whether the viewer may delete the comment: its author,
 // or write.
 func (ic issueCommentResolver) ViewerCanDelete(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.authorOrWrite(), err
+	if err != nil {
+		return false, err
+	}
+	return ic.mayWrite(ctx, k, "deleteIssueComment", k.authorOrWrite())
 }
 
 // ViewerCanMinimize is whether the viewer may hide the comment: its author,
 // or write, while it is shown (believed).
 func (ic issueCommentResolver) ViewerCanMinimize(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.authorOrWrite() && k.c.Minimized == "", err
+	if err != nil {
+		return false, err
+	}
+	return ic.mayWrite(ctx, k, "minimizeComment", k.authorOrWrite() && k.c.Minimized == "")
 }
 
 // ViewerCanUnminimize is whether the viewer may show the comment again, while
 // it is hidden (believed).
 func (ic issueCommentResolver) ViewerCanUnminimize(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.authorOrWrite() && k.c.Minimized != "", err
+	if err != nil {
+		return false, err
+	}
+	return ic.mayWrite(ctx, k, "unminimizeComment", k.authorOrWrite() && k.c.Minimized != "")
 }
 
 // ViewerCanPin is whether the viewer may pin the comment: write, while no
 // comment of its issue is pinned (believed).
 func (ic issueCommentResolver) ViewerCanPin(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	if err != nil || !k.write() {
+	if err != nil {
 		return false, err
 	}
-	_, pinned, err := ic.r.pulls.PinnedComment(ctx, k.viewer, k.c.IssueRef.ID)
-	if err != nil {
-		return false, fmt.Errorf("twin: pinned comment: %w", err)
+	can := k.write()
+	if can {
+		_, pinned, err := ic.r.pulls.PinnedComment(ctx, k.viewer, k.c.IssueRef.ID)
+		if err != nil {
+			return false, fmt.Errorf("twin: pinned comment: %w", err)
+		}
+		can = !pinned
 	}
-	return !pinned, nil
+	return ic.mayWrite(ctx, k, "pinIssueComment", can)
 }
 
 // ViewerCanUnpin is whether the viewer may unpin the comment: write, while
 // it is the pinned one.
 func (ic issueCommentResolver) ViewerCanUnpin(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.write() && k.c.Pin != nil, err
+	if err != nil {
+		return false, err
+	}
+	return ic.mayWrite(ctx, k, "unpinIssueComment", k.write() && k.c.Pin != nil)
 }
 
 // ViewerCanReact is whether the viewer may react: anyone signed in, except
@@ -191,14 +231,25 @@ func (ic issueCommentResolver) ViewerCanUnpin(ctx context.Context, obj *model.Is
 // repository none (believed).
 func (ic issueCommentResolver) ViewerCanReact(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.viewer != "" && !k.archived && (!k.locked || k.perm.AtLeast(orgdomain.Write)), err
+	if err != nil {
+		return false, err
+	}
+	return ic.mayWrite(ctx, k, "addReaction", k.viewer != "" && !k.archived && (!k.locked || k.perm.AtLeast(orgdomain.Write)))
 }
 
-// ViewerCanUpdate is whether the viewer may edit the comment: its author, or
-// an admin (the domain's rule).
+// canUpdate is whether the viewer may edit the comment: its author, or an
+// admin (the domain's rule).
+func (ic issueCommentResolver) canUpdate(ctx context.Context, k commentViewer) (bool, error) {
+	return ic.mayWrite(ctx, k, "updateIssueComment", k.canUpdate())
+}
+
+// ViewerCanUpdate is canUpdate.
 func (ic issueCommentResolver) ViewerCanUpdate(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
-	return k.canUpdate(), err
+	if err != nil {
+		return false, err
+	}
+	return ic.canUpdate(ctx, k)
 }
 
 // ViewerCannotUpdateReasons is why not, when the viewer can't edit the
@@ -206,10 +257,14 @@ func (ic issueCommentResolver) ViewerCanUpdate(ctx context.Context, obj *model.I
 // repository, else INSUFFICIENT_ACCESS (believed: no capture read it).
 func (ic issueCommentResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *model.IssueComment) ([]model.CommentCannotUpdateReason, error) {
 	k, err := ic.standing(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	can, err := ic.canUpdate(ctx, k)
 	switch {
 	case err != nil:
 		return nil, err
-	case k.canUpdate():
+	case can:
 		return []model.CommentCannotUpdateReason{}, nil
 	case k.viewer == "":
 		return []model.CommentCannotUpdateReason{model.CommentCannotUpdateReasonLoginRequired}, nil

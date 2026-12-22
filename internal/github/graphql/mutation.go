@@ -186,7 +186,12 @@ func (rf refusals) answer(k orgdomain.Refusal) func() error {
 // doesn't model a bot's write is NOT_IMPLEMENTED. An anonymous caller never
 // gets here: GraphQL refuses it before the operation runs.
 func (r *Resolver) writeGate(ctx context.Context) error {
-	field := gqlgen.GetFieldContext(ctx).Field.Name
+	return r.writeGateOf(ctx, gqlgen.GetFieldContext(ctx).Field.Name)
+}
+
+// writeGateOf is writeGate for the mutation named, which a viewerCan* field
+// asks of the write it speaks for.
+func (r *Resolver) writeGateOf(ctx context.Context, field string) error {
 	w := r.writes[field]
 	switch err := auth.MayWrite(auth.CredentialFrom(ctx), w.bot, w.needs); {
 	case errors.Is(err, auth.ErrIntegration):
@@ -254,10 +259,11 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"lockLockable":           {auth.BotUnmodelled, issuesOrPullsWrite},
 	"unlockLockable":         {auth.BotUnmodelled, issuesOrPullsWrite},
 	// Card 094: the comment mutations, as REST's botWrites for the comment
-	// writes (a pin needs issues).
-	"addComment":         {auth.BotUnmodelled, issuesOrPullsWrite},
-	"updateIssueComment": {auth.BotUnmodelled, issuesOrPullsWrite},
-	"deleteIssueComment": {auth.BotUnmodelled, issuesOrPullsWrite},
+	// writes (a pin needs issues). An App writes its own comments on a pull
+	// request (card 154); appMayComment refuses the rest.
+	"addComment":         {auth.BotAllowed, issuesOrPullsWrite},
+	"updateIssueComment": {auth.BotAllowed, issuesOrPullsWrite},
+	"deleteIssueComment": {auth.BotAllowed, issuesOrPullsWrite},
 	"minimizeComment":    {auth.BotUnmodelled, issuesOrPullsWrite},
 	"unminimizeComment":  {auth.BotUnmodelled, issuesOrPullsWrite},
 	"pinIssueComment":    {auth.BotUnmodelled, issuesWrite},

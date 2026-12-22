@@ -170,7 +170,7 @@ Not covered: reactions at 100 and 101 (a pull request can have at most eight rea
 
 ## App writers
 
-`app-writers` (card 151, [`appwriters.go`](../internal/world/appwriters.go)) is a story like those above, but it sets up identities, not a boundary: Apps that automate pull requests, for cards 152 to 158 ([the contract](app-writers.md)). Its seed is `internal/world/stories/app-writers.jsonl`. It enables no write.
+`app-writers` (card 151, [`appwriters.go`](../internal/world/appwriters.go)) is a story like those above, but it sets up identities, not a boundary: Apps that automate pull requests, for cards 152 to 158 ([the contract](app-writers.md)). Its seed is `internal/world/stories/app-writers.jsonl`. It enables no write itself.
 
 | App | Grants, besides `metadata:read` | Differs from `gate` in |
 | --- | --- | --- |
@@ -202,7 +202,7 @@ narrow := apps.Token(world.Gate, world.Org, apptest.Ask{
 f.send(http.MethodPost, "token:"+full.Token, path, body) // REST; GraphQL: f.ask("token:"+full.Token, query)
 ```
 
-Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs, the pull request write Apps already have.
+Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs; `TestAppMarkerLifecycle` and its neighbours do so with [marker comments](app-writers.md#marker-comments).
 
 ## Decisions
 

@@ -54,7 +54,7 @@ const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer"
 {"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
 
 // TestAppConversationAccess: which tokens may comment on and review which
-// pull requests, once those writes are open to Apps
+// pull requests, once reviews are open to Apps too
 // (docs/app-writers.md#grants and #refusals; believed). An accepted write is
 // judged by its event and its answer, which a later read by a person repeats.
 func TestAppConversationAccess(t *testing.T) {
@@ -70,10 +70,8 @@ func TestAppConversationAccess(t *testing.T) {
 	send := func(token, repo, path string, number int) reply {
 		return f.send(http.MethodPost, "token:"+token, "/repos/"+repo+fmt.Sprintf(path, number), `{"body":"x","event":"COMMENT"}`)
 	}
-	for _, path := range []string{comment, review} {
-		twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(full, world.RepoShop, path, 1), http.StatusNotImplemented, "") })
-	}
-	f.openToApps(opIssuesCreateComment, opPullsCreateReview)
+	twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(full, world.RepoShop, review, 1), http.StatusNotImplemented, "") })
+	f.openToApps(opPullsCreateReview)
 
 	for _, c := range []struct {
 		name, token, repo, path string
@@ -187,6 +185,11 @@ func conversationOps() []operation {
 	return out
 }
 
+// closedConversationOps are the conversationOps not yet open to Apps.
+func closedConversationOps() []string {
+	return slices.DeleteFunc(opIDs(conversationOps()), func(op string) bool { return botWrites[op] == auth.BotAllowed })
+}
+
 func opIDs(ops []operation) []string {
 	out := make([]string, len(ops))
 	for i, op := range ops {
@@ -225,7 +228,7 @@ func TestConversationWriteListsEveryRoute(t *testing.T) {
 // they need.
 func TestAppConversationReach(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.openToApps(opIDs(conversationOps())...)
+	f.openToApps(closedConversationOps()...)
 	for repo, ask := range map[string]apptest.Ask{world.RepoSite: {}, world.RepoAPI: {Repositories: []string{"shop"}}} {
 		token := apps.Token(world.Mender, world.Org, ask).Token
 		path := strings.NewReplacer("{owner}/{repo}", repo, "{issue_number}", "1", "{pull_number}", "1", "{comment_id}", "1", "{review_id}", "1")
@@ -246,7 +249,7 @@ func TestAppConversationReach(t *testing.T) {
 // comment that isn't there is still a 404.
 func TestAppConversationUnsupported(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.openToApps(opIDs(conversationOps())...)
+	f.openToApps(closedConversationOps()...)
 	comment := f.appended(`{"actor":"mender[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
 	review := f.appended(`{"actor":"mender[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"changes_requested","body":"x","comments":[{"path":"price.go","line":5,"body":"x"}]}}`)
 	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")

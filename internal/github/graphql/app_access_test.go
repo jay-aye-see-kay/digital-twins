@@ -65,15 +65,18 @@ func (f *fixture) shopThread() string {
 	return str(obj(nodes[0])["id"])
 }
 
+// filer is an App with issues:write and no pull_requests, on acme/shop.
+const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
+{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+
 // TestAppConversationAccessGraphQL is the REST package's
 // TestAppConversationAccess over addComment and addPullRequestReview, and who
 // may resolve a thread, which REST can't (docs/app-writers.md#grants and
 // #refusals; believed).
 func TestAppConversationAccessGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`)
+	f.append(filer)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
 	mender := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
@@ -90,10 +93,8 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 	comment := func(id string) string { return fmt.Sprintf(`subjectId: %q, body: "x"`, id) }
 	review := func(id string) string { return fmt.Sprintf(`pullRequestId: %q, body: "x", event: COMMENT`, id) }
 	resolve := fmt.Sprintf(`threadId: %q`, f.shopThread())
-	for field, in := range map[string]string{"addComment": comment(pull), "addPullRequestReview": review(pull)} {
-		wantRefused(t, f, "token:"+full, field, in, typeNotImplemented, "")
-	}
-	f.openToApps("addComment", "addPullRequestReview", "resolveReviewThread")
+	wantRefused(t, f, "token:"+full, "addPullRequestReview", review(pull), typeNotImplemented, "")
+	f.openToApps("addPullRequestReview", "resolveReviewThread")
 
 	hidden := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'." }
 	for _, c := range []struct{ name, token, field, input, typ, message string }{
@@ -173,7 +174,7 @@ func TestAppUnrenderableGraphQL(t *testing.T) {
 	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
 {"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"all","permissions":{"contents":"write","pull_requests":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
-	f.openToApps("addComment", "addPullRequestReview", "resolveReviewThread")
+	f.openToApps("addPullRequestReview", "resolveReviewThread")
 	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
 	for field, in := range map[string]string{
 		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
@@ -244,12 +245,15 @@ const conversationMutations = 15
 
 type conversationCall struct{ field, input string }
 
-// openConversation opens every mutation conversationWrites calls.
+// openConversation opens every mutation conversationWrites calls that isn't
+// open to Apps already.
 func (f *fixture) openConversation(calls []conversationCall) {
 	f.t.Helper()
-	fields := make([]string, conversationMutations)
-	for i, c := range calls[:conversationMutations] {
-		fields[i] = c.field
+	var fields []string
+	for _, c := range calls[:conversationMutations] {
+		if mutationWrites[c.field].bot != auth.BotAllowed {
+			fields = append(fields, c.field)
+		}
 	}
 	f.openToApps(fields...)
 }

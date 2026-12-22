@@ -264,6 +264,9 @@ func repoOfPath(template, path string) (string, string, bool) {
 //     and unlock accept pull_requests=write, and already answer a plain
 //     issue's write with that alone 403 (plainIssueWriteHidden, review
 //     fixes for 091).
+//   - A pull request's conversation comments (card 154): the bot posts, edits
+//     and deletes its own. commentForWrite and IssuesCreateComment refuse the
+//     rest by name (docs/app-writers.md#marker-comments).
 var botWrites = parseBotWrites(botWritesTxt) //nolint:gochecknoglobals // a constant table, parsed once
 
 // botWritesTxt is botWrites' table: each line an operation and how it
@@ -327,9 +330,9 @@ pulls/rerequest-reviewers                       unmodelled
 pulls/merge                                     unmodelled
 pulls/update-branch                             unmodelled
 pulls/merge-async                               unmodelled
-issues/create-comment                           unmodelled
-issues/update-comment                           unmodelled
-issues/delete-comment                           unmodelled
+issues/create-comment                           allowed
+issues/update-comment                           allowed
+issues/delete-comment                           allowed
 issues/pin-comment                              unmodelled
 issues/unpin-comment                            unmodelled
 issues/create-label                             unmodelled

@@ -23,11 +23,17 @@ import (
 // served over HTTP, and an issuer of its Apps' tokens.
 func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
+	return appWritersAt(t, start())
+}
+
+// appWritersAt is newAppWriters with its clock at now.
+func appWritersAt(t *testing.T, now time.Time) (*fixture, apptest.Issuer) {
+	t.Helper()
 	seed, err := world.StoryJSONL(world.StoryAppWriters)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveEvents(t, seed, start())
+	f := serveEvents(t, seed, now)
 	return f, apptest.New(t, f.twin, func(method, path, bearer, body string) (int, string) {
 		r := f.do(method, path, bearer, body)
 		return r.status, r.body
