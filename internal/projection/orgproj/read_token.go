@@ -3,6 +3,7 @@ package orgproj
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -64,6 +65,11 @@ func (g *Grant) Narrowed() bool { return g != nil && g.Repos != nil }
 // token is bounded by its own installation's account, though its bot is
 // one actor for all its App's installations (security review H2). A nil
 // grant (not an installation token) reaches every repository.
+//
+// It doesn't know which repositories a selected installation covers, so it
+// is enough only for a repository already read as the token, which hides a
+// private one that isn't covered. A write to a public one asks
+// Reader.GrantCovers.
 func (g *Grant) Reaches(owner string, repoID int64) bool {
 	switch {
 	case g == nil:
@@ -74,6 +80,26 @@ func (g *Grant) Reaches(owner string, repoID int64) bool {
 		return true
 	}
 	return slices.Contains(g.Repos, repoID)
+}
+
+// GrantCovers reports whether the token may write to the repository: one it
+// reaches (Grant.Reaches), and one its installation covers now, which for a
+// selected installation is only the repositories selected.
+func (r *Reader) GrantCovers(ctx context.Context, g *Grant, repo Repo) (bool, error) {
+	if !g.Reaches(repo.Owner.Login, repo.ID) {
+		return false, nil
+	}
+	if g == nil || g.Selection != string(orgdomain.SelectionSelected) {
+		return true, nil
+	}
+	in, err := r.AppInstallationFor(ctx, g.App, repo.FullName())
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("the token's installation: %w", err)
+	}
+	return in.ID == g.Installation, nil
 }
 
 type credentialKey struct{}

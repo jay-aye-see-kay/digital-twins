@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
@@ -137,7 +138,7 @@ func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 	if err := x.requireAuth(v, genericDocs); err != nil {
 		return err
 	}
-	switch err := auth.MayWrite(x.cred, botWrites[x.op.id], x.needs); {
+	switch err := auth.MayWrite(x.cred, s.bots[x.op.id], x.needs); {
 	case errors.Is(err, auth.ErrIntegration):
 		return x.bot()
 	case errors.Is(err, auth.ErrBotUnmodelled):
@@ -171,6 +172,9 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	ev, err := s.writer.Append(c, p)
 	if err == nil {
 		return ev, nil
+	}
+	if errors.Is(err, prdomain.ErrAppPermission) {
+		return eventlog.Event{}, x.bot() // whatever the operation says of a person
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
@@ -216,6 +220,9 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]even
 		// Part of the batch was appended after its rehearsal passed (review
 		// fixes for 091): not a refusal, which would say nothing happened.
 		return evs, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(causes), err)
+	}
+	if errors.Is(err, prdomain.ErrAppPermission) {
+		return nil, x.bot()
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused || failed < 0 || failed >= len(causes) {

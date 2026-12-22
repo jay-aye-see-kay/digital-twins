@@ -214,15 +214,19 @@ func (x *exchange) unrecorded(what string) func() error {
 // issues that writes a plain issue (review fixes for 091): issues/update,
 // lock and unlock accept pull_requests=write (accepted_permissions.txt), which
 // covers a pull request's issue facet but not a plain issue, as the reads'
-// plainIssuesHidden. Believed, from GitHub's docs on the two permissions
+// plainIssuesHidden, and nor does issues=read. Believed, from GitHub's docs on the two permissions
 // (no capture has an installation token writing an issue); unreachable
 // while botWrites has these writes unmodelled.
 func (x *exchange) plainIssueWriteHidden(ctx context.Context, is prproj.Issue) error {
-	if is.Pull == nil && plainIssuesHidden(ctx) {
-		return x.fail(http.StatusForbidden, msgIntegration)
+	g := auth.CredentialFrom(ctx).Installation
+	if is.Pull == nil && g != nil && !issuesWrite.Permits(g.Permissions) {
+		return x.bot()
 	}
 	return nil
 }
+
+// issuesWrite is what an installation token needs to write a plain issue.
+var issuesWrite = auth.Permissions{{"issues": "write"}} //nolint:gochecknoglobals // a constant set
 
 // issueWritable is the checks before an issue write on a repository: 410
 // for a plain issue's write where issues are off (believed), 403 for an

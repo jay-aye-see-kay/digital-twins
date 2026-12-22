@@ -29,6 +29,7 @@ const (
 	opIssuesListCommentsRepo = "issues/list-comments-for-repo"
 	opIssuesCreateComment    = "issues/create-comment"
 	opIssuesUpdateComment    = "issues/update-comment"
+	opIssuesDeleteComment    = "issues/delete-comment"
 	opIssuesPinComment       = "issues/pin-comment"
 	// A locked conversation refuses a comment from anyone without write, with
 	// its own documentation_url (captured: issues-rest 077).
@@ -81,6 +82,11 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
 		return nil, err
 	}
+	if is.Pull == nil {
+		if err := x.plainIssueComment(ctx); err != nil {
+			return nil, err
+		}
+	}
 	locked := func() error { return x.failDocs(http.StatusForbidden, msgLockedComment, docsLockedComment) }
 	if is.Locked && !is.Repository.Permission.AtLeast(orgdomain.Write) {
 		return nil, locked()
@@ -118,7 +124,26 @@ func (s *service) commentForWrite(ctx context.Context, x *exchange, v auth.Viewe
 	if err := x.issueWritable(r, !c.IsPull()); err != nil {
 		return prproj.IssueComment{}, orgproj.Repo{}, err
 	}
+	if !c.IsPull() {
+		if err := x.plainIssueComment(ctx); err != nil {
+			return prproj.IssueComment{}, orgproj.Repo{}, err
+		}
+	}
 	return c, r, nil
+}
+
+// plainIssueComment refuses an App's token a comment write on a plain issue:
+// 403 without issues=write (pull_requests covers a pull request's
+// conversation only), and with it not implemented
+// (docs/app-writers.md#refusals; believed). A person's write passes.
+func (x *exchange) plainIssueComment(ctx context.Context) error {
+	if err := x.plainIssueWriteHidden(ctx, prproj.Issue{}); err != nil {
+		return err
+	}
+	if auth.CredentialFrom(ctx).Installation != nil {
+		return x.notImplemented("a comment on a plain issue by an App's installation token")
+	}
+	return nil
 }
 
 // IssuesUpdateComment is PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}:

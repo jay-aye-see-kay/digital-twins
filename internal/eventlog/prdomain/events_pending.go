@@ -42,7 +42,7 @@ type ReviewStarted struct {
 func (ReviewStarted) EventType() eventlog.Type { return TypeReviewStarted }
 
 func (p ReviewStarted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ type ReviewCommentDrafted struct {
 func (ReviewCommentDrafted) EventType() eventlog.Type { return TypeReviewCommentDrafted }
 
 func (p ReviewCommentDrafted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ type ReviewDeleted struct {
 func (ReviewDeleted) EventType() eventlog.Type { return TypeReviewDeleted }
 
 func (p ReviewDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}

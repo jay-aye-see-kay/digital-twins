@@ -31,6 +31,9 @@ type service struct {
 	pulls  *prproj.Reader
 	// writer appends a write operation's event (write.go).
 	writer Writer
+	// bots is how each write treats an App: botWrites, but for this
+	// package's tests of a write that isn't open to Apps yet.
+	bots map[string]auth.BotWrite
 	// clock and random are the twin's, for what depends on neither domain:
 	// the versions served now (GET /versions) and GitHub's random choices
 	// (GET /zen).

@@ -40,7 +40,7 @@ type IssueCommentPosted struct {
 func (IssueCommentPosted) EventType() eventlog.Type { return TypeIssueCommentPosted }
 
 func (p IssueCommentPosted) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ type IssueCommentEdited struct {
 func (IssueCommentEdited) EventType() eventlog.Type { return TypeIssueCommentEdited }
 
 func (p IssueCommentEdited) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ type IssueCommentDeleted struct {
 func (IssueCommentDeleted) EventType() eventlog.Type { return TypeIssueCommentDeleted }
 
 func (p IssueCommentDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ type ReviewSubmitted struct {
 func (ReviewSubmitted) EventType() eventlog.Type { return TypeReviewSubmitted }
 
 func (p ReviewSubmitted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}
@@ -462,7 +462,7 @@ type ReviewDismissed struct {
 func (ReviewDismissed) EventType() eventlog.Type { return TypeReviewDismissed }
 
 func (p ReviewDismissed) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
+	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Write)
 	if err != nil {
 		return err
 	}
@@ -500,7 +500,7 @@ type ReviewEdited struct {
 func (ReviewEdited) EventType() eventlog.Type { return TypeReviewEdited }
 
 func (p ReviewEdited) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}
@@ -524,8 +524,13 @@ func (p ReviewEdited) apply(d *Domain, _ eventlog.Event) {
 
 // threadAccess finds a thread for a resolve or unresolve.
 func (d *Domain) threadAccess(ev eventlog.Event, repo string, number int, threadID int64) (*thread, error) {
-	a, pr, err := d.pullAccess(ev, repo, number, orgdomain.Read)
+	a, pr, err := d.reviewAccess(ev, repo, number, orgdomain.Read)
 	if err != nil {
+		return nil, err
+	}
+	// Resolving asks more of an App than replying (believed, from public
+	// reports: docs/app-writers.md#inline-comments-and-threads).
+	if err := d.appGrant(ev, repo, permContents); err != nil {
 		return nil, err
 	}
 	t := pr.threads[threadID]
@@ -601,7 +606,7 @@ type ReviewCommentEdited struct {
 func (ReviewCommentEdited) EventType() eventlog.Type { return TypeReviewCommentEdited }
 
 func (p ReviewCommentEdited) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}
@@ -634,7 +639,7 @@ type ReviewCommentDeleted struct {
 func (ReviewCommentDeleted) EventType() eventlog.Type { return TypeReviewCommentDeleted }
 
 func (p ReviewCommentDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
 	if err != nil {
 		return err
 	}

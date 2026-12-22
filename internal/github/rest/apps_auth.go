@@ -149,8 +149,10 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 // 403 "Resource not accessible by integration" (believed); a private
 // repository it doesn't reach (another account's than its installation's,
 // or outside the repositories it was narrowed to: orgproj.Grant.Reaches) is
-// a 404, as one it can't see, and a write to a public one the 403. It
-// reports whether it answered.
+// a 404, as one it can't see, and a write to a public one the 403. A
+// conversation write (conversationWrite) also needs the repository to be one
+// a selected installation covers (orgproj.Reader.GrantCovers). It reports
+// whether it answered.
 //
 // Lists across repositories need nothing here: the projection reads as the
 // token (orgproj.AccessKey), so they list only what it reaches (security
@@ -171,8 +173,15 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	// Read as the token (r's context has it): a private repository it doesn't
 	// reach is not found, which the operation answers as its own 404.
 	repo, err := h.reader.Repo(r.Context(), x.viewer, owner+"/"+name)
+	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
+	if reaches && conversationWrite(x.op.id) {
+		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			return true
+		}
+	}
 	switch {
-	case err != nil || g.Reaches(repo.Owner.Login, repo.ID):
+	case err != nil || reaches:
 		return false
 	case repo.Visibility != orgdomain.Public:
 		writeJSON(w, http.StatusNotFound, errorBody{Message: msgNotFound, DocumentationURL: x.op.docs, Status: "404"})
@@ -180,6 +189,35 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		// A public repository it may read but doesn't reach (believed).
 		writeJSON(w, http.StatusForbidden, errorBody{Message: "Resource not accessible by integration", DocumentationURL: x.op.docs, Status: "403"})
+		return true
+	}
+	return false
+}
+
+// The review writes' operations named more than once.
+const (
+	opPullsCreateReview        = "pulls/create-review"
+	opPullsSubmitReview        = "pulls/submit-review"
+	opPullsUpdateReview        = "pulls/update-review"
+	opPullsDismissReview       = "pulls/dismiss-review"
+	opPullsDeletePendingReview = "pulls/delete-pending-review"
+	opPullsCreateReviewComment = "pulls/create-review-comment"
+	opPullsCreateReviewReply   = "pulls/create-reply-for-review-comment"
+	opPullsUpdateReviewComment = "pulls/update-review-comment"
+	opPullsDeleteReviewComment = "pulls/delete-review-comment"
+)
+
+// conversationWrite says an operation writes a pull request's comments,
+// reviews or review comments (docs/app-writers.md#operations), which an App
+// may do only where it is installed. The writes Apps could already make keep
+// their own answers there: a check's or status's from the domain, and a
+// repository's settings as a reader's
+// (tasks/backlog/app-administration-reach.md).
+func conversationWrite(op string) bool {
+	switch op {
+	case opIssuesCreateComment, opIssuesUpdateComment, opIssuesDeleteComment,
+		opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview, opPullsDismissReview, opPullsDeletePendingReview,
+		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment:
 		return true
 	}
 	return false

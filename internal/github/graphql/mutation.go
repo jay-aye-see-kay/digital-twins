@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -131,7 +132,7 @@ func (rf refusals) answer(k orgdomain.Refusal) func() error {
 // gets here: GraphQL refuses it before the operation runs.
 func (r *Resolver) writeGate(ctx context.Context) error {
 	field := gqlgen.GetFieldContext(ctx).Field.Name
-	w := mutationWrites[field]
+	w := r.writes[field]
 	switch err := auth.MayWrite(auth.CredentialFrom(ctx), w.bot, w.needs); {
 	case errors.Is(err, auth.ErrIntegration):
 		return integrationForbidden()
@@ -143,16 +144,20 @@ func (r *Resolver) writeGate(ctx context.Context) error {
 	return nil
 }
 
+// mutationWrite is how a mutation treats an App, and the installation
+// permission it needs.
+type mutationWrite struct {
+	bot   auth.BotWrite
+	needs auth.Permissions
+}
+
 // mutationWrites is how each mutation treats an App, and the installation
 // permission it needs (believed, as REST's botWrites and
 // accepted_permissions.txt have the same writes): a repository's settings
 // are the bot's with administration=write; creating a repository and an
 // organisation's settings aren't modelled for a bot. A mutation not listed
 // refuses Apps.
-var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant table
-	bot   auth.BotWrite
-	needs auth.Permissions
-}{
+var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a constant table
 	"updateRepository":                                       {auth.BotAllowed, adminWrite},
 	"archiveRepository":                                      {auth.BotAllowed, adminWrite},
 	"unarchiveRepository":                                    {auth.BotAllowed, adminWrite},
@@ -269,8 +274,9 @@ var mutationWrites = map[string]struct { //nolint:gochecknoglobals // a constant
 	// archive pair and disablePullRequestAutoMerge, pull_requests=write as
 	// REST's review comment writes (believed); a bot's isn't modelled (nor
 	// what a bot's viewed files would be).
-	"resolveReviewThread":            {auth.BotUnmodelled, pullsWrite},
-	"unresolveReviewThread":          {auth.BotUnmodelled, pullsWrite},
+	// Resolving needs contents too (card 152; docs/app-writers.md, inferred).
+	"resolveReviewThread":            {auth.BotUnmodelled, pullsAndContentsWrite},
+	"unresolveReviewThread":          {auth.BotUnmodelled, pullsAndContentsWrite},
 	"updatePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
 	"deletePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
 	"markFileAsViewed":               {auth.BotUnmodelled, pullsWrite},
@@ -302,6 +308,8 @@ var (
 	issuesOrPullsWrite = auth.Permissions{{permIssues: levelWrite}, {permPulls: levelWrite}} //nolint:gochecknoglobals // a constant set
 	// pullsWrite is a pull request's own writes' (the draft pair).
 	pullsWrite = auth.Permissions{{permPulls: levelWrite}} //nolint:gochecknoglobals // a constant set
+	// pullsAndContentsWrite is resolving a review thread's: both.
+	pullsAndContentsWrite = auth.Permissions{{permPulls: levelWrite, "contents": levelWrite}} //nolint:gochecknoglobals // a constant set
 )
 
 // command appends a mutation's one event, caused by the viewer and stamped
@@ -320,6 +328,9 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	ev, err := r.writer.Append(auth.CredentialFrom(ctx), p)
 	if err == nil {
 		return ev, nil
+	}
+	if errors.Is(err, prdomain.ErrAppPermission) {
+		return eventlog.Event{}, integrationForbidden() // whatever the mutation says of a person
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {

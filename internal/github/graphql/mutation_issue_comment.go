@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -55,6 +56,32 @@ func (r *Resolver) commentOfNode(ctx context.Context, id string) (prproj.IssueCo
 	return c, nil
 }
 
+// appMayComment refuses a comment write by an App's token where it doesn't
+// reach the repository, and on a plain issue: FORBIDDEN without issues=write
+// (pull_requests covers a pull request's conversation only), and with it not
+// implemented (docs/app-writers.md#refusals; believed). id is the node the
+// mutation named. A person's write passes.
+func (r *Resolver) appMayComment(ctx context.Context, field, id string, repoID int64, plain bool) error {
+	g := auth.CredentialFrom(ctx).Installation
+	if g == nil {
+		return nil
+	}
+	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
+	if err != nil {
+		return fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+	}
+	if err := r.checkRepoReach(ctx, g, repo, id); err != nil {
+		return err
+	}
+	switch {
+	case !plain:
+		return nil
+	case !issuesWrite.Permits(g.Permissions):
+		return integrationForbidden()
+	}
+	return notImplementedArg("Mutation." + field + " on a plain issue by an App's installation token")
+}
+
 // commentRefusals are what a comment mutation answers the domain's refusals.
 func commentRefusals(ctx context.Context, mutation, id, what string) refusals {
 	return refusals{
@@ -83,6 +110,7 @@ type commentSubject struct {
 	number   int
 	issueID  int64
 	archived bool
+	plain    bool // an issue that isn't a pull request
 	// perm is the viewer's permission on its repository.
 	perm orgdomain.Permission
 	read func() (model.Node, error)
@@ -97,7 +125,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, err
 		}
-		return commentSubject{repo: is.Repo, repoID: is.RepoID, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, perm: is.Repository.Permission, read: func() (model.Node, error) {
+		return commentSubject{repo: is.Repo, repoID: is.RepoID, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, plain: true, perm: is.Repository.Permission, read: func() (model.Node, error) {
 			return r.issueRead(ctx, is.ID)
 		}}, nil
 	case err == nil && kind == ids.PullRequest:
@@ -128,6 +156,9 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	}
 	s, err := m.r.commentSubjectOfNode(ctx, input.SubjectID)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.SubjectID, s.repoID, s.plain); err != nil {
 		return nil, err
 	}
 	rf := commentRefusals(ctx, mutation, input.SubjectID, "with a blank body")
@@ -176,6 +207,9 @@ func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.Up
 	if err != nil {
 		return nil, err
 	}
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.RepoID, !c.IsPull()); err != nil {
+		return nil, err
+	}
 	p := prdomain.IssueCommentEdited{Repo: c.Repo, Number: c.Number, Comment: c.ID, Body: input.Body}
 	if err := m.r.command(ctx, "Mutation.updateIssueComment", p, commentRefusals(ctx, mutation, input.ID, "with a blank body")); err != nil {
 		return nil, err
@@ -196,6 +230,9 @@ func (m mutationResolver) DeleteIssueComment(ctx context.Context, input model.De
 	}
 	c, err := m.r.commentOfNode(ctx, input.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.RepoID, !c.IsPull()); err != nil {
 		return nil, err
 	}
 	p := prdomain.IssueCommentDeleted{Repo: c.Repo, Number: c.Number, Comment: c.ID}

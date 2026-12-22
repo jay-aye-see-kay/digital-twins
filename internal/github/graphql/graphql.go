@@ -60,11 +60,17 @@ const typeNotImplemented = "NOT_IMPLEMENTED"
 // mutation appends through writer (mutation.go). The handler must run
 // inside twin.Exclusive, like every read.
 func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer) (http.Handler, error) {
+	return newAPI(authn, meters, reader, pulls, writer, mutationWrites)
+}
+
+// newAPI is New with how each mutation treats an App. Only New and this
+// package's tests call it, so the binary always serves mutationWrites.
+func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, writes map[string]mutationWrite) (http.Handler, error) {
 	implemented, err := implementedFields()
 	if err != nil {
 		return nil, err
 	}
-	srv, err := newHandler(&Resolver{reader: reader, pulls: pulls, writer: writer}, implemented)
+	srv, err := newHandler(&Resolver{reader: reader, pulls: pulls, writer: writer, writes: writes}, implemented)
 	if err != nil {
 		return nil, err
 	}

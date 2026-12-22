@@ -2,7 +2,7 @@
 
 > The contract for pull request automation by a GitHub App's installation token: which writes, with which grants, what they answer, what is refused by name, how sure we are, and which card builds each (cards 150 to 158).
 
-This is a plan, not a list of what works. Today the check writes, commit statuses and some repository administration are open to an App. **Every comment, review and thread write below is refused**: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). Card 150 enabled nothing.
+This is a plan, not a list of what works. Today the check writes, commit statuses and some repository administration are open to an App. **Every comment, review and thread write below is refused**: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). Cards 150 to 152 enabled nothing: 152 built the checks of [grant and reach](#what-the-code-does-now) that the writes will pass through.
 
 Out of scope: user-to-server tokens, an App's own administration, plain issue writes, pull request creation and editing, merging by an App, reactions, pins, minimizing, auto-merge.
 
@@ -30,23 +30,24 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 
 ### What the code does now
 
-| Piece | Does | What it leaves for 152 |
+| Piece | Asks | Of |
 | --- | --- | --- |
-| `auth.MayWrite` ([write.go](../internal/github/auth/write.go)) | Checks the token's own, narrowed permissions; without them the integration refusal, even for an unmodelled write | Nothing: keep it first |
-| `installationGate` (REST, [apps_auth.go](../internal/github/rest/apps_auth.go)) | Checks permissions, then `Grant.Reaches`: an unreachable private repository is 404, a write to a public one 403 | `Reaches` is true for any repository of the organisation when the token wasn't narrowed, so a **selected** installation's token passes for an unselected public repository |
-| GraphQL's `writeGate` | Checks permissions only | No reach check. Only the check mutations have one (`checkRepoReach`, [mutation_check.go](../internal/github/graphql/mutation_check.go)), and it does cover selected installations: reuse it |
-| `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | The event's installation exists and is the actor's App's | Says nothing of the repository or permissions |
-| `PermissionOf`, `prdomain.repoAccess` ([state.go](../internal/eventlog/prdomain/state.go)) | A role from `BotLevel`: admin with `administration:write`, write with `contents:write`, else read; read on **any** public repository, installed or not | Comments and reviews need only read here, so nothing in the domain stops a bot commenting on a public repository it isn't installed on |
-| `BotGrant` | One permission's level through the event's installation, `""` if that doesn't cover the repository | The right domain check, as `statusAccess` and `checkAccess` use it. It reads the **installation's** permission, not the narrowed token's |
+| `auth.MayWrite` ([write.go](../internal/github/auth/write.go)), from each API's write gate | Does the token hold the operation's permission? Without it, no-grant, even for an unmodelled write | The token, as narrowed |
+| `orgproj.Reader.GrantCovers` ([read_token.go](../internal/projection/orgproj/read_token.go)) | Is the repository one the token was narrowed to, and one its installation covers now, a **selected** one included? | The token and its installation |
+| … in REST: `installationGate` ([apps_auth.go](../internal/github/rest/apps_auth.go)) | For every operation in `conversationWrite`, before the handler runs |  |
+| … in GraphQL: `checkRepoReach` ([mutation_check.go](../internal/github/graphql/mutation_check.go)) | From `appMayComment` for comments, `reviewPull` for reviews, review comments and threads, once the subject is found |  |
+| `plainIssueComment` (REST), `appMayComment` (GraphQL) | Is it a plain issue? Without `issues:write`, no-grant; with it, unsupported | The token |
+| `commentAccess`, `reviewAccess`, `threadAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
+| `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, and is it the actor's App's? | The event |
+| `PermissionOf` and `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
 
 An event keeps its installation, not its token or the token's narrowing (`Writer.Append`, [write.go](../internal/twin/write.go)). So the API checks the token, the domain checks the installation, and replay needs no live token. Don't put a token in an event, and don't raise `BotLevel` for `pull_requests:write`: that would also let the bot push.
 
-Trying the writes with both gates opened (a throwaway test, 2026-12-22) gave, before any other change:
+The domain's rule holds for seeded events too: a story's App needs the grant when it writes. The domain doesn't refuse a plain issue's comment by an App with `issues:write`: that is the APIs' unsupported case, not a rule of GitHub's. GitHub Actions' bot has no installation, so its grant isn't checked.
 
-- A comment on a **plain issue** with only `pull_requests:write` was accepted on both APIs. The guard exists (`plainIssueWriteHidden`), but the comment handlers don't call it.
-- A comment and a review on a public repository outside a selected installation were accepted on both APIs.
-- REST appended the comment and then answered 501, because a bot's comment can't be rendered.
-- Resolving a thread with `contents:read` was `FORBIDDEN` in a user's words (`p[bot] does not have the correct permissions...`), not the integration's.
+Not closed: a repository's settings answer as to a reader, not no-grant, on a public repository outside a selected installation ([backlog](../tasks/backlog/app-administration-reach.md)).
+
+**Testing a write before it is enabled.** `f.openToApps(...)`, in the REST and GraphQL packages' tests (`app_access_test.go`), serves the fixture's twin with the named operations or mutations open to Apps. It passes a copy of the table to the unexported `newAPI`; `New`, which the binary uses, always passes the real one. To enable a write, change its line in `botWrites` and its row in `mutationWrites`, and take it out of the `openToApps` calls, which fail for a write that is already open. The tables there (`TestAppConversationAccess` and `TestAppConversationReach`, and their GraphQL twins) then test it as served.
 
 ## Grants
 
@@ -155,7 +156,7 @@ Whatever 156 supports, one function must decide it for both callers, and a refus
 | `pulls/delete-review-comment` | `deletePullRequestReviewComment` | 204, own | another actor's; a first comment with replies | Gone; its review too if left empty | 157 |
 | **none** | `resolveReviewThread`, `unresolveReviewThread` | The bot's own thread, with `contents:write` | `contents:read`: no-grant; another actor's thread: unsupported | `isResolved`, `isCollapsed`, `resolvedBy`; REST shows nothing | 157 |
 
-**Resolution needs more than replying.** Two projects report `Resource not accessible by integration` with `pull_requests:write` and `contents:read` ([leveret#140](https://github.com/leveret-dev/leveret/issues/140), an App; [pr-guardian#17](https://github.com/ksprashu/pr-guardian/issues/17), a workflow token). Both only suspect `contents:write`; neither tested it. Public Apps do resolve their own threads, and the one checked asks for `contents:write`. For people, the author of the pull request or anyone with write may resolve (D). So the grant is I, and another actor's thread is U. The domain's `authorOrWrite` already gives the first; 157 adds the ownership refusal and the integration's words.
+**Resolution needs more than replying.** Two projects report `Resource not accessible by integration` with `pull_requests:write` and `contents:read` ([leveret#140](https://github.com/leveret-dev/leveret/issues/140), an App; [pr-guardian#17](https://github.com/ksprashu/pr-guardian/issues/17), a workflow token). Both only suspect `contents:write`; neither tested it. Public Apps do resolve their own threads, and the one checked asks for `contents:write`. For people, the author of the pull request or anyone with write may resolve (D). So the grant is I, and another actor's thread is U. The token and the domain both ask for the two grants (152); 157 adds the ownership refusal.
 
 **`resolvedBy` is a `User` in the schema, and a bot can be one.** The twin fails today: one seeded resolution by a bot makes `reviewThreads` an "unexpected value" error and nulls the whole pull request, for every viewer (`threadModel`, [convert_pr.go](../internal/github/graphql/convert_pr.go)). GitHub shows a `User` with the bot's `BOT_` ID, its `[bot]` login, and a URL under `github.com/slug%5Bbot%5D` (O). 157 must fix this before it enables the mutation.
 
@@ -217,9 +218,9 @@ So 155 to 158 need a second writer with `contents:write`: `mender`.
 | Card | Takes | Watch for |
 | --- | --- | --- |
 | 151 | Built: the [`app-writers` story](base-world.md#app-writers) has the grants above (`gate`), a `contents:write` variant (`mender`), a second App (`critic`) and a read-only control (`watcher`) | Make tokens with `apptest`, not `token_issued`: a fixed token that names no installation is the bot's first |
-| 152 | The three questions, the gaps table, the refusals | The gate must reach both APIs, selected installations included. Test handlers without enabling them |
+| 152 | Built: the grant and reach checks on both APIs and in the domain, and the plain issue guard | [How to test a write before enabling it](#what-the-code-does-now) |
 | 153 | [Who wrote it](#who-wrote-it) | Check the App can be rendered **before** appending |
-| 154 | [Marker comments](#marker-comments) | The plain issue guard on both APIs; three `botWrites` and three `mutationWrites` rows |
+| 154 | [Marker comments](#marker-comments) | Three `botWrites` and three `mutationWrites` rows |
 | 155 | [Reviews](#reviews) | `COMMENT` everywhere; verdicts and dismissals only with `contents:write` and no review rule. A pending review's body can't be edited, for people either: submit with the new body |
 | 156 | [Who a verdict counts for](#who-a-verdict-counts-for) | Merge attempts are a **person's**: an App's merge stays unmodelled |
 | 157 | [Inline comments and threads](#inline-comments-and-threads) | `resolvedBy` first. "Blocking" can only mean unresolved |

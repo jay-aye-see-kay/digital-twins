@@ -93,6 +93,12 @@ type Handler struct {
 // if not empty, is the origin API URLs are rooted at instead of the
 // request's.
 func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string) (*Handler, error) {
+	return newAPI(clock, random, authn, meters, reader, pulls, writer, apiURL, botWrites)
+}
+
+// newAPI is New with how each write treats an App. Only New and this
+// package's tests call it, so the binary always serves botWrites.
+func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, bots map[string]auth.BotWrite) (*Handler, error) {
 	acc, err := parseAcceptedScopes(acceptedScopesTxt, operationsTxt)
 	if err != nil {
 		return nil, err
@@ -102,7 +108,7 @@ func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.M
 		return nil, err
 	}
 	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: newRouter(operations), reader: reader, pulls: pulls, accepted: acc, permissions: perms, apiURL: apiURL}
-	api, err := oas.NewServer(&service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random},
+	api, err := oas.NewServer(&service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, bots: bots},
 		oas.WithErrorHandler(h.apiError),
 		oas.WithNotFound(h.routingBug),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { h.routingBug(w, r) }),

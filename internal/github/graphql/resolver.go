@@ -36,6 +36,9 @@ type Resolver struct {
 	reader *orgproj.Reader
 	pulls  *prproj.Reader
 	writer Writer
+	// writes is how each mutation treats an App: mutationWrites, but for
+	// this package's tests of a write that isn't open to Apps yet.
+	writes map[string]mutationWrite
 }
 
 // Query implements exec.ResolverRoot.

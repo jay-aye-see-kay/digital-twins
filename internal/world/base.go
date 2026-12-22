@@ -42,8 +42,11 @@ const (
 	installSuffix = "-installation"
 )
 
-// read is an App permission level.
-const read = "read"
+// read and write are App permission levels.
+const (
+	read  = "read"
+	write = "write"
+)
 
 // metadata is the App permission every installation has.
 const metadata = "metadata"
@@ -169,14 +172,8 @@ func Base() *story.World {
 	acme.Repo("billing").Private().AutoInit().Describe("Private, with an outside collaborator").
 		Collaborator(Dave, orgdomain.Write)
 
-	// An App installed on all of acme's repositories, read-only.
 	w.At(date(time.April, 14, 9, 0))
-	readerPerms := map[string]string{
-		"contents": read, "issues": read, "members": read, metadata: read, "pull_requests": read,
-	}
-	reader := acme.App(App, "Acme Reader").Describe("Reads everything in acme").
-		Homepage("https://acme.test/reader").Key(appkey.PublicPEM(AppKey())).Asks(readerPerms)
-	reader.Install(readerPerms)
+	reader := tellReader(acme)
 
 	w.At(date(time.April, 15, 9, 0))
 	issueTokens(w, reader)
@@ -184,7 +181,32 @@ func Base() *story.World {
 	tellAccounts(w, acme)
 	tellCIApp(acme)
 	tellActions(w)
+	tellReaderNarrowed(w)
 	return w
+}
+
+// readerPerms are the reader App's permissions, with pull_requests at a level.
+func readerPerms(pulls string) map[string]string {
+	return map[string]string{"contents": read, "issues": read, "members": read, metadata: read, "pull_requests": pulls}
+}
+
+// tellReader installs the reader App on all of acme's repositories. It may
+// write pull requests while the story has it review acme/api#3;
+// tellReaderNarrowed makes it the read-only App every test meets.
+func tellReader(acme *story.Org) *story.App {
+	return acme.App(App, "Acme Reader").Describe("Reads everything in acme").
+		Homepage("https://acme.test/reader").Key(appkey.PublicPEM(AppKey())).Asks(readerPerms(write)).
+		Install(readerPerms(write))
+}
+
+// tellReaderNarrowed has owen take the reader App's pull_requests down to
+// read, in its settings and its installation (card 152): it reviewed
+// acme/api#3 when it could, and only reads from now on. Appended so the IDs
+// before stay put.
+func tellReaderNarrowed(w *story.World) {
+	perms := readerPerms(read)
+	w.Do(Owner, orgdomain.AppPermissionsChanged{App: App, Permissions: perms})
+	w.Do(Owner, orgdomain.AppInstallationChanged{App: App, Org: Org, Selection: orgdomain.SelectionAll, Permissions: perms})
 }
 
 // tellActions has GitHub Actions run acme/api's CI workflow (card 146) on
@@ -236,7 +258,7 @@ func tellStatuses(w *story.World) {
 // tellCIApp appends the installation after the existing seed events so their
 // IDs stay put. CI workflows use its token to report on acme's commits.
 func tellCIApp(acme *story.Org) {
-	perms := map[string]string{"checks": "write", "statuses": "write", metadata: read}
+	perms := map[string]string{"checks": write, "statuses": write, metadata: read}
 	acme.App(CIApp, "Acme CI").Describe("Reports CI results in acme").
 		Homepage("https://acme.test/ci").Key(appkey.PublicPEM(CIAppKey())).Asks(perms).
 		Install(perms).Token(CIAppToken)

@@ -1,0 +1,226 @@
+package rest
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+)
+
+// openToApps serves the fixture's twin with the operations open to Apps, as
+// their lines in botWrites would once they say "allowed": how a write's path
+// is tested before it is enabled. botWrites itself is left alone. A card that
+// enables one deletes it from its tests' calls.
+func (f *fixture) openToApps(ops ...string) {
+	f.t.Helper()
+	bots := maps.Clone(botWrites)
+	for _, op := range ops {
+		if bots[op] != auth.BotUnmodelled {
+			f.t.Fatalf("%s isn't closed to Apps: test it as it is served", op)
+		}
+		bots[op] = auth.BotAllowed
+	}
+	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
+	h, err := newAPI(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw.Clock()), f.tw.Clock()),
+		f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", bots)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.h = h
+}
+
+// filer is an App with issues:write and no pull_requests, on acme/shop.
+const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme"}}
+{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+
+// TestAppConversationAccess: which tokens may comment on and review which
+// pull requests, once those writes are open to Apps
+// (docs/app-writers.md#grants and #refusals; believed). An accepted write is
+// judged by its event: a bot's comment can't be rendered until card 153.
+func TestAppConversationAccess(t *testing.T) {
+	f, apps := newAppWriters(t)
+	f.append(filer)
+	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
+	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
+	watcher := apps.Token(world.Watcher, world.Org, apptest.Ask{}).Token
+	elsewhere := apps.Token(world.Gate, world.OtherOrg, apptest.Ask{}).Token
+	onlyShop := apps.Token(world.Gate, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
+	readOnly := apps.Token(world.Gate, world.Org, apptest.Ask{Permissions: map[string]string{"pull_requests": "read", "contents": "read"}}).Token
+	const noGrant, comment, review = "Resource not accessible by integration", "/issues/%d/comments", "/pulls/%d/reviews"
+	send := func(token, repo, path string, number int) reply {
+		return f.send(http.MethodPost, "token:"+token, "/repos/"+repo+fmt.Sprintf(path, number), `{"body":"x","event":"COMMENT"}`)
+	}
+	for _, path := range []string{comment, review} {
+		twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(full, world.RepoShop, path, 1), http.StatusNotImplemented, "") })
+	}
+	f.openToApps(opIssuesCreateComment, opPullsCreateReview)
+
+	for _, c := range []struct {
+		name, token, repo, path string
+		number                  int
+		actor                   string // who wrote it, if it is accepted
+		status                  int
+		message                 string
+	}{
+		{"a comment", full, world.RepoShop, comment, 1, world.Gate, 0, ""},
+		{"another App's", critic, world.RepoShop, comment, 1, world.Critic, 0, ""},
+		{"narrowed to the repository", onlyShop, world.RepoShop, comment, 1, world.Gate, 0, ""},
+		{"through the other installation", elsewhere, world.RepoPortal, comment, 1, world.Gate, 0, ""},
+		{"with issues alone", "filer-token", world.RepoShop, comment, 1, "filer", 0, ""},
+		{"a review", critic, world.RepoShop, review, 1, world.Critic, 0, ""},
+
+		{"a reader", watcher, world.RepoShop, comment, 1, "", http.StatusForbidden, noGrant},
+		{"narrowed to read", readOnly, world.RepoShop, comment, 1, "", http.StatusForbidden, noGrant},
+		{"public, narrowed away", onlyShop, world.RepoAPI, comment, 1, "", http.StatusForbidden, noGrant},
+		{"public, not selected", full, world.RepoSite, comment, 1, "", http.StatusForbidden, noGrant},
+		{"private, not selected", full, world.RepoVault, comment, 1, "", http.StatusNotFound, "Not Found"},
+		{"public, the wrong installation", elsewhere, world.RepoAPI, comment, 1, "", http.StatusForbidden, noGrant},
+		{"private, the wrong installation", elsewhere, world.RepoShop, comment, 1, "", http.StatusNotFound, "Not Found"},
+		{"a plain issue, with pull_requests", full, world.RepoShop, comment, 2, "", http.StatusForbidden, noGrant},
+		{"a plain issue, with issues", "filer-token", world.RepoShop, comment, 2, "", http.StatusNotImplemented, "not implemented: a comment on a plain issue by an App's installation token"},
+		{"a review by a reader", watcher, world.RepoShop, review, 1, "", http.StatusForbidden, noGrant},
+		{"a review with issues", "filer-token", world.RepoShop, review, 1, "", http.StatusForbidden, noGrant},
+		{"a review, public, not selected", full, world.RepoSite, review, 1, "", http.StatusForbidden, noGrant},
+		{"a review, private, not selected", full, world.RepoVault, review, 1, "", http.StatusNotFound, "Not Found"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			write := func() reply { return send(c.token, c.repo, c.path, c.number) }
+			if c.actor == "" {
+				var r reply
+				twintest.WantNothingAppended(t, f.tw, func() { r = write() })
+				wantStatus(t, r, c.status, c.message)
+				return
+			}
+			wantBotEvent(t, twintest.Appended(t, f.tw, func() { write() }), c.actor)
+		})
+	}
+}
+
+// wantBotEvent asserts a write appended one event, by an App's bot.
+func wantBotEvent(t *testing.T, evs []eventlog.Event, slug string) {
+	t.Helper()
+	if len(evs) != 1 || evs[0].Actor != slug+"[bot]" {
+		t.Errorf("appended %+v, want one event by %s[bot]", evs, slug)
+	}
+}
+
+// TestAppConversationReach: every comment, review and review comment write is
+// refused on a public repository the App isn't installed on, before anything
+// is looked up. The token has every grant they need.
+func TestAppConversationReach(t *testing.T) {
+	ops := []string{
+		opIssuesCreateComment, opIssuesUpdateComment, opIssuesDeleteComment,
+		opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview, opPullsDismissReview, opPullsDeletePendingReview,
+		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment,
+	}
+	f, apps := newAppWriters(t)
+	f.openToApps(ops...)
+	token := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
+	path := strings.NewReplacer("{owner}/{repo}", world.RepoSite, "{issue_number}", "1", "{pull_number}", "1", "{comment_id}", "1", "{review_id}", "1")
+	tried := 0
+	for _, op := range operations {
+		if !slices.Contains(ops, op.id) {
+			continue
+		}
+		tried++
+		t.Run(op.id, func(t *testing.T) {
+			var r reply
+			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+token, path.Replace(op.path), gateBody(op)) })
+			wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
+		})
+	}
+	if tried != len(ops) {
+		t.Errorf("tried %d of %d operations", tried, len(ops))
+	}
+}
+
+// TestAppConversationRevoked: a grant taken away stops the tokens already
+// made, and what they wrote before replays without them.
+func TestAppConversationRevoked(t *testing.T) {
+	f, apps := newAppWriters(t)
+	f.openToApps(opPullsCreateReview)
+	gate := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
+	onlyAPI := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"api"}}).Token
+	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
+	review := func(token, repo string) reply {
+		return f.send(http.MethodPost, "token:"+token, "/repos/"+repo+"/pulls/1/reviews", `{"body":"x","event":"COMMENT"}`)
+	}
+	for _, token := range []string{gate, critic} {
+		wantStatus(t, review(token, world.RepoShop), http.StatusOK, "")
+	}
+	changed := func(app, repos, pulls string) {
+		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_installation_changed","payload":{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%s],"permissions":{"metadata":"read","contents":"read","pull_requests":%q}}}`, app, repos, pulls))
+	}
+	changed(world.Gate, `"shop"`, "read")
+	changed(world.Mender, `"shop"`, "write") // no longer on acme/api, which its token names
+	wantStatus(t, f.send(http.MethodDelete, "token:"+critic, "/installation/token", ""), http.StatusNoContent, "")
+
+	for _, c := range []struct {
+		name, token, repo string
+		status            int
+		message           string
+	}{
+		{"the permission reduced", gate, world.RepoShop, http.StatusForbidden, "Resource not accessible by integration"},
+		{"the repository deselected", onlyAPI, world.RepoAPI, http.StatusForbidden, "Resource not accessible by integration"},
+		{"the token revoked", critic, world.RepoShop, http.StatusUnauthorized, "Bad credentials"},
+	} {
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() { r = review(c.token, c.repo) })
+		t.Run(c.name, func(t *testing.T) { wantStatus(t, r, c.status, c.message) })
+	}
+
+	var saved bytes.Buffer
+	if err := f.tw.Save(&saved); err != nil {
+		t.Fatal(err)
+	}
+	events := saved.String()
+	if strings.Contains(eventLines(events, "review_submitted"), gate) {
+		t.Error("a review's event holds its token")
+	}
+	clk, err := clock.NewManual(f.tw.ReadClock().Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &saved})
+	if err != nil {
+		t.Fatalf("the replay: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := again.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	var resaved bytes.Buffer
+	if err := again.Save(&resaved); err != nil {
+		t.Fatal(err)
+	}
+	if resaved.String() != events {
+		t.Error("the replay's events differ")
+	}
+}
+
+// eventLines are the saved events of a type.
+func eventLines(saved, typ string) string {
+	var out strings.Builder
+	for line := range strings.Lines(saved) {
+		if strings.Contains(line, `"type":"`+typ+`"`) {
+			out.WriteString(line)
+		}
+	}
+	return out.String()
+}

@@ -46,7 +46,6 @@ type WriterApp struct {
 // WriterApps are the app-writers story's Apps, in the order they are
 // registered. Each is installed on acme for RepoShop and RepoAPI only.
 func WriterApps() []WriterApp {
-	const write = "write"
 	grants := func(checks, contents, pulls string) map[string]string {
 		return map[string]string{"checks": checks, "contents": contents, metadata: read, "pull_requests": pulls}
 	}
