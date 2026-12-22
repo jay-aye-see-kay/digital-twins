@@ -82,10 +82,13 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 
 // reviewPull is the pull request a review mutation writes to, refused
 // where an App's token doesn't reach it, and where the twin doesn't model the
-// write: an archived repository's, and a viewer the owner blocked.
+// write: an App REST can't serve, an archived repository's, and a viewer the owner blocked.
 func (r *Resolver) reviewPull(ctx context.Context, field string, p prproj.Pull) error {
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		if err := r.checkRepoReach(ctx, g, p.Repository, p.NodeID()); err != nil {
+			return err
+		}
+		if err := r.checkCallerWritable(ctx, field, g); err != nil {
 			return err
 		}
 	}

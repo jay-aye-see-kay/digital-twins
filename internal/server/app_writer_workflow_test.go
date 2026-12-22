@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,7 +171,8 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 
 // checkReplay serves the twin's saved events from a second twin, and checks it
 // has the same events in the same order and answers the token's reads alike.
-func checkReplay(t *testing.T, f *fixture, token string, paths []string) {
+// It returns the second.
+func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixture {
 	t.Helper()
 	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
 	again := serveEvents(t, []byte(saved), f.twin.ReadClock().Now)
@@ -183,4 +185,141 @@ func checkReplay(t *testing.T, f *fixture, token string, paths []string) {
 			t.Errorf("GET %s after replay: %d %s\nwas %d %s", path, is.status, is.body, was.status, was.body)
 		}
 	}
+	return again
+}
+
+// TestAppWriterAttribution: a seeded comment, review, thread and reply by two
+// Apps and a person, each the same resource by the same author over REST and
+// GraphQL, to a fresh token as to the first, and after a replay. Believed
+// (docs/app-writers.md#who-wrote-it).
+func TestAppWriterAttribution(t *testing.T) {
+	t.Parallel()
+	f, apps := newAppWriters(t)
+	add := func(actor, typ, payload string) {
+		r := f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1,%s}}`, actor, typ, payload))
+		if r.status != http.StatusOK && r.status != http.StatusCreated {
+			t.Fatalf("append: %d %s", r.status, r.body)
+		}
+	}
+	add("gate[bot]", "issue_comment_posted", `"body":"from gate"`)
+	add("critic[bot]", "issue_comment_posted", `"body":"from critic"`)
+	add(world.Bob, "issue_comment_posted", `"body":"from bob"`)
+	add("gate[bot]", "review_submitted", `"state":"commented","body":"a review","comments":[{"path":"price.go","line":5,"body":"a thread"}]`)
+	first := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
+	thread := inlineComments(f, first)
+	root := thread[len(thread)-1].ID
+	add("critic[bot]", "review_submitted", fmt.Sprintf(`"state":"commented","comments":[{"reply_to":%d,"body":"a reply"}]`, root))
+
+	rest, graph := restAuthors(f, first), graphAuthors(f, first)
+	if !reflect.DeepEqual(rest, graph) {
+		t.Errorf("REST has %+v\nGraphQL has %+v", rest, graph)
+	}
+	by := map[string]string{}
+	for _, a := range rest {
+		by[a.Body] = a.Login
+	}
+	for body, login := range map[string]string{
+		"from gate": "gate", "from critic": "critic", "from bob": world.Bob, "a review": "gate", "a thread": "gate", "a reply": "critic",
+	} {
+		if by[body] != login {
+			t.Errorf("%q is by %q, want %q", body, by[body], login)
+		}
+	}
+	fresh := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
+	if r := f.do(http.MethodDelete, "/installation/token", first, ""); r.status != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", r.status, r.body)
+	}
+	if got := restAuthors(f, fresh); !reflect.DeepEqual(got, rest) {
+		t.Errorf("a fresh token reads %+v\nthe first read %+v", got, rest)
+	}
+	if got := graphAuthors(f, fresh); !reflect.DeepEqual(got, graph) {
+		t.Errorf("a fresh token asks %+v\nthe first asked %+v", got, graph)
+	}
+	again := checkReplay(t, f, fresh, []string{
+		shopConversation, "/repos/acme/shop/issues/comments", "/repos/acme/shop/issues/1/timeline", shopPull + "/reviews", shopPull + "/comments",
+	})
+	if got := graphAuthors(again, fresh); !reflect.DeepEqual(got, graph) {
+		t.Errorf("the replay asks %+v\nwant %+v", got, graph)
+	}
+}
+
+const shopConversation = "/repos/" + world.RepoShop + "/issues/1/comments"
+
+// An authored thing is a comment, a review or a review comment, with GraphQL's
+// login: a bot's without [bot].
+type authored struct{ ID, Body, Kind, Login, Association string }
+
+type restAuthored struct {
+	ID          int64
+	NodeID      string `json:"node_id"`
+	Body        string
+	User        struct{ Login, Type string }
+	Association string `json:"author_association"`
+}
+
+func inlineComments(f *fixture, token string) []restAuthored {
+	f.t.Helper()
+	var out []restAuthored
+	readerDecode(f.t, f.do(http.MethodGet, shopPull+"/comments", token, ""), http.StatusOK, &out)
+	if len(out) == 0 {
+		f.t.Fatal("no review comments")
+	}
+	return out
+}
+
+// restAuthors are the pull request's comments, reviews and review comments
+// over REST, sorted.
+func restAuthors(f *fixture, token string) []authored {
+	f.t.Helper()
+	all := inlineComments(f, token)
+	for _, path := range []string{shopConversation, shopPull + "/reviews"} {
+		var some []restAuthored
+		readerDecode(f.t, f.do(http.MethodGet, path, token, ""), http.StatusOK, &some)
+		all = append(all, some...)
+	}
+	out := make([]authored, len(all))
+	for i, a := range all {
+		out[i] = authored{a.NodeID, a.Body, a.User.Type, strings.TrimSuffix(a.User.Login, "[bot]"), a.Association}
+	}
+	return sortAuthored(out)
+}
+
+// graphAuthors are restAuthors over GraphQL.
+func graphAuthors(f *fixture, token string) []authored {
+	f.t.Helper()
+	type node struct {
+		ID, Body, AuthorAssociation string
+		Author                      struct {
+			Kind  string `json:"__typename"`
+			Login string
+		}
+	}
+	type nodes struct{ Nodes []node }
+	var data struct {
+		Repository struct {
+			PullRequest struct {
+				Comments, Reviews nodes
+				ReviewThreads     struct{ Nodes []struct{ Comments nodes } }
+			}
+		}
+	}
+	const who = `id body authorAssociation author { __typename login }`
+	syncQueryAs(f.t, f, token, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) {
+		comments(first: 50) { nodes { `+who+` } } reviews(first: 50) { nodes { `+who+` } }
+		reviewThreads(first: 50) { nodes { comments(first: 50) { nodes { `+who+` } } } } } } }`, nil, &data)
+	pr := data.Repository.PullRequest
+	all := slices.Concat(pr.Comments.Nodes, pr.Reviews.Nodes)
+	for _, th := range pr.ReviewThreads.Nodes {
+		all = append(all, th.Comments.Nodes...)
+	}
+	out := make([]authored, len(all))
+	for i, a := range all {
+		out[i] = authored{a.ID, a.Body, a.Author.Kind, a.Author.Login, a.AuthorAssociation}
+	}
+	return sortAuthored(out)
+}
+
+func sortAuthored(all []authored) []authored {
+	slices.SortFunc(all, func(a, b authored) int { return strings.Compare(a.ID, b.ID) })
+	return all
 }

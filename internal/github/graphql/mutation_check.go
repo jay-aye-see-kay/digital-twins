@@ -100,14 +100,24 @@ func (r *Resolver) checkRepoReach(ctx context.Context, g *orgproj.Grant, repo or
 	return integrationForbidden()
 }
 
-// checkAppWritable matches REST's preflight for run and suite writes whose
-// results must render an App body. Do not append a run or suite REST can't
-// serve, even if the mutation's selection doesn't ask for the App.
+// checkAppWritable matches REST's preflight for writes whose results must
+// render an App body. Do not append a run, suite or comment REST can't serve, even if the mutation's selection doesn't ask for the App.
 func checkAppWritable(field string, app orgproj.App) error {
 	if app.URL == nil || app.Permissions == nil {
 		return notImplementedArg("Mutation." + field + " with an App registered without its homepage or permissions")
 	}
 	return nil
+}
+
+// checkCallerWritable is checkAppWritable for the calling token's App: a
+// comment, review or thread mutation asks it once the token's grant and reach
+// are known, as REST refuses the same write before appending.
+func (r *Resolver) checkCallerWritable(ctx context.Context, field string, g *orgproj.Grant) error {
+	app, err := r.reader.AppBySlug(ctx, g.App)
+	if err != nil {
+		return fmt.Errorf("twin: the writing App: %w", err)
+	}
+	return checkAppWritable(field, app)
 }
 
 // checkRefusals are a check mutation's answers to the domain's refusals.

@@ -256,7 +256,7 @@ The conversation on the PR itself, as on an issue.
 | Parent, URLs | `pullRequest`, `url` | `issue_url`, `html_url`, `url` |
 | Reactions | `reactions`, `reactionGroups` | `reactions` (a rollup, see [reactions](#reactions)) |
 
-Not implemented: `isMinimized`, `pin`, `performed_via_github_app`, edits history, `viewerCan*`. Endpoints: GraphQL `PullRequest.comments(first, after, orderBy)` (`IssueCommentOrder`, `CREATED_AT`); REST `GET /repos/{o}/{r}/issues/{n}/comments?since` and the repository-wide `GET /repos/{o}/{r}/issues/comments?sort&direction&since` (which includes comments on issues), `GET .../issues/comments/{id}`. Order: ascending by ID on both (documented, observed); cursors `[databaseId]`. REST `since` filters on `updated_at` (believed).
+REST's `performed_via_github_app` names a bot's App ([App writers](app-writers.md#who-wrote-it)). Not implemented: `isMinimized`, `pin`, edits history, `viewerCan*`. Endpoints: GraphQL `PullRequest.comments(first, after, orderBy)` (`IssueCommentOrder`, `CREATED_AT`); REST `GET /repos/{o}/{r}/issues/{n}/comments?since` and the repository-wide `GET /repos/{o}/{r}/issues/comments?sort&direction&since` (which includes comments on issues), `GET .../issues/comments/{id}`. Order: ascending by ID on both (documented, observed); cursors `[databaseId]`. REST `since` filters on `updated_at` (believed).
 
 ## Reviews
 

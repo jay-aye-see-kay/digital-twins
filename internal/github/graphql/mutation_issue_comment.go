@@ -57,7 +57,7 @@ func (r *Resolver) commentOfNode(ctx context.Context, id string) (prproj.IssueCo
 }
 
 // appMayComment refuses a comment write by an App's token where it doesn't
-// reach the repository, and on a plain issue: FORBIDDEN without issues=write
+// reach the repository, by an App REST can't serve, and on a plain issue: FORBIDDEN without issues=write
 // (pull_requests covers a pull request's conversation only), and with it not
 // implemented (docs/app-writers.md#refusals; believed). id is the node the
 // mutation named. A person's write passes.
@@ -75,7 +75,7 @@ func (r *Resolver) appMayComment(ctx context.Context, field, id string, repoID i
 	}
 	switch {
 	case !plain:
-		return nil
+		return r.checkCallerWritable(ctx, field, g)
 	case !issuesWrite.Permits(g.Permissions):
 		return integrationForbidden()
 	}

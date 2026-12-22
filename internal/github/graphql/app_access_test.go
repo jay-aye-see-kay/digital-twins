@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -68,7 +69,7 @@ func (f *fixture) shopThread() string {
 // #refusals; believed).
 func TestAppConversationAccessGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme"}}
+	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
 {"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
@@ -111,23 +112,74 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) { wantRefused(t, f, "token:"+c.token, c.field, c.input, c.typ, c.message) })
 	}
-	// An accepted write is judged by its event: the payloads are cards 153's
-	// and 157's.
-	for _, c := range []struct{ name, token, field, input, actor string }{
-		{"a comment", full, "addComment", comment(pull), world.Gate},
-		{"a comment with issues alone", "filer-token", "addComment", comment(pull), "filer"},
-		{"through the other installation", elsewhere, "addComment", comment(portal), world.Gate},
-		{"a review", critic, "addPullRequestReview", review(pull), world.Critic},
-		{"resolving with contents write", mender, "resolveReviewThread", resolve, world.Mender},
+	// An accepted write is judged by its event and who its payload says wrote
+	// it; a resolution by its event alone, as resolvedBy is card 157's.
+	const author = `{ id author { __typename login } }`
+	for _, c := range []acceptedWrite{
+		{"a comment", full, "addComment", comment(pull), world.Gate, `commentEdge { node ` + author + ` }`, world.Owner},
+		{"a comment with issues alone", "filer-token", "addComment", comment(pull), "filer", `commentEdge { node ` + author + ` }`, world.Owner},
+		{"through the other installation", elsewhere, "addComment", comment(portal), world.Gate, `commentEdge { node ` + author + ` }`, world.Frank},
+		{"a review", critic, "addPullRequestReview", review(pull), world.Critic, `pullRequestReview ` + author, world.Owner},
+		{"resolving with contents write", mender, "resolveReviewThread", resolve, world.Mender, `clientMutationId`, ""},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			evs := twintest.Appended(t, f.tw, func() {
-				f.ask("token:"+c.token, fmt.Sprintf(`mutation { %s(input: {%s}) { clientMutationId } }`, c.field, c.input))
-			})
-			if len(evs) != 1 || evs[0].Actor != c.actor+"[bot]" || (c.token != "filer-token" && evs[0].Installation == 0) {
-				t.Errorf("appended %+v, want one event by %s[bot] through its installation", evs, c.actor)
-			}
-		})
+		t.Run(c.name, func(t *testing.T) { wantAccepted(t, f, c) })
+	}
+}
+
+// acceptedWrite is a mutation an App may make: the App whose bot acts, what
+// to select of the payload, and who reads the node back ("" for no node).
+type acceptedWrite struct{ name, token, field, input, actor, selection, reader string }
+
+func wantAccepted(t *testing.T, f *fixture, c acceptedWrite) {
+	t.Helper()
+	var r reply
+	evs := twintest.Appended(t, f.tw, func() {
+		r = f.ask("token:"+c.token, fmt.Sprintf(`mutation { %s(input: {%s}) { %s } }`, c.field, c.input, c.selection))
+	})
+	if c.reader != "" {
+		wantAuthoredNode(t, f, r, c.field, c.reader, c.actor)
+	}
+	if len(evs) != 1 || evs[0].Actor != c.actor+"[bot]" || (c.token != "filer-token" && evs[0].Installation == 0) {
+		t.Errorf("appended %+v, want one event by %s[bot] through its installation", evs, c.actor)
+	}
+}
+
+// wantAuthoredNode asserts a write's payload has a node by the App's bot,
+// which another viewer then reads alike.
+func wantAuthoredNode(t *testing.T, f *fixture, r reply, field, reader, slug string) {
+	t.Helper()
+	payload := obj(obj(r.Data)[field])
+	node := obj(payload["pullRequestReview"])
+	if edge := obj(payload["commentEdge"]); edge != nil {
+		node = obj(edge["node"])
+	}
+	want := map[string]any{"__typename": "Bot", "login": slug}
+	if len(r.Errors) != 0 || !reflect.DeepEqual(node["author"], any(want)) {
+		t.Fatalf("written by %v, want %v: %s", node["author"], want, r.Raw)
+	}
+	read := f.ask(reader, fmt.Sprintf(`{ node(id: %q) { ... on IssueComment { id author { __typename login } } ... on PullRequestReview { id author { __typename login } } } }`, node["id"]))
+	if len(read.Errors) != 0 || !reflect.DeepEqual(obj(read.Data)["node"], any(node)) {
+		t.Errorf("read back as %s, want %v", read.Raw, node)
+	}
+}
+
+// TestAppUnrenderableGraphQL: an App REST can't serve writes no comment, review or
+// thread over GraphQL either, as TestAppUnrenderable says of REST.
+func TestAppUnrenderableGraphQL(t *testing.T) {
+	t.Parallel()
+	f, _ := newAppWriters(t)
+	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
+{"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"all","permissions":{"contents":"write","pull_requests":"write","metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
+	f.openToApps("addComment", "addPullRequestReview", "resolveReviewThread")
+	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
+	for field, in := range map[string]string{
+		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
+		"addPullRequestReview": fmt.Sprintf(`pullRequestId: %q, body: "x", event: COMMENT`, pull),
+		"resolveReviewThread":  fmt.Sprintf(`threadId: %q`, f.shopThread()),
+	} {
+		wantRefused(t, f, "token:blank-token", field, in, typeNotImplemented,
+			"not implemented: Mutation."+field+" with an App registered without its homepage or permissions")
 	}
 }
 

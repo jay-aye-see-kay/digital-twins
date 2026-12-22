@@ -38,6 +38,9 @@ type exchange struct {
 	// (refuseMedia).
 	unsupportedMedia string
 	version          Version
+	// appUnrenderable says the caller is an App whose object can't be served,
+	// on a write to a pull request's conversation (installationGate).
+	appUnrenderable bool
 	// api is the origin the twin was reached on, such as http://127.0.0.1:8080:
 	// GitHub puts api.github.com in its URLs, and a consumer that follows a
 	// Link or a url must come back to the twin.

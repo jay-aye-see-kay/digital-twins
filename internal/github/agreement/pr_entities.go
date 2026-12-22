@@ -252,7 +252,7 @@ var commentOnlyREST = []reasoned{
 	{"*_url", "API URLs"},
 	{"_links", "REST's links, the URLs again"},
 	{"reactions", "compared as counts"},
-	{"performed_via_github_app", "documented constant: no App comments through the API"},
+	{"performed_via_github_app", "REST alone has it: the App of a bot's comment, null for a person's (tested in internal/github/rest)"},
 	{"pin", "compared by the pinned columns"},
 	{"is_copilot_code_review", "documented constant: no Copilot reviews"},
 	{"copilot_code_review_*", "documented constants: no Copilot reviews"},

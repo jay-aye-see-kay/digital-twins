@@ -74,6 +74,9 @@ func (s *service) eventObj(ctx context.Context, x *exchange, ev prproj.IssueEven
 	if (ev.Kind == eventAssigned || ev.Kind == eventUnassigned) && !timeline {
 		actor = *ev.User
 	}
+	// performed_via_github_app is null for a bot's event too, a dismissal's
+	// included, where the same bot's comment names its App (observed on public
+	// repositories in both versions, 2026-12-22: docs/app-writers.md#public-observations).
 	o := newObj().
 		set("id", ev.ID).set("node_id", ev.NodeID()).set("url", x.eventURL(ev)).set("actor", x.simpleUser(actor.Actor)).
 		set("event", ev.Kind).set("commit_id", commitID).set("commit_url", commitURL).

@@ -151,8 +151,9 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 // or outside the repositories it was narrowed to: orgproj.Grant.Reaches) is
 // a 404, as one it can't see, and a write to a public one the 403. A
 // conversation write (conversationWrite) also needs the repository to be one
-// a selected installation covers (orgproj.Reader.GrantCovers). It reports
-// whether it answered.
+// a selected installation covers (orgproj.Reader.GrantCovers), and an App
+// REST can serve: commandEvent refuses one it can't, once the operation's own
+// checks have passed. It reports whether it answered.
 //
 // Lists across repositories need nothing here: the projection reads as the
 // token (orgproj.AccessKey), so they list only what it reaches (security
@@ -179,6 +180,12 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
 			return true
 		}
+		app, err := h.reader.AppBySlug(r.Context(), g.App)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			return true
+		}
+		x.appUnrenderable = !renderable(app) // commandEvent refuses it
 	}
 	switch {
 	case err != nil || reaches:
@@ -252,9 +259,8 @@ func repoOfPath(template, path string) (string, string, bool) {
 //     creator's grant. Not implemented, with the permission.
 //   - A user's own (/user/... and an invitee's answer) refuse any
 //     installation token.
-//   - An issue's (card 091): prdomain has no bot actors, and an App's issue
-//     carries performed_via_github_app, which the twin doesn't serve. Not
-//     implemented, with the permission. When they are allowed: update, lock
+//   - An issue's (card 091): an App's isn't modelled, and an issue a bot
+//     opened isn't served (issueObj). Not implemented, with the permission. When they are allowed: update, lock
 //     and unlock accept pull_requests=write, and already answer a plain
 //     issue's write with that alone 403 (plainIssueWriteHidden, review
 //     fixes for 091).

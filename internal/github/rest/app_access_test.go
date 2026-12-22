@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -44,14 +45,14 @@ func (f *fixture) openToApps(ops ...string) {
 }
 
 // filer is an App with issues:write and no pull_requests, on acme/shop.
-const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme"}}
+const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
 {"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
 
 // TestAppConversationAccess: which tokens may comment on and review which
 // pull requests, once those writes are open to Apps
 // (docs/app-writers.md#grants and #refusals; believed). An accepted write is
-// judged by its event: a bot's comment can't be rendered until card 153.
+// judged by its event and its answer, which a later read by a person repeats.
 func TestAppConversationAccess(t *testing.T) {
 	f, apps := newAppWriters(t)
 	f.append(filer)
@@ -106,8 +107,42 @@ func TestAppConversationAccess(t *testing.T) {
 				wantStatus(t, r, c.status, c.message)
 				return
 			}
-			wantBotEvent(t, twintest.Appended(t, f.tw, func() { write() }), c.actor)
+			var r reply
+			wantBotEvent(t, twintest.Appended(t, f.tw, func() { r = write() }), c.actor)
+			wantWritten(t, f, r, c.path == comment, c.actor)
 		})
+	}
+}
+
+// wantWritten asserts an accepted write's answer: made by the App's bot, and
+// the same body its owner then reads. Only a comment names the App.
+func wantWritten(t *testing.T, f *fixture, r reply, comment bool, slug string) {
+	t.Helper()
+	if r.Status != http.StatusCreated && r.Status != http.StatusOK {
+		t.Fatalf("an accepted write: %d %s", r.Status, r.Raw)
+	}
+	got := r.object(t)
+	if user := sub(t, got, "user"); user["login"] != slug+"[bot]" || user["type"] != "Bot" {
+		t.Errorf("written by %v, want %s[bot]", user, slug)
+	}
+	var path string
+	if comment {
+		if app := sub(t, got, "performed_via_github_app"); app["slug"] != slug {
+			t.Errorf("performed via %v, want %s", app["slug"], slug)
+		}
+		path = strings.TrimPrefix(str(t, got, "url"), "http://twin.test")
+	} else {
+		if _, has := got["performed_via_github_app"]; has {
+			t.Error("a review has performed_via_github_app")
+		}
+		path = strings.TrimPrefix(str(t, got, "pull_request_url"), "http://twin.test") + fmt.Sprintf("/reviews/%d", num(t, got, "id"))
+	}
+	reader := world.Owner
+	if strings.Contains(path, world.RepoPortal) {
+		reader = world.Frank
+	}
+	if read := f.get(reader, path); read.Status != http.StatusOK || !reflect.DeepEqual(read.object(t), got) {
+		t.Errorf("GET %s: %d %s\nwas written as %s", path, read.Status, read.Raw, r.Raw)
 	}
 }
 

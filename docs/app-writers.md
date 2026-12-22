@@ -2,7 +2,7 @@
 
 > The contract for pull request automation by a GitHub App's installation token: which writes, with which grants, what they answer, what is refused by name, how sure we are, and which card builds each (cards 150 to 158).
 
-This is a plan, not a list of what works. Today the check writes, commit statuses and some repository administration are open to an App. **Every comment, review and thread write below is refused**: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). Cards 150 to 152 enabled nothing: 152 built the checks of [grant and reach](#what-the-code-does-now) that the writes will pass through.
+This is a plan, not a list of what works. Today the check writes, commit statuses and some repository administration are open to an App. **Every comment, review and thread write below is refused**: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). Cards 150 to 153 enabled nothing: 152 built the checks of [grant and reach](#what-the-code-does-now) that the writes will pass through, and 153 [renders what a bot wrote](#who-wrote-it).
 
 Out of scope: user-to-server tokens, an App's own administration, plain issue writes, pull request creation and editing, merging by an App, reactions, pins, minimizing, auto-merge.
 
@@ -36,6 +36,7 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | `orgproj.Reader.GrantCovers` ([read_token.go](../internal/projection/orgproj/read_token.go)) | Is the repository one the token was narrowed to, and one its installation covers now, a **selected** one included? | The token and its installation |
 | … in REST: `installationGate` ([apps_auth.go](../internal/github/rest/apps_auth.go)) | For every operation in `conversationWrite`, before the handler runs |  |
 | … in GraphQL: `checkRepoReach` ([mutation_check.go](../internal/github/graphql/mutation_check.go)) | From `appMayComment` for comments, `reviewPull` for reviews, review comments and threads, once the subject is found |  |
+| `renderable` (REST: noted by `installationGate`, refused by `commandEvent`), `checkCallerWritable` (GraphQL: from `appMayComment` and `reviewPull`) | Can REST serve the App, with a homepage and permissions? If not, unsupported, before anything is appended | The token's App |
 | `plainIssueComment` (REST), `appMayComment` (GraphQL) | Is it a plain issue? Without `issues:write`, no-grant; with it, unsupported | The token |
 | `commentAccess`, `reviewAccess`, `threadAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
 | `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, and is it the actor's App's? | The event |
@@ -173,19 +174,21 @@ Whatever 156 supports, one function must decide it for both callers, and a refus
 
 ## Who wrote it
 
-Card 153 renders these. The App comes from the event's actor, never from whoever is reading.
+Built by card 153. The App comes from the event's actor, never from whoever is reading.
 
 | Field | Comment | Review | Review comment | Sure |
 | --- | --- | --- | --- | --- |
 | REST `user` | `slug[bot]`, `type: Bot`, `BOT_` node ID | same | same | O; built |
 | GraphQL `author` | `Bot`, login `slug`, page `/apps/slug` | same | same | O; built |
 | `performed_via_github_app` | The App: `id`, `slug`, `client_id`, `node_id`, `owner`, `name`, `description`, `external_url`, `html_url`, times, `permissions`, `events`; no `installations_count` | **Omitted** | **Omitted** | D for the schemas in both versions; O for the contents and the omissions |
+| … on REST's issue events and timeline | A `commented` item: the App, as the comment | A `reviewed` item: **omitted**. A `review_dismissed` event: **`null`**, as every event | A `line-commented` item's comments: **omitted** | O; the schemas allow either on an event |
 | `author_association` | `NONE`, or `CONTRIBUTOR` with commits | same | same | O; built (`read_assoc.go`) |
 
 - A comment by a person has `performed_via_github_app: null`. A user-to-server token would make it an App's; those are out of scope.
-- A bot's comment now makes `issues/list-comments`, the repository's comment list and the timeline 501 for everyone, humans included.
-- REST's issue events have the field too, and the twin always sends `null` (`eventObj`, [rep_issue_event.go](../internal/github/rest/rep_issue_event.go)). For a bot's `review_dismissed` that is a silent wrong value. 153 sends the App or refuses; 155 depends on it.
-- Whether another viewer sees a **private** App's object there is U: the Apps observed are public. Check runs already show theirs to every reader of the repository. 153 does the same (I) and says so.
+- **An event's `null` is right.** Card 150 took a bot's `review_dismissed` with a null App for a wrong value. GitHub sends exactly that, on pull requests where the same bot's comments name their App ([what was seen](#public-observations)). The actor says which bot it was.
+- An App registered without its homepage or permissions has no object to send. Its writes are refused; a comment a seed gives it makes the lists that hold it 501, naming the reason.
+- An issue a bot opened is still 501 ([backlog](../tasks/backlog/bot-opened-issues.md)).
+- Whether another viewer sees a **private** App's object there is U: the Apps observed are public. The twin shows it to every reader of the comment (I), as check runs do theirs.
 - `github-actions[bot]` reads the same way with its own App (O). Don't derive other Apps' rules from it: whether Actions may approve is a setting of its own.
 - An installation isn't a member. What it sees as the association of a **private member** is U ([association](../tasks/backlog/installation-review-association.md)); leave the rule alone.
 
@@ -219,7 +222,7 @@ So 155 to 158 need a second writer with `contents:write`: `mender`.
 | --- | --- | --- |
 | 151 | Built: the [`app-writers` story](base-world.md#app-writers) has the grants above (`gate`), a `contents:write` variant (`mender`), a second App (`critic`) and a read-only control (`watcher`) | Make tokens with `apptest`, not `token_issued`: a fixed token that names no installation is the bot's first |
 | 152 | Built: the grant and reach checks on both APIs and in the domain, and the plain issue guard | [How to test a write before enabling it](#what-the-code-does-now) |
-| 153 | [Who wrote it](#who-wrote-it) | Check the App can be rendered **before** appending |
+| 153 | Built: [who wrote it](#who-wrote-it), and the refusal of an App that can't be rendered | Nothing to call: a REST operation in `conversationWrite`, or a mutation through `appMayComment` or `reviewPull`, has it |
 | 154 | [Marker comments](#marker-comments) | Three `botWrites` and three `mutationWrites` rows |
 | 155 | [Reviews](#reviews) | `COMMENT` everywhere; verdicts and dismissals only with `contents:write` and no review rule. A pending review's body can't be edited, for people either: submit with the new body |
 | 156 | [Who a verdict counts for](#who-a-verdict-counts-for) | Merge attempts are a **person's**: an App's merge stays unmodelled |
@@ -233,6 +236,7 @@ Tests that pin today's refusals move with the rows: `writeAsEverything` ([write_
 Read-only on 2026-12-22, about 02:50 to 03:05 UTC. REST comment lists as an anonymous viewer; the rest through `gh`. Public repositories only, no bodies copied. Settings, installations and when a grant changed are unknown.
 
 - **Attribution.** The latest 100 conversation comments of `cli/cli` and of `vercel/next.js`, and review comments and reviews of the latter: every bot comment had `performed_via_github_app` set, and the review comments and reviews inspected had no such key. Associations were `CONTRIBUTOR` or `NONE`.
+- **Attribution, again** (card 153, the same day, 04:13 to 04:18 UTC, through `gh` as an ordinary user, in both REST versions). 400 recent issue events in each of `vercel/next.js`, `cli/cli`, `kubernetes/kubernetes`, `home-assistant/core` and `microsoft/vscode`: every event whose actor was a bot had `performed_via_github_app: null`, by at least a dozen Apps and of kinds that include `labeled`, `closed`, `review_requested` and `review_dismissed`. Two `vercel/next.js` pull requests with dismissals by `vercel[bot]` read the same from the single event, the issue's events and the timeline, while that bot's `commented` items named its App and its `reviewed` items had no key. The few events with an App there were a person's or organisation's, by way of Copilot. Issues and pull requests a bot opened had `null` too.
 - **Verdicts.** 320 pull requests, found by searching for 13 known review Apps, whose latest opinionated reviews were all by bots:
 
   | Bots' standing reviews | `authorCanPushToRepository` | `reviewDecision` | Pull requests |

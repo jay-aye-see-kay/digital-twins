@@ -352,13 +352,28 @@ func (s *service) reactions(ctx context.Context, v auth.Viewer, issueID int64, s
 	return o, nil
 }
 
-// issueComment is an issue comment, on a plain issue or a pull request. A comment by an App's
-// bot was made through the App, which GitHub names in
-// performed_via_github_app; the twin doesn't serve the App's object yet, so
-// that comment is not implemented rather than a null that says no App.
+// commentApp is a comment's performed_via_github_app: the App whose bot wrote
+// it, whoever is reading, and null for a person's (observed on public
+// repositories, 2026-12-22). Every reader of the comment sees a private App
+// too, as on a check run (believed). A review and a review comment have no
+// such key at all, and an issue's event has it null even for a bot's
+// (docs/app-writers.md#who-wrote-it).
+func (s *service) commentApp(ctx context.Context, x *exchange, author orgproj.Account) (any, error) {
+	if author.Kind != orgproj.KindBot {
+		return nil, nil //nolint:nilnil // null: no App
+	}
+	a, err := s.reader.AppByID(ctx, author.ID) // a bot has its App's ID
+	if err != nil {
+		return nil, fmt.Errorf("the comment's App: %w", err)
+	}
+	return s.appObj(x, a, nil)
+}
+
+// issueComment is an issue comment, on a plain issue or a pull request.
 func (s *service) issueComment(ctx context.Context, x *exchange, v auth.Viewer, c prproj.IssueComment) (*obj, error) {
-	if c.Author.Kind == orgproj.KindBot {
-		return nil, x.notImplemented("performed_via_github_app on an App's comment")
+	app, err := s.commentApp(ctx, x, c.Author)
+	if err != nil {
+		return nil, err
 	}
 	api := fmt.Sprintf("%s/issues/comments/%d", x.repoAPI(c.Repo), c.ID)
 	reactions, err := s.reactions(ctx, v, c.IssueRef.ID, prdomain.OnIssueComment, c.ID, api)
@@ -380,7 +395,7 @@ func (s *service) issueComment(ctx context.Context, x *exchange, v auth.Viewer, 
 		set("user", x.simpleUser(c.Author.Actor)).
 		set("created_at", timestamp(c.CreatedAt)).set("updated_at", timestamp(c.UpdatedAt)).
 		set("issue_url", x.issueAPI(c.IssueRef)).set("author_association", string(c.AuthorAssociation)).
-		set("performed_via_github_app", nil).set("reactions", reactions).
+		set("performed_via_github_app", app).set("reactions", reactions).
 		set("pin", x.commentPin(c)).set("minimized", commentMinimized(c)), nil
 }
 

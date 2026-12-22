@@ -54,11 +54,16 @@ func (s *service) jwtApp(ctx context.Context) (orgproj.App, error) {
 	return a, nil
 }
 
+// unrenderableApp names an App appObj can't serve.
+const unrenderableApp = "an App registered without its homepage or permissions"
+
+func renderable(a orgproj.App) bool { return a.URL != nil && a.Permissions != nil }
+
 // appObj is the integration body: the App as GitHub shows it. count is
 // installations_count, sent only to the App itself (nil leaves it out).
 func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
-	if a.URL == nil || a.Permissions == nil {
-		return nil, x.notImplemented("an App registered without its homepage or permissions")
+	if !renderable(a) {
+		return nil, x.notImplemented(unrenderableApp)
 	}
 	perms := newObj()
 	for _, name := range sortedKeys(a.Permissions) {

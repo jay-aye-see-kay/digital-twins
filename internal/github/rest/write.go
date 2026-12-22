@@ -165,6 +165,9 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	if !x.writeGated {
 		return eventlog.Event{}, fmt.Errorf("%w: %s", errUngated, x.op.id)
 	}
+	if x.appUnrenderable {
+		return eventlog.Event{}, x.notImplemented(unrenderableApp) // before appending what no read could serve
+	}
 	c := x.cred // the event names the token's installation (Writer)
 	if c.Viewer != v {
 		c = auth.Credential{Viewer: v}

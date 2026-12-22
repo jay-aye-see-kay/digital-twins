@@ -101,7 +101,7 @@ The REST reads that served pull requests as issues serve plain issues too (card 
 | `type` | The issue's type as `orgs/list-issue-types` serves it, null for none and on a pull request | Modelled (card 091) |
 | `pinned_comment` | null, or the pinned comment as `issues/get-comment` gives it (card 094) | Modelled. Null is captured on every issue; the pinned body is believed from the description's `nullable-issue-comment` |
 | `issue_field_values` | `[]` (`issueFieldValues`) | Constant: no issue fields |
-| `performed_via_github_app` | null; an issue an App's bot opened is not implemented, as an App's comment is | Constant |
+| `performed_via_github_app` | null; an issue an App's bot opened is not implemented ([backlog](../tasks/backlog/bot-opened-issues.md)) | Constant |
 
 `open_issues` and `open_issues_count` count open plain issues and pull requests, and a milestone's `open_issues` and `closed_issues` count both kinds (`open_issues` observed to count pull requests on `cli/cli`; plain issues believed, from GitHub's docs).
 
@@ -113,7 +113,7 @@ The REST reads that served pull requests as issues serve plain issues too (card 
 - **Who.** Anyone who can read the repository opens an issue, its facets kept only for triage; the author or write edits; the author or triage closes and reopens; write locks. A viewer who can see the issue but may not change it gets 403 "Must have admin rights to Repository." (captured: charlie, 047 and 088); anonymous 401; one who can't see it 404.
 - **Bodies.** GitHub answers some bodies before its schema does (`issueBodyRule`): a `state` that is neither `open` nor `closed` is ignored (049); a `state_reason` outside its enum is 422 "Please specify a valid state reason." (072); a `lock_reason` outside its enum, or a title neither a string nor a number, is GitHub's schema error (079, 026). `state_reason` without `state` changes nothing. A 422's `errors` keep GitHub's key order: a create's blank title `{message, value, resource, field, code}`, an update's empty title `missing_field`, a milestone the repository lacks `{value, resource, field, code}`, an unassignable assignee a create's message naming them and an update's first login as the value.
 - **Locks.** Locking a locked issue answers 204 and keeps the first reason (captured: 080); unlocking an unlocked one 204 (084).
-- **Not implemented** (501): `status`, `issue_field_values`, `parent_issue_id`, `duplicate_issue_id`, a suggested type, label or assignee, `title: null`, `assignee` in 2026-03-10 (it is gone from that version), and every write by an App's installation token (`botWrites`: prdomain has no bot actors, and an App's issue carries `performed_via_github_app`).
+- **Not implemented** (501): `status`, `issue_field_values`, `parent_issue_id`, `duplicate_issue_id`, a suggested type, label or assignee, `title: null`, `assignee` in 2026-03-10 (it is gone from that version), and every write by an App's installation token (`botWrites`).
 - **Believed.** `has_issues: false` answers a plain issue's write 410 "Issues are disabled for this repo" and an archived repository 403 (`issueWritable`); the X-Accepted-GitHub-Permissions lines.
 
 ## REST against GraphQL
@@ -252,6 +252,8 @@ Card 099: `issues/list-events`, `get-event`, `list-events-for-repo` and `list-ev
 | `transferred` | `issue_transferred` | recorded, answered not implemented (shape unknown) |
 
 **Not implemented.** `referenced` and `connected` (need a commit message and a linked pull request: milestone 3 and 4), `marked_as_duplicate`, `unmarked_as_duplicate` (no cause: card 097's unmark writes only the reason), `cross-referenced` (believed from a `#N` or URL; no capture; the timeline of an issue other text refers to is not detected yet), and the timeline of a pull request with review threads ([card 128](domain-pull-requests.md#the-timeline) serves the rest of a pull request's timeline). An anonymous caller's lists of events are not implemented (only a single event's 404 and the timeline were captured). A single event is 404 to an anonymous caller. A list pages by offset with a `Link` over `/repositories/{id}/...`.
+
+**`performed_via_github_app`** is null on every event, a bot's included; a bot's `commented` item in the timeline names its App ([observed](app-writers.md#who-wrote-it)).
 
 **Declared differences** (`declarations_099_events.go`): GitHub stamps some events later than the write; the lists differ by bravo's refused writes' events and an `unsubscribed` by admin no request explains; admin's events are hidden from charlie and anonymous readers.
 
