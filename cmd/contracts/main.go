@@ -30,7 +30,7 @@ func (c contract) location() (dir, test string) {
 // name so deleting or skipping one cannot silently improve the report.
 func registry() []contract {
 	const pagination = "https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api"
-	return []contract{
+	return append([]contract{
 		{"Ingestion as a user", "TestReadOnlyIngestionWorkflow/user", pagination, "Offline seeded world; pagination under change is believed, not captured."},
 		{"Ingestion as an installation", "TestReadOnlyIngestionWorkflow/installation", pagination, "Offline seeded world; pagination under change is believed, not captured."},
 		{"Open a pull request", "TestConsumerOpensPullRequest", "https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request", "Same-repository branch, read back through REST and GraphQL; not issue conversion or App writes."},
@@ -82,6 +82,38 @@ func registry() []contract {
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
+	}, reviewGate()...)
+}
+
+// reviewGate is the App writers' example (docs/app-writers.md#a-review-gate):
+// the workflow's steps in order, then what it is refused.
+func reviewGate() []contract {
+	const (
+		docs     = "https://docs.github.com/en/"
+		believed = " Offline and believed: no recording has an App writing this."
+		refused  = " Refused, appending nothing."
+	)
+	return []contract{
+		{"Review gate: read the pull request", "TestAppReviewGate/reads-the-pull-request", docs + "rest/apps/apps#create-an-installation-access-token-for-an-app", "A JWT exchanged for an installation token; the pull request, its files and its diff. The two branch rules are set through /_twin." + believed},
+		{"Review gate: start a check run", "TestAppReviewGate/starts-a-check", docs + "rest/checks/runs#create-a-check-run", "In progress on the head, with checks:write." + believed},
+		{"Review gate: keep one marker comment", "TestAppReviewGate/posts-one-marker", docs + "rest/issues/comments#create-an-issue-comment", "Found by author and body, then edited: GitHub has no upsert. One writer, no races." + believed},
+		{"Review gate: review with an inline comment", "TestAppReviewGate/reviews-with-a-comment", docs + "rest/pulls/reviews#create-a-review-for-a-pull-request", "A COMMENT review with pull_requests:write; it decides nothing." + believed},
+		{"Review gate: approve and complete the check", "TestAppReviewGate/approves-and-completes-the-check", docs + "repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging", "An approval counts by its installation's contents:write: GitHub's docs don't mention Apps, so this is inferred. The merges tried are a person's." + believed},
+		{"Review gate: return after a push", "TestAppReviewGate/sees-a-push", docs + "repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging", "A real git push after the tokens expire: the check stays on the old commit, the thread is outdated, and a stale-approval rule dismisses both approvals. The twin dismisses on any push, GitHub's docs say on one that changes the diff." + believed},
+		{"Review gate: block the new head", "TestAppReviewGate/blocks-the-new-head", docs + "rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Blocking is the consumer's own rule, reported by its check: required conversation resolution isn't modelled." + believed},
+		{"Review gate: follow a new base", "TestAppReviewGate/sees-a-new-base", docs + "pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-base-branch-of-a-pull-request", "A person changes the base while no approval stands: the head, checks and threads stay, the diff changes." + believed},
+		{"Review gate: resolve, approve and merge", "TestAppReviewGate/resolves-and-approves", docs + "graphql/reference/mutations#resolvereviewthread", "An App resolves only a thread it started, with contents:write (inferred, GraphQL only). A person merges." + believed},
+		{"Review gate: read the same to everyone", "TestAppReviewGate/reads-the-same-to-everyone", docs + "rest/pulls/pulls#get-a-pull-request", "Both REST versions and GraphQL, to two Apps and a member, and after a replay; an outsider gets a 404. Agreement is not independent evidence." + believed},
+		{"Review gate, refused: a new base under a standing approval", "TestAppReviewGateRefusals/a-new-base-under-a-standing-approval", docs + "pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-base-branch-of-a-pull-request", "A person's change, where a rule dismisses stale approvals." + refused},
+		{"Review gate, refused: a new base by an App", "TestAppReviewGateRefusals/a-new-base-by-an-app", docs + "rest/pulls/pulls#update-a-pull-request", "GitHub documents it for pull_requests:write; not modelled." + refused},
+		{"Review gate, refused: a merge by an App", "TestAppReviewGateRefusals/a-merge-by-an-app", docs + "rest/pulls/pulls#merge-a-pull-request", "GitHub documents it for contents:write; not modelled, nor is auto-merge." + refused},
+		{"Review gate, refused: a request for changes without contents:write", "TestAppReviewGateRefusals/a-request-for-changes-without-contents", docs + "rest/pulls/reviews#create-a-review-for-a-pull-request", "Whether it would block a merge is unknown." + refused},
+		{"Review gate, refused: a dismissal without contents:write", "TestAppReviewGateRefusals/a-dismissal-without-contents", docs + "rest/pulls/reviews#dismiss-a-review-for-a-pull-request", "Whether GitHub allows it is unknown." + refused},
+		{"Review gate, refused: a dismissal under a review rule", "TestAppReviewGateRefusals/a-dismissal-under-a-review-rule", docs + "rest/pulls/reviews#dismiss-a-review-for-a-pull-request", "Which Apps a protected branch lets dismiss isn't documented." + refused},
+		{"Review gate, refused: a resolution without contents:write", "TestAppReviewGateRefusals/a-resolution-without-contents", docs + "graphql/reference/mutations#resolvereviewthread", "GitHub's refusal of the grant, inferred from public reports." + refused},
+		{"Review gate, refused: a resolution of another's thread", "TestAppReviewGateRefusals/a-resolution-of-anothers-thread", docs + "graphql/reference/mutations#resolvereviewthread", "Whether GitHub allows it with contents:write is unknown." + refused},
+		{"Review gate, refused: another App's check run", "TestAppReviewGateRefusals/anothers-check-run", docs + "rest/checks/runs#update-a-check-run", "The 404 is believed." + refused},
+		{"Review gate, refused: the rollup without statuses:read", "TestAppReviewGateRefusals/the-rollup-without-statuses", docs + "graphql/reference/objects#statuscheckrollup", "A read: what GitHub shows with one of the two permissions is unknown." + refused},
 	}
 }
 

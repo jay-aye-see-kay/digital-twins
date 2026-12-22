@@ -27,14 +27,20 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 }
 
 // appWritersAt is newAppWriters with its clock at now.
-func appWritersAt(t *testing.T, now time.Time) (*fixture, apptest.Issuer) {
+func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
 	seed, err := world.StoryJSONL(world.StoryAppWriters)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveEvents(t, seed, now)
-	return f, apptest.New(t, f.twin, func(method, path, bearer, body string) (int, string) {
+	f := serveEvents(t, seed, now, opts...)
+	return f, issuerOn(t, f)
+}
+
+// issuerOn makes the Apps' tokens on a fixture.
+func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
+	t.Helper()
+	return apptest.New(t, f.twin, func(method, path, bearer, body string) (int, string) {
 		r := f.do(method, path, bearer, body)
 		return r.status, r.body
 	})
@@ -42,7 +48,7 @@ func appWritersAt(t *testing.T, now time.Time) (*fixture, apptest.Issuer) {
 
 // serveEvents serves a twin made from saved events, its clock at now and
 // stepping a second per write.
-func serveEvents(t *testing.T, events []byte, now time.Time) *fixture {
+func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fixture {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
@@ -52,7 +58,7 @@ func serveEvents(t *testing.T, events []byte, now time.Time) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw)
+	h, err := New(tw, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

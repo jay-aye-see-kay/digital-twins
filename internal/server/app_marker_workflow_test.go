@@ -30,9 +30,9 @@ const (
 
 // newMarkerWriters is newAppWriters at a time when both REST versions exist:
 // GitHub refuses 2026-03-10 before its date, and so does the twin.
-func newMarkerWriters(t *testing.T) (*fixture, apptest.Issuer) {
+func newMarkerWriters(t *testing.T, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
-	return appWritersAt(t, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	return appWritersAt(t, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
 }
 
 // marked is a comment as a consumer compares it, with GraphQL's login: a
