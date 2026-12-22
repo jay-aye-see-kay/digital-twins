@@ -158,9 +158,6 @@ func (x *exchange) refused(u *reviewwrite.Unsupported, err error) error {
 // it the twin doesn't model, before anything is appended. state is "" for
 // a pending review.
 func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b oas.PullsCreateReviewReq) (eventlog.Payload, prdomain.ReviewState, error) {
-	if u := reviewwrite.AppInline(x.cred.Installation, len(b.Comments)); u != nil {
-		return nil, "", x.unsupported(u)
-	}
 	var commit string
 	if c, ok := b.CommitID.Get(); ok {
 		var u *reviewwrite.Unsupported

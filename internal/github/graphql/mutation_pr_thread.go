@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -80,6 +81,18 @@ func (r *Resolver) threadSubject(ctx context.Context, field, id string) (prproj.
 	return t, root, p, r.reviewPull(ctx, field, p)
 }
 
+// appResolution is reviewwrite.AppResolution's refusal of an App's token. A
+// person's write passes.
+func appResolution(ctx context.Context, field string, root prproj.ReviewComment) error {
+	if auth.CredentialFrom(ctx).Installation == nil {
+		return nil
+	}
+	if u := reviewwrite.AppResolution(string(viewerOf(ctx)), root); u != nil {
+		return unsupportedArg(field, u)
+	}
+	return nil
+}
+
 // resolution resolves (true) or unresolves a thread and reads it back.
 func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve bool) (*model.PullRequestReviewThread, error) {
 	field := lowerFirst(mutation)
@@ -88,6 +101,9 @@ func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve 
 	}
 	t, root, p, err := r.threadSubject(ctx, field, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := appResolution(ctx, field, root); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Resolution(t, root, resolve); u != nil {
@@ -108,7 +124,8 @@ func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve 
 }
 
 // ResolveReviewThread marks a thread resolved (captured, pr-bumps 287): the
-// pull request's author or someone with write (believed). A resolution
+// pull request's author or someone with write (believed), and an App only a
+// thread it started (reviewwrite.AppResolution). A resolution
 // reason is Copilot's, which PullRequestReviewThread doesn't read here, so
 // sending one is not implemented.
 func (m mutationResolver) ResolveReviewThread(ctx context.Context, input model.ResolveReviewThreadInput) (*model.ResolveReviewThreadPayload, error) {
@@ -176,6 +193,15 @@ func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, in
 	return &model.UpdatePullRequestReviewCommentPayload{ClientMutationID: input.ClientMutationID, PullRequestReviewComment: reviewCommentModel(c)}, nil
 }
 
+// hasReplies says the thread of c has more than one comment.
+func (r *Resolver) hasReplies(ctx context.Context, c prproj.ReviewComment) (bool, error) {
+	thread, err := r.pulls.ThreadComments(ctx, viewerOf(ctx), c.ThreadID, projection.PageArgs{Size: 2})
+	if err != nil {
+		return false, fmt.Errorf("twin: the comment's thread: %w", err)
+	}
+	return len(thread.Items) > 1, nil
+}
+
 // DeletePullRequestReviewComment deletes a review comment: its author or
 // someone with write (believed, as issue comments' captured rule). The
 // payload is the comment as it was, and its review as it is now, or as it
@@ -191,11 +217,11 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	thread, err := m.r.pulls.ThreadComments(ctx, v, c.ThreadID, projection.PageArgs{Size: 2})
+	replies, err := m.r.hasReplies(ctx, c)
 	if err != nil {
-		return nil, fmt.Errorf("twin: the comment's thread: %w", err)
+		return nil, err
 	}
-	if u := reviewwrite.CommentDeletion(c, len(thread.Items) > 1); u != nil {
+	if u := reviewwrite.CommentDeletion(c, replies); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
 	before, err := m.r.pulls.ReviewByID(ctx, v, c.ReviewID)

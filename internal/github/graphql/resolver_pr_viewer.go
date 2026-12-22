@@ -27,8 +27,9 @@ import (
 //
 //   - an App's installation token is NOT_IMPLEMENTED: a bot's writes here
 //     aren't modelled (mutationWrites), so whether GitHub would accept one
-//     isn't known. Editing and deleting a review are (card 155): those ask
-//     the mutation's own gate and guards (appMayReview);
+//     isn't known. Those that speak for a write it may make, on a review
+//     (card 155), a review comment or a thread (card 157), ask the mutation's
+//     own gate and guards (appMayReview);
 //   - a viewer the repository's owner blocked is NOT_IMPLEMENTED: the review
 //     and lifecycle mutations don't model them (reviewPull);
 //   - an anonymous viewer, and anyone in an archived repository, is false:
@@ -609,11 +610,32 @@ func (cr reviewCommentResolver) ViewerDidAuthor(ctx context.Context, obj *model.
 	return err == nil && authored(viewerOf(ctx), c.Author.Login), err
 }
 
+// appMayChange is appMayReview for a mutation that changes the comment, which
+// only its own author's App may (reviewwrite.AppWrite).
+func (cr reviewCommentResolver) appMayChange(ctx context.Context, mutation string, k pullStanding, c prproj.ReviewComment) (bool, error) {
+	if ok, err := cr.r.appMayReview(ctx, mutation, k.p); !ok {
+		return false, err
+	}
+	err := appWrite(ctx, mutation, c.Author.Login, k.p.Locked)
+	return err == nil, err
+}
+
 // commentUpdate is whether updatePullRequestReviewComment would change the
 // body (reviewwrite.CommentEdit, review_comment_edited): its author's
 // published comment; a pending one, and an admin editing someone else's, are
 // not implemented (the mutation isn't); anyone else can't.
-func commentUpdate(ctx context.Context, k pullStanding, c prproj.ReviewComment) (bool, error) {
+// To an App it is the mutation's own answer.
+func (cr reviewCommentResolver) commentUpdate(ctx context.Context, k pullStanding, c prproj.ReviewComment) (bool, error) {
+	if isBot(k.v) {
+		const mutation = "updatePullRequestReviewComment"
+		if ok, err := cr.appMayChange(ctx, mutation, k, c); !ok {
+			return false, err
+		}
+		if u := reviewwrite.CommentEdit(string(k.v), k.Perm.AtLeast(orgdomain.Admin), c, "a body"); u != nil {
+			return false, unsupportedArg(mutation, u)
+		}
+		return true, nil
+	}
 	if err := k.gate(ctx); err != nil {
 		return false, err
 	}
@@ -637,7 +659,7 @@ func (cr reviewCommentResolver) ViewerCanUpdate(ctx context.Context, obj *model.
 	if err != nil {
 		return false, err
 	}
-	return commentUpdate(ctx, k, c)
+	return cr.commentUpdate(ctx, k, c)
 }
 
 // ViewerCannotUpdateReasons is why not, as a pull request's.
@@ -646,7 +668,7 @@ func (cr reviewCommentResolver) ViewerCannotUpdateReasons(ctx context.Context, o
 	if err != nil {
 		return nil, err
 	}
-	ok, err := commentUpdate(ctx, k, c)
+	ok, err := cr.commentUpdate(ctx, k, c)
 	if err != nil {
 		return nil, err
 	}
@@ -656,11 +678,15 @@ func (cr reviewCommentResolver) ViewerCannotUpdateReasons(ctx context.Context, o
 // ViewerCanDelete is whether deletePullRequestReviewComment would delete it:
 // its author or write (review_comment_deleted), a published comment; a
 // pending one, and a thread's first comment while it has replies, are not
-// implemented (reviewwrite.CommentDeletion).
+// implemented (reviewwrite.CommentDeletion). To an App it is the mutation's own
+// answer.
 func (cr reviewCommentResolver) ViewerCanDelete(ctx context.Context, obj *model.PullRequestReviewComment) (bool, error) {
 	k, c, err := cr.commentStanding(ctx, obj)
 	if err != nil {
 		return false, err
+	}
+	if isBot(k.v) {
+		return cr.appMayDelete(ctx, k, c)
 	}
 	if err := k.gate(ctx); err != nil {
 		return false, err
@@ -671,13 +697,30 @@ func (cr reviewCommentResolver) ViewerCanDelete(ctx context.Context, obj *model.
 	case c.PublishedAt == nil:
 		return false, viewerNI(ctx, "of a comment of a pending review")
 	case c.ReplyToID == 0:
-		thread, err := cr.r.pulls.ThreadComments(ctx, k.v, c.ThreadID, projection.PageArgs{Size: 2})
+		replies, err := cr.r.hasReplies(ctx, c)
 		if err != nil {
-			return false, fmt.Errorf("twin: the comment's thread: %w", err)
+			return false, err
 		}
-		if len(thread.Items) > 1 {
+		if replies {
 			return false, viewerNI(ctx, "of a thread's first comment while it has replies")
 		}
+	}
+	return true, nil
+}
+
+// appMayDelete is ViewerCanDelete for an App's token: what
+// deletePullRequestReviewComment would do.
+func (cr reviewCommentResolver) appMayDelete(ctx context.Context, k pullStanding, c prproj.ReviewComment) (bool, error) {
+	const mutation = "deletePullRequestReviewComment"
+	if ok, err := cr.appMayChange(ctx, mutation, k, c); !ok {
+		return false, err
+	}
+	replies, err := cr.r.hasReplies(ctx, c)
+	if err != nil {
+		return false, err
+	}
+	if u := reviewwrite.CommentDeletion(c, replies); u != nil {
+		return false, unsupportedArg(mutation, u)
 	}
 	return true, nil
 }
@@ -734,11 +777,15 @@ func (tr threadResolver) threadStanding(ctx context.Context, obj *model.PullRequ
 // unresolveReviewThread would change the thread: the pull request's author
 // or write, while it is the other way (review_thread_resolved and
 // _unresolved); a thread of a pending review is not implemented
-// (reviewwrite.Resolution).
+// (reviewwrite.Resolution). To an App it is the mutation's own answer, but that
+// a thread already as asked is false, as for a person.
 func (tr threadResolver) resolvable(ctx context.Context, obj *model.PullRequestReviewThread, resolve bool) (bool, error) {
 	k, t, root, err := tr.threadStanding(ctx, obj)
 	if err != nil {
 		return false, err
+	}
+	if isBot(k.v) {
+		return tr.appMayResolve(ctx, k, t, root, resolve)
 	}
 	if err := k.gate(ctx); err != nil {
 		return false, err
@@ -747,6 +794,42 @@ func (tr threadResolver) resolvable(ctx context.Context, obj *model.PullRequestR
 		return false, viewerNI(ctx, "of a thread of a pending review")
 	}
 	return k.Edit() && t.IsResolved != resolve, nil
+}
+
+// appMayResolve is resolvable for an App's token.
+func (tr threadResolver) appMayResolve(ctx context.Context, k pullStanding, t prproj.Thread, root prproj.ReviewComment, resolve bool) (bool, error) {
+	mutation := "unresolveReviewThread"
+	if resolve {
+		mutation = "resolveReviewThread"
+	}
+	if ok, err := tr.r.appMayReview(ctx, mutation, k.p); !ok {
+		return false, err
+	}
+	if err := appResolution(ctx, mutation, root); err != nil {
+		return false, err
+	}
+	u := reviewwrite.Resolution(t, root, resolve)
+	if u != nil && root.PublishedAt == nil {
+		return false, unsupportedArg(mutation, u)
+	}
+	return u == nil, nil
+}
+
+// appMayReply is ViewerCanReply for an App's token: what
+// addPullRequestReviewThreadReply would do.
+func (tr threadResolver) appMayReply(ctx context.Context, k pullStanding, root prproj.ReviewComment) (bool, error) {
+	const mutation = "addPullRequestReviewThreadReply"
+	if ok, err := tr.r.appMayReview(ctx, mutation, k.p); !ok {
+		return false, err
+	}
+	if u := reviewwrite.Reply(root); u != nil {
+		return false, unsupportedArg(mutation, u)
+	}
+	_, joins, err := tr.r.replyPending(ctx, mutation, k.p, nil)
+	if err == nil && !joins {
+		err = tr.r.teamAsked(ctx, mutation, k.p, "a review comment")
+	}
+	return err == nil, err
 }
 
 // ViewerCanResolve and ViewerCanUnresolve are resolvable.
@@ -768,6 +851,9 @@ func (tr threadResolver) ViewerCanReply(ctx context.Context, obj *model.PullRequ
 	k, _, root, err := tr.threadStanding(ctx, obj)
 	if err != nil {
 		return false, err
+	}
+	if isBot(k.v) {
+		return tr.appMayReply(ctx, k, root)
 	}
 	if err := k.gate(ctx); err != nil {
 		return false, err

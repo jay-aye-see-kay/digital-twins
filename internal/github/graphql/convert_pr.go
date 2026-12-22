@@ -28,14 +28,28 @@ func actorModel(a orgproj.Account) model.Actor {
 	return userModel(a)
 }
 
-// userOnly is an account where GraphQL's type says User: a bot there is a
-// bug in the twin's model (only users resolve a thread or react by user),
-// and a bot's reaction has no User to show (believed), so it is null.
+// userOnly is an account where GraphQL's type says User, null for a bot: a
+// bot's reaction has no User to show (believed). A thread's resolver has one
+// (resolverModel).
 func userOnly(a orgproj.Account) *model.User {
 	if a.Kind == orgproj.KindBot {
 		return nil
 	}
 	return userModel(a)
+}
+
+// resolverModel is who resolved a thread, whose type is User even for a bot:
+// GitHub shows a User with the bot's own BOT_ ID, its login with [bot] (where
+// a Bot's has none), and the page of that login, escaped (observed on public
+// repositories, docs/app-writers.md#inline-comments-and-threads). Of its other
+// fields, those a Bot has too read as the bot's, and botAsUser refuses the rest.
+func resolverModel(a orgproj.Account) *model.User {
+	m := userModel(a)
+	if a.Kind == orgproj.KindBot {
+		login := url.PathEscape(a.Login)
+		m.URL, m.ResourcePath = webURL+login, "/"+login
+	}
+	return m
 }
 
 func association(a prproj.Association) model.CommentAuthorAssociation {
@@ -446,9 +460,7 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 		m.StartDiffSide = &start
 	}
 	if t.ResolvedBy != nil {
-		if m.ResolvedBy = userOnly(*t.ResolvedBy); m.ResolvedBy == nil {
-			return nil, fmt.Errorf("%w: thread %d resolved by a bot", ErrUnexpected, t.ID)
-		}
+		m.ResolvedBy = resolverModel(*t.ResolvedBy)
 	}
 	return m, nil
 }

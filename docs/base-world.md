@@ -202,7 +202,7 @@ narrow := apps.Token(world.Gate, world.Org, apptest.Ask{
 f.send(http.MethodPost, "token:"+full.Token, path, body) // REST; GraphQL: f.ask("token:"+full.Token, query)
 ```
 
-Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs; `TestAppMarkerLifecycle` and its neighbours do so with [marker comments](app-writers.md#marker-comments), and `TestAppReviewSubmission` and its neighbours with [reviews](app-writers.md#reviews).
+Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs; `TestAppMarkerLifecycle` and its neighbours do so with [marker comments](app-writers.md#marker-comments), `TestAppReviewSubmission` and its neighbours with [reviews](app-writers.md#reviews), and `TestAppThreadLifecycle` and its neighbours with [inline comments and threads](app-writers.md#inline-comments-and-threads).
 
 ## Decisions
 

@@ -50,8 +50,8 @@ type reviewAPI interface {
 	edit(t *testing.T, f *fixture, token string, r commentID, body string) (reviewed, answer)
 	dismiss(t *testing.T, f *fixture, token string, r commentID, message string) (reviewed, answer)
 	discard(t *testing.T, f *fixture, token string, r commentID) (reviewed, answer)
-	// inline is review with one comment on the diff of acme/shop#1.
-	inline(t *testing.T, f *fixture, token, event string) answer
+	// inline is review of acme/shop#1 with comments on its diff.
+	inline(t *testing.T, f *fixture, token, event, body string, at ...inlineAt) (reviewed, answer)
 }
 
 func reviewAPIs() map[string]reviewAPI {
@@ -137,13 +137,23 @@ func (v restReviews) discard(t *testing.T, f *fixture, token string, r commentID
 	return v.write(t, f, token, http.MethodDelete, fmt.Sprintf("%s/reviews/%d", shopPull, r.id), nil)
 }
 
-func (v restReviews) inline(t *testing.T, f *fixture, token, event string) answer {
+func (v restReviews) inline(t *testing.T, f *fixture, token, event, body string, at ...inlineAt) (reviewed, answer) {
 	t.Helper()
-	body := `{"body":"x","comments":[{"path":"price.go","line":5,"body":"x"}]}`
-	if event != pending {
-		body = fmt.Sprintf(`{"event":%q,%s`, event, body[1:])
+	comments := make([]string, len(at))
+	for i, a := range at {
+		comments[i] = "{" + a.rest() + "}"
 	}
-	return restAnswer(t, v.send(t, f, token, http.MethodPost, shopPull+"/reviews", body), http.StatusOK)
+	sent := fmt.Sprintf(`"body":%q,"comments":[%s]`, body, strings.Join(comments, ","))
+	if event != pending {
+		sent += fmt.Sprintf(`,"event":%q`, event)
+	}
+	r := v.send(t, f, token, http.MethodPost, shopPull+"/reviews", "{"+sent+"}")
+	if a := restAnswer(t, r, http.StatusOK); a.refused != "" {
+		return reviewed{}, a
+	}
+	var out restReview
+	readerDecode(t, r, http.StatusOK, &out)
+	return out.reviewed(), answer{}
 }
 
 type graphReviews struct{ graphComments }
@@ -212,20 +222,25 @@ func (g graphReviews) discard(t *testing.T, f *fixture, token string, r commentI
 	return out.PullRequestReview.reviewed(), a
 }
 
-func (g graphReviews) inline(t *testing.T, f *fixture, token, event string) answer {
+func (g graphReviews) inline(t *testing.T, f *fixture, token, event, body string, at ...inlineAt) (reviewed, answer) {
 	t.Helper()
 	pull := issueNode(t, f, world.RepoShop, 1)
-	_, a := g.write(t, f, token, "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, threads: [{path: "price.go", line: 5, body: "x"}]`, pull)+optional(event, "x"))
-	if event == pending {
-		return a
+	threads := make([]string, len(at))
+	for i, a := range at {
+		threads[i] = "{" + a.graph() + "}"
 	}
-	// The deprecated comments are the same input by another name.
+	r, a := g.write(t, f, token, "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, threads: [%s]`, pull, strings.Join(threads, ", "))+optional(event, body))
+	if a.refused == "" || !slices.Equal(at, []inlineAt{{Line: 5}}) {
+		return r, a
+	}
+	// The deprecated comments are the same input by another name, line 5 the
+	// fourth position.
 	twintest.WantNothingAppended(t, f.twin, func() {
-		if _, old := g.write(t, f, token, "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, comments: [{path: "price.go", position: 4, body: "x"}]`, pull)+optional(event, "x")); a.refused != "" && old != a {
+		if _, old := g.write(t, f, token, "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, comments: [{path: "price.go", position: 4, body: "x"}]`, pull)+optional(event, body)); old != a {
 			t.Errorf("with comments: %+v, with threads: %+v", old, a)
 		}
 	})
-	return a
+	return r, a
 }
 
 // standing is what acme/shop#1's reviews come to, as a consumer reads them.
@@ -339,9 +354,9 @@ func reviewID(t *testing.T, f *fixture, token, node string) commentID {
 
 // accepted runs a write with a token, which must append one event, by the App's
 // bot through its installation. The token is made before the write is watched.
-func accepted(t *testing.T, f *fixture, slug, token string, write func(token string) (reviewed, answer)) (reviewed, time.Time) {
+func accepted[T any](t *testing.T, f *fixture, slug, token string, write func(token string) (T, answer)) (T, time.Time) {
 	t.Helper()
-	var r reviewed
+	var r T
 	var a answer
 	evs := twintest.Appended(t, f.twin, func() { r, a = write(token) })
 	if a.refused != "" || len(evs) != 1 || evs[0].Actor != slug+"[bot]" || evs[0].Installation == 0 {
@@ -519,8 +534,9 @@ func timelineReviews(t *testing.T, f *fixture) (rest, graph []reviewed) {
 	return rest, graph
 }
 
-// checkReviewReplay revokes the tokens that wrote, and replays the log.
-func checkReviewReplay(t *testing.T, f *fixture, tokens []string) {
+// checkReviewReplay revokes the tokens that wrote, and replays the log. It
+// returns the replay.
+func checkReviewReplay(t *testing.T, f *fixture, tokens []string) *fixture {
 	t.Helper()
 	for _, tok := range tokens {
 		if r := f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent {
@@ -534,10 +550,11 @@ func checkReviewReplay(t *testing.T, f *fixture, tokens []string) {
 	}
 	owner := world.Token(world.Owner)
 	was := readReviews(t, f, owner)
-	again := checkReplay(t, f, owner, []string{shopPull, shopPull + "/reviews", "/repos/acme/shop/issues/1/timeline"})
+	again := checkReplay(t, f, owner, []string{shopPull, shopPull + "/reviews", shopPull + "/comments", "/repos/acme/shop/issues/1/timeline"})
 	if got := readReviews(t, again, owner); !reflect.DeepEqual(got, was) {
 		t.Errorf("the replay reads %+v\nwant %+v", got, was)
 	}
+	return again
 }
 
 // wantHidden asserts nobody but its App reads a pending review: not the other
@@ -778,8 +795,8 @@ func stewardApp() string {
 
 // TestAppVerdictRefusals: a verdict whose effect isn't known is refused by
 // name, sent at once or for a pending review, and so is a dismissal where who
-// may isn't known; a comment by the same token isn't. The API is what asks the
-// token: its installation could.
+// may isn't known; a comment by the same token isn't. Threads in the review
+// change none of it. The API is what asks the token: its installation could.
 func TestAppVerdictRefusals(t *testing.T) {
 	t.Parallel()
 	narrowed := apptest.Ask{Permissions: map[string]string{"pull_requests": "write", "contents": "read"}}
@@ -822,10 +839,11 @@ func TestAppVerdictRefusals(t *testing.T) {
 				verdicts := map[string]string{approve: c.approval, requestChanges: c.objection}
 				for event, words := range verdicts {
 					refused(words, func() (reviewed, answer) { return api.review(t, f, token, world.RepoShop, 1, event, "x") })
+					refused(words, func() (reviewed, answer) { return api.inline(t, f, token, event, "x", inlineAt{Line: 5}) })
 				}
 				refused(c.dismissal, func() (reviewed, answer) { return api.dismiss(t, f, token, owens, "x") })
 				draft, _ := accepted(t, f, c.app, token, func(token string) (reviewed, answer) {
-					return api.review(t, f, token, world.RepoShop, 1, pending, "x")
+					return api.inline(t, f, token, pending, "x", inlineAt{Line: 5})
 				})
 				id := reviewID(t, f, token, draft.NodeID)
 				for event, words := range verdicts {
@@ -863,10 +881,6 @@ func TestAppReviewRefusals(t *testing.T) {
 			for _, event := range []string{justComment, approve, pending} {
 				t.Run(c.name+" "+event, func(t *testing.T) { wantRefusal(t, f, api, c.kind, "", review(c.token, c.repo, 1, event)) })
 			}
-		}
-		// Threads are card 157's, whoever the App and whichever input starts them.
-		for _, event := range []string{justComment, approve, pending} {
-			wantRefusal(t, f, api, kindUnsupported, "inline comments or threads", func() answer { return api.inline(t, f, mender, event) })
 		}
 
 		// The App's own pull request: a person's refusal, whatever its contents.
@@ -917,7 +931,7 @@ func TestAppReviewPeople(t *testing.T) {
 		if got, a := api.dismiss(t, f, bob, reviewID(t, f, bob, got.NodeID), "Too soon"); a.refused != "" || got.State != stateDismissed {
 			t.Errorf("bob dismisses it: %+v, %+v", got, a)
 		}
-		if a := api.inline(t, f, world.Token(world.Dana), pending); a.refused != "" {
+		if _, a := api.inline(t, f, world.Token(world.Dana), pending, "x", inlineAt{Line: 5}); a.refused != "" {
 			t.Errorf("dana's draft with a thread: %+v", a)
 		}
 	})

@@ -65,6 +65,19 @@ func (f *fixture) shopThread() string {
 	return str(obj(nodes[0])["id"])
 }
 
+// threadBy tells a thread on acme/shop#1 by an App's bot, and is its node ID.
+func (f *fixture) threadBy(slug string) string {
+	f.t.Helper()
+	evs := twintest.Appended(f.t, f.tw, func() {
+		f.append(fmt.Sprintf(`{"actor":"%s[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","comments":[{"path":"price.go","line":5,"body":"x"}]}}`, slug))
+	})
+	_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, world.RepoShop, world.ShopPull))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return ids.NodeInRepo(ids.ReviewThread, repoID, ids.Child(evs[0].Seq, 1))
+}
+
 // filer is an App with issues:write and no pull_requests, on acme/shop.
 const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
 {"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
@@ -92,8 +105,8 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 
 	comment := func(id string) string { return fmt.Sprintf(`subjectId: %q, body: "x"`, id) }
 	review := func(id string) string { return fmt.Sprintf(`pullRequestId: %q, body: "x", event: COMMENT`, id) }
-	resolve := fmt.Sprintf(`threadId: %q`, f.shopThread())
-	f.openToApps("resolveReviewThread")
+	danas := fmt.Sprintf(`threadId: %q`, f.shopThread())
+	resolve := fmt.Sprintf(`threadId: %q`, f.threadBy(world.Mender))
 
 	hidden := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'." }
 	for _, c := range []struct{ name, token, field, input, typ, message string }{
@@ -111,11 +124,12 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 		{"a review, private, not selected", full, "addPullRequestReview", review(vault), typeNotFound, hidden(vault)},
 		{"resolving with contents read", full, "resolveReviewThread", resolve, typeForbidden, noGrant},
 		{"resolving with contents narrowed to read", menderNarrow, "resolveReviewThread", resolve, typeForbidden, noGrant},
+		{"resolving a person's thread", mender, "resolveReviewThread", danas, typeNotImplemented, "not implemented: Mutation.resolveReviewThread with an App's installation token on a thread another actor started"},
 	} {
 		t.Run(c.name, func(t *testing.T) { wantRefused(t, f, "token:"+c.token, c.field, c.input, c.typ, c.message) })
 	}
 	// An accepted write is judged by its event and who its payload says wrote
-	// it; a resolution by its event alone, as resolvedBy is card 157's.
+	// it; a resolution by its event alone (TestAppResolvedBy has its resolver).
 	const author = `{ id author { __typename login } }`
 	for _, c := range []acceptedWrite{
 		{"a comment", full, "addComment", comment(pull), world.Gate, `commentEdge { node ` + author + ` }`, world.Owner},
@@ -173,7 +187,6 @@ func TestAppUnrenderableGraphQL(t *testing.T) {
 	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
 {"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"all","permissions":{"contents":"write","pull_requests":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
-	f.openToApps("resolveReviewThread")
 	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
 	for field, in := range map[string]string{
 		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
@@ -244,19 +257,6 @@ const conversationMutations = 15
 
 type conversationCall struct{ field, input string }
 
-// openConversation opens every mutation conversationWrites calls that isn't
-// open to Apps already.
-func (f *fixture) openConversation(calls []conversationCall) {
-	f.t.Helper()
-	var fields []string
-	for _, c := range calls[:conversationMutations] {
-		if mutationWrites[c.field].bot != auth.BotAllowed {
-			fields = append(fields, c.field)
-		}
-	}
-	f.openToApps(fields...)
-}
-
 const lockAPI = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`
 
 // TestAppConversationReachGraphQL: every comment, review and thread mutation
@@ -267,7 +267,6 @@ const lockAPI = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/a
 func TestAppConversationReachGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
 	calls := f.conversationWrites()
-	f.openConversation(calls)
 	narrowed := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 	refused := func(t *testing.T) {
 		t.Helper()
@@ -297,7 +296,6 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 func TestAppConversationUnsupportedGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
 	calls := f.conversationWrites()
-	f.openConversation(calls)
 	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { comments(first: 1) { nodes { id } } reviews(first: 1) { nodes { comments(first: 1) { nodes { id } } } } } } }`)
 	first := func(of map[string]any, connection string) map[string]any {
 		nodes, _ := obj(of[connection])["nodes"].([]any)

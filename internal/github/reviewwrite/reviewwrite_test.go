@@ -44,6 +44,18 @@ func TestAppWrite(t *testing.T) {
 	verdict(t, "its own, locked", reviewwrite.AppWrite("gate[bot]", "gate[bot]", true), true, false)
 }
 
+// TestAppResolution: an App resolves only a thread it started, in any case.
+func TestAppResolution(t *testing.T) {
+	t.Parallel()
+
+	by := func(login string) prproj.ReviewComment {
+		return prproj.ReviewComment{Author: orgproj.Account{Login: login}}
+	}
+	verdict(t, "its own", reviewwrite.AppResolution("gate[bot]", by("Gate[bot]")), false, false)
+	verdict(t, "another App's", reviewwrite.AppResolution("gate[bot]", by("critic[bot]")), true, false)
+	verdict(t, "a person's of the same name", reviewwrite.AppResolution("gate[bot]", by("gate")), true, false)
+}
+
 // verdict checks one case of a reviewwrite refusal: refused or not, and
 // whether GitHub's answer is what is unrecorded.
 func verdict(t *testing.T, name string, u *reviewwrite.Unsupported, refused, unrecorded bool) {

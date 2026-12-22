@@ -306,16 +306,17 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"convertPullRequestToDraft":     {auth.BotUnmodelled, pullsWrite},
 	"markPullRequestReadyForReview": {auth.BotUnmodelled, pullsWrite},
 	// Card 122: the review mutations, pull_requests=write as REST's review
-	// writes (believed). A bot writes its own reviews (card 155), within
-	// reviewwrite's App cases; threads and their comments aren't open to it.
+	// writes (believed). A bot writes its own reviews (card 155) and their
+	// threads, and replies in anyone's (card 157), within reviewwrite's App
+	// cases.
 	"addPullRequestReview":            {auth.BotAllowed, pullsWrite},
 	"submitPullRequestReview":         {auth.BotAllowed, pullsWrite},
 	"deletePullRequestReview":         {auth.BotAllowed, pullsWrite},
 	"dismissPullRequestReview":        {auth.BotAllowed, pullsWrite},
 	"updatePullRequestReview":         {auth.BotAllowed, pullsWrite},
-	"addPullRequestReviewThread":      {auth.BotUnmodelled, pullsWrite},
-	"addPullRequestReviewThreadReply": {auth.BotUnmodelled, pullsWrite},
-	"addPullRequestReviewComment":     {auth.BotUnmodelled, pullsWrite},
+	"addPullRequestReviewThread":      {auth.BotAllowed, pullsWrite},
+	"addPullRequestReviewThreadReply": {auth.BotAllowed, pullsWrite},
+	"addPullRequestReviewComment":     {auth.BotAllowed, pullsWrite},
 	// Card 124: the merge mutations, as REST's pulls/merge and
 	// pulls/update-branch (a revert opens a pull request too).
 	"mergePullRequest":           {auth.BotUnmodelled, pullsWrite},
@@ -334,13 +335,14 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"rerequestReviews":      {auth.BotUnmodelled, pullsWrite},
 	// Card 125: threads, review comments, viewed files and the refusing
 	// archive pair and disablePullRequestAutoMerge, pull_requests=write as
-	// REST's review comment writes (believed); a bot's isn't modelled (nor
-	// what a bot's viewed files would be).
+	// REST's review comment writes (believed). A bot edits and deletes its own
+	// comments and resolves the threads it started (card 157); its viewed files
+	// and the rest aren't modelled.
 	// Resolving needs contents too (card 152; docs/app-writers.md, inferred).
-	"resolveReviewThread":            {auth.BotUnmodelled, pullsAndContentsWrite},
-	"unresolveReviewThread":          {auth.BotUnmodelled, pullsAndContentsWrite},
-	"updatePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
-	"deletePullRequestReviewComment": {auth.BotUnmodelled, pullsWrite},
+	"resolveReviewThread":            {auth.BotAllowed, pullsAndContentsWrite},
+	"unresolveReviewThread":          {auth.BotAllowed, pullsAndContentsWrite},
+	"updatePullRequestReviewComment": {auth.BotAllowed, pullsWrite},
+	"deletePullRequestReviewComment": {auth.BotAllowed, pullsWrite},
 	"markFileAsViewed":               {auth.BotUnmodelled, pullsWrite},
 	"unmarkFileAsViewed":             {auth.BotUnmodelled, pullsWrite},
 	"archivePullRequest":             {auth.BotUnmodelled, pullsWrite},

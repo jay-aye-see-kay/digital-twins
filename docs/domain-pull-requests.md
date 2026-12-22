@@ -349,7 +349,7 @@ A thread is the discussion at one place in the diff: a root review comment and i
 | --- | --- | --- |
 | a comment in `review_submitted` or `review_started` with no `reply_to` | as a review | Starts a thread at (path, side, line, start line) on the commit the review names, or about the whole file (`subject_type: file`, card 034) |
 | a comment in `review_submitted` with `reply_to` | as a review; the thread must exist | Joins that thread |
-| `review_thread_resolved`, `review_thread_unresolved` | The PR's author, or write (believed) | `isResolved`, `resolvedBy` |
+| `review_thread_resolved`, `review_thread_unresolved` | The PR's author, or write (believed); an App also `contents:write` and `pull_requests:write` | `isResolved`, `resolvedBy` |
 | `review_comment_edited`, `review_comment_deleted` | The author (edit), write (delete) | The comment's `updatedAt`, or removal (a thread that loses its last comment goes) |
 | `pr_file_viewed`, `pr_file_unviewed` | Read (believed) | The actor's `viewerViewedState` for a changed file: `VIEWED`, `DISMISSED` once a push changes its blob, `UNVIEWED` (card 125) |
 | `commits_pushed`, `pr_edited` (base) |  | Re-evaluates `isOutdated` and `line` |
@@ -358,7 +358,7 @@ A thread is the discussion at one place in the diff: a root review comment and i
 
 | Field | Rule |
 | --- | --- |
-| `isResolved`, `resolvedBy` | Set by the resolve event, cleared by unresolve. `resolvedBy` is non-null exactly when resolved (observed, 51 threads) |
+| `isResolved`, `resolvedBy` | Set by the resolve event, cleared by unresolve. `resolvedBy` is non-null exactly when resolved (observed, 51 threads); a bot is a `User` there ([App writers](app-writers.md#inline-comments-and-threads)) |
 | `isCollapsed` | **Equals `isResolved`.** An outdated, unresolved thread is not collapsed (observed in 51 threads; GraphQL's description says "collapsed (resolved)") |
 | `isOutdated` | The thread's lines are no longer in the PR's diff at the current head: the code under the comment changed or went. It is **not** "the comment's commit is not the head": a thread whose root comment was made on the first commit, with the head three commits later, stayed current because its line moved from 26 to 30 (observed) |
 | `line`, `startLine` | The line (and start of the range) at the current head, **null when outdated** (observed on 8 of 9 outdated threads; one outdated thread kept a line, unexplained) |

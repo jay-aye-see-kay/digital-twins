@@ -335,9 +335,6 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 // for the head, card 134b) and its threads or deprecated comments, placed
 // on that commit's diff.
 func (r *Resolver) reviewComments(ctx context.Context, field string, p prproj.Pull, input model.AddPullRequestReviewInput) (string, []prdomain.InlineComment, error) {
-	if u := reviewwrite.AppInline(auth.CredentialFrom(ctx).Installation, len(input.Comments)+len(input.Threads)); u != nil {
-		return "", nil, unsupportedArg(field, u)
-	}
 	if len(input.Comments) > 0 && len(input.Threads) > 0 {
 		return "", nil, notImplementedArg("Mutation." + field + " with both comments and threads (the order GitHub makes them in isn't known)")
 	}

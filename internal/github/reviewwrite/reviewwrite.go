@@ -120,13 +120,17 @@ const permContents = "contents"
 // known (prdomain.DecisionUnmodelled).
 const UnknownDecision = "while it depends on what an App's review without contents:write counts for (dismiss that review, or review again)"
 
-// AppInline refuses an App's installation token (g, nil for a person's) a
-// review with comments of its own: the threads they start are card 157's.
-func AppInline(g *orgproj.Grant, comments int) *Unsupported {
-	if g == nil || comments == 0 {
+// AppResolution refuses an App's installation token resolving or unresolving a
+// thread another actor started, whose first comment is root: whether GitHub
+// lets an App that can push do so isn't known
+// (docs/app-writers.md#inline-comments-and-threads). The domain would, by the
+// role its installation's contents gives. An API asks for an App alone, once
+// the token's grants (contents:write too) and reach are known.
+func AppResolution(bot string, root prproj.ReviewComment) *Unsupported {
+	if strings.EqualFold(root.Author.Login, bot) {
 		return nil
 	}
-	return notModelled("inline comments or threads in a review by an App's installation token")
+	return notModelled("an App's installation token on a thread another actor started")
 }
 
 // Verdict is the review state an event names ("APPROVE", "REQUEST_CHANGES"

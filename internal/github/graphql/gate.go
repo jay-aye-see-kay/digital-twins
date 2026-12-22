@@ -10,6 +10,8 @@ import (
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -92,6 +94,9 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		if err := installationGate(ctx, fc.Object+"."+fc.Field.Name); err != nil {
 			return nil, err
 		}
+		if err := botAsUser(fc); err != nil {
+			return nil, err
+		}
 		v, err := next(ctx)
 		if err != nil {
 			return v, err
@@ -99,6 +104,27 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		return reachable(ctx, v)
 	}
 	return nil, notImplemented(ctx)
+}
+
+// botAsUser refuses a field of a bot shown as a User (resolverModel) unless a
+// Bot has it too: what GitHub answers for a bot's followers, say, or whether
+// one can be followed, isn't known.
+func botAsUser(fc *gqlgen.FieldContext) error {
+	if fc.Object != "User" || fc.Parent == nil {
+		return nil
+	}
+	u, ok := fc.Parent.Result.(*model.User)
+	if !ok || u == nil {
+		return nil
+	}
+	if kind, _, err := ids.ParseNode(u.ID); err != nil || kind != ids.Bot {
+		return nil //nolint:nilerr // not a bot: nothing to refuse
+	}
+	switch fc.Field.Name {
+	case "id", "databaseId", "login", "url", "resourcePath", "avatarUrl", "createdAt", "updatedAt":
+		return nil
+	}
+	return notImplementedArg("User." + fc.Field.Name + " of an App's bot")
 }
 
 // Served is the schema the twin serves and the fields it implements
