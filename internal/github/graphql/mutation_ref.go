@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -272,25 +273,36 @@ func (r *Resolver) commandAllEvents(ctx context.Context, field string, ps []even
 	if len(ps) == 0 {
 		return nil, nil
 	}
-	if r.writer == nil {
-		return nil, fmt.Errorf("%w: %s", errNoWriter, field)
+	evs, failed, err := r.appender(ctx, field)(ps...)
+	if err == nil || failed < 0 {
+		return evs, err
 	}
-	if err := requireReach(ctx, ps...); err != nil {
-		return nil, err
-	}
-	evs, failed, err := r.writer.AppendAll(auth.CredentialFrom(ctx), ps...)
-	switch {
-	case err == nil:
-		return evs, nil
-	case len(evs) > 0:
-		return nil, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
-	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused || failed < 0 || failed >= len(ps) {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
-	if answer := rfs[failed].answerTo(err, k); answer != nil {
+	if answer := rfs[failed].answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
 		return nil, answer()
 	}
 	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
+}
+
+// appender is the one append function for the mutation field, all or none
+// (Writer.AppendAll): commandAllEvents', and a shared command's
+// (pullwrite.AppendAll says what failed and err are).
+func (r *Resolver) appender(ctx context.Context, field string) pullwrite.AppendAll {
+	return func(ps ...eventlog.Payload) ([]eventlog.Event, int, error) {
+		if r.writer == nil {
+			return nil, -1, fmt.Errorf("%w: %s", errNoWriter, field)
+		}
+		if err := requireReach(ctx, ps...); err != nil {
+			return nil, -1, err
+		}
+		evs, failed, err := r.writer.AppendAll(auth.CredentialFrom(ctx), ps...)
+		switch {
+		case err == nil:
+			return evs, -1, nil
+		case len(evs) > 0:
+			return nil, -1, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
+		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+			return nil, -1, fmt.Errorf("twin: %w", err)
+		}
+		return nil, failed, err //nolint:wrapcheck // the domain's refusal, for the caller to map
+	}
 }

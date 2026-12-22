@@ -164,6 +164,22 @@ GraphQL input defaults are different, and stay: the GraphQL spec makes an omitte
 
 Messages and statuses GitHub gives for refusals are believed until a capture records them, and say so where they are defined.
 
+### Commands
+
+Most writes need no more than the above: the rule is the domain's `check`, so what REST's and GraphQL's handlers have in common is one event. Where a write decides more than that before it appends, the decision is a **command**, one function that every way of making the write calls. There is one so far, tried on the merge (card 162): `pullwrite.Merge` ([`merge.go`](../internal/github/pullwrite/merge.go)), called by REST's `pulls/merge` and `pulls/merge-async` and GraphQL's `mergePullRequest`.
+
+| In the command | In each API's adapter |
+| --- | --- |
+| What the write needs of the caller's role and the thing's state, and the order those are checked in | Who may write at all (`writeGate`, scopes, an App's permissions) and finding the thing as the viewer sees it, with that API's 404 or `NOT_FOUND` |
+| What an input left out means | Reading the input, and refusing input only that API takes (`authorEmail`, a merge queue) |
+| Which events the write causes, appended all or none | The append function it is handed (`s.appender`, `r.appender`), behind that API's gates |
+| Which refusal a domain error is, by payload | The status, error type and words of each refusal |
+|  | Reading the result back and answering |
+
+The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side.
+
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
+
 ## Not yet in the log
 
 Causes from [domain.md](domain.md) left out of card 005:

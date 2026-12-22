@@ -51,13 +51,10 @@ var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //noli
 // MergePullRequest merges the pull request (pr_merged): by mergeMethod
 // (MERGE by default), at expectedHeadOid if given, commitHeadline and
 // commitBody replacing the merge or squash commit's title and body. The
-// domain's refusals are UNPROCESSABLE in GitHub's words (believed); the
-// review and checks rules' messages are REST's (prdomain.MergeRefusal).
-// Not implemented:
-// authorEmail, a merged pull request, and what REST's pulls/merge refuses
-// unrecorded (pullwrite.Merge).
+// merge is the one REST makes (pullwrite.Merge, card 162); mergeRefusal
+// answers what it refuses. Not implemented: authorEmail.
 func (m mutationResolver) MergePullRequest(ctx context.Context, input model.MergePullRequestInput) (*model.MergePullRequestPayload, error) {
-	const mutation, field = "MergePullRequest", "mergePullRequest"
+	const field = "mergePullRequest"
 	if input.AuthorEmail != nil {
 		return nil, notImplementedArg("Mutation." + field + " with an authorEmail")
 	}
@@ -65,44 +62,16 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	if err != nil {
 		return nil, err
 	}
-	if p.State == prdomain.Merged && p.Repository.Permission.AtLeast(orgdomain.Write) {
-		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to merging a merged pull request")
-	}
-	if u := pullwrite.Merge(p); u != nil {
-		return nil, unsupportedArg(field, u)
-	}
-	merge := prdomain.PRMerged{Repo: p.Repo, Number: p.Number, Method: gitmodel.MergeCommit}
+	ask := prdomain.PRMerged{SHA: deref(input.ExpectedHeadOid), CommitTitle: deref(input.CommitHeadline), CommitMessage: input.CommitBody}
 	if input.MergeMethod != nil {
-		merge.Method = mergeMethods[*input.MergeMethod]
+		ask.Method = mergeMethods[*input.MergeMethod]
 	}
-	merge.SHA = deref(input.ExpectedHeadOid)
-	merge.CommitTitle = deref(input.CommitHeadline)
-	merge.CommitMessage = input.CommitBody
-	required, err := m.r.pulls.RequiredApprovals(ctx, viewerOf(ctx), p)
+	out, err := pullwrite.Merge(ctx, m.r.pulls, viewerOf(ctx), p, ask, m.r.appender(ctx, "Mutation."+field))
 	if err != nil {
-		return nil, fmt.Errorf("twin: the review rule on %s: %w", p.BaseBranch, err)
-	}
-	rf := pullRefusals(ctx, mutation, input.PullRequestID)
-	rf.notAllowed = func() error {
-		return notImplementedArg("Mutation." + field + ": GitHub's answer to a merge the domain refuses (without write, closed, a draft)")
-	}
-	rf.reference = func() error {
-		return notImplementedArg("Mutation." + field + ": GitHub's answer to merging a pull request whose head branch is gone")
-	}
-	rf.cases = append(mergeRuleCases(merge, required), refusalCase{err: prdomain.ErrReviewUnmodelled, answer: func() error {
-		return notImplementedArg("Mutation." + field + " " + reviewwrite.UnknownDecision)
-	}})
-	ps, u, err := pullwrite.MergeCauses(ctx, m.r.pulls, viewerOf(ctx), p, merge)
-	switch {
-	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
-	case u != nil:
-		return nil, unsupportedArg(field, u)
 	}
-	rfs := mergeRefusals(field, len(ps))
-	rfs[0] = rf
-	if err := m.r.commandAll(ctx, "Mutation."+field, ps, rfs); err != nil {
-		return nil, err
+	if out.Result != pullwrite.Merged {
+		return nil, mergeRefusal(field, out)
 	}
 	pr, actor, err := m.r.pullAndActor(ctx, p.ID)
 	if err != nil {
@@ -111,36 +80,37 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	return &model.MergePullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
 }
 
-func mergeRuleCases(merge prdomain.PRMerged, required int) []refusalCase {
-	ruleRefusal := func(err error) error {
-		_, message, _ := prdomain.MergeRefusal(err, merge.Method, required)
+// mergeRefusal is mergePullRequest's answer to a merge that wasn't made. All
+// believed: where pulls/merge's status and message are captured, the words
+// here are still what GitHub's clients quote, or REST's borrowed.
+func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
+	ni := func(what string) error {
+		return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what)
+	}
+	switch out.Result {
+	case pullwrite.MergedAlready:
+		// REST answers the first merge's 200 again (captured); whether
+		// GraphQL does isn't known.
+		return ni("merging a merged pull request")
+	case pullwrite.MergeWithoutWrite, pullwrite.MergeClosed, pullwrite.MergeDraft, pullwrite.MergeUnsupported:
+		return unsupportedArg(field, out.Unsupported)
+	case pullwrite.MergeHeadModified:
+		return unprocessable("%s", msgGQLHeadModified)
+	case pullwrite.MergeConflicts: // REST says "Pull Request has merge conflicts" (captured)
+		return unprocessable("%s", msgGQLNotMergeable)
+	case pullwrite.MergeMethodOff, pullwrite.MergeNotRebaseable,
+		pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
+	case pullwrite.MergeReviewUnmodelled:
+		return notImplementedArg("Mutation." + field + " " + reviewwrite.UnknownDecision)
+	case pullwrite.MergeHeadGone:
+		return ni("merging a pull request whose head branch is gone")
+	case pullwrite.MergeMethodUnknown, pullwrite.MergeInvalid:
+		return ni("an input the domain refuses (a title, branch or state it refuses)")
+	case pullwrite.MergeNotAllowed, pullwrite.Merged:
 	}
-	return []refusalCase{
-		// believed: REST's words for a method the settings turn off (card 133)
-		{err: prdomain.ErrMethodNotAllowed, answer: func() error { return unprocessable("%s", prdomain.MethodNotAllowed(merge.Method)) }},
-		{err: prdomain.ErrHeadModified, answer: func() error { return unprocessable("%s", msgGQLHeadModified) }},
-		{err: prdomain.ErrMergeConflicts, answer: func() error { return unprocessable("%s", msgGQLNotMergeable) }},
-		// believed: REST's words for a rebase that can't be made (card 136)
-		{err: prdomain.ErrNotRebaseable, answer: func() error { return unprocessable("%s", prdomain.MsgNotRebaseable) }},
-		{err: prdomain.ErrReviewRequired, detail: ruleRefusal},
-		{err: prdomain.ErrChecksRequired, detail: ruleRefusal},
-		{err: prdomain.ErrBehind, detail: ruleRefusal},
-	}
-}
-
-// mergeRefusals maps the refusals of a merge's n causes after its first:
-// the head branch's deletion maps one, a retarget of a pull request based on
-// it that the domain can't make (card 133c). MergeCauses checked the rest, so
-// another is a twin bug.
-func mergeRefusals(field string, n int) []refusals {
-	rfs := make([]refusals, n)
-	for i := range rfs {
-		rfs[i].cases = []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
-			return unsupportedArg(field, &reviewwrite.Unsupported{What: pullwrite.MergeRetargetUnmodelled})
-		}}}
-	}
-	return rfs
+	return ni("a merge the domain refuses (without write, closed, a draft)")
 }
 
 // pullAndActor reads the pull request back and the viewer as the payload's

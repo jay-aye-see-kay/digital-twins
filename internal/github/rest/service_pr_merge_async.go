@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -24,7 +25,9 @@ import (
 // answers 202 with a UUID; GET .../merge-async/{uuid} is the request's
 // result. The request is the domain's pr_merged (card 031, pulls/merge's
 // event) with what was asked (prdomain.AsyncMerge), and the projection keeps
-// it under a UUID from the event's sequence (ids.MergeRequestUUID).
+// it under a UUID from the event's sequence (ids.MergeRequestUUID). Whether
+// it is made is pullwrite.Merge's, as pulls/merge's; here are the request
+// and its answers.
 //
 // GitHub merges in the background, so a result may read "pending" for a
 // while; the twin is consistent by default and merges in the request's own
@@ -115,56 +118,63 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	if !p.Repository.Permission.AtLeast(orgdomain.Write) {
-		return nil, x.unrecorded("an asynchronous merge without write")()
-	}
 	body, _ := req.Get()
-	if a, ok := body.MergeAction.Get(); ok && string(a) == asyncMergeQueue {
+	if a, ok := body.MergeAction.Get(); ok && string(a) == asyncMergeQueue && p.Repository.Permission.AtLeast(orgdomain.Write) {
+		// Input the twin doesn't model; without write, the command refuses
+		// first.
 		return nil, x.notImplemented("a merge queue (merge_action merge_queue)")
 	}
-	switch {
-	case p.State == prdomain.Merged && p.MergeCommit != nil:
-		return nil, x.asyncJSON(http.StatusOK, asyncResult{Status: asyncMerged, Details: asyncDetails{Message: msgAlreadyMerged, SHA: p.MergeCommit.SHA}})
-	case p.State == prdomain.Merged:
-		return nil, x.unrecorded("an asynchronous merge of a merged pull request whose merge commit isn't read")()
-	case p.State != prdomain.Open:
-		return nil, x.asyncJSON(http.StatusBadRequest, asyncResult{Status: asyncFailed, Details: asyncDetails{Message: msgPullClosed}})
-	case p.IsDraft:
-		return nil, x.unrecorded("an asynchronous merge of a draft")()
-	}
 	merge := asyncMergeSent(p, body)
-	if err := s.asyncMergeable(ctx, x, v, p, merge); err != nil {
-		return nil, err
-	}
-	failed := x.unrecorded("an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)")
-	cs, err := s.mergeCauses(ctx, x, v, p, merge, refusals{
-		notAllowed: failed,
-		invalid:    x.unrecorded("an asynchronous merge the domain refuses as invalid"),
-		reference:  x.unrecorded("an asynchronous merge of a pull request whose head branch is gone"),
-		cases: []refusalCase{
-			{err: prdomain.ErrMethodNotAllowed, answer: x.unrecorded("an asynchronous merge by a method the repository doesn't allow")},
-			{err: prdomain.ErrReviewUnmodelled, answer: func() error { return x.notImplemented("an asynchronous merge " + reviewwrite.UnknownDecision) }},
-		},
-	})
+	out, err := pullwrite.Merge(ctx, s.pulls, v, p, merge, s.appender(x, v))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("asynchronous merge: %w", err)
 	}
-	evs, err := s.commandAll(x, v, cs)
-	if err != nil {
-		return nil, err
+	return nil, x.asyncMergeAnswer(p, merge, out)
+}
+
+// asyncMergeAnswer is pulls/merge-async's answer to what came of the merge.
+// Where pulls/merge answers a refusal in GitHub's words, this is not
+// implemented: GitHub accepts the request with a 202 and its background run
+// fails, with words no capture shows.
+func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out pullwrite.MergeOutcome) error {
+	switch out.Result {
+	case pullwrite.Merged:
+		return x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
+			Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(out.Event.Seq),
+			MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,
+		}})
+	case pullwrite.MergedAlready:
+		if p.MergeCommit == nil {
+			return x.unrecorded("an asynchronous merge of a merged pull request whose merge commit isn't read")()
+		}
+		return x.asyncJSON(http.StatusOK, asyncResult{Status: asyncMerged, Details: asyncDetails{Message: msgAlreadyMerged, SHA: p.MergeCommit.SHA}})
+	case pullwrite.MergeClosed: // believed: the description's 400, where pulls/merge's answer isn't known
+		return x.asyncJSON(http.StatusBadRequest, asyncResult{Status: asyncFailed, Details: asyncDetails{Message: msgPullClosed}})
+	case pullwrite.MergeWithoutWrite:
+		return x.unrecorded("an asynchronous merge without write")()
+	case pullwrite.MergeDraft:
+		return x.unrecorded("an asynchronous merge of a draft")()
+	case pullwrite.MergeUnsupported:
+		return x.unsupported(out.Unsupported)
+	case pullwrite.MergeMethodOff:
+		return x.unrecorded("an asynchronous merge by a method the repository doesn't allow")()
+	case pullwrite.MergeReviewUnmodelled:
+		return x.notImplemented("an asynchronous merge " + reviewwrite.UnknownDecision)
+	case pullwrite.MergeHeadGone:
+		return x.unrecorded("an asynchronous merge of a pull request whose head branch is gone")()
+	case pullwrite.MergeMethodUnknown, pullwrite.MergeInvalid:
+		return x.unrecorded("an asynchronous merge the domain refuses as invalid")()
+	case pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable,
+		pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind, pullwrite.MergeNotAllowed:
 	}
-	ev := evs[0]
-	return nil, x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
-		Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(ev.Seq),
-		MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,
-	}})
+	return x.unrecorded("an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)")()
 }
 
 // asyncMergeSent is the merge a merge-async body asks for: pulls/merge's,
 // at the head now when no sha is sent, with the request's options.
 func asyncMergeSent(p prproj.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerged {
 	merge := prdomain.PRMerged{
-		Repo: p.Repository.FullName(), Number: p.Number, Method: gitmodel.MergeCommit, SHA: p.HeadSHA,
+		SHA:   p.HeadSHA,
 		Async: &prdomain.AsyncMerge{Method: asyncMergeDetailsUnset, Action: asyncMergeDetailsUnset, BypassRules: body.BypassRules.Or(false)},
 	}
 	if m, ok := body.MergeMethod.Get(); ok {
@@ -182,34 +192,6 @@ func asyncMergeSent(p prproj.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerge
 		merge.CommitMessage = &m
 	}
 	return merge
-}
-
-// asyncMergeable refuses, as not implemented, an admin's merge past an
-// unmet review rule or checks rule (card 145) without bypass_rules: the
-// domain lets an admin past them (pulls/merge's captured bypass of the
-// review rule), but whether the background run does unasked isn't known.
-func (s *service) asyncMergeable(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, merge prdomain.PRMerged) error {
-	if merge.Async.BypassRules || !p.Repository.Permission.AtLeast(orgdomain.Admin) {
-		return nil
-	}
-	required, err := s.pulls.RequiredApprovals(ctx, v, p)
-	if err != nil {
-		return fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
-	}
-	if required > 0 && p.Decision == prdomain.DecisionUnmodelled {
-		return x.notImplemented("an admin's asynchronous merge " + reviewwrite.UnknownDecision)
-	}
-	if required > 0 && p.Decision != prdomain.DecisionApproved {
-		return x.unrecorded("an admin's asynchronous merge past an unmet review rule without bypass_rules")()
-	}
-	checks, err := s.pulls.MergeChecks(ctx, v, p)
-	if err != nil {
-		return fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
-	}
-	if checks.Blocks() {
-		return x.unrecorded("an admin's asynchronous merge past an unmet checks rule without bypass_rules")()
-	}
-	return nil
 }
 
 // PullsGetMergeAsyncResult is GET

@@ -18,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
 
@@ -204,40 +205,50 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]even
 	if len(causes) == 0 {
 		return nil, nil
 	}
-	if !x.writeGated {
-		return nil, fmt.Errorf("%w: %s", errUngated, x.op.id)
-	}
-	if x.appUnrenderable {
-		return nil, x.notImplemented(unrenderableApp) // as commandEvent
-	}
-	c := x.cred
-	if c.Viewer != v {
-		c = auth.Credential{Viewer: v}
-	}
 	ps := make([]eventlog.Payload, len(causes))
 	for i, k := range causes {
 		ps[i] = k.payload
 	}
-	evs, failed, err := s.writer.AppendAll(c, ps...)
-	if err == nil {
-		return evs, nil
+	evs, failed, err := s.appender(x, v)(ps...)
+	if err == nil || failed < 0 {
+		return evs, err
 	}
-	if len(evs) > 0 {
-		// Part of the batch was appended after its rehearsal passed (review
-		// fixes for 091): not a refusal, which would say nothing happened.
-		return evs, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(causes), err)
-	}
-	if errors.Is(err, prdomain.ErrAppPermission) {
-		return nil, x.bot()
-	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused || failed < 0 || failed >= len(causes) {
-		return nil, fmt.Errorf("write: %w", err)
-	}
-	if answer := causes[failed].refusals.answerTo(err, k); answer != nil {
+	if answer := causes[failed].refusals.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
 		return nil, answer()
 	}
 	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+}
+
+// appender is the one append function for a write that passed its gate, all
+// or none (Writer.AppendAll): commandAll's, and a shared command's
+// (pullwrite.AppendAll says what failed and err are).
+func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
+	return func(ps ...eventlog.Payload) ([]eventlog.Event, int, error) {
+		if !x.writeGated {
+			return nil, -1, fmt.Errorf("%w: %s", errUngated, x.op.id)
+		}
+		if x.appUnrenderable {
+			return nil, -1, x.notImplemented(unrenderableApp) // as commandEvent
+		}
+		c := x.cred
+		if c.Viewer != v {
+			c = auth.Credential{Viewer: v}
+		}
+		evs, failed, err := s.writer.AppendAll(c, ps...)
+		switch {
+		case err == nil:
+			return evs, -1, nil
+		case len(evs) > 0:
+			// Part of the batch was appended after its rehearsal passed (review
+			// fixes for 091): not a refusal, which would say nothing happened.
+			return evs, -1, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(ps), err)
+		case errors.Is(err, prdomain.ErrAppPermission):
+			return nil, -1, x.bot()
+		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+			return nil, -1, fmt.Errorf("write: %w", err)
+		}
+		return nil, failed, err //nolint:wrapcheck // the domain's refusal, for the caller to map
+	}
 }
 
 // requireScope is GitHub's answer when the caller's classic token lacks a

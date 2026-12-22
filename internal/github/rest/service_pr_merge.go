@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
@@ -18,13 +17,14 @@ import (
 // Merging a pull request over REST (milestone 4, card 120,
 // docs/rest-pull-requests.md#writes): PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/merge as a command handler
-// (write.go) on the domain's pr_merged (prdomain.PRMerged), the event a seed
-// tells. What may be merged, and how the merge commit, squash or rebase is
-// made, are the domain's: someone with write, an open pull request that
-// isn't a draft, its head the sha given, no conflicts, and the base
-// branch's review rule met (an admin bypasses it). The base branch moves,
-// the pull request reads merged with its merge commit in both APIs and in
-// a clone.
+// (write.go) on the merge every API shares (pullwrite.Merge, card 162),
+// which appends the domain's pr_merged (prdomain.PRMerged), the event a seed
+// tells: here are only REST's input and answers. What may be merged, and
+// how the merge commit, squash or rebase is made, are the domain's: someone
+// with write, an open pull request that isn't a draft, its head the sha
+// given, no conflicts, and the base branch's review rule met (an admin
+// bypasses it). The base branch moves, the pull request reads merged with
+// its merge commit in both APIs and in a clone.
 //
 // Captured (merge-ok 021, 046, 064; pr-bumps 388): 200 with
 // {"sha","merged":true,"message":"Pull Request successfully merged"}, sha
@@ -58,7 +58,7 @@ import (
 //
 // In a repository that deletes head branches on merge, the head branch's
 // head_ref_deleted is appended after the merge, both or neither
-// (pullwrite.MergeCauses, card 133b; believed).
+// (pullwrite.MergeDeletion, card 133b; believed).
 
 // The protected branches article, the review rule refusal's
 // documentation_url (captured: merge-gate 037, 039).
@@ -85,97 +85,60 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		return nil, err
 	}
 	body, _ := req.Get()
-	merge := mergeSent(p, body)
-	if p.State == prdomain.Merged && p.MergeCommit != nil && p.Repository.Permission.AtLeast(orgdomain.Write) {
-		// Merged already: the first merge's answer again, appending
-		// nothing (captured: merge-ok 034, {}).
-		if body.Sha.IsSet() || body.MergeMethod.IsSet() {
+	out, err := pullwrite.Merge(ctx, s.pulls, v, p, mergeSent(body), s.appender(x, v))
+	if err != nil {
+		return nil, fmt.Errorf("merge: %w", err)
+	}
+	return s.mergeAnswer(ctx, x, v, p, body, out)
+}
+
+// mergeAnswer is pulls/merge's answer to what came of the merge.
+func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, body oas.PullsMergeReq, out pullwrite.MergeOutcome) (oas.PullsMergeRes, error) {
+	refused := func(docs string) error {
+		status, message := out.RESTAnswer()
+		return x.failDocs(status, message, docs)
+	}
+	switch out.Result {
+	case pullwrite.Merged:
+		got, err := s.pulls.Pull(ctx, v, p.Repository.FullName(), p.Number)
+		if err != nil {
+			return nil, fmt.Errorf("the merged pull request: %w", err)
+		}
+		if got.MergeCommit == nil {
+			return nil, fmt.Errorf("%w: %s#%d", errMergeUnread, p.Repository.FullName(), p.Number)
+		}
+		return mergeResult(got.MergeCommit.SHA), nil
+	case pullwrite.MergedAlready:
+		// The first merge's 200 again (captured: merge-ok 034, {}), where
+		// GraphQL's mergePullRequest refuses: no capture shows its answer.
+		switch {
+		case p.MergeCommit == nil:
+			return nil, x.unrecorded("merging a merged pull request whose merge commit isn't read")()
+		case body.Sha.IsSet() || body.MergeMethod.IsSet():
 			return nil, x.unrecorded("merging a merged pull request again with a sha or a merge_method")()
 		}
 		return mergeResult(p.MergeCommit.SHA), nil
+	case pullwrite.MergeWithoutWrite, pullwrite.MergeClosed, pullwrite.MergeDraft, pullwrite.MergeUnsupported:
+		return nil, x.unsupported(out.Unsupported)
+	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable:
+		return nil, refused(x.op.docs)
+	case pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+		return nil, refused(docsProtectedBranches)
+	case pullwrite.MergeReviewUnmodelled:
+		return nil, x.notImplemented("a merge " + reviewwrite.UnknownDecision)
+	case pullwrite.MergeHeadGone:
+		return nil, x.unrecorded("merging a pull request whose head branch is gone")()
+	case pullwrite.MergeInvalid:
+		return nil, x.unrecorded("a merge the domain refuses as invalid")()
+	case pullwrite.MergeNotAllowed:
 	}
-	if u := pullwrite.Merge(p); u != nil {
-		return nil, x.unsupported(u)
-	}
-	required, err := s.pulls.RequiredApprovals(ctx, v, p)
-	if err != nil {
-		return nil, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
-	}
-	cs, err := s.mergeCauses(ctx, x, v, p, merge, mergeWriteRefusals(x, merge, required))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.commandAll(x, v, cs); err != nil {
-		return nil, err
-	}
-	got, err := s.pulls.Pull(ctx, v, p.Repository.FullName(), p.Number)
-	if err != nil {
-		return nil, fmt.Errorf("the merged pull request: %w", err)
-	}
-	if got.MergeCommit == nil {
-		return nil, fmt.Errorf("%w: %s#%d", errMergeUnread, p.Repository.FullName(), p.Number)
-	}
-	return mergeResult(got.MergeCommit.SHA), nil
+	return nil, x.unrecorded("a merge the domain refuses (without write, closed, a draft, or merged already)")()
 }
 
-func mergeWriteRefusals(x *exchange, merge prdomain.PRMerged, required int) refusals {
-	refusal := func(domain error, docs string) refusalCase {
-		return refusalCase{err: domain, detail: func(err error) error {
-			status, message, _ := prdomain.MergeRefusal(err, merge.Method, required)
-			return x.failDocs(status, message, docs)
-		}}
-	}
-	return refusals{
-		notAllowed: x.unrecorded("a merge the domain refuses (without write, closed, a draft, or merged already)"),
-		invalid:    x.unrecorded("a merge the domain refuses as invalid"),
-		reference:  x.unrecorded("merging a pull request whose head branch is gone"),
-		cases: []refusalCase{
-			refusal(prdomain.ErrMergeMethod, x.op.docs),
-			refusal(prdomain.ErrMethodNotAllowed, x.op.docs),
-			refusal(prdomain.ErrHeadModified, x.op.docs),
-			refusal(prdomain.ErrMergeConflicts, x.op.docs),
-			refusal(prdomain.ErrNotRebaseable, x.op.docs),
-			refusal(prdomain.ErrReviewRequired, docsProtectedBranches),
-			{err: prdomain.ErrReviewUnmodelled, answer: func() error { return x.notImplemented("a merge " + reviewwrite.UnknownDecision) }},
-			refusal(prdomain.ErrChecksRequired, docsProtectedBranches),
-			refusal(prdomain.ErrBehind, docsProtectedBranches),
-		},
-	}
-}
-
-// mergeCauses are a merge's causes (pullwrite.MergeCauses) with the merge's
-// refusals, or MergeCauses' named refusal. The head branch's deletion after
-// the merge maps one refusal: a retarget of a pull request based on the
-// head branch the domain can't make (prdomain.ErrRefUnmodelled, card 133c),
-// not implemented by name; any other is a twin bug, as MergeCauses checked
-// the rest.
-func (s *service) mergeCauses(ctx context.Context, x *exchange, v prproj.Viewer, p prproj.Pull, merge prdomain.PRMerged, rf refusals) ([]cause, error) {
-	ps, u, err := pullwrite.MergeCauses(ctx, s.pulls, v, p, merge)
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("the merge's causes: %w", err)
-	case u != nil:
-		return nil, x.unsupported(u)
-	}
-	retarget := refusals{cases: []refusalCase{{err: prdomain.ErrRefUnmodelled, answer: func() error {
-		return x.unsupported(&reviewwrite.Unsupported{What: pullwrite.MergeRetargetUnmodelled})
-	}}}}
-	out := make([]cause, len(ps))
-	for i, p := range ps {
-		out[i] = cause{payload: p, refusals: retarget}
-	}
-	out[0].refusals = rf
-	return out, nil
-}
-
-// mergeSent is the merge a body asks for: a merge commit unless
-// merge_method says otherwise, at the sha and with the commit's title and
-// message if sent.
-func mergeSent(p prproj.Pull, body oas.PullsMergeReq) prdomain.PRMerged {
-	merge := prdomain.PRMerged{Repo: p.Repository.FullName(), Number: p.Number, Method: gitmodel.MergeCommit}
-	if m, ok := body.MergeMethod.Get(); ok {
-		merge.Method = gitmodel.MergeMethod(m)
-	}
+// mergeSent is the merge a body asks for: by merge_method, at the sha and
+// with the commit's title and message, each if sent.
+func mergeSent(body oas.PullsMergeReq) prdomain.PRMerged {
+	merge := prdomain.PRMerged{Method: gitmodel.MergeMethod(body.MergeMethod.Or(""))}
 	merge.SHA, _ = body.Sha.Get()
 	merge.CommitTitle, _ = body.CommitTitle.Get()
 	if m, ok := body.CommitMessage.Get(); ok {

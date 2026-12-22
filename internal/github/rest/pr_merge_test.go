@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -236,4 +238,45 @@ func TestPullRequestMergeContract(t *testing.T) {
 			t.Errorf("%s: Location %q", c.path, r.Header.Get("Location"))
 		}
 	}
+}
+
+// TestPullRequestMergeKindsRefused: a merge the domain refuses without one
+// of a merge's own reasons, which no world the APIs can make has it do
+// (what they read first refuses it), is not implemented, naming the kind.
+func TestPullRequestMergeKindsRefused(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	for _, c := range []struct {
+		kind        error
+		sync, async string
+	}{
+		{
+			eventlog.ErrNotAllowed, "a merge the domain refuses (without write, closed, a draft, or merged already)",
+			"an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)",
+		},
+		{eventlog.ErrInvalid, "a merge the domain refuses as invalid", "an asynchronous merge the domain refuses as invalid"},
+		{eventlog.ErrReference, "merging a pull request whose head branch is gone", "an asynchronous merge of a pull request whose head branch is gone"},
+	} {
+		h, err := New(f.h.clock, f.h.random, f.h.authn, f.h.meters, f.h.reader, f.h.pulls, refusingWriter{Writer: f.tw.Writer(), refusal: c.kind}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.h = h
+		for path, want := range map[string]string{pull7Merge: c.sync, pull7MergeAsync: c.async} {
+			r := f.refused(t, http.MethodPut, world.Alice, path, `{}`, http.StatusNotImplemented)
+			if got := str(t, r.object(t), "message"); got != "not implemented: GitHub's answer to "+want {
+				t.Errorf("%v on %s: %q, want %q", c.kind, path, got, want)
+			}
+		}
+	}
+}
+
+// refusingWriter refuses every append as the domain would.
+type refusingWriter struct {
+	Writer
+	refusal error
+}
+
+func (w refusingWriter) AppendAll(auth.Credential, ...eventlog.Payload) ([]eventlog.Event, int, error) {
+	return nil, 0, w.refusal
 }
