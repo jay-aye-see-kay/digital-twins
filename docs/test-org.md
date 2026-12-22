@@ -17,12 +17,12 @@ The org exists to record fidelity tests against real GitHub. It was set up by ha
 
 ## Persona substitutions
 
-No new GitHub accounts can be created (decided 2026-11-29; a plan on 2026-12-03 to make `ghtwin-delta` and `ghtwin-outsider` was put on hold indefinitely on 2026-12-08, after another new account was flagged: [new-personas](../tasks/backlog/new-personas.md)), so the personas are `admin`, `alpha`, `bravo` and the flagged `charlie`. A second App (`ghtwin-app-writer`) is still possible, since an App isn't an account. What stands in for what:
+No new GitHub accounts can be created (decided 2026-11-29; a plan on 2026-12-03 to make `ghtwin-delta` and `ghtwin-outsider` was put on hold indefinitely on 2026-12-08, after another new account was flagged: [new-personas](../tasks/backlog/new-personas.md)), so the personas are `admin`, `alpha`, `bravo` and the flagged `charlie`. As of 2026-12-22 the flagged admin account also blocks creating and installing `ghtwin-app-writer`. Use synthetic installations for [App writer work](../tasks/milestones.md); defer live captures until access is restored. What stands in for what:
 
 - **Authenticated non-member:** `charlie`, which never joined and whose token works. A flagged account may not be representative, so mark recordings from it as such. While its org invite is pending it is the pending-invitee case; withdrawing the invite makes it a clean non-member. Record the pending case first, then withdraw.
 - **Outside collaborator:** try adding `charlie` as a collaborator on `private-collab` (the flag may block accepting). Fallback: temporarily remove `bravo` from the org, add it as a collaborator, record, then re-invite it and restore write.
 - **Read-only member:** temporarily downgrade `alpha` on one repo.
-- **PR actors:** `alpha` authors, `bravo` and `admin` review, and `ghtwin-app-writer` is the bot.
+- **PR actors:** `alpha` authors, `bravo` and `admin` review, and `ghtwin-app-writer` is the planned bot (unavailable).
 
 ## Org
 
