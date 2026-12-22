@@ -207,6 +207,9 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]even
 	if !x.writeGated {
 		return nil, fmt.Errorf("%w: %s", errUngated, x.op.id)
 	}
+	if x.appUnrenderable {
+		return nil, x.notImplemented(unrenderableApp) // as commandEvent
+	}
 	c := x.cred
 	if c.Viewer != v {
 		c = auth.Credential{Viewer: v}

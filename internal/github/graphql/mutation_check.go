@@ -85,13 +85,16 @@ func (r *Resolver) checkMutationRepo(ctx context.Context, mutation, repositoryID
 // checkRepoReach distinguishes public read access from permission to write.
 // A token is bounded by both its own narrowing and its installation's selection.
 // id is the node the mutation named, which a private repository's refusal says
-// isn't there.
+// isn't there. A repository it reaches is recorded for requireReach.
 func (r *Resolver) checkRepoReach(ctx context.Context, g *orgproj.Grant, repo orgproj.Repo, id string) error {
 	covers, err := r.reader.GrantCovers(ctx, g, repo)
 	if err != nil {
 		return fmt.Errorf("twin: write installation: %w", err)
 	}
 	if covers {
+		if reached := reachedOf(ctx); reached != nil {
+			reached[repo.FullName()] = true
+		}
 		return nil
 	}
 	if repo.Private() {

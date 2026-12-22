@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -57,16 +58,18 @@ func (r *Resolver) commentOfNode(ctx context.Context, id string) (prproj.IssueCo
 }
 
 // appMayComment refuses a comment write by an App's token where it doesn't
-// reach the repository, by an App REST can't serve, and on a plain issue: FORBIDDEN without issues=write
-// (pull_requests covers a pull request's conversation only), and with it not
-// implemented (docs/app-writers.md#refusals; believed). id is the node the
-// mutation named. A person's write passes.
-func (r *Resolver) appMayComment(ctx context.Context, field, id string, repoID int64, plain bool) error {
+// reach the repository, on a plain issue (FORBIDDEN without issues=write, as
+// pull_requests covers a pull request's conversation only, and with it not
+// implemented), in the cases of reviewwrite.AppWrite, and by an App REST can't
+// serve (docs/app-writers.md#refusals; believed). id is the node the mutation
+// named, on the issue it is on, and author who wrote the comment it changes
+// ("" for a new one). A person's write passes.
+func (r *Resolver) appMayComment(ctx context.Context, field, id string, on prproj.IssueRef, author string) error {
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil {
 		return nil
 	}
-	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
+	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), on.RepoID)
 	if err != nil {
 		return fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
@@ -74,12 +77,32 @@ func (r *Resolver) appMayComment(ctx context.Context, field, id string, repoID i
 		return err
 	}
 	switch {
-	case !plain:
-		return r.checkCallerWritable(ctx, field, g)
+	case on.IsPull():
 	case !issuesWrite.Permits(g.Permissions):
 		return integrationForbidden()
+	default:
+		return notImplementedArg("Mutation." + field + " on a plain issue by an App's installation token")
 	}
-	return notImplementedArg("Mutation." + field + " on a plain issue by an App's installation token")
+	p, err := r.pulls.PullByID(ctx, viewerOf(ctx), on.PullID)
+	if err != nil {
+		return fmt.Errorf("twin: the comment's pull request: %w", err)
+	}
+	if err := appWrite(ctx, field, author, p.Locked); err != nil {
+		return err
+	}
+	return r.checkCallerWritable(ctx, field, g)
+}
+
+// appWrite is reviewwrite.AppWrite's refusal of an App's token. A person's
+// write passes.
+func appWrite(ctx context.Context, field, author string, locked bool) error {
+	if auth.CredentialFrom(ctx).Installation == nil {
+		return nil
+	}
+	if u := reviewwrite.AppWrite(string(viewerOf(ctx)), author, locked); u != nil {
+		return unsupportedArg(field, u)
+	}
+	return nil
 }
 
 // commentRefusals are what a comment mutation answers the domain's refusals.
@@ -106,11 +129,10 @@ func (r *Resolver) commentRead(ctx context.Context, id int64) (*model.IssueComme
 // commentSubject is the issue or pull request an addComment names.
 type commentSubject struct {
 	repo     string
-	repoID   int64
+	on       prproj.IssueRef
 	number   int
 	issueID  int64
 	archived bool
-	plain    bool // an issue that isn't a pull request
 	// perm is the viewer's permission on its repository.
 	perm orgdomain.Permission
 	read func() (model.Node, error)
@@ -125,7 +147,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, err
 		}
-		return commentSubject{repo: is.Repo, repoID: is.RepoID, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, plain: true, perm: is.Repository.Permission, read: func() (model.Node, error) {
+		return commentSubject{repo: is.Repo, on: is.IssueRef, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, perm: is.Repository.Permission, read: func() (model.Node, error) {
 			return r.issueRead(ctx, is.ID)
 		}}, nil
 	case err == nil && kind == ids.PullRequest:
@@ -136,7 +158,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 		}
-		return commentSubject{repo: p.Repo, repoID: p.RepoID, number: p.Number, issueID: p.IssueID(), archived: p.Repository.Archived, perm: p.Repository.Permission, read: func() (model.Node, error) {
+		return commentSubject{repo: p.Repo, on: p.Issue(), number: p.Number, issueID: p.IssueID(), archived: p.Repository.Archived, perm: p.Repository.Permission, read: func() (model.Node, error) {
 			return r.pullByID(ctx, p.ID)
 		}}, nil
 	}
@@ -158,7 +180,7 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.SubjectID, s.repoID, s.plain); err != nil {
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.SubjectID, s.on, ""); err != nil {
 		return nil, err
 	}
 	rf := commentRefusals(ctx, mutation, input.SubjectID, "with a blank body")
@@ -207,7 +229,7 @@ func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.Up
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.RepoID, !c.IsPull()); err != nil {
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.IssueRef, c.Author.Login); err != nil {
 		return nil, err
 	}
 	p := prdomain.IssueCommentEdited{Repo: c.Repo, Number: c.Number, Comment: c.ID, Body: input.Body}
@@ -232,7 +254,7 @@ func (m mutationResolver) DeleteIssueComment(ctx context.Context, input model.De
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.RepoID, !c.IsPull()); err != nil {
+	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.IssueRef, c.Author.Login); err != nil {
 		return nil, err
 	}
 	p := prdomain.IssueCommentDeleted{Repo: c.Repo, Number: c.Number, Comment: c.ID}

@@ -253,7 +253,7 @@ Card 099: `issues/list-events`, `get-event`, `list-events-for-repo` and `list-ev
 
 **Not implemented.** `referenced` and `connected` (need a commit message and a linked pull request: milestone 3 and 4), `marked_as_duplicate`, `unmarked_as_duplicate` (no cause: card 097's unmark writes only the reason), `cross-referenced` (believed from a `#N` or URL; no capture; the timeline of an issue other text refers to is not detected yet), and the timeline of a pull request with review threads ([card 128](domain-pull-requests.md#the-timeline) serves the rest of a pull request's timeline). An anonymous caller's lists of events are not implemented (only a single event's 404 and the timeline were captured). A single event is 404 to an anonymous caller. A list pages by offset with a `Link` over `/repositories/{id}/...`.
 
-**`performed_via_github_app`** is null on every event, a bot's included; a bot's `commented` item in the timeline names its App ([observed](app-writers.md#who-wrote-it)).
+**`performed_via_github_app`** is null on every event the twin serves. Every bot's event observed has null, and a bot's `commented` item in the timeline names its App ([observed](app-writers.md#who-wrote-it)); a few events by people did name an App, which the twin doesn't model ([observations](app-writers.md#public-observations)).
 
 **Declared differences** (`declarations_099_events.go`): GitHub stamps some events later than the write; the lists differ by bravo's refused writes' events and an `unsubscribed` by admin no request explains; admin's events are hidden from charlie and anonymous readers.
 

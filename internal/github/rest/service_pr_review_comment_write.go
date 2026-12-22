@@ -56,6 +56,9 @@ func (s *service) reviewCommentPull(ctx context.Context, x *exchange, v auth.Vie
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return prproj.ReviewComment{}, prproj.Pull{}, err
 	}
+	if err := x.appWrite(c.Author.Login, p.Locked); err != nil {
+		return prproj.ReviewComment{}, prproj.Pull{}, err
+	}
 	return c, p, nil
 }
 
@@ -143,6 +146,9 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 	}
 	r, err := s.review(ctx, x, v, p, params.ReviewID)
 	if err != nil {
+		return nil, err
+	}
+	if err := x.appWrite("", p.Locked); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Edit(string(v), r, req.Body); u != nil {

@@ -80,12 +80,46 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 	return rf
 }
 
+// nodeGate is writeGate, then an App's token's reach on the repositories the
+// nodes sent are in, for a mutation that refuses some of its input, or of the
+// nodes' state, before reviewPull. A person's write passes.
+func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
+	if err := r.writeGate(ctx); err != nil {
+		return err
+	}
+	g := auth.CredentialFrom(ctx).Installation
+	if g == nil {
+		return nil
+	}
+	for _, id := range nodes {
+		if id == nil {
+			continue
+		}
+		_, repoID, _, err := ids.ParseRepoNode(*id)
+		if err != nil {
+			continue // not in a repository: the mutation refuses it
+		}
+		repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
+		if err != nil {
+			return fail(err, "Could not resolve to a node with the global id of '"+*id+"'.")
+		}
+		if err := r.checkRepoReach(ctx, g, repo, *id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // reviewPull is the pull request a review mutation writes to, refused
 // where an App's token doesn't reach it, and where the twin doesn't model the
-// write: an App REST can't serve, an archived repository's, and a viewer the owner blocked.
+// write: an App's on a locked conversation (reviewwrite.AppWrite), an App REST
+// can't serve, an archived repository's, and a viewer the owner blocked.
 func (r *Resolver) reviewPull(ctx context.Context, field string, p prproj.Pull) error {
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		if err := r.checkRepoReach(ctx, g, p.Repository, p.NodeID()); err != nil {
+			return err
+		}
+		if err := appWrite(ctx, field, "", p.Locked); err != nil {
 			return err
 		}
 		if err := r.checkCallerWritable(ctx, field, g); err != nil {
@@ -523,7 +557,7 @@ func (m mutationResolver) UpdatePullRequestReview(ctx context.Context, input mod
 // UI does).
 func (m mutationResolver) AddPullRequestReviewThread(ctx context.Context, input model.AddPullRequestReviewThreadInput) (*model.AddPullRequestReviewThreadPayload, error) {
 	const field = "addPullRequestReviewThread"
-	if err := m.r.writeGate(ctx); err != nil {
+	if err := m.r.nodeGate(ctx, input.PullRequestID, input.PullRequestReviewID); err != nil {
 		return nil, err
 	}
 	switch {
@@ -614,7 +648,7 @@ func (r *Resolver) draftTarget(ctx context.Context, field string, reviewID, pull
 // captured, as the same write).
 func (m mutationResolver) AddPullRequestReviewThreadReply(ctx context.Context, input model.AddPullRequestReviewThreadReplyInput) (*model.AddPullRequestReviewThreadReplyPayload, error) {
 	const field = "addPullRequestReviewThreadReply"
-	if err := m.r.writeGate(ctx); err != nil {
+	if err := m.r.nodeGate(ctx, &input.PullRequestReviewThreadID, input.PullRequestReviewID); err != nil {
 		return nil, err
 	}
 	repoID, n, err := repoNode(field, input.PullRequestReviewThreadID, ids.ReviewThread, "pull request review thread")
@@ -723,7 +757,7 @@ func (r *Resolver) replyPending(ctx context.Context, field string, p prproj.Pull
 // NOT_IMPLEMENTED).
 func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input model.AddPullRequestReviewCommentInput) (*model.AddPullRequestReviewCommentPayload, error) {
 	const field = "addPullRequestReviewComment"
-	if err := m.r.writeGate(ctx); err != nil {
+	if err := m.r.nodeGate(ctx, input.InReplyTo, input.PullRequestID, input.PullRequestReviewID); err != nil {
 		return nil, err
 	}
 	switch {

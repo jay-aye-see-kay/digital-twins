@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
@@ -61,6 +62,60 @@ var errUnmapped = errors.New("the domain refused a mutation its resolver doesn't
 // errNoWriter means the resolver was built without a writer, so it serves
 // reads only: a mutation is a twin wiring bug, not a domain refusal.
 var errNoWriter = errors.New("the resolver has no writer")
+
+// errUnreached means a mutation by an App's installation token would append
+// to a repository nobody checked the token reaches (checkRepoReach): a twin
+// bug, as an event doesn't record its token's narrowing, so the domain can't
+// refuse it.
+var errUnreached = errors.New("a mutation by an App's installation token didn't check that the token reaches the repository")
+
+type reachedKey struct{}
+
+// withReached returns ctx with an empty record of the repositories (by full
+// name) the request's token is found to reach. A request's mutations run one
+// after the other, so it needs no lock.
+func withReached(ctx context.Context) context.Context {
+	return context.WithValue(ctx, reachedKey{}, map[string]bool{})
+}
+
+// reachedOf is ctx's record, nil without one.
+func reachedOf(ctx context.Context) map[string]bool {
+	m, _ := ctx.Value(reachedKey{}).(map[string]bool)
+	return m
+}
+
+// reachUnchecked says a mutation open to Apps doesn't check their reach: a
+// known gap, for these alone (tasks/backlog/app-administration-reach.md).
+func reachUnchecked(field string) bool {
+	switch field {
+	case "updateRepository", "archiveRepository", "unarchiveRepository", "updateRepositoryWebCommitSignoffSetting", "updateTopics":
+		return true
+	}
+	return false
+}
+
+// requireReach refuses to append for an installation token whose reach on
+// each payload's repository this request hasn't checked, as REST's command
+// refuses a write that skipped its gate. A payload that names no repository
+// is refused too.
+func requireReach(ctx context.Context, ps ...eventlog.Payload) error {
+	if auth.CredentialFrom(ctx).Installation == nil || reachUnchecked(gqlgen.GetFieldContext(ctx).Field.Name) {
+		return nil
+	}
+	reached := reachedOf(ctx)
+	for _, p := range ps {
+		repo := ""
+		if v := reflect.ValueOf(p); v.Kind() == reflect.Struct {
+			if f := v.FieldByName("Repo"); f.IsValid() && f.Kind() == reflect.String {
+				repo = f.String()
+			}
+		}
+		if !reached[repo] {
+			return fmt.Errorf("%w: %s on %q", errUnreached, p.EventType(), repo)
+		}
+	}
+	return nil
+}
 
 // refusals map the domain's refusal of a mutation (orgdomain.RefusalOf's
 // kinds) to GitHub's error. A nil one leaves that refusal unmapped.
@@ -324,6 +379,9 @@ func (r *Resolver) command(ctx context.Context, field string, p eventlog.Payload
 func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Payload, rf refusals) (eventlog.Event, error) {
 	if r.writer == nil {
 		return eventlog.Event{}, fmt.Errorf("%w: %s", errNoWriter, field)
+	}
+	if err := requireReach(ctx, p); err != nil {
+		return eventlog.Event{}, err
 	}
 	ev, err := r.writer.Append(auth.CredentialFrom(ctx), p)
 	if err == nil {

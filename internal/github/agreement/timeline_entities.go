@@ -231,7 +231,7 @@ var completedIsNull = difference{
 var timelineOnlyREST = []reasoned{
 	{"id", "an event's REST ID: GraphQL has databaseId on a mention and a deleted comment only (tested in internal/github/graphql); a comment's is compared as comment_id"},
 	{"url", "the API URL"}, {"*_url", "API and web URLs GraphQL has no field for"},
-	{"commit_id", "null until a commit event (milestone 3)"}, {"performed_via_github_app", "REST alone has it: the App of a bot's comment (tested in internal/github/rest), null on every event (observed)"},
+	{"commit_id", "null until a commit event (milestone 3)"}, {"performed_via_github_app", "REST alone has it: the App of a bot's comment (tested in internal/github/rest), null on every event (every bot's event observed)"},
 	{"intent", "GraphQL's intent is not implemented (it returns IssueUpdateIntent, which no milestone models)"},
 	{"sub_issue", "null on REST for a sub-issue event (captured: issues-rest 548) where GraphQL names it; tested in internal/github/graphql"},
 	{"blocking", "null on REST for a blocking event (captured: issues-rest 548) where GraphQL names the issue; tested in internal/github/graphql"},

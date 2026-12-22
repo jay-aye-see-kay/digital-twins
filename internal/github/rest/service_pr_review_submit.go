@@ -64,6 +64,9 @@ func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitRev
 	if err != nil {
 		return nil, err
 	}
+	if err := x.appWrite("", p.Locked); err != nil {
+		return nil, err
+	}
 	payload, err := s.submissionSent(ctx, x, v, p, r, req)
 	if err != nil {
 		return nil, err

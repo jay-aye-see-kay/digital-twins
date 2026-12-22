@@ -275,6 +275,9 @@ func (r *Resolver) commandAllEvents(ctx context.Context, field string, ps []even
 	if r.writer == nil {
 		return nil, fmt.Errorf("%w: %s", errNoWriter, field)
 	}
+	if err := requireReach(ctx, ps...); err != nil {
+		return nil, err
+	}
 	evs, failed, err := r.writer.AppendAll(auth.CredentialFrom(ctx), ps...)
 	switch {
 	case err == nil:

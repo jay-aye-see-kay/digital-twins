@@ -11,6 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -183,17 +185,113 @@ func TestAppUnrenderableGraphQL(t *testing.T) {
 	}
 }
 
+// conversationWrites are a call to each comment, review and thread mutation on
+// acme/api#3, naming what mender wrote there, so that ownership allows them
+// all; in an order that works, once unlocked.
+func (f *fixture) conversationWrites() []conversationCall {
+	f.t.Helper()
+	pull := f.subjectID(world.Owner, world.RepoAPI, 3)
+	_, repoID, _, err := ids.ParseRepoNode(pull)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	wrote := func(typ, payload string) int64 {
+		evs := twintest.Appended(f.t, f.tw, func() {
+			f.append(fmt.Sprintf(`{"actor":"mender[bot]","type":%q,"payload":{"repo":"acme/api","number":3,%s}}`, typ, payload))
+		})
+		return evs[0].Seq
+	}
+	node := func(kind ids.Kind, id int64) string { return ids.NodeInRepo(kind, repoID, id) }
+	comment := node(ids.IssueComment, wrote("issue_comment_posted", `"body":"x"`))
+	const at = `{"path":"config.go","line":17,"body":"x"}`
+	seq := wrote("review_submitted", `"state":"changes_requested","body":"x","comments":[`+at+","+at+"]")
+	review, thread, done := node(ids.PullRequestReview, seq), ids.Child(seq, 1), ids.Child(seq, 2)
+	wrote("review_thread_resolved", fmt.Sprintf(`"thread":%d`, done))
+	reply := ids.Child(wrote("review_submitted", fmt.Sprintf(`"state":"commented","comments":[{"reply_to":%d,"body":"x"}]`, thread)), 1)
+	draft := wrote("review_started", `"body":"x","comments":[`+at+"]")
+	pending := node(ids.PullRequestReview, draft)
+	open, resolved := node(ids.ReviewThread, thread), node(ids.ReviewThread, done)
+
+	return []conversationCall{
+		{"addComment", fmt.Sprintf(`subjectId: %q, body: "x"`, pull)},
+		{"updateIssueComment", fmt.Sprintf(`id: %q, body: "y"`, comment)},
+		{"deleteIssueComment", fmt.Sprintf(`id: %q`, comment)},
+		{"addPullRequestReviewThread", fmt.Sprintf(`pullRequestId: %q, path: "config.go", line: 17, body: "x"`, pull)},
+		{"addPullRequestReviewThreadReply", fmt.Sprintf(`pullRequestReviewThreadId: %q, body: "x"`, open)},
+		{"addPullRequestReviewComment", fmt.Sprintf(`inReplyTo: %q, body: "x"`, node(ids.ReviewComment, thread))},
+		{"updatePullRequestReviewComment", fmt.Sprintf(`pullRequestReviewCommentId: %q, body: "y"`, node(ids.ReviewComment, reply))},
+		{"deletePullRequestReviewComment", fmt.Sprintf(`id: %q`, node(ids.ReviewComment, reply))},
+		{"resolveReviewThread", fmt.Sprintf(`threadId: %q`, open)},
+		{"unresolveReviewThread", fmt.Sprintf(`threadId: %q`, resolved)},
+		{"updatePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, body: "y"`, review)},
+		{"dismissPullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, message: "x"`, review)},
+		{"deletePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q`, pending)},
+		{"addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, body: "x"`, pull)},
+		{"submitPullRequestReview", fmt.Sprintf(`pullRequestId: %q, event: COMMENT`, pull)},
+		// What the twin refuses of a mutation's own input, whoever asks.
+		{"addPullRequestReviewThreadReply", fmt.Sprintf(`pullRequestReviewThreadId: %q, body: "x"`, node(ids.ReviewThread, ids.Child(draft, 1)))},
+		{"addPullRequestReviewComment", fmt.Sprintf(`inReplyTo: %q, body: "x"`, node(ids.ReviewComment, reply))},
+		{"addPullRequestReviewComment", fmt.Sprintf(`inReplyTo: %q`, node(ids.ReviewComment, thread))},
+		{"addPullRequestReviewComment", fmt.Sprintf(`pullRequestId: %q, body: "x"`, pull)},
+		{"addPullRequestReviewThread", fmt.Sprintf(`pullRequestId: %q, body: "x"`, pull)},
+		{"resolveReviewThread", fmt.Sprintf(`threadId: %q, resolutionReason: %s`, open, model.PullRequestReviewThreadResolutionReasonAddressed)},
+	}
+}
+
+// conversationMutations is how many of conversationWrites, the first, are
+// each a mutation's supported call.
+const conversationMutations = 15
+
+type conversationCall struct{ field, input string }
+
+// openConversation opens every mutation conversationWrites calls.
+func (f *fixture) openConversation(calls []conversationCall) {
+	f.t.Helper()
+	fields := make([]string, conversationMutations)
+	for i, c := range calls[:conversationMutations] {
+		fields[i] = c.field
+	}
+	f.openToApps(fields...)
+}
+
+const lockAPI = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`
+
 // TestAppConversationReachGraphQL: every comment, review and thread mutation
-// is FORBIDDEN on a public repository the App isn't installed on, whatever
-// its subject's state. The token has every grant they need.
+// is FORBIDDEN on a public repository the token was narrowed away from,
+// whatever its input and its subject's state. Only the API can say so: the
+// App is installed there with every grant they need, and owns what they name,
+// as its whole token's writes then show.
 func TestAppConversationReachGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(`{"actor":"owen","type":"issue_comment_posted","payload":{"repo":"acme/site","number":1,"body":"x"}}
-{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/site","number":1,"state":"commented","body":"x","comments":[{"path":"index.md","line":1,"body":"x"}]}}`)
-	token := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
-	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "site") { pullRequest(number: 1) { id
-		comments(first: 1) { nodes { id } } reviews(first: 1) { nodes { id comments(first: 1) { nodes { id } } } } reviewThreads(first: 1) { nodes { id } } } } }`)
-	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
+	calls := f.conversationWrites()
+	f.openConversation(calls)
+	narrowed := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
+	refused := func(t *testing.T) {
+		t.Helper()
+		for _, c := range calls {
+			wantRefused(t, f, "token:"+narrowed, c.field, c.input, typeForbidden, "Resource not accessible by integration")
+		}
+	}
+	t.Run("open", refused)
+	f.append(lockAPI)
+	t.Run("locked", refused)
+	f.append(`{"actor":"owen","type":"issue_unlocked","payload":{"repo":"acme/api","number":3}}`)
+
+	whole := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
+	for _, c := range calls[:conversationMutations] {
+		wantAccepted(t, f, acceptedWrite{c.field, whole, c.field, c.input, world.Mender, "clientMutationId", ""})
+	}
+}
+
+// TestAppConversationUnsupportedGraphQL: what the domain would allow by the
+// role the installation's contents gives, whatever the token was narrowed to,
+// is refused by name to every token (reviewwrite.AppWrite): a write to a
+// locked conversation, and to another actor's comment.
+func TestAppConversationUnsupportedGraphQL(t *testing.T) {
+	f, apps := newAppWriters(t)
+	calls := f.conversationWrites()
+	f.openConversation(calls)
+	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { comments(first: 1) { nodes { id } } reviews(first: 1) { nodes { comments(first: 1) { nodes { id } } } } } } }`)
 	first := func(of map[string]any, connection string) map[string]any {
 		nodes, _ := obj(of[connection])["nodes"].([]any)
 		if len(nodes) != 1 {
@@ -201,36 +299,64 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 		}
 		return obj(nodes[0])
 	}
-	pull, review := str(pr["id"]), first(pr, "reviews")
-	comment, thread := str(first(pr, "comments")["id"]), str(first(pr, "reviewThreads")["id"])
-	inline := str(first(review, "comments")["id"])
-
-	inputs := []struct{ field, input string }{
-		{"addComment", fmt.Sprintf(`subjectId: %q, body: "x"`, pull)},
-		{"updateIssueComment", fmt.Sprintf(`id: %q, body: "x"`, comment)},
-		{"deleteIssueComment", fmt.Sprintf(`id: %q`, comment)},
-		{"addPullRequestReview", fmt.Sprintf(`pullRequestId: %q`, pull)},
-		{"submitPullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, event: COMMENT`, review["id"])},
-		{"updatePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, body: "x"`, review["id"])},
-		{"dismissPullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q, message: "x"`, review["id"])},
-		{"deletePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q`, review["id"])},
-		{"addPullRequestReviewThread", fmt.Sprintf(`pullRequestId: %q, path: "index.md", line: 1, body: "x"`, pull)},
-		{"addPullRequestReviewThreadReply", fmt.Sprintf(`pullRequestReviewThreadId: %q, body: "x"`, thread)},
-		{"addPullRequestReviewComment", fmt.Sprintf(`inReplyTo: %q, body: "x"`, inline)},
-		{"updatePullRequestReviewComment", fmt.Sprintf(`pullRequestReviewCommentId: %q, body: "x"`, inline)},
-		{"deletePullRequestReviewComment", fmt.Sprintf(`id: %q`, inline)},
-		{"resolveReviewThread", fmt.Sprintf(`threadId: %q`, thread)},
-		{"unresolveReviewThread", fmt.Sprintf(`threadId: %q`, thread)},
-	}
-	fields := make([]string, len(inputs))
-	for i, c := range inputs {
-		fields[i] = c.field
-	}
-	f.openToApps(fields...)
-	for _, c := range inputs {
-		t.Run(c.field, func(t *testing.T) {
-			wantRefused(t, f, "token:"+token, c.field, c.input, typeForbidden, "Resource not accessible by integration")
+	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
+	daves, danas := str(first(pr, "comments")["id"]), str(first(first(pr, "reviews"), "comments")["id"])
+	f.append(lockAPI)
+	for name, ask := range map[string]apptest.Ask{
+		"whole":    {},
+		"narrowed": {Permissions: map[string]string{"pull_requests": "write", "contents": "read"}},
+	} {
+		token := "token:" + apps.Token(world.Mender, world.Org, ask).Token
+		t.Run(name, func(t *testing.T) {
+			for _, c := range []conversationCall{
+				{"updateIssueComment", fmt.Sprintf(`id: %q, body: "y"`, daves)},
+				{"deleteIssueComment", fmt.Sprintf(`id: %q`, daves)},
+				{"updatePullRequestReviewComment", fmt.Sprintf(`pullRequestReviewCommentId: %q, body: "y"`, danas)},
+				{"deletePullRequestReviewComment", fmt.Sprintf(`id: %q`, danas)},
+			} {
+				wantRefused(t, f, token, c.field, c.input, typeNotImplemented, "not implemented: Mutation."+c.field+" with an App's installation token on another actor's comment")
+			}
+			for _, c := range calls[:conversationMutations] {
+				if name == "narrowed" && (c.field == "resolveReviewThread" || c.field == "unresolveReviewThread") {
+					wantRefused(t, f, token, c.field, c.input, typeForbidden, "") // needs contents itself
+					continue
+				}
+				wantRefused(t, f, token, c.field, c.input, typeNotImplemented, "not implemented: Mutation."+c.field+" with an App's installation token on a locked conversation")
+			}
 		})
+	}
+}
+
+// TestAppReachUnchecked: a mutation that doesn't check a token's reach can't
+// append for an App, even where the token does reach, but for the settings
+// mutations named in reachUnchecked. A person's write needs no check.
+func TestAppReachUnchecked(t *testing.T) {
+	f, apps := newAppWriters(t)
+	comment := f.conversationWrites()[1] // mender's own
+	id, _, _ := strings.Cut(strings.TrimPrefix(comment.input, "id: "), ",")
+	repo, sha := f.repoAndMain(world.Owner, world.RepoAPI)
+	// They stand for a new mutation that forgot, of one event and of several.
+	forgot := []conversationCall{
+		{"minimizeComment", fmt.Sprintf(`subjectId: %s, classifier: SPAM`, id)},
+		{"updateRefs", fmt.Sprintf(`repositoryId: %q, refUpdates: [{name: "refs/heads/one", afterOid: %q}, {name: "refs/heads/two", afterOid: %q}]`, repo, sha, sha)},
+	}
+	token := "token:" + apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
+	for _, c := range forgot {
+		f.openToApps(c.field)
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() {
+			r = f.ask(token, `mutation { `+c.field+`(input: {`+c.input+`}) { clientMutationId } }`)
+		})
+		if !strings.Contains(r.Raw, errUnreached.Error()) {
+			t.Errorf("%s, unchecked: %s", c.field, r.Raw)
+		}
+		mutate(f, world.Owner, c.field, c.input, "clientMutationId")
+	}
+
+	for field, w := range mutationWrites {
+		if reachUnchecked(field) && (w.bot != auth.BotAllowed || !reflect.DeepEqual(w.needs, adminWrite)) {
+			t.Errorf("%s is exempt from the reach check, but isn't an open settings mutation", field)
+		}
 	}
 }
 

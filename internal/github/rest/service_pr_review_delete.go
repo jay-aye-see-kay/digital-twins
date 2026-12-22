@@ -54,6 +54,9 @@ func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.Pulls
 	if err != nil {
 		return nil, err
 	}
+	if err := x.appWrite("", p.Locked); err != nil {
+		return nil, err
+	}
 	if u := reviewwrite.Deletion(r); u != nil {
 		return nil, x.unsupported(u)
 	}

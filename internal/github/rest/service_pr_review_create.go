@@ -93,6 +93,9 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
+	if err := x.appWrite("", p.Locked); err != nil {
+		return nil, err
+	}
 	payload, state, err := s.reviewSent(ctx, x, v, p, req.Value)
 	if err != nil {
 		return nil, err

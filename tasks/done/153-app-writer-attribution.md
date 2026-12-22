@@ -45,3 +45,15 @@ Left alone: `resolvedBy` with a bot (157) and `viewerCan*` on an issue comment (
 Agreement selection, sampling and skipping are unchanged; two reasons in its list of REST-only fields were reworded.
 
 `mise run verify`, `mise run contracts` (51 of 51) and offline `mise run fidelity` (0 unexplained) passed.
+
+### Review fixes
+
+An independent review of 150 to 153, closed before any write opens to Apps. A person's answers don't change.
+
+- **Reach.** An event doesn't record its token's narrowing, so only the API can refuse a repository the token was narrowed away from. GraphQL now refuses to append for an App unless the request checked reach on the event's repository (`requireReach`); the five settings mutations are exempt by name ([backlog](../backlog/app-administration-reach.md)). The GraphQL reach test uses a narrowed token against what its App owns, and REST's derives its operations from the operations table.
+- **Another actor's comment or review comment, and any write to a locked conversation,** are refused by name for every App, by one rule both APIs share (`reviewwrite.AppWrite`). A token narrowed to `contents:read` could do them by its installation's `contents:write`.
+- **Order.** Review mutations answer an unreachable repository before refusing their own input or the thread's state.
+- **REST:** `commandAll` refuses an App that can't be rendered, as `commandEvent` does.
+- **"Null on every event"** now says every bot's event observed: a few events by people named an App.
+
+What 155 to 157 must still check against the token is listed in [App writers](../../docs/app-writers.md#what-the-code-does-now).

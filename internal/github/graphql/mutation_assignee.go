@@ -138,7 +138,7 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	users, err := m.r.assigneesOfNodes(ctx, s.repoID, input.AssigneeIds, true)
+	users, err := m.r.assigneesOfNodes(ctx, s.on.RepoID, input.AssigneeIds, true)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,7 @@ func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, inp
 	if err != nil {
 		return nil, err
 	}
-	users, err := m.r.assigneesOfNodes(ctx, s.repoID, input.AssigneeIds, false)
+	users, err := m.r.assigneesOfNodes(ctx, s.on.RepoID, input.AssigneeIds, false)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +239,7 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 	if err != nil {
 		return nil, err
 	}
-	want, err := m.r.actorsOf(ctx, s.repoID, input)
+	want, err := m.r.actorsOf(ctx, s.on.RepoID, input)
 	if err != nil {
 		return nil, err
 	}

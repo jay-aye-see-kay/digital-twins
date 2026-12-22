@@ -112,6 +112,9 @@ func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve 
 // reason is Copilot's, which PullRequestReviewThread doesn't read here, so
 // sending one is not implemented.
 func (m mutationResolver) ResolveReviewThread(ctx context.Context, input model.ResolveReviewThreadInput) (*model.ResolveReviewThreadPayload, error) {
+	if err := m.r.nodeGate(ctx, &input.ThreadID); err != nil {
+		return nil, err
+	}
 	if input.ResolutionReason != nil {
 		return nil, notImplementedArg("Mutation.resolveReviewThread with a resolutionReason")
 	}
@@ -134,10 +137,14 @@ func (m mutationResolver) UnresolveReviewThread(ctx context.Context, input model
 
 // reviewCommentSubject is the review comment an ID names and its pull
 // request, as the viewer sees them (someone else's pending comment is
-// NOT_FOUND).
+// NOT_FOUND). An App changes only its own (reviewwrite.AppWrite).
 func (r *Resolver) reviewCommentSubject(ctx context.Context, field, id string) (prproj.ReviewComment, prproj.Pull, error) {
-	return pullChild(ctx, r, field, id, ids.ReviewComment, "pull request review comment", r.pulls.ReviewCommentByID,
+	c, p, err := pullChild(ctx, r, field, id, ids.ReviewComment, "pull request review comment", r.pulls.ReviewCommentByID,
 		func(c prproj.ReviewComment) (int64, int64) { return c.RepoID, c.PullRef.ID })
+	if err != nil {
+		return c, p, err
+	}
+	return c, p, appWrite(ctx, field, c.Author.Login, p.Locked)
 }
 
 // UpdatePullRequestReviewComment changes a review comment's body: its author

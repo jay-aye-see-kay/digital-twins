@@ -32,6 +32,24 @@ func notModelled(what string) *Unsupported { return &Unsupported{What: what} }
 
 func unrecorded(what string) *Unsupported { return &Unsupported{What: what, Unrecorded: true} }
 
+// AppWrite refuses an App's installation token a write to a pull request's
+// conversation (a comment, a review, a review comment or a thread) that no
+// source says it may make (docs/app-writers.md#refusals): changing another
+// actor's comment, and any write while the conversation is locked. author
+// wrote the comment being changed, "" for any other write. For people both
+// turn on write, which for a bot the domain takes from its installation's
+// contents, whatever the token was narrowed to. Each API asks once the
+// token's grant and reach are known and what the write names is found.
+func AppWrite(bot, author string, locked bool) *Unsupported {
+	switch {
+	case locked:
+		return notModelled("an App's installation token on a locked conversation")
+	case author != "" && !strings.EqualFold(author, bot):
+		return notModelled("an App's installation token on another actor's comment")
+	}
+	return nil
+}
+
 // Verdict is the review state an event names ("APPROVE", "REQUEST_CHANGES"
 // or "COMMENT", as both APIs spell them). ok is false for anything else:
 // GraphQL's DISMISS, which isn't modelled as a submission.

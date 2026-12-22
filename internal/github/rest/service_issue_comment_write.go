@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -87,6 +88,9 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 			return nil, err
 		}
 	}
+	if err := x.appWrite("", is.Locked); err != nil {
+		return nil, err
+	}
 	locked := func() error { return x.failDocs(http.StatusForbidden, msgLockedComment, docsLockedComment) }
 	if is.Locked && !is.Repository.Permission.AtLeast(orgdomain.Write) {
 		return nil, locked()
@@ -129,7 +133,29 @@ func (s *service) commentForWrite(ctx context.Context, x *exchange, v auth.Viewe
 			return prproj.IssueComment{}, orgproj.Repo{}, err
 		}
 	}
+	if x.cred.Installation != nil {
+		p, err := s.pull(ctx, x, v, owner, repo, c.Number)
+		if err != nil {
+			return prproj.IssueComment{}, orgproj.Repo{}, err
+		}
+		if err := x.appWrite(c.Author.Login, p.Locked); err != nil {
+			return prproj.IssueComment{}, orgproj.Repo{}, err
+		}
+	}
 	return c, r, nil
+}
+
+// appWrite is reviewwrite.AppWrite's refusal of an App's token, whose grant
+// and reach installationGate has checked: author wrote the comment being
+// changed, "" for any other write. A person's write passes.
+func (x *exchange) appWrite(author string, locked bool) error {
+	if x.cred.Installation == nil {
+		return nil
+	}
+	if u := reviewwrite.AppWrite(string(x.viewer), author, locked); u != nil {
+		return x.unsupported(u)
+	}
+	return nil
 }
 
 // plainIssueComment refuses an App's token a comment write on a plain issue:

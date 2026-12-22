@@ -2,19 +2,23 @@ package rest
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -154,33 +158,157 @@ func wantBotEvent(t *testing.T, evs []eventlog.Event, slug string) {
 	}
 }
 
-// TestAppConversationReach: every comment, review and review comment write is
-// refused on a public repository the App isn't installed on, before anything
-// is looked up. The token has every grant they need.
-func TestAppConversationReach(t *testing.T) {
-	ops := []string{
-		opIssuesCreateComment, opIssuesUpdateComment, opIssuesDeleteComment,
-		opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview, opPullsDismissReview, opPullsDeletePendingReview,
-		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment,
+// notConversationWrites are the served writes under a pull request's comments
+// and reviews that aren't conversation writes, and why.
+func notConversationWrites() map[string]string {
+	const pin, reaction = "a pin: out of scope for Apps", "a reaction: out of scope for Apps"
+	return map[string]string{
+		opIssuesPinComment: pin, "issues/unpin-comment": pin,
+		"reactions/create-for-issue-comment": reaction, "reactions/delete-for-issue-comment": reaction,
+		"reactions/create-for-pull-request-review-comment": reaction, "reactions/delete-for-pull-request-comment": reaction,
 	}
-	f, apps := newAppWriters(t)
-	f.openToApps(ops...)
-	token := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
-	path := strings.NewReplacer("{owner}/{repo}", world.RepoSite, "{issue_number}", "1", "{pull_number}", "1", "{comment_id}", "1", "{review_id}", "1")
-	tried := 0
+}
+
+// conversationOps are the served writes to issue comments, reviews and review
+// comments, by their paths, less notConversationWrites.
+func conversationOps() []operation {
+	var out []operation
 	for _, op := range operations {
-		if !slices.Contains(ops, op.id) {
+		path, in := strings.CutPrefix(op.path, "/repos/{owner}/{repo}/")
+		if !in || !op.generated || op.method == http.MethodGet || notConversationWrites()[op.id] != "" {
 			continue
 		}
-		tried++
-		t.Run(op.id, func(t *testing.T) {
-			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+token, path.Replace(op.path), gateBody(op)) })
-			wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
-		})
+		for _, under := range []string{"issues/comments", "issues/{issue_number}/comments", "pulls/comments", "pulls/{pull_number}/comments", "pulls/{pull_number}/reviews"} {
+			if path == under || strings.HasPrefix(path, under+"/") {
+				out = append(out, op)
+			}
+		}
 	}
-	if tried != len(ops) {
-		t.Errorf("tried %d of %d operations", tried, len(ops))
+	return out
+}
+
+func opIDs(ops []operation) []string {
+	out := make([]string, len(ops))
+	for i, op := range ops {
+		out[i] = op.id
+	}
+	return out
+}
+
+// TestConversationWriteListsEveryRoute: a served write to a comment or a
+// review is a conversationWrite, whose reach installationGate checks, or is
+// named in notConversationWrites; and conversationWrite has nothing else.
+func TestConversationWriteListsEveryRoute(t *testing.T) {
+	t.Parallel()
+	want := opIDs(conversationOps())
+	var got []string
+	excepted := 0
+	for _, op := range operations {
+		if conversationWrite(op.id) {
+			got = append(got, op.id)
+		}
+		if notConversationWrites()[op.id] != "" && op.generated {
+			excepted++
+		}
+	}
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("conversationWrite has %v\nthe routes are %v", got, want)
+	}
+	if excepted != len(notConversationWrites()) {
+		t.Errorf("%d of %d exceptions are served", excepted, len(notConversationWrites()))
+	}
+}
+
+// TestAppConversationReach: every comment, review and review comment write is
+// refused on a public repository the App isn't installed on, or its token was
+// narrowed away from, before anything is looked up. The token has every grant
+// they need.
+func TestAppConversationReach(t *testing.T) {
+	f, apps := newAppWriters(t)
+	f.openToApps(opIDs(conversationOps())...)
+	for repo, ask := range map[string]apptest.Ask{world.RepoSite: {}, world.RepoAPI: {Repositories: []string{"shop"}}} {
+		token := apps.Token(world.Mender, world.Org, ask).Token
+		path := strings.NewReplacer("{owner}/{repo}", repo, "{issue_number}", "1", "{pull_number}", "1", "{comment_id}", "1", "{review_id}", "1")
+		for _, op := range conversationOps() {
+			t.Run(repo+" "+op.id, func(t *testing.T) {
+				var r reply
+				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+token, path.Replace(op.path), gateBody(op)) })
+				wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
+			})
+		}
+	}
+}
+
+// TestAppConversationUnsupported: what the domain would allow by the role the
+// installation's contents gives, whatever the token was narrowed to, is
+// refused by name to every token (reviewwrite.AppWrite): a write to another
+// actor's comment, and any to a locked conversation, mender's own included. A
+// comment that isn't there is still a 404.
+func TestAppConversationUnsupported(t *testing.T) {
+	f, apps := newAppWriters(t)
+	f.openToApps(opIDs(conversationOps())...)
+	comment := f.appended(`{"actor":"mender[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
+	review := f.appended(`{"actor":"mender[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"changes_requested","body":"x","comments":[{"path":"price.go","line":5,"body":"x"}]}}`)
+	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")
+	danas := num(t, f.get(world.Owner, "/repos/acme/shop/pulls/1/comments").list(t)[0], "id")
+	tokens := map[string]string{}
+	for name, ask := range map[string]apptest.Ask{
+		"whole":    {},
+		"narrowed": {Permissions: map[string]string{"pull_requests": "write", "contents": "read"}},
+	} {
+		tokens[name] = "token:" + apps.Token(world.Mender, world.Org, ask).Token
+	}
+	path := func(op operation, issueComment, reviewComment int64) string {
+		id := issueComment
+		if strings.Contains(op.path, "/pulls/") {
+			id = reviewComment
+		}
+		return strings.NewReplacer("{owner}/{repo}", world.RepoShop, "{issue_number}", "1", "{pull_number}", "1",
+			"{comment_id}", strconv.FormatInt(id, 10), "{review_id}", strconv.FormatInt(review, 10)).Replace(op.path)
+	}
+	refused := func(t *testing.T, token string, op operation, path string, status int, message string) {
+		t.Helper()
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, token, path, gateBody(op)) })
+		wantStatus(t, r, status, message)
+	}
+	for name, token := range tokens {
+		for _, op := range conversationOps() {
+			switch op.id {
+			case opIssuesUpdateComment, opIssuesDeleteComment, opPullsUpdateReviewComment, opPullsDeleteReviewComment:
+				t.Run(name+" another's "+op.id, func(t *testing.T) {
+					refused(t, token, op, path(op, int64(daves), int64(danas)), http.StatusNotImplemented, "not implemented: an App's installation token on another actor's comment")
+					refused(t, token, op, path(op, 1, 1), http.StatusNotFound, "Not Found")
+				})
+			}
+		}
+	}
+	f.append(`{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+	for name, token := range tokens {
+		for _, op := range conversationOps() {
+			t.Run(name+" locked "+op.id, func(t *testing.T) {
+				refused(t, token, op, path(op, comment, ids.Child(review, 1)), http.StatusNotImplemented, "not implemented: an App's installation token on a locked conversation")
+			})
+		}
+	}
+}
+
+// TestCommandAllRefusesUnrenderableApp: a write of several causes refuses an
+// App that can't be served before it appends, as one of a single cause does.
+// No conversation write uses it yet, so this asks it itself.
+func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	s := &service{writer: f.tw.Writer()}
+	x := &exchange{writeGated: true, appUnrenderable: true}
+	post := cause{payload: prdomain.IssueCommentPosted{Repo: world.RepoAPI, Number: 1, Body: "x"}}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		if _, err := s.commandAll(x, auth.Viewer(world.Owner), []cause{post, post}); !errors.Is(err, ErrProblem) {
+			t.Fatalf("not refused: %v", err)
+		}
+	})
+	if x.problem.status != http.StatusNotImplemented || !strings.Contains(x.problem.message, unrenderableApp) {
+		t.Errorf("refused with %+v", x.problem)
 	}
 }
 

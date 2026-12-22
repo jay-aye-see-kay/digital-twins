@@ -32,6 +32,18 @@ func TestDraft(t *testing.T) {
 	verdict(t, "on its own commit, submitted", reviewwrite.DraftOnCommit(prproj.Review{State: prproj.ReviewCommented, CommitSHA: "abc123"}), true, true)
 }
 
+// TestAppWrite: an App changes only its own comment, in any case, and writes
+// nothing to a locked conversation.
+func TestAppWrite(t *testing.T) {
+	t.Parallel()
+
+	verdict(t, "a new comment", reviewwrite.AppWrite("gate[bot]", "", false), false, false)
+	verdict(t, "its own", reviewwrite.AppWrite("gate[bot]", "Gate[bot]", false), false, false)
+	verdict(t, "another's", reviewwrite.AppWrite("gate[bot]", "alice", false), true, false)
+	verdict(t, "locked", reviewwrite.AppWrite("gate[bot]", "", true), true, false)
+	verdict(t, "its own, locked", reviewwrite.AppWrite("gate[bot]", "gate[bot]", true), true, false)
+}
+
 // verdict checks one case of a reviewwrite refusal: refused or not, and
 // whether GitHub's answer is what is unrecorded.
 func verdict(t *testing.T, name string, u *reviewwrite.Unsupported, refused, unrecorded bool) {

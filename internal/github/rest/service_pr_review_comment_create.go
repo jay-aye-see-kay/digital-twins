@@ -75,7 +75,7 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 	var commit string
 	if to, ok := req.InReplyTo.Get(); ok {
 		comment, err = s.replySent(ctx, x, v, p, int64(to), req.Body)
-	} else {
+	} else if err = x.appWrite("", p.Locked); err == nil {
 		comment, commit, err = s.threadSent(ctx, x, v, p, req)
 	}
 	if err != nil {
@@ -135,6 +135,9 @@ func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p p
 		return prdomain.InlineComment{}, x.notFound()
 	case err != nil:
 		return prdomain.InlineComment{}, fmt.Errorf("review comment: %w", err)
+	}
+	if err := x.appWrite("", p.Locked); err != nil {
+		return prdomain.InlineComment{}, err
 	}
 	if u := reviewwrite.Reply(c); u != nil {
 		return prdomain.InlineComment{}, x.unsupported(u)
