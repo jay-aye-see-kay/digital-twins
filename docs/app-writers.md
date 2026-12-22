@@ -204,19 +204,19 @@ Synthetic throughout: a review gate, `gate[bot]`, on a private repository of `ac
 
 The consumer decides what blocks. The twin only says what GitHub would.
 
-**Grants for it** (card 151): contents read, pull requests write, checks write. That token can do 1 to 3, 5, and `COMMENT` reviews. It **can't**:
+**Grants for it** ([`gate`](base-world.md#app-writers), card 151): contents read, pull requests write, checks write. That token can do 1 to 3, 5, and `COMMENT` reviews. It **can't**:
 
 - have a verdict accepted (155), until 156 supports approvals under a rule that don't count;
 - resolve its own thread or dismiss a review: both need `contents:write`;
 - read `statusCheckRollup`, which needs `statuses:read` too ([checks](checks.md)). Read check runs over REST or `Commit.checkSuites`.
 
-So 156, 157 and 158 need a second writer with `contents:write`.
+So 155 to 158 need a second writer with `contents:write`: `mender`.
 
 ## What each card takes from here
 
 | Card | Takes | Watch for |
 | --- | --- | --- |
-| 151 | The grants above, a `contents:write` variant, a second App, a read-only control | Give each App a key, a homepage and permissions, or REST can't render it. "Another installation of the same App" needs a **public** App: a private one installs only on its owner. The story builder has no step for that; append `app_registered`. A fixed token that names no installation is the bot's first |
+| 151 | Built: the [`app-writers` story](base-world.md#app-writers) has the grants above (`gate`), a `contents:write` variant (`mender`), a second App (`critic`) and a read-only control (`watcher`) | Make tokens with `apptest`, not `token_issued`: a fixed token that names no installation is the bot's first |
 | 152 | The three questions, the gaps table, the refusals | The gate must reach both APIs, selected installations included. Test handlers without enabling them |
 | 153 | [Who wrote it](#who-wrote-it) | Check the App can be rendered **before** appending |
 | 154 | [Marker comments](#marker-comments) | The plain issue guard on both APIs; three `botWrites` and three `mutationWrites` rows |

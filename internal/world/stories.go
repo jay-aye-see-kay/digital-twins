@@ -16,10 +16,11 @@ import (
 // Stories.
 var ErrUnknownStory = errors.New("unknown story")
 
-// A Story is a small targeted world layered on the base world: one repository
-// of its own in acme, dated after the base world and after every story before
-// it, that puts a consumer at a boundary where syncs break. docs/base-world.md
-// lists them; each has tests through both APIs (stories_test.go).
+// A Story is a small targeted world layered on the base world: a repository
+// of its own in acme (app-writers has a few more), dated after the base world
+// and after every story before it. It puts a consumer at a boundary where
+// syncs break, or, for app-writers, gives it identities to write with.
+// docs/base-world.md lists them; each has tests through both APIs.
 type Story struct {
 	// Name is how tests, seeds and later cards refer to it: the seed is
 	// stories/<Name>.jsonl.
@@ -60,7 +61,8 @@ func SyncTie() time.Time { return SyncEdge().Add(time.Minute) }
 // from 09:00 to 15:00, with 10:00, 12:00 and 13:00 empty.
 func BackfillDay() time.Time { return time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC) }
 
-// Stories are the boundary stories, in date order (card 015).
+// Stories are the boundary stories (card 015) and app-writers (card 151), in
+// date order.
 func Stories() []Story {
 	return []Story{
 		{"page-edge-pulls", RepoPages, "101 pull requests, one closed: exactly 100 open and 101 in all, the edge of a page of 100 on both APIs", tellPageEdgePulls},
@@ -69,6 +71,7 @@ func Stories() []Story {
 		{"backfill", RepoBackfill, "Pull requests opened across hourly windows with empty hours between, two in the same second at the start of an hour, and one updated in an empty hour", tellBackfill},
 		{"pagination-under-change", RepoChurn, "Six pull requests with distinct updatedAt, the last with five comments and five files: the start for tests that change an earlier page between pages", tellChurn},
 		{"old-commit-dates", RepoHistory, "A pull request whose commits have author and committer dates years before the push, one committed before it was authored, then a second push of a commit older than all of them", tellOldCommitDates},
+		{StoryAppWriters, RepoShop, "Four Apps that differ in one grant or only in who they are, a person's pull request for them to work on, and repositories out of their reach", tellAppWriters},
 	}
 }
 
@@ -97,8 +100,13 @@ func Tell(names ...string) (*story.World, error) {
 // storyRepo creates a public repository in acme for a story: the owner
 // creates it with a README on main, and gives alice and bob write.
 func storyRepo(w *story.World, name, description string) *story.RepoRef {
+	return acmeRepo(w, name, description, orgdomain.Public)
+}
+
+// acmeRepo is storyRepo with the visibility given.
+func acmeRepo(w *story.World, name, description string, visibility orgdomain.Visibility) *story.RepoRef {
 	full := Org + "/" + name
-	w.Do(Owner, orgdomain.RepoCreated{Owner: Org, Name: name, Visibility: orgdomain.Public, AutoInit: true, Description: description})
+	w.Do(Owner, orgdomain.RepoCreated{Owner: Org, Name: name, Visibility: visibility, AutoInit: true, Description: description})
 	w.Do(Owner, orgdomain.CollaboratorAdded{Repo: full, User: Alice, Permission: orgdomain.Write})
 	w.Do(Owner, orgdomain.CollaboratorAdded{Repo: full, User: Bob, Permission: orgdomain.Write})
 	return w.Repo(full)

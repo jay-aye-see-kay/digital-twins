@@ -7,8 +7,9 @@
 // The seed is generated from Base, never edited by hand: run `mise run gen`
 // (go generate), and TestBaseSeedIsCurrent fails when it is stale. Base tells
 // the organisation first and then twenty pull requests (pulls.go). The
-// boundary stories (stories.go, card 015) are layered on top, each in a
-// repository of its own, and each has a generated seed of its own in
+// boundary stories (stories.go, card 015) and the Apps that write to pull
+// requests (appwriters.go, card 151) are layered on top, each in
+// repositories of its own, and each has a generated seed of its own in
 // stories/ (TestStorySeedsAreCurrent).
 package world
 

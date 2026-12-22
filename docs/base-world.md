@@ -1,6 +1,6 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it (card 009), and the boundary stories layered on it (card 015).
+> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it (card 009), and the stories layered on it: boundaries (card 015) and [App writers](#app-writers) (card 151).
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
@@ -167,6 +167,42 @@ The tests ([`stories_test.go`](../internal/world/stories_test.go)) load each com
 - **Old commit dates.** Author and committer dates are kept exactly on both APIs, in push order not date order, with the same SHAs, and the pull request's `updatedAt` is the second push's time (captured, `pr-bumps`), so a sync by `updatedAt` finds it.
 
 Not covered: reactions at 100 and 101 (a pull request can have at most eight reactions from each of the base world's eleven accounts, 88 in all), and labels and assignees at the edge.
+
+## App writers
+
+`app-writers` (card 151, [`appwriters.go`](../internal/world/appwriters.go)) is a story like those above, but it sets up identities, not a boundary: Apps that automate pull requests, for cards 152 to 158 ([the contract](app-writers.md)). Its seed is `internal/world/stories/app-writers.jsonl`. It enables no write.
+
+| App | Grants, besides `metadata:read` | Differs from `gate` in |
+| --- | --- | --- |
+| `gate` (`world.Gate`) | contents read, pull requests write, checks write | the one to test |
+| `critic` | the same | the actor: another App |
+| `mender` | contents **write**, pull requests write, checks write | the grant for verdicts, dismissals and resolving |
+| `watcher` | all three read | it writes nothing |
+
+All belong to `acme` and are installed there on **selected** repositories, `acme/shop` and `acme/api`. `gate` is public, so it is also installed on all of `globex`, frank's organisation: one actor, two installations. Each has a homepage, permissions, a client ID (`world.WriterClientID(slug)`) and a synthetic key (`appkey.For(slug)`).
+
+| Repository      | Visibility | For                                                              |
+| --------------- | ---------- | ---------------------------------------------------------------- |
+| `acme/shop`     | private    | The work. #1 is alice's open pull request, #2 dana's plain issue |
+| `acme/api`      | public     | Selected and public: the base world's pull requests              |
+| `acme/site`     | public     | **Not** selected: readable, not writable                         |
+| `acme/vault`    | private    | Not selected: hidden                                             |
+| `globex/portal` | private    | Only `gate`'s other installation reaches it                      |
+
+The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it.
+
+**Tokens.** The seed has none for these Apps. [`apptest`](../internal/github/apptest/apptest.go) makes them as a consumer does, by exchanging the App's JWT:
+
+```go
+f, apps := newAppWriters(t) // in the REST, GraphQL and server test packages
+full := apps.Token(world.Gate, world.Org, apptest.Ask{})
+narrow := apps.Token(world.Gate, world.Org, apptest.Ask{
+	Repositories: []string{"shop"}, Permissions: map[string]string{"checks": "write"},
+})
+f.send(http.MethodPost, "token:"+full.Token, path, body) // REST; GraphQL: f.ask("token:"+full.Token, query)
+```
+
+Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs, the pull request write Apps already have.
 
 ## Decisions
 
