@@ -1,6 +1,6 @@
 # mise is only the task runner. Every tool (go, golangci-lint, oxfmt, gh, git,
 # jq, curl, openssl, shellcheck) comes from the Nix flake's dev shell, so run
-# mise inside `nix develop` or with direnv (flake.nix, docs/tools.md).
+# mise inside `nix develop` or with direnv (flake.nix, docs/tools-and-shipping.md).
 
 # Lint leaves out gqlgen's output (internal/github/graphql/exec and model). Its
 # issues are ignored as generated code anyway, but analysing the 490k-line exec

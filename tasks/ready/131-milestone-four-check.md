@@ -11,7 +11,7 @@ Milestone 4 reads MET in `mise run fidelity`, as [milestone scopes](../../docs/m
 ## In scope
 
 - Offline: audit milestone 4's declarations and fixable divergences, fix what the twin can, declare the rest by root cause; gather every milestone 4 capture task left in `backlog/` by cards 120 to 137 into one runbook section in [test org](../../docs/test-org.md), grouped into as few sittings and personas as possible (accounts get flagged: prefer read-only probes of existing fixtures and one throwaway repository).
-- Update milestones.md's row and AGENTS.md if the domain's shape changed.
+- Update [milestones.md](../milestones.md) if the milestone's status changed, and the domain's doc if its shape did.
 
 ## Done when
 

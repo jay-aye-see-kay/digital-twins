@@ -6,13 +6,13 @@ A digital twin is an ambitious, high-fidelity behavioural clone of a service, ve
 
 ## Goal
 
-A single binary (run however people like, for example in Docker; [how it ships](docs/tools-and-shipping.md)) that finds its runtime dependencies, such as `git`, on the machine and degrades without them, that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
+A single binary ([how it ships](docs/tools-and-shipping.md)) that finds its runtime dependencies, such as `git`, on the machine and degrades without them, that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
 
 The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
 
 - Within a domain, v1 models the **core fields**. Every other field, operation and endpoint returns an explicit "not implemented" error. Never a plausible-looking `null`, empty list or default: a silent default is how a twin turns into a fake.
-- Writes are in scope, milestone by milestone ([the decision](docs/writes-now.md), [scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together. The first domain is is organisations: organisations, repositories, actors, membership and repository permissions, including what each kind of viewer can see. The second is pull requests: pull requests, changed files, issue comments, reviews, review threads and comments, reactions, and commits. [domain.md](docs/domain.md) is the model; see [the decision](docs/organisation-domain-first.md).
-- Later: Copilot data, webhooks, and a Buildkite twin on the same engine. See `tasks/backlog/`.
+- Writes are in scope, milestone by milestone ([scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together, organisations first, including what each kind of viewer can see.
+- Later: Copilot data, webhooks, and a Buildkite twin on the same engine.
 
 Keep the door open: no decision should block a read-write twin (e.g. an agent posting PR comments for another team) or an open-source release.
 
@@ -23,7 +23,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 **Events and projection**
 
 - Events record causes, never effects: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by the projection, never stored in events. Otherwise the fixture author is modelling GitHub's rules, not the twin.
-- One append function. Every source of events goes through it: the seed file, the `/_twin` control endpoints, and later API writes and git push hooks. Nothing writes to SQLite directly.
+- One append function. Every source of events goes through it: the seed file, the `/_twin` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
 - The projection is SQLite via `modernc.org/sqlite` (pure Go, no cgo). It applies one event at a time; a full rebuild is fine in tests.
 - Not full event sourcing: no aggregates, CQRS framework or snapshots. Events are test fixtures, so a schema change means regenerating fixtures, not migrating them.
 - Validate references when loading events: a comment on a PR that doesn't exist fails loudly.
@@ -43,57 +43,55 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 - No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
-**Writes.** A write endpoint is a command handler: check the caller's permission, validate against the projection, append an event stamped with the clock's now, apply it, answer from the projection ([what a handler must do](docs/event-log.md#writes)). Seeded and API-created events are the same event. Webhooks come later, from the event stream.
+**Writes.** A write endpoint is a command handler: check the caller's permission, validate against the projection, append an event stamped with the clock's now, apply it, answer from the projection ([how](docs/event-log.md#writes)). Seeded and API-created events are the same event.
 
 ## API layer
 
-Generate the API's shape from GitHub's published specs; write behaviour by hand only where consumers depend on it.
+Generate the API's shape (field names, nullability, enums, connections) from GitHub's published specs; write behaviour by hand only where consumers depend on it.
 
-- **Shape:** GraphQL server from GitHub's [public schema](https://docs.github.com/en/graphql/overview/public-schema) via `gqlgen`; REST from the [OpenAPI descriptions](https://github.com/github/rest-api-description) via `ogen`, one per REST API version (`2022-11-28`, the default and the most important, and `2026-03-10`), chosen by the `X-GitHub-Api-Version` header. Field names, nullability, enums and connection shapes come from the specs. Unimplemented operations return "not implemented".
-- **Decided for both:** REST uses ogen for the implemented operations, and a route table of all of GitHub's operations answering "not implemented" for the rest; an operation is implemented when it has a row in the operations table ([REST codegen](docs/rest-codegen.md)). GraphQL uses gqlgen on GitHub's whole schema, with a field gate that answers "not implemented" for every field not listed in `fields.txt` ([GraphQL codegen](docs/graphql-codegen.md)).
+- **GraphQL:** `gqlgen` on GitHub's whole public schema, with a field gate that answers "not implemented" for every field not listed in `fields.txt` ([GraphQL codegen](docs/graphql-codegen.md)).
+- **REST:** `ogen` from GitHub's OpenAPI descriptions for the implemented operations (those with a row in the operations table), and a route table of all of GitHub's operations answering "not implemented" for the rest ([REST codegen](docs/rest-codegen.md)). One description per REST API version (`2022-11-28`, the default and the most important, and `2026-03-10`), chosen by the `X-GitHub-Api-Version` header.
 - **Behaviour by hand:** `updatedAt` bump rules, ordering and tie-breaks, `Link` header pagination, page-size caps (100), rate-limit headers, search caps, `mergeable` timing.
 - **Cursors** are opaque keyset cursors (sort key + ID), not offsets or frozen snapshots, so pagination under change behaves like GitHub's and exercises the consumer's duplicate and gap handling.
 - **Consistent by default, inconsistent on request:** real GitHub's inconsistencies (`mergeable` starting `null`, search lagging writes, REST issues including PRs) are toggles tests can turn on.
-- **Derived state computed properly:** `reviewDecision` (the latest substantive review per reviewer, dismissals, stale approvals), and `mergeable` from a real test merge of the head into the base, made again whenever either moves ([mergeability](docs/domain-pull-requests.md#mergeability)).
+- **Derived state computed properly:** `reviewDecision` (the latest substantive review per reviewer, dismissals, stale approvals), and `mergeable` from a real test merge of the head into the base, made again whenever either moves.
 
 ## Git
 
 Don't emulate git: write real repos and serve them with real git.
 
-- Bare repos are written from the projection with exact author and committer dates: `gitmodel`'s objects, which it hashes as git does, as loose objects (not go-git; [git](docs/git.md#decisions)).
-- `git http-backend` (shelling out is not cgo) serves clones, so protocol details (v2, shallow and partial clones) are faithful. sshd only if SSH clones are needed.
-- The `git` binary is a runtime dependency, never linked in: git isn't a library, and libgit2 has no server side and needs cgo ([git](docs/git.md#decisions)).
-- Pushes come in through a `pre-receive` hook that turns ref updates into events, all or nothing, carrying the pushed objects' exact bytes, before any ref moves ([pushes](docs/git.md#pushes)). Git 2.31 or later is needed for pushes.
+- Bare repos are written from the projection with exact author and committer dates, as `gitmodel`'s loose objects, hashed as git does (not go-git).
+- `git http-backend` serves clones, so protocol details (v2, shallow and partial clones) are faithful. sshd only if SSH clones are needed.
+- The `git` binary is a runtime dependency, never linked in ([why](docs/git.md#decisions)).
+- Pushes come in through a `pre-receive` hook that turns ref updates into events, all or nothing, carrying the pushed objects' exact bytes, before any ref moves. They need git 2.31 or later.
 - Fidelity check: the clone and the API agree on SHAs and dates.
 
 ## Seeding
 
-- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/faults`, `/_twin/consistency`), all through the one append function.
+- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/faults`, `/_twin/consistency`).
 - Stories are written with a Go fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, serialised to JSONL. A seeded random generator for volume comes later.
-- A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for boundaries: 100 vs 101 items at page edges and in nested connections, sync window edges, same-second updates, empty backfill windows, items updated during pagination, and commits with old author or committer dates.
+- A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
 
 ## Fidelity
 
 Implement from the contract. Verify against reality. Report the difference honestly.
 
-- **Contract conformant** (offline, per scenario): implement documented semantics and exercise them through public interfaces with source-linked expectations. Register consumer examples in [the contract suite](docs/contracts.md). A missing recording or unavailable persona isn't a blocker for shipping a supported path. Mark unobserved rules believed and track concrete verification gaps. Don't invent defaults for missing state; explicitly reject unsupported cases before changing the world.
-- **Empirically verified** (per observation): compare against real GitHub. Passing contracts, agreement or schema checks never counts as recorded evidence. A contradictory recording needs investigation, not a looser assertion. Milestone MET retains its existing meaning.
+- **Contract conformant** (offline, per scenario): implement documented semantics and exercise them through public interfaces with source-linked expectations. Register consumer examples in [the contract suite](docs/contracts.md). A missing recording or unavailable persona isn't a blocker for shipping a supported path. Don't invent defaults for missing state; explicitly reject unsupported cases before changing the world.
+- **Empirically verified** (per observation): compare against real GitHub. Passing contracts, agreement or schema checks never counts as recorded evidence, nor towards MET. A contradictory recording needs investigation, not a looser assertion.
 
 No fidelity test enters the suite until it has passed against real GitHub.
 
 1. Features first: the human says which behaviours the twin must cover; each becomes scenarios, and that list is the coverage map.
-2. Record once: run each scenario against a dedicated GitHub test org and store a normalised recording (in the spirit of [octokit/fixtures](https://github.com/octokit/fixtures)).
-3. Replay often: check the twin against recordings with no GitHub calls, so building needs no token. `mise run fidelity` scores it per area and fails on any divergence that isn't "not implemented" or declared with a root cause ([fidelity replay](docs/fidelity.md)).
+2. Record once: run each scenario against a dedicated GitHub test org and store a normalised recording.
+3. Replay often: check the twin against recordings with no GitHub calls, so building needs no token. `mise run fidelity` scores it per area and fails on any divergence that isn't "not implemented" or declared with a root cause.
 4. Group divergences by likely root cause and fix them.
 5. A consumer's own end-to-end assertions pass against both the twin and the test org.
 
-Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. When live evidence is missing, implement behaviour supported by GitHub's pinned specs, documentation and the model. Label those rules **believed**, document which states are unsupported, test them offline and leave a concrete capture task. Never promote a local dry run into evidence. Prefer small read-only probes of existing fixtures before creating new state or requiring new viewers.
+Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. When live evidence is missing, implement what GitHub's pinned specs, documentation and the model support, label those rules **believed**, document which states are unsupported, test offline and leave a concrete capture task. Never promote a local dry run into evidence. Prefer small read-only probes of existing fixtures before creating new state or requiring new viewers.
 
 Evaluate the original request as well as individual values: a reduced GraphQL retry is diagnostic, not a working client. Review changes to the [unsupported request baseline](docs/fidelity.md#whole-requests-and-regressions). For each domain add ordinary client workflow tests, independent of the replay harness. Machine-followable API links and downloads should work within the configured simulation; test redirects with outbound access forbidden. A workflow test is not a fidelity recording.
 
-Comparing responses: normalise IDs, node IDs, ETags and timestamps. For timestamps compare format (ISO 8601, `Z`, whole seconds), relations (`created_at` ≤ `updated_at`, "this action bumped `updatedAt`") and order, not exact values.
-
-Facts to pin down first: which changes bump a PR's `updatedAt` (captured: not reactions, review comment edits or thread resolution, and reviews bump about 10 s late, coalescing); whole-second ties and their sort order; `mergeable` reading `null` until computed; 404 vs 403 on private repos; rate-limit headers; page-size and search caps. [Raw captures](docs/raw-captures.md) hold real GitHub's answers to most of these, unnormalised, so this work can go ahead without the test org.
+Comparing responses: normalise IDs, node IDs, ETags and timestamps. Compare timestamps by format, relations and order, not value.
 
 ## Fault injection
 
@@ -111,7 +109,6 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 
 | Term | Meaning here |
 | --- | --- |
-| Digital twin | The high-fidelity behavioural clone; never "mock" or "fake" |
 | Deterministic simulation | Single writer, ticks, all nondeterminism injected |
 | Simulated clock, time compression | Twin time is controlled by the harness, not the wall clock |
 | Seed and replay | Any run reproduces exactly from seed + event log |
@@ -124,68 +121,82 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 
 ## Tasks
 
-Work is tracked as cards in `tasks/`: `ready/` (numbered, in order), `done/`, and `backlog/` (unnumbered ideas). When asked to grab the next task, follow [the tasks README](tasks/README.md): take the lowest-numbered card in `ready/` whose dependencies are all in `done/`, do it, add an Outcome, and move it to `done/` in the same commit.
+Work is tracked as cards in `tasks/`: `ready/` (numbered, in order), `done/`, and `backlog/` (unnumbered ideas). When asked to grab the next task, follow [the tasks README](tasks/README.md).
 
-The work is heading through the domain milestones in [tasks/milestones.md](tasks/milestones.md): toward 100% fidelity for reads and writes. Prioritise working consumer workflows across domains; a pending capture need not stall independent implementation. When a card finishes, update its milestone's row.
+The work goes through the domain [milestones](tasks/milestones.md), toward 100% fidelity for reads and writes. Prioritise working consumer workflows across domains; a pending capture need not stall independent implementation.
 
 ## Feedback loop
 
-    mise run check    # while working, report-only: go test, golangci-lint, gofmt via golangci-lint, oxfmt on the docs
-    mise run verify   # before handing off, may auto-fix: regenerate (mise run gen), gofmt, go mod tidy, lint --fix, oxfmt on the docs, tests
-    mise run fidelity # the replay against real GitHub's recordings: fidelity per area, divergences by root cause
-    mise run mutants  # the agreement suite's mutation gate: about 65 minutes and most of the machine; main session only, every 10 to 20 cards
+    mise run check    # while working, report-only: tests, lint, formatting (docs too)
+    mise run verify   # before handing off, may auto-fix: regenerate, format, go mod tidy, lint --fix, all tests
+    mise run fidelity # the replay against real GitHub's recordings
+    mise run mutants  # the agreement suite's mutation gate: main session only (below)
 
-Tools come from the Nix flake's dev shell (`nix develop`, or direnv with `.envrc`), pinned by `flake.lock`; [mise](https://mise.jdx.dev) is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`. CI smoke-tests images on main and runs the release gate on version tags.
+Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`.
 
-`mise run mutants` is expensive (about 65 minutes, most of the machine's cores) and is never run per card. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate in batches, every 10 to 20 cards (sooner if several such cards pile up), and commits `scores.txt`: `check` must keep killing every mutant `verify` kills ([agreement meters](docs/mutation.md)). **A subagent never runs it**, not even `-only`. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set.
+`mise run mutants` takes about 65 minutes and most of the machine, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
 
-Codegen and cold builds are slow (gqlgen's output takes minutes to compile and lint): run long commands in the background and keep working. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
+Codegen and cold builds take minutes: run long commands in the background and keep working. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
 
-`mise run gen` skips gqlgen and ogen while their inputs are unchanged, and the other generators write only what changed, so a gen with nothing changed takes about a second and leaves every mtime alone. `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources` ([inputs](docs/graphql-codegen.md#inputs)).
+`mise run gen` skips gqlgen and ogen while their inputs are unchanged; `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources`.
 
-Generated files on conflict: take either side and run `mise run -f gen`. The hand-edited lists every card appends to (the operations table, `internal/github/optable/*.txt`, and both `fields.txt`) merge as a union of both sides' lines (`.gitattributes`), and their generators and loaders refuse a line listed twice, naming it: remove one.
+Generated files on conflict: take either side and run `mise run -f gen`. The lists every card appends to (the operations table, `internal/github/optable/*.txt`, and both `fields.txt`) merge as a union of both sides' lines, and a line listed twice is refused, by name: remove one.
 
-Lint is strict ([.golangci.yml](.golangci.yml) says why each linter is off). Determinism is enforced: `time.Now`, `time.Since`, `time.Until`, sleeps, timers and tickers are banned outside `internal/clock`, and `math/rand`, `math/rand/v2` and `crypto/rand` are banned outside `internal/rng`. Take a clock or a seeded source as a parameter instead. A `//nolint` must name the linter and say why.
+Lint is strict (`.golangci.yml` says why each linter is off). Determinism is enforced: `time.Now`, `time.Since`, `time.Until`, sleeps, timers and tickers are banned outside `internal/clock`, and `math/rand`, `math/rand/v2` and `crypto/rand` outside `internal/rng`. Take a clock or a seeded source as a parameter instead. A `//nolint` must name the linter and say why.
 
-Errors are sentinels (`var ErrX = errors.New(...)`), wrapped with `%w` and checked with `errors.Is`. err113 bans ad hoc errors and `==` comparisons. `errors_test.go` fails on any hand-written type that implements `error`; generated code is exempt, and any other exception goes in its allowed list, with a reason.
+Errors are sentinels (`var ErrX = errors.New(...)`), wrapped with `%w` and checked with `errors.Is`: no ad hoc errors or `==`. `errors_test.go` fails on a hand-written type that implements `error`; an exception goes in its allowed list, with a reason.
 
 ## Docs
 
-- [Initial brief](docs/initial-brief.md): the original design brief, from a conversation before any code. It records the original intent and reasoning (options considered, open questions), but some details are already superseded: it describes holdout scenarios, and a v1 scoped to what one pipeline reads rather than to GitHub domains. Where it disagrees with this file or later decisions, they win.
-- [Tools and shipping](docs/tools-and-shipping.md): the 2026-12-10 decision: tools from a Nix flake (mise only runs tasks), and the twin as a single binary that uses the `git` it finds and degrades without it.
-- [Releasing](docs/releasing.md): alpha `v0.0.N` releases: `mise run release` gates and tags a commit locally, and a tag-triggered workflow (alongside image publishing) gates it again, cross-compiles and publishes a GitHub pre-release. A release that breaks a seed or a saved log has an upgrade note in `docs/releases/`.
-- [Test org setup](docs/test-org-setup.md): the handover for setting up the GitHub test org, personas and App by hand.
-- [Test org](docs/test-org.md): what exists in the `ghtwin-lab` test org, how each actor authenticates, and what we learned setting it up.
-- [Writes now](docs/writes-now.md): the 2026-12-03 decision that the twin takes writes, why, the milestone order, and what stays out.
-- [Organisation domain first](docs/organisation-domain-first.md): why the organisation domain comes before pull requests.
-- [Pull request events](docs/pull-request-events.md): the pull request domain in the engine: event types and who may cause them, identifiers, the git model (real SHAs), projection tables and systems, and decisions.
-- [Raw captures](docs/raw-captures.md): real GitHub exchanges captured from the test org by `scripts/capture/`, stored unnormalised in `captures/`: what each scenario covers, the file format, the redactions, how to capture more, and what the 2026-11-29 runs settled.
-- [Domain model](docs/domain.md): the GitHub domains the twin models (organisations first): entities, causes, derived state, GraphQL and REST mapping, the visibility matrix and open questions. The pinned specs it is written from are in `specs/github/` (`refresh.sh` fetches the REST description).
-- [Issues domain](docs/domain-issues.md): plain issues and pull requests as one model (card 089): the shared number counter and facet tables, identifiers, visibility, `updatedAt`, a plain issue's REST body field by field, open questions, and the file layout milestone 2's cards work in side by side.
-- [Pull request domain](docs/domain-pull-requests.md): the second domain, in its own file: pull requests, changed files, issue comments, reviews, threads, reactions and commits, with the `updatedAt`, `reviewDecision`, `isOutdated`, `mergeable` and `authorAssociation` rules, REST against GraphQL, and its open questions.
-- [Event log](docs/event-log.md): the envelope, the one append function, the domain pattern later domains extend, JSONL, deterministic IDs, and what's not in the log yet.
-- [Projection](docs/projection.md): the SQLite projection: ticks, systems, the organisation schema, how reads see only what is visible, the read trace hooks, and where later domains and systems plug in.
-- [Server](docs/server.md): the `github-twin` binary: flags, the one mutex that serialises the twin, how bearer tokens map to viewers (with what GitHub returns, observed), the `/_twin` control plane, and how handlers get the viewer and a reader.
-- [Base world](docs/base-world.md): the curated `acme` world the twin starts from (who is who, which fake token is which viewer, the repositories and their permissions), the `internal/story` builder that tells it, and the named stories layered on it (page edges, sync windows and ties, backfill, pagination under change, old commit dates, and the Apps that write to pull requests) with their tests through both APIs; the seeds are generated by `mise run gen`.
-- [REST codegen](docs/rest-codegen.md): how the REST API is generated (ogen for implemented operations, a route table for the rest), the evidence, the not-implemented response, and how to regenerate (`mise run gen`).
-- [API agreement tests](docs/api-agreement.md): how GraphQL and REST are checked to agree about the same world, the declared differences, how a new domain adds its entities, and the shards the suite runs as (one test package each, side by side), and the read traces that let `check` skip, and `verify` cross-check, the comparisons a change can't affect.
-- [GraphQL codegen](docs/graphql-codegen.md): how the GraphQL API is generated (gqlgen on the whole schema, a field gate for what's implemented), the evidence, the not-implemented error, and how to implement a field and regenerate.
-- [REST organisation domain](docs/rest-organisation.md): which REST operations serve the organisation domain, how each body is made field by field (modelled, derived or a documented constant, never filler), what each viewer gets, how pagination and the `Link` header work, and what of it was observed on real GitHub.
-- [GraphQL organisation domain](docs/graphql-organisation.md): which GraphQL fields resolve for the organisation domain, what each viewer sees, how connections, cursors and errors behave, and what of it was observed on real GitHub.
-- [REST pull requests](docs/rest-pull-requests.md): the pull request domain over REST: the 17 operations, where each field comes from (modelled, derived or a documented constant), the query parameter quirks, media types and the diff and patch, `Link` headers and 404s, what was observed on real GitHub, and what is deferred.
-- [Rate limits](docs/rate-limits.md): budgets per caller and resource on the simulated clock, GraphQL query cost and the node limit, REST ETags, `Last-Modified` and 304s, with the evidence for each rule and what is declared.
-- [Faults](docs/faults.md): the `/_twin/faults` control plane: rules as events, matching and counting calls, each effect's shape (rate limits, 502, 503, timeouts) with its evidence, and what replay means when firings depend on requests.
-- [Consistency settings](docs/consistency.md): the `/_twin/consistency` delays (a late, coalescing `updatedAt` bump, `mergeable` null after a change), fixed in the tick and hidden at read time, with their evidence and what isn't modelled.
-- [GraphQL pull requests](docs/graphql-pull-requests.md): which GraphQL fields resolve for the pull request domain, visibility, the keyed and positional cursors, derived fields and constants, what is not implemented, and what was observed on real GitHub.
-- [Checks and statuses](docs/checks.md): milestone 5 over REST and GraphQL: commit statuses, App check runs and suites, GraphQL mutations and rollups, seeded required checks, the merge gate and GitHub Actions as a check source. Includes what is believed and what is refused.
-- [Diffs](docs/diffs.md): how changed files are computed as GitHub shows them (git's default diff with one more line of inter-hunk context, function headings, rename detection, binary files, the patch size cap), a pull request's whole diff and patch (`git diff` and `git format-patch`), the cli/cli evidence, the git oracle, and what isn't modelled.
-- [App writers](docs/app-writers.md): what a GitHub App's installation token writes on a pull request (comments, reviews, threads, checks): a review gate to run and read as an example, the grants, each operation's answer, the refusals by name, the evidence for each rule and the open questions. All believed: nothing is recorded.
-- [Checks domain](docs/domain-checks.md): milestone 5's model: commit statuses, check runs and suites, the status check rollup, required checks read from a seeded branch rule and the merge gate, GitHub Actions as a check source, who may cause what (check writes need an App), REST against GraphQL, and its open questions.
-- [Git domain](docs/domain-git.md): milestone 3's model: a repository's data as git's objects (blobs, trees with modes, commits with exact bytes, annotated tags), reached from a story's commit specs or from objects a client sends, hashed as git does; what is built and what later cards add.
-- [Git](docs/git.md): how clones are served over smart HTTP at GitHub's paths: bare repositories written from the projection, `git http-backend`, the refs (`refs/pull/N/head`), who may clone what with GitHub's observed answers, how to point a consumer at it (`insteadOf`), and why not go-git.
-- [Milestone scopes](docs/milestones-scope.md): what each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100%; the lists in `docs/scope/` are generated from `internal/scope`'s rules.
-- [Fidelity replay](docs/fidelity.md): how captures become recordings, how they replay against the `ghtwin-lab` lab world, how values are matched and scored, and the declared divergences by root cause; `mise run fidelity`.
-- [Agreement scaling](docs/agreement-scaling.md): the 2026-12-03 decision on keeping the agreement suite fast as domains are added without losing what it catches (measured growth, mutant kill rates, why Go's test cache can't skip it), and cards 057 to 062.
-- [Agreement meters](docs/mutation.md): the mutation harness and gate (`mise run mutants`: which tier kills each of a list of realistic bugs, and a failure if `check` misses one `verify` kills), how to add a mutant, and the request counter (`AGREEMENT_STATS`).
-- Put new docs in `docs/` and link them here. Be concise, describe how things work now, use mermaid for diagrams, and start each doc with a `#` heading and a one-line `>` summary.
-- Record decisions that change direction as short notes in `docs/`, so the brief isn't the only record of intent.
+Each fact has one home; elsewhere, link to it. Put new docs in `docs/` and link them here. Be concise, describe how things work now, use mermaid for diagrams, and start each doc with a `#` heading and a one-line `>` summary. Record decisions that change direction as short notes in `docs/`.
+
+### Updating the docs
+
+A feature card updates **one domain doc**: the rule, how sure we are (captured, with scenario and step; or believed, with its source) and any open question. Only if it applies, also: an API doc, when REST or GraphQL does something of its own; the index, for a new doc; `tasks/milestones.md`, when a milestone's status changes (not when a card finishes).
+
+What the card did, dates, counts and scores go in its Outcome, never in a doc.
+
+### Index
+
+**Domains**: the model, evidence and open questions
+
+- [domain](docs/domain.md): organisations, repositories, users, teams, permissions, visibility
+- [domain-issues](docs/domain-issues.md): issues, and what pull requests share with them
+- [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
+- [domain-git](docs/domain-git.md): objects, refs, commits, contents
+- [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
+- [app-writers](docs/app-writers.md): what an App's token may write
+
+**APIs**: fields, operations, quirks, refusals
+
+- [rest-organisation](docs/rest-organisation.md), [graphql-organisation](docs/graphql-organisation.md)
+- [rest-pull-requests](docs/rest-pull-requests.md), [graphql-pull-requests](docs/graphql-pull-requests.md)
+- [checks](docs/checks.md): over both APIs
+- [diffs](docs/diffs.md): changed files and patches
+- [git](docs/git.md): clones and pushes
+- [rate-limits](docs/rate-limits.md): budgets, query cost, ETags
+
+**Engine**
+
+- [event-log](docs/event-log.md): add an event type or a write
+- [projection](docs/projection.md): tables, systems, add a feature
+- [pull-request-events](docs/pull-request-events.md): that domain's event types
+- [server](docs/server.md): flags, tokens, Apps, the control plane
+- [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
+- [base-world](docs/base-world.md): the world and stories
+- [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field
+
+**Evidence and tests**
+
+- [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
+- [raw-captures](docs/raw-captures.md): real GitHub's answers
+- [test-org](docs/test-org.md): the lab org, actors, runbooks; [setup](docs/test-org-setup.md)
+- [contracts](docs/contracts.md): consumer workflows checked offline
+- [api-agreement](docs/api-agreement.md): REST against GraphQL; its [scaling](docs/agreement-scaling.md) and [mutation gate](docs/mutation.md)
+
+**Plans and shipping**
+
+- [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
+- [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
+- [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
+- [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win

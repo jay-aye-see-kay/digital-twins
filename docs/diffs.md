@@ -1,6 +1,6 @@
 # Diffs
 
-> How `gitmodel` computes a pull request's changed files the way GitHub shows them: git's default diff with one extra line of inter-hunk context, git's function headings, git's rename detection and binary rule, and the patch GitHub leaves out; and a pull request's whole diff and patch, which are `git diff` and `git format-patch` (card 038). All of it is checked against the git binary, and the settings were observed on GitHub (card 024).
+> How `gitmodel` computes a pull request's changed files the way GitHub shows them: git's default diff with one extra line of inter-hunk context, git's function headings, git's rename detection and binary rule, and the patch GitHub leaves out; and a pull request's whole diff and patch, which are `git diff` and `git format-patch`. All of it is checked against the git binary, and the settings were observed on GitHub.
 
 Recorded in the `diffs` and `diff-lines` captures and replayed by the [fidelity replay](fidelity.md), so these rules are known, not believed: every patch GitHub showed there is the twin's, byte for byte.
 
@@ -46,7 +46,7 @@ Similarity is git's estimate: the content is cut into spans at each newline or e
 
 ## The whole diff and patch
 
-A pull request's diff and patch media types ([REST pull requests](rest-pull-requests.md#media-types), card 038) are git's own commands, not the files' patches joined: `git diff <merge base> <head>` and `git format-patch --always --no-signature --stdout <merge base>..<head>`, observed byte for byte on 35 cli/cli pull requests on 2026-12-02 (read-only, anonymously; not the test org). [`text.go`](../internal/gitmodel/text.go) writes them from the model:
+A pull request's diff and patch media types ([REST pull requests](rest-pull-requests.md#media-types)) are git's own commands, not the files' patches joined: `git diff <merge base> <head>` and `git format-patch --always --no-signature --stdout <merge base>..<head>`, observed byte for byte on 35 cli/cli pull requests on 2026-12-02 (read-only, anonymously; not the test org). [`text.go`](../internal/gitmodel/text.go) writes them from the model:
 
 - **git's default inter-hunk context**, 0, not the files' 1 (5 diffs and 7 patches of the sample tell them apart), with the same headings and rename detection as above;
 - **headers**: `diff --git`, `new file mode`, `deleted file mode`, `similarity index` (the rename's score as a whole percentage, 100 for an exact one, which then has no `index` line), `rename from`/`to`, `index <old>..<new> <mode>` (the mode only when it didn't change), `old mode`/`new mode`, `mode change` summary lines, `--- a/…` and `+++ b/…` (or `/dev/null`, a tab after a name with a space), paths with a control character, quote, backslash or byte that isn't ASCII C-quoted (`core.quotePath`), and an empty file added or removed with headers only;

@@ -15,7 +15,7 @@ import (
 )
 
 // The rest of milestone 3's repository reads and forks (card 112,
-// docs/domain-git.md#tags-contributors-and-forks): tags, contributors, the
+// docs/domain-git.md#tags-contributors-forks-templates-and-commit-search): tags, contributors, the
 // hash algorithm, create-fork and create-using-template.
 
 // tagsPrefix is where a tag's ref lives.

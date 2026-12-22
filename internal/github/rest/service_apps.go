@@ -18,7 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// The App operations (card 081, docs/rest-organisation.md#apps). Seven take
+// The App operations (card 081, docs/server.md#apps). Seven take
 // the App's JWT (apps_auth.go has decided who the App is before they run),
 // GET /apps/{slug} takes anything, DELETE /installation/token an
 // installation token, and GET /orgs/{org}/installations an owner's token.

@@ -1,6 +1,6 @@
 # GraphQL codegen
 
-> How the twin's GraphQL API is generated from GitHub's public schema: gqlgen on the whole schema, a field gate that answers "not implemented" for everything not listed, and why (card 003).
+> How the twin's GraphQL API is generated from GitHub's public schema: gqlgen on the whole schema, a field gate that answers "not implemented" for everything not listed, and why.
 
 ## Decision
 
@@ -67,7 +67,7 @@ The visible difference: introspection doesn't list `Node` among `Query`'s interf
 
 ## Validation errors
 
-A request that shouldn't run gets GitHub's answer, not gqlgen's (card 030). GitHub runs graphql-ruby and gqlgen runs gqlparser: they agree on what is valid, since both follow the spec on the same schema, but not on how they say it. So the POST transport checks a request itself first, in GitHub's order, and hands gqlgen only one it accepts (`request.go`, `parse_errors.go`, `validate.go`, `validate_merge.go`, `validate_values.go`):
+A request that shouldn't run gets GitHub's answer, not gqlgen's. GitHub runs graphql-ruby and gqlgen runs gqlparser: they agree on what is valid, since both follow the spec on the same schema, but not on how they say it. So the POST transport checks a request itself first, in GitHub's order, and hands gqlgen only one it accepts (`request.go`, `parse_errors.go`, `validate.go`, `validate_merge.go`, `validate_values.go`):
 
 ```mermaid
 flowchart LR
@@ -100,7 +100,7 @@ flowchart LR
 | Unknown or unused fragment | `useAndDefineFragment`: `fragmentName` | Fragment Nope was used, but not defined | captured |
 | Fragment cycle | `infiniteLoop`: `fragmentName`, one per fragment in it | Fragment A contains an infinite loop | captured |
 | Undeclared or unused variable | `variableNotDefined`, `variableNotUsed`: `variableName` | Variable $org is used by UndefVar but not declared | captured; "anonymous query" believed |
-| Variable in the wrong place | `variableMismatch`: `variableName`, `typeName`, `argumentName`, `errorMessage` | Type mismatch on variable $n and argument first (String / Int) | captured (type, nullability, list dimension); a `= null` default leaves the variable nullable (the spec); in a fragment, checked once against the operation before the fragment in the document, at the argument in the fragment (captured, card 043) |
+| Variable in the wrong place | `variableMismatch`: `variableName`, `typeName`, `argumentName`, `errorMessage` | Type mismatch on variable $n and argument first (String / Int) | captured (type, nullability, list dimension); a `= null` default leaves the variable nullable (the spec); in a fragment, checked once against the operation before the fragment in the document, at the argument in the fragment (captured) |
 | Duplicate operation name | `uniquelyNamedOperations`: `operationName` | Operation name "Dup" must be unique | captured |
 | Field conflict | `fieldConflict`: `fieldName`, `conflicts` | Field 'x' has a field conflict: login or id? | captured; argument and return-type conflicts believed, and checked only under one parent ([below](#rules-that-differ-from-the-spec)); a conflict inside a fragment reported once, at its definition, not again at each spread (believed) |
 | Unknown directive | `undefinedDirective`: `directiveName` | Directive @nope is not defined | captured |
@@ -113,17 +113,17 @@ Captured means `captures/20261202T041348Z-validation` (or `20261129T034940Z-read
 
 GitHub runs every query gh sends, so a rule that refuses one of them is stricter than GitHub's. `scripts/gh-queries.sh` runs gh's read commands (`pr view`, `pr list`, `pr status`, `pr checks`, `pr diff`, `repo view`, `repo list`, `repo clone`, `auth status`, each `--json` field alone and all together) against a twin through `GH_DEBUG=api`, and keeps each distinct query in `internal/github/graphql/testdata/gh-queries.json` (243 from gh 2.105.0). `TestValidationAcceptsGhQueries` runs them all against the base world: each runs, failing only with "not implemented". `TestBackstopRulesStricterThanGitHub` runs them through each of gqlparser's default rules and pins which refuse any.
 
-One does: **OverlappingFieldsCanBeMerged**. The spec's `SameResponseShape` compares return types even when the parents are different object types, so it refuses gh's `PullRequestByNumber` (`...on User{name}` is `String`, `...on Team{name}` is `String!`), which `gh pr view` sends whenever it reads `reviewRequests`, the default view included. The twin's own rule (`validate_merge.go`) leaves out the comparison under two object types, all the way down, and keeps every check under one parent: two fields, two argument lists, and return types (nullability, lists, leaf types), between an interface and its object too. The backstop drops gqlparser's rule, since the twin's own has nothing left for it to catch; the twin's rule only runs if every transport calls `checkQuery` first, which `TestEveryTransportChecksTheQuery` checks for every method and encoding. Captured (card 043, `captures/20261203T121125Z-graphql-shape`, replayed by the fidelity scenario `graphql-shape`): gh's query runs, and so do the same name as `String` and `String!`, different fields with one alias (including different nullability), a leaf against an object, and different arguments or a deeper shape under two object types. Under one parent GitHub refuses two different fields (also under an interface and an object, and a level down) and two argument lists, with the arguments printed `{first:"1"}`, quoted whatever their type. Still believed: other argument kinds in that text (strings, enums, variables), and a nullability conflict between an interface field and its object's, which GitHub's schema never has (no implementer retypes an interface's field), so it can't be asked.
+One does: **OverlappingFieldsCanBeMerged**. The spec's `SameResponseShape` compares return types even when the parents are different object types, so it refuses gh's `PullRequestByNumber` (`...on User{name}` is `String`, `...on Team{name}` is `String!`), which `gh pr view` sends whenever it reads `reviewRequests`, the default view included. The twin's own rule (`validate_merge.go`) leaves out the comparison under two object types, all the way down, and keeps every check under one parent: two fields, two argument lists, and return types (nullability, lists, leaf types), between an interface and its object too. The backstop drops gqlparser's rule, since the twin's own has nothing left for it to catch; the twin's rule only runs if every transport calls `checkQuery` first, which `TestEveryTransportChecksTheQuery` checks for every method and encoding. Captured (`captures/20261203T121125Z-graphql-shape`, replayed by the fidelity scenario `graphql-shape`): gh's query runs, and so do the same name as `String` and `String!`, different fields with one alias (including different nullability), a leaf against an object, and different arguments or a deeper shape under two object types. Under one parent GitHub refuses two different fields (also under an interface and an object, and a level down) and two argument lists, with the arguments printed `{first:"1"}`, quoted whatever their type. Still believed: other argument kinds in that text (strings, enums, variables), and a nullability conflict between an interface field and its object's, which GitHub's schema never has (no implementer retypes an interface's field), so it can't be asked.
 
 **VariablesInAllowedPosition** differs too, for a variable used in a fragment (captured, same scenario). A non-null variable passed to a list argument is refused with the list dimension mismatch, as the spec says. But GitHub checks a fragment's variable uses against the one operation before the fragment in the document, once: a mismatch there is reported at the argument in the fragment (path `fragment F`, ...) whether or not that operation reaches the fragment, and none is reported when the fragment comes before every operation, or when a good operation sits between a bad one and the fragment. The spec checks every operation that reaches it, so the backstop drops gqlparser's rule too and the twin's own (`validate.go`, `usage`) does it GitHub's way.
 
 ## The one ungated field
 
-`Query.relay` isn't gated: gqlgen writes it as "return an empty root object" with no middleware, so `{ relay { ... } }` resolves, to the same `Query`. Everything under it is gated like any other field, and GitHub's `relay` is the same value, so nothing wrong can come back through it. It is the only field known to skip the gate, and since card 083 it is in `fields.txt` too, so the gate would serve it anyway.
+`Query.relay` isn't gated: gqlgen writes it as "return an empty root object" with no middleware, so `{ relay { ... } }` resolves, to the same `Query`. Everything under it is gated like any other field, and GitHub's `relay` is the same value, so nothing wrong can come back through it. It is the only field known to skip the gate, and it is in `fields.txt` too, so the gate would serve it anyway.
 
 ## Directives are no-ops
 
-The schema's three directives (`@docsCategory`, `@preview`, `@possibleTypes`) are GitHub's documentation metadata. gqlgen runs a directive wherever the schema puts one (on an input object or an enum as an argument is read, on a field as it is resolved) and fails with "directive ... is not implemented" if the `DirectiveRoot` has no function for it, so `directives()` in `graphql.go` passes each through. Card 003's tests never queried a field with an input object argument, so this surfaced in card 010 with `orderBy`.
+The schema's three directives (`@docsCategory`, `@preview`, `@possibleTypes`) are GitHub's documentation metadata. gqlgen runs a directive wherever the schema puts one (on an input object or an enum as an argument is read, on a field as it is resolved) and fails with "directive ... is not implemented" if the `DirectiveRoot` has no function for it, so `directives()` in `graphql.go` passes each through.
 
 ## Running one field at a time
 
@@ -133,7 +133,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
 
 1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `New` fails if a listed field isn't in the schema.
 2. If it's a field of `Query` or `Mutation`, override the method on a type that embeds `UnimplementedQuery` (the organisation domain's are in `resolver.go`).
-3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the projection or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above). Card 010 marked 17; regenerating after the change took about the time above.
+3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the projection or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above).
 
 ## Regenerating
 
@@ -147,7 +147,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
 
 ### Inputs
 
-mise skips `gen:graphql` while none of its `sources` in `mise.toml` has changed since it last succeeded (card 054). gqlgen's output depends only on these, because `gqlgen.yml` has `autobind: []` and binds no hand-written types:
+mise skips `gen:graphql` while none of its `sources` in `mise.toml` has changed since it last succeeded. gqlgen's output depends only on these, because `gqlgen.yml` has `autobind: []` and binds no hand-written types:
 
 | Input | Why |
 | --- | --- |

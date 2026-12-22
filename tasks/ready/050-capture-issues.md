@@ -10,7 +10,7 @@ Captures cover every in-scope operation of milestone 2 (issues, as card 047 scop
 
 ## Context
 
-The twin serves an issue only as a pull request's issue facet; a plain issue is a 404 (card [089](089-issues-domain-shape.md)). Captures so far hold one plain issue (`new-repos`), the `issues` read scenario (REST issues for pull requests), and a few label, milestone, assignee, lock and reaction writes on pull requests. Issues and pull requests share a number counter per repository, and pull requests are issues over REST, so the captures should show both side by side where they meet.
+The twin serves an issue only as a pull request's issue facet; a plain issue is a 404 (card [089](../done/089-issues-domain-shape.md)). Captures so far hold one plain issue (`new-repos`), the `issues` read scenario (REST issues for pull requests), and a few label, milestone, assignee, lock and reaction writes on pull requests. Issues and pull requests share a number counter per repository, and pull requests are issues over REST, so the captures should show both side by side where they meet.
 
 ## Viewers (2026-12-08)
 

@@ -22,7 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// An issue's writes (card 091, docs/domain-issues.md#rest-writes): a plain
+// An issue's writes (card 091, docs/domain-issues.md#writes): a plain
 // issue opened, edited, closed with a reason, reopened, given a type,
 // locked and unlocked, and a pull request's issue facet updated, locked and
 // unlocked, as command handlers (write.go). Captured in issues-rest (both

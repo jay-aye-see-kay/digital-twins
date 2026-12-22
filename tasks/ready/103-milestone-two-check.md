@@ -10,7 +10,7 @@ Milestone 2 is shown to be at 100% by card 047's definition, or the gap to it is
 
 ## Context
 
-- [How a milestone is scored](../../docs/milestones-scope.md#how-a-milestone-is-scored): MET when every in-scope REST operation is in `operations.txt`, every in-scope GraphQL field and mutation is in `fields.txt`, every in-scope operation has a recorded call in both versions, and the milestone's scenarios (`issues-rest`, `issues-graphql`) replay with no unexplained, not-implemented or fixable divergence (only `nothingToFix` causes remain, `internal/fidelity/milestones.go`).
+- [How a milestone is scored](../../docs/milestones-scope.md#how-a-milestone-is-scored): MET when every in-scope REST operation is in the operations table (`internal/github/optable`), every in-scope GraphQL field and mutation is in `fields.txt`, every in-scope operation has a recorded call in both versions, and the milestone's scenarios (`issues-rest`, `issues-graphql`) replay with no unexplained, not-implemented or fixable divergence (only `nothingToFix` causes remain, `internal/fidelity/milestones.go`).
 - At planning (card 088, 2026-12-09): REST 9 of 65 implemented, recorded 65 in `2022-11-28` and 64 in `2026-03-10`; GraphQL 67 of 563 fields and 0 of 38 mutations; values 86,931 compared, 16,805 matched, 0 not implemented, 70,122 fixable (all under `causeM2`), 4 nothing to fix, 0 unexplained. Writes 23,167 compared, 9,197 matched (39.7%).
 - `causeM2` (`declarations_050_milestone2.go`) is the blanket each card's own declarations come before. Charlie's shadowed content is `causeFlagged`, nothing to fix.
 
@@ -20,7 +20,7 @@ Milestone 2 is shown to be at 100% by card 047's definition, or the gap to it is
 - Remove `causeM2`. Every divergence it still covers is either fixed or declared under its own cause, and each declaration in milestone 2's scenarios is a `nothingToFix` cause with a reason that still holds.
 - Re-record any scenario a card changed the twin's understanding of (with the human, against the test org), and check no recording was edited to make the twin pass.
 - Check the believed rules the cards wrote down: each is confirmed by a recording now, or listed in `docs/domain-issues.md`'s open questions as still believed.
-- Update the milestone 2 row in [milestones](../milestones.md) (status, coverage, MET) and the milestone's open items in [milestone scopes](../../docs/milestones-scope.md).
+- Update [milestones](../milestones.md) if the milestone's status or what is left changed, and the milestone's open items in [milestone scopes](../../docs/milestones-scope.md).
 
 ## Out of scope
 
@@ -29,7 +29,7 @@ Milestone 2 is shown to be at 100% by card 047's definition, or the gap to it is
 ## Done when
 
 - [ ] Milestone 2's block reads MET, or every shortfall is listed with its owning card.
-- [ ] `causeM2` is gone, `tasks/milestones.md`'s milestone 2 row is up to date, and `mise run verify` passes.
+- [ ] `causeM2` is gone, `tasks/milestones.md` says milestone 2's status, and `mise run verify` passes.
 
 ## Progress
 

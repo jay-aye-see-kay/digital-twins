@@ -1,12 +1,12 @@
 # REST codegen
 
-> How the twin's REST API is generated from GitHub's OpenAPI descriptions: ogen for the operations we implement, a generated route table for the rest, and why (card 004).
+> How the twin's REST API is generated from GitHub's OpenAPI descriptions: ogen for the operations we implement, a generated route table for the rest, and why.
 
 ## Decision
 
 - **Route table for all of GitHub's REST API.** `internal/github/rest/routes_gen.go` lists every operation in GitHub's description (1,281 at the pinned commit) with its method, path template, `operationId` and documentation URL. Every request is matched against it first. A path GitHub doesn't have gets GitHub's 404, and any operation the twin doesn't serve gets "not implemented".
 - **ogen only for the operations we implement.** The [operations table](../internal/github/optable/optable.go) has a row for each, by `operationId`. A generator (`internal/github/rest/gen`) trims GitHub's description to those operations and the components they reach, and ogen generates a typed server from that (`internal/github/rest/oas`). All of it is committed, so a clone builds and `go install` works without fetching specs.
-- **Generated from the 2022-11-28 description.** It's the default version. The two versions have the same operations (the generator fails if that changes). 2026-03-10's differences are served without duplicating handlers (card 011): the generator makes a field that 2026-03-10 removes optional, and a handler sets it only for 2022-11-28 ([REST organisation domain](rest-organisation.md#rest-api-versions)).
+- **Generated from the 2022-11-28 description.** It's the default version. The two versions have the same operations (the generator fails if that changes). 2026-03-10's differences are served without duplicating handlers: the generator makes a field that 2026-03-10 removes optional, and a handler sets it only for 2022-11-28 ([REST organisation domain](rest-organisation.md#rest-api-versions)).
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ Measured 2026-11-29 on the 2022-11-28 description at the pinned commit, ogen v1.
 | Generates as published | No: fails on the first schema it can't handle | Yes |
 | Preparation needed | 33 parameter schemas hoisted to named schemas (name collisions), 3 `oneOf` merges patched (actions policies, rulesets), 1 component renamed (code scanning), 1 field renamed (`validate` clashes with ogen's `Validate()`) | Query parameters loosened (below); no patches |
 | Operations ogen skips | 101 of 1,281 (complex `anyOf`, discriminators, same-name sum types, nested arrays in form parameters), none of them v1 reads | none |
-| Generated code | 1.27M lines, 36 MB | 53k lines, 1.4 MB (33k lines, 0.8 MB after card 011 cut the served schemas to `fields.txt`) |
+| Generated code | 1.27M lines, 36 MB | 53k lines, 1.4 MB (33k lines, 0.8 MB after the served schemas were cut to `fields.txt`) |
 | Generation | 4 s | 2 s |
 | Cold build | 29 s (97 s CPU) | 6 s; cold build plus the package's tests 8 s |
 | Binary | 9.6 MB | 6.3 MB |
@@ -51,7 +51,7 @@ Path parameters keep their types. One that doesn't decode (`pulls/abc`, a number
 
 Key order is kept from GitHub's description, so the generated types list fields in GitHub's order.
 
-**Fields the twin doesn't model** are left out of responses, never zero-filled (see "Decisions left open" in [domain.md](domain.md)). ogen makes required fields non-optional, so its encoder would write zeros. Built in card 011: [`fields.txt`](../internal/github/rest/fields.txt) lists, per schema, the properties the twin serves, and `gen` cuts each listed schema down to them (and its `required` list to match), so the others aren't in the generated type at all. Besides that, for the properties it keeps:
+**Fields the twin doesn't model** are left out of responses, never zero-filled (see [domain.md](domain.md#unimplemented-fields-and-operations)). ogen makes required fields non-optional, so its encoder would write zeros. [`fields.txt`](../internal/github/rest/fields.txt) lists, per schema, the properties the twin serves, and `gen` cuts each listed schema down to them (and its `required` list to match), so the others aren't in the generated type at all. Besides that, for the properties it keeps:
 
 - `format: uri` is dropped, because GitHub's `*_url` fields are URI templates (`…/keys{/key_id}`) that Go's `url.URL` would re-escape;
 - `default` is dropped, because ogen's decoder would fill a field the twin left out (`has_downloads: true`);
@@ -59,15 +59,15 @@ Key order is kept from GitHub's description, so the generated types list fields 
 
 **Request bodies lose their defaults too** (`stripBodyDefaults`): every schema a served operation's request body reaches, inline or through a `$ref`, has `default` dropped. ogen's decoder would otherwise fill a property the body left out, so a handler couldn't tell "sent the default" from "not sent", and a PATCH (`repos/update`) would set every defaulted property it didn't mention. A handler applies GitHub's default itself where it needs one ([event log: writes](event-log.md#the-pieces-every-write-uses)). Query parameters are already plain strings, so theirs are gone.
 
-`gen` fails if a listed property isn't in the schema, or if a schema that a 2xx response of a served operation reaches has properties but isn't listed. Card 019 added two forms: a dotted name (`pull-request.head`, `commit.commit.tree`, stepping into an array's items) cuts an inline object inside a schema the same way, and `gen` fails on a kept inline object that isn't listed; and a property ending in `?` is made nullable, for a field GitHub sends as `null` where its description says it can't be (a review comment's `line` once outdated, observed). A `$ref` to a component becomes an `allOf` of that one component with `nullable` (card 037: a pull request's `head.repo` once its fork is deleted, captured), so the component stays non-null everywhere else and ogen gives the property a `Nil<Type>`. An object schema without properties (`empty-object`) needs no listing. Adding a field is adding its name to `fields.txt` and setting it in the handler; a test pins each representation's keys.
+`gen` fails if a listed property isn't in the schema, or if a schema that a 2xx response of a served operation reaches has properties but isn't listed. Two more forms: a dotted name (`pull-request.head`, `commit.commit.tree`, stepping into an array's items) cuts an inline object inside a schema the same way, and `gen` fails on a kept inline object that isn't listed; and a property ending in `?` is made nullable, for a field GitHub sends as `null` where its description says it can't be (a review comment's `line` once outdated, observed). A `$ref` to a component becomes an `allOf` of that one component with `nullable` (a pull request's `head.repo` once its fork is deleted, captured), so the component stays non-null everywhere else and ogen gives the property a `Nil<Type>`. An object schema without properties (`empty-object`) needs no listing. Adding a field is adding its name to `fields.txt` and setting it in the handler; a test pins each representation's keys.
 
 ### Overlay
 
-A few properties GitHub sends aren't in its pinned description: `archived_at` on the labels inside an issue or a pull request (the label component has it), and `secret_scanning_validity_checks_enabled` on an owner's organisation. [`overlay.txt`](../internal/github/rest/overlay.txt) adds each to every version's description as `gen` loads it, before anything else reads it, with its schema and the property it follows, and cites the captures that show it. `fields.txt` then lists it like any other. `gen` fails if GitHub's description already has the property, so an entry can't outlive the gap (card 063). The reverse, `set property dropped-in=<version>`, takes out of that version's description a property GitHub doesn't send in it, so the trim makes it optional, as for a property a later version removes: `repo-search-result-item`'s `has_downloads` in 2026-03-10, which the description still requires (card 071, captured); `gen` fails if the property isn't there.
+A few properties GitHub sends aren't in its pinned description: `archived_at` on the labels inside an issue or a pull request (the label component has it), and `secret_scanning_validity_checks_enabled` on an owner's organisation. [`overlay.txt`](../internal/github/rest/overlay.txt) adds each to every version's description as `gen` loads it, before anything else reads it, with its schema and the property it follows, and cites the captures that show it. `fields.txt` then lists it like any other. `gen` fails if GitHub's description already has the property, so an entry can't outlive the gap. The reverse, `set property dropped-in=<version>`, takes out of that version's description a property GitHub doesn't send in it, so the trim makes it optional, as for a property a later version removes: `repo-search-result-item`'s `has_downloads` in 2026-03-10, which the description still requires (captured); `gen` fails if the property isn't there.
 
 ## Bodies written past the encoder
 
-Every implemented operation goes through ogen, which routes it, parses its parameters and calls its handler. A few bodies can't come from ogen's encoder, so the handler puts the body on the exchange and returns `errTextBody`, and the error handler writes it as given (`textBody` in `media.go`) (card 064):
+Every implemented operation goes through ogen, which routes it, parses its parameters and calls its handler. A few bodies can't come from ogen's encoder, so the handler puts the body on the exchange and returns `errTextBody`, and the error handler writes it as given (`textBody` in `media.go`):
 
 | Operation | Why not the encoder |
 | --- | --- |
@@ -76,9 +76,9 @@ Every implemented operation goes through ogen, which routes it, parses its param
 | `GET /octocat` (`meta/get-octocat`) | ogen's encoder would serve it, but it shares `/zen`'s path, which keeps the two plain-text operations' headers in one place |
 | `GET /meta` (`meta/get`) | a pinned constant, sent byte for byte in GitHub's key order (`meta.json`); the test checks it fits `api-overview` |
 | `GET /rate_limit` (`rate-limit/get`) | GitHub's body has resources the description lacks, in its own order ([rate limits](rate-limits.md)) |
-| The star lists (`activity/list-stargazers-for-repo`, `list-repos-starred-by-user`, `list-repos-starred-by-authenticated-user`) with `application/vnd.github.star+json` | the description gives the star media type's body as a second content type or as an `anyOf` of the two arrays, which ogen can't generate ("complex anyOf"); `gen` drops it (`defaultMedia` in `trim.go`: any `*.star+json` content type, and an `anyOf` whose other branch is an array of `stargazer` or `starred-repository`, failing on any other `anyOf`), so ogen serves the default JSON and the handler writes the wrapped one (card 069) |
-| The four event operations (`issues/list-events`, `get-event`, `list-events-for-repo`, `list-events-for-timeline`, card 099) | the description's body is an anyOf of some thirty event shapes (and `issue-event` with an embedded issue the shapes lack); `gen` cuts it to any JSON (`anyResponses` in `trim.go`), so no event schema is generated or listed in `fields.txt`, and the handlers write the objects |
-| The asynchronous merge (`pulls/merge-async`, `pulls/get-merge-async-result`, card 121) | the result's `details` is an anyOf of four objects ("complex anyOf"); `gen` cuts every response to any JSON (`asyncMergeResponses` in `trim.go`, which keeps merge-async's request body and cuts the 400 and 409 too, as they share the schema), and the handler writes the bodies |
+| The star lists (`activity/list-stargazers-for-repo`, `list-repos-starred-by-user`, `list-repos-starred-by-authenticated-user`) with `application/vnd.github.star+json` | the description gives the star media type's body as a second content type or as an `anyOf` of the two arrays, which ogen can't generate ("complex anyOf"); `gen` drops it (`defaultMedia` in `trim.go`: any `*.star+json` content type, and an `anyOf` whose other branch is an array of `stargazer` or `starred-repository`, failing on any other `anyOf`), so ogen serves the default JSON and the handler writes the wrapped one |
+| The four event operations (`issues/list-events`, `get-event`, `list-events-for-repo`, `list-events-for-timeline`) | the description's body is an anyOf of some thirty event shapes (and `issue-event` with an embedded issue the shapes lack); `gen` cuts it to any JSON (`anyResponses` in `trim.go`), so no event schema is generated or listed in `fields.txt`, and the handlers write the objects |
+| The asynchronous merge (`pulls/merge-async`, `pulls/get-merge-async-result`) | the result's `details` is an anyOf of four objects ("complex anyOf"); `gen` cuts every response to any JSON (`asyncMergeResponses` in `trim.go`, which keeps merge-async's request body and cuts the 400 and 409 too, as they share the schema), and the handler writes the bodies |
 | `GET /users/{u}/subscriptions` with nothing to show | GitHub answers 204 with no body (captured), which the description doesn't list; `textBody` with `status` 204 writes no body and no `Content-Type` |
 
 `GET /zen` and `GET /octocat` are text from outside the API's conventions: no `X-GitHub-Media-Type`, no OAuth headers, no ETag or cache headers (captured: org-users). `GET /octocat` spends nothing and reports a budget with nothing used. The zen phrases are every one recorded across the captures, drawn from the twin's seeded source (`twin.Draws`, which marks the read trace incomplete); GitHub's own pick is a declared nothing-to-fix divergence (`causeGitHubRandom`).
@@ -112,7 +112,7 @@ Matching is by path segment: a literal beats a parameter, and a parameter matche
     mise run gen      # refresh.sh (fetch and verify the pinned specs), then each generator whose inputs changed
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
-- **Deterministic maps** (card 146): ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `gen/sortmaps` after ogen, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
+- **Deterministic maps**: ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `gen/sortmaps` after ogen, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
 - To implement an operation: add its row to the operations table (`internal/github/optable`, in its domain's file; `optable.go` says what each column means) and the fields of the schemas it returns to `fields.txt`, run `mise run gen`, and implement the method on the ogen `Handler` (`internal/github/rest/service.go`).
 - To move the spec pins: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `openapi.json` and `routes_gen.go`.
 - `mise run verify` runs `gen` first, so the generated files can't drift from the pins and the operations table. The generator is byte-stable.
@@ -121,7 +121,7 @@ Matching is by path segment: a literal beats a parameter, and a parameter matche
 
 ### Inputs
 
-`mise run gen:rest` runs `go generate ./internal/github/rest/...` (`gen`, then ogen), and mise skips it while none of its `sources` in `mise.toml` has changed since it last succeeded (card 054):
+`mise run gen:rest` runs `go generate ./internal/github/rest/...` (`gen`, then ogen), and mise skips it while none of its `sources` in `mise.toml` has changed since it last succeeded:
 
 | Input | Why |
 | --- | --- |

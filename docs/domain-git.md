@@ -2,7 +2,7 @@
 
 > The git domain's model: a repository's data is git's objects (blobs, trees with modes, commits with exact bytes, annotated tags), reached two ways (a story's commit specs, and objects a client sends), hashed as git hashes them; what is built so far, and what milestone 3's later cards add.
 
-Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side (card [106](../tasks/done/106-git-objects-model.md)), refs (card 107), the Git Data API's objects (card 108) and pushes (card 114).
+Milestone 3 serves a repository's git data through the REST git database, commits, branches, refs and contents operations, and pushes ([milestone scopes](milestones-scope.md)). All of them read and write the same thing git stores, so the model is git's objects, not a listing of text files. This file grows with the milestone. What exists today is `internal/gitmodel`'s side, refs, the Git Data API's objects and pushes.
 
 ## Objects
 
@@ -52,7 +52,7 @@ A merge (a pull request's merge, squash or rebase, and its test merge) takes eac
 
 ## Refs
 
-A repository holds refs, not only branches (card [107](../tasks/done/107-git-refs-api.md)): `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` and `refs/pull/<n>/merge` are the pull request's, derived rather than stored: the head (frozen once closed) and, while it is open and its test merge readable, the test merge (card 137, believed). The refs APIs and a clone list them; writes to `refs/pull/` are not implemented, and the write side doesn't hold test merges, so a write naming one answers 422 "Object does not exist" (believed GitHub accepts it; [capture](../tasks/backlog/capture-pull-extras.md)).
+A repository holds refs, not only branches: `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` and `refs/pull/<n>/merge` are the pull request's, derived rather than stored: the head (frozen once closed) and, while it is open and its test merge readable, the test merge (believed). The refs APIs and a clone list them; writes to `refs/pull/` are not implemented, and the write side doesn't hold test merges, so a write naming one answers 422 "Object does not exist" (believed GitHub accepts it; [capture](../tasks/backlog/capture-pull-extras.md)).
 
 | Event | Cause | Refused (in GitHub's order) |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ A repository holds refs, not only branches (card [107](../tasks/done/107-git-ref
 | `ref_updated` (`force`) | a ref moved | a ref that doesn't exist; without `force`, a commit that doesn't have the old one in its history ("Update is not a fast forward"); a branch at an object that isn't a commit |
 | `ref_deleted` | a ref deleted; what it pointed at stays | a ref that doesn't exist; the default branch, an open pull request's head or any pull request's base (not modelled) |
 
-Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. When that one is merged, the open pull requests based on the branch are retargeted onto its base ([retargets](domain-pull-requests.md#retargets), card 133c). Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref may name an annotated tag object (card 108).
+Deleting a branch that only closed or merged pull requests name is `head_ref_deleted` for the last of them (`prproj.Reader.RefDeletion`), so the timeline and `head.repo` follow as when GitHub's button deletes it. When that one is merged, the open pull requests based on the branch are retargeted onto its base ([retargets](domain-pull-requests.md#retargets)). Making or moving a branch is a push to it without new commits: the open pull requests from it move, a fork's heads are fetched, and the repository's `pushed_at` moves (believed; `git-rest` read none of these after a ref write). Deleting one doesn't move `pushed_at` (believed). A tag's ref may name an annotated tag object.
 
 Served over:
 
@@ -72,7 +72,7 @@ A ref's node ID is `REF_` and the msgpack of the repository's ID and the full na
 
 ## Git Data objects
 
-A client makes objects through the Git Data API (card [108](../tasks/done/108-git-data-objects.md)). Each write is a command handler: one event records what the client asked for, and the projection builds the objects from it, so the event never carries a SHA the twin would have to trust.
+A client makes objects through the Git Data API. Each write is a command handler: one event records what the client asked for, and the projection builds the objects from it, so the event never carries a SHA the twin would have to trust.
 
 | Event | Cause | Refused (in GitHub's order) |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ A client makes objects through the Git Data API (card [108](../tasks/done/108-gi
 | `commit_created` | a commit object: tree, parents, message byte for byte, author and committer (the caller's login and noreply address, at now in the account's zone, when none is given) | a missing tree; a parent that isn't a commit |
 | `tag_created` | an annotated tag object on any object, with its tagger | an object the repository hasn't got |
 
-The objects go in `git_objects` (repository, SHA, kind, body, in the order they came), with every commit made from an object and the trees and blobs it names, and `git_object_events` keeps the object each event answered with. `loadStore` reads them back into one `gitmodel.Store`, so an object no ref reaches is still readable by SHA, as on GitHub, and a ref (card 107) can point at any of them. A commit made from an object is a `git_commits` row too, so history, diffs and merges see it.
+The objects go in `git_objects` (repository, SHA, kind, body, in the order they came), with every commit made from an object and the trees and blobs it names, and `git_object_events` keeps the object each event answered with. `loadStore` reads them back into one `gitmodel.Store`, so an object no ref reaches is still readable by SHA, as on GitHub, and a ref can point at any of them. A commit made from an object is a `git_commits` row too, so history, diffs and merges see it.
 
 Served over:
 
@@ -92,7 +92,7 @@ Node IDs are `B_`, `TR_`, `TA_` and `C_` with the repository's ID and the SHA (`
 
 ## History
 
-A repository's commits are read as git reads them (card [109](../tasks/done/109-repository-commits-api.md)): `gitmodel.Store.Log` walks from a commit newest first, by committer date and then topology as `git log` does, and `prproj.Reader.History` filters the walk. A path keeps the commits whose diff against the first parent touches it; an author or committer is a login (any email of that account) or an email, ignoring case; since and until bound the committer date, inclusive. Two commits compare as git's three-dot range: the merge base, the commits from it to head (oldest first) and the commits behind (`prproj.GitObjects.Compare`), with GitHub's `identical`, `ahead`, `behind` and `diverged`.
+A repository's commits are read as git reads them: `gitmodel.Store.Log` walks from a commit newest first, by committer date and then topology as `git log` does, and `prproj.Reader.History` filters the walk. A path keeps the commits whose diff against the first parent touches it; an author or committer is a login (any email of that account) or an email, ignoring case; since and until bound the committer date, inclusive. Two commits compare as git's three-dot range: the merge base, the commits from it to head (oldest first) and the commits behind (`prproj.GitObjects.Compare`), with GitHub's `identical`, `ahead`, `behind` and `diverged`.
 
 Served over:
 
@@ -103,12 +103,12 @@ The agreement suite compares a repository's history, one commit and comparisons 
 
 ## Branches
 
-A branch is a ref under `refs/heads/` (card [110](../tasks/done/110-branch-operations-api.md)), read with what the projection knows about it: `protected` is whether review rules guard it, and `renamed_branches` remembers each old name a rename left, so the old name redirects. Two events change branches beyond the ref writes:
+A branch is a ref under `refs/heads/`, read with what the projection knows about it: `protected` is whether review rules guard it, and `renamed_branches` remembers each old name a rename left, so the old name redirects. Two events change branches beyond the ref writes:
 
-- `branch_renamed{repo, branch, new_name}` moves the ref to the new name at the same tip and records the redirect (a later branch made with the old name takes it back). It needs write, and admin for the default branch (a writer's rename of it is refused by name). The default branch, the branch's review rules and the open pull requests based on it or from it move to the new name; closed ones keep the old ([retargets](domain-pull-requests.md#retargets), card 135, believed).
+- `branch_renamed{repo, branch, new_name}` moves the ref to the new name at the same tip and records the redirect (a later branch made with the old name takes it back). It needs write, and admin for the default branch (a writer's rename of it is refused by name). The default branch, the branch's review rules and the open pull requests based on it or from it move to the new name; closed ones keep the old ([retargets](domain-pull-requests.md#retargets), believed).
 - `branches_merged{repo, base, head, commit_message}` merges a head (a branch or a full SHA) into the base branch with the merge model pull requests use: a merge commit authored by the merger and committed by GitHub, with GitHub's message `Merge <head> into <base>` by default. It is a push to the base, so the pull requests that use the base as their head or base react as to any push. A head the base already holds is nothing to merge, a conflict is refused, and a merge into a protected branch is not implemented.
 
-- `commit_reverted{repo, commit, onto, branch}` (card 124) makes git's revert of a commit (against its first parent for a merge commit) on top of the `onto` branch's tip, and a new branch at it: `Revert "<subject>"` and `This reverts commit <sha>.`, authored by the reverter and committed by GitHub. A three-way merge of the commit's parent, the commit and `onto` ([`gitmodel/revert.go`](../internal/gitmodel/revert.go), checked byte for byte against `git revert`); a conflict, a revert that changes nothing, a root commit and a branch already there are refused. GraphQL's `revertPullRequest` appends it, then the pull request ([GraphQL merging](graphql-pull-requests.md#merging)); no REST operation does.
+- `commit_reverted{repo, commit, onto, branch}` makes git's revert of a commit (against its first parent for a merge commit) on top of the `onto` branch's tip, and a new branch at it: `Revert "<subject>"` and `This reverts commit <sha>.`, authored by the reverter and committed by GitHub. A three-way merge of the commit's parent, the commit and `onto` ([`gitmodel/revert.go`](../internal/gitmodel/revert.go), checked byte for byte against `git revert`); a conflict, a revert that changes nothing, a root commit and a branch already there are refused. GraphQL's `revertPullRequest` appends it, then the pull request ([GraphQL merging](graphql-pull-requests.md#merging)); no REST operation does.
 
 Served over:
 
@@ -119,15 +119,15 @@ In `git-rest`'s first pass GitHub read the old name straight after the rename an
 
 ## Contents
 
-A repository's contents are its files at a ref (card [111](../tasks/done/111-contents-api-files.md)), read from the commit the ref names. Three events write them, each one commit through the push model, so the open pull requests whose head is the branch are bumped as by any push:
+A repository's contents are its files at a ref, read from the commit the ref names. Three events write them, each one commit through the push model, so the open pull requests whose head is the branch are bumped as by any push:
 
 - `file_committed{repo, branch, path, content_base64, sha, message, author, committer}` writes one file: a create without `sha`, an update with the file's blob SHA (another is a 409 "{path} does not match {sha}", none a 422). The author and committer are the caller unless given; dated now whatever date is sent (captured 269).
 - `file_deleted{repo, branch, path, sha, message, author, committer}` removes one. Every delete captured was refused, so its 200 with a null `content` is believed.
 - `branch_committed{repo, branch, expected_head_oid, headline, body, additions, deletions}` is GraphQL's `createCommitOnBranch`: the files added and deleted in one commit on the tip `expectedHeadOid` names, authored by the caller and committed by GitHub. It isn't recorded (`git-graphql`, card 051 part 2): a head that moved, a missing branch, a path changed twice and a deletion of a missing file are not implemented rather than guessed.
 
-A branch with a review rule or a [required checks rule](checks.md#required-checks-card-144) is protected for all three commands. The twin models the default admin bypass (REST PUT captured in `merge-gate` 048 and `git-rest` 261; believed for DELETE, `createCommitOnBranch` and checks-only rules). It refuses a non-admin write before changing the branch but does not model GitHub's rule-specific error response (`git-rest` 259 captured a review-rule refusal; the protection API and `enforce_admins` are milestone 6's).
+A branch with a review rule or a [required checks rule](checks.md#required-checks) is protected for all three commands. The twin models the default admin bypass (REST PUT captured in `merge-gate` 048 and `git-rest` 261; believed for DELETE, `createCommitOnBranch` and checks-only rules). It refuses a non-admin write before changing the branch but does not model GitHub's rule-specific error response (`git-rest` 259 captured a review-rule refusal; the protection API and `enforce_admins` are milestone 6's).
 
-A write to a directory or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with card 109's web-flow causes).
+A write to a directory or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with the web-flow causes).
 
 Served over REST (`service_contents.go`):
 
@@ -143,18 +143,18 @@ The agreement suite compares a file against `Repository.object(expression: "bran
 
 ## Tags, contributors, forks, templates and commit search
 
-The rest of milestone 3's REST operations (card [112](../tasks/done/112-repository-git-extras.md)), in `service_repo_git.go` and `service_search_commits.go`:
+The rest of milestone 3's REST operations, in `service_repo_git.go` and `service_search_commits.go`:
 
 - `repos/list-tags`: every tag, newest version first as git's `-v:refname` sorts them (captured on cli/cli, `page-cap` 002 to 005), an annotated tag peeled to its commit. The node ID is the ref's and Last-Modified the repository's `updated_at` (captured: `git-rest` 236 and 563; cli/cli, older than 2021, gave the legacy `03:Ref` node ID, which no twin repository has). A tag of a tree or a blob is not implemented.
 - `repos/list-contributors`: commits on the default branch counted per author whose email maps to an account, most first; `anon=1` adds the rest by email. Believed from the description.
 - `repos/get-hash-algorithm`: `sha1`, for every repository the twin makes. Believed.
-- `repos/create-fork`: the command handler over `repo_forked` (card 037), answering 202 with the repository before its git exists (captured: `forks`).
+- `repos/create-fork`: the command handler over `repo_forked`, answering 202 with the repository before its git exists (captured: `forks`).
 - `repos/create-using-template`: `repo_generated{template, owner, name, description, visibility, include_all_branches}` makes a repository from one marked `is_template`. It is no fork: a network of its own, default labels, and one new root commit per branch it takes (the template's default branch, or every branch with `include_all_branches`), with the tip's files and modes, the message "Initial commit", authored by the caller and committed by GitHub, at the event's time. The domain and the projection build it with the same function (`prdomain.GeneratedHistory`). All of it is believed from GitHub's docs: nothing records it (card 051 part 2). A repository that isn't a template, a name the account has, an owner that isn't there and custom properties are not implemented; the scope is the creates' (`repo`, or `public_repo` for a public result), and the 201 is the create's.
 - `search/commits`: the default branches' commits of the repositories the viewer can search, by keywords in the message and the qualifiers `user:`, `org:`, `repo:`, `author:`, `committer:`, `author-name:`, `author-email:`, `author-date:` (and the committer's), `merge:`, `hash:`, `parent:`, `tree:` and `is:`; best match or `author-date` and `committer-date` sorts, best match newest committed first. An item's `committer` is a git user, as the description's example has it, and `score` is 1. Any other qualifier or sort, and a search delay above 0 (the twin keeps no time a commit was indexed), is not implemented. Believed: the only recordings are the flagged admin's 422, which `flaggedSearch` gives.
 
 ## GraphQL's blame, files, submodules and the rest
 
-Milestone 3's remaining GraphQL fields (card [113](../tasks/done/113-git-graphql-rest.md)), in `resolver_git_extras.go`. No capture reads any of them (card 051 part 2 records `git-graphql`), so each is believed, from the schema's descriptions and git's behaviour:
+Milestone 3's remaining GraphQL fields, in `resolver_git_extras.go`. No capture reads any of them (card 051 part 2 records `git-graphql`), so each is believed, from the schema's descriptions and git's behaviour:
 
 - `Commit.blame(path)`: `gitmodel`'s `Blame`, git blame without `-M` or `-C`. Each line goes to the newest commit that changed it: a commit passes to a parent the lines git's default diff leaves alone, a parent with the very same file takes all of them, a merge offers its lines to each parent in turn, and a file missing from a parent is followed through a rename. Commits are taken newest committer date first, as git's queue takes them. Ranges are `git blame --porcelain`'s groups. `TestBlameMatchesGit` checks it against git on 40 random histories with merges, renames and dates out of order. A path that isn't a file, a submodule and a binary file are not implemented.
 - `Commit.file(path)`: the tree entry at the path, null if there is none. `Commit.repository`, `commitUrl` and `commitResourcePath` (the commit's `url` and `resourcePath`), and `treeUrl` and `treeResourcePath` (`/owner/name/tree/<oid>`).
@@ -168,7 +168,7 @@ These answer "not implemented", each with what would bring it:
 
 | Field | Why | Owner |
 | --- | --- | --- |
-| `GpgSignature`, `SshSignature`, `SmimeSignature`, `UnknownSignature` (every field) | Nothing the twin makes is signed, and it holds no keys to check a signature with: `Commit.signature` is null for an unsigned commit and not implemented for a signed one | Signed commits, below: a pushed commit keeps its signature's bytes since card 114, but checking it needs the signer's keys |
+| `GpgSignature`, `SshSignature`, `SmimeSignature`, `UnknownSignature` (every field) | Nothing the twin makes is signed, and it holds no keys to check a signature with: `Commit.signature` is null for an unsigned commit and not implemented for a signed one | Signed commits, below: a pushed commit keeps its signature's bytes, but checking it needs the signer's keys |
 | `BlameRange.age` | GitHub's quantile formula isn't known | A `git-graphql` recording (card 051 part 2) |
 | `TreeEntry.isGenerated` (and `language`) | Linguist's rules, which the twin doesn't run | Linguist, below |
 | `TreeEntry.submodule` of a submodule | An entry doesn't know the commit whose `.gitmodules` names it (a tree is reached by oid too) | A `git-graphql` recording, to see what GitHub reads it from |
@@ -180,9 +180,9 @@ These answer "not implemented", each with what would bring it:
 
 ## Pushes
 
-A `git push` is events ([pushes](git.md#pushes), card [114](../tasks/done/114-git-push-http.md)): `commits_pushed{repo, branch, sha, force, objects}` moves a branch to a commit the push brings, and `ref_created` and `ref_updated` take `objects` too. `objects` are the pushed objects verbatim (`{type, data}`, `data` base64), so nothing about a pushed commit is rebuilt from a spec and its SHA is the client's. The domain checks every object as git would (a commit's hash, its tree and parents present, a tree's and a tag's form) on a copy of the store (`Store.Clone`, `Store.PutObjects`) before it takes the ref update, with the same rules as any ref write: the ref names a commit, a branch moves by fast-forward unless forced, and an empty repository's first push makes the default branch. The projection stores the objects as `git_objects` and each commit as `git_commits`, so a clone writes them back byte for byte. A push from a spec (`changes`) and a push of objects (`sha`) are one event type with two forms, and the systems after either are the same.
+A `git push` is events ([pushes](git.md#pushes)): `commits_pushed{repo, branch, sha, force, objects}` moves a branch to a commit the push brings, and `ref_created` and `ref_updated` take `objects` too. `objects` are the pushed objects verbatim (`{type, data}`, `data` base64), so nothing about a pushed commit is rebuilt from a spec and its SHA is the client's. The domain checks every object as git would (a commit's hash, its tree and parents present, a tree's and a tag's form) on a copy of the store (`Store.Clone`, `Store.PutObjects`) before it takes the ref update, with the same rules as any ref write: the ref names a commit, a branch moves by fast-forward unless forced, and an empty repository's first push makes the default branch. The projection stores the objects as `git_objects` and each commit as `git_commits`, so a clone writes them back byte for byte. A push from a spec (`changes`) and a push of objects (`sha`) are one event type with two forms, and the systems after either are the same.
 
 ## Not built yet
 
-- **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature (card 111).
+- **Signed commits.** Verification beyond `unsigned` and GitHub's own web-flow signature.
 - **Linguist.** A file's language and whether it is generated (`TreeEntry.language` and `isGenerated`, a repository's languages), which GitHub decides with linguist's rules.

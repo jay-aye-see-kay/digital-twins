@@ -233,7 +233,7 @@ A counted verdict behaves as a person's with write, a visible one as a person's 
 | `contents` is reduced, the App uninstalled, or the repository deselected | Stops counting; **unknown** if no approvals are required | **Unknown** | No change |
 | `contents` is raised, or the App installed again with it | Counts | Blocks | Counts |
 
-(A change of base is refused while an approval stands and either rule dismisses stale ones, card 132.)
+(A change of base is refused while an approval stands and either rule dismisses stale ones.)
 
 **Unknown is refused, not guessed**, and only where the answer turns on it. If every way the unknown verdicts could count gives the same decision, that is served: a person's change request, say, or a person's approval where no rule asks for more. Otherwise:
 

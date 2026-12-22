@@ -1,6 +1,6 @@
 # Rate limits and conditional requests
 
-> How the twin spends and reports GitHub's rate-limit budgets on REST and GraphQL, what a GraphQL query costs, the node limit, and REST's ETags, `Last-Modified` and 304s, with the evidence from `captures/20261201T083900Z-limits` (card 025).
+> How the twin spends and reports GitHub's rate-limit budgets on REST and GraphQL, what a GraphQL query costs, the node limit, and REST's ETags, `Last-Modified` and 304s, with the evidence from `captures/20261201T083900Z-limits`.
 
 Budgets are request-derived state, like the [fault](faults.md) counters: held in memory by the twin (`internal/ratelimit`), changed only while the server holds the twin, in serialised request order, and not in the event log. They start full when the twin starts. Time is the simulated clock, so a test moves a window to its reset by moving the clock.
 
@@ -22,7 +22,7 @@ flowchart LR
 | A user's token | the user | 5000 | 5000 points |
 | The App's bot | the bot (the twin's token names no installation) | 5000 (believed) | 5000 (believed) |
 
-`GET /rate_limit` lists GitHub's resources in GitHub's order: 15 for a user, 5 for an anonymous caller (`code_search`, an alias of `core`, then `core`, `graphql`, `integration_manifest`, `search`). `search`, `source_import`, `code_scanning_autofix`, `dependency_snapshots`, `dependency_sbom` and a user's `code_search` reset each minute, the rest each hour. `core`, `graphql` and `search` are spent: a search (`GET /search/users`, `GET /search/repositories`, card 071) costs 1 on `search`, not `core` (captured: `X-RateLimit-Resource: search`, 30 a minute for a token and 10 anonymously). An installation's limits are believed from GitHub's docs: no capture has an App persona yet.
+`GET /rate_limit` lists GitHub's resources in GitHub's order: 15 for a user, 5 for an anonymous caller (`code_search`, an alias of `core`, then `core`, `graphql`, `integration_manifest`, `search`). `search`, `source_import`, `code_scanning_autofix`, `dependency_snapshots`, `dependency_sbom` and a user's `code_search` reset each minute, the rest each hour. `core`, `graphql` and `search` are spent: a search (`GET /search/users`, `GET /search/repositories`) costs 1 on `search`, not `core` (captured: `X-RateLimit-Resource: search`, 30 a minute for a token and 10 anonymously). An installation's limits are believed from GitHub's docs: no capture has an App persona yet.
 
 `twin.Config.RateLimits` overrides limits (`ratelimit.Raised` raises core, GraphQL and search for every caller), for a harness that reads more than an hour (or a minute, for search) of twin time allows. The package and agreement tests raise them; the budget tests don't.
 
@@ -30,7 +30,7 @@ flowchart LR
 
 - A window opens at the first spend and resets 3600 s (or 60 s) later. Before it opens, `reset` is now plus the period.
 - Every REST request costs 1 on `core`, including 404s and 400s. `GET /rate_limit` costs nothing. So does `GET /octocat`, whose headers report a core budget with nothing used and a window starting now, whatever the caller has spent (captured: org-users; an anonymous caller's is believed the same). A 304 costs nothing for a token and 1 for an anonymous caller.
-- A request the budget can't pay for gets the primary rate limit in [the fault's shape](faults.md#what-each-effect-sends): 403, and for GraphQL a 200 with `RATE_LIMITED` and no data, with the exhausted budget's headers. It spends nothing.
+- A request the budget can't pay for gets the primary rate limit in [the fault's shape](faults.md#effects-and-their-evidence): 403, and for GraphQL a 200 with `RATE_LIMITED` and no data, with the exhausted budget's headers. It spends nothing.
 - 401s and unknown routes carry no rate-limit headers, on GitHub and the twin.
 - GitHub keeps two counters per resource (its resets differ and its counts interleave), and its counts include traffic outside a capture. The twin keeps one and counts only its own requests, so the replay compares the headers' presence, limits and resources, and declares the counts.
 
@@ -58,7 +58,7 @@ Every successful REST `GET` (`internal/github/rest/conditional.go`):
 | Header | Value |
 | --- | --- |
 | `ETag` | A hash of the body, the viewer, the API version and `Accept`. It changes exactly when the body does and differs between viewers, as GitHub's does. Weak (`W/`) where GitHub's is (below), strong otherwise |
-| `Last-Modified` | The resource's `updated_at`: a pull request (also on its `/files` and `/commits`), a repository (not `pushed_at`), a user (`/user`, `/users/{user}`) and an organisation (captured 2026-12-01); a ref and the refs lists, the repository's, with `X-Poll-Interval: 300` (captured, `git-rest`; card 107). Other lists have none |
+| `Last-Modified` | The resource's `updated_at`: a pull request (also on its `/files` and `/commits`), a repository (not `pushed_at`), a user (`/user`, `/users/{user}`) and an organisation (captured 2026-12-01); a ref and the refs lists, the repository's, with `X-Poll-Interval: 300` (captured, `git-rest`). Other lists have none |
 | `Cache-Control` | `private, max-age=60, s-maxage=60`; `public, ...` anonymous; `no-cache` on `/rate_limit`, which has no ETag |
 | `Vary` | `Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With`; anonymous `Accept, Accept-Encoding, Accept, X-Requested-With` |
 | `Accept-Ranges` | `bytes`, anonymous only (from GitHub's shared cache) |
@@ -77,7 +77,7 @@ Every successful REST `GET` (`internal/github/rest/conditional.go`):
 
 ## Organisation invitations
 
-GitHub limits how many invitations an organisation makes a day: 50 in 24 hours for an organisation under a month old or on the free plan, more for older ones (GitHub's docs on inviting users). Card 076 models one number, `orgdomain.DefaultInvitationLimit` (50), which the harness may change with `POST /_twin/limits` `{"invitation_rate_limit": N}` (an `invitation_limits_set` event; `GET /_twin/limits` shows it). An invitation and a role change count, through either `POST /orgs/{org}/invitations` or `PUT /orgs/{org}/memberships/{username}` (believed: the captured 403 comes from the role change); cancelling doesn't. Each counts for 24 hours on the simulated clock. Once the organisation has made N in the last 24 hours, the create is 422 "Over invitation rate limit" and set-membership 403 "You have exceeded the organization invitation rate limit of N per 24 hours" (both captured, card 049). The limit is a handler's check, not the domain's: an invitation in a seed or through `/_twin/events` counts and is never refused.
+GitHub limits how many invitations an organisation makes a day: 50 in 24 hours for an organisation under a month old or on the free plan, more for older ones (GitHub's docs on inviting users). The twin models one number, `orgdomain.DefaultInvitationLimit` (50), which the harness may change with `POST /_twin/limits` `{"invitation_rate_limit": N}` (an `invitation_limits_set` event; `GET /_twin/limits` shows it). An invitation and a role change count, through either `POST /orgs/{org}/invitations` or `PUT /orgs/{org}/memberships/{username}` (believed: the captured 403 comes from the role change); cancelling doesn't. Each counts for 24 hours on the simulated clock. Once the organisation has made N in the last 24 hours, the create is 422 "Over invitation rate limit" and set-membership 403 "You have exceeded the organization invitation rate limit of N per 24 hours" (both captured, card 049). The limit is a handler's check, not the domain's: an invitation in a seed or through `/_twin/events` counts and is never refused.
 
 The same event sets the invitation lifetime, `invitation_lifetime` in seconds: GitHub's invitations expire after 7 days (`orgdomain.OrgInvitationLifetime`), and 0 means they never do. It is read when asked, so a change applies to the invitations already made. The base world sets 0 ([base world](base-world.md)), as its invitation is from 2025.
 

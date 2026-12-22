@@ -1,6 +1,6 @@
 # Milestone scopes and what 100% means
 
-> What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (card 047, decided 2026-12-03; milestone 5 by card 138).
+> What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (decided 2026-12-03).
 
 [Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses**; 6, branch protection and rulesets, is decided but not scoped. Actions, packages, webhooks, Copilot data and the Buildkite twin come later and aren't scoped here.
 
@@ -12,7 +12,7 @@ Nothing here is typed by hand per operation. The scope is a set of rules over Gi
 | --- | --- |
 | [`internal/scope/rest.rules`](../internal/scope/rest.rules) | One rule per line: milestone, status (`in`, `out`, `later`), a `category/subcategory` or `op:operationId` glob, and a reason for anything not in. The last matching rule wins |
 | [`internal/scope/graphql.rules`](../internal/scope/graphql.rules) | The same for GraphQL types, fields and mutations |
-| [`docs/scope/rest.txt`](scope/rest.txt) | Every REST operation of each milestone: status, viewer profile, operationId, method, path, reason. **The capture checklist** for cards 049 to 051 |
+| [`docs/scope/rest.txt`](scope/rest.txt) | Every REST operation of each milestone: status, viewer profile, operationId, method, path, reason. **The capture checklist** |
 | [`docs/scope/graphql.txt`](scope/graphql.txt) | Every GraphQL field and mutation of each milestone's types, with status and reason |
 
 `mise run gen` rewrites the two lists (`go run ./cmd/scope`); `go run ./cmd/scope summary` prints the counts below, and `go run ./cmd/scope queries 2` prints milestone 2's field-by-field GraphQL reads (one document a type, each tested to validate against GitHub's schema) for `scripts/capture/issues-fields.sh`. A test fails if a list is stale, if a rule matches nothing, if an operation exists in one API version and not the other, or if a count in this page is wrong.
@@ -66,7 +66,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `search/code`, `search/topics` | out | their own index and ranking |
 | `meta/meta`, `rate-limit` | in | `meta/root` is done; the rest is cheap |
 
-GraphQL: `Query` (`viewer`, `organization`, `user`, `repositoryOwner`, `repository`, `node`, `nodes`, `rateLimit`, `topic`, `resource`), `Organization`, `User`, `Bot`, `App`, `Team`, `OrganizationInvitation`, `RepositoryInvitation`, `Repository`, stars, followers, collaborators, members, topics, and the 19 mutations that act on them (`createRepository`, `updateRepository`, archive and unarchive, `removeOutsideCollaborator`, follow and unfollow, `addStar`, `removeStar`, `changeUserStatus`, `updateTopics`, `updateSubscription`, `updateTeamsRepository`, and a few settings). GraphQL has no invitation or membership mutations: those are REST only, and the lists say so by not listing any. Out (card 083): `ActorLocation`, which only audit log entries reach, `UserEmailMetadata`, which only SAML and SCIM identities reach, and `User`'s four `viewerCopilotAgent*Channel` fields, live-update channels for Copilot agent sessions, which the twin can't serve.
+GraphQL: `Query` (`viewer`, `organization`, `user`, `repositoryOwner`, `repository`, `node`, `nodes`, `rateLimit`, `topic`, `resource`), `Organization`, `User`, `Bot`, `App`, `Team`, `OrganizationInvitation`, `RepositoryInvitation`, `Repository`, stars, followers, collaborators, members, topics, and the 19 mutations that act on them (`createRepository`, `updateRepository`, archive and unarchive, `removeOutsideCollaborator`, follow and unfollow, `addStar`, `removeStar`, `changeUserStatus`, `updateTopics`, `updateSubscription`, `updateTeamsRepository`, and a few settings). GraphQL has no invitation or membership mutations: those are REST only, and the lists say so by not listing any. Out: `ActorLocation`, which only audit log entries reach, `UserEmailMetadata`, which only SAML and SCIM identities reach, and `User`'s four `viewerCopilotAgent*Channel` fields, live-update channels for Copilot agent sessions, which the twin can't serve.
 
 ## Milestone 2: issues
 
@@ -104,7 +104,7 @@ GraphQL: `GitObject` (through `Repository.object`), `Commit`, `Tree`, `TreeEntry
 | Transport | Status | Why |
 | --- | --- | --- |
 | Smart HTTP read: clone, fetch, `ls-remote`, protocol v0 and v2, shallow and partial clones, anonymous and with a token | in | served today by `git http-backend` ([git](git.md)); needs an authenticated and a private recording |
-| Smart HTTP write: push (`git-receive-pack`), and what the API shows after it (refs, `pushed_at`, commits) | in | the milestone's write path for real git. Built in card 114 ([pushes](git.md#pushes)) |
+| Smart HTTP write: push (`git-receive-pack`), and what the API shows after it (refs, `pushed_at`, commits) | in | the milestone's write path for real git. Built ([pushes](git.md#pushes)) |
 | SSH, clone and push | **later** | below |
 | `git://` and dumb HTTP | out | no consumer uses them |
 
@@ -123,7 +123,7 @@ GraphQL: `PullRequest` and what hangs off it (reviews, threads, review comments,
 
 ## Milestone 5: checks and statuses
 
-The model is [checks](domain-checks.md) (card 138); the cards are 139 to 148.
+The model is [checks](domain-checks.md); the cards are 139 to 148.
 
 | Group | Status | Why |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ Every operation in `rest.txt` carries a profile (the second column). A recording
 
 GraphQL is checked per type, not per field: one query per in-scope type reading every in-scope field as the owner and as the reader App (`anon` is refused outright), then the viewer-dependent fields (`viewerPermission`, `viewerCanAdminister`, `pendingMembers`, `membersWithRole`, invitations) as each viewer kind. Every mutation is recorded as a permitted and a denied viewer, with one validation error, and a read afterwards. Every query is also asked by node ID (`node`, `nodes`).
 
-**A recording must exist in both API versions.** A script runs once per `X-GitHub-Api-Version` (the capture library needs a version parameter; [card 048](../tasks/done/048-capture-as-apps.md) doesn't add one yet); the second pass of a write script restores what the first changed.
+**A recording must exist in both API versions.** A script runs once per `X-GitHub-Api-Version`; the second pass of a write script restores what the first changed.
 
 **An operation that can't be recorded** (the Free plan refuses it, it needs a secret, it can't be undone) is moved to `out` in `rest.rules` with the reason, by the capture card that found out, so the number the milestone is held to shrinks in the open, never silently.
 
@@ -192,9 +192,9 @@ A milestone is at **100%** when its block reads **MET**, which means all of:
 | Every `in` operation has a recorded call in **both** API versions | the recordings' requests, matched to operations by method and path template |
 | Every scenario belonging to the milestone (its `Milestone` in `Scenarios()`) replays with no unexplained divergence, no value the twin calls not implemented, and no divergence under a cause the twin could fix | the replay |
 
-What 100% allows: divergences under a cause in `nothingToFix` (`internal/fidelity/milestones.go`): GitHub's own nondeterminism (rate-limit counters, the few weak or strong ETags no rule fits, the `Go drops Content-Type from a 304` limit, the `mergeable` window, orders that follow no rule, repeated `X-OAuth-Client-Id`) the flagged account, and GitHub's world beyond the test org (the histories of GitHub's first users, card 067; topics only repositories outside it have, card 074). These still count against the value score, so a milestone's percentage is below 100.0 and "MET" is the verdict. Every other declared cause, and every "not implemented", is work.
+What 100% allows: divergences under a cause in `nothingToFix` (`internal/fidelity/milestones.go`): GitHub's own nondeterminism (rate-limit counters, the few weak or strong ETags no rule fits, the `Go drops Content-Type from a 304` limit, the `mergeable` window, orders that follow no rule, repeated `X-OAuth-Client-Id`) the flagged account, and GitHub's world beyond the test org (the histories of GitHub's first users; topics only repositories outside it have). These still count against the value score, so a milestone's percentage is below 100.0 and "MET" is the verdict. Every other declared cause, and every "not implemented", is work.
 
-Two limits to know. GraphQL selection does not guarantee execution: see the separate non-null evidence counts. Recordings made before this card (the scenarios of milestone 0) count towards operation coverage, but their values are not scored under a milestone until a capture card gives its scenarios a `Milestone`.
+Two limits to know. GraphQL selection does not guarantee execution: see the separate non-null evidence counts. Recordings of milestone 0 scenarios count towards operation coverage, but their values are not scored under a milestone until a capture card gives its scenarios a `Milestone`.
 
 ## Consequences for the capture cards
 

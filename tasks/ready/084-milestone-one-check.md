@@ -10,7 +10,7 @@ Milestone 1 is shown to be at 100% by card 047's definition, or the gap to it is
 
 ## Context
 
-- [How a milestone is scored](../../docs/milestones-scope.md#how-a-milestone-is-scored) and [card 047](../done/047-domain-scopes.md): MET when every in-scope REST operation is in `operations.txt`, every in-scope GraphQL field and mutation is in `fields.txt`, every in-scope operation has a recorded call in both `2022-11-28` and `2026-03-10`, and milestone 1's scenarios replay with no unexplained, not-implemented or fixable divergence (only `nothingToFix` causes remain, `internal/fidelity/milestones.go`).
+- [How a milestone is scored](../../docs/milestones-scope.md#how-a-milestone-is-scored) and [card 047](../done/047-domain-scopes.md): MET when every in-scope REST operation is in the operations table (`internal/github/optable`), every in-scope GraphQL field and mutation is in `fields.txt`, every in-scope operation has a recorded call in both `2022-11-28` and `2026-03-10`, and milestone 1's scenarios replay with no unexplained, not-implemented or fixable divergence (only `nothingToFix` causes remain, `internal/fidelity/milestones.go`).
 - At planning (card 056, 2026-12-08): REST 25 of 139 implemented, recorded 93 in `2022-11-28` and 84 in `2026-03-10`; GraphQL 127 of 501 fields and 0 of 19 mutations; 5,694 fixable values in `org-users`.
 
 ## In scope
@@ -19,7 +19,7 @@ Milestone 1 is shown to be at 100% by card 047's definition, or the gap to it is
 - Re-record any scenario a card changed the twin's understanding of (with the human, against the test org), and check no recording was edited to make the twin pass.
 - Review every declaration milestone 1's scenarios still use: each must be a `nothingToFix` cause with a reason that still holds.
 - Check the believed rules the cards wrote down: each is either confirmed by a recording now, or listed in [domain](../../docs/domain.md#open-questions) as still believed.
-- Update the milestone 1 row in [milestones](../milestones.md) (status, coverage, MET) and the milestone's open items in [milestone scopes](../../docs/milestones-scope.md).
+- Update [milestones](../milestones.md) if the milestone's status or what is left changed, and the milestone's open items in [milestone scopes](../../docs/milestones-scope.md).
 
 ## Out of scope
 
@@ -28,7 +28,7 @@ Milestone 1 is shown to be at 100% by card 047's definition, or the gap to it is
 ## Done when
 
 - [ ] Milestone 1's block reads MET, or every shortfall is listed with its owning card.
-- [ ] `tasks/milestones.md`'s milestone 1 row is up to date, and `mise run verify` passes.
+- [ ] `tasks/milestones.md` says milestone 1's status, and `mise run verify` passes.
 
 ## Progress
 

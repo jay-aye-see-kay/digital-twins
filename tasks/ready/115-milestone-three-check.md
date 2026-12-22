@@ -12,7 +12,7 @@ Milestone 3 reads MET in `mise run fidelity`, as [milestone scopes](../../docs/m
 
 - Remove `causeM3` and declare what is left by root cause.
 - Every milestone 3 REST operation is recorded in both versions, or the gap has a note saying why.
-- Update [milestones.md](../milestones.md)'s row and AGENTS.md if the domain's shape changed.
+- Update [milestones.md](../milestones.md) if the milestone's status changed, and the domain's doc if its shape did.
 
 ## Done when
 

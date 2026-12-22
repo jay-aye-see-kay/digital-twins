@@ -1,6 +1,6 @@
 # Faults
 
-> How a harness scripts GitHub's failures through `/_twin/faults`: rules that are events, how calls are matched and counted, each effect's shape and its evidence, and what replay means when firings depend on requests (card 021).
+> How a harness scripts GitHub's failures through `/_twin/faults`: rules that are events, how calls are matched and counted, each effect's shape and its evidence, and what replay means when firings depend on requests.
 
 A consumer meets GitHub's failures (rate limits, gateway errors, timeouts) at exactly the points a test chooses, with no change to the consumer: no special headers, no randomness. The harness scripts a **rule**; the twin counts the calls that match it and answers the ones in its window with the fault instead of the real response.
 
@@ -98,5 +98,5 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 - GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/backlog/graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
-- Git clone faults ([git-clone-serving](../tasks/backlog/git-clone-serving.md)), connections cut off mid-body, and real waits.
+- Git clone faults ([git-clone-serving](../tasks/backlog/git-clone-faults.md)), connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.

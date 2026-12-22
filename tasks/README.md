@@ -8,13 +8,13 @@
 | `done/`    | Finished cards, with their outcome                                       |
 | `backlog/` | Unnumbered ideas, not yet specified; the human promotes them to `ready/` |
 
-[Milestones](milestones.md) group the cards by domain, for tracking progress; update a card's milestone row when it finishes.
+[Milestones](milestones.md) group the cards by domain. A card doesn't edit that file when it finishes, only when a milestone's status changes.
 
 ## Picking up the next task
 
 1. Take the lowest-numbered card in `ready/` whose `Depends on` cards are all in `done/`, skipping one that needs the test org if you can't reach it (see Rules).
 2. Read it, and the docs it links. If it's unclear or no longer makes sense given what's in `done/`, stop and ask before starting.
-3. Do the work. Stay inside the card's scope; put anything else you think of in `backlog/` as a new idea.
+3. Do the work, and update [the docs it changes](../AGENTS.md#updating-the-docs). Stay inside the card's scope; put anything else you think of in `backlog/` as a new idea.
 4. Finish: run `mise run verify` (never `mise run mutants`: if the card changes what the agreement suite selects, samples or skips, say so in the Outcome for the main session's next batch run), add an `## Outcome` section to the card, `git mv` it to `done/`, and commit the work and the card together with the number in the message (e.g. `006: Add the simulated clock`).
 
 ## Rules

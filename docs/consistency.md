@@ -1,6 +1,6 @@
 # Consistency settings
 
-> How a harness turns on GitHub's delays through `/_twin/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, they are off by default, and each delay is fixed when the event it delays happens (cards 023, 032, 093 and 098).
+> How a harness turns on GitHub's delays through `/_twin/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, they are off by default, and each delay is fixed when the event it delays happens.
 
 The twin is consistent by default and inconsistent on request ([AGENTS.md](../AGENTS.md)): every value is readable in the tick that computes it, unless a setting says to show it late the way GitHub does. These are the inconsistencies that make a sync miss something. A consumer's test turns them on to prove it doesn't.
 
@@ -37,7 +37,7 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 - A child's own bump in the same rule is at once either way (a dismissed review's `updatedAt`), as captured.
 - Lists ordered by `updated` sort and build cursors on the readable value, so for the window a pull request sorts by its stale time, as on GitHub.
 
-**`mergeable`** (`prproj/mergeable.go`): an open, a reopen, a new base, a head move or a base move makes the test merge again (card 031) and sets `mergeable_hidden_until`. Until then `mergeable` is `null` on REST and `UNKNOWN` on GraphQL, `potentialMergeCommit` is null and REST's `merge_commit_sha` is what [Mergeability](domain-pull-requests.md#mergeability) says. After it, the value is the new test merge's. A head push that leaves a known conflict hides it too, for one read on GitHub (merge-gate 124). The time a move takes effect is `movedAt`: the event's, plus the push lag for a push.
+**`mergeable`** (`prproj/mergeable.go`): an open, a reopen, a new base, a head move or a base move makes the test merge again and sets `mergeable_hidden_until`. Until then `mergeable` is `null` on REST and `UNKNOWN` on GraphQL, `potentialMergeCommit` is null and REST's `merge_commit_sha` is what [Mergeability](domain-pull-requests.md#mergeability) says. After it, the value is the new test merge's. A head push that leaves a known conflict hides it too, for one read on GitHub (merge-gate 124). The time a move takes effect is `movedAt`: the event's, plus the push lag for a push.
 
 **The push lag** (`prproj/lag.go`): a push reaches the open pull requests whose head or base it moved `push_visibility_delay` after it. The tick does all the work, as for the other delays, and keeps what a read before the push saw: the pull request row's `before_` columns (head SHA, merge base, counts, `mergeable` and `merge_commit_sha` as read then) and the `pull_commits_before` and `pull_files_before` tables, readable until `before_visible_at`. Until then a read has the old head, commits, files, counts and `mergeable`, and REST's whole diff and patch of the old range. From then it has all of the new at once:
 
@@ -49,7 +49,7 @@ A second push before the first arrives keeps the first's before state and moves 
 
 ## Issue lists and pull requests
 
-REST's issue lists hold pull requests as issues, each with a `pull_request` object: `GET /repos/{o}/{r}/issues`, `GET /issues`, `GET /user/issues` and `GET /orgs/{org}/issues`. GitHub does it in every recording (`issues`, `issues-rest`), and a consumer has to filter them out, which is the inconsistency AGENTS.md lists as a toggle. Its two settings (card 093):
+REST's issue lists hold pull requests as issues, each with a `pull_request` object: `GET /repos/{o}/{r}/issues`, `GET /issues`, `GET /user/issues` and `GET /orgs/{org}/issues`. GitHub does it in every recording (`issues`, `issues-rest`), and a consumer has to filter them out, which is the inconsistency AGENTS.md lists as a toggle. Its two settings:
 
 - **`issue_lists_exclude_pulls: false`**, the default: the lists have pull requests, as GitHub's. This is the one setting whose zero is GitHub's behaviour and not the consistent one, because the fidelity replay scores the twin against the recordings, and a consumer's own end-to-end assertions have to pass against both the twin and the test org.
 - **`issue_lists_exclude_pulls: true`**: the four lists hold plain issues only, as a consumer that never met the quirk would expect. It is the twin's own, not a mode GitHub has, and no capture shows it; it exists so a test can tell code that filters pull requests from code that relies on the lists not having them.
@@ -58,12 +58,12 @@ Like the other settings it is an event and applies to reads at the clock's now (
 
 ## Search
 
-Card 098. `search_delay` makes a new issue, or a pull request, searchable that many seconds after it is opened: the tick that opens it writes `issues.search_visible_at` (its time plus the setting then in force), and `prproj.Reader.SearchableIssues` leaves out the rows the clock hasn't reached, as a read of a delayed `updatedAt` does. So a test turns it on, opens an issue, searches (and finds nothing, over REST and GraphQL alike), moves the clock and searches again. Everything else reads the issue at once: its page, the repository's lists and GraphQL's `Repository.issues`, which GitHub reads from the database, not the index.
+`search_delay` makes a new issue, or a pull request, searchable that many seconds after it is opened: the tick that opens it writes `issues.search_visible_at` (its time plus the setting then in force), and `prproj.Reader.SearchableIssues` leaves out the rows the clock hasn't reached, as a read of a delayed `updatedAt` does. So a test turns it on, opens an issue, searches (and finds nothing, over REST and GraphQL alike), moves the clock and searches again. Everything else reads the issue at once: its page, the repository's lists and GraphQL's `Repository.issues`, which GitHub reads from the database, not the index.
 
 - **Stars lag repository search too.** The `star_index` system gives a repository a new indexed star count, readable `search_delay` seconds later, whenever its live count changes, whatever changed it (a star, an unstar, a block, lost access), and repository search's `stars:` and `sort=stars` read the newest one the clock has reached (`orgproj.Reader.IndexedStars`). The item's `stargazers_count` is read live, as GitHub's was: a search in the second of alpha's unstar still matched `stars:>=1` with `stargazers_count` 0 (search 087). Captured: a search in the second of the star didn't find sandbox-a, one 6 s later did, and one 31 s after the unstar didn't. The lab sets 5 s from the search chapter on; the issue scenarios before it keep 0.
 - **Edits are searchable at once.** The twin keeps no earlier version of an issue to search instead, so a closed issue is `is:closed` as soon as it is closed, where GitHub's index may still call it open. A delay on edits would need that history.
 - **Labels aren't delayed.** `GET /search/labels` reads the label table: nothing shows a label search lagging.
-- **Not seen.** `issues-rest` calls the search "the index lags writes", but its answers don't show a lag: the first pass's search found bravo's first issue and none of admin's six minutes after they were opened, and the second pass, six minutes later still, found one more of bravo's and again none of admin's. The missing issues are the ones GitHub also leaves out of the repository's lists (`causeListHidden`), for a reason the captures don't show, so the twin's default is no delay, and the length of a real lag is for the test org to measure (card 098's Outcome).
+- **Not seen.** `issues-rest` calls the search "the index lags writes", but its answers don't show a lag: the first pass's search found bravo's first issue and none of admin's six minutes after they were opened, and the second pass, six minutes later still, found one more of bravo's and again none of admin's. The missing issues are the ones GitHub also leaves out of the repository's lists (`causeListHidden`), for a reason the captures don't show, so the twin's default is no delay, and the length of a real lag is for the test org to measure (Outcome).
 
 ## The shared cache
 
@@ -79,7 +79,7 @@ Not shared: a read with credentials (`private`), a conditional request (its 304 
 
 ## Evidence and what isn't modelled
 
-The [fidelity replay](fidelity.md) runs the lab world with GitHub's values (10, 3, 1 and 2). With them on, the delayed-review lag declared on 18 steps of `pr-bumps` and 20 of `review-decision` is gone, and so is the push lag declared on `push-lag`, `pr-bumps`, `review-decision`, `merge-gate` and `forks` (card 032: `push-lag` 91.2% to 96.6%). Turning any delay off in the lab fails the replay with unexplained divergences, so the declarations can't hide a regression.
+The [fidelity replay](fidelity.md) runs the lab world with GitHub's values (10, 3, 1 and 2). They explain the delayed-review lag in `pr-bumps` and `review-decision`, and the push lag in `push-lag`, `pr-bumps`, `review-decision`, `merge-gate` and `forks`. Turning any delay off in the lab fails the replay with unexplained divergences, so the declarations can't hide a regression.
 
 ### The push lag, captured
 
@@ -101,7 +101,7 @@ Each field moved with the others: no read had the new head with the old counts, 
 
 `updatedAt` was P+1 for four pushes and P+2 for four, but never read before P+2: it lands in the second before reads see it. The twin's whole-second clock makes it P+2, where it shows; the replay compares timestamps' order, which is the same.
 
-The lab tells each push at its `pushed_at` (`contentsPush`), not at the contents API's `Date` as before card 032. That is the commit's date or the answer's, about evenly (push-lag and merge-gate's first base move the commit's; merge-gate's second, review-extras and new-repos the answer's).
+The lab tells each push at its `pushed_at` (`contentsPush`), not at the contents API's `Date`. That is the commit's date or the answer's, about evenly (push-lag and merge-gate's first base move the commit's; merge-gate's second, review-extras and new-repos the answer's).
 
 What is left, declared:
 

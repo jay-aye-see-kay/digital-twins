@@ -12,7 +12,7 @@ Milestone 5 reads MET in `mise run fidelity`, as [milestone scopes](../../docs/m
 
 - Offline: audit milestone 5's declarations and fixable divergences, fix what the twin can, declare the rest by root cause; gather the capture tasks cards 139 to 147 left in `backlog/` into the runbook in [test org](../../docs/test-org.md), with what waits for the writer App or admin.
 - Check the consumer workflows end to end: gh `pr view`, `pr checks`, `pr status` and the CI-gating pipeline, against the base world and the lab world.
-- Update milestones.md's row and AGENTS.md if the domain's shape changed.
+- Update [milestones.md](../milestones.md) if the milestone's status changed, and the domain's doc if its shape did.
 
 ## Done when
 
