@@ -131,7 +131,7 @@ run = [
 # agreement suite's packages over the exhaustive matrix once per mutant (and once
 # unmutated), prints which tiers kill each, writes scripts/mutants/scores.txt,
 # and fails if check misses a mutant verify kills or the list of known gaps is
-# out of date. It takes about 50 minutes on most cores, so neither check nor
+# out of date. It takes about 65 minutes on most cores, so neither check nor
 # verify runs it: the main session runs it every 10 to 20 cards, never a
 # subagent, and it refuses to start without MUTANTS_I_AM_MAIN=1.
 # Flags after --, e.g. `mise run mutants -- -j 2` or `-- -score`.

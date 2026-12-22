@@ -20,7 +20,7 @@
 // shows in review), and exits 1 if the gate fails. Run it from the
 // repository's root.
 //
-// It takes about 50 minutes on most of the machine's cores, so it runs
+// It takes about 65 minutes on most of the machine's cores, so it runs
 // rarely: by the main session, every 10 to 20 cards, never per card and
 // never by a subagent (docs/mutation.md#the-rule-for-cards). It refuses to
 // start unless MUTANTS_I_AM_MAIN=1 is set, so a run is a deliberate choice.
@@ -48,7 +48,7 @@ var (
 	errUsage    = errors.New("usage")
 	errMutant   = errors.New("mutant")
 	errGate     = errors.New("the mutation gate fails")
-	errNotMain  = errors.New("refusing to run: the gate takes about 50 minutes and only the main session runs it, every 10 to 20 cards, never a subagent (docs/mutation.md#the-rule-for-cards); set MUTANTS_I_AM_MAIN=1 to run it")
+	errNotMain  = errors.New("refusing to run: the gate takes about 65 minutes and only the main session runs it, every 10 to 20 cards, never a subagent (docs/mutation.md#the-rule-for-cards); set MUTANTS_I_AM_MAIN=1 to run it")
 	errNoRun    = errors.New("did not run")
 	errBaseline = errors.New("the unmutated twin fails the exhaustive matrix")
 )

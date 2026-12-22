@@ -33,14 +33,14 @@ The scores are of `check` at the shipped seed (`-agreement.seed`'s default, the 
 
 ## Running it
 
-    MUTANTS_I_AM_MAIN=1 mise run mutants   # everything: about 34 runs of about 90 s each, about 50 minutes
+    MUTANTS_I_AM_MAIN=1 mise run mutants   # everything: 34 runs of about 110 s each, one at a time, about 65 minutes (64 on 2026-12-22)
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -j 1   # fewer at once (each run is nine processes of 2 Ps, about 9 cores)
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -only baseline,rest-fork-false   # re-run some, score with the rest's last results
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -score   # run nothing: re-score what .mutants/ holds
 
 The runs go to `.mutants/` (ignored by git): per run, its packages' cells in `<id>.cells/`, `go test`'s output in `<id>.out`, and the mutated source with its overlay under `src/`. It prints each run's time, then the table, and writes the table to [`scripts/mutants/scores.txt`](../scripts/mutants/scores.txt), which is checked in, so a fall in what the suite catches shows in review. It exits 1 if the gate fails.
 
-The whole run takes about 50 minutes on most of the machine's cores, so it is in neither `check` nor `verify`, and it is run rarely: by the main session (the human, or the orchestrating agent), every 10 to 20 cards, never per card and never by a subagent. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set, so a run is a deliberate choice.
+The whole run takes about 65 minutes on most of the machine's cores, so it is in neither `check` nor `verify`, and it is run rarely: by the main session (the human, or the orchestrating agent), every 10 to 20 cards, never per card and never by a subagent. The harness refuses to start unless `MUTANTS_I_AM_MAIN=1` is set, so a run is a deliberate choice.
 
 ## The gate
 

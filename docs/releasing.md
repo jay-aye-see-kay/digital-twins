@@ -38,7 +38,7 @@ A release that breaks something its users have (a seed, a saved log) gets a note
 3. `go test ./...` in full, not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI tests run against the flake's gh.
 4. `mise run fidelity`.
 
-`mise run mutants` isn't part of it: it takes about 50 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
+`mise run mutants` isn't part of it: it takes about 65 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
 
 The workflow runs the same script in the flake's dev shell on Linux, so the release is checked on Linux as well as on the machine that tagged it.
 
