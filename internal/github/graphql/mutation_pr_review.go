@@ -346,10 +346,11 @@ func (r *Resolver) reviewComments(ctx context.Context, field string, p prproj.Pu
 		return "", nil, err
 	}
 	at := r.positionAt(ctx, p, commit)
-	var comments []prdomain.InlineComment
-	if len(input.Comments) > 0 {
+	var comments []prdomain.InlineComment // nil for none, as a saved event has it
+	switch {
+	case len(input.Comments) > 0:
 		comments, err = positionComments(field, at, input.Comments)
-	} else {
+	case len(input.Threads) > 0:
 		comments, err = reviewThreads(field, at, input.Threads)
 	}
 	return commit, comments, err

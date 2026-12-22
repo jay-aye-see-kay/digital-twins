@@ -78,7 +78,7 @@ func TestReviewMutationsGraphQL(t *testing.T) {
 	var approval string
 	evs := twintest.WantAppended(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReview(input: {pullRequestId: %q, event: APPROVE, body: "LGTM"}) { pullRequestReview { id state } } }`, pr7))
-	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Approved, Body: "LGTM", Comments: []prdomain.InlineComment{}}})
+	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Approved, Body: "LGTM"}})
 	approval = str(field(r, "addPullRequestReview", "pullRequestReview")["id"])
 	twintest.WantAppended(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { dismissPullRequestReview(input: {pullRequestReviewId: %q, message: "Stale."}) { pullRequestReview { state } } }`, approval))

@@ -45,3 +45,14 @@ For later cards: 158's `gate` can approve only where approvals are required, and
 New backlog idea: [what to capture](../backlog/app-verdict-captures.md) to settle the unknown cases. Agreement selection, sampling and skipping code is unchanged.
 
 `mise run verify`, `mise run contracts` (51 of 51) and offline `mise run fidelity` (0 unexplained) passed.
+
+### Review fixes
+
+An independent review of 154 to 156 found these; all are closed.
+
+- **Replay widened a narrowed token.** A token narrowed to nothing (`"permissions":{}`, `"repositories":[]` or `"repository_ids":[]`) lost that when the log was saved, and could do everything once reloaded. `TokenIssued` and `AppRegistered` now keep the empty value (`omitzero`). No other payload field had the fault: `TestPayloadsKeepEmptyValues` checks them all. A log saved before this has already lost it.
+- **`checkReplay`** compares the events again, not their saved text, which hid this. A review without comments now holds none, as its saved event does. `TestAppNarrowedToNothing` tries a read, a comment and an approval, live and replayed.
+- **`viewerCan*` in a list** still loses the nodes that aren't the App's: a decision, now [documented](../../docs/app-writers.md#who-wrote-it), with `viewerDidAuthor` as the way round it (`TestAppFindsItsOwn`).
+- **Fewer server tests.** People play six of `TestAppVerdictCounts`' cases, not all 27, and ten verdict cases are replayed, not all. No case by an App was dropped.
+
+`mise run verify`, `mise run contracts` (51 of 51) and offline `mise run fidelity` (0 unexplained) passed. Agreement selection, sampling and skipping are unchanged.

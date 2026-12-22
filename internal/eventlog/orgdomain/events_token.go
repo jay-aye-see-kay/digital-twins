@@ -44,18 +44,20 @@ var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,255}$`)
 // own through POST /app/installations/{id}/access_tokens, which gives all
 // four (an hour's life). The harness may issue one with any of them left
 // out: no installation is the bot's first, no repositories or permissions
-// is all the installation's, no expiry is a token that lives as long as the
+// is all the installation's (an empty list or map is none of them), no expiry is a token that lives as long as the
 // log (a fixture's convenience, unlike GitHub). Any installation token dies
 // with its installation.
 type TokenIssued struct {
 	Token string `json:"token"`
 	Login string `json:"login"`
-	// Scopes is omitted only for a bot's token: omitzero keeps an empty list.
+	// Scopes is omitted only for a bot's token, and Repositories and
+	// Permissions only for one that isn't narrowed by them: omitzero keeps an
+	// empty value, which is none, not all.
 	Scopes        []string          `json:"scopes,omitzero"`
 	OAuthClientID string            `json:"oauth_client_id,omitempty"`
 	Installation  int64             `json:"installation,omitempty"`
-	Repositories  []string          `json:"repositories,omitempty"`
-	Permissions   map[string]string `json:"permissions,omitempty"`
+	Repositories  []string          `json:"repositories,omitzero"`
+	Permissions   map[string]string `json:"permissions,omitzero"`
 	ExpiresAt     *time.Time        `json:"expires_at,omitempty"`
 }
 

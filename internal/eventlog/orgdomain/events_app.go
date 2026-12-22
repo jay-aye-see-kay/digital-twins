@@ -43,11 +43,13 @@ type AppRegistered struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	// Owner is the user or organisation that owns the App.
-	Owner       string            `json:"owner"`
-	ClientID    string            `json:"client_id,omitempty"`
-	URL         string            `json:"url,omitempty"`
-	PublicKey   string            `json:"public_key,omitempty"`
-	Permissions map[string]string `json:"permissions,omitempty"`
+	Owner     string `json:"owner"`
+	ClientID  string `json:"client_id,omitempty"`
+	URL       string `json:"url,omitempty"`
+	PublicKey string `json:"public_key,omitempty"`
+	// Permissions is omitted when not told; omitzero keeps an empty map, an App
+	// that asks for none.
+	Permissions map[string]string `json:"permissions,omitzero"`
 	Public      bool              `json:"public,omitempty"`
 }
 

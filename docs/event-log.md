@@ -105,7 +105,7 @@ One event per line, keys in this order:
 
 An event an App's bot made with an installation token also has `"installation"` (after `"actor"`): the installation it acted through, its `app_installed` sequence (`Event.Installation`). The domains bound the bot's reach by it: a token acts for its own installation's organisation only, though its bot is one actor for every installation of its App (`orgdomain.CheckActing`, `botPermission`). The API's append function (`twin.Writer.Append`) takes the request's credential and fills it in, so no handler can leave it out; a seeded bot event without it may act through any installation of its App, as before.
 
-`Save` is deterministic: the same log gives the same bytes. Optional payload fields (a pointer, or `omitempty`) are left out when unset; a pointer means "this field changes".
+`Save` is deterministic: the same log gives the same bytes. Optional payload fields (a pointer, or `omitempty`) are left out when unset; a pointer means "this field changes". `omitempty` also drops an empty list or map, so a field where empty and absent differ (a token's `repositories`, `permissions` and `scopes`, an App's `permissions`) is `omitzero`, or replay would change its meaning. `TestPayloadsKeepEmptyValues` ([roundtrip_test.go](../internal/domains/roundtrip_test.go)) checks every payload, and lists the fields where the two are the same.
 
 ## Writes
 

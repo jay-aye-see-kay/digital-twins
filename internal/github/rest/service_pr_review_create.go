@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -171,13 +172,13 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 			return nil, "", x.unsupported(u)
 		}
 	}
-	comments := make([]prdomain.InlineComment, len(b.Comments))
-	for i, c := range b.Comments {
+	comments := slices.Grow([]prdomain.InlineComment(nil), len(b.Comments)) // nil for none, as a saved event has it
+	for _, c := range b.Comments {
 		ic, err := inlineCommentSent(x, s.positionAt(ctx, v, p, commit), c)
 		if err != nil {
 			return nil, "", err
 		}
-		comments[i] = ic
+		comments = append(comments, ic)
 	}
 	repo, body := p.Repository.FullName(), b.Body.Or("")
 	event, ok := b.Event.Get()

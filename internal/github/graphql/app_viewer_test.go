@@ -3,6 +3,7 @@ package graphql
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,5 +212,50 @@ func (a reviewAsk) check(t *testing.T, said, did string, archived bool) {
 	unknown := said == "no" && did != "yes" && (archived || strings.Contains(did, "deleting a submitted review"))
 	if said != did && !unknown {
 		t.Errorf("%s says %q, and %s did %q", a.field, said, a.mutation, did)
+	}
+}
+
+// TestAppFindsItsOwn: an App finds its own comments and reviews among other
+// people's by viewerDidAuthor, which every node answers, then asks viewerCan*
+// of its own alone. Asked of the list, viewerCanUpdate loses each node that
+// isn't the App's, as it isn't known of another actor's
+// (docs/app-writers.md#who-wrote-it).
+func TestAppFindsItsOwn(t *testing.T) {
+	t.Parallel()
+	f, apps := newAppWriters(t)
+	for _, actor := range []string{"gate[bot]", "critic[bot]", world.Bob} {
+		f.append(fmt.Sprintf(`{"actor":%[1]q,"type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"by %[1]s"}}
+{"actor":%[1]q,"type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","body":"by %[1]s"}}`, actor))
+	}
+	token := "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
+	for list, first := range map[string]string{"comments": world.Dave, "reviews": world.Dana} {
+		ask := func(fields string) ([]any, reply) {
+			r := f.ask(token, fmt.Sprintf(`{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { %s(first: 50) { nodes { %s } } } } }`, list, fields))
+			nodes, _ := obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])[list])["nodes"].([]any)
+			return nodes, r
+		}
+		nodes, r := ask(`id viewerDidAuthor author { login } body`)
+		var authors []string
+		own := ""
+		for _, n := range nodes {
+			login := str(obj(obj(n)["author"])["login"])
+			authors = append(authors, login)
+			if obj(n)["viewerDidAuthor"] != (login == world.Gate) || str(obj(n)["body"]) == "" {
+				t.Errorf("%s: a node by %s: %v", list, login, n)
+			}
+			if login == world.Gate {
+				own = str(obj(n)["id"])
+			}
+		}
+		if want := []string{first, world.Gate, world.Critic, world.Bob}; len(r.Errors) != 0 || !slices.Equal(authors, want) {
+			t.Fatalf("%s by %q, want %q: %s", list, authors, want, r.Raw)
+		}
+		if r := f.ask(token, fmt.Sprintf(`{ node(id: %q) { ... on Updatable { viewerCanUpdate } } }`, own)); len(r.Errors) != 0 || obj(obj(r.Data)["node"])["viewerCanUpdate"] != true {
+			t.Errorf("%s: its own: %s", list, r.Raw)
+		}
+		nodes, r = ask(`viewerCanUpdate`)
+		if len(nodes) != 4 || nodes[0] != nil || nodes[1] == nil || nodes[2] != nil || nodes[3] != nil || len(r.Errors) != 3 {
+			t.Errorf("%s: asked of them all: %s", list, r.Raw)
+		}
 	}
 }

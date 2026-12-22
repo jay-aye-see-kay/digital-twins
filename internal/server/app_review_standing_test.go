@@ -26,6 +26,8 @@ type verdictWorld struct {
 	// people plays the Apps by people who stand as they do: bob has write, as
 	// mender has contents:write, and dana reads, as gate does.
 	people bool
+	// replay has the case replayed.
+	replay bool
 	// tokens are the installation tokens that wrote.
 	tokens []string
 }
@@ -200,7 +202,7 @@ type verdictCase struct {
 }
 
 // run plays the case, reads it as several people, replays it without its
-// tokens, and has bob merge.
+// tokens if asked, and has bob merge.
 func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 	t.Helper()
 	for _, s := range c.steps {
@@ -227,28 +229,31 @@ func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 	if other := viewVerdicts(t, w.f, world.Token(world.Dana)); !reflect.DeepEqual(other, was) {
 		t.Errorf("dana reads %+v, the owner %+v", other, was)
 	}
-	for _, tok := range w.tokens { // 401 for one whose App is uninstalled
-		if r := w.f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent && r.status != http.StatusUnauthorized {
-			t.Fatalf("revoke: %d %s", r.status, r.body)
+	worlds := []*fixture{w.f}
+	if w.replay {
+		for _, tok := range w.tokens { // 401 for one whose App is uninstalled
+			if r := w.f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent && r.status != http.StatusUnauthorized {
+				t.Fatalf("revoke: %d %s", r.status, r.body)
+			}
 		}
+		check(w.f, "its tokens revoked")
+		again := checkReplay(t, w.f, world.Token(world.Owner), []string{shopPull, shopPull + "/reviews"})
+		if got := check(again, "replayed"); !reflect.DeepEqual(got, was) {
+			t.Errorf("replayed %+v, was %+v", got, was)
+		}
+		worlds = append(worlds, again)
 	}
-	check(w.f, "its tokens revoked")
-	again := checkReplay(t, w.f, world.Token(world.Owner), []string{shopPull, shopPull + "/reviews"})
-	if got := check(again, "replayed"); !reflect.DeepEqual(got, was) {
-		t.Errorf("replayed %+v, was %+v", got, was)
-	}
-
-	c.merges(t, w, again)
+	c.merges(t, w, worlds)
 }
 
-// merges has bob merge: in the twin and its replay through the case's API, or
+// merges has bob merge: in each of the worlds through the case's API, or
 // refused over both.
-func (c verdictCase) merges(t *testing.T, w *verdictWorld, again *fixture) {
+func (c verdictCase) merges(t *testing.T, w *verdictWorld, worlds []*fixture) {
 	t.Helper()
 	bob := world.Token(world.Bob)
 	_, graph := w.api.(graphReviews)
 	if c.refused == mergesNoReason {
-		for _, f := range []*fixture{w.f, again} {
+		for _, f := range worlds {
 			if a := mergeAs(t, f, bob, graph); a.refused != "" {
 				t.Errorf("bob merges: %+v", a)
 			}
@@ -279,7 +284,15 @@ func asPeople(verdicts []string) []string {
 	return out
 }
 
-func runVerdicts(t *testing.T, cases []verdictCase, people bool) {
+// How runVerdicts plays its cases: by Apps, by Apps and then replayed, or by
+// the people who stand as they do.
+const (
+	once     = "once"
+	replayed = "replayed"
+	byPeople = "by people"
+)
+
+func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 	t.Helper()
 	// The cases take the APIs in turn to write, which TestAppReviewSubmission
 	// compares; each is read, and its merge refused, over both.
@@ -289,7 +302,7 @@ func runVerdicts(t *testing.T, cases []verdictCase, people bool) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: people})
+			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: how == byPeople, replay: how == replayed})
 		})
 	}
 }
@@ -297,24 +310,33 @@ func runVerdicts(t *testing.T, cases []verdictCase, people bool) {
 // TestAppVerdictCounts: an App with contents:write counts as a person with
 // write does, and one without is seen approving a pull request that needs
 // approvals and not counted, as a person who only reads is. Each case is
-// played by Apps and by those people, with the same outcome.
+// played by Apps, and the first six by those people too, with the same
+// outcome. The rest needn't be: Decide adds up voters, not Apps or people
+// (TestVoterCounts says who is which), and people's own decisions are
+// TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
 	stale := happens(reviewRule("main", 1, true))
 	push := happens(pushShop)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
-	cases := []verdictCase{
+	shared := []verdictCase{
+		{"one required, approved", []step{ruled(1), by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
+		{"one required, changes requested", []step{ruled(1), by(world.Mender, requestChanges)}, stateChanges, "BLOCKED", objects, objects, needsApproval + "1"},
+		{"one required, approved without contents:write", []step{ruled(1), by(world.Gate, approve)}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval + "1"},
+		{"two required, the other without contents:write", []step{ruled(2), by(world.Mender, approve), by(world.Gate, approve)}, "REVIEW_REQUIRED", "BLOCKED", []string{"gate APPROVED", "mender APPROVED"}, menders, needsApproval + "2"},
+		{"pushed, stale approvals dismissed", []step{stale, by(world.Mender, approve), push}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
+		{"its approval dismissed by a person", []step{ruled(1), by(world.Mender, approve), dismissed}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
+	}
+	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, replayed) })
+	t.Run("people", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, byPeople) })
+	runVerdicts(t, []verdictCase{
 		{"no rule, approved", []step{by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
 		{"no rule, changes requested", []step{by(world.Mender, requestChanges)}, stateChanges, "CLEAN", objects, objects, ""},
 		{"none required, approved", []step{ruled(0), by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
 		{"none required, changes requested", []step{ruled(0), by(world.Mender, requestChanges)}, stateChanges, "CLEAN", objects, objects, ""},
-		{"one required, approved", []step{ruled(1), by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
-		{"one required, changes requested", []step{ruled(1), by(world.Mender, requestChanges)}, stateChanges, "BLOCKED", objects, objects, needsApproval + "1"},
-		{"one required, approved without contents:write", []step{ruled(1), by(world.Gate, approve)}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval + "1"},
 		{"one required, approved by both", []step{ruled(1), by(world.Gate, approve), by(world.Mender, approve)}, stateApproved, "CLEAN", []string{"gate APPROVED", "mender APPROVED"}, menders, ""},
 		{"two required, one approval", []step{ruled(2), by(world.Mender, approve)}, "REVIEW_REQUIRED", "BLOCKED", menders, menders, needsApproval + "2"},
-		{"two required, the other without contents:write", []step{ruled(2), by(world.Mender, approve), by(world.Gate, approve)}, "REVIEW_REQUIRED", "BLOCKED", []string{"gate APPROVED", "mender APPROVED"}, menders, needsApproval + "2"},
 		{"two required, the other a person's", []step{ruled(2), by(world.Mender, approve), by(world.Owner, approve)}, stateApproved, "CLEAN", []string{"mender APPROVED", "owen APPROVED"}, []string{"mender APPROVED", "owen APPROVED"}, ""},
 		{"two required, approved twice by one", []step{ruled(2), by(world.Mender, approve), by(world.Mender, approve)}, "REVIEW_REQUIRED", "BLOCKED", menders, menders, needsApproval + "2"},
 		{"approved beside a person's change request", []step{ruled(1), by(world.Mender, approve), by(world.Owner, requestChanges)}, stateChanges, "BLOCKED", []string{"mender APPROVED", "owen CHANGES_REQUESTED"}, []string{"mender APPROVED", "owen CHANGES_REQUESTED"}, needsApproval},
@@ -322,19 +344,15 @@ func TestAppVerdictCounts(t *testing.T) {
 		{"changes requested, then approved", []step{ruled(1), by(world.Mender, requestChanges), by(world.Mender, justComment), by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
 		{"approved, then changes requested", []step{ruled(1), by(world.Mender, approve), by(world.Mender, requestChanges)}, stateChanges, "BLOCKED", objects, objects, needsApproval},
 		{"pushed, stale approvals kept", []step{ruled(1), by(world.Mender, approve), push}, stateApproved, "CLEAN", menders, menders, ""},
-		{"pushed, stale approvals dismissed", []step{stale, by(world.Mender, approve), push}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 		{"pushed, stale ones dismissed, approved again", []step{stale, by(world.Mender, approve), push, by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
 		{"pushed, a change request is never stale", []step{stale, by(world.Mender, requestChanges), push}, stateChanges, "BLOCKED", objects, objects, needsApproval},
 		{"pushed, an uncounted approval is stale too", []step{stale, by(world.Gate, approve), push}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
-		{"its approval dismissed by a person", []step{ruled(1), by(world.Mender, approve), dismissed}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 		{"its change request dismissed by a person", []step{ruled(1), by(world.Owner, approve), by(world.Mender, requestChanges), dismissed}, stateApproved, "CLEAN", []string{"owen APPROVED"}, []string{"owen APPROVED"}, ""},
 		{"approved, a required check failing", []step{ruled(1), by(world.Mender, approve), checked("failure")}, stateApproved, "BLOCKED", menders, menders, needsCheck},
 		{"approved, a required check passing", []step{ruled(1), by(world.Mender, approve), checked("success")}, stateApproved, "CLEAN", menders, menders, ""},
 		{"not counted, a required check passing", []step{ruled(1), by(world.Gate, approve), checked("success")}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval},
 		{"changes requested, a required check passing", []step{ruled(1), by(world.Mender, requestChanges), checked("success")}, stateChanges, "BLOCKED", objects, objects, needsApproval},
-	}
-	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, cases, false) })
-	t.Run("people", func(t *testing.T) { t.Parallel(); runVerdicts(t, cases, true) })
+	}, once)
 }
 
 // TestTwoAppVerdicts: two Apps with contents:write are two reviewers.
@@ -346,7 +364,7 @@ func TestTwoAppVerdicts(t *testing.T) {
 	runVerdicts(t, []verdictCase{
 		{"both approve", []step{pushes, ruled(2), by(world.Mender, approve), by(world.Critic, approve)}, stateApproved, "CLEAN", both, both, ""},
 		{"one objects", []step{pushes, ruled(1), by(world.Mender, approve), by(world.Critic, requestChanges)}, stateChanges, "BLOCKED", split, split, needsApproval},
-	}, false)
+	}, once)
 }
 
 // TestAppVerdictLaterChanges: what an accepted verdict counts for once its
@@ -377,7 +395,6 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 
 		// The rule gone after an approval that didn't count.
 		{"not counted, then no approval required", []step{ruled(1), by(world.Gate, approve), ruled(0)}, unknownDecision, "CLEAN", gates, nil, ""},
-		{"not counted, then onto no rule", []step{ruled(1), by(world.Gate, approve), onto("release")}, unknownDecision, "CLEAN", gates, nil, ""},
 		{"not counted, no rule, but a person decides", []step{ruled(1), by(world.Gate, approve), ruled(0), by(world.Owner, approve)}, stateApproved, "CLEAN", []string{"gate APPROVED", "owen APPROVED"}, owens, ""},
 		{"counted, then no approval required", []step{ruled(1), by(world.Mender, approve), ruled(0)}, stateApproved, "CLEAN", menders, menders, ""},
 
@@ -386,7 +403,6 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 		{"approved without a rule, then reduced", []step{by(world.Mender, approve), reduced}, unknownDecision, "CLEAN", menders, nil, ""},
 		{"changes requested without a rule, then reduced", []step{by(world.Mender, requestChanges), reduced}, unknownDecision, "CLEAN", objects, nil, ""},
 		{"changes requested, then reduced, unmet either way", []step{ruled(1), by(world.Mender, requestChanges), reduced}, unknownDecision, "BLOCKED", objects, nil, needsApproval},
-		{"changes requested beside an approval, then reduced", mixed(reduced), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"… a required check failing", mixed(reduced, checked("failure")), unknownDecision, "BLOCKED", split, owens, mergeUnclear},
 		{"… then dismissed by a person", []step{ruled(1), by(world.Owner, approve), by(world.Mender, requestChanges), reduced, dismissed}, stateApproved, "CLEAN", owens, owens, ""},
 		{"… then approved again", mixed(reduced, by(world.Mender, approve)), stateApproved, "CLEAN", []string{"mender APPROVED", "owen APPROVED"}, owens, ""},
@@ -395,14 +411,19 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 
 		// The installation gone, or no longer on the repository.
 		{"approved, then uninstalled", []step{ruled(1), by(world.Mender, approve), uninstalled(world.Mender)}, "REVIEW_REQUIRED", "BLOCKED", menders, nil, needsApproval},
-		{"changes requested, then uninstalled", mixed(uninstalled(world.Mender)), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"approved, uninstalled and installed again", []step{ruled(1), by(world.Mender, approve), uninstalled(world.Mender), reinstalled}, stateApproved, "CLEAN", menders, menders, ""},
-		{"approved, then not selected", []step{ruled(1), by(world.Mender, approve), granted(world.Mender, world.Org, "write", "api")}, "REVIEW_REQUIRED", "BLOCKED", menders, nil, needsApproval},
 		{"changes requested, then not selected", mixed(granted(world.Mender, world.Org, "write", "api")), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 
 		// Another organisation's installation of the App says nothing here.
 		{"not counted, its other installation raised", []step{ruled(1), by(world.Gate, approve), granted(world.Gate, world.OtherOrg, "write", "portal")}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval},
-	}, false)
+	}, once)
+	// One of each kind of change, replayed: the log keeps what the verdict is judged by.
+	runVerdicts(t, []verdictCase{
+		{"not counted, then onto no rule", []step{ruled(1), by(world.Gate, approve), onto("release")}, unknownDecision, "CLEAN", gates, nil, ""},
+		{"changes requested beside an approval, then reduced", mixed(reduced), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
+		{"changes requested, then uninstalled", mixed(uninstalled(world.Mender)), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
+		{"approved, then not selected", []step{ruled(1), by(world.Mender, approve), granted(world.Mender, world.Org, "write", "api")}, "REVIEW_REQUIRED", "BLOCKED", menders, nil, needsApproval},
+	}, replayed)
 }
 
 // TestAppVerdictUnclearMerge: while a merge turns on an unknown verdict, each

@@ -26,10 +26,12 @@ import (
 type Call func(method, path, bearer, body string) (status int, response string)
 
 // Ask narrows a token to some of its installation's repositories (names
-// without the owner) and permissions. The zero Ask narrows nothing.
+// without the owner, or IDs) and permissions. The zero Ask narrows nothing; an
+// empty list or map that isn't nil is sent, and narrows to nothing.
 type Ask struct {
-	Repositories []string          `json:"repositories,omitempty"`
-	Permissions  map[string]string `json:"permissions,omitempty"`
+	Repositories  []string          `json:"repositories,omitzero"`
+	RepositoryIDs []int64           `json:"repository_ids,omitzero"`
+	Permissions   map[string]string `json:"permissions,omitzero"`
 }
 
 // Token is an installation access token, as the API answered.

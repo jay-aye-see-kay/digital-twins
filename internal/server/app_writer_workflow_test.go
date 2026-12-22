@@ -182,8 +182,9 @@ func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixtur
 	t.Helper()
 	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
 	again := serveEvents(t, []byte(saved), f.twin.ReadClock().Now)
-	// As saved: a payload's empty list and its absent one are the same event.
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
+	// The events themselves, not their saved text, which is the same for a value
+	// that saving loses.
+	if !reflect.DeepEqual(again.twin.EventsAfter(0), f.twin.EventsAfter(0)) {
 		t.Error("the replay's events differ, or their order does")
 	}
 	for _, path := range paths {
@@ -193,6 +194,46 @@ func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixtur
 		}
 	}
 	return again
+}
+
+// TestAppNarrowedToNothing: a token asked for with an empty list or map holds
+// nothing, unlike one that leaves it out, and still does once the log is saved
+// and loaded. So does an App registered as asking for no permissions. Whether
+// GitHub reads an empty one so isn't known (docs/server.md#apps).
+func TestAppNarrowedToNothing(t *testing.T) {
+	t.Parallel()
+	f, apps := newMarkerWriters(t)
+	tell(t, f, `{"actor":"owen","type":"app_registered","payload":{"slug":"bare","name":"Bare","owner":"acme","url":"https://acme.test/bare","permissions":{}}}`)
+	asks := map[string]struct {
+		ask  apptest.Ask
+		kind string
+	}{
+		"no permissions":    {apptest.Ask{Permissions: map[string]string{}}, kindNoGrant},
+		"no repositories":   {apptest.Ask{Repositories: []string{}}, kindHidden},
+		"no repository IDs": {apptest.Ask{RepositoryIDs: []int64{}}, kindHidden},
+	}
+	tokens := map[string]string{}
+	for name, c := range asks {
+		tokens[name] = apps.Token(world.Mender, world.Org, c.ask).Token
+	}
+	check := func(f *fixture, when string) {
+		t.Helper()
+		for name, token := range tokens {
+			kind := asks[name].kind
+			if a, want := restAnswer(t, f.do(http.MethodGet, shopPull, token, ""), http.StatusOK), (restComments("")).refusal(kind); a != want {
+				t.Errorf("%s, %s: a read: %+v, want %+v", when, name, a, want)
+			}
+			for _, api := range reviewAPIs() {
+				wantRefusal(t, f, api, kind, "", func() answer { _, a := api.create(t, f, token, world.RepoShop, 1, "x"); return a })
+				wantRefusal(t, f, api, kind, "", func() answer { _, a := api.review(t, f, token, world.RepoShop, 1, approve, "x"); return a })
+			}
+		}
+		if r := f.do(http.MethodGet, "/apps/bare", world.Token(world.Owner), ""); r.status != http.StatusOK || !strings.Contains(r.body, `"permissions":{}`) {
+			t.Errorf("%s: the App: %d %s", when, r.status, r.body)
+		}
+	}
+	check(f, "live")
+	check(checkReplay(t, f, world.Token(world.Owner), nil), "replayed")
 }
 
 // TestAppWriterAttribution: a seeded comment, review, thread and reply by two
