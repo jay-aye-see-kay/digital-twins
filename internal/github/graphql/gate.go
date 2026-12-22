@@ -106,11 +106,12 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 	return nil, notImplemented(ctx)
 }
 
-// botAsUser refuses a field of a bot shown as a User (resolverModel) unless a
-// Bot has it too: what GitHub answers for a bot's followers, say, or whether
-// one can be followed, isn't known.
+// botAsUser refuses a field of a bot shown as the User who resolved a thread
+// (resolverModel) unless a Bot has it too: what GitHub answers for a bot's
+// followers, say, or whether one can be followed, isn't known. A bot shown as
+// a User elsewhere, among participants, answers as any User does.
 func botAsUser(fc *gqlgen.FieldContext) error {
-	if fc.Object != "User" || fc.Parent == nil {
+	if fc.Object != "User" || !ofThread(fc) {
 		return nil
 	}
 	u, ok := fc.Parent.Result.(*model.User)
@@ -125,6 +126,11 @@ func botAsUser(fc *gqlgen.FieldContext) error {
 		return nil
 	}
 	return notImplementedArg("User." + fc.Field.Name + " of an App's bot")
+}
+
+// ofThread says a field is of a review thread's own User, its resolvedBy.
+func ofThread(fc *gqlgen.FieldContext) bool {
+	return fc.Parent != nil && fc.Parent.Object == "PullRequestReviewThread"
 }
 
 // Served is the schema the twin serves and the fields it implements

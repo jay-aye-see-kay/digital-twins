@@ -23,6 +23,12 @@ In `nix develop`, on main, with HEAD pushed:
 
 `scripts/release/tag.sh` refuses a dirty tree, a branch other than main, a HEAD that isn't on `origin/main`, and a tag that exists. It runs the release gate, then makes an annotated tag and pushes it. `SKIP_GATE=1` skips the local gate (the workflow still runs it).
 
+## Upgrade notes
+
+A release that breaks something its users have (a seed, a saved log) gets a note in `docs/releases/<tag>.md`, committed before the tag. The workflow puts it at the top of the release's page, so its links must be absolute.
+
+- [v0.0.5](releases/v0.0.5.md): a seeded App needs its grant when it writes, so v0.0.4's example world and copies of it don't load.
+
 ## The gate
 
 `scripts/release/gate.sh` (`mise run release:gate`), report only:
@@ -42,7 +48,7 @@ The workflow runs the same script in the flake's dev shell on Linux, so the rele
 
 - `gate`: installs Nix, then `nix develop -c scripts/release/gate.sh`.
 - `image`: after the gate, publish the versioned image as below.
-- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/github-twin_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README) and `SHA256SUMS`. Then `gh release create` publishes them with generated notes. A `v0.*` tag is marked a pre-release.
+- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/github-twin_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README) and `SHA256SUMS`. Then `gh release create` publishes them with generated notes, below the version's [upgrade note](#upgrade-notes) if it has one. A `v0.*` tag is marked a pre-release.
 
 A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`), fix, and release again, or release the next number.
 

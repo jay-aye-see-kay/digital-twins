@@ -229,7 +229,11 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 		return nil, fmt.Errorf("twin: the comment's review: %w", err)
 	}
 	ev := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
-	if err := m.r.command(ctx, "Mutation."+field, ev, threadRefusals(ctx, mutation, input.ID)); err != nil {
+	refused := threadRefusals(ctx, mutation, input.ID)
+	// A reply the viewer can't see (another actor's pending one) is refused as
+	// one it can.
+	refused.cases = []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
+	if err := m.r.command(ctx, "Mutation."+field, ev, refused); err != nil {
 		return nil, err
 	}
 	rv, err := m.r.pulls.ReviewByID(ctx, v, c.ReviewID)

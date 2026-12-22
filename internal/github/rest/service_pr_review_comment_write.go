@@ -123,6 +123,9 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 		notAllowed: x.needRepoAdmin,
 		invalid:    x.unrecorded("a review comment deletion the domain refuses as invalid"),
 		reference:  x.notFound,
+		// A reply the caller can't see (another actor's pending one) is
+		// refused as one it can.
+		cases: []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return x.unsupported(reviewwrite.CommentDeletion(c, true)) }}},
 	}); err != nil {
 		return nil, err
 	}

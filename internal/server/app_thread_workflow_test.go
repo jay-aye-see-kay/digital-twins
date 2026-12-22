@@ -1037,6 +1037,50 @@ func TestAppThreadRefusals(t *testing.T) {
 	})
 }
 
+// TestDeleteUnderHiddenReply: a thread's first comment whose only reply is in
+// bob's pending review, which nobody else sees, is refused to a person and an
+// App in the very words a visible reply gets: not as a missing permission, and
+// not saying what is hidden. One who may not delete it is told that, as ever.
+func TestDeleteUnderHiddenReply(t *testing.T) {
+	t.Parallel()
+	eachThreadAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API
+		danas := inlineTold(t, f, world.Dana, world.RepoShop, 1, `"path":"price.go","line":5`)
+		menders := inlineTold(t, f, "mender[bot]", world.RepoShop, 1, `"path":"price.go","line":8`)
+		tell(t, f, fmt.Sprintf(`{"actor":"bob","type":"review_started","payload":{"repo":"acme/shop","number":1,"comments":[{"reply_to":%d,"body":"Not sent"},{"reply_to":%d,"body":"Not sent"}]}}`, danas.id, menders.id))
+		deletions := []struct {
+			name, token string
+			on          inlineOn
+		}{
+			{"its author", world.Token(world.Dana), danas},
+			{"an owner", world.Token(world.Owner), danas},
+			{"an owner, of an App's", world.Token(world.Owner), menders},
+			{"the App", apps.Token(world.Mender, world.Org, apptest.Ask{}).Token, menders},
+		}
+		refused := func() []answer {
+			var out []answer
+			for _, d := range deletions {
+				wantRefusal(t, f, api, kindUnsupported, "first comment while it has replies", func() answer {
+					a := api.erase(t, f, d.token, d.on)
+					out = append(out, a)
+					return a
+				})
+			}
+			return out
+		}
+		if seen := f.do(http.MethodGet, shopPull+"/comments?per_page=100", world.Token(world.Owner), ""); strings.Contains(seen.body, "Not sent") {
+			t.Fatalf("owen sees bob's pending replies: %s", seen.body)
+		}
+		hidden := refused()
+		wantRefusal(t, f, api, kindNoPerson, "", func() answer { return api.erase(t, f, world.Token(world.Dana), menders) })
+		for _, on := range []inlineOn{danas, menders} {
+			inlineTold(t, f, world.Alice, world.RepoShop, 1, fmt.Sprintf(`"reply_to":%d`, on.id))
+		}
+		if visible := refused(); !slices.Equal(visible, hidden) {
+			t.Errorf("with replies everyone sees: %+v\nwith hidden ones: %+v", visible, hidden)
+		}
+	})
+}
+
 // refusedChanges asserts a token may neither edit nor delete a review comment.
 func refusedChanges(t *testing.T, f *fixture, api threadAPI, token string, on inlineOn, kind, words string) {
 	t.Helper()

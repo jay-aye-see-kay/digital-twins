@@ -44,4 +44,13 @@ Auto-merge, webhooks, cloud emulation, external services or copying a commercial
 
 Agreement selection, sampling and skipping are unchanged.
 
+**Review fixes** (before v0.0.5):
+
+- A bot among `participants` answers again as in v0.0.4, through `edges` as through `nodes`: `botAsUser`, and the App's avatar, are for a thread's `resolvedBy` alone.
+- Deleting a thread's first comment under another actor's hidden pending reply is the named "not implemented" a visible reply gets, on both APIs, for people too. It was a false permission error.
+- `TestAppReviewGateRefusals` tries another App's check run over GraphQL too.
+- The by-hand recipe builds the binary, so it can be stopped.
+- [Upgrading to v0.0.5](../../docs/releases/v0.0.5.md) says how to repair a seed that card 152's rule refuses, and the release workflow puts it above the generated notes.
+- New backlog notes: [a bot among participants](../backlog/bot-participants.md), [deleting above a hidden reply](../backlog/hidden-reply-deletion.md).
+
 `mise run verify`, `mise run contracts` (71 of 71) and offline `mise run fidelity` (0 unexplained) passed.

@@ -37,13 +37,15 @@ Not supported, and refused: an App merging, opening or editing a pull request, a
 
 `TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or a merge by an App, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, and another App's check run.
 
-**By hand**, or from a consumer in another language, run the same world and sign the App's JWT with its fixture key:
+**By hand**, or from a consumer in another language, run the same world and sign the App's JWT with its fixture key (`API` is any free port):
 
 ```sh
-go run ./cmd/github-twin -clock wall -seed-file internal/world/stories/app-writers.jsonl &
-curl -s --retry 60 --retry-connrefused --retry-delay 1 -o /dev/null localhost:8080/_twin/status
 API=localhost:8080
-KEY=$(mktemp) && go run ./cmd/app-key gate > "$KEY"
+BIN=$(mktemp -d) && go build -o "$BIN/" ./cmd/github-twin ./cmd/app-key
+"$BIN/github-twin" -addr "$API" -clock wall -seed-file internal/world/stories/app-writers.jsonl &
+TWIN=$!
+curl -s --retry 60 --retry-connrefused --retry-delay 1 -o /dev/null $API/_twin/status
+KEY=$BIN/gate.pem && "$BIN/app-key" gate > "$KEY"
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 now=$(date +%s)
 claims=$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(printf '{"iss":"fake-client-gate","iat":%d,"exp":%d}' $((now - 60)) $((now + 540)) | b64)
@@ -52,6 +54,13 @@ ID=$(curl -s -H "Authorization: Bearer $JWT" $API/orgs/acme/installation | jq .i
 TOKEN=$(curl -s -X POST -H "Authorization: Bearer $JWT" $API/app/installations/$ID/access_tokens | jq -r .token)
 curl -s -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github.diff' $API/repos/acme/shop/pulls/1
 curl -s -H "Authorization: Bearer $TOKEN" $API/repos/acme/shop/issues/1/comments -d '{"body":"<!-- gate:marker --> hello"}'
+```
+
+Stop it from the same shell:
+
+```sh
+kill "$TWIN" && wait "$TWIN"
+rm -r "$BIN"
 ```
 
 `mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, post `review_rule_set` and `branch_checks_rule_set` to `/_twin/events`, as the test does.
@@ -153,11 +162,11 @@ An App's unsupported cases, each named in its refusal (those both APIs share are
 | `reviewDecision`, and a **person's** merge, while they turn on an App's verdict whose effect [became unknown](#who-a-verdict-counts-for) | `UnknownDecision` |
 | Submitting a review or a standalone comment or reply while a **team** is asked to review (also a person's refusal). Whether a bot's review ends a team's request is U | `TeamAsked` |
 | Resolving or unresolving a thread **another actor** started, one the App replied in included | `AppResolution` |
-| Any field of a thread's `resolvedBy` that a `Bot` hasn't, when a bot resolved it | `botAsUser` |
+| Any field of a thread's `resolvedBy` that a `Bot` hasn't, when a bot resolved it (not of a bot in `participants`) | `botAsUser` |
 | Editing or deleting **another actor's** review comment | `AppWrite` |
 | Any write whose App is registered without a homepage or permissions, which REST can't render (as `checkAppWritable` does for checks) | `renderable`, `checkCallerWritable` |
 
-What `reviewwrite` already refuses for people (a pending review's body edit, a reply to a reply, deleting a thread's first comment while it has replies, and the rest) stays refused for an App.
+What `reviewwrite` already refuses for people (a pending review's body edit, a reply to a reply, deleting a thread's first comment while it has replies, and the rest) stays refused for an App. A reply in another actor's pending review counts, hidden as it is, in the same words ([backlog](../tasks/backlog/hidden-reply-deletion.md)).
 
 ## Operations
 
@@ -258,7 +267,7 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 
 **Resolution needs more than replying.** Two projects report `Resource not accessible by integration` with `pull_requests:write` and `contents:read` ([leveret#140](https://github.com/leveret-dev/leveret/issues/140), an App; [pr-guardian#17](https://github.com/ksprashu/pr-guardian/issues/17), a workflow token). Both only suspect `contents:write`; neither tested it. Public Apps do resolve their own threads, and the one checked asks for `contents:write`. For people, the author of the pull request or anyone with write may resolve (D). So the grant is I, and another actor's thread is U. The token and the domain both ask for the two grants, and `AppResolution` refuses another actor's thread. Who started a thread is its first comment's author: a reply doesn't make it the App's.
 
-**`resolvedBy` is a `User` in the schema, and a bot can be one.** GitHub shows a `User` with the bot's `BOT_` ID, its `[bot]` login, and a URL under `github.com/slug%5Bbot%5D` (O), and so does the twin (`resolverModel`, [convert_pr.go](../internal/github/graphql/convert_pr.go)), to every viewer. The other fields a `Bot` has too (`databaseId`, `avatarUrl`, the times) read as the bot's (I). The rest of `User`'s (`name`, `email`, `followers`, `viewerCanFollow` and so on) are `NOT_IMPLEMENTED` for a bot (`botAsUser`, [gate.go](../internal/github/graphql/gate.go)): what GitHub says there is U. A nullable one is null beside its error; a non-null one nulls `resolvedBy`, and never the thread.
+**`resolvedBy` is a `User` in the schema, and a bot can be one.** GitHub shows a `User` with the bot's `BOT_` ID, its `[bot]` login, and a URL under `github.com/slug%5Bbot%5D` (O), and so does the twin (`resolverModel`, [convert_pr.go](../internal/github/graphql/convert_pr.go)), to every viewer. The other fields a `Bot` has too (`databaseId`, `avatarUrl`, the times) read as the bot's (I). The rest of `User`'s (`name`, `email`, `followers`, `viewerCanFollow` and so on) are `NOT_IMPLEMENTED` for a bot (`botAsUser`, [gate.go](../internal/github/graphql/gate.go)): what GitHub says there is U. A nullable one is null beside its error; a non-null one nulls `resolvedBy`, and never the thread. A bot among a pull request's `participants` is a `User` too, and answers those fields as a person with an empty profile would, which is [doubtful](../tasks/backlog/bot-participants.md).
 
 `TestAppThreadLifecycle` and its neighbours ([app_thread_workflow_test.go](../internal/server/app_thread_workflow_test.go)) run it over the public server, compare what both REST versions and GraphQL read, and replay the log with the writing tokens revoked. To know:
 

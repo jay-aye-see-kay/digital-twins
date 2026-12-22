@@ -6,7 +6,7 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 ## Running the GitHub twin
 
-Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Or run the [multi-platform image](docs/releasing.md#container-images) with Git and the example world included:
+Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Upgrading with your own seed or a saved log? Read the [upgrade notes](docs/releasing.md#upgrade-notes): v0.0.5 refuses some that v0.0.4 loaded. Or run the [multi-platform image](docs/releasing.md#container-images) with Git and the example world included:
 
     docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/jay-aye-see-kay/github-twin:edge
 

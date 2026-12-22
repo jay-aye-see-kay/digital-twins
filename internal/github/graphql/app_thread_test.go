@@ -3,6 +3,7 @@ package graphql
 import (
 	"cmp"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -53,6 +54,38 @@ func TestAppResolvedBy(t *testing.T) {
 {"actor":"bob","type":"review_thread_resolved","payload":{"repo":"acme/shop","number":1,"thread":%[1]d}}`, id))
 	f.ask(world.Alice, fmt.Sprintf(`{ node(id: %q) { ... on PullRequestReviewThread { resolvedBy { login url isViewer viewerCanFollow } } } }`, thread)).
 		want(t, `{"node":{"resolvedBy":{"login":"bob","url":"https://github.com/bob","isViewer":false,"viewerCanFollow":true}}}`)
+}
+
+// TestAppParticipant: an App that commented is a participant to a person, a
+// User that answers as in v0.0.4, the same through nodes, edges and fragments. What resolvedBy refuses of a bot (TestAppResolvedBy) is its
+// own.
+func TestAppParticipant(t *testing.T) {
+	t.Parallel()
+	f, _ := newAppWriters(t)
+	f.append(`{"actor":"mender[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
+	const fields = `__typename id databaseId login url resourcePath avatarUrl name email isViewer viewerCanFollow isEmployee who: login called: name ...More`
+	for _, pull := range []string{
+		`repository(owner: "acme", name: "shop") { pullRequest(number: 1) { %s } }`,
+		`node(id: "` + f.subjectID(world.Owner, world.RepoShop, 1) + `") { ... on PullRequest { %s } }`,
+	} {
+		r := f.ask(world.Alice, `{ `+fmt.Sprintf(pull, `participants(last: 1) { nodes { `+fields+` } edges { node { `+fields+` } } }
+			inline: participants(last: 1) { edges { node { ... on User { `+fields+` } } } }`)+` } fragment More on User { bio location }`)
+		if len(r.Errors) != 0 {
+			t.Fatalf("a bot among the participants: %s", r.Raw)
+		}
+		pr := obj(cmp.Or(obj(r.Data)["node"], obj(obj(r.Data)["repository"])["pullRequest"]))
+		people := obj(pr["participants"])
+		bot := obj(arr(people["nodes"])[0])
+		if bot["login"] != "mender[bot]" || bot["__typename"] != "User" || bot["name"] != nil || bot["email"] != "" || bot["viewerCanFollow"] != true ||
+			str(bot["avatarUrl"]) != fmt.Sprintf("https://avatars.githubusercontent.com/u/%v?v=4", bot["databaseId"]) {
+			t.Errorf("the bot: %v", bot)
+		}
+		for form, edges := range map[string]any{"edges": people["edges"], "an inline fragment": obj(pr["inline"])["edges"]} {
+			if node := obj(arr(edges)[0])["node"]; !reflect.DeepEqual(node, any(bot)) {
+				t.Errorf("through %s: %v\nthrough nodes: %v", form, node, bot)
+			}
+		}
+	}
 }
 
 // threadAuthorID is the node ID of an App's bot, by a thread it starts on

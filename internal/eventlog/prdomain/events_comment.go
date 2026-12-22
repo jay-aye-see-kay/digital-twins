@@ -635,6 +635,12 @@ type ReviewCommentDeleted struct {
 	Comment int64  `json:"comment"`
 }
 
+// ErrThreadReplied is deleting the first comment of a thread that has
+// replies, another actor's pending one included, which the actor can't see:
+// the twin's own limit, not a permission the actor lacks. It wraps
+// eventlog.ErrNotAllowed.
+var ErrThreadReplied = fmt.Errorf("%w: the comment starts a thread that has replies", eventlog.ErrNotAllowed)
+
 // EventType implements eventlog.Payload.
 func (ReviewCommentDeleted) EventType() eventlog.Type { return TypeReviewCommentDeleted }
 
@@ -654,7 +660,7 @@ func (p ReviewCommentDeleted) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: %q didn't write review comment %d and doesn't have write", eventlog.ErrNotAllowed, ev.Actor, p.Comment)
 	}
 	if t := pr.threads[c.thread]; t.comments[0] == p.Comment && len(t.comments) > 1 {
-		return fmt.Errorf("%w: comment %d starts a thread that has replies", eventlog.ErrNotAllowed, p.Comment)
+		return fmt.Errorf("%w: review comment %d", ErrThreadReplied, p.Comment)
 	}
 	return nil
 }

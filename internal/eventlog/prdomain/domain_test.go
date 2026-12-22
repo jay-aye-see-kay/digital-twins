@@ -265,7 +265,7 @@ func ownership1() []ownership {
 		}, eventlog.ErrNotAllowed},
 		{"a thread's first comment can't go while it has replies", "alice", func(s scenario) eventlog.Payload {
 			return prdomain.ReviewCommentDeleted{Repo: repo, Number: 1, Comment: s.review.Comment(0)}
-		}, eventlog.ErrNotAllowed},
+		}, prdomain.ErrThreadReplied},
 		{"a reply can be deleted by its author", "bob", func(s scenario) eventlog.Payload {
 			return prdomain.ReviewCommentDeleted{Repo: repo, Number: 1, Comment: s.reply.Comment(0)}
 		}, nil},

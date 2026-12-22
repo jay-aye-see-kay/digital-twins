@@ -12,6 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -596,6 +597,7 @@ type refusalWorld struct {
 	graph                graphThreads
 	gate, mender, critic string // tokens
 	pull                 string // its node ID
+	repo                 int64  // acme/shop's ID
 	thread               commentID
 	run                  int64
 	gates, menders       commentID // the approvals
@@ -609,6 +611,11 @@ func newRefusalWorld(t *testing.T) *refusalWorld {
 		f: f, rest: restThreads{restReviews{restNext}}, pull: issueNode(t, f, world.RepoShop, 1),
 		gate: token(world.Gate), mender: token(world.Mender), critic: token(world.Critic),
 	}
+	_, repo, _, err := ids.ParseRepoNode(w.pull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.repo = repo
 	tell(t, f, reviewRule("main", 1, true))
 	w.thread, _ = accepted(t, f, world.Gate, w.gate, func(token string) (commentID, answer) {
 		return w.rest.alone(t, f, token, onShop(commentID{}), inlineAt{Line: 5})
@@ -709,11 +716,14 @@ func (w *refusalWorld) ownershipRefusals() []refusedCase {
 			return a
 		}}}
 	}
+	complete := fmt.Sprintf(`repositoryId: %q, checkRunId: %q, status: COMPLETED, conclusion: SUCCESS`,
+		ids.Node(ids.Repository, w.repo), ids.NodeInRepo(ids.CheckRun, w.repo, w.run))
 	return []refusedCase{
 		{"a-resolution-without-contents", kindNoGrant, "", resolve(w.gate)},
 		{"a-resolution-of-anothers-thread", kindUnsupported, "a thread another actor started", resolve(w.mender)},
 		{"anothers-check-run", kindHidden, "", []refusedTry{
 			w.overREST(w.critic, http.MethodPatch, fmt.Sprintf("/repos/%s/check-runs/%d", world.RepoShop, w.run), `{"status":"completed","conclusion":"success"}`),
+			w.overGraphQL(w.critic, "updateCheckRun", complete),
 		}},
 	}
 }

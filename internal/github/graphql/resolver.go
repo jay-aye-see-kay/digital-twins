@@ -495,8 +495,8 @@ type userResolver struct {
 	r *Resolver
 }
 
-func (userResolver) AvatarURL(_ context.Context, obj *model.User, size *int) (string, error) {
-	if kind, _, err := ids.ParseNode(obj.ID); err == nil && kind == ids.Bot {
+func (userResolver) AvatarURL(ctx context.Context, obj *model.User, size *int) (string, error) {
+	if kind, _, err := ids.ParseNode(obj.ID); err == nil && kind == ids.Bot && ofThread(gqlgen.GetFieldContext(ctx)) {
 		return urls.AppAvatar(int64(*obj.DatabaseID), size), nil // a thread's resolver (resolverModel)
 	}
 	return avatar(int64(*obj.DatabaseID), size), nil
