@@ -655,7 +655,7 @@ P17. Visibility of every PR read, as `alpha` (member), `charlie` (non-member, fl
 
 **The bot (`ghtwin-app-writer`, once it exists)**
 
-P21. A PR comment, review and reaction by the bot: its login on each API (`slug[bot]` or `slug`), `type`, `authorAssociation`, `performed_via_github_app`, and whether a bot's approval counts toward a rule. P22. An App without the Pull requests permission reading PRs: 403 "Resource not accessible by integration" on which routes, `NOT_FOUND` or `FORBIDDEN` on GraphQL (needs a narrower App, [backlog](../tasks/backlog/github-app-auth.md)).
+P21. A PR comment, review and reaction by the bot: its login on each API (`slug[bot]` or `slug`), `type`, `authorAssociation`, `performed_via_github_app`, and whether a bot's approval counts toward a rule ([App writers](app-writers.md#open-questions) has public observations and what the twin refuses meanwhile). P22. An App without the Pull requests permission reading PRs: 403 "Resource not accessible by integration" on which routes, `NOT_FOUND` or `FORBIDDEN` on GraphQL (needs a narrower App, [backlog](../tasks/backlog/github-app-auth.md)).
 
 **Faults and scale (later, with card 015's volume)**
 
