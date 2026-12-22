@@ -19,6 +19,10 @@ const (
 	TypeCommentUnminimized   eventlog.Type = "comment_unminimized"
 )
 
+func issueCommentPayloads() []eventlog.Payload {
+	return []eventlog.Payload{IssueCommentPinned{}, IssueCommentUnpinned{}, CommentMinimized{}, CommentUnminimized{}}
+}
+
 // Classifier is why a comment was minimized: GraphQL's
 // ReportedContentClassifiers, in lower case with underscores.
 type Classifier string

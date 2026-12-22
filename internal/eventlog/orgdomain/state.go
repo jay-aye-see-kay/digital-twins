@@ -2,6 +2,7 @@ package orgdomain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -261,30 +262,24 @@ type payload interface {
 	apply(d *Domain, ev eventlog.Event)
 }
 
-// Payloads implements eventlog.Domain.
+// Payloads implements eventlog.Domain. Each list is beside its event types.
 func (*Domain) Payloads() []eventlog.Payload {
-	return []eventlog.Payload{
-		UserCreated{}, UserProfileChanged{}, UserTwoFactorSet{}, UserEmailSet{}, UserFlagged{},
-		OrgCreated{}, OrgProfileChanged{}, OrgSettingChanged{}, OrgPlanSet{},
-		MemberInvited{}, InvitationAccepted{}, MemberRoleChanged{},
-		MembershipPublicised{}, MembershipConcealed{}, MemberRemoved{},
-		OrgInvitationCancelled{}, MemberConvertedToOutsideCollaborator{}, OutsideCollaboratorRemoved{}, InvitationLimitsSet{},
-		RepoCreated{}, RepoSettingsChanged{}, RepoVisibilityChanged{},
-		RepoArchived{}, RepoUnarchived{}, RepoForked{}, RepoDeleted{}, RepoGenerated{},
-		RepoTopicsReplaced{},
-		CollaboratorAdded{}, CollaboratorPermissionChanged{}, CollaboratorRemoved{},
-		CollaboratorInvited{}, CollaboratorInvitationAccepted{}, CollaboratorInvitationRemoved{},
-		CollaboratorInvitationChanged{}, CollaboratorInvitationDeclined{},
-		AppRegistered{}, AppInstalled{}, AppInstallationChanged{}, AppUninstalled{}, AppPermissionsChanged{},
-		TokenIssued{}, TokenRevoked{},
-		TeamCreated{}, TeamChanged{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{},
-		TeamRepoAdded{}, TeamRepoRemoved{}, TeamReviewAssignmentChanged{}, TeamsRepoGranted{},
-		UserBlocked{}, UserUnblocked{},
-		UserFollowed{}, UserUnfollowed{}, SSHKeyAdded{}, SSHKeyRemoved{}, SocialAccountAdded{}, SocialAccountRemoved{},
-		RepoStarred{}, RepoUnstarred{}, RepoSubscriptionSet{},
-		UserEmailVisibilitySet{}, UserStatusChanged{}, // card 080
-		IssueTypeCreated{}, IssueTypeUpdated{}, IssueTypeDeleted{}, // card 090
-	}
+	return slices.Concat(
+		accountPayloads(),
+		userPayloads(),
+		membershipPayloads(),
+		repoPayloads(),
+		topicsPayloads(),
+		invitationPayloads(),
+		appPayloads(),
+		tokenPayloads(),
+		teamPayloads(),
+		blockPayloads(),
+		socialPayloads(),
+		starPayloads(),
+		profilePayloads(),
+		issueTypePayloads(),
+	)
 }
 
 // Check implements eventlog.Domain.

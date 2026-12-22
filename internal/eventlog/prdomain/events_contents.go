@@ -23,6 +23,10 @@ const (
 	TypeFileDeleted   eventlog.Type = "file_deleted"
 )
 
+func contentsPayloads() []eventlog.Payload {
+	return []eventlog.Payload{FileCommitted{}, FileDeleted{}, BranchCommitted{}}
+}
+
 // Contents refusals, each wrapped beside the eventlog sentinel that
 // classifies it.
 var (

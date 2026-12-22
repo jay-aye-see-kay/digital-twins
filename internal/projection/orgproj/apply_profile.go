@@ -10,11 +10,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// profileHandlers are the module's handlers of card 080's events.
-func profileHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		orgdomain.TypeUserEmailVisibilitySet: handle(applyUserEmailVisibilitySet),
-		orgdomain.TypeUserStatusChanged:      handle(applyUserStatusChanged),
+// profileFeature is card 080's: an address's visibility, which is a column of
+// emails, and a user's status.
+func profileFeature() feature {
+	return feature{
+		Name:   "user settings and status",
+		Tables: profileTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeUserEmailVisibilitySet: handle(applyUserEmailVisibilitySet),
+			orgdomain.TypeUserStatusChanged:      handle(applyUserStatusChanged),
+		},
+		Bumps: profileBumpRules(),
 	}
 }
 

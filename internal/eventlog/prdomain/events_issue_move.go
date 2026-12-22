@@ -16,6 +16,10 @@ const (
 	TypeIssueTransferred eventlog.Type = "issue_transferred"
 )
 
+func issueMovePayloads() []eventlog.Payload {
+	return []eventlog.Payload{IssueDeleted{}, IssueTransferred{}}
+}
+
 // IssueDeleted is a repository admin deleting a plain issue, with its
 // comments and reactions. Captured (issues-graphql 166 to 170): bravo, with
 // write, and charlie got NOT_FOUND, admin deleted it, and then the number

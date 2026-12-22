@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -18,6 +19,43 @@ import (
 // (its pushed_at), and moving a branch moves the open pull requests from it
 // (prdomain.BranchMove: the systems' switches take it as a push). believed:
 // deleting a ref doesn't move pushed_at (no capture read it after one).
+
+// refFeature is a repository's branches and other refs, and the refs written
+// directly (card 107).
+func refFeature() feature {
+	return feature{
+		Name:   "refs",
+		Tables: slices.Concat(gitRefTables(), refTables()),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeRefCreated: handle(applyRefCreated),
+			prdomain.TypeRefUpdated: handle(applyRefUpdated),
+			prdomain.TypeRefDeleted: handle(applyRefDeleted),
+		},
+		Bumps: refBumpRules(),
+	}
+}
+
+// refBumpRules are the rules for refs written directly (card 107): a
+// branch's ref moved is a push without new commits.
+func refBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeRefCreated: none(projection.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet"),
+		prdomain.TypeRefUpdated: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md refs: a branch's ref moved is a push",
+			rows: rowsOf(func(p prdomain.RefUpdated) []bump {
+				if repo, branch, ok := prdomain.MovedBranchOf(p); ok {
+					return []bump{pushedPullsBump(repo, branch)}
+				}
+				return nil
+			}),
+		},
+		prdomain.TypeRefDeleted: none(projection.Believed, "domain-git.md refs: no pull request names a branch deleted directly"),
+	}
+}
+
+// pushedHeadBumps is what a push to a branch bumps.
+const pushedHeadBumps = "the open pull requests whose head is the branch, as commits_pushed"
 
 func applyRefCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RefCreated) error {
 	if err := refObjects(ctx, tx, p.Repo, p.Objects); err != nil {

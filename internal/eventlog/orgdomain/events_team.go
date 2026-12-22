@@ -29,6 +29,13 @@ const (
 	TypeTeamsRepoGranted eventlog.Type = "teams_repo_granted"
 )
 
+func teamPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		TeamCreated{}, TeamChanged{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamRepoAdded{}, TeamRepoRemoved{},
+		TeamReviewAssignmentChanged{}, TeamsRepoGranted{},
+	}
+}
+
 // TeamPrivacy is who can see a team: every member of its organisation
 // (closed), or only its own members and the organisation's owners (secret).
 type TeamPrivacy string

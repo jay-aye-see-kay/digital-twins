@@ -24,6 +24,10 @@ const (
 	TypeBranchesMerged eventlog.Type = "branches_merged"
 )
 
+func branchPayloads() []eventlog.Payload {
+	return []eventlog.Payload{BranchRenamed{}, BranchesMerged{}}
+}
+
 // Branch refusals, each wrapped beside the eventlog sentinel that classifies
 // it, so an operation that words them apart can tell which.
 var (

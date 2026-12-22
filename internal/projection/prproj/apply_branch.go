@@ -126,16 +126,57 @@ func applyCommitReverted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return recordPush(ctx, tx, repoID, ev)
 }
 
-// branchHandlers apply the branch events and the contents writes.
-func branchHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeBranchRenamed:  handle(applyBranchRenamed),
-		prdomain.TypeBranchesMerged: handle(applyBranchesMerged),
-		prdomain.TypeCommitReverted: handle(applyCommitReverted),
-		// Contents writes (card 111), each the push of one commit.
-		prdomain.TypeFileCommitted: handle(applyFileWrite[prdomain.FileCommitted]),
-		prdomain.TypeFileDeleted:   handle(applyFileWrite[prdomain.FileDeleted]),
-		// GraphQL's createCommitOnBranch, the push of its one commit too.
-		prdomain.TypeBranchCommitted: handle(applyFileWrite[prdomain.BranchCommitted]),
+// branchFeature is what else moves a branch: a rename, a merge, a revert
+// (cards 110 and 124) and the contents writes, each the push of one commit
+// (card 111). A branch's rows are the refs' (gitRefTables).
+func branchFeature() feature {
+	return feature{
+		Name: "branches",
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeBranchRenamed:   handle(applyBranchRenamed),
+			prdomain.TypeCommitReverted:  handle(applyCommitReverted),
+			prdomain.TypeBranchesMerged:  handle(applyBranchesMerged),
+			prdomain.TypeFileCommitted:   handle(applyFileWrite[prdomain.FileCommitted]),
+			prdomain.TypeFileDeleted:     handle(applyFileWrite[prdomain.FileDeleted]),
+			prdomain.TypeBranchCommitted: handle(applyFileWrite[prdomain.BranchCommitted]),
+		},
+		Bumps: branchBumpRules(),
+	}
+}
+
+// branchBumpRules are the rules for them.
+func branchBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeBranchRenamed: {
+			Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: projection.Believed,
+			Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
+			rows: rowsOf(func(p prdomain.BranchRenamed) []bump {
+				return []bump{{query: bumpBasePulls, args: []any{p.NewName, key(p.Repo)}}}
+			}),
+		},
+		prdomain.TypeCommitReverted: none(projection.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet"),
+		prdomain.TypeBranchesMerged: {
+			Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: projection.Believed,
+			Source: "domain-git.md branches: a merge moves its base as a push does",
+			rows: rowsOf(func(p prdomain.BranchesMerged) []bump {
+				return []bump{pushedPullsBump(p.Repo, p.Base)}
+			}),
+		},
+		// A contents write is the push of its one commit (card 111).
+		prdomain.TypeFileCommitted: {
+			Bumps: pushedHeadBumps, Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
+			rows:   rowsOf(func(p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
+		prdomain.TypeFileDeleted: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md contents: a delete is a push of its commit",
+			rows:   rowsOf(func(p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
+		prdomain.TypeBranchCommitted: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
+			rows:   rowsOf(func(p prdomain.BranchCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
 	}
 }

@@ -121,16 +121,21 @@ func applyIssueUnpinned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prd
 	return execOne(ctx, tx, `DELETE FROM pinned_issues WHERE issue_id = ?`, id)
 }
 
-// linkHandlers are card 097's event types' applies.
-func linkHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeSubIssueAdded:         handle(applySubIssueAdded),
-		prdomain.TypeSubIssueRemoved:       handle(applySubIssueRemoved),
-		prdomain.TypeSubIssueReprioritized: handle(applySubIssueReprioritized),
-		prdomain.TypeBlockedByAdded:        handle(applyBlockedByAdded),
-		prdomain.TypeBlockedByRemoved:      handle(applyBlockedByRemoved),
-		prdomain.TypeIssuePinned:           handle(applyIssuePinned),
-		prdomain.TypeIssueUnpinned:         handle(applyIssueUnpinned),
+// issueLinkFeature is card 097's: sub-issues, dependencies and pins.
+func issueLinkFeature() feature {
+	return feature{
+		Name:   "issue links",
+		Tables: issueLinkTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeSubIssueAdded:         handle(applySubIssueAdded),
+			prdomain.TypeSubIssueRemoved:       handle(applySubIssueRemoved),
+			prdomain.TypeSubIssueReprioritized: handle(applySubIssueReprioritized),
+			prdomain.TypeBlockedByAdded:        handle(applyBlockedByAdded),
+			prdomain.TypeBlockedByRemoved:      handle(applyBlockedByRemoved),
+			prdomain.TypeIssuePinned:           handle(applyIssuePinned),
+			prdomain.TypeIssueUnpinned:         handle(applyIssueUnpinned),
+		},
+		Bumps: linkBumpRules(),
 	}
 }
 
@@ -150,7 +155,7 @@ func unlinkIssue(ctx context.Context, tx *sql.Tx, id int64) error {
 	return nil
 }
 
-// linkBumpRules are card 097's rows of the bump table: none of them bumps
+// linkBumpRules are card 097's rules: none of them bumps
 // (captured: issues-rest 222 to 244, where the parent, the sub-issues and the
 // blocked issue read the same updated_at after as before; pins: believed).
 func linkBumpRules() map[eventlog.Type]rule {

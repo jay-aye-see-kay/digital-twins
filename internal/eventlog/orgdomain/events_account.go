@@ -23,6 +23,13 @@ const (
 	TypeOrgPlanSet         eventlog.Type = "org_plan_set"
 )
 
+func accountPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		UserCreated{}, UserProfileChanged{}, UserTwoFactorSet{}, UserFlagged{}, OrgCreated{}, OrgProfileChanged{}, OrgSettingChanged{},
+		OrgPlanSet{},
+	}
+}
+
 // UserCreated is a user signing up. The actor is the new user. The user's
 // database ID is the event's.
 type UserCreated struct {

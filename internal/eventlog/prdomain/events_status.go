@@ -12,6 +12,10 @@ import (
 // (POST /repos/{owner}/{repo}/statuses/{sha}, card 139).
 const TypeStatusPosted eventlog.Type = "status_posted"
 
+func statusPayloads() []eventlog.Payload {
+	return []eventlog.Payload{StatusPosted{}}
+}
+
 // StatusState is a commit status's state.
 type StatusState string
 

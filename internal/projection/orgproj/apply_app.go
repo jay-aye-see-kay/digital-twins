@@ -3,13 +3,69 @@ package orgproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
+
+// appFeature is GitHub Apps and their installations, and what their
+// credentials reach (card 081).
+func appFeature() feature {
+	return feature{
+		Name:   "Apps",
+		Tables: slices.Concat(appTables(), appAuthTables()),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeAppRegistered:          handle(applyAppRegistered),
+			orgdomain.TypeAppInstalled:           handle(applyAppInstalled),
+			orgdomain.TypeAppInstallationChanged: handle(applyAppInstallationChanged),
+			orgdomain.TypeAppUninstalled:         handle(applyAppUninstalled),
+			orgdomain.TypeAppPermissionsChanged:  handle(applyAppPermissionsChanged),
+		},
+		Bumps: appBumpRules(),
+	}
+}
+
+func appBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeAppRegistered: none("creation sets it"),
+		orgdomain.TypeAppInstalled:  none("creation sets it"),
+		orgdomain.TypeAppInstallationChanged: {
+			Bumps: "the installation", Status: projection.Believed, Source: "domain.md Apps: the installation's own updated_at",
+			rows: installationBump,
+		},
+		orgdomain.TypeAppUninstalled: none("the installation is gone"),
+		// Captured: the lab App's updated_at is when its permissions last
+		// changed (org-apps 002), after its created_at.
+		orgdomain.TypeAppPermissionsChanged: {
+			Bumps: "the App", Status: projection.Captured, Source: "org-apps",
+			rows: func(_ context.Context, _ *sql.Tx, p eventlog.Payload) ([]bump, error) {
+				c, ok := p.(orgdomain.AppPermissionsChanged)
+				if !ok {
+					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
+				}
+				return []bump{{tblApps, slugKey, key(c.App)}}, nil
+			},
+		},
+	}
+}
+
+// installationBump is AppInstallationChanged's row: the installation's own.
+func installationBump(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+	c, ok := p.(orgdomain.AppInstallationChanged)
+	if !ok {
+		return nil, fmt.Errorf("%w: %T", ErrPayload, p)
+	}
+	id, err := findInstallation(ctx, tx, c.App, c.Org)
+	if err != nil {
+		return nil, err
+	}
+	return []bump{{tblInstallations, idColumn, id}}, nil
+}
 
 // applyAppRegistered creates the App and its bot, which share the event's ID
 // and are different kinds, so their node IDs differ. The bot's login is
@@ -41,7 +97,7 @@ func applyAppRegistered(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p or
 }
 
 // applyAppPermissionsChanged replaces what the App asks for; its
-// updated_at is bumpRules'.
+// updated_at is its bump rule's.
 func applyAppPermissionsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppPermissionsChanged) error {
 	const app = `(SELECT id FROM apps WHERE slug_key = ?)`
 	if err := exec(ctx, tx, `DELETE FROM app_permissions WHERE app_id = `+app, key(p.App)); err != nil {
@@ -84,7 +140,7 @@ func findInstallation(ctx context.Context, tx *sql.Tx, app, org string) (int64, 
 }
 
 // applyAppInstallationChanged records the new selection and permissions; the
-// installation's updated_at is bumpRules'.
+// installation's updated_at is its bump rule's.
 func applyAppInstallationChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppInstallationChanged) error {
 	id, err := findInstallation(ctx, tx, p.App, p.Org)
 	if err != nil {

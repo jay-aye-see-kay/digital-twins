@@ -30,6 +30,11 @@ import (
 // moves the moment to its own: the twin keeps one state back, not a queue.
 // With a delay of 0 nothing is kept and nothing is hidden.
 
+// lagFeature is what a pull request keeps from before a push (card 032).
+func lagFeature() feature {
+	return feature{Name: "push lag", Tables: lagTables()}
+}
+
 // lagTables are where a pull request keeps what a read saw before a push on
 // its way to it: until the clock reaches pulls.before_visible_at, reads see
 // the before_ columns (before_conflicting NULL for unknown) and the _before

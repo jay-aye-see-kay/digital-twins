@@ -16,6 +16,36 @@ import (
 // (stargazers_count, watchers_count, subscribers_count, stargazerCount) are
 // counted from these rows at read time, never stored.
 
+// starFeature is card 069's: stars and subscriptions.
+func starFeature() feature {
+	return feature{
+		Name:   "stars",
+		Tables: starTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeRepoStarred:         handle(applyRepoStarred),
+			orgdomain.TypeRepoUnstarred:       handle(applyRepoUnstarred),
+			orgdomain.TypeRepoSubscriptionSet: handle(applyRepoSubscriptionSet),
+		},
+		Bumps: starBumpRules(),
+	}
+}
+
+// starBumpRules are card 069's. A star moves the repository's updated_at,
+// and so does watching it (captured: org-writes repo-2, cap-writes'
+// updated_at a second after alpha starred it, 080 to 083, and a second
+// after alpha watched it, 073 to 076). Believed: unstarring and every other
+// subscription change do too, as the counts are the repository's own.
+func starBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeRepoStarred: on("the repository", "org-writes repo-2 080 to 083",
+			func(p orgdomain.RepoStarred) bump { return repoBump(p.Repo) }),
+		orgdomain.TypeRepoUnstarred: on("the repository", "domain.md Stars and watching (believed)",
+			func(p orgdomain.RepoUnstarred) bump { return repoBump(p.Repo) }),
+		orgdomain.TypeRepoSubscriptionSet: on("the repository", "org-writes repo-2 073 to 076",
+			func(p orgdomain.RepoSubscriptionSet) bump { return repoBump(p.Repo) }),
+	}
+}
+
 // starTables are the stars and subscriptions, after the repositories they
 // belong to.
 func starTables() []string {

@@ -26,6 +26,13 @@ const (
 	TypeInvitationLimitsSet                  eventlog.Type = "invitation_limits_set"
 )
 
+func membershipPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		MemberInvited{}, InvitationAccepted{}, MemberRoleChanged{}, MembershipPublicised{}, MembershipConcealed{}, MemberRemoved{},
+		OrgInvitationCancelled{}, MemberConvertedToOutsideCollaborator{}, OutsideCollaboratorRemoved{}, InvitationLimitsSet{},
+	}
+}
+
 // OrgInvitationLifetime is how long an invitation to join an organisation
 // can be accepted, unless the harness sets another (InvitationLimitsSet):
 // after it the invitation has failed, and the failed invitations list shows

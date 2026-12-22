@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -14,6 +15,67 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
+
+// pullFeature is what is done to the pull request itself.
+func pullFeature() feature {
+	return feature{
+		Name:   "pull requests",
+		Tables: slices.Concat(pullTables(), pullChildTables()),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypePROpened:               handle(applyPROpened),
+			prdomain.TypePREdited:               handle(applyPREdited),
+			prdomain.TypePRClosed:               handle(applyPRClosed),
+			prdomain.TypePRReopened:             handle(applyPRReopened),
+			prdomain.TypePRMerged:               handle(applyPRMerged),
+			prdomain.TypePRReadyForReview:       handle(applyPRReady),
+			prdomain.TypePRConvertedToDraft:     handle(applyPRDraft),
+			prdomain.TypePRReviewRequested:      handle(applyPRReviewRequested),
+			prdomain.TypePRReviewRequestRemoved: handle(applyPRReviewRequestRemoved),
+			prdomain.TypeHeadRefDeleted:         handle(applyHeadRefDeleted),
+		},
+		Bumps: pullBumpRules(),
+	}
+}
+
+// pullBumpRules are the rules for what is done to the pull request itself.
+func pullBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypePROpened:   none(projection.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt"),
+		prdomain.TypePREdited:   pull(false, "pr_edited (title, body; a base change is believed)"),
+		prdomain.TypePRClosed:   pull(false, "pr_closed"),
+		prdomain.TypePRReopened: pull(false, "pr_reopened"),
+		prdomain.TypePRMerged: {
+			Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
+			rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+				m, ok := p.(prdomain.PRMerged)
+				if !ok {
+					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
+				}
+				repoID, err := repoIDOf(ctx, tx, m.Repo)
+				if err != nil {
+					return nil, err
+				}
+				base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repoID, m.Number)
+				if err != nil {
+					return nil, err
+				}
+				return []bump{pullBump(m.Repo, m.Number), headPullsBump(m.Repo, base)}, nil
+			},
+		},
+		prdomain.TypePRReadyForReview:       pull(false, "pr_ready_for_review"),
+		prdomain.TypePRConvertedToDraft:     pull(false, "pr_converted_to_draft"),
+		prdomain.TypePRReviewRequested:      pull(false, "pr_review_requested"),
+		prdomain.TypePRReviewRequestRemoved: pull(false, "pr_review_request_removed"),
+		prdomain.TypeHeadRefDeleted: {
+			Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
+			rows: rowsOf(func(d prdomain.HeadRefDeleted) []bump {
+				return []bump{pullBump(d.Repo, d.Number), {query: bumpRetargeted, args: []any{d.Number, key(d.Repo)}}}
+			}),
+		},
+	}
+}
 
 // pullIDOf finds a pull request by repository and number.
 func pullIDOf(ctx context.Context, tx *sql.Tx, repo string, number int) (int64, error) {

@@ -62,3 +62,44 @@ func appAuthTables() []string {
 	) STRICT, WITHOUT ROWID`,
 	}
 }
+
+// appTables are the Apps and their installations.
+func appTables() []string {
+	return []string{
+		// A GitHub App, owned by a user or organisation. Its bot is an actors row
+		// with the same ID.
+		`CREATE TABLE apps (
+		id INTEGER PRIMARY KEY REFERENCES actors (id) ON DELETE NO ACTION,
+		slug TEXT NOT NULL,
+		slug_key TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		description TEXT,
+		-- NULL for a built-in App (builtin_app.go), whose owner is GitHub's
+		-- organisation, which no world tells
+		owner_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	) STRICT`,
+
+		`CREATE TABLE installations (
+		id INTEGER PRIMARY KEY,
+		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
+		org_id INTEGER NOT NULL REFERENCES orgs (actor_id) ON DELETE NO ACTION,
+		selection TEXT NOT NULL CHECK (selection IN ('all', 'selected')),
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		UNIQUE (app_id, org_id)
+	) STRICT`,
+		`CREATE TABLE installation_repos (
+		installation_id INTEGER NOT NULL REFERENCES installations (id) ON DELETE NO ACTION,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		PRIMARY KEY (installation_id, repo_id)
+	) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE installation_permissions (
+		installation_id INTEGER NOT NULL REFERENCES installations (id) ON DELETE NO ACTION,
+		name TEXT NOT NULL,
+		level TEXT NOT NULL CHECK (level IN ('read', 'write', 'admin')),
+		PRIMARY KEY (installation_id, name)
+	) STRICT, WITHOUT ROWID`,
+	}
+}

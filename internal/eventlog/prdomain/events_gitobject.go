@@ -28,6 +28,10 @@ const (
 	TypeTagCreated    eventlog.Type = "tag_created"
 )
 
+func gitObjectPayloads() []eventlog.Payload {
+	return []eventlog.Payload{BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{}}
+}
+
 // Git object refusals, each beside the eventlog sentinel that classifies it.
 var (
 	// ErrTreeEntry is a tree entry GitHub refuses for its shape: no path, a

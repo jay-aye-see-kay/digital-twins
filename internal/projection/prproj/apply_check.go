@@ -248,17 +248,22 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
 }
 
-// checkHandlers are card 140's event types' applies.
-func checkHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeCheckRunCreated: handle(applyCheckRunCreated),
-		prdomain.TypeCheckRunUpdated: handle(applyCheckRunUpdated),
+// checkFeature is card 140's: check runs, their suites' rows and their
+// annotations.
+func checkFeature() feature {
+	return feature{
+		Name:   "check runs",
+		Tables: slices.Concat(checkTables(), checkAnnotationTables()),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeCheckRunCreated: handle(applyCheckRunCreated),
+			prdomain.TypeCheckRunUpdated: handle(applyCheckRunUpdated),
+		},
+		Bumps: checkBumpRules(),
 	}
 }
 
-// checkBumpRules are card 140's rows of the bump table: a check run is on a
-// commit, not on a pull request, and moves nothing (believed:
-// docs/domain-checks.md C9).
+// checkBumpRules are card 140's rules: a check run is on a commit, not on a
+// pull request, and moves nothing (believed: docs/domain-checks.md C9).
 func checkBumpRules() map[eventlog.Type]rule {
 	why := "domain-checks.md updatedAt: a check run is the commit's (C9)"
 	return map[eventlog.Type]rule{

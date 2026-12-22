@@ -28,6 +28,10 @@ const (
 	TypeCheckRunUpdated eventlog.Type = "check_run_updated"
 )
 
+func checkPayloads() []eventlog.Payload {
+	return []eventlog.Payload{CheckRunCreated{}, CheckRunUpdated{}}
+}
+
 // CheckStatus is a check run's status.
 type CheckStatus string
 

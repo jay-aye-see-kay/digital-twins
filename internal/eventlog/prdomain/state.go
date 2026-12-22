@@ -290,25 +290,30 @@ type payload interface {
 	apply(d *Domain, ev eventlog.Event)
 }
 
-// Payloads implements eventlog.Domain.
+// Payloads implements eventlog.Domain. Each list is beside its event types.
 func (*Domain) Payloads() []eventlog.Payload {
-	return []eventlog.Payload{
-		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{}, BranchChecksRuleSet{}, CommitsPushed{},
-		RefCreated{}, RefUpdated{}, RefDeleted{}, BranchRenamed{}, BranchesMerged{}, CommitReverted{}, FileCommitted{}, FileDeleted{}, BranchCommitted{}, BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{},
-		IssueOpened{}, IssueEdited{}, IssueClosed{}, IssueReopened{}, IssueReasonChanged{}, IssueTypeChanged{},
-		IssueLabeled{}, IssueUnlabeled{}, IssueMilestoned{}, IssueDemilestoned{}, IssueAssigned{}, IssueUnassigned{},
-		IssueLocked{}, IssueUnlocked{}, IssueDeleted{}, IssueTransferred{}, IssueSubscriptionSet{},
-		PROpened{}, PREdited{}, PRClosed{}, PRReopened{}, PRMerged{}, PRReadyForReview{}, PRConvertedToDraft{},
-		PRReviewRequested{}, PRReviewRequestRemoved{}, HeadRefDeleted{},
-		IssueCommentPosted{}, IssueCommentEdited{}, IssueCommentDeleted{},
-		IssueCommentPinned{}, IssueCommentUnpinned{}, CommentMinimized{}, CommentUnminimized{},
-		ReviewSubmitted{}, ReviewDismissed{}, ReviewEdited{}, ReviewThreadResolved{}, ReviewThreadUnresolved{},
-		ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{},
-		ReviewCommentEdited{}, ReviewCommentDeleted{}, PRFileViewed{}, PRFileUnviewed{},
-		ReactionAdded{}, ReactionRemoved{}, StatusPosted{}, CheckRunCreated{}, CheckRunUpdated{},
-		CheckSuiteCreated{}, CheckSuiteRerequested{}, CheckRunRerequested{}, CheckSuitePreferencesSet{},
-		SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{},
-	}
+	return slices.Concat(
+		repoPayloads(),
+		rulePayloads(),
+		refPayloads(),
+		branchPayloads(),
+		revertPayloads(),
+		contentsPayloads(),
+		gitObjectPayloads(),
+		issuePayloads(),
+		issueLifecyclePayloads(),
+		issueMovePayloads(),
+		issueSubscriptionPayloads(),
+		prPayloads(),
+		commentPayloads(),
+		issueCommentPayloads(),
+		pendingPayloads(),
+		viewedPayloads(),
+		statusPayloads(),
+		checkPayloads(),
+		checkSuitePayloads(),
+		issueLinksPayloads(),
+	)
 }
 
 // Check implements eventlog.Domain.

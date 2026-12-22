@@ -13,6 +13,27 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// tokenFeature is bearer tokens. A token's row is with the accounts
+// (accountTables), an installation token's narrowing and a revocation with the
+// Apps (appAuthTables).
+func tokenFeature() feature {
+	return feature{
+		Name: "tokens",
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeTokenIssued:  handle(applyTokenIssued),
+			orgdomain.TypeTokenRevoked: handle(applyTokenRevoked),
+		},
+		Bumps: tokenBumpRules(),
+	}
+}
+
+func tokenBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeTokenIssued:  none("a credential, not something GitHub shows"),
+		orgdomain.TypeTokenRevoked: none("a credential, not something GitHub shows"),
+	}
+}
+
 // applyTokenIssued records the token against its holder, a user or an App's
 // bot. It bumps nothing: a token isn't part of anything an API serves.
 func applyTokenIssued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.TokenIssued) error {

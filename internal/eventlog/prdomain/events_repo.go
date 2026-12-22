@@ -26,6 +26,13 @@ const (
 	TypeCommitsPushed    eventlog.Type = "commits_pushed"
 )
 
+func repoPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{},
+		CommitsPushed{},
+	}
+}
+
 // maxLabelName is GitHub's limit on a label's name (believed: 50 characters,
 // from its docs).
 const maxLabelName = 50

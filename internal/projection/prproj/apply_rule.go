@@ -103,9 +103,17 @@ func renameRules(ctx context.Context, tx *sql.Tx, repoID int64, from, to string)
 	return nil
 }
 
-// ruleHandlers are card 144's event types' applies.
-func ruleHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{prdomain.TypeBranchChecksRuleSet: handle(applyBranchChecksRuleSet)}
+// ruleFeature is card 144's: a branch's required checks, and the identity its
+// rule has. What it requires of reviews is with the repository (repoTables).
+func ruleFeature() feature {
+	return feature{
+		Name:   "branch rules",
+		Tables: ruleTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeBranchChecksRuleSet: handle(applyBranchChecksRuleSet),
+		},
+		Bumps: ruleBumpRules(),
+	}
 }
 
 // ruleBumpRules: a rule moves no pull request's updatedAt, as a review rule

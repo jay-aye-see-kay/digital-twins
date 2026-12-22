@@ -24,6 +24,10 @@ const (
 	TypePRFileUnviewed eventlog.Type = "pr_file_unviewed"
 )
 
+func viewedPayloads() []eventlog.Payload {
+	return []eventlog.Payload{PRFileViewed{}, PRFileUnviewed{}}
+}
+
 // PRFileViewed is the actor marking Path, a changed file of the pull
 // request, as viewed: what it is at the pull request's head now.
 type PRFileViewed struct {

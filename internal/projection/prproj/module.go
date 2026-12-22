@@ -21,7 +21,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -30,29 +29,63 @@ import (
 var ErrPayload = errors.New("unexpected payload type")
 
 // Module is the pull request domain's projection module. Create one with New.
-type Module struct {
-	handlers map[eventlog.Type]handler
-	bumps    map[eventlog.Type]rule // bump.go's table
-}
+type Module struct{ wiring projection.Wiring[rule] }
 
 var _ projection.Module = (*Module)(nil)
 
-// New returns the pull request domain's module.
-func New() *Module { return &Module{handlers: handlers(), bumps: bumpRules()} }
+// New returns the pull request domain's module. It panics on features that
+// don't fit together (projection.Wire), a mistake in this package that no
+// input makes.
+func New() *Module {
+	w, err := projection.Wire(features())
+	if err != nil {
+		panic(fmt.Errorf("prproj: %w", err))
+	}
+	return &Module{wiring: w}
+}
+
+// features are the module's features, in the order their tables are made: a
+// feature comes after the ones whose tables its own reference or alter. A new
+// feature is a line here.
+func features() []feature {
+	return []feature{
+		gitFeature(),
+		refFeature(),
+		branchFeature(),
+		repoFeature(),
+		pullFeature(),
+		lagFeature(),
+		gateFeature(),
+		testMergeFeature(),
+		issueFeature(),
+		issueLifecycleFeature(),
+		issueMoveFeature(),
+		commentFeature(),
+		issueCommentFeature(),
+		mentionFeature(),
+		subscriptionFeature(),
+		fileViewFeature(),
+		statusFeature(),
+		checkFeature(),
+		checkSuiteFeature(),
+		ruleFeature(),
+		actionsFeature(),
+		issueLinkFeature(),
+		issueEventFeature(),
+		closingFeature(),
+		onBehalfFeature(),
+	}
+}
 
 // Name implements projection.Module.
 func (*Module) Name() string { return "pr" }
 
 // Types implements projection.Module: every event type of prdomain.
-func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.handlers)) }
-
-// Schema implements projection.Module. It must come after orgproj's, whose
-// tables it references.
-func (*Module) Schema() []string { return schema() }
+func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.wiring.Handlers)) }
 
 // Apply implements projection.Module.
 func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	h, ok := m.handlers[ev.Type()]
+	h, ok := m.wiring.Handlers[ev.Type()]
 	if !ok {
 		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
 	}
@@ -97,7 +130,7 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     reviewDecision (decision.go). It runs for every event, because a
 //     reviewer's permission, which the organisation domain changes, decides
 //     whether their review counts.
-//  7. updated_at: bumps, by the table in bump.go (one rule per event type),
+//  7. updated_at: bumps, by the features' bump rules (bump.go),
 //     delayed when the consistency settings say so.
 //  8. mergeable: the test merge, made again after an open, reopen, base
 //     change or a head or base move, and when mergeable reads null after it
@@ -122,7 +155,7 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 // and mentioned users) are written with the event itself
 // (apply_issue_subscription.go), as its issue events are.
 func (m *Module) Systems() []projection.System {
-	own := func(ev eventlog.Event) bool { _, ok := m.handlers[ev.Type()]; return ok }
+	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
 	return []projection.System{
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
@@ -132,7 +165,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "counts", Run: ifOwn(own, runCounts)},
 		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},
 		{Name: "reviews", Run: runReviews},
-		{Name: "updated_at", Run: runBumps(m.bumps)},
+		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
 		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
 		{Name: "checks_gate", Run: ifOwn(own, runChecksGate)},
 		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
@@ -144,8 +177,12 @@ func (m *Module) Systems() []projection.System {
 	}
 }
 
+// feature is one part of the domain: its event types' applies and bump rules,
+// and its tables.
+type feature = projection.Feature[rule]
+
 // handler applies one event type.
-type handler func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
+type handler = projection.Handler
 
 // handle adapts a typed apply function to a handler.
 func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) handler {
@@ -156,70 +193,6 @@ func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev event
 		}
 		return f(ctx, tx, ev, p)
 	}
-}
-
-// handlers has one entry for every event type prdomain owns; a test checks it
-// against prdomain's Payloads.
-func handlers() map[eventlog.Type]handler {
-	h := map[eventlog.Type]handler{
-		prdomain.TypeLabelCreated:           handle(applyLabelCreated),
-		prdomain.TypeLabelChanged:           handle(applyLabelChanged),
-		prdomain.TypeLabelDeleted:           handle(applyLabelDeleted),
-		prdomain.TypeMilestoneCreated:       handle(applyMilestoneCreated),
-		prdomain.TypeMilestoneChanged:       handle(applyMilestoneChanged),
-		prdomain.TypeMilestoneDeleted:       handle(applyMilestoneDeleted),
-		prdomain.TypeReviewRuleSet:          handle(applyReviewRuleSet),
-		prdomain.TypeCommitsPushed:          handle(applyCommitsPushed),
-		prdomain.TypeIssueOpened:            handle(applyIssueOpened),
-		prdomain.TypeIssueEdited:            handle(applyIssueEdited),
-		prdomain.TypeIssueClosed:            handle(applyIssueClosed),
-		prdomain.TypeIssueReopened:          handle(applyIssueReopened),
-		prdomain.TypeIssueReasonChanged:     handle(applyIssueReasonChanged),
-		prdomain.TypeIssueTypeChanged:       handle(applyIssueTypeChanged),
-		prdomain.TypePROpened:               handle(applyPROpened),
-		prdomain.TypePREdited:               handle(applyPREdited),
-		prdomain.TypePRClosed:               handle(applyPRClosed),
-		prdomain.TypePRReopened:             handle(applyPRReopened),
-		prdomain.TypePRMerged:               handle(applyPRMerged),
-		prdomain.TypePRReadyForReview:       handle(applyPRReady),
-		prdomain.TypePRConvertedToDraft:     handle(applyPRDraft),
-		prdomain.TypeIssueLabeled:           handle(applyIssueLabeled),
-		prdomain.TypeIssueUnlabeled:         handle(applyIssueUnlabeled),
-		prdomain.TypeIssueMilestoned:        handle(applyIssueMilestoned),
-		prdomain.TypeIssueDemilestoned:      handle(applyIssueDemilestoned),
-		prdomain.TypeIssueAssigned:          handle(applyIssueAssigned),
-		prdomain.TypeIssueUnassigned:        handle(applyIssueUnassigned),
-		prdomain.TypePRReviewRequested:      handle(applyPRReviewRequested),
-		prdomain.TypePRReviewRequestRemoved: handle(applyPRReviewRequestRemoved),
-		prdomain.TypeIssueLocked:            handle(applyIssueLocked),
-		prdomain.TypeIssueUnlocked:          handle(applyIssueUnlocked),
-		prdomain.TypeIssueDeleted:           handle(applyIssueDeleted),
-		prdomain.TypeIssueTransferred:       handle(applyIssueTransferred),
-		prdomain.TypeHeadRefDeleted:         handle(applyHeadRefDeleted),
-		prdomain.TypeIssueCommentPosted:     handle(applyIssueCommentPosted),
-		prdomain.TypeIssueCommentEdited:     handle(applyIssueCommentEdited),
-		prdomain.TypeIssueCommentDeleted:    handle(applyIssueCommentDeleted),
-		prdomain.TypeIssueCommentPinned:     handle(applyIssueCommentPinned),
-		prdomain.TypeIssueCommentUnpinned:   handle(applyIssueCommentUnpinned),
-		prdomain.TypeCommentMinimized:       handle(applyCommentMinimized),
-		prdomain.TypeCommentUnminimized:     handle(applyCommentUnminimized),
-		prdomain.TypeReviewSubmitted:        handle(applyReviewSubmitted),
-		prdomain.TypeReviewStarted:          handle(applyReviewStarted),
-		prdomain.TypeReviewDeleted:          handle(applyReviewDeleted),
-		prdomain.TypeReviewCommentDrafted:   handle(applyReviewCommentDrafted),
-		prdomain.TypeReviewDismissed:        handle(applyReviewDismissed),
-		prdomain.TypeReviewEdited:           handle(applyReviewEdited),
-		prdomain.TypeReviewThreadResolved:   handle(applyThreadResolved),
-		prdomain.TypeReviewThreadUnresolved: handle(applyThreadUnresolved),
-		prdomain.TypeReviewCommentEdited:    handle(applyReviewCommentEdited),
-		prdomain.TypeReviewCommentDeleted:   handle(applyReviewCommentDeleted),
-		prdomain.TypeReactionAdded:          handle(applyReactionAdded),
-		prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
-	}
-	for _, more := range []map[eventlog.Type]handler{linkHandlers(), gitObjectHandlers(), branchHandlers(), subscriptionHandlers(), fileViewHandlers(), statusHandlers(), checkHandlers(), checkSuiteHandlers(), ruleHandlers()} {
-		maps.Copy(h, more)
-	}
-	return h
 }
 
 // exec runs a statement that must succeed.

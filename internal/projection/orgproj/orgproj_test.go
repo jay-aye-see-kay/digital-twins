@@ -289,17 +289,23 @@ func (w *world) rebuilt() string {
 	return s
 }
 
+// TestEveryOrgEventTypeIsHandled: every event type the domain owns has a
+// handler, and no other type has. A type two features handle fails New.
 func TestEveryOrgEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
-	payloads := orgdomain.New().Payloads()
-	want := make([]eventlog.Type, 0, len(payloads))
-	for _, p := range payloads {
-		want = append(want, p.EventType())
+	handled := map[eventlog.Type]bool{}
+	for _, typ := range orgproj.New().Types() {
+		handled[typ] = true
 	}
-	slices.Sort(want)
-	if got := orgproj.New().Types(); !slices.Equal(got, want) {
-		t.Errorf("the projection applies %v, orgdomain owns %v", got, want)
+	for _, p := range orgdomain.New().Payloads() {
+		if !handled[p.EventType()] {
+			t.Errorf("no feature handles %s", p.EventType())
+		}
+		delete(handled, p.EventType())
+	}
+	for typ := range handled {
+		t.Errorf("a handler for %s, which the domain doesn't own", typ)
 	}
 }
 

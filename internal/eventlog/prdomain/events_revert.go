@@ -19,6 +19,10 @@ import (
 // TypeCommitReverted is CommitReverted's type.
 const TypeCommitReverted eventlog.Type = "commit_reverted"
 
+func revertPayloads() []eventlog.Payload {
+	return []eventlog.Payload{CommitReverted{}}
+}
+
 // Revert refusals, each wrapped beside the eventlog sentinel that
 // classifies it.
 var (

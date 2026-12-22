@@ -74,6 +74,11 @@ func (a App) NodeID() string {
 	return ids.Node(ids.App, a.ID)
 }
 
+// builtinAppFeature is the App every projection starts with.
+func builtinAppFeature() feature {
+	return feature{Name: "built-in App", Tables: builtinAppRows()}
+}
+
 // builtinAppRows are the statements that put the built-in Apps in a new
 // projection: the App, its bot (sharing its ID, as a registered App's) and
 // its settings. Literal SQL, as the meta row is, since the schema runs

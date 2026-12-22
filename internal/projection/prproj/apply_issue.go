@@ -17,6 +17,94 @@ import (
 // and a pull request share, applied to issues and the tables that hang on it
 // whichever the number is.
 
+// issueFeature is a plain issue's own life, and the facets an issue and a pull
+// request share.
+func issueFeature() feature {
+	return feature{
+		Name:   "issues",
+		Tables: issueTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueOpened:       handle(applyIssueOpened),
+			prdomain.TypeIssueEdited:       handle(applyIssueEdited),
+			prdomain.TypeIssueClosed:       handle(applyIssueClosed),
+			prdomain.TypeIssueReopened:     handle(applyIssueReopened),
+			prdomain.TypeIssueLabeled:      handle(applyIssueLabeled),
+			prdomain.TypeIssueUnlabeled:    handle(applyIssueUnlabeled),
+			prdomain.TypeIssueMilestoned:   handle(applyIssueMilestoned),
+			prdomain.TypeIssueDemilestoned: handle(applyIssueDemilestoned),
+			prdomain.TypeIssueAssigned:     handle(applyIssueAssigned),
+			prdomain.TypeIssueUnassigned:   handle(applyIssueUnassigned),
+			prdomain.TypeIssueLocked:       handle(applyIssueLocked),
+			prdomain.TypeIssueUnlocked:     handle(applyIssueUnlocked),
+		},
+		Bumps: issueBumpRules(),
+	}
+}
+
+// issueBumpRules are the rules for a plain issue's own life, and for the
+// facets an issue and a pull request share: each bumps the issue's
+// updated_at, plain issue or pull request alike. The pull request rows are
+// captured (domain-pull-requests.md updatedAt, as pr_* events before card
+// 089); a plain issue's are captured where issues-rest and new-repos show
+// them, believed (the pull request's rule) elsewhere.
+func issueBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeIssueOpened:       none(projection.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)"),
+		prdomain.TypeIssueEdited:       issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)"),
+		prdomain.TypeIssueClosed:       issue("domain-issues.md updatedAt: issue_closed (issues-rest 054)"),
+		prdomain.TypeIssueReopened:     issue("domain-issues.md updatedAt: issue_reopened (issues-rest 065)"),
+		prdomain.TypeIssueLabeled:      pull(false, "issue_labeled"),
+		prdomain.TypeIssueUnlabeled:    pull(false, "issue_unlabeled"),
+		prdomain.TypeIssueMilestoned:   milestoning(pull(false, "issue_milestoned")),
+		prdomain.TypeIssueDemilestoned: milestoning(pull(false, "issue_demilestoned")),
+		prdomain.TypeIssueAssigned:     assignment(true),
+		prdomain.TypeIssueUnassigned:   assignment(false),
+		prdomain.TypeIssueLocked:       pull(false, "issue_locked"),
+		prdomain.TypeIssueUnlocked:     pull(false, "issue_unlocked"),
+	}
+}
+
+// assignment is the rule for an assignee added or taken off (card 096): it
+// bumps the issue only when it leaves it with its first assignee or with
+// none. Captured: adding two assignees to a closed issue bumped, taking the
+// first of the two off did not, and taking the last off did (issues-rest
+// 176, 178 and 183, and the second version's 516, 518 and 523); a pull
+// request's one assignee, added and taken off, bumped both times
+// (pr-bumps 85 and 93). So a second assignee, and the removal of one while
+// others stay, bump nothing: believed as a rule about the number of
+// assignees (from none to one, one to none); that it is about the first
+// assignee changing, which the captures fit as well, isn't told apart.
+func assignment(added bool) rule {
+	return rule{
+		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: projection.Believed,
+		Source: "domain-issues.md updatedAt: issue_assigned and issue_unassigned (issues-rest 176 to 183, 516 to 523; pr-bumps 85, 93)",
+		rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			pe, ok := p.(prdomain.IssueEvent)
+			if !ok {
+				return nil, fmt.Errorf("%w: %T is not on an issue", ErrPayload, p)
+			}
+			repo, number := pe.Issue()
+			left, err := one[int](ctx, tx, `SELECT COUNT(*) FROM issue_assignees WHERE issue_id =
+				(SELECT id FROM issues WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?))`, number, key(repo))
+			if err != nil {
+				return nil, err
+			}
+			if (added && left != 1) || (!added && left != 0) {
+				return nil, nil
+			}
+			return []bump{pullBump(repo, number)}, nil
+		},
+	}
+}
+
+// milestoning is a rule that also moves the updated_at of the milestone the
+// event takes the issue out of and of the one it puts it in, which
+// setMilestone does when it applies the event (captured, card 095).
+func milestoning(r rule) rule {
+	r.Bumps += " and the milestones it leaves and enters"
+	return r
+}
+
 // pullIsOpen is the condition that pull request row pulls (unaliased) is open:
 // its issue's state.
 const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id AND oi.state = 'open')`

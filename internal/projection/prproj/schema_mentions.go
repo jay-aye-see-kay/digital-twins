@@ -1,5 +1,10 @@
 package prproj
 
+// mentionFeature is card 093's: whom a text mentioned (apply_mentions.go).
+func mentionFeature() feature {
+	return feature{Name: "mentions", Tables: mentionTables()}
+}
+
 // mentionTables are the users issues and pull requests have mentioned (card
 // 093), kept after the text that named them is edited (apply_mentions.go).
 func mentionTables() []string {

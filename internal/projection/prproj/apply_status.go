@@ -51,14 +51,20 @@ func applyStatusPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ev.Seq, repo, p.SHA, string(p.State), p.Context, p.Description, p.TargetURL, creator, ts(ev))
 }
 
-// statusHandlers are card 139's event types' applies.
-func statusHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{prdomain.TypeStatusPosted: handle(applyStatusPosted)}
+// statusFeature is card 139's: commit statuses.
+func statusFeature() feature {
+	return feature{
+		Name:   "commit statuses",
+		Tables: statusTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeStatusPosted: handle(applyStatusPosted),
+		},
+		Bumps: statusBumpRules(),
+	}
 }
 
-// statusBumpRules are card 139's rows of the bump table: a status is on a
-// commit, not on a pull request, and moves nothing (believed:
-// docs/domain-checks.md C9).
+// statusBumpRules are card 139's rules: a status is on a commit, not on a pull
+// request, and moves nothing (believed: docs/domain-checks.md C9).
 func statusBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
 		prdomain.TypeStatusPosted: none(projection.Believed, "domain-checks.md statuses: a status is the commit's (C9)"),

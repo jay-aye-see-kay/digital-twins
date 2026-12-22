@@ -537,16 +537,35 @@ func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx *sql.Tx, 
 	return exec(ctx, tx, `INSERT INTO git_object_events (seq, repo_id, sha) VALUES (?, ?, ?)`, ev.Seq, repoID, objs[len(objs)-1].SHA)
 }
 
-// gitObjectHandlers apply the refs and git objects made directly (cards 107
-// and 108).
-func gitObjectHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeRefCreated:    handle(applyRefCreated),
-		prdomain.TypeRefUpdated:    handle(applyRefUpdated),
-		prdomain.TypeRefDeleted:    handle(applyRefDeleted),
-		prdomain.TypeBlobCreated:   handle(applyGitObject[prdomain.BlobCreated]),
-		prdomain.TypeTreeCreated:   handle(applyGitObject[prdomain.TreeCreated]),
-		prdomain.TypeCommitCreated: handle(applyGitObject[prdomain.CommitCreated]),
-		prdomain.TypeTagCreated:    handle(applyGitObject[prdomain.TagCreated]),
+// gitFeature is the commits a push brings and the objects made directly
+// (card 108).
+func gitFeature() feature {
+	return feature{
+		Name:   "git objects",
+		Tables: gitTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeCommitsPushed: handle(applyCommitsPushed),
+			prdomain.TypeBlobCreated:   handle(applyGitObject[prdomain.BlobCreated]),
+			prdomain.TypeTreeCreated:   handle(applyGitObject[prdomain.TreeCreated]),
+			prdomain.TypeCommitCreated: handle(applyGitObject[prdomain.CommitCreated]),
+			prdomain.TypeTagCreated:    handle(applyGitObject[prdomain.TagCreated]),
+		},
+		Bumps: gitBumpRules(),
+	}
+}
+
+// gitBumpRules: a push bumps the pull requests from its branch; an object made
+// directly, none.
+func gitBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeCommitsPushed: {
+			Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: commits_pushed and a force push; a push to the base is believed not to bump",
+			rows:   rowsOf(func(p prdomain.CommitsPushed) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		},
+		prdomain.TypeBlobCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeTreeCreated:   none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeCommitCreated: none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
+		prdomain.TypeTagCreated:    none(projection.Believed, "domain-git.md objects: an object no ref names moves no branch"),
 	}
 }

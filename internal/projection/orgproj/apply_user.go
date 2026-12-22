@@ -8,6 +8,25 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
+// userFeature is card 067's: a user's profile beyond their account, which
+// user_profile_changed also writes, and their email addresses.
+func userFeature() feature {
+	return feature{
+		Name:   "user profiles",
+		Tables: userTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeUserEmailSet: handle(applyUserEmailSet),
+		},
+		Bumps: userBumpRules(),
+	}
+}
+
+func userBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeUserEmailSet: none("the addresses are the account's settings, not its profile (believed)"),
+	}
+}
+
 // applyProfile records the profile fields of a user_profile_changed that
 // live in profiles (card 067), creating the user's row the first time.
 func applyProfile(ctx context.Context, tx *sql.Tx, p orgdomain.UserProfileChanged) error {

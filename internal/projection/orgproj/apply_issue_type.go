@@ -10,6 +10,30 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// issueTypeFeature is card 090's: an organisation's issue types.
+func issueTypeFeature() feature {
+	return feature{
+		Name:   "issue types",
+		Tables: issueTypeTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeIssueTypeCreated: handle(applyIssueTypeCreated),
+			orgdomain.TypeIssueTypeUpdated: handle(applyIssueTypeUpdated),
+			orgdomain.TypeIssueTypeDeleted: handle(applyIssueTypeDeleted),
+		},
+		Bumps: issueTypeBumpRules(),
+	}
+}
+
+// issueTypeBumpRules: card 090's. An organisation's issue types are rows of
+// their own (believed: nothing captured read the organisation after one).
+func issueTypeBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeIssueTypeCreated: none("an issue type has its own updated_at, not the organisation's (card 090)"),
+		orgdomain.TypeIssueTypeUpdated: none("an issue type has its own updated_at (card 090)"),
+		orgdomain.TypeIssueTypeDeleted: none("an issue type is not the organisation's profile (card 090)"),
+	}
+}
+
 // defaultIssueTypesAfter is how long after an organisation GitHub's default
 // issue types are made (captured once: issues-rest, the lab organisation
 // created at 11:31:45 and its types at 11:31:47). The twin's exist as soon

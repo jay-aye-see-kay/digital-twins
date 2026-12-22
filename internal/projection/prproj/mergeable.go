@@ -248,3 +248,32 @@ func testRebase(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedP
 // argument) of a repository (its second, a key): what a push to the branch
 // moves, in the repository itself or, for a fork, in its base.
 const headPullsWhere = pullIsOpen + ` AND head_branch = ? AND head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+
+// testMergeFeature is the test merges the mergeable system makes.
+func testMergeFeature() feature {
+	return feature{Name: "test merges", Tables: testMergeTables()}
+}
+
+func testMergeTables() []string {
+	return []string{
+		// GitHub's test merges (refs/pull/N/merge): commits on no branch, so
+		// not in git_commits, which holds what the domain's index holds. Its
+		// tree is the merged files', which aren't kept: a read makes the
+		// commit again from its parents and these fields (read_testmerge.go).
+		`CREATE TABLE test_merges (
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL,
+		tree_sha TEXT NOT NULL,
+		message TEXT NOT NULL,
+		author_name TEXT NOT NULL,
+		author_email TEXT NOT NULL,
+		authored_at TEXT NOT NULL,
+		committer_name TEXT NOT NULL,
+		committer_email TEXT NOT NULL,
+		committed_at TEXT NOT NULL,
+		base_sha TEXT NOT NULL,
+		head_sha TEXT NOT NULL,
+		PRIMARY KEY (repo_id, sha)
+	) STRICT, WITHOUT ROWID`,
+	}
+}

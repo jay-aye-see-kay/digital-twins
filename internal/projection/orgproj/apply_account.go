@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -13,6 +14,42 @@ import (
 
 // The apply functions record an event's direct effect. updated_at is not set
 // here beyond creation: the updated_at system bumps it (bump.go).
+
+// accountFeature is users and organisations: the accounts, their settings and
+// plans.
+func accountFeature() feature {
+	return feature{
+		Name:   "accounts",
+		Tables: slices.Concat(accountTables(), orgTables()),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeUserCreated:        handle(applyUserCreated),
+			orgdomain.TypeUserProfileChanged: handle(applyUserProfileChanged),
+			orgdomain.TypeUserTwoFactorSet:   handle(applyUserTwoFactorSet),
+			orgdomain.TypeUserFlagged:        handle(applyUserFlagged),
+			orgdomain.TypeOrgCreated:         handle(applyOrgCreated),
+			orgdomain.TypeOrgProfileChanged:  handle(applyOrgProfileChanged),
+			orgdomain.TypeOrgSettingChanged:  handle(applyOrgSettingChanged),
+			orgdomain.TypeOrgPlanSet:         handle(applyOrgPlanSet),
+		},
+		Bumps: accountBumpRules(),
+	}
+}
+
+func accountBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeUserCreated: none("creation sets it"),
+		orgdomain.TypeUserProfileChanged: on("the user", "domain.md Actor",
+			func(p orgdomain.UserProfileChanged) bump { return actorBump(p.Login) }),
+		orgdomain.TypeUserTwoFactorSet: none("security settings, not the profile (believed)"),
+		orgdomain.TypeUserFlagged:      none("GitHub's decision about the account, not its profile (believed)"),
+		orgdomain.TypeOrgCreated:       none("creation sets it"),
+		orgdomain.TypeOrgProfileChanged: on("the organisation", "domain.md Organisation: profile changed",
+			func(p orgdomain.OrgProfileChanged) bump { return actorBump(p.Org) }),
+		orgdomain.TypeOrgSettingChanged: on("the organisation", "domain.md Organisation: setting changed",
+			func(p orgdomain.OrgSettingChanged) bump { return actorBump(p.Org) }),
+		orgdomain.TypeOrgPlanSet: none("billing, not the profile; the harness sets it"),
+	}
+}
 
 const insertActor = `INSERT INTO actors (id, kind, login, login_key, name, description, email, location, created_at, updated_at)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

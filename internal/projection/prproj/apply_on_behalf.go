@@ -23,6 +23,11 @@ import (
 // asked (reviewwrite.TeamAsked: whether it ends the team's request isn't
 // modelled), so only a seeded review has teams here.
 
+// onBehalfFeature is card 130b's: the teams a review was made for.
+func onBehalfFeature() feature {
+	return feature{Name: "reviews on behalf of teams", Tables: onBehalfTables()}
+}
+
 // onBehalfTables are the teams of each submitted review.
 func onBehalfTables() []string {
 	return []string{

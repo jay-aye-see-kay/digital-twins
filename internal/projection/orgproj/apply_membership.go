@@ -11,6 +11,43 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// membershipFeature is who is in an organisation and who is invited. The
+// memberships are with the organisations (orgTables).
+func membershipFeature() feature {
+	return feature{
+		Name:   "memberships",
+		Tables: invitationTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeMemberInvited:                        handle(applyMemberInvited),
+			orgdomain.TypeInvitationAccepted:                   handle(applyInvitationAccepted),
+			orgdomain.TypeMemberRoleChanged:                    handle(applyMemberRoleChanged),
+			orgdomain.TypeMembershipPublicised:                 handle(applyMembershipPublicised),
+			orgdomain.TypeMembershipConcealed:                  handle(applyMembershipConcealed),
+			orgdomain.TypeMemberRemoved:                        handle(applyMemberRemoved),
+			orgdomain.TypeOrgInvitationCancelled:               handle(applyOrgInvitationCancelled),
+			orgdomain.TypeMemberConvertedToOutsideCollaborator: handle(applyMemberConvertedToOutsideCollaborator),
+			orgdomain.TypeOutsideCollaboratorRemoved:           handle(applyOutsideCollaboratorRemoved),
+			orgdomain.TypeInvitationLimitsSet:                  handle(applyInvitationLimitsSet),
+		},
+		Bumps: membershipBumpRules(),
+	}
+}
+
+func membershipBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeMemberInvited:                        none("open: domain.md question 8"),
+		orgdomain.TypeInvitationAccepted:                   none("open: domain.md question 8"),
+		orgdomain.TypeMemberRoleChanged:                    none("open: domain.md question 8"),
+		orgdomain.TypeMembershipPublicised:                 none("open: domain.md question 8"),
+		orgdomain.TypeMembershipConcealed:                  none("open: domain.md question 8"),
+		orgdomain.TypeMemberRemoved:                        none("open: domain.md question 8"),
+		orgdomain.TypeOrgInvitationCancelled:               none("open: domain.md question 8"),
+		orgdomain.TypeMemberConvertedToOutsideCollaborator: none("open: domain.md question 8"),
+		orgdomain.TypeOutsideCollaboratorRemoved:           none("open: domain.md question 8; a collaborator's removal bumps nothing"),
+		orgdomain.TypeInvitationLimitsSet:                  none("the harness's setting, not GitHub's"),
+	}
+}
+
 const (
 	orgID  = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization')`
 	userID = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`

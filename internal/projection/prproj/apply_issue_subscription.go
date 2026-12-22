@@ -69,14 +69,19 @@ func applyIssueSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		id, user, string(p.State), ts(ev))
 }
 
-// subscriptionHandlers are card 101's event type's applies.
-func subscriptionHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeIssueSubscriptionSet: handle(applyIssueSubscriptionSet),
+// subscriptionFeature is card 101's: a viewer's subscription to a thread.
+func subscriptionFeature() feature {
+	return feature{
+		Name:   "thread subscriptions",
+		Tables: subscriptionTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueSubscriptionSet: handle(applyIssueSubscriptionSet),
+		},
+		Bumps: subscriptionBumpRules(),
 	}
 }
 
-// subscriptionBumpRules are card 101's rows of the bump table: a thread
+// subscriptionBumpRules are card 101's rules: a thread
 // subscription moves nothing (believed: no capture shows one moving an
 // updated_at, and a repository's watch doesn't bump the repository's).
 func subscriptionBumpRules() map[eventlog.Type]rule {

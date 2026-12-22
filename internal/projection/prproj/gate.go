@@ -30,6 +30,12 @@ import (
 // the clock moves on. The refusal's words, which do differ, are read at the
 // merge (Reader.MergeGate).
 
+// gateFeature is card 145's: what the checks_gate system keeps on a pull
+// request.
+func gateFeature() feature {
+	return feature{Name: "checks gate", Tables: gateTables()}
+}
+
 // gateTables are the pulls columns the gate keeps, with their before_
 // columns for the push lag (lag.go).
 func gateTables() []string {

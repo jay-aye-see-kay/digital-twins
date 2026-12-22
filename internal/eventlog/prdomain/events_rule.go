@@ -20,6 +20,10 @@ import (
 // checks.
 const TypeBranchChecksRuleSet eventlog.Type = "branch_checks_rule_set"
 
+func rulePayloads() []eventlog.Payload {
+	return []eventlog.Payload{BranchChecksRuleSet{}}
+}
+
 // MaxRequiredChecks is how many contexts one rule may require. GitHub
 // documents no cap the twin can cite; it refuses more than this by name
 // (ErrBranchRuleUnmodelled) rather than guess one.

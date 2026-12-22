@@ -14,6 +14,10 @@ const (
 	TypeUserStatusChanged      eventlog.Type = "user_status_changed"
 )
 
+func profilePayloads() []eventlog.Payload {
+	return []eventlog.Payload{UserEmailVisibilitySet{}, UserStatusChanged{}}
+}
+
 // UserEmailVisibilitySet is a user making their primary email address public
 // or private (REST's PATCH /user/email/visibility). The user must have a
 // primary address (UserEmailSet). What it does beyond GET /user/emails'

@@ -71,15 +71,20 @@ func applyFileUnviewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 	return exec(ctx, tx, `DELETE FROM pull_file_views WHERE pull_id = ? AND user_id = ? AND path = ?`, id, user, p.Path)
 }
 
-// fileViewHandlers are card 125's event types' applies.
-func fileViewHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypePRFileViewed:   handle(applyFileViewed),
-		prdomain.TypePRFileUnviewed: handle(applyFileUnviewed),
+// fileViewFeature is card 125's: the files a reader marked viewed.
+func fileViewFeature() feature {
+	return feature{
+		Name:   "file views",
+		Tables: fileViewTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypePRFileViewed:   handle(applyFileViewed),
+			prdomain.TypePRFileUnviewed: handle(applyFileUnviewed),
+		},
+		Bumps: fileViewBumpRules(),
 	}
 }
 
-// fileViewBumpRules are card 125's rows of the bump table: a file's viewed
+// fileViewBumpRules are card 125's rules: a file's viewed
 // mark is the reader's own and moves nothing (believed: no capture shows
 // one; it isn't a change to the pull request).
 func fileViewBumpRules() map[eventlog.Type]rule {

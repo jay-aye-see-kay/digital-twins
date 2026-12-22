@@ -12,6 +12,23 @@ import (
 
 // The applies of card 068's events: follows, SSH keys and social accounts.
 
+// socialFeature is card 068's: follows, SSH keys and social accounts.
+func socialFeature() feature {
+	return feature{
+		Name:   "social",
+		Tables: socialTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeUserFollowed:         handle(applyUserFollowed),
+			orgdomain.TypeUserUnfollowed:       handle(applyUserUnfollowed),
+			orgdomain.TypeSSHKeyAdded:          handle(applySSHKeyAdded),
+			orgdomain.TypeSSHKeyRemoved:        handle(applySSHKeyRemoved),
+			orgdomain.TypeSocialAccountAdded:   handle(applySocialAccountAdded),
+			orgdomain.TypeSocialAccountRemoved: handle(applySocialAccountRemoved),
+		},
+		Bumps: socialBumpRules(),
+	}
+}
+
 const (
 	userByLogin    = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`
 	accountByLogin = `(SELECT id FROM actors WHERE login_key = ? AND kind IN ('User', 'Organization'))`

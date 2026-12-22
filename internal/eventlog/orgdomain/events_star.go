@@ -15,6 +15,10 @@ const (
 	TypeRepoSubscriptionSet eventlog.Type = "repo_subscription_set"
 )
 
+func starPayloads() []eventlog.Payload {
+	return []eventlog.Payload{RepoStarred{}, RepoUnstarred{}, RepoSubscriptionSet{}}
+}
+
 // Subscription is a user's watch on a repository: watching it (all
 // activity), ignoring it, or neither (the subscription removed). GitHub's
 // notification settings also have "participating" (no subscription) and

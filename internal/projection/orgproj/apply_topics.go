@@ -9,6 +9,27 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
+// topicFeature is card 074's: repositories' topics.
+func topicFeature() feature {
+	return feature{
+		Name:   "topics",
+		Tables: topicTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeRepoTopicsReplaced: handle(applyRepoTopicsReplaced),
+		},
+		Bumps: topicBumpRules(),
+	}
+}
+
+func topicBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		// A guess, like the settings: topics are edited beside the
+		// description in GitHub's UI.
+		orgdomain.TypeRepoTopicsReplaced: on("the repository", "domain.md Repository (topics, beside the description in GitHub's UI)",
+			func(p orgdomain.RepoTopicsReplaced) bump { return repoBump(p.Repo) }),
+	}
+}
+
 // applyRepoTopicsReplaced makes the repository's topics the event's names, in
 // order (card 074). A topic is GitHub's, not the repository's: the first
 // event to name one creates it (its ID the event's i'th child), and it stays

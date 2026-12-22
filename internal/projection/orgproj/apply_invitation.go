@@ -7,10 +7,39 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Repository invitations (card 036): a pending row until the invitee accepts,
 // which turns it into a collaborations row, or it is removed.
+
+// repoInvitationFeature is card 036's: invitations to collaborate.
+func repoInvitationFeature() feature {
+	return feature{
+		Name:   "repository invitations",
+		Tables: repoInvitationTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeCollaboratorInvited:            handle(applyCollaboratorInvited),
+			orgdomain.TypeCollaboratorInvitationAccepted: handle(applyCollaboratorInvitationAccepted),
+			orgdomain.TypeCollaboratorInvitationRemoved:  handle(applyCollaboratorInvitationRemoved),
+			orgdomain.TypeCollaboratorInvitationChanged:  handle(applyCollaboratorInvitationChanged),
+			orgdomain.TypeCollaboratorInvitationDeclined: handle(applyCollaboratorInvitationDeclined),
+		},
+		Bumps: repoInvitationBumpRules(),
+	}
+}
+
+func repoInvitationBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		// Captured (org-reads): neither the repository's nor the organisation's
+		// updated_at moved through charlie's invitation and acceptance.
+		orgdomain.TypeCollaboratorInvited:            {Bumps: bumpsNothing, Status: projection.Captured, Source: "org-reads"},
+		orgdomain.TypeCollaboratorInvitationAccepted: {Bumps: bumpsNothing, Status: projection.Captured, Source: "org-reads"},
+		orgdomain.TypeCollaboratorInvitationRemoved:  none("open: domain.md question 8"),
+		orgdomain.TypeCollaboratorInvitationChanged:  none("open: domain.md question 8"),
+		orgdomain.TypeCollaboratorInvitationDeclined: none("open: domain.md question 8"),
+	}
+}
 
 func applyCollaboratorInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.CollaboratorInvited) error {
 	return execOne(ctx, tx, `INSERT INTO repo_invitations (id, repo_id, invitee_id, inviter_id, permission, created_at)

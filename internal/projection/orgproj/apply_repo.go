@@ -12,6 +12,49 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// repoFeature is repositories and who is given access to them.
+func repoFeature() feature {
+	return feature{
+		Name:   "repositories",
+		Tables: repoTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeRepoCreated:                   handle(applyRepoCreated),
+			orgdomain.TypeRepoForked:                    handle(applyRepoForked),
+			orgdomain.TypeRepoGenerated:                 handle(applyRepoGenerated),
+			orgdomain.TypeRepoDeleted:                   handle(applyRepoDeleted),
+			orgdomain.TypeRepoSettingsChanged:           handle(applyRepoSettingsChanged),
+			orgdomain.TypeRepoVisibilityChanged:         handle(applyRepoVisibilityChanged),
+			orgdomain.TypeRepoArchived:                  handle(applyRepoArchived),
+			orgdomain.TypeRepoUnarchived:                handle(applyRepoUnarchived),
+			orgdomain.TypeCollaboratorAdded:             handle(applyCollaboratorAdded),
+			orgdomain.TypeCollaboratorPermissionChanged: handle(applyCollaboratorPermissionChanged),
+			orgdomain.TypeCollaboratorRemoved:           handle(applyCollaboratorRemoved),
+		},
+		Bumps: repoBumpRules(),
+	}
+}
+
+func repoBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeRepoCreated:   none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoForked:    none("creation sets it"),
+		orgdomain.TypeRepoGenerated: none("creation sets it"),
+		orgdomain.TypeRepoDeleted:   none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoSettingsChanged: on("the repository", "domain.md Repository: settings changed",
+			func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) }),
+		// A guess: visibility and archiving are settings in GitHub's UI.
+		orgdomain.TypeRepoVisibilityChanged: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+			func(p orgdomain.RepoVisibilityChanged) bump { return repoBump(p.Repo) }),
+		orgdomain.TypeRepoArchived: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+			func(p orgdomain.RepoArchived) bump { return repoBump(p.Repo) }),
+		orgdomain.TypeRepoUnarchived: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+			func(p orgdomain.RepoUnarchived) bump { return repoBump(p.Repo) }),
+		orgdomain.TypeCollaboratorAdded:             none("open: domain.md question 8"),
+		orgdomain.TypeCollaboratorPermissionChanged: none("open: domain.md question 8"),
+		orgdomain.TypeCollaboratorRemoved:           none("open: domain.md question 8; the star it takes back bumps nothing either"),
+	}
+}
+
 const (
 	ownerID = `(SELECT id FROM actors WHERE login_key = ? AND kind IN ('User', 'Organization'))`
 	repoID  = `(SELECT id FROM repos WHERE full_name_key = ?)`
@@ -223,7 +266,7 @@ func applyCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 // from the apply of commits_pushed (and of a merge, which moves a branch), so
 // the rule stays beside the schema (docs/projection.md "Who owns
 // repos.pushed_at and is_empty"). Whether a push also bumps updated_at is open
-// (question 4 in docs/domain.md) and would be a row in bumpRules.
+// (question 4 in docs/domain.md) and would be a bump rule.
 //
 // It sets pushed_at, not the maximum: at is never before the set-up moment
 // pushed_at starts at, because the domain refuses a push before it

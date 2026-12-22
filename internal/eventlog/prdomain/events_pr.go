@@ -23,6 +23,13 @@ const (
 	TypeHeadRefDeleted         eventlog.Type = "head_ref_deleted"
 )
 
+func prPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		PROpened{}, PREdited{}, PRClosed{}, PRReopened{}, PRMerged{}, PRReadyForReview{}, PRConvertedToDraft{}, PRReviewRequested{},
+		PRReviewRequestRemoved{}, HeadRefDeleted{},
+	}
+}
+
 // PROpened is someone opening a pull request from a branch into another. The
 // head is a branch of the repository itself, or of HeadRepo: a fork in the
 // same fork network (REST's head "owner:branch"; captured 2026-12-02, forks).

@@ -109,17 +109,23 @@ func applyCheckSuitePreferencesSet(ctx context.Context, tx *sql.Tx, _ eventlog.E
 	return nil
 }
 
-// checkSuiteHandlers are card 141's event types' applies.
-func checkSuiteHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		prdomain.TypeCheckSuiteCreated:        handle(applyCheckSuiteCreated),
-		prdomain.TypeCheckSuiteRerequested:    handle(applyCheckSuiteRerequested),
-		prdomain.TypeCheckRunRerequested:      handle(applyCheckRunRerequested),
-		prdomain.TypeCheckSuitePreferencesSet: handle(applyCheckSuitePreferencesSet),
+// checkSuiteFeature is card 141's: the suites asked for or made by a push, and
+// which Apps get one.
+func checkSuiteFeature() feature {
+	return feature{
+		Name:   "check suites",
+		Tables: checkSuiteTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeCheckSuiteCreated:        handle(applyCheckSuiteCreated),
+			prdomain.TypeCheckSuiteRerequested:    handle(applyCheckSuiteRerequested),
+			prdomain.TypeCheckRunRerequested:      handle(applyCheckRunRerequested),
+			prdomain.TypeCheckSuitePreferencesSet: handle(applyCheckSuitePreferencesSet),
+		},
+		Bumps: checkSuiteBumpRules(),
 	}
 }
 
-// checkSuiteBumpRules are card 141's rows of the bump table: suites and
+// checkSuiteBumpRules are card 141's rules: suites and
 // preferences are a commit's and a repository's, not a pull request's
 // (believed: docs/domain-checks.md C9).
 func checkSuiteBumpRules() map[eventlog.Type]rule {

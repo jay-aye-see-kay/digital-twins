@@ -133,6 +133,11 @@ func runClosingRefs(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return nil
 }
 
+// closingFeature is card 130b's: the issues a pull request's body closes.
+func closingFeature() feature {
+	return feature{Name: "closing references", Tables: closingTables()}
+}
+
 // closingTables are the closing references (card 130b): one row per pull
 // request and issue its body links, pos the reference's place in the body.
 func closingTables() []string {

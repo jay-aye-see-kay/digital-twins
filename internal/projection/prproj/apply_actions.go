@@ -15,6 +15,12 @@ import (
 // check runs in it, whose steps are check_steps. Believed, as prdomain's
 // rules are (docs/domain-checks.md).
 
+// actionsFeature is card 146's: the workflow runs and steps that check events
+// from GitHub Actions bring.
+func actionsFeature() feature {
+	return feature{Name: "Actions", Tables: actionsTables()}
+}
+
 func actionsTables() []string {
 	return []string{
 		// A repository's workflows, by path, as Actions' runs named them.

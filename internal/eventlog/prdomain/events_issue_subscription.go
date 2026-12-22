@@ -12,6 +12,10 @@ import (
 // (updateSubscription on an Issue, card 101).
 const TypeIssueSubscriptionSet eventlog.Type = "issue_subscription_set"
 
+func issueSubscriptionPayloads() []eventlog.Payload {
+	return []eventlog.Payload{IssueSubscriptionSet{}}
+}
+
 // IssueSubscriptionSet is a user subscribing to or ignoring an issue's or a
 // pull request's conversation, or removing their subscription, on an issue
 // they can read.

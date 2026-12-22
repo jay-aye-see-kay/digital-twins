@@ -4,12 +4,88 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
+
+// commentFeature is what is said on an issue or a pull request: comments,
+// reviews, their threads and reactions.
+func commentFeature() feature {
+	return feature{
+		Name:   "comments and reviews",
+		Tables: slices.Concat(conversationTables(), reviewTables(), reactionTables()),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueCommentPosted:     handle(applyIssueCommentPosted),
+			prdomain.TypeIssueCommentEdited:     handle(applyIssueCommentEdited),
+			prdomain.TypeIssueCommentDeleted:    handle(applyIssueCommentDeleted),
+			prdomain.TypeReviewSubmitted:        handle(applyReviewSubmitted),
+			prdomain.TypeReviewStarted:          handle(applyReviewStarted),
+			prdomain.TypeReviewDeleted:          handle(applyReviewDeleted),
+			prdomain.TypeReviewCommentDrafted:   handle(applyReviewCommentDrafted),
+			prdomain.TypeReviewDismissed:        handle(applyReviewDismissed),
+			prdomain.TypeReviewEdited:           handle(applyReviewEdited),
+			prdomain.TypeReviewThreadResolved:   handle(applyThreadResolved),
+			prdomain.TypeReviewThreadUnresolved: handle(applyThreadUnresolved),
+			prdomain.TypeReviewCommentEdited:    handle(applyReviewCommentEdited),
+			prdomain.TypeReviewCommentDeleted:   handle(applyReviewCommentDeleted),
+			prdomain.TypeReactionAdded:          handle(applyReactionAdded),
+			prdomain.TypeReactionRemoved:        handle(applyReactionRemoved),
+		},
+		Bumps: commentBumpRules(),
+	}
+}
+
+// commentBumpRules are the rules for comments, reviews, threads and
+// reactions.
+func commentBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeIssueCommentPosted: pull(false, "issue_comment_posted, on an open, closed or merged pull request"),
+		prdomain.TypeIssueCommentEdited: {
+			Bumps: "the pull request and the comment", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: issue_comment_edited; the comment's own is its last edit",
+			rows: rowsOf(func(p prdomain.IssueCommentEdited) []bump {
+				return []bump{pullBump(p.Repo, p.Number), {query: bumpIssueComment, args: []any{p.Comment}}}
+			}),
+		},
+		prdomain.TypeIssueCommentDeleted: pull(false, "issue_comment_deleted"),
+		prdomain.TypeReviewSubmitted:     pull(true, "review_submitted, any state, and a reply in a thread"),
+		prdomain.TypeReviewStarted:       none(projection.Captured, "domain-pull-requests.md updatedAt: review_started (a pending review, 12 s)"),
+		prdomain.TypeReviewDeleted:       none(projection.Captured, "domain-pull-requests.md updatedAt: review_deleted (a pending review, 13 s)"),
+		// Card 122b. Believed: a comment added to a pending review bumps
+		// nothing, as starting one doesn't (captured); no capture adds one.
+		prdomain.TypeReviewCommentDrafted: none(projection.Believed, "domain-pull-requests.md updatedAt: review_comment_drafted (believed, as review_started)"),
+		prdomain.TypeReviewDismissed: {
+			Bumps: "the pull request (delayed) and the review", Delayed: true, Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: review_dismissed; the review's updatedAt becomes the dismissal's time",
+			rows: rowsOf(func(p prdomain.ReviewDismissed) []bump {
+				return []bump{pullBump(p.Repo, p.Number), {query: bumpReview, args: []any{p.Review}}}
+			}),
+		},
+		prdomain.TypeReviewEdited: {
+			Bumps: "the pull request (delayed) and the review", Delayed: true, Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: review_edited (03:52:04, read at 03:52:10: the review's updatedAt was the edit's; the pull request's moved to it by 03:52:17)",
+			rows: rowsOf(func(p prdomain.ReviewEdited) []bump {
+				return []bump{pullBump(p.Repo, p.Number), {query: bumpReview, args: []any{p.Review}}}
+			}),
+		},
+		prdomain.TypeReviewThreadResolved:   none(projection.Captured, "domain-pull-requests.md updatedAt: review_thread_resolved (30 s)"),
+		prdomain.TypeReviewThreadUnresolved: none(projection.Captured, "domain-pull-requests.md updatedAt: review_thread_unresolved (14 s)"),
+		prdomain.TypeReviewCommentEdited: {
+			Bumps: "the comment, not the pull request", Status: projection.Captured,
+			Source: "domain-pull-requests.md updatedAt: review_comment_edited (no bump, 30 s); the comment's own is its last edit",
+			rows: rowsOf(func(p prdomain.ReviewCommentEdited) []bump {
+				return []bump{{query: bumpReviewComment, args: []any{p.Comment}}}
+			}),
+		},
+		prdomain.TypeReviewCommentDeleted: pull(true, "review_comment_deleted"),
+		prdomain.TypeReactionAdded:        none(projection.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
+		prdomain.TypeReactionRemoved:      none(projection.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
+	}
+}
 
 func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentPosted) error {
 	issue, err := issueIDOf(ctx, tx, p.Repo, p.Number)
@@ -28,7 +104,7 @@ func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 }
 
 // applyIssueCommentEdited changes the body; the comment's updated_at is
-// bumpRules'.
+// its bump rule's.
 func applyIssueCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
@@ -279,7 +355,7 @@ func applyThreadUnresolved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p 
 }
 
 // applyReviewCommentEdited changes the body; the comment's updated_at is
-// bumpRules'.
+// its bump rule's.
 func applyReviewCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewCommentEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
@@ -291,7 +367,7 @@ func applyReviewCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 	return recordEditOf(ctx, tx, ev, editOfReviewComment, p.Comment)
 }
 
-// applyReviewEdited changes a review's body; its updated_at is bumpRules'.
+// applyReviewEdited changes a review's body; its updated_at is its bump rule's.
 func applyReviewEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {

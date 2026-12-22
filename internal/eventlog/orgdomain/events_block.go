@@ -14,6 +14,10 @@ const (
 	TypeUserUnblocked eventlog.Type = "user_unblocked"
 )
 
+func blockPayloads() []eventlog.Payload {
+	return []eventlog.Payload{UserBlocked{}, UserUnblocked{}}
+}
+
 // ErrBlocked marks a refusal because of a block: wrapped beside
 // eventlog.ErrInvalid, so an operation that maps ErrInvalid answers it, and
 // one that wants GitHub's own wording for a block can tell it apart with

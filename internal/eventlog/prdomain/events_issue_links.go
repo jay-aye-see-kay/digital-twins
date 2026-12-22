@@ -21,6 +21,10 @@ const (
 	TypeIssueUnpinned         eventlog.Type = "issue_unpinned"
 )
 
+func issueLinksPayloads() []eventlog.Payload {
+	return []eventlog.Payload{SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{}}
+}
+
 // GitHub's documented limits, believed until a capture hits one.
 const (
 	maxSubIssues           = 100

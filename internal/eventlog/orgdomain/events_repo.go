@@ -23,6 +23,13 @@ const (
 	TypeCollaboratorRemoved           eventlog.Type = "collaborator_removed"
 )
 
+func repoPayloads() []eventlog.Payload {
+	return []eventlog.Payload{
+		RepoCreated{}, RepoSettingsChanged{}, RepoVisibilityChanged{}, RepoArchived{}, RepoUnarchived{}, RepoForked{}, RepoDeleted{},
+		RepoGenerated{}, CollaboratorAdded{}, CollaboratorPermissionChanged{}, CollaboratorRemoved{},
+	}
+}
+
 // RepoCreated is a user creating a repository, in their own account or an
 // organisation's. In an organisation the actor must be an owner, or a member
 // if the organisation lets members create repositories. Commits pushed are a

@@ -27,33 +27,54 @@ import (
 var ErrPayload = errors.New("unexpected payload type")
 
 // Module is the organisation domain's projection module. Create one with New.
-type Module struct {
-	handlers map[eventlog.Type]handler
-	bumps    map[eventlog.Type]rule // bump.go's table
-}
+type Module struct{ wiring projection.Wiring[rule] }
 
 var _ projection.Module = (*Module)(nil)
 
-// New returns the organisation domain's module.
+// New returns the organisation domain's module. It panics on features that
+// don't fit together (projection.Wire), a mistake in this package that no
+// input makes.
 func New() *Module {
-	h := handlers()
-	maps.Copy(h, teamHandlers())
-	maps.Copy(h, profileHandlers())
-	return &Module{handlers: h, bumps: bumpRules()}
+	w, err := projection.Wire(features())
+	if err != nil {
+		panic(fmt.Errorf("orgproj: %w", err))
+	}
+	return &Module{wiring: w}
+}
+
+// features are the module's features, in the order their tables are made: a
+// feature comes after the ones whose tables its own reference. A new feature
+// is a line here.
+func features() []feature {
+	return []feature{
+		accountFeature(),
+		userFeature(),
+		socialFeature(),
+		profileFeature(),
+		repoFeature(),
+		repoInvitationFeature(),
+		topicFeature(),
+		appFeature(),
+		tokenFeature(),
+		teamFeature(),
+		membershipFeature(),
+		blockFeature(),
+		issueTypeFeature(),
+		starFeature(),
+		accessFeature(),
+		builtinAppFeature(),
+	}
 }
 
 // Name implements projection.Module.
 func (*Module) Name() string { return "org" }
 
 // Types implements projection.Module: every event type of orgdomain.
-func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.handlers)) }
-
-// Schema implements projection.Module.
-func (*Module) Schema() []string { return schema() }
+func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.wiring.Handlers)) }
 
 // Apply implements projection.Module.
 func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	h, ok := m.handlers[ev.Type()]
+	h, ok := m.wiring.Handlers[ev.Type()]
 	if !ok {
 		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
 	}
@@ -65,23 +86,27 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //
 //  1. org_counts: repository and seat counts, from the rows just written.
 //  2. permissions: every actor's effective permission on every repository.
-//  3. updated_at: bumps, by the table in bump.go (one rule per event type).
+//  3. updated_at: bumps, by the features' bump rules (bump.go).
 //  4. star_index: the search index's star counts (apply_star.go).
 //
 // The pull request module has its own bump table and systems. See
 // docs/projection.md.
 func (m *Module) Systems() []projection.System {
-	own := func(ev eventlog.Event) bool { _, ok := m.handlers[ev.Type()]; return ok }
+	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
 	return []projection.System{
 		{Name: "org_counts", Run: ifOwn(own, runOrgCounts)},
 		{Name: "permissions", Run: ifOwn(own, runPermissions)},
-		{Name: "updated_at", Run: runBumps(m.bumps)},
+		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
 		{Name: "star_index", Run: ifOwn(own, runStarIndex)},
 	}
 }
 
+// feature is one part of the domain: its event types' applies and bump rules,
+// and its tables.
+type feature = projection.Feature[rule]
+
 // handler applies one event type.
-type handler func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
+type handler = projection.Handler
 
 // handle adapts a typed apply function to a handler.
 func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) handler {
@@ -91,70 +116,6 @@ func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev event
 			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
 		}
 		return f(ctx, tx, ev, p)
-	}
-}
-
-// handlers, with teamHandlers, have one entry for every event type orgdomain
-// owns; a test checks them against orgdomain's Payloads.
-func handlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		orgdomain.TypeUserCreated:                          handle(applyUserCreated),
-		orgdomain.TypeUserProfileChanged:                   handle(applyUserProfileChanged),
-		orgdomain.TypeUserTwoFactorSet:                     handle(applyUserTwoFactorSet),
-		orgdomain.TypeUserFlagged:                          handle(applyUserFlagged),
-		orgdomain.TypeUserEmailSet:                         handle(applyUserEmailSet),
-		orgdomain.TypeOrgCreated:                           handle(applyOrgCreated),
-		orgdomain.TypeOrgProfileChanged:                    handle(applyOrgProfileChanged),
-		orgdomain.TypeOrgSettingChanged:                    handle(applyOrgSettingChanged),
-		orgdomain.TypeOrgPlanSet:                           handle(applyOrgPlanSet),
-		orgdomain.TypeMemberInvited:                        handle(applyMemberInvited),
-		orgdomain.TypeInvitationAccepted:                   handle(applyInvitationAccepted),
-		orgdomain.TypeMemberRoleChanged:                    handle(applyMemberRoleChanged),
-		orgdomain.TypeMembershipPublicised:                 handle(applyMembershipPublicised),
-		orgdomain.TypeMembershipConcealed:                  handle(applyMembershipConcealed),
-		orgdomain.TypeMemberRemoved:                        handle(applyMemberRemoved),
-		orgdomain.TypeOrgInvitationCancelled:               handle(applyOrgInvitationCancelled),
-		orgdomain.TypeMemberConvertedToOutsideCollaborator: handle(applyMemberConvertedToOutsideCollaborator),
-		orgdomain.TypeOutsideCollaboratorRemoved:           handle(applyOutsideCollaboratorRemoved),
-		orgdomain.TypeInvitationLimitsSet:                  handle(applyInvitationLimitsSet),
-		orgdomain.TypeRepoCreated:                          handle(applyRepoCreated),
-		orgdomain.TypeRepoSettingsChanged:                  handle(applyRepoSettingsChanged),
-		orgdomain.TypeRepoVisibilityChanged:                handle(applyRepoVisibilityChanged),
-		orgdomain.TypeRepoArchived:                         handle(applyRepoArchived),
-		orgdomain.TypeRepoUnarchived:                       handle(applyRepoUnarchived),
-		orgdomain.TypeRepoForked:                           handle(applyRepoForked),
-		orgdomain.TypeRepoGenerated:                        handle(applyRepoGenerated),
-		orgdomain.TypeRepoDeleted:                          handle(applyRepoDeleted),
-		orgdomain.TypeRepoTopicsReplaced:                   handle(applyRepoTopicsReplaced),
-		orgdomain.TypeCollaboratorAdded:                    handle(applyCollaboratorAdded),
-		orgdomain.TypeCollaboratorPermissionChanged:        handle(applyCollaboratorPermissionChanged),
-		orgdomain.TypeCollaboratorRemoved:                  handle(applyCollaboratorRemoved),
-		orgdomain.TypeCollaboratorInvited:                  handle(applyCollaboratorInvited),
-		orgdomain.TypeCollaboratorInvitationAccepted:       handle(applyCollaboratorInvitationAccepted),
-		orgdomain.TypeCollaboratorInvitationRemoved:        handle(applyCollaboratorInvitationRemoved),
-		orgdomain.TypeCollaboratorInvitationChanged:        handle(applyCollaboratorInvitationChanged),
-		orgdomain.TypeCollaboratorInvitationDeclined:       handle(applyCollaboratorInvitationDeclined),
-		orgdomain.TypeAppRegistered:                        handle(applyAppRegistered),
-		orgdomain.TypeAppInstalled:                         handle(applyAppInstalled),
-		orgdomain.TypeAppInstallationChanged:               handle(applyAppInstallationChanged),
-		orgdomain.TypeAppPermissionsChanged:                handle(applyAppPermissionsChanged),
-		orgdomain.TypeAppUninstalled:                       handle(applyAppUninstalled),
-		orgdomain.TypeTokenIssued:                          handle(applyTokenIssued),
-		orgdomain.TypeUserBlocked:                          handle(applyUserBlocked),
-		orgdomain.TypeUserUnblocked:                        handle(applyUserUnblocked),
-		orgdomain.TypeIssueTypeCreated:                     handle(applyIssueTypeCreated),
-		orgdomain.TypeIssueTypeUpdated:                     handle(applyIssueTypeUpdated),
-		orgdomain.TypeIssueTypeDeleted:                     handle(applyIssueTypeDeleted),
-		orgdomain.TypeUserFollowed:                         handle(applyUserFollowed),
-		orgdomain.TypeUserUnfollowed:                       handle(applyUserUnfollowed),
-		orgdomain.TypeSSHKeyAdded:                          handle(applySSHKeyAdded),
-		orgdomain.TypeSSHKeyRemoved:                        handle(applySSHKeyRemoved),
-		orgdomain.TypeSocialAccountAdded:                   handle(applySocialAccountAdded),
-		orgdomain.TypeSocialAccountRemoved:                 handle(applySocialAccountRemoved),
-		orgdomain.TypeRepoStarred:                          handle(applyRepoStarred),
-		orgdomain.TypeRepoUnstarred:                        handle(applyRepoUnstarred),
-		orgdomain.TypeRepoSubscriptionSet:                  handle(applyRepoSubscriptionSet),
-		orgdomain.TypeTokenRevoked:                         handle(applyTokenRevoked),
 	}
 }
 

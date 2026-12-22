@@ -20,6 +20,10 @@ const (
 	TypeSocialAccountRemoved eventlog.Type = "social_account_removed"
 )
 
+func socialPayloads() []eventlog.Payload {
+	return []eventlog.Payload{UserFollowed{}, UserUnfollowed{}, SSHKeyAdded{}, SSHKeyRemoved{}, SocialAccountAdded{}, SocialAccountRemoved{}}
+}
+
 // social is the index of follows, keys and social accounts the rules read.
 // Its maps are made on first use, so New needn't know them.
 type social struct {

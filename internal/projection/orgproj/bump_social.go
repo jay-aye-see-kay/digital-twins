@@ -5,7 +5,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
-// socialBumpRules are card 068's rows of bumpRules.
+// socialBumpRules are card 068's rules.
 func socialBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
 		// Card 068. A follow changes counts, not the profile; keys are

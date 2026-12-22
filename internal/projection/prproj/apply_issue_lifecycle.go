@@ -11,6 +11,26 @@ import (
 
 // Card 091's causes: a closed issue's reason changed, and an issue's type.
 
+// issueLifecycleFeature is card 091's: a closed issue's reason and an issue's
+// type, both columns of issues.
+func issueLifecycleFeature() feature {
+	return feature{
+		Name: "issue reason and type",
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueReasonChanged: handle(applyIssueReasonChanged),
+			prdomain.TypeIssueTypeChanged:   handle(applyIssueTypeChanged),
+		},
+		Bumps: issueLifecycleBumpRules(),
+	}
+}
+
+func issueLifecycleBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		prdomain.TypeIssueReasonChanged: issue("domain-issues.md updatedAt: issue_reason_changed (issues-rest 063)"),
+		prdomain.TypeIssueTypeChanged:   issue("domain-issues.md updatedAt: issue_type_changed (issues-rest 259 and 263)"),
+	}
+}
+
 // applyIssueReasonChanged changes a closed issue's state_reason (and
 // duplicate_of), leaving closed_at and the closer (captured 2026-12-03,
 // issues-rest 063).

@@ -19,6 +19,10 @@ const (
 	TypeAppPermissionsChanged  eventlog.Type = "app_permissions_changed"
 )
 
+func appPayloads() []eventlog.Payload {
+	return []eventlog.Payload{AppRegistered{}, AppInstalled{}, AppInstallationChanged{}, AppUninstalled{}, AppPermissionsChanged{}}
+}
+
 // AppRegistered is a user registering a GitHub App, for themselves or for an
 // organisation they own. It creates the App and its bot, whose login is
 // "<slug>[bot]" and which can then act. Both take the event's database ID.

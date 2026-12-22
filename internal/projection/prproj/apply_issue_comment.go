@@ -6,11 +6,40 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Card 094's applies: a comment pinned and unpinned, minimized and shown
 // again. None moves an updated_at (believed: the only capture of a pin, in
 // issues-rest, shows the comment's updated_at the same after it).
+
+// issueCommentFeature is card 094's: comments pinned and minimized, and the
+// history of edits.
+func issueCommentFeature() feature {
+	return feature{
+		Name:   "comment pins and edits",
+		Tables: issueCommentTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueCommentPinned:   handle(applyIssueCommentPinned),
+			prdomain.TypeIssueCommentUnpinned: handle(applyIssueCommentUnpinned),
+			prdomain.TypeCommentMinimized:     handle(applyCommentMinimized),
+			prdomain.TypeCommentUnminimized:   handle(applyCommentUnminimized),
+		},
+		Bumps: issueCommentBumpRules(),
+	}
+}
+
+func issueCommentBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		// Card 094. Believed: nothing bumps the comment or its issue. The
+		// capture of a pin (issues-rest 125 and 126) shows the comment's
+		// updated_at unmoved; no capture read the issue after one.
+		prdomain.TypeIssueCommentPinned:   none(projection.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize"),
+		prdomain.TypeIssueCommentUnpinned: none(projection.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize"),
+		prdomain.TypeCommentMinimized:     none(projection.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize"),
+		prdomain.TypeCommentUnminimized:   none(projection.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize"),
+	}
+}
 
 func applyIssueCommentPinned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentPinned) error {
 	by, err := actorIDOf(ctx, tx, ev.Actor)

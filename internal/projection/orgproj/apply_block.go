@@ -8,6 +8,26 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
+// blockFeature is card 078's: accounts blocked by an organisation or a user.
+func blockFeature() feature {
+	return feature{
+		Name:   "blocks",
+		Tables: blockTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeUserBlocked:   handle(applyUserBlocked),
+			orgdomain.TypeUserUnblocked: handle(applyUserUnblocked),
+		},
+		Bumps: blockBumpRules(),
+	}
+}
+
+func blockBumpRules() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeUserBlocked:   none("a block is the blocker's settings, not a profile; what it takes bumps nothing either (card 078)"),
+		orgdomain.TypeUserUnblocked: none("a block is the blocker's settings, not a profile (card 078)"),
+	}
+}
+
 // applyUserBlocked records a block and applies what it does, the rule in
 // orgdomain.UserBlocked's doc: an organisation's block takes the user's
 // direct grants and pending invitations on its repositories (and the

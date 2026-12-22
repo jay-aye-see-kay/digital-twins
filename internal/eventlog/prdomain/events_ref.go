@@ -25,6 +25,10 @@ const (
 	TypeRefDeleted eventlog.Type = "ref_deleted"
 )
 
+func refPayloads() []eventlog.Payload {
+	return []eventlog.Payload{RefCreated{}, RefUpdated{}, RefDeleted{}}
+}
+
 // Ref refusals, each beside the eventlog sentinel that classifies it, so an
 // operation that words them apart can tell which.
 var (

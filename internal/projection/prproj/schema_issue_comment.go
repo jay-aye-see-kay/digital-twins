@@ -3,7 +3,7 @@ package prproj
 // issueCommentTables are what card 094 adds for issue comments: the history
 // of edits (GraphQL's userContentEdits), and the rule that an issue has one
 // pinned comment. The pin, the minimizing and the last editor are columns of
-// issue_comments (schema.go).
+// issue_comments (schema_comment.go).
 func issueCommentTables() []string {
 	return []string{
 		// One row per edit of an issue's body (a pull request's too), an

@@ -10,6 +10,10 @@ import (
 // TypeUserEmailSet is the event type of a user's email address (card 067).
 const TypeUserEmailSet eventlog.Type = "user_email_set"
 
+func userPayloads() []eventlog.Payload {
+	return []eventlog.Payload{UserEmailSet{}}
+}
+
 // EmailVisibility is whether a user's primary address is shown to others,
 // as GET /user/emails names it. Only the primary address has one.
 type EmailVisibility string

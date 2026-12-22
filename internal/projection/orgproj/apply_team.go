@@ -11,19 +11,23 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// teamHandlers are the module's handlers of the team events.
-func teamHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		orgdomain.TypeTeamCreated:       handle(applyTeamCreated),
-		orgdomain.TypeTeamChanged:       handle(applyTeamChanged),
-		orgdomain.TypeTeamDeleted:       handle(applyTeamDeleted),
-		orgdomain.TypeTeamMemberAdded:   handle(applyTeamMemberAdded),
-		orgdomain.TypeTeamMemberRemoved: handle(applyTeamMemberRemoved),
-		orgdomain.TypeTeamRepoAdded:     handle(applyTeamRepoAdded),
-		orgdomain.TypeTeamRepoRemoved:   handle(applyTeamRepoRemoved),
-		// Card 077.
-		orgdomain.TypeTeamReviewAssignmentChanged: handle(applyTeamReviewAssignmentChanged),
-		orgdomain.TypeTeamsRepoGranted:            handle(applyTeamsRepoGranted),
+// teamFeature is an organisation's teams (cards 070 and 077).
+func teamFeature() feature {
+	return feature{
+		Name:   "teams",
+		Tables: teamTables(),
+		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeTeamCreated:                 handle(applyTeamCreated),
+			orgdomain.TypeTeamChanged:                 handle(applyTeamChanged),
+			orgdomain.TypeTeamDeleted:                 handle(applyTeamDeleted),
+			orgdomain.TypeTeamMemberAdded:             handle(applyTeamMemberAdded),
+			orgdomain.TypeTeamMemberRemoved:           handle(applyTeamMemberRemoved),
+			orgdomain.TypeTeamRepoAdded:               handle(applyTeamRepoAdded),
+			orgdomain.TypeTeamRepoRemoved:             handle(applyTeamRepoRemoved),
+			orgdomain.TypeTeamsRepoGranted:            handle(applyTeamsRepoGranted),
+			orgdomain.TypeTeamReviewAssignmentChanged: handle(applyTeamReviewAssignmentChanged),
+		},
+		Bumps: teamBumpRules(),
 	}
 }
 

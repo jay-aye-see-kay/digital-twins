@@ -74,7 +74,20 @@ func applyIssueTransferred(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 			WHERE s.id = issues.milestone_id ORDER BY t.number LIMIT 1), repo_id = ?1, number = ?2 WHERE id = ?3`, to, number, id)
 }
 
-// issueMoveBumpRules are card 092's rows of the bump table: a deleted issue
+// issueMoveFeature is card 092's: issues deleted and transferred.
+func issueMoveFeature() feature {
+	return feature{
+		Name:   "issue moves",
+		Tables: goneIssueTables(),
+		Handlers: map[eventlog.Type]handler{
+			prdomain.TypeIssueDeleted:     handle(applyIssueDeleted),
+			prdomain.TypeIssueTransferred: handle(applyIssueTransferred),
+		},
+		Bumps: issueMoveBumpRules(),
+	}
+}
+
+// issueMoveBumpRules are card 092's rules: a deleted issue
 // has nothing left to bump; a transferred one is bumped where it went
 // (believed).
 func issueMoveBumpRules() map[eventlog.Type]rule {

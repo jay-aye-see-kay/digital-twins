@@ -16,6 +16,10 @@ const (
 	TypeTokenRevoked eventlog.Type = "token_revoked"
 )
 
+func tokenPayloads() []eventlog.Payload {
+	return []eventlog.Payload{TokenIssued{}, TokenRevoked{}}
+}
+
 // tokenPattern is deliberately loose: real GitHub tokens have prefixes
 // (ghp_, ghs_) and fixed lengths, but a fixture reads better with
 // "alice-token". What matters is that a token is one header-safe word.

@@ -5,7 +5,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
-// profileBumpRules are card 080's rows of bumpRules. Believed: the email
+// profileBumpRules are card 080's rules. Believed: the email
 // visibility is a setting of the account, as its addresses are
 // (user_email_set), and a status has times of its own (UserStatus's
 // createdAt and updatedAt), not the profile's.

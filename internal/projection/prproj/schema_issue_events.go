@@ -1,5 +1,11 @@
 package prproj
 
+// issueEventFeature is the timeline each event leaves on an issue
+// (apply_issue_events.go).
+func issueEventFeature() feature {
+	return feature{Name: "issue events", Tables: issueEventTables()}
+}
+
 // issueEventTables are an issue's events (card 099): what GitHub lists for
 // each cause, written by the projection as it applies the cause and never
 // stored in the log (docs/domain-issues.md#events-and-the-timeline).
