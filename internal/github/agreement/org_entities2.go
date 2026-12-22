@@ -72,7 +72,7 @@ func orgSettings() entity {
 		{name: "members_can_fork_private_repositories", rest: "members_can_fork_private_repositories", gql: "membersCanForkPrivateRepositories"},
 	}
 	return entity{
-		name: "organization settings", ops: []string{"orgs/get"}, nodeType: "Organization", columns: cols,
+		name: "organization settings", shard: shardOrg, ops: []string{"orgs/get"}, nodeType: "Organization", columns: cols,
 		restOnly: []reasoned{{"*", "everything else is compared by the organization entity"}},
 		subjects: orgs,
 		rest:     func(c *client, v world.Viewer, s string, _ variant) result { return restOne(c, v, "/orgs/"+s, cols) },
@@ -104,7 +104,7 @@ func orgPrivateRepos() entity {
 		{name: "disk_usage", rest: "disk_usage", gql: "allRepos:repositories.totalDiskUsage"},
 	}
 	return entity{
-		name: "organization private repositories", ops: []string{"orgs/get"}, nodeType: "Organization", columns: cols,
+		name: "organization private repositories", shard: shardOrg, ops: []string{"orgs/get"}, nodeType: "Organization", columns: cols,
 		restOnly: []reasoned{{"*", "everything else is compared by the organization entity"}}, subjects: orgs,
 		rest:    func(c *client, v world.Viewer, s string, _ variant) result { return restOne(c, v, "/orgs/"+s, cols) },
 		graphql: func(c *client, v world.Viewer, s string, _ variant) result { return gqlOne(c, v, gqlOrg(s), cols) },
@@ -153,7 +153,7 @@ func orgPrivateRepos() entity {
 func viewerMembership() entity {
 	cols := []column{{name: "member", gql: "viewerIsAMember"}, {name: "admin", gql: "viewerCanAdminister"}}
 	return entity{
-		name: "viewer's membership", ops: []string{"orgs/get-membership-for-authenticated-user"}, nodeType: "Organization",
+		name: "viewer's membership", shard: shardOrg, ops: []string{"orgs/get-membership-for-authenticated-user"}, nodeType: "Organization",
 		gqlCovers: []string{"Organization.viewerIsAMember", "Organization.viewerCanAdminister"}, columns: cols,
 		subjects: orgs, anonymous: mustAuthenticate,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -197,7 +197,7 @@ func viewerMembership() entity {
 
 func repository() entity {
 	return entity{
-		name: "repository", ops: []string{"repos/get"}, nodeType: "Repository",
+		name: "repository", shard: shardOrg, ops: []string{"repos/get"}, nodeType: "Repository",
 		gqlCovers: []string{"Query.repository"},
 		columns:   repoDetailCols, restOnly: repoOnlyREST, subjects: repos,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -222,7 +222,7 @@ var topicsCols = []column{
 // column.
 func repositoryTopics() entity {
 	return entity{
-		name: "repository topics", ops: []string{"repos/get-all-topics"}, nodeType: "Repository",
+		name: "repository topics", shard: shardOrg, ops: []string{"repos/get-all-topics"}, nodeType: "Repository",
 		columns: topicsCols, subjects: repos,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restOne(c, v, "/repos/"+s+"/topics", topicsCols)
@@ -341,7 +341,7 @@ func viewerPermissionDifferences() []difference {
 
 func orgRepositories() entity {
 	return entity{
-		name: "organization repositories", ops: []string{"repos/list-for-org"}, nodeType: "Repository",
+		name: "organization repositories", shard: shardOrg, ops: []string{"repos/list-for-org"}, nodeType: "Repository",
 		gqlCovers: []string{"Organization.repositories"},
 		columns:   repoCols, restOnly: repoOnlyREST, subjects: orgs,
 		variants: []variant{
@@ -370,7 +370,7 @@ func orgRepositories() entity {
 
 func repositoryForks() entity {
 	return entity{
-		name: "repository forks", ops: []string{"repos/list-forks"}, nodeType: "Repository",
+		name: "repository forks", shard: shardOrg, ops: []string{"repos/list-forks"}, nodeType: "Repository",
 		gqlCovers: []string{"Repository.forks"},
 		columns:   repoCols, restOnly: repoOnlyREST, subjects: repos,
 		variants: []variant{
@@ -398,7 +398,7 @@ func optionalAll(ds []difference) []difference {
 
 func userRepositories() entity {
 	return entity{
-		name: "user repositories", ops: []string{"repos/list-for-user"}, nodeType: "Repository", gqlCovers: []string{"User.repositories"},
+		name: "user repositories", shard: shardOrg, ops: []string{"repos/list-for-user"}, nodeType: "Repository", gqlCovers: []string{"User.repositories"},
 		columns: repoCols, restOnly: repoOnlyREST, subjects: users,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/users/"+s+"/repos", repoCols)
@@ -416,7 +416,7 @@ func members() entity {
 	cols := append(append([]column{}, simpleUserCols...), column{name: "_role", gql: "edge.role"})
 	isRole := func(r string) func(fact) bool { return func(f fact) bool { return f["_role"] == r } }
 	return entity{
-		name: "members", ops: []string{"orgs/list-members"}, nodeType: "User", gqlCovers: []string{"Organization.membersWithRole"},
+		name: "members", shard: shardOrg, ops: []string{"orgs/list-members"}, nodeType: "User", gqlCovers: []string{"Organization.membersWithRole"},
 		columns: cols, restOnly: userOnlyREST, subjects: orgs,
 		variants: []variant{
 			{name: "all"},
@@ -434,7 +434,7 @@ func members() entity {
 
 func publicMembers() entity {
 	return entity{
-		name: "public members", ops: []string{"orgs/list-public-members"}, columns: simpleUserCols, restOnly: userOnlyREST, subjects: orgs, nodeType: "User",
+		name: "public members", shard: shardOrg, ops: []string{"orgs/list-public-members"}, columns: simpleUserCols, restOnly: userOnlyREST, subjects: orgs, nodeType: "User",
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/orgs/"+s+"/public_members", simpleUserCols)
 		},
@@ -449,7 +449,7 @@ func publicMembers() entity {
 func memberCheck() entity {
 	cols := []column{{name: "login", rest: "login", gql: "login"}}
 	return entity{
-		name: "member check", ops: []string{"orgs/check-membership-for-user", "orgs/check-public-membership-for-user"}, nodeType: "User",
+		name: "member check", shard: shardOrg, ops: []string{"orgs/check-membership-for-user", "orgs/check-public-membership-for-user"}, nodeType: "User",
 		columns: cols, restOnly: []reasoned{{"*", "the check has no body"}}, subjects: orgUserPairs,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, user, _ := strings.Cut(s, "/")
@@ -497,7 +497,7 @@ func memberCheck() entity {
 func pendingMembers() entity {
 	cols := []column{{name: "login", rest: "login", gql: "login"}}
 	return entity{
-		name: "pending members", ops: []string{"orgs/list-pending-invitations"}, nodeType: "User", gqlCovers: []string{"Organization.pendingMembers"},
+		name: "pending members", shard: shardOrg, ops: []string{"orgs/list-pending-invitations"}, nodeType: "User", gqlCovers: []string{"Organization.pendingMembers"},
 		columns: cols, subjects: orgs,
 		restOnly: []reasoned{
 			{"id", "the invitation's ID; GraphQL lists the invited users"}, {"email", "invitation"}, {"role", "invitation"},
@@ -524,7 +524,7 @@ var collaboratorCols = append(append([]column{}, simpleUserCols...),
 
 func collaborators() entity {
 	return entity{
-		name: "collaborators", ops: []string{"repos/list-collaborators"}, nodeType: "User", gqlCovers: []string{"Repository.collaborators"},
+		name: "collaborators", shard: shardOrg, ops: []string{"repos/list-collaborators"}, nodeType: "User", gqlCovers: []string{"Repository.collaborators"},
 		columns: collaboratorCols, restOnly: userOnlyREST, subjects: repos,
 		variants: []variant{
 			{name: "all"},
@@ -543,7 +543,7 @@ func collaborators() entity {
 
 func outsideCollaborators() entity {
 	return entity{
-		name: "outside collaborators", ops: []string{"orgs/list-outside-collaborators"}, nodeType: "User",
+		name: "outside collaborators", shard: shardOrg, ops: []string{"orgs/list-outside-collaborators"}, nodeType: "User",
 		columns: simpleUserCols, restOnly: userOnlyREST, subjects: orgs,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/orgs/"+s+"/outside_collaborators", simpleUserCols)
@@ -579,7 +579,7 @@ func outsideCollaborators() entity {
 func collaboratorPermission() entity {
 	cols := []column{{name: "permission", rest: "role_name", gql: "edge.permission", restMap: upper}}
 	return entity{
-		name: "collaborator permission", ops: []string{"repos/get-collaborator-permission-level"},
+		name: "collaborator permission", shard: shardOrg, ops: []string{"repos/get-collaborator-permission-level"},
 		columns: cols,
 		restOnly: []reasoned{
 			{"permission", "the legacy level (read, write, admin): role_name is compared"}, {"user", "the account, compared by collaborators"},
@@ -639,7 +639,7 @@ func collaboratorPermission() entity {
 
 func viewerOrganisations() entity {
 	return entity{
-		name: "viewer's organisations", ops: []string{"orgs/list-for-authenticated-user"}, nodeType: "Organization", gqlCovers: []string{"User.organizations"},
+		name: "viewer's organisations", shard: shardOrg, ops: []string{"orgs/list-for-authenticated-user"}, nodeType: "Organization", gqlCovers: []string{"User.organizations"},
 		columns: orgSimpleCols, restOnly: orgSimpleOnlyREST, subjects: none, anonymous: mustAuthenticate,
 		rest: func(c *client, v world.Viewer, _ string, _ variant) result {
 			return restMany(c, v, "/user/orgs", orgSimpleCols)
@@ -657,7 +657,7 @@ func viewerMemberships() entity {
 		{name: "_state", rest: "state"},
 	}
 	return entity{
-		name: "viewer's memberships", ops: []string{"orgs/list-memberships-for-authenticated-user"}, columns: cols, nodeType: "Organization",
+		name: "viewer's memberships", shard: shardOrg, ops: []string{"orgs/list-memberships-for-authenticated-user"}, columns: cols, nodeType: "Organization",
 		restOnly: []reasoned{{"url", "API URL"}, {"state", "compared"}, {"role", "REST-only here (see members)"}, {"direct_membership", "REST-only"},
 			{"enterprise_teams_providing_indirect_membership", "REST-only"}, {"organization_url", "API URL"}, {"user", "the viewer"}},
 		subjects: none, anonymous: mustAuthenticate,
@@ -686,7 +686,7 @@ func viewerMemberships() entity {
 
 func installationRepositories() entity {
 	return entity{
-		name: "installation repositories", ops: []string{"apps/list-repos-accessible-to-installation"}, nodeType: "Repository",
+		name: "installation repositories", shard: shardOrg, ops: []string{"apps/list-repos-accessible-to-installation"}, nodeType: "Repository",
 		columns: repoCols, restOnly: repoOnlyREST, subjects: acmeOnly,
 		viewers: isBot,
 		// GraphQL has no installation endpoint. An installation on every
@@ -706,7 +706,7 @@ func viewerRepositories() entity {
 		// On /user/repos the listed user is the viewer, so REST's one
 		// `affiliation` is both of GraphQL's: how the viewer relates to the
 		// repositories and how the listed user does.
-		name: "viewer repositories", ops: []string{"repos/list-for-authenticated-user"}, nodeType: "Repository",
+		name: "viewer repositories", shard: shardOrg, ops: []string{"repos/list-for-authenticated-user"}, nodeType: "Repository",
 		gqlCovers: []string{"User.repositories"}, columns: repoCols, restOnly: repoOnlyREST, subjects: none, anonymous: mustAuthenticate,
 		variants: []variant{
 			{name: "owned and collaborated", rest: "affiliation=owner,collaborator", gql: "affiliations: [OWNER, COLLABORATOR], ownerAffiliations: [OWNER, COLLABORATOR]"},
@@ -736,7 +736,7 @@ func viewerRepositories() entity {
 func membershipRole() entity {
 	cols := []column{{name: "login", rest: "user.login", gql: "login"}, {name: "role", rest: "role", gql: "edge.role", restMap: upper}}
 	return entity{
-		name: "membership role", ops: []string{"orgs/get-membership-for-user"}, nodeType: "User", columns: cols,
+		name: "membership role", shard: shardOrg, ops: []string{"orgs/get-membership-for-user"}, nodeType: "User", columns: cols,
 		restOnly: []reasoned{{"url", "API URL"}, {"state", "read below"}, {"direct_membership", "REST-only"},
 			{"enterprise_teams_providing_indirect_membership", "REST-only"}, {"organization_url", "API URL"}, {"organization", "the organisation"}, {"user", "mapped by login"}},
 		subjects: orgUserPairs, anonymous: mustAuthenticate,

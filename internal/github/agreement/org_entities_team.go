@@ -123,7 +123,7 @@ func teamEntities() []entity {
 
 func orgTeams() entity {
 	return entity{
-		name: "teams", ops: []string{"teams/list"}, nodeType: "Team", gqlCovers: []string{"Organization.teams"},
+		name: "teams", shard: shardTeams, ops: []string{"teams/list"}, nodeType: "Team", gqlCovers: []string{"Organization.teams"},
 		columns: teamCols, restOnly: teamOnlyREST, subjects: orgs,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/orgs/"+s+"/teams", teamCols)
@@ -139,7 +139,7 @@ func orgTeams() entity {
 
 func oneTeam() entity {
 	return entity{
-		name: "team", ops: []string{"teams/get-by-name"}, nodeType: "Team", gqlCovers: []string{"Organization.team"},
+		name: "team", shard: shardTeams, ops: []string{"teams/get-by-name"}, nodeType: "Team", gqlCovers: []string{"Organization.team"},
 		columns: teamFullCols, restOnly: teamOnlyREST, subjects: teams,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, slug, _ := strings.Cut(s, "/")
@@ -155,7 +155,7 @@ func teamMembers() entity {
 	cols := append(append([]column{}, simpleUserCols...), column{name: "role", rest: "role", gql: "edge.role", restMap: upper})
 	only := append(slices.Clone(userOnlyREST), reasoned{"inherited", "whether only a child team holds the member; GraphQL's TeamMemberEdge has no such field"})
 	return entity{
-		name: "team members", ops: []string{"teams/list-members-in-org"}, nodeType: "User",
+		name: "team members", shard: shardTeams, ops: []string{"teams/list-members-in-org"}, nodeType: "User",
 		columns: cols, restOnly: only, subjects: teams,
 		variants: []variant{
 			{name: "all"},
@@ -190,7 +190,7 @@ var teamRepoCols = append(slices.DeleteFunc(append([]column{}, repoCols...), fun
 
 func teamRepos() entity {
 	return entity{
-		name: "team repositories", ops: []string{"teams/list-repos-in-org"}, nodeType: "Repository",
+		name: "team repositories", shard: shardTeams, ops: []string{"teams/list-repos-in-org"}, nodeType: "Repository",
 		columns: teamRepoCols, restOnly: repoOnlyREST, subjects: teams,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, slug, _ := strings.Cut(s, "/")
@@ -204,7 +204,7 @@ func teamRepos() entity {
 
 func childTeams() entity {
 	return entity{
-		name: "child teams", ops: []string{"teams/list-child-in-org"}, nodeType: "Team",
+		name: "child teams", shard: shardTeams, ops: []string{"teams/list-child-in-org"}, nodeType: "Team",
 		columns: teamCols, restOnly: teamOnlyREST, subjects: teams,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, slug, _ := strings.Cut(s, "/")
@@ -218,7 +218,7 @@ func childTeams() entity {
 
 func viewerTeams() entity {
 	return entity{
-		name: "viewer's teams", ops: []string{"teams/list-for-authenticated-user"}, nodeType: "Team",
+		name: "viewer's teams", shard: shardTeams, ops: []string{"teams/list-for-authenticated-user"}, nodeType: "Team",
 		columns: teamFullCols, restOnly: teamOnlyREST, subjects: none, anonymous: mustAuthenticate,
 		// An App's bot is refused GET /user/teams as an integration, and has
 		// no organisations of its own on GraphQL.
@@ -257,7 +257,7 @@ func repoTeams() entity {
 	only := append(slices.DeleteFunc(slices.Clone(teamOnlyREST), func(r reasoned) bool { return r.name == "permission" }),
 		reasoned{"access_source", "how the team got the repository, always direct here; GraphQL has no such field"})
 	return entity{
-		name: "repository teams", ops: []string{"repos/list-teams"}, nodeType: "Team",
+		name: "repository teams", shard: shardTeams, ops: []string{"repos/list-teams"}, nodeType: "Team",
 		columns: cols, restOnly: only, subjects: repos,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/repos/"+s+"/teams", cols)
@@ -327,7 +327,7 @@ func teamInvitations() entity {
 		{name: "invitation_source", rest: "invitation_source", gql: "invitationSource", restMap: upper},
 	}
 	return entity{
-		name: "team invitations", ops: []string{"teams/list-pending-invitations-in-org"}, nodeType: "OrganizationInvitation",
+		name: "team invitations", shard: shardTeams, ops: []string{"teams/list-pending-invitations-in-org"}, nodeType: "OrganizationInvitation",
 		gqlCovers: []string{"Team.invitations"}, columns: cols, subjects: teams,
 		restOnly: []reasoned{
 			{"id", "the invitation's database ID, which GraphQL's OrganizationInvitation doesn't have"},

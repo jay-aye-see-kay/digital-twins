@@ -1,6 +1,6 @@
-// Package comments is the agreement suite's shard "comments": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package comments is the agreement suite's shard "comments": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package comments
 
 import (

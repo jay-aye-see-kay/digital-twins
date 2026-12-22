@@ -1,6 +1,6 @@
-// Package org is the agreement suite's shard "org": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package org is the agreement suite's shard "org": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package org
 
 import (

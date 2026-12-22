@@ -223,17 +223,17 @@ func restTree(c *client, v world.Viewer, s string, _ variant) result {
 func gitObjectEntities() []entity {
 	return []entity{
 		{
-			name: "git blob", ops: []string{"git/get-blob"}, nodeType: "Blob", gqlCovers: []string{"Repository.object"},
+			name: "git blob", shard: shardComments, ops: []string{"git/get-blob"}, nodeType: "Blob", gqlCovers: []string{"Repository.object"},
 			columns: blobCols, restOnly: blobOnlyREST, subjects: gitSubjects("main:README.md", "main:no-such-file"),
 			rest: restObject("blobs", blobCols), graphql: gqlObject("Blob", "", blobCols),
 		},
 		{
-			name: "git tree", ops: []string{"git/get-tree"}, nodeType: "Tree", gqlCovers: []string{"Repository.object"},
+			name: "git tree", shard: shardComments, ops: []string{"git/get-tree"}, nodeType: "Tree", gqlCovers: []string{"Repository.object"},
 			columns: treeCols, restOnly: treeOnlyREST, subjects: gitSubjects("main", "no-such-branch"),
 			rest: restTree, graphql: gqlObject("Tree", ":", treeCols),
 		},
 		{
-			name: "git commit", ops: []string{"git/get-commit"}, nodeType: "Commit", gqlCovers: []string{"Repository.object"},
+			name: "git commit", shard: shardComments, ops: []string{"git/get-commit"}, nodeType: "Commit", gqlCovers: []string{"Repository.object"},
 			columns: commitCols, restOnly: gitCommitOnlyREST, subjects: gitSubjects("main", "no-such-branch"),
 			rest: restObject("commits", commitCols), graphql: gqlObject("Commit", "", commitCols),
 		},
@@ -241,7 +241,7 @@ func gitObjectEntities() []entity {
 			// The base world has no annotated tag: the writes test makes
 			// them (TestGitObjectWritesReadBackAcrossAPIs), and the cast's
 			// subjects are a missing one in each repository.
-			name: "git tag", ops: []string{"git/get-tag"}, nodeType: "Tag", gqlCovers: []string{"Repository.object"},
+			name: "git tag", shard: shardComments, ops: []string{"git/get-tag"}, nodeType: "Tag", gqlCovers: []string{"Repository.object"},
 			columns: tagCols, restOnly: tagOnlyREST, subjects: gitSubjects(strings.Repeat("0", 40)),
 			rest: restObject("tags", tagCols), graphql: gqlObject("Tag", "", tagCols),
 		},

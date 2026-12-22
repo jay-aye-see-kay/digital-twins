@@ -69,7 +69,7 @@ func socialEntities() []entity {
 	return slices.Concat(followLists(), []entity{
 		followCheck(), viewerFollows(), followsViewer(), viewerFollowsOrg(),
 		{
-			name: "user public keys", ops: []string{"users/list-public-keys-for-user"}, nodeType: "PublicKey", gqlCovers: []string{"User.publicKeys"},
+			name: "user public keys", shard: shardSocial, ops: []string{"users/list-public-keys-for-user"}, nodeType: "PublicKey", gqlCovers: []string{"User.publicKeys"},
 			columns: keyCols, subjects: users,
 			restOnly: []reasoned{
 				{"id", "the key's database ID; GraphQL's PublicKey has only a node ID"},
@@ -84,7 +84,7 @@ func socialEntities() []entity {
 			},
 		},
 		{
-			name: "user social accounts", ops: []string{"users/list-social-accounts-for-user"}, nodeType: "SocialAccount", gqlCovers: []string{"User.socialAccounts"},
+			name: "user social accounts", shard: shardSocial, ops: []string{"users/list-social-accounts-for-user"}, nodeType: "SocialAccount", gqlCovers: []string{"User.socialAccounts"},
 			columns: socialCols, restOnly: socialOnlyREST, subjects: users,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/users/"+s+"/social_accounts", socialCols)
@@ -94,7 +94,7 @@ func socialEntities() []entity {
 			},
 		},
 		{
-			name: "viewer's social accounts", ops: []string{"users/list-social-accounts-for-authenticated-user"}, nodeType: "SocialAccount",
+			name: "viewer's social accounts", shard: shardSocial, ops: []string{"users/list-social-accounts-for-authenticated-user"}, nodeType: "SocialAccount",
 			columns: socialCols, restOnly: socialOnlyREST, subjects: none, anonymous: mustAuthenticate,
 			rest: func(c *client, v world.Viewer, _ string, _ variant) result {
 				return restMany(c, v, "/user/social_accounts", socialCols)
@@ -111,7 +111,7 @@ func socialEntities() []entity {
 func followLists() []entity {
 	return []entity{
 		{
-			name: "user followers", ops: []string{"users/list-followers-for-user"}, nodeType: "User", gqlCovers: []string{"User.followers"},
+			name: "user followers", shard: shardSocial, ops: []string{"users/list-followers-for-user"}, nodeType: "User", gqlCovers: []string{"User.followers"},
 			columns: simpleUserCols, restOnly: userOnlyREST, subjects: users,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/users/"+s+"/followers", simpleUserCols)
@@ -121,7 +121,7 @@ func followLists() []entity {
 			},
 		},
 		{
-			name: "user following", ops: []string{"users/list-following-for-user"}, nodeType: "User", gqlCovers: []string{"User.following"},
+			name: "user following", shard: shardSocial, ops: []string{"users/list-following-for-user"}, nodeType: "User", gqlCovers: []string{"User.following"},
 			columns: simpleUserCols, restOnly: userOnlyREST, subjects: users,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/users/"+s+"/following", simpleUserCols)
@@ -131,7 +131,7 @@ func followLists() []entity {
 			},
 		},
 		{
-			name: "viewer's followers", ops: []string{"users/list-followers-for-authenticated-user"}, nodeType: "User",
+			name: "viewer's followers", shard: shardSocial, ops: []string{"users/list-followers-for-authenticated-user"}, nodeType: "User",
 			columns: simpleUserCols, restOnly: userOnlyREST, subjects: none, anonymous: mustAuthenticate,
 			rest: func(c *client, v world.Viewer, _ string, _ variant) result {
 				return restMany(c, v, "/user/followers", simpleUserCols)
@@ -141,7 +141,7 @@ func followLists() []entity {
 			},
 		},
 		{
-			name: "viewer's following", ops: []string{"users/list-followed-by-authenticated-user"}, nodeType: "User",
+			name: "viewer's following", shard: shardSocial, ops: []string{"users/list-followed-by-authenticated-user"}, nodeType: "User",
 			columns: simpleUserCols, restOnly: userOnlyREST, subjects: none, anonymous: mustAuthenticate,
 			rest: func(c *client, v world.Viewer, _ string, _ variant) result {
 				return restMany(c, v, "/user/following", simpleUserCols)
@@ -200,7 +200,7 @@ func userPairs(c cast) []string {
 func followCheck() entity {
 	cols := []column{{name: "login", rest: "login", gql: "login"}}
 	return entity{
-		name: "follow check", ops: []string{"users/check-following-for-user"}, nodeType: "User",
+		name: "follow check", shard: shardSocial, ops: []string{"users/check-following-for-user"}, nodeType: "User",
 		columns: cols, restOnly: []reasoned{{"*", "the check has no body"}}, subjects: userPairs,
 		viewers: anyoneTwo, differences: []difference{missingIsNoFollow},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -226,7 +226,7 @@ func followCheck() entity {
 func viewerFollows() entity {
 	cols := []column{{name: "follows", gql: "viewerIsFollowing"}}
 	return entity{
-		name: "viewer follows user", ops: []string{"users/check-person-is-followed-by-authenticated"}, nodeType: "User",
+		name: "viewer follows user", shard: shardSocial, ops: []string{"users/check-person-is-followed-by-authenticated"}, nodeType: "User",
 		columns: cols, restOnly: []reasoned{{"*", "the check has no body"}}, subjects: users, anonymous: mustAuthenticate,
 		viewers: notBot, differences: []difference{missingIsNoFollow},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -243,7 +243,7 @@ func viewerFollows() entity {
 func followsViewer() entity {
 	cols := []column{{name: "follows", gql: "isFollowingViewer"}}
 	return entity{
-		name: "user follows viewer", ops: []string{"users/check-following-for-user"}, nodeType: "User",
+		name: "user follows viewer", shard: shardSocial, ops: []string{"users/check-following-for-user"}, nodeType: "User",
 		columns: cols, restOnly: []reasoned{{"*", "the check has no body"}}, subjects: users,
 		viewers: signedInUser, differences: []difference{missingIsNoFollow},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -260,7 +260,7 @@ func followsViewer() entity {
 func viewerFollowsOrg() entity {
 	cols := []column{{name: "follows", gql: "viewerIsFollowing"}}
 	return entity{
-		name: "viewer follows organization", ops: []string{"users/check-person-is-followed-by-authenticated"}, nodeType: "Organization",
+		name: "viewer follows organization", shard: shardSocial, ops: []string{"users/check-person-is-followed-by-authenticated"}, nodeType: "Organization",
 		columns: cols, restOnly: []reasoned{{"*", "the check has no body"}}, subjects: orgs, anonymous: mustAuthenticate,
 		viewers: notBot, differences: []difference{missingIsNoFollow},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {

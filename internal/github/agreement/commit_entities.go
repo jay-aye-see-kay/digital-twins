@@ -88,7 +88,7 @@ func comparisonSubjects(cast) []string {
 func commitEntities() []entity {
 	return []entity{
 		{
-			name: "repository commits", ops: []string{"repos/list-commits"}, nodeType: "Commit", gqlCovers: []string{"Commit.history"},
+			name: "repository commits", shard: shardComments, ops: []string{"repos/list-commits"}, nodeType: "Commit", gqlCovers: []string{"Commit.history"},
 			columns: historyCols, restOnly: historyOnlyREST, subjects: repos,
 			variants: []variant{
 				{name: "all"},
@@ -104,7 +104,7 @@ func commitEntities() []entity {
 		{
 			// By the SHA a branch names over REST, since REST's answer for a
 			// ref that names nothing (422) is no 404; the replay checks it.
-			name: "commit", ops: []string{"repos/get-commit"}, nodeType: "Commit",
+			name: "commit", shard: shardComments, ops: []string{"repos/get-commit"}, nodeType: "Commit",
 			gqlCovers: []string{"Commit.additions", "Commit.deletions", "Commit.changedFilesIfAvailable"},
 			columns:   oneCommitCols, restOnly: oneCommitOnlyREST, subjects: gitSubjects("main", "fix-typo", "no-such-branch"),
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -120,7 +120,7 @@ func commitEntities() []entity {
 		},
 		commitPullsEntity(),
 		{
-			name: "commit comparison", ops: []string{"repos/compare-commits"}, nodeType: "Comparison",
+			name: "commit comparison", shard: shardComments, ops: []string{"repos/compare-commits"}, nodeType: "Comparison",
 			gqlCovers: []string{"Ref.compare"},
 			columns:   comparisonCols, restOnly: comparisonOnlyREST, subjects: comparisonSubjects,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -152,7 +152,7 @@ func commitEntities() []entity {
 // ways (prproj.Reader.AssociatedPulls), by ID.
 func commitPullsEntity() entity {
 	return entity{
-		name: "commit pull requests", ops: []string{"repos/list-pull-requests-associated-with-commit"}, nodeType: "PullRequest",
+		name: "commit pull requests", shard: shardPulls, ops: []string{"repos/list-pull-requests-associated-with-commit"}, nodeType: "PullRequest",
 		gqlCovers: []string{"Commit.associatedPullRequests"},
 		columns:   pullCols, restOnly: pullOnlyREST, subjects: gitSubjects("main", "fix-typo", "rework-config", "no-such-branch"),
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {

@@ -9,7 +9,7 @@ import (
 
 // orgEntities are the organisation domain's entities, one per thing both
 // APIs serve. A domain's entities are listed here and added to allEntities
-// (registry.go); card 018 and 019 add pull requests the same way.
+// (registry.go); each entity names its shard (shards.go).
 
 func users(c cast) []string  { return c.users }
 func orgs(c cast) []string   { return c.orgs }
@@ -69,7 +69,7 @@ var restAccountsSpanOrgs = difference{
 func orgEntities() []entity {
 	return append([]entity{
 		{
-			name: "user", ops: []string{"users/get-by-username"}, nodeType: "User", gqlCovers: []string{"Query.user"},
+			name: "user", shard: shardOrg, ops: []string{"users/get-by-username"}, nodeType: "User", gqlCovers: []string{"Query.user"},
 			columns: userCols, restOnly: userOnlyREST, subjects: func(c cast) []string { return append(append([]string{}, c.users...), c.orgs...) },
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, "/users/"+s, userCols)
@@ -80,7 +80,7 @@ func orgEntities() []entity {
 			differences: []difference{emailIsEmpty, restAccountsSpanOrgs},
 		},
 		{
-			name: "viewer", ops: []string{"users/get-authenticated"}, nodeType: "User", gqlCovers: []string{"Query.viewer"},
+			name: "viewer", shard: shardOrg, ops: []string{"users/get-authenticated"}, nodeType: "User", gqlCovers: []string{"Query.viewer"},
 			columns: userCols, restOnly: userOnlyREST, subjects: none, anonymous: mustAuthenticate,
 			rest: func(c *client, v world.Viewer, _ string, _ variant) result {
 				return restOne(c, v, "/user", userCols)
@@ -91,7 +91,7 @@ func orgEntities() []entity {
 			differences: []difference{emailIsEmpty},
 		},
 		{
-			name: "organization", ops: []string{"orgs/get"}, nodeType: "Organization", gqlCovers: []string{"Query.organization"},
+			name: "organization", shard: shardOrg, ops: []string{"orgs/get"}, nodeType: "Organization", gqlCovers: []string{"Query.organization"},
 			columns: orgCols, restOnly: orgOnlyREST, subjects: orgs,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, "/orgs/"+s, orgCols)

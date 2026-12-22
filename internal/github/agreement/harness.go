@@ -91,7 +91,7 @@ func newEnvFor(t, owner *testing.T) *env {
 		}
 	})
 	en := &env{t: t, h: h, tw: tw}
-	if running == "checks" {
+	if running == shardChecks {
 		en.checks = tellCheckRuns(t, en)
 		tellRequiredStatuses(en)
 	}

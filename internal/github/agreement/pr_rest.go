@@ -162,7 +162,7 @@ func order(rows []fact, vr variant) {
 // request's review comments, and each by ID.
 func prReviewEntities() []entity {
 	reviewsByID := entity{
-		name: "pull request reviews by ID", ops: []string{"pulls/get-review"}, nodeType: "PullRequestReview",
+		name: "pull request reviews by ID", shard: shardReviews, ops: []string{"pulls/get-review"}, nodeType: "PullRequestReview",
 		columns: reviewCols, restOnly: reviewOnlyREST, subjects: pulls, differences: []difference{botLogin},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restEach(c, v, pullREST(s, "/reviews"), func(it map[string]any) string {
@@ -175,7 +175,7 @@ func prReviewEntities() []entity {
 		},
 	}
 	commentsOfReviews := entity{
-		name: "comments of each review", ops: []string{"pulls/list-comments-for-review"}, nodeType: "PullRequestReviewComment",
+		name: "comments of each review", shard: shardReviews, ops: []string{"pulls/list-comments-for-review"}, nodeType: "PullRequestReviewComment",
 		gqlCovers: []string{"PullRequestReview.comments"},
 		columns:   reviewCommentListCols, restOnly: commentOnlyREST, subjects: pulls, differences: []difference{botLogin},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -189,7 +189,7 @@ func prReviewEntities() []entity {
 		},
 	}
 	reviewComments := entity{
-		name: "pull request review comments", ops: []string{"pulls/list-review-comments"}, nodeType: "PullRequestReviewComment",
+		name: "pull request review comments", shard: shardReviewComments, ops: []string{"pulls/list-review-comments"}, nodeType: "PullRequestReviewComment",
 		columns: reviewCommentWhereCols, restOnly: commentOnlyREST, subjects: pulls, differences: []difference{botLogin},
 		variants: commentVariants("sort=created&direction=desc"),
 		rest: func(c *client, v world.Viewer, s string, vr variant) result {
@@ -203,7 +203,7 @@ func prReviewEntities() []entity {
 		},
 	}
 	reviewCommentsByID := entity{
-		name: "review comments by ID", ops: []string{"pulls/get-review-comment"}, nodeType: "PullRequestReviewComment",
+		name: "review comments by ID", shard: shardReviewComments, ops: []string{"pulls/get-review-comment"}, nodeType: "PullRequestReviewComment",
 		columns: reviewCommentWhereCols, restOnly: commentOnlyREST, subjects: pulls, differences: []difference{botLogin},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			repo, _, _ := strings.Cut(s, "#")
@@ -225,7 +225,7 @@ func prReviewEntities() []entity {
 // kinds of comment.
 func prCommentEntities() []entity {
 	commentsByID := entity{
-		name: "issue comments by ID", ops: []string{"issues/get-comment"}, nodeType: "IssueComment",
+		name: "issue comments by ID", shard: shardComments, ops: []string{"issues/get-comment"}, nodeType: "IssueComment",
 		columns: issueCommentCols, restOnly: commentOnlyREST, subjects: pulls,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			repo, _, _ := strings.Cut(s, "#")
@@ -239,7 +239,7 @@ func prCommentEntities() []entity {
 		},
 	}
 	commentReactions := entity{
-		name: "issue comment reactions", ops: []string{"reactions/list-for-issue-comment"}, nodeType: "Reaction",
+		name: "issue comment reactions", shard: shardComments, ops: []string{"reactions/list-for-issue-comment"}, nodeType: "Reaction",
 		gqlCovers: []string{"IssueComment.reactions"},
 		columns:   reactionCols, subjects: pulls,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -254,7 +254,7 @@ func prCommentEntities() []entity {
 		},
 	}
 	reviewCommentReactions := entity{
-		name: "review comment reactions", ops: []string{"reactions/list-for-pull-request-review-comment"}, nodeType: "Reaction",
+		name: "review comment reactions", shard: shardReviewComments, ops: []string{"reactions/list-for-pull-request-review-comment"}, nodeType: "Reaction",
 		gqlCovers: []string{"PullRequestReviewComment.reactions"},
 		columns:   reactionCols, subjects: pulls,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -283,7 +283,7 @@ func prCommentEntities() []entity {
 // pull requests.
 func prRepoCommentEntities() []entity {
 	repoComments := entity{
-		name: "repository issue comments", ops: []string{"issues/list-comments-for-repo"}, nodeType: "IssueComment",
+		name: "repository issue comments", shard: shardComments, ops: []string{"issues/list-comments-for-repo"}, nodeType: "IssueComment",
 		columns: issueCommentCols, restOnly: commentOnlyREST, subjects: repos,
 		differences: []difference{plainIssuesRESTOnly},
 		variants:    commentVariants("direction=desc"),
@@ -297,7 +297,7 @@ func prRepoCommentEntities() []entity {
 		},
 	}
 	repoReviewComments := entity{
-		name: "repository review comments", ops: []string{"pulls/list-review-comments-for-repo"}, nodeType: "PullRequestReviewComment",
+		name: "repository review comments", shard: shardPullParts, ops: []string{"pulls/list-review-comments-for-repo"}, nodeType: "PullRequestReviewComment",
 		columns: reviewCommentWhereCols, restOnly: commentOnlyREST, subjects: repos, differences: []difference{botLogin},
 		variants: commentVariants("sort=created&direction=desc"),
 		rest: func(c *client, v world.Viewer, s string, vr variant) result {

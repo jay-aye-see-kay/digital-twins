@@ -102,12 +102,12 @@ func checkRunWant(c *client, v world.Viewer, subject string) outcome {
 func checkRunEntities() []entity {
 	return []entity{
 		{
-			name: "check runs for ref", ops: []string{"checks/list-for-ref"},
+			name: "check runs for ref", shard: shardChecks, ops: []string{"checks/list-for-ref"},
 			columns: checkRunCols, subjects: checkRefs, rest: restCheckRunsForRef, restWant: checkRunWant,
 			variants: append(append([]variant{}, checkRunVariants...), variant{name: "other App", rest: "filter=all&app_id=1"}),
 		},
 		{
-			name: "check runs for suite", ops: []string{"checks/list-for-suite"},
+			name: "check runs for suite", shard: shardChecks, ops: []string{"checks/list-for-suite"},
 			nodeType: "CheckRun", columns: checkRunAgreementCols, restOnly: checkRunOnlyREST,
 			gqlCovers: append([]string{"CheckSuite.checkRuns"}, checkConnectionCovers("CheckRun")...),
 			subjects:  checkSuites, rest: restCheckRunsForSuite, restWant: checkRunWant, restRaw: true, variants: checkRunVariants,
@@ -117,7 +117,7 @@ func checkRunEntities() []entity {
 			},
 		},
 		{
-			name: "check run", ops: []string{"checks/get"},
+			name: "check run", shard: shardChecks, ops: []string{"checks/get"},
 			nodeType: "CheckRun", columns: checkRunAgreementCols, restOnly: checkRunOnlyREST,
 			subjects: checkRuns, rest: restCheckRun, restWant: checkRunWant, restRaw: true,
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -126,7 +126,7 @@ func checkRunEntities() []entity {
 			},
 		},
 		{
-			name: "check run annotations", ops: []string{"checks/list-annotations"},
+			name: "check run annotations", shard: shardChecks, ops: []string{"checks/list-annotations"},
 			nodeType: "CheckAnnotation", columns: checkAnnotationAgreementCols,
 			restOnly:  []reasoned{{"blob_href", "REST links to the git blob API, not the file's web page (GraphQL blobUrl)"}},
 			gqlCovers: append([]string{"CheckRun.annotations", "CheckAnnotationSpan.start", "CheckAnnotationSpan.end", "CheckAnnotationPosition.line", "CheckAnnotationPosition.column"}, checkConnectionCovers("CheckAnnotation")...),

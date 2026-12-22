@@ -53,7 +53,7 @@ var checkSuiteOnlyREST = []reasoned{
 func checkSuiteEntities() []entity {
 	return []entity{
 		{
-			name: "check suites for ref", ops: []string{"checks/list-suites-for-ref"},
+			name: "check suites for ref", shard: shardChecks, ops: []string{"checks/list-suites-for-ref"},
 			nodeType: "CheckSuite", columns: checkSuiteAgreementCols, restOnly: checkSuiteOnlyREST,
 			gqlCovers: append([]string{"Commit.checkSuites"}, checkConnectionCovers("CheckSuite")...),
 			subjects:  checkRefs, rest: restCheckSuitesForRef, restWant: checkRunWant, restRaw: true,
@@ -69,7 +69,7 @@ func checkSuiteEntities() []entity {
 			differences: []difference{checkAppMissingRepo},
 		},
 		{
-			name: "check suite", ops: []string{"checks/get-suite"},
+			name: "check suite", shard: shardChecks, ops: []string{"checks/get-suite"},
 			nodeType: "CheckSuite", columns: checkSuiteAgreementCols, restOnly: checkSuiteOnlyREST,
 			subjects: checkSuites, rest: restCheckSuite, restWant: checkRunWant, restRaw: true,
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {

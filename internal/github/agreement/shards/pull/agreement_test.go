@@ -1,6 +1,6 @@
-// Package pull is the agreement suite's shard "pull": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package pull is the agreement suite's shard "pull": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package pull
 
 import (

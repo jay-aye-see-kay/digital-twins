@@ -164,7 +164,7 @@ func pullTimelineEntities() []entity {
 		cols[i] = column{name: k, rest: k}
 	}
 	return []entity{{
-		name: "pull request timeline", ops: []string{"issues/list-events-for-timeline"}, nodeType: "PullRequest", gqlCovers: []string{"PullRequest.timelineItems"},
+		name: "pull request timeline", shard: shardPullParts, ops: []string{"issues/list-events-for-timeline"}, nodeType: "PullRequest", gqlCovers: []string{"PullRequest.timelineItems"},
 		columns: cols, subjects: pulls, restOnly: pullTimelineOnlyREST,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return timelineRESTWith(c, v, s, pullTimelineRESTFact)

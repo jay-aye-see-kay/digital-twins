@@ -61,7 +61,7 @@ var anonymousListsEmpty = difference{
 
 func linkEntity(name, op, field, covers string, cols []column) entity {
 	return entity{
-		name: name, ops: []string{op}, nodeType: "Issue", gqlCovers: []string{covers},
+		name: name, shard: shardIssues, ops: []string{op}, nodeType: "Issue", gqlCovers: []string{covers},
 		columns: cols, subjects: issues, restOnly: linkOnlyREST,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, issueREST(s, "/"+field), cols)

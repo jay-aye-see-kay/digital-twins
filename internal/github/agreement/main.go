@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -23,7 +24,7 @@ const maxProcs = 2
 
 // running is the shard this test binary runs (Main), or "" for the
 // whole-suite tests of this package.
-var running string
+var running shard
 
 // Main is the TestMain of each test package of the agreement suite: a shard
 // (shards.go) names itself, and this package's own tests, the whole-suite
@@ -32,17 +33,17 @@ var running string
 // counter (docs/mutation.md), which each package writes for itself. Each
 // of after runs once the tests have passed, as a check of the whole run
 // (this package's: every write was sent, main_test.go).
-func Main(m *testing.M, shard string, after ...func() error) {
+func Main(m *testing.M, name string, after ...func() error) {
 	if runtime.GOMAXPROCS(0) > maxProcs {
 		runtime.GOMAXPROCS(maxProcs)
 	}
 	flag.Parse()
 	limitParallel()
-	if shard != "" && shardNamed(shard) == nil {
-		fmt.Fprintf(os.Stderr, "agreement: no shard %q in shards.go\n", shard)
+	if name != "" && !slices.Contains(shards, shard(name)) {
+		fmt.Fprintf(os.Stderr, "agreement: no shard %q in shards.go\n", name)
 		os.Exit(1)
 	}
-	running = shard
+	running = shard(name)
 	if err := openCells(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -87,5 +88,5 @@ func packageName() string {
 	if running == "" {
 		return "agreement"
 	}
-	return running
+	return string(running)
 }

@@ -54,7 +54,7 @@ var botLacksIssueTypes = difference{
 
 func orgIssueTypes() entity {
 	return entity{
-		name: "organization issue types", ops: []string{"orgs/list-issue-types"}, nodeType: "IssueType", gqlCovers: []string{"Organization.issueTypes"},
+		name: "organization issue types", shard: shardTeams, ops: []string{"orgs/list-issue-types"}, nodeType: "IssueType", gqlCovers: []string{"Organization.issueTypes"},
 		columns: issueTypeCols, restOnly: issueTypeOnlyREST, subjects: orgs,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/orgs/"+s+"/issue-types", issueTypeCols)
@@ -82,7 +82,7 @@ var anonymousRepoIssueTypes = difference{
 
 func repoIssueTypes() entity {
 	return entity{
-		name: "repository issue types", ops: []string{"repos/list-issue-types"}, nodeType: "IssueType", gqlCovers: []string{"Repository.issueTypes"},
+		name: "repository issue types", shard: shardTeams, ops: []string{"repos/list-issue-types"}, nodeType: "IssueType", gqlCovers: []string{"Repository.issueTypes"},
 		columns: issueTypeCols, restOnly: issueTypeOnlyREST, subjects: repos,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, "/repos/"+s+"/issue-types", issueTypeCols)

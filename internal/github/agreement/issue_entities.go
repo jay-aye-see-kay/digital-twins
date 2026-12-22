@@ -122,7 +122,7 @@ var bodyNullIsEmptyIssue = difference{
 
 func plainIssueEntities() []entity {
 	labels := entity{
-		name: "issue labels", ops: []string{"issues/get"}, nodeType: "Label", gqlCovers: []string{"Issue.labels"},
+		name: "issue labels", shard: shardIssues, ops: []string{"issues/get"}, nodeType: "Label", gqlCovers: []string{"Issue.labels"},
 		columns: labelCols, subjects: issues,
 		restOnly: []reasoned{
 			{"id", "GraphQL's Label has no databaseId"}, {"url", "the API URL"},
@@ -141,7 +141,7 @@ func plainIssueEntities() []entity {
 	// treats them as issues), where GraphQL's Repository.issues is plain
 	// issues only.
 	repoIssues := entity{
-		name: "repository plain issues", ops: []string{"issues/list-for-repo"}, nodeType: "Issue", gqlCovers: []string{"Repository.issues"},
+		name: "repository plain issues", shard: shardIssues, ops: []string{"issues/list-for-repo"}, nodeType: "Issue", gqlCovers: []string{"Repository.issues"},
 		columns: plainIssueCols, subjects: repos,
 		restOnly: slices.Concat(plainIssueOnlyREST, []reasoned{
 			{"pull_request", "only a pull request's issue has it, and those rows are dropped (pullRequestsRESTOnly)"},
@@ -170,7 +170,7 @@ func plainIssueEntities() []entity {
 	return []entity{
 		issueCommentsEntity(),
 		{
-			name: "issue", ops: []string{"issues/get"}, nodeType: "Issue", gqlCovers: []string{"Repository.issue"},
+			name: "issue", shard: shardIssues, ops: []string{"issues/get"}, nodeType: "Issue", gqlCovers: []string{"Repository.issue"},
 			columns: plainIssueCols, restOnly: plainIssueOnlyREST, subjects: issues,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, issueREST(s, ""), plainIssueCols)
@@ -190,7 +190,7 @@ func plainIssueEntities() []entity {
 // against Issue.comments.
 func issueCommentsEntity() entity {
 	return entity{
-		name: "issue comments", ops: []string{"issues/list-comments"}, nodeType: "IssueComment", gqlCovers: []string{"Issue.comments"},
+		name: "issue comments", shard: shardIssues, ops: []string{"issues/list-comments"}, nodeType: "IssueComment", gqlCovers: []string{"Issue.comments"},
 		columns: plainIssueCommentCols, subjects: issues, restOnly: commentOnlyREST,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			return restMany(c, v, issueREST(s, "/comments"), plainIssueCommentCols)

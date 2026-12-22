@@ -30,7 +30,7 @@ var contentOnlyREST = []reasoned{
 func contentsEntities() []entity {
 	return []entity{
 		{
-			name: "file contents", ops: []string{"repos/get-content"}, nodeType: "Blob", gqlCovers: []string{"Repository.object"},
+			name: "file contents", shard: shardComments, ops: []string{"repos/get-content"}, nodeType: "Blob", gqlCovers: []string{"Repository.object"},
 			columns: contentCols, restOnly: contentOnlyREST, subjects: gitSubjects("main:README.md", "main:no-such-file"),
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				repo, rev, _ := strings.Cut(s, "@")

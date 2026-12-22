@@ -148,6 +148,8 @@ const (
 // entity is one kind of thing the APIs serve, and how to compare its reads.
 type entity struct {
 	name string
+	// shard is the test package that compares it, whole (shards.go).
+	shard shard
 	// ops are the REST operations (optable) this compares.
 	ops []string
 	// gqlType and gqlCovers say which GraphQL fields it compares, besides the

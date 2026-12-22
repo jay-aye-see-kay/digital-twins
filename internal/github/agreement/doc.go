@@ -9,7 +9,7 @@
 // The suite runs as several test packages, which go test runs as processes
 // side by side (card 059): this package holds the harness, as non-test code
 // so that they can share it, and the checks of the whole suite; each of
-// shards/<name> compares the entities shards.go gives it. Only test
+// shards/<name> compares the entities that name it (shards.go). Only test
 // binaries import it. The format of the files the tests record for the
 // mutation harness is the cellfile package (docs/mutation.md).
 package agreement

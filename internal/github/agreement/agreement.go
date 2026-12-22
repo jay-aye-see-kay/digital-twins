@@ -148,7 +148,7 @@ func AgreementUnderChange(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 	steps := underChangeSteps()
-	if running == "checks" {
+	if running == shardChecks {
 		// Read traces must notice staleness even though no event or row changes.
 		steps = append(steps, step{name: "unfinished runs go stale", advance: checkRunStaleAge})
 	}

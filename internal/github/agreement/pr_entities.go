@@ -525,7 +525,7 @@ func prChildEntities() []entity {
 	labels := pullChild("pull request labels", "labels", "Label", labelCols, func(c *client, v world.Viewer, s string) result {
 		return restList(c, v, pullREST(s, ""), "labels", labelCols)
 	})
-	labels.ops = []string{"pulls/get"}
+	labels.shard, labels.ops = shardPull, []string{"pulls/get"}
 	labels.restOnly = []reasoned{
 		{"id", "GraphQL's Label has no databaseId"}, {"url", "the API URL"},
 		{"archived_at", "documented constant: nothing archives a label"},
@@ -535,7 +535,7 @@ func prChildEntities() []entity {
 	files := pullChild("pull request files", "files", "PullRequestChangedFile", fileCols, func(c *client, v world.Viewer, s string) result {
 		return restMany(c, v, pullREST(s, "/files"), fileCols)
 	})
-	files.ops = []string{"pulls/list-files"}
+	files.shard, files.ops = shardIssues, []string{"pulls/list-files"}
 	files.restOnly = []reasoned{
 		{"sha", "the blob: GraphQL's changed file has none"}, {"changes", "additions plus deletions"},
 		{"*_url", "web and API URLs"}, {"patch", "GraphQL has no patch (docs/domain-pull-requests.md)"},
@@ -544,38 +544,38 @@ func prChildEntities() []entity {
 	commits := pullChild("pull request commits", "commits", "PullRequestCommit", pullCommitCols, func(c *client, v world.Viewer, s string) result {
 		return restMany(c, v, pullREST(s, "/commits"), pullCommitCols)
 	})
-	commits.ops = []string{"pulls/list-commits"}
+	commits.shard, commits.ops = shardPullParts, []string{"pulls/list-commits"}
 	commits.restOnly = commitOnlyREST
 
 	comments := pullChild("pull request comments", "comments", "IssueComment", issueCommentCols, func(c *client, v world.Viewer, s string) result {
 		return restMany(c, v, issueREST(s, "/comments"), issueCommentCols)
 	})
-	comments.ops = []string{"issues/list-comments"}
+	comments.shard, comments.ops = shardComments, []string{"issues/list-comments"}
 	comments.restOnly = commentOnlyREST
 
 	reviews := pullChild("pull request reviews", "reviews", "PullRequestReview", reviewCols, func(c *client, v world.Viewer, s string) result {
 		return restMany(c, v, pullREST(s, "/reviews"), reviewCols)
 	})
-	reviews.ops = []string{"pulls/list-reviews"}
+	reviews.shard, reviews.ops = shardReviews, []string{"pulls/list-reviews"}
 	reviews.restOnly = reviewOnlyREST
 	reviews.differences = []difference{botLogin}
 
 	reactions := pullChild("pull request reactions", "reactions", "Reaction", reactionCols, func(c *client, v world.Viewer, s string) result {
 		return restMany(c, v, issueREST(s, "/reactions"), reactionCols)
 	})
-	reactions.ops = []string{"reactions/list-for-issue"}
+	reactions.shard, reactions.ops = shardPullParts, []string{"reactions/list-for-issue"}
 	reactions.differences = []difference{botReactionUser}
 
 	assignees := pullChild("pull request assignees", "assignees", "User", assigneeCols, func(c *client, v world.Viewer, s string) result {
 		return restList(c, v, pullREST(s, ""), "assignees", assigneeCols)
 	})
-	assignees.ops = []string{"pulls/get"}
+	assignees.shard, assignees.ops = shardPull, []string{"pulls/get"}
 	assignees.restOnly = simpleUserOnlyREST
 
 	requests := pullChild("pull request review requests", "reviewRequests", "ReviewRequest", reviewRequestCols, func(c *client, v world.Viewer, s string) result {
 		return restList(c, v, pullREST(s, "/requested_reviewers"), "users", reviewRequestCols)
 	})
-	requests.ops = []string{"pulls/list-requested-reviewers"}
+	requests.shard, requests.ops = shardPullParts, []string{"pulls/list-requested-reviewers"}
 	requests.restOnly = append([]reasoned{{"id", "compared by the GraphQL tests (a union's login needs a fragment)"}, {"login", "as id"}, {"node_id", "as id"}}, simpleUserOnlyREST...)
 
 	return []entity{labels, files, commits, comments, reviews, reactions, assignees, requests}
@@ -596,7 +596,7 @@ func repoLabelEntities() []entity {
 	}
 	return []entity{
 		{
-			name: "repository labels", ops: []string{"issues/list-labels-for-repo"}, nodeType: "Label", gqlCovers: []string{"Repository.labels"},
+			name: "repository labels", shard: shardComments, ops: []string{"issues/list-labels-for-repo"}, nodeType: "Label", gqlCovers: []string{"Repository.labels"},
 			columns: labelCols, restOnly: onlyREST, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/repos/"+s+"/labels", labelCols)
@@ -604,7 +604,7 @@ func repoLabelEntities() []entity {
 			graphql: graphql,
 		},
 		{
-			name: "repository label by name", ops: []string{"issues/get-label"}, nodeType: "Label",
+			name: "repository label by name", shard: shardComments, ops: []string{"issues/get-label"}, nodeType: "Label",
 			columns: labelCols, restOnly: onlyREST, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				list := restMany(c, v, "/repos/"+s+"/labels", labelCols)
@@ -631,7 +631,7 @@ func prEntities() []entity {
 	children := append(prChildEntities(), prReviewEntities()...)
 	return append([]entity{
 		{
-			name: "pull request", ops: []string{"pulls/get"}, nodeType: "PullRequest", gqlCovers: []string{"Repository.pullRequest"},
+			name: "pull request", shard: shardPull, ops: []string{"pulls/get"}, nodeType: "PullRequest", gqlCovers: []string{"Repository.pullRequest"},
 			columns: pullCols, restOnly: pullOnlyREST, subjects: pulls,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, pullREST(s, ""), pullCols)
@@ -643,7 +643,7 @@ func prEntities() []entity {
 			differences: pullDifferences,
 		},
 		{
-			name: "repository pull requests", ops: []string{"pulls/list"}, nodeType: "PullRequest", gqlCovers: []string{"Repository.pullRequests"},
+			name: "repository pull requests", shard: shardPulls, ops: []string{"pulls/list"}, nodeType: "PullRequest", gqlCovers: []string{"Repository.pullRequests"},
 			columns: pullCols, restOnly: pullOnlyREST, subjects: repos,
 			// REST's default is open pull requests, newest first; GraphQL's
 			// every state, by ID. Each variant asks both for the same list.
@@ -672,7 +672,7 @@ func prEntities() []entity {
 func issueEntities() []entity {
 	return []entity{
 		{
-			name: "pull request as an issue", ops: []string{"issues/get"}, nodeType: "PullRequest",
+			name: "pull request as an issue", shard: shardIssues, ops: []string{"issues/get"}, nodeType: "PullRequest",
 			columns: issueCols, restOnly: issueOnlyREST, subjects: pulls,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, issueREST(s, ""), issueCols)
@@ -684,7 +684,7 @@ func issueEntities() []entity {
 			differences: issueDifferences,
 		},
 		{
-			name: "repository issues", ops: []string{"issues/list-for-repo"}, nodeType: "PullRequest",
+			name: "repository issues", shard: shardIssues, ops: []string{"issues/list-for-repo"}, nodeType: "PullRequest",
 			columns: issueCols, restOnly: issueOnlyREST, subjects: repos,
 			// REST's default is open issues, newest first; its plain
 			// issues are left out (plainIssuesRESTOnly).

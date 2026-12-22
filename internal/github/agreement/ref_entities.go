@@ -94,7 +94,7 @@ var branchOnlyREST = append(slices.Clone(branchesOnlyREST),
 func refEntities() []entity {
 	return []entity{
 		{
-			name: "repository refs", ops: []string{"git/list-matching-refs"}, nodeType: "Ref", gqlCovers: []string{"Repository.refs"},
+			name: "repository refs", shard: shardComments, ops: []string{"git/list-matching-refs"}, nodeType: "Ref", gqlCovers: []string{"Repository.refs"},
 			columns: refCols, restOnly: refOnlyREST, subjects: repos,
 			variants: []variant{
 				{name: "branches", rest: "heads/", gql: `refPrefix: "refs/heads/"`},
@@ -108,7 +108,7 @@ func refEntities() []entity {
 			},
 		},
 		{
-			name: "ref", ops: []string{"git/get-ref"}, nodeType: "Ref", gqlCovers: []string{"Repository.ref"},
+			name: "ref", shard: shardComments, ops: []string{"git/get-ref"}, nodeType: "Ref", gqlCovers: []string{"Repository.ref"},
 			columns: refCols, restOnly: refOnlyREST, subjects: refSubjects,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				repo, ref, _ := strings.Cut(s, "@")
@@ -135,7 +135,7 @@ const branchesByName = `refPrefix: "refs/heads/", orderBy: {field: ALPHABETICAL,
 func branchEntities() []entity {
 	return []entity{
 		{
-			name: "repository branches", ops: []string{"repos/list-branches"}, nodeType: "Ref",
+			name: "repository branches", shard: shardComments, ops: []string{"repos/list-branches"}, nodeType: "Ref",
 			columns: branchCols, restOnly: branchesOnlyREST, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/repos/"+s+"/branches", branchCols)
@@ -145,7 +145,7 @@ func branchEntities() []entity {
 			},
 		},
 		{
-			name: "branch protection", ops: []string{"repos/list-branches"}, nodeType: "Ref",
+			name: "branch protection", shard: shardComments, ops: []string{"repos/list-branches"}, nodeType: "Ref",
 			columns: branchProtectionCols, subjects: repos,
 			restOnly: append(slices.Clone(branchSummaryOnlyREST), reasoned{"commit", "compared by the repository branches entity"}),
 			// The reader installation lacks administration:read. Keep its
@@ -159,7 +159,7 @@ func branchEntities() []entity {
 			},
 		},
 		{
-			name: "branch", ops: []string{"repos/get-branch"}, nodeType: "Ref",
+			name: "branch", shard: shardComments, ops: []string{"repos/get-branch"}, nodeType: "Ref",
 			columns: branchCols, restOnly: branchOnlyREST, subjects: refSubjects,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				repo, ref, _ := strings.Cut(s, "@")

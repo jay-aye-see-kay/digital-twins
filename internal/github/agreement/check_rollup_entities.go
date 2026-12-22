@@ -13,7 +13,7 @@ const checkRollupMeta = `checkRunCount statusContextCount checkRunCountsByState 
 func checkRollupEntities() []entity {
 	return []entity{
 		{
-			name: "commit check rollup", subjects: checkRefs,
+			name: "commit check rollup", shard: shardChecks, subjects: checkRefs,
 			gqlCovers: append([]string{"Commit.statusCheckRollup", "StatusCheckRollup.commit", "StatusCheckRollup.contexts", "StatusCheckRollup.state",
 				"StatusCheckRollupContextConnection.checkRunCount", "StatusCheckRollupContextConnection.statusContextCount",
 				"StatusCheckRollupContextConnection.checkRunCountsByState", "StatusCheckRollupContextConnection.statusContextCountsByState",
@@ -27,7 +27,7 @@ func checkRollupEntities() []entity {
 			},
 		},
 		{
-			name: "pull request check rollup",
+			name: "pull request check rollup", shard: shardChecks,
 			subjects: func(cast) []string {
 				// App and Actions checks, private, null rollup, missing PR.
 				return []string{world.RepoAPI + "#3", actionsCheckPull, opsCheckPull, world.RepoAPI + "#1", missingPulls[0]}
@@ -45,7 +45,7 @@ func checkRollupEntities() []entity {
 			},
 		},
 		{
-			name: "status combined contexts", subjects: checkRefs,
+			name: "status combined contexts", shard: shardChecks, subjects: checkRefs,
 			gqlCovers: []string{"Status.combinedContexts"}, viewers: checkRollupViewer,
 			rest: restCheckRollup(true),
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {

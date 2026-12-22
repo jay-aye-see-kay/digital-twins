@@ -1,6 +1,6 @@
-// Package stars is the agreement suite's shard "stars": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package stars is the agreement suite's shard "stars": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package stars
 
 import (

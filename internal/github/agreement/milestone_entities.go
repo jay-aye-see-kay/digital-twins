@@ -65,7 +65,7 @@ func issueLabelsListViewers(v world.Viewer) bool { return v.Login != "" }
 func milestoneEntities() []entity {
 	return []entity{
 		{
-			name: "repository milestones", ops: []string{"issues/list-milestones"}, nodeType: "Milestone", gqlCovers: []string{"Repository.milestones"},
+			name: "repository milestones", shard: shardIssues, ops: []string{"issues/list-milestones"}, nodeType: "Milestone", gqlCovers: []string{"Repository.milestones"},
 			columns: milestoneCols, restOnly: milestoneOnlyREST, subjects: repos,
 			variants: []variant{
 				{name: "every state by due date", rest: "state=all", gql: "states: [OPEN, CLOSED], orderBy: {field: DUE_DATE, direction: ASC}"},
@@ -80,7 +80,7 @@ func milestoneEntities() []entity {
 			},
 		},
 		{
-			name: "milestone", ops: []string{"issues/get-milestone"}, nodeType: "Milestone", gqlCovers: []string{"Repository.milestone"},
+			name: "milestone", shard: shardIssues, ops: []string{"issues/get-milestone"}, nodeType: "Milestone", gqlCovers: []string{"Repository.milestone"},
 			columns: milestoneCols, restOnly: milestoneOnlyREST, subjects: milestones,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, milestoneREST(s, ""), milestoneCols)
@@ -91,7 +91,7 @@ func milestoneEntities() []entity {
 			},
 		},
 		{
-			name: "labels of an issue, listed", ops: []string{"issues/list-labels-on-issue"}, nodeType: "Label",
+			name: "labels of an issue, listed", shard: shardIssues, ops: []string{"issues/list-labels-on-issue"}, nodeType: "Label",
 			columns: labelCols, subjects: issues, viewers: issueLabelsListViewers,
 			restOnly: []reasoned{
 				{"id", "GraphQL's Label has no databaseId"}, {"url", "the API URL"},

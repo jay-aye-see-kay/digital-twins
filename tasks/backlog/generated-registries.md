@@ -1,12 +1,9 @@
-# Per-domain files register themselves
+# Fidelity declarations register themselves
 
-Every card in milestone 1 edits the same hand-kept aggregation lists, so cards worked in parallel conflict on them even when their own code is in files of their own:
+Every card with divergences to declare adds a line to `internal/fidelity/declarations.go`'s `Declarations()`, a `slices.Concat` of each `declarations_NNN_*.go`'s function, so cards worked in parallel conflict on it even when their own declarations are in files of their own.
 
-- `internal/fidelity/declarations.go`'s `Declarations()`, a `slices.Concat` of each `declarations_NNN_*.go`'s function;
-- the agreement suite's `allEntities` (`registry.go`), `shards.go` and the shared column lists in `columns.go`.
+A small generator (run by `mise run gen`, writing only what changed) could collect every `func xDeclarations() []Declared` in `internal/fidelity` into a `declarations_gen.go`. A card then adds its file and nothing else; a conflict can only be in generated code, which the `.gitattributes` rule settles (take either side, `mise run -f gen`).
 
-Each is a list of things that already live in per-domain files. A small generator (run by `mise run gen`, writing only what changed) could collect them instead: e.g. every `func xDeclarations() []Declared` in `internal/fidelity` into a `declarations_gen.go`, and every `func xEntities() []entity` into `registry_gen.go`. A card then adds its file and nothing else; a conflict can only be in generated code, which the `.gitattributes` rule settles (take either side, `mise run -f gen`).
+Order matters: the first matching declaration explains a divergence. So the generator would need a stable order (file name, then declaration order), and a test would say where order still has to be chosen by hand. Measure first how many conflicts are in this list rather than in shared code.
 
-Order matters in some lists (the first matching declaration explains a divergence; shards balance by cost), so the generator would need a stable order (file name, then declaration order) and the lists' tests would say where order still has to be chosen by hand. Measure first how many of the conflicts cards 069 to 081 hit are in these lists rather than in shared code.
-
-The projection's part is done, without a generator (card 160): each feature declares its handlers, tables and bump rules in its own file, and `orgproj` and `prproj` list their features; `orgdomain`'s and `prdomain`'s payloads are listed beside their event types.
+The other lists this idea named are done without a generator: the projection's features (card 160) and the agreement suite's entities and shards (card 161).

@@ -251,7 +251,7 @@ func timelineEntities() []entity {
 		cols[i] = column{name: k, rest: k}
 	}
 	return []entity{{
-		name: "issue timeline", ops: []string{"issues/list-events-for-timeline"}, nodeType: "Issue", gqlCovers: []string{"Issue.timelineItems"},
+		name: "issue timeline", shard: shardIssues, ops: []string{"issues/list-events-for-timeline"}, nodeType: "Issue", gqlCovers: []string{"Issue.timelineItems"},
 		columns: cols, subjects: issues, restOnly: timelineOnlyREST,
 		rest: timelineREST, graphql: timelineGraphQL,
 		differences: []difference{completedIsNull},

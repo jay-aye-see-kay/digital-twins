@@ -98,7 +98,7 @@ func gqlCommitStatus(c *client, v world.Viewer, s, sel string) (map[string]any, 
 func statusEntities() []entity {
 	return []entity{
 		{
-			name: "commit statuses", ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "StatusContext",
+			name: "commit statuses", shard: shardPulls, ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "StatusContext",
 			gqlCovers: []string{"Commit.status", "Status.contexts"},
 			columns:   statusContextCols, restOnly: statusContextOnlyREST, subjects: statusSubjects,
 			rest: restStatusContexts,
@@ -107,7 +107,7 @@ func statusEntities() []entity {
 			},
 		},
 		{
-			name: "required commit statuses", ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "StatusContext",
+			name: "required commit statuses", shard: shardChecks, ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "StatusContext",
 			columns: requiredStatusCols, restOnly: statusContextOnlyREST,
 			subjects: func(cast) []string { return []string{requiredStatusBranch} },
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -119,7 +119,7 @@ func statusEntities() []entity {
 			},
 		},
 		{
-			name: "commit combined status", ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "Status",
+			name: "commit combined status", shard: shardPulls, ops: []string{"repos/get-combined-status-for-ref"}, nodeType: "Status",
 			gqlCovers: []string{"Commit.status", "Status.state", "Status.commit"},
 			columns:   combinedStatusCols, restOnly: combinedStatusOnlyREST, subjects: statusSubjects,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {

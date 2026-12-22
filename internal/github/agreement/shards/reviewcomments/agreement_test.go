@@ -1,6 +1,6 @@
-// Package reviewcomments is the agreement suite's shard "reviewcomments": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package reviewcomments is the agreement suite's shard "reviewcomments": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package reviewcomments
 
 import (

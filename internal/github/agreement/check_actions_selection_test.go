@@ -22,7 +22,7 @@ func TestActionsCheckSelection(t *testing.T) {
 	selected := func(name, subject string) entity {
 		t.Helper()
 		e := entityNamed(t, name)
-		if !slices.Contains(shardNamed("checks").entities, name) || !slices.Contains(e.subjects(c), subject) {
+		if e.shard != shardChecks || !slices.Contains(e.subjects(c), subject) {
 			t.Errorf("checks shard does not select %s for %s", name, subject)
 		}
 		return e

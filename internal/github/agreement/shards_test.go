@@ -9,34 +9,30 @@ import (
 	"testing"
 )
 
-// TestEveryEntityIsInOneShard: each entity is compared by exactly one shard,
-// every name a shard lists is an entity, and each shard has its package,
+// TestEveryEntityIsInOneShard: each entity names a shard there is, under a
+// name of its own, each shard has entities, and each shard has its package,
 // shards/<name>, which runs it and nothing else. An entity in no shard would
-// never be compared, and one in two would be compared twice and could pass
-// in one and fail in the other.
+// never be compared.
 func TestEveryEntityIsInOneShard(t *testing.T) {
 	t.Parallel()
-	in := map[string][]string{}
-	for _, sh := range shards {
-		if sh.name == "" || sh.name == packageName() {
-			t.Errorf("shard %q: a shard needs a name of its own", sh.name)
-		}
-		for _, name := range sh.entities {
-			in[name] = append(in[name], sh.name)
-		}
-	}
+	used := map[shard]bool{}
+	named := map[string]bool{}
 	for _, e := range allEntities() {
-		switch got := in[e.name]; len(got) {
-		case 0:
-			t.Errorf("entity %q is in no shard, so nothing compares it: add it to one in shards.go", e.name)
-		case 1:
-		default:
-			t.Errorf("entity %q is in %d shards (%s): it must be in one", e.name, len(got), strings.Join(got, ", "))
+		if !slices.Contains(shards, e.shard) {
+			t.Errorf("entity %q names no shard of shards.go (%q), so nothing compares it: set its shard", e.name, e.shard)
 		}
-		delete(in, e.name)
+		if named[e.name] {
+			t.Errorf("two entities are named %q: each needs a name of its own", e.name)
+		}
+		used[e.shard], named[e.name] = true, true
 	}
-	for name, sh := range in {
-		t.Errorf("shard %s lists %q, which is no entity", strings.Join(sh, ", "), name)
+	for i, sh := range shards {
+		if sh == "" || string(sh) == packageName() || slices.Contains(shards[:i], sh) {
+			t.Errorf("shard %q: a shard needs a name of its own", sh)
+		}
+		if !used[sh] {
+			t.Errorf("shard %q has no entity", sh)
+		}
 	}
 
 	// Each shard's package, and no package for a shard that isn't one.
@@ -51,21 +47,21 @@ func TestEveryEntityIsInOneShard(t *testing.T) {
 		}
 	}
 	for _, sh := range shards {
-		if !slices.Contains(pkgs, sh.name) {
-			t.Errorf("shard %q has no package: add shards/%s (a copy of another shard's, naming it)", sh.name, sh.name)
+		if !slices.Contains(pkgs, string(sh)) {
+			t.Errorf("shard %q has no package: add shards/%s (a copy of another shard's, naming it)", sh, sh)
 			continue
 		}
-		src, err := os.ReadFile(filepath.Join("shards", sh.name, "agreement_test.go"))
+		src, err := os.ReadFile(filepath.Join("shards", string(sh), "agreement_test.go"))
 		if err != nil {
 			t.Error(err)
 			continue
 		}
-		if want := "agreement.Main(m, " + strconv.Quote(sh.name) + ")"; !strings.Contains(string(src), want) {
-			t.Errorf("shards/%s/agreement_test.go doesn't run its shard: want %s", sh.name, want)
+		if want := "agreement.Main(m, " + strconv.Quote(string(sh)) + ")"; !strings.Contains(string(src), want) {
+			t.Errorf("shards/%s/agreement_test.go doesn't run its shard: want %s", sh, want)
 		}
 	}
 	for _, p := range pkgs {
-		if shardNamed(p) == nil {
+		if !slices.Contains(shards, shard(p)) {
 			t.Errorf("shards/%s is a package for no shard in shards.go", p)
 		}
 	}

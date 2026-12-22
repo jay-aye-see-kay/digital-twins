@@ -1,6 +1,6 @@
-// Package social is the agreement suite's shard "social": its entities (in
-// internal/github/agreement's shards.go) compared over GraphQL and REST in
-// a process of their own (docs/api-agreement.md).
+// Package social is the agreement suite's shard "social": the
+// entities that name it (internal/github/agreement's shards.go), compared
+// over GraphQL and REST in a process of their own (docs/api-agreement.md).
 package social
 
 import (

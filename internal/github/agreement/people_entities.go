@@ -19,7 +19,7 @@ func assignableViewers(world.Viewer) bool { return true }
 func peopleEntities() []entity {
 	return []entity{
 		{
-			name: "assignable users", ops: []string{"issues/list-assignees"}, nodeType: "User", gqlCovers: []string{"Repository.assignableUsers"},
+			name: "assignable users", shard: shardIssues, ops: []string{"issues/list-assignees"}, nodeType: "User", gqlCovers: []string{"Repository.assignableUsers"},
 			columns: simpleUserCols, restOnly: userOnlyREST, subjects: repos, viewers: assignableViewers,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restMany(c, v, "/repos/"+s+"/assignees", simpleUserCols)
@@ -29,7 +29,7 @@ func peopleEntities() []entity {
 			},
 		},
 		{
-			name: "issue assignees", ops: []string{"issues/get"}, nodeType: "User", gqlCovers: []string{"Issue.assignees"},
+			name: "issue assignees", shard: shardIssues, ops: []string{"issues/get"}, nodeType: "User", gqlCovers: []string{"Issue.assignees"},
 			columns: assigneeCols, restOnly: simpleUserOnlyREST, subjects: issues,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restList(c, v, issueREST(s, ""), "assignees", assigneeCols)
@@ -40,7 +40,7 @@ func peopleEntities() []entity {
 			},
 		},
 		{
-			name: "issue reactions", ops: []string{"reactions/list-for-issue"}, nodeType: "Reaction", gqlCovers: []string{"Issue.reactions"},
+			name: "issue reactions", shard: shardIssues, ops: []string{"reactions/list-for-issue"}, nodeType: "Reaction", gqlCovers: []string{"Issue.reactions"},
 			columns: reactionCols, subjects: issues,
 			restOnly: []reasoned{{"url", "the API URL"}},
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {

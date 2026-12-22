@@ -22,7 +22,7 @@ func starEntities() []entity {
 	countCols := []column{{name: "count", rest: "count", gql: "stargazerCount"}}
 	return []entity{
 		{
-			name: "stargazers", ops: []string{"activity/list-stargazers-for-repo"}, nodeType: "User",
+			name: "stargazers", shard: shardStars, ops: []string{"activity/list-stargazers-for-repo"}, nodeType: "User",
 			gqlCovers: []string{"Repository.stargazers"},
 			columns:   simpleUserCols, restOnly: userOnlyREST, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -33,7 +33,7 @@ func starEntities() []entity {
 			},
 		},
 		{
-			name: "stargazer count", ops: []string{"activity/get-stargazer-count-for-repo"}, nodeType: "Repository",
+			name: "stargazer count", shard: shardStars, ops: []string{"activity/get-stargazer-count-for-repo"}, nodeType: "Repository",
 			columns: countCols, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
 				return restOne(c, v, "/repos/"+s+"/stargazers/count", countCols)
@@ -43,7 +43,7 @@ func starEntities() []entity {
 			},
 		},
 		{
-			name: "user's starred repositories", ops: []string{"activity/list-repos-starred-by-user"}, nodeType: "Repository",
+			name: "user's starred repositories", shard: shardStars, ops: []string{"activity/list-repos-starred-by-user"}, nodeType: "Repository",
 			gqlCovers: []string{"User.starredRepositories"},
 			columns:   repoCols, restOnly: repoOnlyREST, subjects: users, variants: starredOrder,
 			rest: func(c *client, v world.Viewer, s string, vr variant) result {
@@ -55,7 +55,7 @@ func starEntities() []entity {
 			differences: optionalAll(viewerPermissionDifferences()),
 		},
 		{
-			name: "viewer's starred repositories", ops: []string{"activity/list-repos-starred-by-authenticated-user"}, nodeType: "Repository",
+			name: "viewer's starred repositories", shard: shardStars, ops: []string{"activity/list-repos-starred-by-authenticated-user"}, nodeType: "Repository",
 			gqlCovers: []string{"User.starredRepositories"},
 			columns:   repoCols, restOnly: repoOnlyREST, subjects: none, variants: starredOrder,
 			anonymous: mustAuthenticate, viewers: notBot,
@@ -74,7 +74,7 @@ func starEntities() []entity {
 func watchEntities() []entity {
 	return []entity{
 		{
-			name: "watchers", ops: []string{"activity/list-watchers-for-repo"}, nodeType: "User",
+			name: "watchers", shard: shardStars, ops: []string{"activity/list-watchers-for-repo"}, nodeType: "User",
 			gqlCovers: []string{"Repository.watchers"},
 			columns:   simpleUserCols, restOnly: userOnlyREST, subjects: repos,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -96,7 +96,7 @@ func watchEntities() []entity {
 				return "SUBSCRIBED"
 			}),
 		{
-			name: "user's watched repositories", ops: []string{"activity/list-repos-watched-by-user"}, nodeType: "Repository",
+			name: "user's watched repositories", shard: shardStars, ops: []string{"activity/list-repos-watched-by-user"}, nodeType: "Repository",
 			gqlCovers: []string{"User.watching"},
 			columns:   repoCols, restOnly: repoOnlyREST, subjects: users,
 			rest: func(c *client, v world.Viewer, s string, _ variant) result {
@@ -112,7 +112,7 @@ func watchEntities() []entity {
 			differences: optionalAll(viewerPermissionDifferences()),
 		},
 		{
-			name: "viewer's watched repositories", ops: []string{"activity/list-watched-repos-for-authenticated-user"}, nodeType: "Repository",
+			name: "viewer's watched repositories", shard: shardStars, ops: []string{"activity/list-watched-repos-for-authenticated-user"}, nodeType: "Repository",
 			gqlCovers: []string{"User.watching"},
 			columns:   repoCols, restOnly: repoOnlyREST, subjects: none, anonymous: mustAuthenticate, viewers: notBot,
 			rest: func(c *client, v world.Viewer, _ string, _ variant) result {
@@ -134,7 +134,7 @@ func watchEntities() []entity {
 func viewerCheck(name, op, field, prefix string, state func(status int, body map[string]any) any) entity {
 	cols := []column{{name: "state", gql: field}}
 	return entity{
-		name: name, ops: []string{op}, nodeType: "Repository", columns: cols, subjects: repos,
+		name: name, shard: shardStars, ops: []string{op}, nodeType: "Repository", columns: cols, subjects: repos,
 		anonymous: mustAuthenticate, viewers: notBot,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			path := prefix + s
