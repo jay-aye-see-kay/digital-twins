@@ -131,3 +131,85 @@ func TestAppCommentCannotUpdateReasons(t *testing.T) {
 	// A pin needs issues:write, which gate hasn't.
 	ask(world.Gate, "viewerCanUnpin").want(t, `{"repository":{"pullRequest":{"comments":{"nodes":[{"viewerCanUnpin":false}]}}}}`)
 }
+
+// TestAppReviewViewerCan: a review's viewerCanUpdate and viewerCanDelete say to
+// an App what updatePullRequestReview and deletePullRequestReview then do, but
+// that deleting a submitted review is false, as for a person: GitHub documents
+// it as impossible, and only its answer is unknown.
+func TestAppReviewViewerCan(t *testing.T) {
+	t.Parallel()
+	const submitted, started = `"review_submitted","payload":{"state":"commented",`, `"review_started","payload":{`
+	readOnly := apptest.Ask{Permissions: map[string]string{"pull_requests": "read"}}
+	for _, c := range []struct {
+		name, app, author, typ string
+		ask                    apptest.Ask
+		repo                   string // acme/shop unless it says
+		then                   string
+		update, remove         string // the start of what each field says
+		reasons                string // viewerCannotUpdateReasons, "" where it isn't implemented
+	}{
+		{name: "its own", app: world.Gate, author: "gate[bot]", typ: submitted, update: "yes", remove: "no", reasons: `[]`},
+		{name: "its own, pending", app: world.Gate, author: "gate[bot]", typ: started, update: "not implemented: Mutation.updatePullRequestReview", remove: "yes"},
+		{name: "another App's", app: world.Critic, author: "gate[bot]", typ: submitted, update: "not implemented: Mutation.updatePullRequestReview", remove: "no"},
+		{name: "a person's, by an App that can push", app: world.Mender, author: world.Dana, typ: submitted, update: "not implemented: Mutation.updatePullRequestReview", remove: "no"},
+		{name: "its own, narrowed to read", app: world.Gate, author: "gate[bot]", typ: started, ask: readOnly, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
+		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", typ: started, ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
+		{name: "locked", app: world.Gate, author: "gate[bot]", typ: started, then: `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, update: "not implemented", remove: "not implemented"},
+		{name: "archived", app: world.Gate, author: "gate[bot]", typ: started, then: `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, update: "no", remove: "no", reasons: `["ARCHIVED"]`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f, apps := newAppWriters(t)
+			repo := cmp.Or(c.repo, world.RepoShop)
+			evs := twintest.Appended(t, f.tw, func() {
+				f.append(fmt.Sprintf(`{"actor":%q,"type":%s"repo":%q,"number":1,"body":"x"}}`, c.author, c.typ, repo))
+			})
+			_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := ids.NodeInRepo(ids.PullRequestReview, repoID, evs[0].Seq)
+			if c.then != "" {
+				f.append(c.then)
+			}
+			token := "token:" + apps.Token(c.app, world.Org, c.ask).Token
+			ask := func(field string) reply {
+				return f.ask(token, fmt.Sprintf(`{ node(id: %q) { ... on PullRequestReview { %s } } }`, id, field))
+			}
+			if r := ask("viewerCannotUpdateReasons"); c.reasons == "" {
+				if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented {
+					t.Errorf("why it can't update: %s", r.Raw)
+				}
+			} else {
+				r.want(t, `{"node":{"viewerCannotUpdateReasons":`+c.reasons+`}}`)
+			}
+			for _, a := range []reviewAsk{
+				{"viewerCanUpdate", "updatePullRequestReview", `pullRequestReviewId: %q, body: "y"`, c.update},
+				{"viewerCanDelete", "deletePullRequestReview", `pullRequestReviewId: %q`, c.remove},
+			} {
+				r := ask(a.field)
+				said := commentOutcome(t, r, obj(obj(r.Data)["node"])[a.field] == true)
+				did := commentOutcome(t, f.ask(token, fmt.Sprintf(`mutation { %s(input: {`+a.input+`}) { clientMutationId } }`, a.mutation, id)), true)
+				a.check(t, said, did, c.name == "archived")
+			}
+		})
+	}
+}
+
+// reviewAsk is a viewerCan* of a review, the write it speaks for, and the
+// start of what it says.
+type reviewAsk struct{ field, mutation, input, want string }
+
+// check asserts what the field said, and that the write did it. Both are also
+// a person's no where the write's refusal has no known answer: an archived
+// repository, and a submitted review's deletion.
+func (a reviewAsk) check(t *testing.T, said, did string, archived bool) {
+	t.Helper()
+	if !strings.HasPrefix(said, a.want) {
+		t.Errorf("%s says %q, want %q", a.field, said, a.want)
+	}
+	unknown := said == "no" && did != "yes" && (archived || strings.Contains(did, "deleting a submitted review"))
+	if said != did && !unknown {
+		t.Errorf("%s says %q, and %s did %q", a.field, said, a.mutation, did)
+	}
+}

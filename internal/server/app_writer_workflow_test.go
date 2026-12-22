@@ -182,7 +182,8 @@ func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixtur
 	t.Helper()
 	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
 	again := serveEvents(t, []byte(saved), f.twin.ReadClock().Now)
-	if !reflect.DeepEqual(again.twin.EventsAfter(0), f.twin.EventsAfter(0)) {
+	// As saved: a payload's empty list and its absent one are the same event.
+	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
 		t.Error("the replay's events differ, or their order does")
 	}
 	for _, path := range paths {

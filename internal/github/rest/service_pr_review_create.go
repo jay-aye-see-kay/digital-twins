@@ -128,11 +128,38 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 	return &out, nil
 }
 
+// appVerdict and appDismissal are reviewwrite's refusals of an App's token. A
+// person's write passes.
+func (s *service) appVerdict(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, state prdomain.ReviewState) error {
+	u, err := reviewwrite.AppVerdict(ctx, s.pulls, x.cred.Installation, v, p, state)
+	return x.refused(u, err)
+}
+
+func (s *service) appDismissal(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) error {
+	u, err := reviewwrite.AppDismissal(ctx, s.pulls, x.cred.Installation, v, p)
+	return x.refused(u, err)
+}
+
+// refused is the answer to a check of reviewwrite's that reads the
+// projection: nil if it refuses nothing.
+func (x *exchange) refused(u *reviewwrite.Unsupported, err error) error {
+	switch {
+	case err != nil:
+		return fmt.Errorf("an App's review: %w", err)
+	case u != nil:
+		return x.unsupported(u)
+	}
+	return nil
+}
+
 // reviewSent is the event a body makes, review_submitted with its verdict
 // or review_started without an event, or the operation's answer to what of
 // it the twin doesn't model, before anything is appended. state is "" for
 // a pending review.
 func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b oas.PullsCreateReviewReq) (eventlog.Payload, prdomain.ReviewState, error) {
+	if u := reviewwrite.AppInline(x.cred.Installation, len(b.Comments)); u != nil {
+		return nil, "", x.unsupported(u)
+	}
 	var commit string
 	if c, ok := b.CommitID.Get(); ok {
 		var u *reviewwrite.Unsupported
@@ -158,6 +185,9 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 		return prdomain.ReviewStarted{Repo: repo, Number: p.Number, Body: body, Commit: commit, Comments: comments}, "", nil
 	}
 	state := reviewState(event)
+	if err := s.appVerdict(ctx, x, v, p, state); err != nil {
+		return nil, "", err
+	}
 	if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
 		return nil, "", x.unsupported(u)
 	}

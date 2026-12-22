@@ -2,7 +2,7 @@
 
 > The contract for pull request automation by a GitHub App's installation token: which writes, with which grants, what they answer, what is refused by name, how sure we are, and which card builds each (cards 150 to 158).
 
-Part contract, part plan. **Open to an App today:** its own conversation comments on a pull request ([marker comments](#marker-comments), card 154), besides the check writes, commit statuses and some repository administration it already had. **Every review, review comment and thread write below is still refused**: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). So are pins, reactions and minimizing. Card 152 built the checks of [grant and reach](#what-the-code-does-now) that the writes pass through, and 153 [renders what a bot wrote](#who-wrote-it).
+Part contract, part plan. **Open to an App today:** its own conversation comments on a pull request ([marker comments](#marker-comments), card 154) and its [reviews](#reviews) (card 155: comments and pending ones everywhere, verdicts and dismissals only where [supported](#who-a-verdict-counts-for)), besides the check writes, commit statuses and some repository administration it already had. **Every inline comment and thread write below is still refused**, a review with comments or threads of its own included: `unmodelled` in `botWrites` ([apps_auth.go](../internal/github/rest/apps_auth.go)) and `mutationWrites` ([mutation.go](../internal/github/graphql/mutation.go)). So are pins, reactions and minimizing. Card 152 built the checks of [grant and reach](#what-the-code-does-now) that the writes pass through, and 153 [renders what a bot wrote](#who-wrote-it).
 
 Out of scope: user-to-server tokens, an App's own administration, plain issue writes, pull request creation and editing, merging by an App, reactions, pins, minimizing, auto-merge.
 
@@ -40,6 +40,7 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | `renderable` (REST: noted by `installationGate`, refused by `commandEvent` and `commandAll`), `checkCallerWritable` (GraphQL: from `appMayComment` and `reviewPull`) | Can REST serve the App, with a homepage and permissions? If not, unsupported, before anything is appended | The token's App |
 | `plainIssueComment` (REST), `appMayComment` (GraphQL) | Is it a plain issue? Without `issues:write`, no-grant; with it, unsupported | The token |
 | `reviewwrite.AppWrite` ([reviewwrite.go](../internal/github/reviewwrite/reviewwrite.go)), from both APIs once the subject is found | Is it another actor's comment or review comment, or a locked conversation? Then unsupported, for every App and token | The object |
+| `reviewwrite.AppVerdict`, `AppDismissal`, `AppInline`, from both APIs before a review write appends | Is it a verdict or a dismissal without `contents:write`, or on a base with a review rule? Has the review inline comments? Then unsupported | The token, as narrowed (so capped at its installation), and the base branch |
 | `commentAccess`, `reviewAccess`, `threadAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
 | `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, and is it the actor's App's? | The event |
 | `PermissionOf` and `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
@@ -52,8 +53,8 @@ Rules that still turn on the bot's role, and who must check the token for each:
 
 | Rule | The domain's check | Card |
 | --- | --- | --- |
-| Whether a verdict counts | `Domain.decision`, `writeDecisions`: the installation's `contents` now. Nothing asks the token's | 155 refuses a verdict unless the token has `contents:write` too; 156 |
-| Dismissing a review | `ReviewDismissed` needs write. `reviewwrite.Dismissal` asks the token's own permission first, and names it as a person's case | 155 |
+| Whether a verdict counts | `Domain.decision`, `writeDecisions`: the installation's `contents` now. `AppVerdict` asks the token's before a verdict is appended | 155, built; 156 |
+| Dismissing a review | `ReviewDismissed` needs write. `AppDismissal` asks the token's `contents` first, not its role, which `administration` raises too | 155, built |
 | Resolving another actor's thread | `authorOrWrite` allows write. The token's `contents:write` is checked (`mutationWrites`), whose thread it is isn't | 157 |
 | `viewerCan*` on an issue comment | Built: for an App each asks its mutation's own gate and guards (`mayWrite`) | 154 |
 
@@ -97,8 +98,9 @@ An App's unsupported cases, all to be named (put those shared by both APIs in [`
 | Editing or deleting **another actor's** conversation comment | Built (`AppWrite`) |
 | Any plain issue comment, even with `issues:write` (without it: no-grant) | Built (`plainIssueComment`, `appMayComment`) |
 | Writing to a **locked** conversation. The domain asks for write, which for a bot means `contents:write`; whether GitHub does is U. Discarding or editing its own review there is refused too | Built (`AppWrite`) |
-| A verdict or dismissal outside [the supported cases](#who-a-verdict-counts-for) | 155, 156 |
-| Submitting a review or a standalone comment or reply while a **team** is asked to review (`reviewwrite.TeamAsked`; also a person's refusal). Whether a bot's review ends a team's request is U | 155, 157 |
+| A verdict or dismissal outside [the supported cases](#who-a-verdict-counts-for) | Built (`AppVerdict`, `AppDismissal`); 156 |
+| A review with inline comments or threads of its own | Built (`AppInline`), until 157 |
+| Submitting a review or a standalone comment or reply while a **team** is asked to review (`reviewwrite.TeamAsked`; also a person's refusal). Whether a bot's review ends a team's request is U | Built for reviews; 157 |
 | Resolving or unresolving a thread **another actor** started | 157 |
 | Editing or deleting **another actor's** review comment | Built (`AppWrite`) |
 | Any write whose App is registered without a homepage or permissions, which REST can't render (as `checkAppWritable` does for checks) | 153, used by all |
@@ -137,7 +139,12 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 | `pulls/update-review` | `updatePullRequestReview` | 200, own submitted review | another actor's; pending; blank | New body, same state | 155 |
 | `pulls/dismiss-review` | `dismissPullRequestReview` | 200, `DISMISSED` | see below; no message; a comment-only review | State on both; a `review_dismissed` event with the bot as actor; `reviewDecision` | 155, 156 |
 
-Pending reviews are keyed by the bot's login, so ownership across tokens needs no new code (tried: a second token of one App saw the review; alice and another App didn't).
+**Built by card 155**, in both REST versions and GraphQL; believed, as no recording has an App writing one. `TestAppReviewSubmission` and its neighbours ([app_review_workflow_test.go](../internal/server/app_review_workflow_test.go)) run it over the public server and replay the log with the writing tokens revoked. To know:
+
+- **Inline comments** (REST's `comments`, GraphQL's `threads` and deprecated `comments`) are refused by name for an App, whatever the event: the threads they start are 157's, and `AppInline` is the one line it removes.
+- Pending reviews are keyed by the bot's login, so any token of the App owns one. A push after it started leaves it on the old commit, when it can be discarded but not submitted, as a person's.
+- A bot's review ends nobody's review request. A person dismisses a bot's verdict by the rules for anyone's.
+- **Its own pull request.** An approval is the 422 (REST) or `UNPROCESSABLE`, whatever the token's contents. As for people, REST answers a request for changes, and any verdict that submits a pending review, 501: GitHub's words there aren't recorded.
 
 ### Who a verdict counts for
 
@@ -157,9 +164,11 @@ That is **a guess with a plausible shape**. The docs require approval from "revi
 | `contents:read`, a request for changes, rule or not | Refused | U |
 | Token's `contents` narrowed below its installation's | Refused: the event can't record the narrowing, and which one GitHub judges by is U | U |
 
+**A rule that comes after a verdict.** The twin checks when the verdict is sent. If the base branch is then given a review rule, or the pull request moves to a base that has one, an App's standing verdict **counts as a person's with write does**: its approval gives `APPROVED` and meets the rule, so a member can merge, and its request for changes gives `CHANGES_REQUESTED` and blocks. The same verdict sent after the rule is refused, so this is a gap, not a rule of GitHub's. The App can't dismiss it there either; a person can. `TestAppVerdictBeforeRule` pins it for 156 to decide. (A change of base is refused while an approval stands and either rule dismisses stale ones, card 132.) A grant reduced later stops the verdict counting, as below.
+
 Whatever 156 supports, one function must decide it for both callers, and a refused verdict must be refused **before** it is appended. Changing the installation's grant later changes what old reviews count for (the rule for people, I). Refusing the change event isn't expected; 156 documents what then happens to reviews already submitted.
 
-**Dismissal.** By hand: supported with `contents:write` on both token and installation, on a base with no review rule, for its own review or another's (I: "anyone with write permissions" can dismiss). Refused with `contents:read` (U: the endpoint's grant is only `pull_requests:write`, but `reviewwrite.Dismissal` asks for write) and on a base with a review rule (U: who the policy admits). Stale dismissal is not an App's write: a push does it to a bot's counted approval as to a person's (R for people, I). GitHub documents it as happening when the **diff** changes; the twin dismisses on any move of the head.
+**Dismissal.** By hand: supported with `contents:write` on both token and installation, on a base with no review rule, for its own review or another's (I: "anyone with write permissions" can dismiss). Refused with `contents:read` (U: the endpoint's grant is only `pull_requests:write`, but the domain asks for write) and on a base with a review rule (U: who the policy admits). Stale dismissal is not an App's write: a push does it to a bot's counted approval as to a person's (R for people, I). GitHub documents it as happening when the **diff** changes; the twin dismisses on any move of the head.
 
 **Not modelled at all**, so no case to refuse: code owner reviews, "approval of the most recent reviewable push", dismissal restrictions and required conversation resolution. `ReviewRule` has only a count and stale dismissal. 156 and 158 must not claim any of them.
 
@@ -210,7 +219,7 @@ Built by card 153. The App comes from the event's actor, never from whoever is r
 - `github-actions[bot]` reads the same way with its own App (O). Don't derive other Apps' rules from it: whether Actions may approve is a setting of its own.
 - An installation isn't a member. What it sees as the association of a **private member** is U ([association](../tasks/backlog/installation-review-association.md)); leave the rule alone.
 
-**Viewer fields.** `viewerCan*` on pull requests, reviews, review comments and threads is `NOT_IMPLEMENTED` for a bot ([resolver_pr_viewer.go](../internal/github/graphql/resolver_pr_viewer.go)); 155 and 157 make the fields for their writes agree with them, or leave them refused by name. On an issue comment (`mayWrite`, [resolver_issue_comment.go](../internal/github/graphql/resolver_issue_comment.go)) each says to an App what its mutation would do, from the mutation's own gate and guards: true where it is accepted, false where it is no-grant, and the mutation's `NOT_IMPLEMENTED` where that is (another actor's comment, a locked conversation, a plain issue, and a pin, reaction or minimize with the grant). `viewerCannotUpdateReasons` follows `viewerCanUpdate`. `TestAppCommentViewerCan` asks, then tries the write.
+**Viewer fields.** `viewerCan*` on pull requests, reviews, review comments and threads is `NOT_IMPLEMENTED` for a bot ([resolver_pr_viewer.go](../internal/github/graphql/resolver_pr_viewer.go)); 157 makes the fields for its writes agree with them, or leaves them refused by name. A review's `viewerCanUpdate`, `viewerCannotUpdateReasons` and `viewerCanDelete` ask their mutations' own gate and guards (`appMayReview`, card 155), except that deleting a submitted review is false, as for a person, where the mutation is `NOT_IMPLEMENTED`; `TestAppReviewViewerCan` asks, then tries the write. No field speaks for submitting or dismissing. On an issue comment (`mayWrite`, [resolver_issue_comment.go](../internal/github/graphql/resolver_issue_comment.go)) each says to an App what its mutation would do, from the mutation's own gate and guards: true where it is accepted, false where it is no-grant, and the mutation's `NOT_IMPLEMENTED` where that is (another actor's comment, a locked conversation, a plain issue, and a pin, reaction or minimize with the grant). `viewerCannotUpdateReasons` follows `viewerCanUpdate`. `TestAppCommentViewerCan` asks, then tries the write.
 
 ## A consumer to build for
 
@@ -242,9 +251,9 @@ So 155 to 158 need a second writer with `contents:write`: `mender`.
 | 152 | Built: the grant and reach checks on both APIs and in the domain, the plain issue guard, and the refusals of `AppWrite` | [How to test a write before enabling it](#what-the-code-does-now) |
 | 153 | Built: [who wrote it](#who-wrote-it), and the refusal of an App that can't be rendered | Nothing to call: a REST operation in `conversationWrite`, or a mutation through `appMayComment` or `reviewPull`, has it. `TestConversationWriteListsEveryRoute` fails for a new comment or review route in neither `conversationWrite` nor its exceptions |
 | 154 | Built: [marker comments](#marker-comments), and an issue comment's [viewer fields](#who-wrote-it) | For a `viewerCan*`, ask the mutation's own gate (`writeGateOf`) and guards, with a record of reach of its own (`withReached`): a query's fields resolve side by side |
-| 155 | [Reviews](#reviews) | `COMMENT` everywhere; verdicts and dismissals only with `contents:write` and no review rule. A pending review's body can't be edited, for people either: submit with the new body |
-| 156 | [Who a verdict counts for](#who-a-verdict-counts-for) | Merge attempts are a **person's**: an App's merge stays unmodelled |
-| 157 | [Inline comments and threads](#inline-comments-and-threads) | `resolvedBy` first. "Blocking" can only mean unresolved |
+| 155 | Built: [reviews](#reviews), without inline comments | `COMMENT` everywhere; verdicts and dismissals only with `contents:write` and no review rule. A pending review's body can't be edited, for people either: submit with the new body |
+| 156 | [Who a verdict counts for](#who-a-verdict-counts-for), a rule that comes after a verdict included | Merge attempts are a **person's**: an App's merge stays unmodelled |
+| 157 | [Inline comments and threads](#inline-comments-and-threads) | `resolvedBy` first. Drop `AppInline`; a verdict with threads still passes `AppVerdict`. "Blocking" can only mean unresolved |
 | 158 | [The consumer](#a-consumer-to-build-for) | Changing the base is refused by name while an approval stands under a stale-dismissal rule (card 132): assert that, and exercise the retarget where it is supported |
 
 Tests that pin today's refusals move with the rows: `writeAsEverything` ([write_test.go](../internal/github/rest/write_test.go)) follows `botWrites` by itself; `TestPullViewerCanAskThenTry` ([pr_viewer_test.go](../internal/github/graphql/pr_viewer_test.go)) expects the bot refused. A human's answers don't change in any card.

@@ -267,6 +267,10 @@ func repoOfPath(template, path string) (string, string, bool) {
 //   - A pull request's conversation comments (card 154): the bot posts, edits
 //     and deletes its own. commentForWrite and IssuesCreateComment refuse the
 //     rest by name (docs/app-writers.md#marker-comments).
+//   - A pull request's reviews (card 155): the bot writes its own, and gives a
+//     verdict or dismisses only where reviewwrite.AppVerdict and AppDismissal
+//     let it. Inline comments and threads aren't open
+//     (docs/app-writers.md#reviews).
 var botWrites = parseBotWrites(botWritesTxt) //nolint:gochecknoglobals // a constant table, parsed once
 
 // botWritesTxt is botWrites' table: each line an operation and how it
@@ -317,15 +321,15 @@ pulls/update                                    unmodelled
 pulls/create                                    unmodelled
 pulls/request-reviewers                         unmodelled
 pulls/remove-requested-reviewers                unmodelled
-pulls/create-review                             unmodelled
-pulls/submit-review                             unmodelled
-pulls/dismiss-review                            unmodelled
-pulls/delete-pending-review                     unmodelled
+pulls/create-review                             allowed
+pulls/submit-review                             allowed
+pulls/dismiss-review                            allowed
+pulls/delete-pending-review                     allowed
 pulls/create-review-comment                     unmodelled
 pulls/create-reply-for-review-comment           unmodelled
 pulls/update-review-comment                     unmodelled
 pulls/delete-review-comment                     unmodelled
-pulls/update-review                             unmodelled
+pulls/update-review                             allowed
 pulls/rerequest-reviewers                       unmodelled
 pulls/merge                                     unmodelled
 pulls/update-branch                             unmodelled

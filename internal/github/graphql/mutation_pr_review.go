@@ -80,6 +80,30 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 	return rf
 }
 
+// appVerdict and appDismissal are reviewwrite's refusals of an App's token. A
+// person's write passes.
+func (r *Resolver) appVerdict(ctx context.Context, field string, p prproj.Pull, state prdomain.ReviewState) error {
+	u, err := reviewwrite.AppVerdict(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p, state)
+	return refusedArg(field, u, err)
+}
+
+func (r *Resolver) appDismissal(ctx context.Context, field string, p prproj.Pull) error {
+	u, err := reviewwrite.AppDismissal(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p)
+	return refusedArg(field, u, err)
+}
+
+// refusedArg is the answer to a check of reviewwrite's that reads the
+// projection: nil if it refuses nothing.
+func refusedArg(field string, u *reviewwrite.Unsupported, err error) error {
+	switch {
+	case err != nil:
+		return fmt.Errorf("twin: an App's review: %w", err)
+	case u != nil:
+		return unsupportedArg(field, u)
+	}
+	return nil
+}
+
 // nodeGate is writeGate, then an App's token's reach on the repositories the
 // nodes sent are in, for a mutation that refuses some of its input, or of the
 // nodes' state, before reviewPull. A person's write passes.
@@ -277,6 +301,9 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 		if state, ok = reviewwrite.Verdict(string(*input.Event)); !ok {
 			return nil, notImplementedArg("Mutation." + field + " with event DISMISS")
 		}
+		if err := m.r.appVerdict(ctx, field, p, state); err != nil {
+			return nil, err
+		}
 		if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
 			return nil, unsupportedArg(field, u)
 		}
@@ -308,6 +335,9 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 // for the head, card 134b) and its threads or deprecated comments, placed
 // on that commit's diff.
 func (r *Resolver) reviewComments(ctx context.Context, field string, p prproj.Pull, input model.AddPullRequestReviewInput) (string, []prdomain.InlineComment, error) {
+	if u := reviewwrite.AppInline(auth.CredentialFrom(ctx).Installation, len(input.Comments)+len(input.Threads)); u != nil {
+		return "", nil, unsupportedArg(field, u)
+	}
 	if len(input.Comments) > 0 && len(input.Threads) > 0 {
 		return "", nil, notImplementedArg("Mutation." + field + " with both comments and threads (the order GitHub makes them in isn't known)")
 	}
@@ -425,6 +455,9 @@ func (m mutationResolver) SubmitPullRequestReview(ctx context.Context, input mod
 	if !ok {
 		return nil, notImplementedArg("Mutation." + field + " with event DISMISS")
 	}
+	if err := m.r.appVerdict(ctx, field, p, state); err != nil {
+		return nil, err
+	}
 	body := deref(input.Body)
 	if u := reviewwrite.Submission(p, rv, state, body, input.Body != nil); u != nil {
 		return nil, unsupportedArg(field, u)
@@ -509,6 +542,9 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	}
 	rv, p, err := m.r.reviewSubject(ctx, field, input.PullRequestReviewID)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.appDismissal(ctx, field, p); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Dismissal(p, rv, input.Message); u != nil {

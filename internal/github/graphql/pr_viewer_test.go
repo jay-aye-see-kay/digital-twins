@@ -225,7 +225,8 @@ func askAndTry(t *testing.T, f *fixture, viewer string, ids pullViewerIDs, c ask
 // true for someone (the archived sweep has every one false), except
 // deleting a submitted review, which no one can, and enabling auto-merge,
 // which acme/api doesn't allow; the bot is NOT_IMPLEMENTED throughout, but
-// for subscribing, which an App's token can't.
+// for subscribing, which an App's token can't, and editing or deleting a
+// review, which this App lacks the permission for.
 func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
 	got := sweepPullViewer(t, "")
@@ -233,6 +234,10 @@ func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPull
 		var yes int
 		for login, o := range by {
 			switch {
+			case login == world.AppBot && (strings.HasPrefix(key, "PullRequestReview.viewerCanUpdate@") || strings.HasPrefix(key, "PullRequestReview.viewerCanDelete@")):
+				if o.ni || o.asked { // it only reads: TestAppReviewViewerCan has the Apps that write
+					t.Errorf("%s: the bot's answer isn't false: %+v", key, o)
+				}
 			case login == world.AppBot && !strings.HasPrefix(key, "PullRequest.viewerCanSubscribe@"):
 				if !o.ni {
 					t.Errorf("%s: the bot's answer isn't NOT_IMPLEMENTED: %+v", key, o)

@@ -63,6 +63,9 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 	if err := x.appWrite("", p.Locked); err != nil {
 		return nil, err
 	}
+	if err := s.appDismissal(ctx, x, v, p); err != nil {
+		return nil, err
+	}
 	if u := reviewwrite.Dismissal(p, r, req.Message); u != nil {
 		return nil, x.unsupported(u)
 	}

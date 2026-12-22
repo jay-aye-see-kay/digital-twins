@@ -93,8 +93,7 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 	comment := func(id string) string { return fmt.Sprintf(`subjectId: %q, body: "x"`, id) }
 	review := func(id string) string { return fmt.Sprintf(`pullRequestId: %q, body: "x", event: COMMENT`, id) }
 	resolve := fmt.Sprintf(`threadId: %q`, f.shopThread())
-	wantRefused(t, f, "token:"+full, "addPullRequestReview", review(pull), typeNotImplemented, "")
-	f.openToApps("addPullRequestReview", "resolveReviewThread")
+	f.openToApps("resolveReviewThread")
 
 	hidden := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'." }
 	for _, c := range []struct{ name, token, field, input, typ, message string }{
@@ -174,7 +173,7 @@ func TestAppUnrenderableGraphQL(t *testing.T) {
 	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
 {"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"all","permissions":{"contents":"write","pull_requests":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
-	f.openToApps("addPullRequestReview", "resolveReviewThread")
+	f.openToApps("resolveReviewThread")
 	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
 	for field, in := range map[string]string{
 		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
@@ -283,6 +282,10 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 
 	whole := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 	for _, c := range calls[:conversationMutations] {
+		if c.field == "dismissPullRequestReview" { // reached: main's review rule is what refuses it
+			wantRefused(t, f, "token:"+whole, c.field, c.input, typeNotImplemented, "not implemented: Mutation."+c.field+" with a dismissal by an App's installation token on a base branch with a review rule")
+			continue
+		}
 		wantAccepted(t, f, acceptedWrite{c.field, whole, c.field, c.input, world.Mender, "clientMutationId", ""})
 	}
 }
@@ -370,7 +373,6 @@ func TestAppReachUnchecked(t *testing.T) {
 func TestAppConversationRevokedGraphQL(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.openToApps("addPullRequestReview")
 	gate := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	onlyAPI := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"api"}}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token

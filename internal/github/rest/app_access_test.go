@@ -54,8 +54,7 @@ const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer"
 {"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
 
 // TestAppConversationAccess: which tokens may comment on and review which
-// pull requests, once reviews are open to Apps too
-// (docs/app-writers.md#grants and #refusals; believed). An accepted write is
+// pull requests (docs/app-writers.md#grants and #refusals; believed). An accepted write is
 // judged by its event and its answer, which a later read by a person repeats.
 func TestAppConversationAccess(t *testing.T) {
 	f, apps := newAppWriters(t)
@@ -70,8 +69,6 @@ func TestAppConversationAccess(t *testing.T) {
 	send := func(token, repo, path string, number int) reply {
 		return f.send(http.MethodPost, "token:"+token, "/repos/"+repo+fmt.Sprintf(path, number), `{"body":"x","event":"COMMENT"}`)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(full, world.RepoShop, review, 1), http.StatusNotImplemented, "") })
-	f.openToApps(opPullsCreateReview)
 
 	for _, c := range []struct {
 		name, token, repo, path string
@@ -319,7 +316,6 @@ func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
 // made, and what they wrote before replays without them.
 func TestAppConversationRevoked(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.openToApps(opPullsCreateReview)
 	gate := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	onlyAPI := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"api"}}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token

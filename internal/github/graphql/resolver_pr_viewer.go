@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -24,9 +25,10 @@ import (
 // NOT_IMPLEMENTED where the write's own outcome isn't modelled. Believed
 // throughout: no capture selects one of these fields. The rules:
 //
-//   - an App's installation token is NOT_IMPLEMENTED: every pull request
-//     write is unmodelled for a bot (mutationWrites), so whether GitHub
-//     would accept it isn't known;
+//   - an App's installation token is NOT_IMPLEMENTED: a bot's writes here
+//     aren't modelled (mutationWrites), so whether GitHub would accept one
+//     isn't known. Editing and deleting a review are (card 155): those ask
+//     the mutation's own gate and guards (appMayReview);
 //   - a viewer the repository's owner blocked is NOT_IMPLEMENTED: the review
 //     and lifecycle mutations don't model them (reviewPull);
 //   - an anonymous viewer, and anyone in an archived repository, is false:
@@ -124,7 +126,7 @@ func cannotUpdate(ok bool, k pullStanding) []model.CommentCannotUpdateReason {
 	switch {
 	case ok:
 		return []model.CommentCannotUpdateReason{}
-	case !k.SignedIn:
+	case k.v == "":
 		return []model.CommentCannotUpdateReason{model.CommentCannotUpdateReasonLoginRequired}
 	case k.Archived:
 		return []model.CommentCannotUpdateReason{model.CommentCannotUpdateReasonArchived}
@@ -454,11 +456,42 @@ func (rr reviewResolver) ViewerDidAuthor(ctx context.Context, obj *model.PullReq
 	return err == nil && authored(viewerOf(ctx), rv.Author.Login), err
 }
 
+// appMayReview is whether the review mutation would take an App's token as far
+// as its own rules for the review: false where its gate or its guards say
+// FORBIDDEN, and their NOT_IMPLEMENTED where the write isn't modelled for an
+// App (a locked conversation, an App REST can't serve). An archived repository
+// is false, as for a person.
+func (r *Resolver) appMayReview(ctx context.Context, mutation string, p prproj.Pull) (bool, error) {
+	if p.Repository.Archived {
+		return false, nil
+	}
+	err := r.writeGateOf(ctx, mutation)
+	if err == nil {
+		// Its own record of reach, as issueCommentResolver.mayWrite's.
+		err = r.reviewPull(withReached(ctx), mutation, p)
+	}
+	if errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // reviewUpdate is whether updatePullRequestReview would change the review's
 // body (reviewwrite.Edit): its author's submitted review; their pending one
 // and, for someone with write, another's are not implemented (the mutation
-// isn't); anyone else can't.
-func reviewUpdate(ctx context.Context, k pullStanding, rv prproj.Review) (bool, error) {
+// isn't); anyone else can't. To an App it is the mutation's own answer, so
+// another actor's review is not implemented whatever the App's role.
+func (rr reviewResolver) reviewUpdate(ctx context.Context, k pullStanding, rv prproj.Review) (bool, error) {
+	if isBot(k.v) {
+		const mutation = "updatePullRequestReview"
+		if ok, err := rr.r.appMayReview(ctx, mutation, k.p); !ok {
+			return false, err
+		}
+		if u := reviewwrite.Edit(string(k.v), rv, "a body"); u != nil {
+			return false, unsupportedArg(mutation, u)
+		}
+		return true, nil
+	}
 	if err := k.gate(ctx); err != nil {
 		return false, err
 	}
@@ -482,7 +515,7 @@ func (rr reviewResolver) ViewerCanUpdate(ctx context.Context, obj *model.PullReq
 	if err != nil {
 		return false, err
 	}
-	return reviewUpdate(ctx, k, rv)
+	return rr.reviewUpdate(ctx, k, rv)
 }
 
 // ViewerCannotUpdateReasons is why not, as a pull request's.
@@ -491,7 +524,7 @@ func (rr reviewResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *mod
 	if err != nil {
 		return nil, err
 	}
-	ok, err := reviewUpdate(ctx, k, rv)
+	ok, err := rr.reviewUpdate(ctx, k, rv)
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +538,12 @@ func (rr reviewResolver) ViewerCanDelete(ctx context.Context, obj *model.PullReq
 	if err != nil {
 		return false, err
 	}
-	return k.writable() && authored(k.v, rv.Author.Login) && rv.State == prproj.ReviewPending, k.gate(ctx)
+	mine := authored(k.v, rv.Author.Login) && rv.State == prproj.ReviewPending
+	if isBot(k.v) {
+		ok, err := rr.r.appMayReview(ctx, "deletePullRequestReview", k.p)
+		return ok && mine, err
+	}
+	return k.writable() && mine, k.gate(ctx)
 }
 
 // ViewerCanReact is whether addReaction would take the viewer's reaction: a

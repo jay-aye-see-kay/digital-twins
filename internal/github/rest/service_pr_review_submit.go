@@ -98,6 +98,9 @@ func (s *service) submissionSent(ctx context.Context, x *exchange, v auth.Viewer
 	body, sent := b.Body.Get()
 	// The two operations' events are the same enum, generated twice.
 	state := reviewState(oas.PullsCreateReviewReqEvent(b.Event))
+	if err := s.appVerdict(ctx, x, v, p, state); err != nil {
+		return nil, err
+	}
 	if u := reviewwrite.Submission(p, r, state, body, sent); u != nil {
 		return nil, x.unsupported(u)
 	}

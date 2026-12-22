@@ -12,11 +12,14 @@
 package reviewwrite
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -48,6 +51,58 @@ func AppWrite(bot, author string, locked bool) *Unsupported {
 		return notModelled("an App's installation token on another actor's comment")
 	}
 	return nil
+}
+
+// AppVerdict refuses an App's installation token (g, nil for a person's) a
+// review of p with a verdict, submitted at once or from a pending review,
+// where what it would count for isn't known (appDecides). A comment decides
+// nothing, and the App's own pull request takes no verdict from it whatever it
+// may do: the domain's refusal (prdomain.ErrOwnPull).
+func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull, state prdomain.ReviewState) (*Unsupported, error) {
+	if state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
+		return nil, nil //nolint:nilnil // nothing to refuse
+	}
+	return appDecides(ctx, pulls, g, v, p, "a verdict")
+}
+
+// AppDismissal refuses an App's installation token (g, nil for a person's) a
+// dismissal on p where who may dismiss isn't known (appDecides).
+func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull) (*Unsupported, error) {
+	return appDecides(ctx, pulls, g, v, p, "a dismissal")
+}
+
+// appDecides is the one case where an App may change what p's reviews decide
+// (docs/app-writers.md#who-a-verdict-counts-for; inferred): with
+// contents:write on the token and its installation, onto a base branch with no
+// review rule, even one that requires no approval. The domain knows neither
+// what the token was narrowed to nor that the answer is a guess, so each API
+// asks before it appends. A grant's permissions are already capped at the
+// installation's, so they speak for both; the role won't do, as
+// administration raises it without contents.
+func appDecides(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull, what string) (*Unsupported, error) {
+	if g == nil {
+		return nil, nil //nolint:nilnil // a person: nothing to refuse
+	}
+	if orgdomain.LevelRank(g.Permissions["contents"]) < orgdomain.LevelRank("write") {
+		return notModelled(what + " by an App's installation token without contents:write on both the token and its installation"), nil
+	}
+	rule, _, err := pulls.PullBaseRule(ctx, v, p)
+	if err != nil {
+		return nil, fmt.Errorf("the base branch's rule: %w", err)
+	}
+	if rule.Reviews {
+		return notModelled(what + " by an App's installation token on a base branch with a review rule"), nil
+	}
+	return nil, nil //nolint:nilnil // nothing to refuse
+}
+
+// AppInline refuses an App's installation token (g, nil for a person's) a
+// review with comments of its own: the threads they start are card 157's.
+func AppInline(g *orgproj.Grant, comments int) *Unsupported {
+	if g == nil || comments == 0 {
+		return nil
+	}
+	return notModelled("inline comments or threads in a review by an App's installation token")
 }
 
 // Verdict is the review state an event names ("APPROVE", "REQUEST_CHANGES"

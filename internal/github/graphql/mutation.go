@@ -306,12 +306,13 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"convertPullRequestToDraft":     {auth.BotUnmodelled, pullsWrite},
 	"markPullRequestReadyForReview": {auth.BotUnmodelled, pullsWrite},
 	// Card 122: the review mutations, pull_requests=write as REST's review
-	// writes (believed); a bot's review isn't modelled.
-	"addPullRequestReview":            {auth.BotUnmodelled, pullsWrite},
-	"submitPullRequestReview":         {auth.BotUnmodelled, pullsWrite},
-	"deletePullRequestReview":         {auth.BotUnmodelled, pullsWrite},
-	"dismissPullRequestReview":        {auth.BotUnmodelled, pullsWrite},
-	"updatePullRequestReview":         {auth.BotUnmodelled, pullsWrite},
+	// writes (believed). A bot writes its own reviews (card 155), within
+	// reviewwrite's App cases; threads and their comments aren't open to it.
+	"addPullRequestReview":            {auth.BotAllowed, pullsWrite},
+	"submitPullRequestReview":         {auth.BotAllowed, pullsWrite},
+	"deletePullRequestReview":         {auth.BotAllowed, pullsWrite},
+	"dismissPullRequestReview":        {auth.BotAllowed, pullsWrite},
+	"updatePullRequestReview":         {auth.BotAllowed, pullsWrite},
 	"addPullRequestReviewThread":      {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewThreadReply": {auth.BotUnmodelled, pullsWrite},
 	"addPullRequestReviewComment":     {auth.BotUnmodelled, pullsWrite},

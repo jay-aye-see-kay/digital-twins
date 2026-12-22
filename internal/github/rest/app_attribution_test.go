@@ -190,8 +190,7 @@ func TestAppWriteReadsBack(t *testing.T) {
 	for _, version := range []string{string(Version20221128), string(Version20260310)} {
 		t.Run(version, func(t *testing.T) {
 			f, apps := newAppWriters(t)
-			f.openToApps(opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview,
-				opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment)
+			f.openToApps(opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment)
 			token := func() string { return "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token }
 			write := func(method, path, body string, status int) map[string]any {
 				r := f.send(method, token(), "/repos/acme/shop"+path, body, "X-GitHub-Api-Version", version)
@@ -251,7 +250,7 @@ func TestAppUnrenderable(t *testing.T) {
 			f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"` + told + `}}
 {"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"pull_requests":"write","metadata":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
-			f.openToApps(opPullsCreateReview, opPullsCreateReviewComment)
+			f.openToApps(opPullsCreateReviewComment)
 			for _, c := range []struct {
 				path, body, message string
 				status              int
