@@ -150,7 +150,7 @@ func githubHeaders(h http.Header, r *http.Request, status int, graphQL bool, n i
 	vary := varyOther
 	// Only a read with a body varies on who asks: a 204 (a membership
 	// check) doesn't (captured).
-	if !graphQL && r.Method == http.MethodGet && status == http.StatusOK {
+	if !graphQL && (r.Method == http.MethodGet || r.Method == http.MethodHead) && status == http.StatusOK {
 		vary = varyRead
 	}
 	if f.vary {

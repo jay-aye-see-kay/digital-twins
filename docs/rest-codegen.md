@@ -91,11 +91,30 @@ Every implemented operation goes through ogen, which routes it, parses its param
 GitHub's behaviour, observed 2026-11-29, that the twin copies:
 
 - The route is resolved before the version: an unknown path with a bad version is a 404.
-- A method a path doesn't have is a 404, not a 405.
+- A method a path doesn't have is a 404, not a 405 ([`HEAD`](#head) aside).
 - An unknown route's 404 has no `X-GitHub-Api-Version-Selected`. Every response from a known route has it, except the version errors.
 - The 404 body is `{"message": "Not Found", "documentation_url": "https://docs.github.com/rest", "status": "404"}`.
 
 Matching is by path segment: a literal beats a parameter, and a parameter matches one non-empty segment. `{path}`, `{ref}`, `{branch}` and `{basehead}` at the end of a template also span several segments when nothing narrower matches, because they can hold slashes (believed). A `{path}` tail also matches an empty last segment, so `contents/` (the repository's root) is `repos/get-content` (captured 2026-12-02: GitHub answers it as the root's contents). Version rules are in "REST API versions" in [domain.md](domain.md).
+
+### HEAD
+
+A `HEAD` is served as the `GET` of its path, aliases and by-ID URLs included, and answers with its status and headers and no body. A path GitHub has no `GET` on is a 404, and an operation the twin doesn't serve is a 501, as for the `GET`.
+
+**Captured**, on `GET /` only (`captures/20261203T121724Z-root`, replayed as the `root` scenario):
+
+- The headers are the `GET`'s, name for name, with the same ETag for each caller (steps 007, 014, 021, 028).
+- `Content-Length` is the length the `GET`'s body has: 2262. The replay doesn't compare that header, so `TestHeadRootLength` pins it.
+- It costs one `core` request: anonymously the count goes from 13 to 14 (006, 007), and charlie's opens a window with 1 used (028; its reset is an hour after the answer). Alpha's and admin's were counted on GitHub's [other counter](rate-limits.md#windows-observed), so they don't show a cost.
+- A bad token's is the `GET`'s 401 (031). Neither has a `Content-Length` on GitHub; the twin sends one on both.
+
+**Believed**, from HTTP's rule (RFC 9110, section 9.3.2):
+
+- Every other route does the same: `Link`, a 404, a 501, a condition (`If-None-Match` with the current ETag is a 304, free for a token) and the cost.
+- `Content-Length` is there on every answer but a 204 and a 304, also where GitHub streams the `GET` without one (a token's non-empty `pulls/list`).
+- [The shared cache](consistency.md#the-shared-cache), when on, answers an anonymous `HEAD` with the `GET` it kept, and keeps nothing for a `HEAD`.
+
+A [fault rule](faults.md) with no `method` counts a `HEAD`; one with `"method": "GET"` doesn't, since a rule's method is the one sent. GraphQL's endpoint has no `HEAD`: it answers 400 (`transport not supported`), as it does a `GET` (believed; GitHub's isn't captured). The [package registries](packages.md) route their own.
 
 ## Not implemented
 

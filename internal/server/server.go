@@ -159,6 +159,9 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 			writeTwinError(w, err)
 			return
 		}
+		if r.Method == http.MethodHead && !graphQL {
+			buf.dropBody()
+		}
 		buf.writeTo(w)
 	})
 }

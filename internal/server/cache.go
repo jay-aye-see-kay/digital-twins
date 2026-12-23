@@ -41,13 +41,15 @@ func newSharedCache(t *twin.Twin) *sharedCache {
 	return &sharedCache{twin: t, clock: t.Clock(), entries: map[string]cached{}}
 }
 
-// cacheKey is what an anonymous read is shared on: the method and URL, and
+// cacheKey is what an anonymous read is shared on: the URL, and
 // what GitHub's Vary names that an anonymous caller can send (Accept), plus
 // the API version, which picks the representation. A request that sends
 // credentials, or a condition (If-None-Match, If-Modified-Since), isn't
-// shared: the first varies on who asks, the second's 304 is the caller's.
+// shared: the first varies on who asks, the second's 304 is the caller's. A
+// HEAD has its GET's key: a kept GET answers it (RFC 9111 section 4; believed
+// of GitHub's cache).
 func cacheKey(r *http.Request) (string, bool) {
-	if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" ||
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.Header.Get("Authorization") != "" ||
 		r.Header.Get(ifNoneMatch) != "" || r.Header.Get(ifModifiedSince) != "" {
 		return "", false
 	}
@@ -96,7 +98,8 @@ func (c *sharedCache) serve(r *http.Request, buf *buffer, status int) error {
 		buf.body = append([]byte(nil), e.body...)
 		return nil
 	}
-	if strings.HasPrefix(buf.header.Get("Cache-Control"), "public") {
+	// Only a GET's answer is kept: a HEAD's has no body to answer a GET with.
+	if r.Method == http.MethodGet && strings.HasPrefix(buf.header.Get("Cache-Control"), "public") {
 		// Set here, as it is otherwise only as an answer is sent (dated.Handler).
 		buf.header.Set("Date", now.Format(http.TimeFormat))
 		c.entries[key] = cached{at: now, status: status, header: buf.header.Clone(), body: append([]byte(nil), buf.body...)}

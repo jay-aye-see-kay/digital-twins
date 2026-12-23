@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"strconv"
 )
 
 // buffer is an http.ResponseWriter that holds a response in memory, so a
@@ -29,6 +30,17 @@ func (b *buffer) Write(p []byte) (int, error) {
 	b.WriteHeader(http.StatusOK)
 	b.body = append(b.body, p...)
 	return len(p), nil
+}
+
+// dropBody makes the answer to a GET the answer to its HEAD: no body, and a
+// Content-Length that says how long it would be (captured: root 007, 014, 021
+// and 028). Left alone, net/http says it only of a body that fits its buffer.
+// A 204 and a 304 have none to measure (captured of a GET's 304: root 013).
+func (b *buffer) dropBody() {
+	if b.status != http.StatusNoContent && b.status != http.StatusNotModified {
+		b.header.Set("Content-Length", strconv.Itoa(len(b.body)))
+	}
+	b.body = nil
 }
 
 // writeTo sends the buffered response.

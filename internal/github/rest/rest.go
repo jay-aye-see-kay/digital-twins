@@ -150,6 +150,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// HEAD is GET without the body, on every GET route, their aliases
+	// included (docs/rest-codegen.md#head). It is served as that GET from here
+	// on; the server and net/http leave the body out.
+	if r.Method == http.MethodHead {
+		r = r.Clone(r.Context())
+		r.Method = http.MethodGet
+	}
 	// GitHub resolves the route before the version (observed 2026-11-29: an
 	// unknown path with a bad version is a 404), and a method a path doesn't
 	// have is a 404 too, not a 405.
@@ -157,14 +164,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if done {
 		return
 	}
-	// HEAD is GET without the body, on every GET route (observed on GET /:
-	// 200 with the GET's headers and Content-Length, and an ETag). It is
-	// served as that GET; net/http drops the body.
-	method := r.Method
-	if method == http.MethodHead {
-		method = http.MethodGet
-	}
-	op, ok := h.routes.match(method, path)
+	op, ok := h.routes.match(r.Method, path)
 	if !ok {
 		// Answered by GitHub's edge, with its headers (captured: reads 028).
 		edge.Mark(w.Header(), edge.Edge)
@@ -178,11 +178,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cred, ok := h.authenticate(w, r, op)
 	if !ok {
 		return
-	}
-	if r.Method == http.MethodHead {
-		r2 := r.Clone(r.Context())
-		r2.Method = http.MethodGet
-		r = r2
 	}
 	h.metered(w, r, op, path, cred)
 }
