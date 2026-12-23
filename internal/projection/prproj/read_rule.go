@@ -69,8 +69,8 @@ func (r *Reader) branchRules(ctx context.Context, v Viewer, repoID int64, where 
 	}
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (BranchRule, error) {
 		b := BranchRule{RepoID: repoID}
-		return b, scanErr(rows.Scan(&b.ID, &b.Pattern, &b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.Checks, &b.Strict))
-	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, checks, strict FROM branch_rules WHERE repo_id = ? `+where+` ORDER BY id`,
+		return b, scanErr(rows.Scan(&b.ID, &b.Pattern, &b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.Checks, &b.Strict, &b.EnforceAdmins))
+	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, checks, strict, enforce_admins FROM branch_rules WHERE repo_id = ? `+where+` ORDER BY id`,
 		append([]any{repoID}, args...)...)
 	if err != nil {
 		return nil, err

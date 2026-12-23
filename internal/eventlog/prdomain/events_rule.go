@@ -275,6 +275,8 @@ func (d *Domain) ruleInfo(r *protection) RuleInfo {
 	for name, ids := range r.listed {
 		lists[name] = d.named(ids)
 	}
+	// Those two let their actors through, so one left with nobody is off.
+	lists[ListBypassers], lists[ListForcePushers] = lists[ListBypassers].Granted(), lists[ListForcePushers].Granted()
 	return RuleInfo{ID: r.id, Pattern: r.pattern, Rule: withLists(r.set, lists)}
 }
 

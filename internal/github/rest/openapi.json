@@ -4734,6 +4734,127 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins": {
+      "get": {
+        "summary": "Get admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Set admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nAdding admin enforcement requires admin or owner permissions to the repository and branch protection to be enabled.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nRemoving admin enforcement requires admin or owner permissions to the repository and branch protection to be enabled.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews": {
       "get": {
         "summary": "Get pull request review protection",
@@ -27908,6 +28029,25 @@
           "private_gists",
           "total_private_repos",
           "two_factor_authentication"
+        ]
+      },
+      "protected-branch-admin-enforced": {
+        "title": "Protected Branch Admin Enforced",
+        "description": "Protected Branch Admin Enforced",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/Hello-World/branches/master/protection/enforce_admins"
+          },
+          "enabled": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "url",
+          "enabled"
         ]
       },
       "protected-branch-required-status-check": {

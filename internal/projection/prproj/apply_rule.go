@@ -337,6 +337,8 @@ type BranchRule struct {
 	Checks   bool
 	Strict   bool
 	Required []RequiredCheck
+	// EnforceAdmins is whether it holds admins too.
+	EnforceAdmins bool
 }
 
 // NodeID is the rule's node ID (ids.BranchProtectionRule).

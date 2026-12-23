@@ -154,12 +154,11 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 }
 
 // ViewerCanMergeAsAdmin is whether mergePullRequest would bypass the base
-// branch's rule (its review part, and its checks part since card 145) for
-// the viewer: an admin (enforce_admins off, the
-// only setting the twin models, prdomain.PRMerged), outside an archived
-// repository, on an open pull request that isn't a draft, whose head branch
-// is there and doesn't conflict with its base (no one bypasses a
-// conflict). False for everyone else, and in each of those cases. Not
+// branch's rule for the viewer as an admin: one whom the rule doesn't include
+// (prdomain.WhoPasses, by a block that only admins get past, so someone on
+// the bypass list alone is not one), outside an archived repository, on an
+// open pull request that isn't a draft, whose head branch is there and doesn't
+// conflict with its base (no one bypasses a conflict). False for everyone else, and in each of those cases. Not
 // implemented on a base branch without a rule: there is nothing to bypass,
 // and whether GitHub then answers true isn't known.
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
@@ -185,6 +184,13 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if !br.Protected[p.BaseBranch] {
 		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
 	}
+	by, rule, _, err := pr.r.pulls.RuleFor(ctx, k.v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
+	}
+	if prdomain.WhoPasses(by, rule, prdomain.BlockChecks) != prdomain.Skipped {
+		return false, nil
+	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
@@ -198,8 +204,8 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 // Not implemented: a head in a fork (a maintainer's push to it, which
 // maintainerCanModify allows, isn't modelled), a pull request that isn't
 // open (a commit on its branch is taken, but whether GitHub offers the edit
-// isn't known), and a head branch under a review rule for a viewer below
-// admin (the mutation isn't).
+// isn't known), and a head branch under a rule that holds the viewer
+// (prdomain.CommitsPast; the mutation isn't).
 func (pr pullRequestResolver) ViewerCanEditFiles(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	return pr.canPushHead(ctx, obj)
 }
@@ -237,7 +243,12 @@ func (pr pullRequestResolver) canPushHead(ctx context.Context, obj *model.PullRe
 		return false, nil
 	case p.State != prdomain.Open:
 		return false, viewerNI(ctx, "on a pull request that isn't open")
-	case br.Protected[p.HeadBranch] && !k.Perm.AtLeast(orgdomain.Admin):
+	}
+	by, rule, on, err := pr.r.pulls.RuleFor(ctx, k.v, p.Repository, p.HeadBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", p.HeadBranch, err)
+	}
+	if on && !prdomain.CommitsPast(by, rule) {
 		return false, viewerNI(ctx, "for a head branch under a review rule")
 	}
 	return true, nil

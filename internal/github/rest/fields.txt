@@ -264,6 +264,7 @@ branch-with-protection._links: html self
 branch-protection: enabled required_status_checks
 protected-branch-required-status-check: enforcement_level contexts checks
 protected-branch-required-status-check.checks: context app_id
+protected-branch-admin-enforced: url enabled
 file-commit: content commit
 file-commit.content: name path sha size url html_url git_url download_url type _links
 file-commit.content._links: self git html

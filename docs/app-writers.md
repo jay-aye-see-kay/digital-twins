@@ -241,7 +241,7 @@ A counted verdict behaves as a person's with write, a visible one as a person's 
 | --- | --- |
 | `reviewDecision` | `NOT_IMPLEMENTED` on that field alone; the rest of the pull request reads as usual |
 | A merge, and `mergeStateStatus` and `mergeable_state` | As usual if the rule asks for no approval, or is unmet either way. Else the merge is unsupported by name (501, `NOT_IMPLEMENTED`), and the state is `UNKNOWN`, or `BLOCKED` where a required check blocks |
-| An admin's merge | Goes ahead, past the rule as ever; `merge-async` without `bypass_rules` is unsupported |
+| A merge by [someone who gets past](domain-branch-protection.md#who-gets-past) the reviews | Goes ahead; `merge-async` without `bypass_rules` is unsupported |
 
 `UNKNOWN` is a real value ("cannot currently be determined"), used so that REST's whole pull request needn't fail; GitHub wouldn't stay there. A person clears it by dismissing the review; so does the App by reviewing again, where it may.
 

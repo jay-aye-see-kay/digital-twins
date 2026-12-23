@@ -48,6 +48,7 @@ func protectionEntity() entity {
 			{"enforce_admins", "not served over GraphQL yet (card 176)"},
 			{"*.enabled", "not served over GraphQL yet (card 176)"},
 			{"required_pull_request_reviews.require_*", "not served over GraphQL yet (card 176)"},
+			{"required_pull_request_reviews.bypass_pull_request_allowances", "not served over GraphQL yet (card 176)"},
 		},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			repo, ref, _ := strings.Cut(s, "@")
@@ -64,7 +65,7 @@ func protectionEntity() entity {
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 and 168): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
 func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
@@ -75,6 +76,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 		path    = "/repos/" + repo + "/branches/main/protection"
 		reviews = path + "/required_pull_request_reviews"
 		checked = path + "/required_status_checks"
+		admins  = path + "/enforce_admins"
 	)
 	branches := branchEntities()[1]
 	send := func(step, method, to, body string, status int, protected bool) {
@@ -95,6 +97,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 			{reviews, whole["required_pull_request_reviews"]},
 			{checked, whole["required_status_checks"]},
 			{checked + "/contexts", obj(whole["required_status_checks"])["contexts"]},
+			{admins, whole["enforce_admins"]},
 		} {
 			part := w.cl.get(w.owen, p.at)
 			if p.want == nil && part.status != http.StatusNotFound || p.want != nil && !reflect.DeepEqual(part.body, p.want) {
@@ -120,8 +123,13 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	w.want("DELETE contexts", checked, map[string]any{"contexts": []any{"pinned", "late"}})
 	send("PUT contexts", http.MethodPut, checked+"/contexts", `{"contexts":["late"]}`, http.StatusOK, true)
 	w.want("PUT contexts", checked, map[string]any{"contexts": []any{"late"}})
-	send("DELETE checks", http.MethodDelete, checked, "", http.StatusNoContent, true)
-	send("DELETE reviews", http.MethodDelete, reviews, "", http.StatusNoContent, true)
-	send("DELETE the rule", http.MethodDelete, path, "", http.StatusNoContent, false)
+	for i, method := range []string{http.MethodPost, http.MethodDelete} { // card 169
+		send(method+" enforce_admins", method, admins, "", []int{http.StatusOK, http.StatusNoContent}[i], true)
+		w.want(method+" enforce_admins", admins, map[string]any{"enabled": method == http.MethodPost})
+	}
+	send("PATCH the bypass list", http.MethodPatch, reviews, `{"bypass_pull_request_allowances":{"users":["bob"],"teams":["platform"]}}`, http.StatusOK, true)
+	for _, at := range []string{checked, reviews, path} { // the parts, then the rule
+		send("DELETE "+at, http.MethodDelete, at, "", http.StatusNoContent, at != path)
+	}
 	send("PUT nothing on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`, http.StatusOK, true)
 }

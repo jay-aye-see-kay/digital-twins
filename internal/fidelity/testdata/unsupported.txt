@@ -1,4 +1,3 @@
-git-rest: 252 579
 issues-graphql: 134
 issues-rest: 309 638
 issues: 27

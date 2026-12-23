@@ -2881,6 +2881,20 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}
 	ReposDelete(ctx context.Context, params ReposDeleteParams) (ReposDeleteRes, error)
+	// ReposDeleteAdminBranchProtection implements repos/delete-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Removing admin enforcement requires admin or owner permissions to the repository and branch
+	// protection to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposDeleteAdminBranchProtection(ctx context.Context, params ReposDeleteAdminBranchProtectionParams) (ReposDeleteAdminBranchProtectionRes, error)
 	// ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -2975,6 +2989,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}
 	ReposGet(ctx context.Context, params ReposGetParams) (ReposGetRes, error)
+	// ReposGetAdminBranchProtection implements repos/get-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposGetAdminBranchProtection(ctx context.Context, params ReposGetAdminBranchProtectionParams) (*ProtectedBranchAdminEnforced, error)
 	// ReposGetAllStatusCheckContexts implements repos/get-all-status-check-contexts operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -3482,6 +3507,20 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/topics
 	ReposReplaceAllTopics(ctx context.Context, req *ReposReplaceAllTopicsReq, params ReposReplaceAllTopicsParams) (ReposReplaceAllTopicsRes, error)
+	// ReposSetAdminBranchProtection implements repos/set-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Adding admin enforcement requires admin or owner permissions to the repository and branch protection
+	// to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposSetAdminBranchProtection(ctx context.Context, params ReposSetAdminBranchProtectionParams) (*ProtectedBranchAdminEnforced, error)
 	// ReposSetStatusCheckContexts implements repos/set-status-check-contexts operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for

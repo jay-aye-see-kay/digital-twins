@@ -191,6 +191,14 @@ Three different exemptions. Each lifts only what its row says (T _BloodHound_, w
 
 **Force pushes and deletions are blocked for everyone, admins included**, whatever `enforce_admins` says, until the rule allows them (D _managing_: "rules applied to everyone including administrators").
 
+**In the twin** one function answers it for every block, `prdomain.WhoPasses` ([bypass.go](../internal/eventlog/prdomain/bypass.go)): held, past it, or one of the two cases refused by name. A setting's own code says whether its block holds; nothing else asks who is an admin or on a list. `prproj.Reader.RuleFor` gives an API the same actor and rule. What follows from the table (I, but where said):
+
+- **A team** on a list covers its child teams' members too (D spec, `teams/list-members-in-org`: "Team members will include the members of child teams"). Whoever makes a team is in it.
+- An admin on the bypass list, under a rule that includes admins, is a listed writer there: B12.
+- **A merge state is nobody's own**: `BLOCKED` for an admin and a bypasser too (C `merge-gate` for an admin).
+- `merge-async` without `bypass_rules`, by someone who would get past the unmet rule, is refused by name.
+- **A commit over the contents APIs** by someone who gets past the pull request goes through where the rule requires no checks. Anyone the rule holds, an included admin too, is refused by name until [173](../tasks/ready/173-protected-branch-updates.md).
+
 **An App** is a writer here when its installation has `contents:write`, and gets past only by being listed. Is one that also has `administration:write` an admin? For push restrictions, yes (the quote above says "people and apps"). For the first row the docs say only "people with admin permissions", so where that would decide it, a merge, a push or an API write is refused by name (B13). Where nothing blocks the App, or admins are included, it is served as a writer.
 
 ## What a rule does to a branch
@@ -292,6 +300,7 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - **`PUT`** replaces the rule: four keys are required, each null to turn it off (`required_status_checks`, `enforce_admins`, `required_pull_request_reviews`, `restrictions`), and a switch left out takes its documented default, false. It says nothing of what it can't express, so `required_signatures` and the force push list stay as they were (I, B21). An actor list left out of a `PUT` over a rule that has one is refused by name (B21); an empty object turns it off (D spec). `required_pull_request_reviews: {}` requires one approval (I, from "require at least one"). A `PUT` or `PATCH` that leaves the rule as it is records nothing (I). The answer (C `merge-gate` 002): `url`, `required_pull_request_reviews`, `required_signatures`, `enforce_admins`, `required_linear_history`, `allow_force_pushes`, `allow_deletions`, `block_creations`, `required_conversation_resolution`, `lock_branch`, `allow_fork_syncing`, each switch as `{enabled}`, the null parts absent. `required_status_checks` (`url`, `strict`, `contexts`, `contexts_url`, `checks`) comes after `url`, as in the spec's example (D); its `enforcement_level`, in `GET`'s schema alone, is left out. `X-Accepted-OAuth-Scopes: ""` (C for the writes but `DELETE` of the review part, I for the rest).
 - **`DELETE`** is 204 (C `merge-gate` 155), the rule gone. Of the review part it is 204 too, and the rest of the rule stays, so the branch is still protected (I).
 - **Parts.** `PATCH …/required_pull_request_reviews` changes what it is sent and answers the part (C `review-decision` 072); `POST` and `DELETE` on `enforce_admins` and `required_signatures` are switches (200 with the object, 204); a list's `POST` adds, `PUT` replaces and `DELETE` removes, each answering the whole list with 200 (D spec). `contexts` bodies may be `{contexts: […]}` or a bare array, `teams` likewise (D spec).
+- **The bypass list** is `bypass_pull_request_allowances` in the review part, after `url` (D spec's order, no capture), with `users`, `teams` and `apps` as those objects are elsewhere. The key is there only when the list names someone (I); one sent empty turns it off. A list that names a team the viewer can't see (a secret one, to an admin of the repository alone) is refused by name, to read or to write.
 - **`checks` and `contexts`** (D spec). `contexts` is closing down. `contexts` may be left out beside `checks` in a `PUT`, though the spec requires it (T _go-github_); neither is a 422 (W). Both lists sent and naming different contexts: refused by name, unless `contexts` is empty. An answer's `app_id` is null for any source.
 - **The App a check is pinned to.** `app_id` names it, and `-1` is any source. A check without one, and any context, is pinned to "the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App". One function settles it for every write (`prproj.Reader.PinChecks`, [read_protection.go](../internal/projection/prproj/read_protection.go)), and the event records the result, never that it was left out. It reads the repository's check runs of exactly that name, on any commit:
 
@@ -351,14 +360,14 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks, the up-to-date one and an admin's bypass of them; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; admins included and the bypass list, at the merge ([who gets past](#who-gets-past)); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
 
 | Card | Builds |
 | --- | --- |
 | [166](../tasks/done/166-branch-rule-model.md) | **Built**: the rule, patterns, the effective rule, the plan |
 | [167](../tasks/done/167-rest-branch-protection.md) | **Built**: REST, the whole rule and its review part |
 | [168](../tasks/done/168-rest-required-checks.md) | **Built**: REST, the required checks and which App they are pinned to |
-| [169](../tasks/ready/169-admin-merge-bypass.md) | admins included, and the bypass list, at the merge |
+| [169](../tasks/done/169-admin-merge-bypass.md) | **Built**: admins included, and the bypass list, at the merge |
 | [170](../tasks/ready/170-conversation-resolution-gate.md) | conversations |
 | [171](../tasks/ready/171-app-pull-merges.md), [172](../tasks/ready/172-app-gate-protection.md) | an App merging; the review gate on GitHub's own API |
 | [173](../tasks/ready/173-protected-branch-updates.md) | updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
