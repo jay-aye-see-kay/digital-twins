@@ -47,6 +47,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitrepo"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
 // Sentinel errors.
@@ -70,6 +71,7 @@ const (
 // Twin is what the handler needs of the twin: *twin.Twin.
 type Twin interface {
 	Exclusive(fn func() error) error
+	twin.FaultMatcher
 }
 
 // Handler serves git requests. Create one with New.
@@ -182,7 +184,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := newBuffer()
-	err := h.twin.Exclusive(func() error { return h.serve(out, r, req, service, body) })
+	err := h.twin.Exclusive(func() error {
+		faulted, err := h.fault(out, r, req)
+		if err != nil || faulted {
+			return err
+		}
+		return h.serve(out, r, req, service, body)
+	})
 	if err != nil {
 		writeText(w, http.StatusInternalServerError, "text/plain", "twin error: "+err.Error()+"\n")
 		return
@@ -375,6 +383,8 @@ type buffer struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
+	// cutAt is how much of the body a fault rule lets through, or nil for all.
+	cutAt *int64
 }
 
 func newBuffer() *buffer { return &buffer{header: http.Header{}} }
@@ -398,12 +408,23 @@ func (b *buffer) WriteHeader(status int) {
 	}
 }
 
+// writeTo sends the response. If a fault rule cuts it off it sends the headers
+// and that much of the body, and closes the connection.
 func (b *buffer) writeTo(w http.ResponseWriter) {
 	maps.Copy(w.Header(), b.header)
 	status := b.status
 	if status == 0 {
 		status = http.StatusOK
 	}
+	body, cut := b.body.Bytes(), false
+	if b.cutAt != nil && *b.cutAt < int64(len(body)) {
+		body, cut = body[:*b.cutAt], true
+	}
 	w.WriteHeader(status)
-	_, _ = w.Write(b.body.Bytes())
+	_, _ = w.Write(body)
+	if cut {
+		// What was written would otherwise be lost with the connection.
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler) // net/http's way to close the connection
+	}
 }

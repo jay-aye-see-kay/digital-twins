@@ -79,8 +79,8 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 }
 
 // gitOr sends git's smart HTTP requests to git and everything else to next.
-// Git requests are not counted against the fault rules (git clone faults are
-// a later card) and carry none of the API's headers.
+// Git requests are counted against the fault rules that ask for git, by gitserve,
+// and carry none of the API's headers.
 func gitOr(dir string, git, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := gitserve.Match(r.URL.Path); !ok {
