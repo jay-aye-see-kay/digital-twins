@@ -64,11 +64,12 @@ func TestAppMergesPull(t *testing.T) {
 			f, apps := newMarkerWriters(t, WithGitDir(t.TempDir()))
 			gate, mender := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token, apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 			readOnly := apps.Token(world.Mender, world.Org, apptest.Ask{Permissions: map[string]string{"contents": "read", "pull_requests": "write"}}).Token
+			// Before the rule, which holds everyone to a pull request.
+			tell(t, f, `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"main","commits":[{"message":"Move on","files":[{"path":"NEWS.md","content":"news\n"}]}]}}`)
 			if r := f.do(http.MethodPut, "/repos/acme/shop/branches/main/protection", world.Token(world.Owner),
 				`{"required_status_checks":{"strict":true,"contexts":["ci"]},"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`); r.status != http.StatusOK {
 				t.Fatalf("main's rule: %d %s", r.status, r.body)
 			}
-			tell(t, f, `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"main","commits":[{"message":"Move on","files":[{"path":"NEWS.md","content":"news\n"}]}]}}`)
 
 			for _, token := range []string{gate, readOnly} {
 				wantRefusal(t, f, m.api, kindNoGrant, "", func() answer { return m.merge(t, f, token) })

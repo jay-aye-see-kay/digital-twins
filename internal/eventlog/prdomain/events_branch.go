@@ -141,13 +141,11 @@ func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if _, err := d.planBranchMerge(a.rs, p, ev); err != nil {
+	c, err := d.planBranchMerge(a.rs, p, ev)
+	if err != nil {
 		return err
 	}
-	if a.rs.protected(p.Base) {
-		return fmt.Errorf("%w: %w: merging into the protected branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Base)
-	}
-	return nil
+	return d.checkUpdate(ev, a, d.git(a.rs), p.Base, c.SHA, c)
 }
 
 func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {

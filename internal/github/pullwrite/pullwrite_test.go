@@ -10,9 +10,8 @@ import (
 
 // TestMergeDeletion: which merges delete their head branch (card 133b,
 // believed): only under delete_branch_on_merge, never a fork's head, the
-// default branch, a branch already gone or one with a review rule; a head
-// another open pull request shares, or one another is based on, is refused
-// by name.
+// default branch or a branch already gone; a head whose rule keeps it from
+// deletion, or that another open pull request shares, is refused by name.
 func TestMergeDeletion(t *testing.T) {
 	t.Parallel()
 	pull := func(change func(*prproj.Pull)) prproj.Pull {
@@ -36,7 +35,7 @@ func TestMergeDeletion(t *testing.T) {
 		{"a fork's head", pull(func(p *prproj.Pull) { p.IsCrossRepository = true }), prproj.HeadBranchUse{}, false, ""},
 		{"the default branch", pull(func(p *prproj.Pull) { p.HeadBranch, p.BaseBranch = "main", "release" }), prproj.HeadBranchUse{}, false, ""},
 		{"already gone", pull(func(p *prproj.Pull) { p.HeadDeleted = true }), prproj.HeadBranchUse{}, false, ""},
-		{"protected", pull(nil), prproj.HeadBranchUse{Protected: true}, false, ""},
+		{"protected from deletion", pull(nil), prproj.HeadBranchUse{Undeletable: true}, false, pullwrite.MergeDeletesProtectedHead},
 		{"a shared head", pull(nil), prproj.HeadBranchUse{OtherHeads: 1}, false, pullwrite.MergeDeletesSharedHead},
 	}
 	for _, c := range cases {

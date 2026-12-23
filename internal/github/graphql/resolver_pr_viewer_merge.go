@@ -124,7 +124,7 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 // true when PlanBranchMerge makes the merge. An App also needs the mutation's
 // grants (pullwrite.AppPushesHead). Not implemented where the
 // mutation is: a head in a fork, a base branch that is gone, a merge that
-// conflicts, and a head branch under a review rule.
+// conflicts, and a head branch whose rule refuses the update.
 func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
@@ -165,10 +165,40 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 		return false, viewerNI(ctx, "on a pull request whose base branch is gone")
 	case err != nil:
 		return false, fmt.Errorf("twin: planning the update of %s: %w", p.HeadBranch, err)
-	case br.Protected[p.HeadBranch]:
-		return false, viewerNI(ctx, "for a head branch under a review rule")
+	}
+	// Where the head branch's rule refuses it the mutation's answer isn't
+	// known (B15).
+	switch may, err := pr.maySetHead(ctx, k); {
+	case err != nil:
+		return false, err
+	case !may:
+		return false, viewerNI(ctx, "for a head branch whose rule refuses the update")
 	}
 	return true, nil
+}
+
+// maySetHead is whether the head branch's rule lets the viewer put a commit
+// made now on it.
+func (pr pullRequestResolver) maySetHead(ctx context.Context, k pullStanding) (bool, error) {
+	return pr.headRuleLets(ctx, k, prdomain.NewCommit)
+}
+
+// headRuleLets is whether the head branch's rule lets the viewer make a
+// change to it (prdomain.Violations). Not implemented where whether they get
+// past the rule isn't known.
+func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, change func(prdomain.ProtectionRule) prdomain.BranchChange) (bool, error) {
+	by, rule, on, err := pr.r.pulls.RuleFor(ctx, k.v, k.p.Repository, k.p.HeadBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", k.p.HeadBranch, err)
+	}
+	if !on {
+		return true, nil
+	}
+	held, err := prdomain.Violations(by, rule, change(rule))
+	if err != nil {
+		return false, viewerNI(ctx, "for a head branch: "+prdomain.ProtectionCase(err))
+	}
+	return len(held) == 0, nil
 }
 
 // ViewerCanMergeAsAdmin is whether mergePullRequest would bypass the base
@@ -224,12 +254,13 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 
 // ViewerCanEditFiles is whether the viewer may push to the head branch, as
 // createCommitOnBranch on it would take a commit (prdomain.BranchCommitted):
-// write, outside an archived repository, while the head branch is there.
+// write, outside an archived repository, while the head branch is there and
+// its rule doesn't refuse the viewer's commit (prdomain.Violations).
 // Not implemented: a head in a fork (a maintainer's push to it, which
 // maintainerCanModify allows, isn't modelled), a pull request that isn't
 // open (a commit on its branch is taken, but whether GitHub offers the edit
-// isn't known), and a head branch under a rule that holds the viewer
-// (prdomain.CommitsPast; the mutation isn't).
+// isn't known), and a head branch whose rule the viewer may or may not get
+// past.
 func (pr pullRequestResolver) ViewerCanEditFiles(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	return pr.canPushHead(ctx, obj)
 }
@@ -268,21 +299,14 @@ func (pr pullRequestResolver) canPushHead(ctx context.Context, obj *model.PullRe
 	case p.State != prdomain.Open:
 		return false, viewerNI(ctx, "on a pull request that isn't open")
 	}
-	by, rule, on, err := pr.r.pulls.RuleFor(ctx, k.v, p.Repository, p.HeadBranch)
-	if err != nil {
-		return false, fmt.Errorf("twin: the rule on %s: %w", p.HeadBranch, err)
-	}
-	if on && !prdomain.CommitsPast(by, rule) {
-		return false, viewerNI(ctx, "for a head branch under a review rule")
-	}
-	return true, nil
+	return pr.maySetHead(ctx, k)
 }
 
 // ViewerCanDeleteHeadRef is what deleteRef on the head branch would do:
 // false without a login, in an archived repository, without write, when the
-// branch is gone and when it is the default branch; true when it is the
-// closed or merged pull request's head_ref_deleted (RefDeletion). Not
-// implemented: a head in a fork, an open pull request's head (deleting it,
+// branch is gone, when it is the default branch and when its rule doesn't
+// allow deletions, whoever asks; true when it is the closed or merged pull
+// request's head_ref_deleted (RefDeletion). Not implemented: a head in a fork, an open pull request's head (deleting it,
 // which closes the pull request, isn't modelled), a branch another open
 // pull request heads, and a closed (not merged) pull request's head an open
 // one has as its base (the domain refuses each as unmodelled). A merged
@@ -313,7 +337,14 @@ func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *m
 	switch {
 	case headGone(br, p), p.HeadBranch == p.Repository.DefaultBranch:
 		return false, nil
-	case p.State == prdomain.Open:
+	}
+	remove := func(prdomain.ProtectionRule) prdomain.BranchChange {
+		return prdomain.BranchChange{Kind: prdomain.BranchDeletion}
+	}
+	if may, err := pr.headRuleLets(ctx, k, remove); err != nil || !may {
+		return false, err
+	}
+	if p.State == prdomain.Open {
 		return false, viewerNI(ctx, "on an open pull request (deleting its head isn't modelled)")
 	}
 	del, err := pr.r.pulls.RefDeletion(ctx, k.v, p.Repo, gitmodel.HeadsPrefix+p.HeadBranch)

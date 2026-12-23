@@ -32,7 +32,9 @@ type ProtectionRule struct {
 	// nobody lets nobody in.
 	Pushers        *ActorList `json:"pushers,omitempty"`
 	BlockCreations bool       `json:"block_creations,omitempty"`
-	ForcePushes    bool       `json:"force_pushes,omitempty"`
+	// ForcePushes and Deletions let everyone who can push do it (Violations);
+	// a rule without them stops admins too.
+	ForcePushes bool `json:"force_pushes,omitempty"`
 	// ForcePushers is who may force push where ForcePushes doesn't let
 	// everyone, nil for nobody.
 	ForcePushers *ActorList `json:"force_pushers,omitempty"`
@@ -138,9 +140,6 @@ func (r ProtectionRule) unbuilt() []string {
 		{"fork_syncing", r.ForkSyncing},
 		{ListPushers, r.Pushers != nil},
 		{"block_creations", r.BlockCreations},
-		{"force_pushes", r.ForcePushes},
-		{ListForcePushers, r.ForcePushers != nil},
-		{"deletions", r.Deletions},
 		{"reviews.code_owners", rv.CodeOwners},
 		{"reviews.last_push", rv.LastPush},
 		{ListDismissers, rv.Dismissers != nil},

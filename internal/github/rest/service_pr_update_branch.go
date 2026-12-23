@@ -37,7 +37,7 @@ import (
 // Not implemented, as no capture shows GitHub's answer: a caller without
 // write, a pull request that isn't open, a head in a fork, a head already
 // up to date with the base, a conflict, a head or base branch that is gone,
-// and a head branch under a review rule.
+// and an update the head branch's own rule refuses.
 //
 // An App needs contents:write on the head's repository besides the row's
 // pull_requests:write (docs/app-writers.md#merges), so a head in a fork is
@@ -82,11 +82,10 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	}
 	merge := pullwrite.UpdateBranchMerge(p)
 	if err := s.command(x, v, merge, refusals{
-		cases: []refusalCase{
-			{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
-			{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
-			{err: prdomain.ErrRefUnmodelled, answer: x.unrecorded("updating a head branch under a review rule")},
-		},
+		cases: append(x.protectedMerge("updating a head branch"),
+			refusalCase{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
+			refusalCase{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
+		),
 		notAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
 		invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
 		reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),

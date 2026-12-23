@@ -409,19 +409,21 @@ func person(name, email string) *prdomain.Person {
 // 292 to 296): a SHA that isn't the file's a 409 naming both (an empty one
 // too, with nothing after "match "), an update without one the 422 for a
 // field not supplied, a branch that isn't there a 404 naming it, and a
-// caller who can't push the 404 for the repository.
-func (x *exchange) contentsRefusals(path, sha, branch string) refusals {
+// caller who can't push the 404 for the repository. A commit the branch's
+// rule refuses is a 409, "Could not create file: " and its words (captured
+// 259; update and delete are believed), change being what it would do.
+func (x *exchange) contentsRefusals(path, sha, branch, change string) refusals {
 	return refusals{
-		cases: []refusalCase{
+		cases: append(x.protectedChange(http.StatusConflict, "Could not "+change+" file: "), []refusalCase{
 			{err: prdomain.ErrSHAMismatch, answer: func() error { return x.fail(http.StatusConflict, path+" does not match "+sha) }},
 			{err: prdomain.ErrSHARequired, answer: func() error {
 				return x.fail(http.StatusUnprocessableEntity, invalidRequest+`"sha" wasn't supplied.`)
 			}},
 			{err: prdomain.ErrBranchMissing, answer: func() error { return x.fail(http.StatusNotFound, "Branch "+branch+" not found") }},
 			{err: prdomain.ErrContentsUnmodelled, answer: func() error {
-				return x.notImplemented("a contents write to a directory, a protected branch, an empty repository's other branch, or a SHA for a file that isn't there")
+				return x.notImplemented("a contents write to a directory, an empty repository's other branch, or a SHA for a file that isn't there")
 			}},
-		},
+		}...),
 		notAllowed: x.notFound,
 		reference:  x.notFound,
 		invalid:    func() error { return x.notImplemented("GitHub's answer to this contents write") },
@@ -508,13 +510,17 @@ func (s *service) ReposCreateOrUpdateFileContents(ctx context.Context, req *oas.
 		Repo: r.FullName(), Branch: branch, Path: params.Path, ContentBase64: base64.StdEncoding.EncodeToString(content),
 		SHA: req.Sha.Or(""), Message: req.Message,
 	}
+	change := "create"
+	if there {
+		change = "update"
+	}
 	if a, ok := req.Author.Get(); ok {
 		p.Author = person(a.Name, a.Email)
 	}
 	if c, ok := req.Committer.Get(); ok {
 		p.Committer = person(c.Name, c.Email)
 	}
-	if err := s.command(x, v, p, x.contentsRefusals(params.Path, p.SHA, branch)); err != nil {
+	if err := s.command(x, v, p, x.contentsRefusals(params.Path, p.SHA, branch, change)); err != nil {
 		return nil, err
 	}
 	out, err := s.fileCommit(ctx, x, v, r, branch, params.Path, false)
@@ -549,7 +555,7 @@ func (s *service) ReposDeleteFile(ctx context.Context, req *oas.ReposDeleteFileR
 	if c, ok := req.Committer.Get(); ok {
 		p.Committer = person(c.Name.Or(""), c.Email.Or(""))
 	}
-	if err := s.command(x, v, p, x.contentsRefusals(params.Path, p.SHA, branch)); err != nil {
+	if err := s.command(x, v, p, x.contentsRefusals(params.Path, p.SHA, branch, "delete")); err != nil {
 		return nil, err
 	}
 	out, err := s.fileCommit(ctx, x, v, r, branch, params.Path, true)

@@ -55,7 +55,7 @@ What a clone holds is what the viewer may see at the clock's now, because the sn
 | A push (`git-receive-pack`, its advertisement or its POST) anonymously | 401 with `WWW-Authenticate: Basic realm="GitHub"`, so git asks for credentials | believed |
 | A push by a viewer without write (an installation token without `contents: write`) to a repository they can see | 403 `text/plain` `Permission to owner/name.git denied to login.` | believed |
 | A push to an archived repository | 403 `This repository was archived so it is read-only.` | believed |
-| A push the domain refuses (a non-fast-forward without `--force`, deleting the default branch, a ref that isn't a commit) | git's own `! [remote rejected] ... (pre-receive hook declined)`, with `remote: error: <the twin's reason>` | the twin's wording; GitHub's own (`git-push`, card 051 part 2) isn't recorded |
+| A push the domain refuses (a non-fast-forward without `--force`, deleting the default branch, a ref that isn't a commit, a [protected branch](domain-branch-protection.md#what-a-rule-does-to-a-branch)) | git's own `! [remote rejected] ... (pre-receive hook declined)`, with `remote: error: <the twin's reason>` | the twin's wording; GitHub's own (`git-push`, card 051 part 2) isn't recorded |
 
 Git sends no credentials until a 401 asks, so a public repository is always served anonymously, and a bad token in the URL only shows on a private one. Observations are from 2026-11-30, `curl` against `github.com`, anonymous and read-only; the authenticated rows wait for a recording on the [test org](test-org.md).
 

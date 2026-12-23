@@ -54,16 +54,17 @@ const (
 	EnforcedBypasser
 )
 
-// unmodelled is the case GitHub's answer to isn't known, "" where it is.
-func (p Passage) unmodelled() string {
+// unknown is ErrProtectionUnmodelled, naming the case, where GitHub's answer
+// for a block that holds isn't known.
+func (p Passage) unknown(b Block) error {
 	switch p {
 	case AdminApp:
-		return "getting past a rule as an App with administration:write"
+		return unmodelledRule("getting past a rule as an App with administration:write (%s)", b)
 	case EnforcedBypasser:
-		return "getting past a rule by its bypass list with admins included (enforce_admins)"
+		return unmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
 	case Applies, Skipped:
 	}
-	return ""
+	return nil
 }
 
 // RuleActor is someone a rule is asked about, who has write on the
@@ -131,14 +132,6 @@ func skippedIf(past bool) Passage {
 	return Applies
 }
 
-// CommitsPast says the actor's commit to a branch under the rule, made over
-// the contents APIs and not by a pull request, gets past everything that
-// could hold it. What holds one, and GitHub's words for it, are card 173's:
-// until then whoever doesn't get past is refused by name, under any rule.
-func CommitsPast(a RuleActor, r ProtectionRule) bool {
-	return WhoPasses(a, r, BlockReviews) == Skipped && (r.Checks == nil || WhoPasses(a, r, BlockChecks) == Skipped)
-}
-
 // ruleActor is the event's actor, whose access is a, as a rule sees them.
 func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 	owner, _, _ := orgdomain.SplitRepo(a.info.FullName)
@@ -155,20 +148,13 @@ func (d *Domain) held(ev eventlog.Event, a access, branch string, b Block, refus
 		return nil
 	}
 	p := WhoPasses(d.ruleActor(ev, a), d.ruleInfo(r).Rule, b)
-	if what := p.unmodelled(); what != "" {
-		return unmodelledRule("%s (%s)", what, b)
+	if err := p.unknown(b); err != nil {
+		return err
 	}
 	if p == Skipped {
 		return nil
 	}
 	return refusal
-}
-
-// commitsPast is CommitsPast for the event's actor, true on a branch without
-// a rule.
-func (d *Domain) commitsPast(ev eventlog.Event, a access, branch string) bool {
-	r := a.rs.effectiveRule(branch)
-	return r == nil || CommitsPast(d.ruleActor(ev, a), d.ruleInfo(r).Rule)
 }
 
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of

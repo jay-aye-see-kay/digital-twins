@@ -183,9 +183,9 @@ func TestProtectionCase(t *testing.T) {
 	}
 }
 
-// A commit made over the contents APIs: whoever the rule holds is refused by
-// name (card 173), admins included when the rule includes them, and a
-// bypasser commits under a rule that only asks for a pull request.
+// A commit made over the contents APIs: whoever the rule holds is refused,
+// admins included when the rule includes them, and a bypasser commits under a
+// rule that only asks for a pull request.
 func TestContentsWritesPastProtection(t *testing.T) {
 	t.Parallel()
 	const ship = "fleet/ship"
@@ -198,11 +198,13 @@ func TestContentsWritesPastProtection(t *testing.T) {
 		name string
 		rule prdomain.ProtectionRule
 		past []string
+		// unknown are those who may or may not get past (B12, B13).
+		unknown []string
 	}{
-		{"nothing on", prdomain.ProtectionRule{}, []string{"alice"}},
-		{"reviews", reviews, []string{"alice", "carol", "dave", "helper[bot]"}},
-		{"reviews and checks", both, []string{"alice"}},
-		{"admins included", enforced, nil},
+		{"nothing on", prdomain.ProtectionRule{}, []string{"alice", "bob", "carol", "dave", "helper[bot]", "other[bot]", "ruler[bot]"}, nil},
+		{"reviews", reviews, []string{"alice", "carol", "dave", "helper[bot]"}, []string{"ruler[bot]"}},
+		{"reviews and checks", both, []string{"alice"}, []string{"ruler[bot]"}},
+		{"admins included", enforced, nil, []string{"carol", "dave", "helper[bot]"}},
 	} {
 		for _, actor := range []string{"alice", "bob", "carol", "dave", "helper[bot]", "other[bot]", "ruler[bot]"} {
 			w := passing(t)
@@ -217,9 +219,15 @@ func TestContentsWritesPastProtection(t *testing.T) {
 				prdomain.FileCommitted{Repo: ship, Branch: "main", Path: "d.txt", ContentBase64: "aGkK", Message: "Add d"},
 			} {
 				_, err = l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
-				past := slices.Contains(c.past, actor)
-				if past && err != nil || !past && !errors.Is(err, prdomain.ErrContentsUnmodelled) {
-					t.Errorf("%s: %s by %s: %v, want past %t", c.name, p.EventType(), actor, err, past)
+				want := prdomain.ErrBranchProtected
+				switch {
+				case slices.Contains(c.past, actor):
+					want = nil
+				case slices.Contains(c.unknown, actor):
+					want = prdomain.ErrProtectionUnmodelled
+				}
+				if !errors.Is(err, want) || want == nil && err != nil {
+					t.Errorf("%s: %s by %s: %v, want %v", c.name, p.EventType(), actor, err, want)
 				}
 			}
 		}

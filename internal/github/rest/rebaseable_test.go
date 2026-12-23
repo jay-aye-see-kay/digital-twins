@@ -18,10 +18,10 @@ import (
 func TestPullRebaseable(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
+	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"clean","from":"main","commits":[{"message":"Add a","files":[{"path":"a.txt","content":"a\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"there-and-back","from":"main","commits":[{"message":"Shout two","files":[{"path":"words.txt","content":"one\nTWO\nthree\n"}]},{"message":"Whisper two","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
+{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Clean","base":"main","head":"clean"}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"There and back","base":"main","head":"there-and-back"}}`)
 	read := func(n string) map[string]any { return f.get(world.Alice, "/repos/acme/api/pulls/"+n).object(t) }
@@ -42,7 +42,7 @@ func TestPullRebaseable(t *testing.T) {
 		t.Errorf("a rebase merge that can't rebase: %d %s", r.Status, r.Raw)
 	}
 
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add b","files":[{"path":"b.txt","content":"b\n"}]}]}}`)
+	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add b","files":[{"path":"b.txt","content":"b\n"}]}]}}`)
 	want("15", true, false, "after a push to the base")
 	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"clean","commits":[{"message":"Add c","files":[{"path":"c.txt","content":"c\n"}]}]}}`)
 	want("15", true, true, "after a push to the head")

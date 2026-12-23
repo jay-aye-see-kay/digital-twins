@@ -41,9 +41,8 @@ var (
 	// not match <sha>").
 	ErrSHAMismatch = errors.New("sha does not match")
 	// ErrContentsUnmodelled is a contents write whose answer the twin does
-	// not model: a directory, a SHA or delete for a missing file, a protected
-	// branch by someone its rule holds (CommitsPast) or an empty repository's
-	// other branch.
+	// not model: a directory, a SHA or delete for a missing file, or an empty
+	// repository's other branch.
 	ErrContentsUnmodelled = errors.New("contents write not modelled")
 )
 
@@ -152,8 +151,9 @@ func (p FileCommitted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev
 func (p FileDeleted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev, p.write()) }
 
 // checkFileWrite checks a contents write in GitHub's order as far as the
-// captures show it: the caller's access, the message, the branch, then the
-// SHA against the file.
+// captures show it: the caller's access, the message, the branch, the SHA
+// against the file, then the branch's rule, which GitHub asks when it moves
+// the branch to the commit (believed: git-rest 259 has nothing else wrong).
 func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	a, err := d.repoAccess(ev, w.repo, orgdomain.Write)
 	if err != nil {
@@ -180,11 +180,6 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	case !ok:
 		return fmt.Errorf("%w: %w: branch %q in %s", eventlog.ErrReference, ErrBranchMissing, w.branch, w.repo)
 	}
-	if ok && !d.commitsPast(ev, a, w.branch) {
-		// The twin models who gets past (captured for an admin: merge-gate
-		// 048, git-rest 261), not the rule-specific refusal response.
-		return fmt.Errorf("%w: %w: a write to the protected branch %q", eventlog.ErrInvalid, ErrContentsUnmodelled, w.branch)
-	}
 	if err := fileSHA(tip, w); err != nil {
 		return err
 	}
@@ -198,10 +193,7 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 		return fmt.Errorf("%w: %q has no account to commit as", eventlog.ErrNotAllowed, ev.Actor)
 	}
 	p := w.push(ActorIdentity(ev.Actor, id))
-	if _, err := store.PlanPush(p.Branch, "", false, p.Specs(ActorIdentity(ev.Actor, id), ev.At)); err != nil {
-		return planError(err)
-	}
-	return nil
+	return d.checkPush(ev, a, p, id)
 }
 
 // fileSHA checks the SHA a write names against the file at the branch's tip
@@ -317,9 +309,6 @@ func (p BranchCommitted) check(d *Domain, ev eventlog.Event) error {
 	if tip.SHA != p.ExpectedHeadID {
 		return fmt.Errorf("%w: %w: %s's tip is %s, not %s", eventlog.ErrInvalid, ErrHeadMoved, p.Branch, tip.SHA, p.ExpectedHeadID)
 	}
-	if !d.commitsPast(ev, a, p.Branch) {
-		return fmt.Errorf("%w: %w: a commit on the protected branch %q", eventlog.ErrInvalid, ErrContentsUnmodelled, p.Branch)
-	}
 	seen := map[string]bool{}
 	for _, f := range p.Additions {
 		if _, err := base64.StdEncoding.DecodeString(f.ContentBase64); err != nil {
@@ -338,12 +327,7 @@ func (p BranchCommitted) check(d *Domain, ev eventlog.Event) error {
 	if !ok {
 		return fmt.Errorf("%w: %q has no account to commit as", eventlog.ErrNotAllowed, ev.Actor)
 	}
-	caller := ActorIdentity(ev.Actor, id)
-	push := p.Push(caller)
-	if _, err := store.PlanPush(push.Branch, "", false, push.Specs(caller, ev.At)); err != nil {
-		return planError(err)
-	}
-	return nil
+	return d.checkPush(ev, a, p.Push(ActorIdentity(ev.Actor, id)), id)
 }
 
 // checkChangedPath refuses a path GitHub's answer to isn't known: one

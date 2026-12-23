@@ -71,8 +71,8 @@ func withPushed(store *gitmodel.Store, objs []PushedObject) (*gitmodel.Store, er
 }
 
 // checkPushed is the verbatim form's check: the objects make a commit at
-// SHA, and the branch moves to it as git would let it.
-func (p CommitsPushed) checkPushed(d *Domain, a access) error {
+// SHA, and the branch moves to it as git and the branch's rule would let it.
+func (p CommitsPushed) checkPushed(d *Domain, ev eventlog.Event, a access) error {
 	if p.From != "" || len(p.Commits) > 0 {
 		return fmt.Errorf("%w: a push of objects names its tip (sha), not commits or a from branch", eventlog.ErrInvalid)
 	}
@@ -95,7 +95,7 @@ func (p CommitsPushed) checkPushed(d *Domain, a access) error {
 			return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, ref, other)
 		}
 	}
-	return nil
+	return d.checkUpdate(ev, a, store, p.Branch, p.SHA)
 }
 
 // applyPushed is the verbatim form's apply.

@@ -115,9 +115,6 @@ func TestUnbuiltProtectionSettings(t *testing.T) {
 		"fork_syncing":        {ForkSyncing: true},
 		"pushers":             {Pushers: &prdomain.ActorList{}},
 		"block_creations":     {BlockCreations: true},
-		"force_pushes":        {ForcePushes: true},
-		"force_pushers":       {ForcePushers: bob},
-		"deletions":           {Deletions: true},
 		"reviews.code_owners": review(prdomain.ReviewRule{CodeOwners: true}),
 		"reviews.last_push":   review(prdomain.ReviewRule{LastPush: true}),
 		"reviews.dismissers":  review(prdomain.ReviewRule{Dismissers: bob}),
@@ -286,7 +283,9 @@ func TestChecksRuleRenames(t *testing.T) {
 	}
 }
 
-func TestDirectBranchMergeRefusesChecksOnlyProtection(t *testing.T) {
+// A merge of branches makes a commit no check has reported on, so a rule that
+// requires one holds it, but for an admin.
+func TestDirectBranchMergeAsksForChecks(t *testing.T) {
 	t.Parallel()
 	const repo, branch = "acme/api", "main"
 	w := base()
@@ -299,9 +298,9 @@ func TestDirectBranchMergeRefusesChecksOnlyProtection(t *testing.T) {
 	baseSHA := api.RefSHA(branch)
 	before := len(l.Events())
 	merge := prdomain.BranchesMerged{Repo: repo, Base: branch, Head: "feature"}
-	_, err = l.Append(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: merge})
-	if !errors.Is(err, prdomain.ErrRefUnmodelled) || !errors.Is(err, eventlog.ErrInvalid) {
-		t.Fatalf("merging into a checks-only protected branch: got %v, want an unmodelled ref operation", err)
+	_, err = l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: merge})
+	if want := `Required status check "build" is expected.`; !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != want {
+		t.Fatalf("merging into a checks-only protected branch: got %v, want %q", err, want)
 	}
 	if got := len(l.Events()); got != before {
 		t.Fatalf("refused merge appended an event: got %d events, want %d", got, before)
@@ -309,7 +308,9 @@ func TestDirectBranchMergeRefusesChecksOnlyProtection(t *testing.T) {
 	if got := api.RefSHA(branch); got != baseSHA {
 		t.Fatalf("refused merge moved base: %s -> %s", baseSHA, got)
 	}
-	api.RequireChecks(branch, false)
 	api.MergeBranch(branch, "feature", "")
 	w.Check(t)
+	if got := api.RefSHA(branch); got == baseSHA {
+		t.Error("an admin's merge didn't move the base")
+	}
 }

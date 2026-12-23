@@ -341,7 +341,7 @@ func pullCases() []bumpCase {
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("review %d", b.ids["stale approval"])}
 		}},
-		{name: "a push to the base", typ: "commits_pushed", event: fixed(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Base moves","files":[{"path":"base.txt","content":"base\n"}]}]}}`), want: nothing},
+		{name: "a push to the base", typ: "commits_pushed", event: fixed(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Base moves","files":[{"path":"base.txt","content":"base\n"}]}]}}`), want: nothing},
 
 		// Opening sets updatedAt to createdAt; a merge bumps the pull request
 		// and, as a push to its base, the open pull requests headed there.

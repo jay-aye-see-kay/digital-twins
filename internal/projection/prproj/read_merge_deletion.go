@@ -12,9 +12,9 @@ type HeadBranchUse struct {
 	// is the same branch of the same repository: here, or upstream when the
 	// repository is a fork.
 	OtherHeads int
-	// Protected says the branch has a protection rule (GitHub's protected, as
-	// the branches API reads it).
-	Protected bool
+	// Undeletable says the branch has a protection rule that doesn't allow
+	// deletions, for anyone (prdomain.Violations).
+	Undeletable bool
 }
 
 // HeadBranchUse reads what else uses the head branch of p, a pull request
@@ -40,10 +40,10 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 		p.RepoID, p.HeadBranch, p.ID); err != nil {
 		return HeadBranchUse{}, err
 	}
-	rules, err := count(`SELECT COUNT(*) FROM effective_rules WHERE repo_id = ? AND branch = ?`, p.RepoID, p.HeadBranch)
+	rules, err := count(`SELECT COUNT(*) FROM branch_protection WHERE repo_id = ? AND branch = ? AND NOT deletions`, p.RepoID, p.HeadBranch)
 	if err != nil {
 		return HeadBranchUse{}, err
 	}
-	u.Protected = rules > 0
+	u.Undeletable = rules > 0
 	return u, nil
 }

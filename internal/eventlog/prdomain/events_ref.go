@@ -206,6 +206,9 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %w: %s from %s to %s", eventlog.ErrNotAllowed, ErrNotFastForward, p.Ref, old, p.SHA)
 		}
 	}
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		return d.checkUpdate(ev, a, store, b, p.SHA)
+	}
 	return nil
 }
 
@@ -229,6 +232,11 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		if b == a.info.DefaultBranch {
 			return fmt.Errorf("%w: %w: deleting the default branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, b)
+		}
+		// Before what a deletion would do to a pull request: a branch that
+		// can't be deleted does nothing to one.
+		if err := d.checkDeletion(ev, a, b); err != nil {
+			return err
 		}
 		return d.unmodelledBranch(a, b)
 	}

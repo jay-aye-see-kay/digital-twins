@@ -11,11 +11,12 @@ import (
 )
 
 // A review rule or a checks-only rule protects the branch for all three
-// contents commands. The twin models the admin bypass, not the refusal body.
+// contents commands, and an admin gets past it.
 func TestProtectedContentsWrites(t *testing.T) {
 	t.Parallel()
 	const repo, branch = "acme/api", "feature"
-	for name, rule := range map[string]prdomain.ProtectionRule{"reviews": reviewing(1), "checks": checking("build")} {
+	for name, words := range map[string]string{"reviews": "Changes must be made through a pull request.", "checks": `Required status check "build" is expected.`} {
+		rule := map[string]prdomain.ProtectionRule{"reviews": reviewing(1), "checks": checking("build")}[name]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := base()
@@ -42,8 +43,8 @@ func TestProtectedContentsWrites(t *testing.T) {
 				payload := command(tip)
 				for _, actor := range []string{"bob", "carol"} { // write, maintain
 					_, err := l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: payload})
-					if !errors.Is(err, prdomain.ErrContentsUnmodelled) {
-						t.Fatalf("%s by %s: got %v, want %v", payload.EventType(), actor, err, prdomain.ErrContentsUnmodelled)
+					if !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != words {
+						t.Fatalf("%s by %s: got %v, want %q", payload.EventType(), actor, err, words)
 					}
 					if got := api.RefSHA(branch); got != tip {
 						t.Fatalf("ref moved after refusing %s by %s: %s -> %s", payload.EventType(), actor, tip, got)

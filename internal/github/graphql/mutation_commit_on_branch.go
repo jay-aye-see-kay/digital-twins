@@ -47,11 +47,11 @@ func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.
 		}
 	}
 	err = m.r.command(ctx, "Mutation.createCommitOnBranch", p, refusals{
-		cases: []refusalCase{
+		cases: append(protectedChange("Mutation.createCommitOnBranch"), []refusalCase{
 			{err: prdomain.ErrHeadMoved, answer: func() error { return unknown("whose expectedHeadOid isn't the branch's head") }},
 			{err: prdomain.ErrBranchMissing, answer: func() error { return unknown("on a branch that isn't there") }},
 			{err: prdomain.ErrContentsUnmodelled, answer: func() error { return unknown("that the twin doesn't model (docs/domain-git.md#contents)") }},
-		},
+		}...),
 		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
 		invalid:    func() error { return unknown("that the domain refuses") },
 		reference:  func() error { return unknown("naming what the repository doesn't have") },

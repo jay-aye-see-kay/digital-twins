@@ -310,8 +310,9 @@ func graphqlMerge(c lifecycleClient, id string) string {
 
 // TestCommitsPastARule: a commit over the contents APIs to a branch with a
 // rule, and what viewerCanEditFiles says of it on the pull request it heads:
-// a bypasser of the pull request makes it, and someone the rule holds, an
-// included admin too, is refused by name (card 173).
+// a bypasser of the pull request makes it, and someone the rule holds is
+// refused and told so beforehand. Whether a bypasser is held where admins are
+// included isn't known (B12): owen, who made the team, and mia are on it.
 func TestCommitsPastARule(t *testing.T) {
 	t.Parallel()
 	c, _ := newLifecycleTwin(t)
@@ -322,6 +323,7 @@ func TestCommitsPastARule(t *testing.T) {
 	const path = "/repos/acme/api/branches/shared/protection"
 	const list = `{"required_approving_review_count":1,"bypass_pull_request_allowances":{"teams":["platform"]}}`
 	n := 0
+	unknown := map[string]bool{}
 	try := func(when string, past ...string) {
 		t.Helper()
 		allowed := strings.Join(past, " ")
@@ -331,12 +333,19 @@ func TestCommitsPastARule(t *testing.T) {
 			want := strings.Contains(allowed, login)
 			n++
 			r := who.do(http.MethodPut, fmt.Sprintf("/repos/acme/api/contents/note-%d.txt", n), `{"message":"Note","content":"aGkK","branch":"shared"}`)
-			if status := map[bool]int{true: http.StatusCreated, false: http.StatusNotImplemented}[want]; r.status != status {
+			status, told := http.StatusConflict, `"viewerCanEditFiles":false`
+			switch {
+			case want:
+				status, told = http.StatusCreated, `"viewerCanEditFiles":true`
+			case unknown[login]:
+				status, told = http.StatusNotImplemented, "NOT_IMPLEMENTED"
+			}
+			if r.status != status {
 				t.Errorf("%s: %s's commit: %d %s", when, login, r.status, r.body)
 			}
 			query := fmt.Sprintf(`{"query":"{ node(id: \"%v\") { ... on PullRequest { viewerCanEditFiles } } }"}`, pull["node_id"])
 			said := who.do(http.MethodPost, "/graphql", query).body
-			if can := strings.Contains(said, `"viewerCanEditFiles":true`); can != want || !want && !strings.Contains(said, "NOT_IMPLEMENTED") {
+			if !strings.Contains(said, told) {
 				t.Errorf("%s: %s is told %s", when, login, said)
 			}
 		}
@@ -349,5 +358,6 @@ func TestCommitsPastARule(t *testing.T) {
 	rule(false)
 	try("platform listed", world.Owner, world.Mia)
 	rule(true)
+	unknown[world.Owner], unknown[world.Mia] = true, true
 	try("admins included")
 }

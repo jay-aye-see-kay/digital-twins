@@ -146,6 +146,29 @@ func (x *exchange) unmodelledProtection(err error) error {
 	return x.notImplemented(prdomain.ProtectionCase(err))
 }
 
+// protectedChange are the answers to a change of a branch that its rule
+// refuses, in GitHub's words after prefix (captured: git-rest 255 to 259),
+// and to one GitHub's answer to isn't known.
+func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
+	return []refusalCase{
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return x.failDocs(status, prefix+prdomain.ProtectionWords(err), docsProtectedBranches)
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
+	}
+}
+
+// protectedMerge are the same for a merge of branches, whose refusal no
+// document gives the status of (B15): named, with what the rule holds it for.
+func (x *exchange) protectedMerge(what string) []refusalCase {
+	return []refusalCase{
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return x.notImplemented("GitHub's answer to " + what + " its rule refuses (" + prdomain.ProtectionWords(err) + ")")
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
+	}
+}
+
 // protectionURL is where a branch's protection is read; its parts are under it.
 func (x *exchange) protectionURL(p protected) string {
 	return x.repoAPI(p.repo.FullName()) + "/branches/" + p.branch + "/protection"
