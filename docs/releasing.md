@@ -27,6 +27,7 @@ In `nix develop`, on main, with HEAD pushed:
 
 A release that breaks something its users have (a seed, a saved log) gets a note in `docs/releases/<tag>.md`, committed before the tag. The workflow puts it at the top of the release's page, so its links must be absolute.
 
+- [v0.0.6](releases/v0.0.6.md): branch protection is enforced, so a seed's two old rule events become one, and a seeded push or merge is held to the rule.
 - [v0.0.5](releases/v0.0.5.md): a seeded App needs its grant when it writes, so v0.0.4's example world and copies of it don't load.
 
 ## The gate
