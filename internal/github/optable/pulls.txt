@@ -253,3 +253,22 @@ pulls/get-merge-async-result | "" | - | pull_requests=read
 Mutation.mergePullRequest        | pr_merged, head_ref_deleted
 Mutation.updatePullRequestBranch | branches_merged
 Mutation.revertPullRequest       | commit_reverted, pr_opened
+
+# Branch protection (docs/domain-branch-protection.md#reading-and-writing-rules):
+# the whole rule and its review part (card 167)
+# Scopes: captured: "" on every PUT's and PATCH's 200 and every DELETE's 204
+# (merge-gate, merge-ok, review-decision and git-rest). Believed for the two
+# reads and for deleting the review part, which no recording has. No 404 was
+# captured.
+# Permissions: documented: GitHub's "Permissions required for GitHub Apps"
+# lists all of branch protection under administration.
+# App: an installation with administration:write is an admin of what it covers.
+# Events: the rule as it stands after. A PUT makes or changes a branch's own
+# rule. The lab's admin told each of these as the recordings' PUT, PATCH and
+# DELETE sent them; git-rest's were never told.
+repos/get-branch-protection                   | "" | - | administration=read
+repos/update-branch-protection                | "" | - | administration=write | allowed | branch_protection_rule_created, branch_protection_rule_edited
+repos/delete-branch-protection                | "" | - | administration=write | allowed | branch_protection_rule_deleted
+repos/get-pull-request-review-protection      | "" | - | administration=read
+repos/update-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited

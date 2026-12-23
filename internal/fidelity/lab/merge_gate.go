@@ -13,9 +13,9 @@ const (
 // leaves the conflict.
 //
 // The merge attempts (405, 409, 422) are refusals: they change nothing on
-// GitHub, so nothing stands for them, and the replay skips writes. Branch
-// protection is the twin's review rule (as in reviewDecision), and removing
-// it the rule requiring nothing. Mergeability is the twin's own test merge,
+// GitHub, so nothing stands for them. The PUT and DELETE of main's protection
+// are the rule told here; the replay sends them instead (card 167).
+// Mergeability is the twin's own test merge,
 // made again as main moves (card 031).
 //
 // The refusals are tested directly, in prdomain's tests (TestMergeRefusals):

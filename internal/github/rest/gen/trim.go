@@ -128,8 +128,49 @@ func trimOperation(op any) error {
 		anyResponse(o)
 		dropRequiredOnlyChoice(o)
 		checkRunBody(o)
+		protectionBody(o)
 	}
 	return defaultMedia(op)
+}
+
+// protectionBody loosens what repos/update-branch-protection takes, where
+// clients send more than the description allows
+// (docs/domain-branch-protection.md#reading-and-writing-rules): `contexts` is
+// optional beside the `checks` that replace it (the handler asks for one of
+// the two), and any switch may be null, as enforce_admins may.
+func protectionBody(op *object) {
+	if op.str("operationId") != "repos/update-branch-protection" {
+		return
+	}
+	body, ok := descend(op, "requestBody", "content", "application/json", "schema", "properties")
+	if !ok {
+		return
+	}
+	if checks, ok := descend(body, "required_status_checks"); ok {
+		checks.set("required", []any{"strict"})
+	}
+	reviews, ok := descend(body, "required_pull_request_reviews", "properties")
+	if !ok {
+		return
+	}
+	for _, props := range []*object{body, reviews} {
+		for _, name := range props.keys {
+			if p, err := props.child(name); err == nil && p.str("type") == "boolean" {
+				p.set("nullable", true)
+			}
+		}
+	}
+}
+
+// descend is the object at a path of keys, and whether it is there.
+func descend(o *object, keys ...string) (*object, bool) {
+	for _, key := range keys {
+		var err error
+		if o, err = o.child(key); err != nil {
+			return nil, false
+		}
+	}
+	return o, true
 }
 
 // checkRunBody leaves the typed create/update object's fields intact but
@@ -224,6 +265,10 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// are an anyOf of four objects ogen can't generate ("complex anyOf"),
 	// in the 400 and 409 too (asyncMergeResponses).
 	"pulls/merge-async", "pulls/get-merge-async-result",
+	// A branch's protection and its review part (card 167), whose captured
+	// key order isn't the description's.
+	"repos/get-branch-protection", "repos/update-branch-protection",
+	"repos/get-pull-request-review-protection", "repos/update-pull-request-review-protection",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies
@@ -236,10 +281,9 @@ func anyResponse(op *object) {
 		return
 	}
 	all := slices.Contains(asyncMergeResponses, op.str("operationId"))
-	if !all {
-		// get-content's description gives its GET a request body of examples
-		// and no schema, which ogen refuses ("empty schema in request body").
-		// merge-async's PUT keeps its body.
+	if op.str("operationId") == "repos/get-content" {
+		// Its description gives the GET a request body of examples and no
+		// schema, which ogen refuses ("empty schema in request body").
 		op.del("requestBody")
 	}
 	responses, err := op.child("responses")

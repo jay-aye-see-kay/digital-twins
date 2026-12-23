@@ -192,6 +192,7 @@ func gateBodies() map[string]string {
 		"pulls/update-review-comment":           `{"body":"x"}`,                                                     // card 126
 		"pulls/update-review":                   `{"body":"x"}`,                                                     // card 126
 		"checks/create":                         `{"name":"x","head_sha":"x"}`,                                      // card 140: only the decoder must accept it
+		"repos/update-branch-protection":        noProtection,                                                       // card 167
 	}
 }
 

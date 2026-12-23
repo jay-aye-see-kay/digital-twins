@@ -53,7 +53,7 @@ flowchart LR
 
 ## Required checks
 
-**The rule.** What a branch requires of statuses and check runs is the `checks` part of its [branch protection rule](domain-branch-protection.md#the-rule): `{"strict", "required": [{"context", "app_id"}]}`, where a context without an `app_id` may come from any source. It comes from a seed or `/_twin/events` ([the events](domain-branch-protection.md#causes)); no API writes it yet. In a story: `w.Repo("acme/api").By("owen").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})`, or `Protect` for a whole rule. A context named twice, or more than 100, is `ErrProtectionUnmodelled`; an unknown `app_id` is a reference error. Everything below reads the branch's effective rule, whichever pattern it has.
+**The rule.** What a branch requires of statuses and check runs is the `checks` part of its [branch protection rule](domain-branch-protection.md#the-rule): `{"strict", "required": [{"context", "app_id"}]}`, where a context without an `app_id` may come from any source. It comes from a seed, `/_twin/events` ([the events](domain-branch-protection.md#causes)) or REST's `PUT` of the branch's protection ([writing rules](domain-branch-protection.md#reading-and-writing-rules)). In a story: `w.Repo("acme/api").By("owen").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})`, or `Protect` for a whole rule. A context named twice, or more than 100, is `ErrProtectionUnmodelled`; an unknown `app_id` is a reference error. Everything below reads the branch's effective rule, whichever pattern it has.
 
 **GraphQL** ([resolver_rule.go](../internal/github/graphql/resolver_rule.go)):
 

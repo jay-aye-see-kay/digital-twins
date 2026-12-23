@@ -581,8 +581,16 @@ type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
 }
 
+type ReposDeleteBranchProtectionRes interface {
+	reposDeleteBranchProtectionRes()
+}
+
 type ReposDeleteFileRes interface {
 	reposDeleteFileRes()
+}
+
+type ReposDeletePullRequestReviewProtectionRes interface {
+	reposDeletePullRequestReviewProtectionRes()
 }
 
 type ReposDeleteRes interface {
@@ -591,6 +599,10 @@ type ReposDeleteRes interface {
 
 type ReposGetAllTopicsRes interface {
 	reposGetAllTopicsRes()
+}
+
+type ReposGetBranchProtectionRes interface {
+	reposGetBranchProtectionRes()
 }
 
 type ReposGetBranchRes interface {
@@ -691,6 +703,14 @@ type ReposRenameBranchRes interface {
 
 type ReposReplaceAllTopicsRes interface {
 	reposReplaceAllTopicsRes()
+}
+
+type ReposUpdateBranchProtectionRes interface {
+	reposUpdateBranchProtectionRes()
+}
+
+type ReposUpdatePullRequestReviewProtectionRes interface {
+	reposUpdatePullRequestReviewProtectionRes()
 }
 
 type ReposUpdateRes interface {

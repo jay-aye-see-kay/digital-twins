@@ -1,9 +1,6 @@
-git-rest: 252 260 262 579 587 589
+git-rest: 252 579
 issues-graphql: 134
 issues-rest: 309 638
 issues: 27
 media-types: 5 24 36 38 47 48 49 50 51 58
-merge-gate: 2 155
-merge-ok: 2 77
-review-decision: 2 72 96 137
 search: 68

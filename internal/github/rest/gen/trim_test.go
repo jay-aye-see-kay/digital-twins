@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -66,5 +68,56 @@ func TestCheckRunBody(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A PUT of a branch's protection may leave contexts out and send any switch
+// as null; what else the description requires stays required (card 167).
+func TestProtectionBody(t *testing.T) {
+	t.Parallel()
+	for _, opID := range []string{"repos/update-branch-protection", "repos/create-in-org"} {
+		op, err := decodeObject(strings.NewReader(`{"operationId":"` + opID + `","requestBody":{"content":{"application/json":{"schema":{
+			"type":"object","required":["restrictions"],"properties":{
+				"required_status_checks":{"type":"object","required":["strict","contexts"]},
+				"required_pull_request_reviews":{"type":"object","properties":{"dismiss_stale_reviews":{"type":"boolean"},"count":{"type":"integer"}}},
+				"allow_deletions":{"type":"boolean"},"restrictions":{"type":"object"}}
+		}}}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		protectionBody(op)
+		b, err := marshal(op)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			RequestBody struct {
+				Content map[string]struct {
+					Schema struct {
+						Required   []string `json:"required"`
+						Properties map[string]struct {
+							Nullable   bool     `json:"nullable"`
+							Required   []string `json:"required"`
+							Properties map[string]struct {
+								Nullable bool `json:"nullable"`
+							} `json:"properties"`
+						} `json:"properties"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"requestBody"`
+		}
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		schema, loosened := got.RequestBody.Content["application/json"].Schema, opID == "repos/update-branch-protection"
+		reviews := schema.Properties["required_pull_request_reviews"]
+		if schema.Properties["allow_deletions"].Nullable != loosened || reviews.Properties["dismiss_stale_reviews"].Nullable != loosened ||
+			slices.Contains(schema.Properties["required_status_checks"].Required, "contexts") == loosened {
+			t.Errorf("%s: %s", opID, b)
+		}
+		if !slices.Contains(schema.Required, "restrictions") || !slices.Contains(schema.Properties["required_status_checks"].Required, "strict") ||
+			reviews.Nullable || reviews.Properties["count"].Nullable {
+			t.Errorf("%s: loosened too much: %s", opID, b)
+		}
 	}
 }

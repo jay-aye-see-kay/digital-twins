@@ -128,6 +128,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		world := World{
 			Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
+			Refused:    RefusedWrites[s.Name],
 		}
 		rec.Header.Recording = s.Name
 		rep.Calls = append(rep.Calls, calls(rec)...)

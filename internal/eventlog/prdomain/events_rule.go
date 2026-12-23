@@ -137,7 +137,7 @@ func (d *Domain) ruleAccess(ev eventlog.Event, repo string) (access, error) {
 	if err != nil {
 		return access{}, err
 	}
-	return a, checkPlan(a.info)
+	return a, CheckPlan(a.info)
 }
 
 // checkNewPattern checks a pattern a rule is to take: one a branch's name can

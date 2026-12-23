@@ -1,0 +1,488 @@
+package rest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+)
+
+// Branch protection's writes (card 167,
+// docs/domain-branch-protection.md#reading-and-writing-rules). Each works out
+// the whole rule as it is to stand, from the rule there is and the body
+// (ruleFrom, reviewsFrom), and records it as one event (writeRule). A setting
+// the domain doesn't build is its refusal, a 501 naming it.
+
+// protectionBody is a PUT's body. The generated decoder has checked it, so a
+// required key is there: nil is null, and for a switch null or left out,
+// which both mean off.
+type protectionBody struct {
+	Checks         *checksBody  `json:"required_status_checks"`
+	EnforceAdmins  *bool        `json:"enforce_admins"`
+	Reviews        *reviewsBody `json:"required_pull_request_reviews"`
+	Restrictions   *actorsBody  `json:"restrictions"`
+	LinearHistory  *bool        `json:"required_linear_history"`
+	ForcePushes    *bool        `json:"allow_force_pushes"`
+	Deletions      *bool        `json:"allow_deletions"`
+	BlockCreations *bool        `json:"block_creations"`
+	Conversations  *bool        `json:"required_conversation_resolution"`
+	Lock           *bool        `json:"lock_branch"`
+	ForkSyncing    *bool        `json:"allow_fork_syncing"`
+}
+
+// checksBody is required_status_checks. Contexts and Checks are nil when left
+// out: one of the two is needed.
+type checksBody struct {
+	Strict   bool        `json:"strict"`
+	Contexts []string    `json:"contexts"`
+	Checks   []checkBody `json:"checks"`
+}
+
+// checkBody is one of checks. AppID is nil when left out, and -1 for any
+// source.
+type checkBody struct {
+	Context string `json:"context"`
+	AppID   *int64 `json:"app_id"`
+}
+
+// reviewsBody is required_pull_request_reviews, inside a PUT's body and as a
+// PATCH's whole. nil is left out.
+type reviewsBody struct {
+	Approvals    *int        `json:"required_approving_review_count"`
+	DismissStale *bool       `json:"dismiss_stale_reviews"`
+	CodeOwners   *bool       `json:"require_code_owner_reviews"`
+	LastPush     *bool       `json:"require_last_push_approval"`
+	Dismissers   *actorsBody `json:"dismissal_restrictions"`
+	Bypassers    *actorsBody `json:"bypass_pull_request_allowances"`
+}
+
+// actorsBody is an actor list.
+type actorsBody struct {
+	Users []string `json:"users"`
+	Teams []string `json:"teams"`
+	Apps  []string `json:"apps"`
+}
+
+// list is who the body names, or nil for an empty object, which turns the
+// setting off.
+func (a actorsBody) list() *prdomain.ActorList {
+	if a.Users == nil && a.Teams == nil && a.Apps == nil {
+		return nil
+	}
+	return &prdomain.ActorList{Users: a.Users, Teams: a.Teams, Apps: a.Apps}
+}
+
+// bodyAs reads a body the generated decoder took as T, so the two shapes a
+// review part comes in are one.
+func bodyAs[T any](req json.Marshaler) (T, error) {
+	var out T
+	raw, err := req.MarshalJSON()
+	if err != nil {
+		return out, fmt.Errorf("body: %w", err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return out, fmt.Errorf("body: %w", err)
+	}
+	return out, nil
+}
+
+// orDefault is what a body sent, or def when it left it out.
+func orDefault[T any](sent *T, def T) T {
+	if sent == nil {
+		return def
+	}
+	return *sent
+}
+
+// ruleFrom is the rule a PUT asks for on a branch: all of it but the check's
+// Apps comes from the body, a switch left out off. What the body can't say,
+// required signatures and who may force push, stays as the branch's own rule
+// has it (B21).
+func (s *service) ruleFrom(ctx context.Context, x *exchange, v auth.Viewer, p protected, b protectionBody) (prdomain.ProtectionRule, error) {
+	r := prdomain.ProtectionRule{
+		EnforceAdmins:  orDefault(b.EnforceAdmins, false),
+		LinearHistory:  orDefault(b.LinearHistory, false),
+		ForcePushes:    orDefault(b.ForcePushes, false),
+		Deletions:      orDefault(b.Deletions, false),
+		BlockCreations: orDefault(b.BlockCreations, false),
+		Conversations:  orDefault(b.Conversations, false),
+		Lock:           orDefault(b.Lock, false),
+		ForkSyncing:    orDefault(b.ForkSyncing, false),
+	}
+	var had prdomain.ReviewRule
+	if p.own() {
+		r.Signatures, r.ForcePushers = p.rule.Rule.Signatures, p.rule.Rule.ForcePushers
+		if p.rule.Rule.Reviews != nil {
+			had = *p.rule.Rule.Reviews
+		}
+	}
+	if b.Restrictions != nil {
+		// Its users and teams are required, so it always restricts.
+		r.Pushers = b.Restrictions.list()
+	}
+	if b.Checks != nil {
+		checks, err := s.checksFrom(ctx, x, v, p, *b.Checks)
+		if err != nil {
+			return prdomain.ProtectionRule{}, err
+		}
+		r.Checks = &checks
+	}
+	if b.Reviews != nil {
+		if had.Dismissers != nil && b.Reviews.Dismissers == nil || had.Bypassers != nil && b.Reviews.Bypassers == nil {
+			return prdomain.ProtectionRule{}, x.notImplemented("a PUT that leaves out an actor list the rule has") // B21
+		}
+		// 1 is the description's default ("require at least one").
+		reviews, err := x.reviewsFrom(prdomain.ReviewRule{Approvals: 1}, *b.Reviews)
+		if err != nil {
+			return prdomain.ProtectionRule{}, err
+		}
+		r.Reviews = &reviews
+	}
+	return r, nil
+}
+
+// reviewsFrom is a review part with what the body sent changed, whichever
+// operation sent it: a PUT changes the defaults, a PATCH the part there is.
+func (x *exchange) reviewsFrom(r prdomain.ReviewRule, b reviewsBody) (prdomain.ReviewRule, error) {
+	if n := b.Approvals; n != nil && (*n < 0 || *n > prdomain.MaxRequiredApprovals) {
+		return r, x.approvalsOutOfRange(*n)
+	}
+	r.Approvals = orDefault(b.Approvals, r.Approvals)
+	r.DismissStale = orDefault(b.DismissStale, r.DismissStale)
+	r.CodeOwners = orDefault(b.CodeOwners, r.CodeOwners)
+	r.LastPush = orDefault(b.LastPush, r.LastPush)
+	if b.Dismissers != nil {
+		r.Dismissers = b.Dismissers.list()
+	}
+	if b.Bypassers != nil {
+		r.Bypassers = b.Bypassers.list()
+	}
+	return r, nil
+}
+
+// approvalsOutOfRange is the 422 for a count outside the description's 0 to
+// 6, in the words of GitHub's schema check for a bound (W: only its other
+// checks are captured).
+func (x *exchange) approvalsOutOfRange(n int) error {
+	msg := fmt.Sprintf("%d must be less than or equal to %d.", n, prdomain.MaxRequiredApprovals)
+	if n < 0 {
+		msg = fmt.Sprintf("%d must be greater than or equal to 0.", n)
+	}
+	return x.validationFailed(invalidRequest + msg)
+}
+
+// checksFrom is the status checks part a body asks for: its checks, or its
+// contexts, which are checks with no App given. An App given is the one that
+// must report the check, and -1 any source.
+func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p protected, b checksBody) (prdomain.ChecksRule, error) {
+	out := prdomain.ChecksRule{Strict: b.Strict}
+	checks := b.Checks
+	switch {
+	case b.Contexts == nil && checks == nil:
+		return out, x.validationFailed(invalidRequest + `"contexts" wasn't supplied.`)
+	case checks == nil:
+		for _, c := range b.Contexts {
+			checks = append(checks, checkBody{Context: c})
+		}
+	case len(b.Contexts) > 0 && !sameContexts(b.Contexts, checks):
+		return out, x.notImplemented("required status checks whose contexts and checks name different ones")
+	}
+	for _, c := range checks {
+		app, err := s.checkApp(ctx, x, v, p, c)
+		if err != nil {
+			return out, err
+		}
+		out.Required = append(out.Required, prdomain.RequiredCheck{Context: c.Context, AppID: app})
+	}
+	return out, nil
+}
+
+// anyApp is the app_id that lets any source satisfy a required check.
+const anyApp = -1
+
+// checkApp is the App a required check is pinned to, nil for any source.
+// Left out, GitHub picks the App that recently provided the check, or any
+// source if no App did (its description): the twin knows the second, and
+// refuses to pick (B22; card 168 does).
+func (s *service) checkApp(ctx context.Context, x *exchange, v auth.Viewer, p protected, c checkBody) (*int64, error) {
+	if c.AppID != nil {
+		if *c.AppID == anyApp {
+			return nil, nil //nolint:nilnil // no App and no error: any source
+		}
+		return c.AppID, nil
+	}
+	reported, err := s.pulls.AppReported(ctx, v, p.repo.ID, c.Context)
+	if err != nil {
+		return nil, fmt.Errorf("required check %q: %w", c.Context, err)
+	}
+	if reported {
+		return nil, x.notImplemented(fmt.Sprintf("which App GitHub pins the required check %q to, when an App has reported it (give its app_id, or -1 for any)", c.Context))
+	}
+	return nil, nil //nolint:nilnil // as above
+}
+
+func sameContexts(contexts []string, checks []checkBody) bool {
+	named := make([]string, len(checks))
+	for i, c := range checks {
+		named[i] = c.Context
+	}
+	return slices.Equal(slices.Sorted(slices.Values(contexts)), slices.Sorted(slices.Values(named)))
+}
+
+// writeRule makes rule the branch's own: created where the branch has none
+// (a wildcard's stays, and the new one wins), else edited. One that changes
+// nothing appends nothing, as for the other writes that restate a resource.
+func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdomain.ProtectionRule) error {
+	repo := p.repo.FullName()
+	if !p.own() {
+		return s.command(x, v, prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
+	}
+	if same, err := sameRule(p.rule.Rule, rule); err != nil || same {
+		return err
+	}
+	return s.command(x, v, prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
+}
+
+// sameRule compares two rules as an event would record them.
+func sameRule(a, b prdomain.ProtectionRule) (bool, error) {
+	x, err := json.Marshal(a)
+	if err != nil {
+		return false, fmt.Errorf("rule: %w", err)
+	}
+	y, err := json.Marshal(b)
+	if err != nil {
+		return false, fmt.Errorf("rule: %w", err)
+	}
+	return bytes.Equal(x, y), nil
+}
+
+// ruleRefusals answer the domain refusing a rule: what it doesn't model, and
+// a value GitHub's answer to isn't documented. s.protected has answered who,
+// which repository and the plan.
+func (x *exchange) ruleRefusals() refusals {
+	named := func(err error) error {
+		return x.notImplemented("GitHub's answer to a protection rule with this: " + err.Error())
+	}
+	return refusals{cases: []refusalCase{
+		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
+		{err: eventlog.ErrReference, detail: named}, // a user, team or App that isn't there
+		{err: eventlog.ErrInvalid, detail: named},   // a context that is blank or too long
+	}}
+}
+
+// ownRule is mustHaveRule for a write that changes or removes part of the
+// rule: refused by name when the rule is a wildcard, which GitHub might
+// change for every branch, or not at all (B23).
+func (s *service) ownRule(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, branch string) (protected, error) {
+	p, err := s.mustHaveRule(ctx, x, v, owner, repo, branch, true)
+	if err != nil {
+		return protected{}, err
+	}
+	if !p.own() {
+		return protected{}, x.notImplemented(fmt.Sprintf("changing the protection of a branch whose rule is a wildcard, %q", p.rule.Pattern))
+	}
+	return p, nil
+}
+
+// ReposUpdateBranchProtection is PUT
+// /repos/{owner}/{repo}/branches/{branch}/protection: the branch's own rule,
+// made or replaced, and answered whole.
+func (s *service) ReposUpdateBranchProtection(ctx context.Context, req *oas.ReposUpdateBranchProtectionReq, params oas.ReposUpdateBranchProtectionParams) (oas.ReposUpdateBranchProtectionRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	p, err := s.protected(ctx, x, v, params.Owner, params.Repo, params.Branch, true)
+	if err != nil {
+		return nil, err
+	}
+	body, err := bodyAs[protectionBody](req)
+	if err != nil {
+		return nil, err
+	}
+	rule, err := s.ruleFrom(ctx, x, v, p, body)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.writeRule(x, v, p, rule); err != nil {
+		return nil, err
+	}
+	if p, err = s.protected(ctx, x, v, params.Owner, params.Repo, params.Branch, true); err != nil {
+		return nil, err
+	}
+	return nil, x.writeObj(x.protectionObj(p))
+}
+
+// ReposDeleteBranchProtection is DELETE
+// /repos/{owner}/{repo}/branches/{branch}/protection: 204, the branch's own
+// rule gone. A wildcard that matches the branch protects it from then on.
+func (s *service) ReposDeleteBranchProtection(ctx context.Context, params oas.ReposDeleteBranchProtectionParams) (oas.ReposDeleteBranchProtectionRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	p, err := s.ownRule(ctx, x, v, params.Owner, params.Repo, params.Branch)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.command(x, v, prdomain.BranchProtectionRuleDeleted{Repo: p.repo.FullName(), Pattern: p.branch}, x.ruleRefusals()); err != nil {
+		return nil, err
+	}
+	return &oas.ReposDeleteBranchProtectionNoContent{}, nil
+}
+
+// reviewPart is ownRule for a write to its review part, which has to be on.
+func (s *service) reviewPart(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, branch string) (protected, error) {
+	p, err := s.ownRule(ctx, x, v, owner, repo, branch)
+	if err != nil {
+		return protected{}, err
+	}
+	if p.rule.Rule.Reviews == nil {
+		return protected{}, x.fail(http.StatusNotFound, msgReviewsOff)
+	}
+	return p, nil
+}
+
+// ReposUpdatePullRequestReviewProtection is PATCH
+// …/protection/required_pull_request_reviews: what it sends changed, the rest
+// of the rule kept, and the part answered (captured: review-decision 072 and
+// 096).
+func (s *service) ReposUpdatePullRequestReviewProtection(ctx context.Context, req oas.OptReposUpdatePullRequestReviewProtectionReq, params oas.ReposUpdatePullRequestReviewProtectionParams) (oas.ReposUpdatePullRequestReviewProtectionRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	p, err := s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch)
+	if err != nil {
+		return nil, err
+	}
+	body, err := bodyAs[reviewsBody](&req.Value)
+	if err != nil {
+		return nil, err
+	}
+	rule := p.rule.Rule
+	reviews, err := x.reviewsFrom(*rule.Reviews, body)
+	if err != nil {
+		return nil, err
+	}
+	rule.Reviews = &reviews
+	if err := s.writeRule(x, v, p, rule); err != nil {
+		return nil, err
+	}
+	if p, err = s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch); err != nil {
+		return nil, err
+	}
+	return nil, x.writeObj(x.reviewsObj(p))
+}
+
+// ReposDeletePullRequestReviewProtection is DELETE
+// …/protection/required_pull_request_reviews: 204, the rule's review part off
+// and the rest kept, so the branch is still protected.
+func (s *service) ReposDeletePullRequestReviewProtection(ctx context.Context, params oas.ReposDeletePullRequestReviewProtectionParams) (oas.ReposDeletePullRequestReviewProtectionRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	p, err := s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch)
+	if err != nil {
+		return nil, err
+	}
+	rule := p.rule.Rule
+	rule.Reviews = nil
+	if err := s.writeRule(x, v, p, rule); err != nil {
+		return nil, err
+	}
+	return &oas.ReposDeletePullRequestReviewProtectionNoContent{}, nil
+}
+
+// wrongType answers a body that isn't the shape an operation of branch
+// protection takes, in the words of GitHub's schema check for a type (W: they
+// are captured for another operation's body, issues-rest's labels). It reports
+// false for another operation, and for what it doesn't find: a null where the
+// description allows none, whose answer isn't known.
+func (x *exchange) wrongType(body []byte) bool {
+	var shape reflect.Type
+	switch x.op.id {
+	case opUpdateProtection:
+		shape = reflect.TypeFor[protectionBody]()
+	case opUpdateReviewProtection:
+		shape = reflect.TypeFor[reviewsBody]()
+	default:
+		return false
+	}
+	msg := typeMismatch(body, shape, "")
+	if msg == "" {
+		return false
+	}
+	x.problem = &problem{status: http.StatusUnprocessableEntity, message: invalidRequest + msg, docs: x.op.docs}
+	return true
+}
+
+const (
+	opUpdateProtection       = "repos/update-branch-protection"
+	opUpdateReviewProtection = "repos/update-pull-request-review-protection"
+)
+
+// typeMismatch is what is wrong with the first value of raw that isn't of
+// want's type, "" for none. Nulls pass: want can't say which it allows.
+func typeMismatch(raw json.RawMessage, want reflect.Type, path string) string {
+	if string(bytes.TrimSpace(raw)) == "null" {
+		return ""
+	}
+	for want.Kind() == reflect.Pointer {
+		want = want.Elem()
+	}
+	is := func(kind string) string {
+		msg := string(bytes.TrimSpace(raw)) + " is not " + kind + "."
+		if path != "" {
+			msg = "For '" + path + "', " + msg
+		}
+		return msg
+	}
+	under := func(part string) string { return strings.TrimPrefix(path+"/"+part, "/") }
+	switch want.Kind() { //nolint:exhaustive // the kinds a body has
+	case reflect.Struct:
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			return is("an object")
+		}
+		for f := range want.Fields() {
+			name := f.Tag.Get("json")
+			if v, ok := fields[name]; ok {
+				if msg := typeMismatch(v, f.Type, under("properties/"+name)); msg != "" {
+					return msg
+				}
+			}
+		}
+	case reflect.Slice:
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return is("an array")
+		}
+		for _, v := range items {
+			if msg := typeMismatch(v, want.Elem(), under("items")); msg != "" {
+				return msg
+			}
+		}
+	default:
+		if json.Unmarshal(raw, reflect.New(want).Interface()) != nil {
+			switch want.Kind() { //nolint:exhaustive // the rest are integers
+			case reflect.Bool:
+				return is("a boolean")
+			case reflect.String:
+				return is("a string")
+			}
+			return is("an integer")
+		}
+	}
+	return ""
+}

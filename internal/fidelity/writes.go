@@ -32,6 +32,17 @@ var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant 
 	"Mutation.disablePullRequestAutoMerge": "the twin never enables auto-merge, so there is none to disable",
 }
 
+// RefusedWrites are the recorded writes that an implemented operation refuses
+// by name for something in the request the twin doesn't model yet, by scenario
+// and step, with why. Any other "not implemented" from an implemented write
+// fails the replay (World.Implements), and so does a step here that the twin
+// has come to answer, so the card that builds it takes the line out.
+var RefusedWrites = map[string]map[int]string{ //nolint:gochecknoglobals // a constant table
+	scGitREST: {252: refusedEnforceAdmins, 579: refusedEnforceAdmins},
+}
+
+const refusedEnforceAdmins = "enforce_admins: true isn't modelled (card 169)"
+
 // sent is effects narrowed to the write operations a recording sends: a REST
 // write by its operation, a GraphQL write by its mutations' root fields. A
 // GraphQL write whose query doesn't parse keeps every mutation's line, as

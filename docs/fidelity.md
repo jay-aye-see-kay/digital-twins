@@ -109,7 +109,7 @@ Ownership that isn't one act for one step:
 | --- | --- |
 | The twin implements a write but its row has no events, or a mutation has no row | The table doesn't load, or `TestWriteEffects` fails: the lab would tell it as well (a double) |
 | A row for a mutation the twin doesn't implement | `TestWriteEffects` fails: the lab would leave out acts nothing replaces |
-| A line, but the server still answers 501 | the replay fails at the first step, naming the operation (`World.Implements`) |
+| A line, but the server still answers 501 | the replay fails at the first step, naming the operation (`World.Implements`). A step whose request asks for something the write still refuses by name is listed in `RefusedWrites` (`writes.go`) with why; it fails too once the twin answers it, so the list can't go stale |
 | A line with the wrong event type, so the lab still tells it | the twin refuses the second one (a lock already locked), shown as an unexplained status divergence or a failed feed |
 | The write lands elsewhere in the order than its act (its act's time isn't the step's, or another act of that second precedes it), or isn't made | the events that refer to what it moved are refused when fed, and the replay fails with the twin's refusal |
 | A later act needs something the left-out act made (a comment edit after a comment's creation) | the same, if that write isn't implemented too: implement a chain together |
