@@ -141,11 +141,16 @@ func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 
 // held is what a block of the branch's rule that holds does to the event's
 // actor: nil for one who gets past it, ErrProtectionUnmodelled where that
-// isn't known, and refusal for the rest.
+// isn't known, and refusal for the rest. Auto-merge gets its enabler past nothing
+// but the list of who may push: it waits for every requirement ("when all merge
+// requirements are met", GitHub's docs).
 func (d *Domain) held(ev eventlog.Event, a access, branch string, b Block, refusal error) error {
 	r := a.rs.effectiveRule(branch)
 	if r == nil {
 		return nil
+	}
+	if m, ok := ev.Payload.(PRMerged); ok && m.Auto && b != BlockRestricted {
+		return refusal
 	}
 	p := WhoPasses(d.ruleActor(ev, a), d.ruleInfo(r).Rule, b)
 	if err := p.unknown(b); err != nil {

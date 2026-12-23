@@ -335,7 +335,7 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"requestReviewsByLogin": {auth.BotUnmodelled, pullsWrite},
 	"rerequestReviews":      {auth.BotUnmodelled, pullsWrite},
 	// Card 125: threads, review comments, viewed files and the refusing
-	// archive pair and disablePullRequestAutoMerge, pull_requests=write as
+	// archive pair, and disablePullRequestAutoMerge, pull_requests=write as
 	// REST's review comment writes (believed). A bot edits and deletes its own
 	// comments and resolves the threads it started (card 157); its viewed files
 	// and the rest aren't modelled.

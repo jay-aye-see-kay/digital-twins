@@ -129,7 +129,7 @@ func repoIDOfNode(t *testing.T, id string) int64 {
 
 // TestFileViewMutationsGraphQL: markFileAsViewed and unmarkFileAsViewed are
 // the viewer's own state, read as viewerViewedState (card 125, believed),
-// and the archive pair and disablePullRequestAutoMerge refuse every case.
+// and the archive pair refuses every case.
 func TestFileViewMutationsGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -167,7 +167,7 @@ func TestFileViewMutationsGraphQL(t *testing.T) {
 	wantNotImplemented(t, r, "unmarkFileAsViewed")
 
 	// The archive pair: below triage FORBIDDEN (documented), else not
-	// implemented; disablePullRequestAutoMerge never has an auto-merge.
+	// implemented; #7 has no auto-merge to disable.
 	for _, m := range []string{"archivePullRequest", "unarchivePullRequest"} {
 		q := fmt.Sprintf(`mutation { %s(input: {pullRequestId: %q}) { pullRequest { id } } }`, m, pr7)
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, q) })

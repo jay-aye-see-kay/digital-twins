@@ -292,6 +292,7 @@ An installation event goes to its App whatever that subscribed to.
 |  | `edited` (`changes`) | A `pr_edited`: the old title, body, or base branch and commit, of what really changed. A first body is [W21](#open-questions), an automatic retarget [W7](#open-questions) |
 |  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the projection's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
 |  | `review_requested`, `review_request_removed` | One per reviewer or team, and one per [code owner](domain-branch-protection.md#codeowners) that the event asks, after its `opened`, `ready_for_review`, `synchronize`, `edited` or `reopened` ([W70](#open-questions)). A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |
+|  | `auto_merge_enabled`, `auto_merge_disabled` (`reason`) | [Auto-merge](domain-pull-requests.md#auto-merge) enabled, or disabled by someone ([W71](#open-questions)). A disabling GitHub does itself (a push, a close, a draft) is `withheld` ([W72](#open-questions)). The merge it makes is a `closed` like any other, sent by who enabled it |
 |  | `labeled`, `unlabeled` | One per label on a pull request. A label deleted from the repository is [W25](#open-questions) |
 | `pull_request_review` (built) | `submitted` | `review_submitted`: a pending review is silent until then. A reply in a thread, or a comment made alone, is a review of its own (W33) |
 |  | `edited` (`changes`) | `review_edited`. A first body is [W21](#open-questions), the same text again [W31](#open-questions) |
@@ -323,7 +324,7 @@ An installation event goes to its App whatever that subscribed to.
 
 **One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`; within each, notices in the order the rule owes them, then Apps by ID.
 
-**Later**, `withheld` by name where the App has the event: `pull_request`'s `assigned`, `unassigned`, `milestoned`, `demilestoned`, `locked`, `unlocked` (cheap, but no reviewer needs them), `auto_merge_*`, `enqueued`, `dequeued`, `stacked` (not modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `issues`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
+**Later**, `withheld` by name where the App has the event: `pull_request`'s `assigned`, `unassigned`, `milestoned`, `demilestoned`, `locked`, `unlocked` (cheap, but no reviewer needs them), `enqueued`, `dequeued`, `stacked` (not modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `issues`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
 
 ### Adding an event
 
@@ -406,6 +407,8 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W66 | Whose time zone are a rule's times in? The samples [S12] have milliseconds and an offset, `-04:00`, where REST has UTC | Milliseconds, in Melbourne's zone, as an [invitation's `created_at`](rest-organisation.md) is everywhere |
 | W67 | Is one write one event? In the samples [S12] a rule made on GitHub's page and an edit of it have the same second, as if the page saved it twice | One each |
 | W70 | When an opening, a push, a new base or a reopening asks code owners, does each get a `review_requested`, sent by whoever caused it, and does `opened`, `synchronize`, `edited` or `reopened` come first and list them already? GitHub's docs say when owners are asked, and that the action is a review being requested, not how the two meet | Yes to each: the payloads are the pull request as it is after its cause |
+| W71 | What is `reason` in `auto_merge_disabled`, which the schema requires, and in `auto_merge_enabled`, where it is optional? No sample of either was found | Disabled: the words of the timeline event's `reason` (inferred). Enabled: left out |
+| W72 | Who is the `sender` when GitHub disables auto-merge itself, because of a push, a close or a draft: whoever did that, or who enabled it, as the [timeline](domain-pull-requests.md#auto-merge) has it? And does it come before or after the cause's own delivery? | `withheld`, naming it |
 
 ## Sources
 

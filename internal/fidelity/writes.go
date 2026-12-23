@@ -23,13 +23,9 @@ var ErrWriteEffects = errors.New("write effects")
 // otherwise), so they have no row in the operations table (optable): there is
 // no event of theirs for the lab to leave out. Each says why.
 var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
-	// Card 124: the twin has no auto-merge to enable (backlog: auto-merge.md).
-	"Mutation.enablePullRequestAutoMerge": "refuses where the docs settle it; enabling isn't modelled",
-	// Card 125: nothing reads a pull request's archive (no schema field),
-	// and auto-merge is never enabled, so there is none to disable.
-	"Mutation.archivePullRequest":          "refuses below triage (documented); archiving isn't modelled",
-	"Mutation.unarchivePullRequest":        "refuses below triage (documented); no pull request is ever archived",
-	"Mutation.disablePullRequestAutoMerge": "the twin never enables auto-merge, so there is none to disable",
+	// Card 125: nothing reads a pull request's archive (no schema field).
+	"Mutation.archivePullRequest":   "refuses below triage (documented); archiving isn't modelled",
+	"Mutation.unarchivePullRequest": "refuses below triage (documented); no pull request is ever archived",
 }
 
 // RefusedWrites are the recorded writes that an implemented operation refuses

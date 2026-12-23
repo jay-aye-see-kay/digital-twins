@@ -180,3 +180,18 @@ type Completer interface {
 	// Missing names what p names that isn't there.
 	Missing(p Payload) []string
 }
+
+// Follower is a Domain in which an event can bring on another that nobody asks
+// for as it happens: GitHub's own doing, by the authority of whoever set it up
+// (the merge auto-merge was waiting to make). It is a cause like any other, with
+// its own sequence number, and the log appends it itself, in the tick of the
+// event that brought it on (docs/event-log.md#an-event-the-twin-makes).
+type Follower interface {
+	Domain
+	// Follow is the event the world now calls for, if any, given the last event
+	// recorded (by this domain or another) and applied. It is asked again after
+	// that one, so a chain is made one event at a time. It must be decided by the
+	// events applied and nothing else, change no state, and return only a draft
+	// its own Check accepts. The draft's time is the log's to set: last's.
+	Follow(last Event) (Draft, bool)
+}

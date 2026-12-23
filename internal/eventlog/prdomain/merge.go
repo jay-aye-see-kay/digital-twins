@@ -91,6 +91,10 @@ type PRMerged struct {
 	// merge-async, card 121): the request the projection keeps, by a UUID
 	// from the event's sequence (ids.MergeRequestUUID), for its result.
 	Async *AsyncMerge `json:"async,omitempty"`
+	// Auto says GitHub made the merge, as auto-merge (auto_merge.go): the
+	// actor is who enabled it, and nothing of the rule is skipped for them. The
+	// log appends it itself; a seed may have it too, as any saved log does.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // AsyncMerge is how an asynchronous merge was asked for, as its result
@@ -125,6 +129,17 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := p.Async.check(p.Method); err != nil {
 		return err
 	}
+	if p.Auto {
+		if err := p.checkAuto(d, ev, a, pr); err != nil {
+			return err
+		}
+	}
+	return p.ready(d, ev, a, pr)
+}
+
+// ready refuses a merge that can't be made now by someone who may push to the
+// repository: check's order from the method the settings allow.
+func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error {
 	if !MethodAllowed(a.info.Settings, p.Method) {
 		return fmt.Errorf("%w: %w: %s doesn't allow %s", eventlog.ErrNotAllowed, ErrMethodNotAllowed, p.Repo, p.Method)
 	}

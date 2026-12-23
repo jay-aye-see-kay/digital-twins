@@ -22,8 +22,8 @@ import (
 // mergeWorld: alice owns acme/api, whose main needs one approval; bob has
 // write, rita read. acme/api#1 (feature) is bob's, approved by alice and a
 // commit behind main; #2 (clash) conflicts with main; #3 is bob's draft;
-// #4 (other) has no approval. autoMerge sets allow_auto_merge.
-func mergeWorld(t *testing.T, autoMerge bool) *fixture {
+// #4 (other) has no approval.
+func mergeWorld(t *testing.T) *fixture {
 	t.Helper()
 	w := story.New(time.Date(2025, 1, 5, 9, 0, 0, 0, time.UTC))
 	for _, u := range []string{"alice", "bob", "rita"} {
@@ -31,9 +31,6 @@ func mergeWorld(t *testing.T, autoMerge bool) *fixture {
 	}
 	acme := w.Org("acme", "alice")
 	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write).Collaborator("rita", orgdomain.Read)
-	if autoMerge {
-		w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)})
-	}
 	api := w.Repo("acme/api")
 	api.Branch("feature").From("main").By("bob").Push(story.Commit("Add a feature").File("feature.txt", "feature\n"))
 	api.Branch("clash").From("main").By("bob").Push(story.Commit("Clash").File("c.txt", "clash\n"))
@@ -57,7 +54,6 @@ const (
 	mergeMut  = `mutation { mergePullRequest(input: {pullRequestId: %q%s, clientMutationId: "m"}) { clientMutationId actor { login } pullRequest { number state merged mergedBy { login } mergeCommit { message parents(first: 3) { totalCount } } } } }`
 	updateMut = `mutation { updatePullRequestBranch(input: {pullRequestId: %q%s}) { pullRequest { number headRefOid commits(first: 5) { totalCount } } } }`
 	revertMut = `mutation { revertPullRequest(input: {pullRequestId: %q%s}) { pullRequest { number } revertPullRequest { number title body isDraft baseRefName headRefName author { login } changedFiles deletions commits(first: 2) { nodes { commit { message author { name } committer { name } } } } } } }`
-	enableMut = `mutation { enablePullRequestAutoMerge(input: {pullRequestId: %q%s}) { pullRequest { number autoMergeRequest { enabledAt } } } }`
 	headOid   = `{ repository(owner: "acme", name: "api") { pullRequest(number: %d) { headRefOid } } }`
 )
 
@@ -79,7 +75,7 @@ const (
 // message, merged by bob.
 func TestMergePullRequestGraphQL(t *testing.T) {
 	t.Parallel()
-	f := mergeWorld(t, false)
+	f := mergeWorld(t)
 	pr1, pr2, pr3, pr4 := mergeNodeID(f, 1), mergeNodeID(f, 2), mergeNodeID(f, 3), mergeNodeID(f, 4)
 	var r reply
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, pr4, "")) })
@@ -114,7 +110,7 @@ func TestMergePullRequestGraphQL(t *testing.T) {
 // refused.
 func TestUpdatePullRequestBranchGraphQL(t *testing.T) {
 	t.Parallel()
-	f := mergeWorld(t, false)
+	f := mergeWorld(t)
 	pr1, pr2 := mergeNodeID(f, 1), mergeNodeID(f, 2)
 	var r reply
 	twintest.WantNothingAppended(t, f.tw, func() {
@@ -147,7 +143,7 @@ func TestUpdatePullRequestBranchGraphQL(t *testing.T) {
 // refused.
 func TestRevertPullRequestGraphQL(t *testing.T) {
 	t.Parallel()
-	f := mergeWorld(t, false)
+	f := mergeWorld(t)
 	pr1, pr4 := mergeNodeID(f, 1), mergeNodeID(f, 4)
 	wantNI(t, f, bobTok, fmt.Sprintf(revertMut, pr4, ""), "revertPullRequest", "an open pull request")
 	f.ask(bobTok, fmt.Sprintf(mergeMut, pr1, ""))
@@ -188,32 +184,4 @@ func TestRevertableRefusesASeveralCommitRebase(t *testing.T) {
 	if got := revertable(p); got != "" {
 		t.Errorf("a rebase of one commit: %q", got)
 	}
-}
-
-// TestEnablePullRequestAutoMergeGraphQL: refused in GitHub's words where the
-// docs settle it (a repository that doesn't allow it, a pull request that
-// can merge now), NOT_IMPLEMENTED where the twin would have to merge later.
-func TestEnablePullRequestAutoMergeGraphQL(t *testing.T) {
-	t.Parallel()
-	off := mergeWorld(t, false)
-	var r reply
-	twintest.WantNothingAppended(t, off.tw, func() { r = off.ask(bobTok, fmt.Sprintf(enableMut, mergeNodeID(off, 4), "")) })
-	r.wantError(t, typeUnprocessable, `["enablePullRequestAutoMerge"]`, "Auto merge is not allowed for this repository")
-
-	f := mergeWorld(t, true)
-	pr1, pr2, pr3, pr4 := mergeNodeID(f, 1), mergeNodeID(f, 2), mergeNodeID(f, 3), mergeNodeID(f, 4)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(enableMut, pr1, "")) })
-	r.wantError(t, typeUnprocessable, `["enablePullRequestAutoMerge"]`, "Pull request Pull request is in clean status")
-	for _, c := range []struct{ login, id, more, why string }{
-		{bobTok, pr4, "", "blocked by the review rule"},
-		{bobTok, pr2, "", "conflicting"},
-		{bobTok, pr3, "", "a draft"},
-		{ritaTok, pr4, "", "a reader"},
-		{bobTok, pr4, `, authorEmail: "bob@example.com"`, "authorEmail"},
-		{bobTok, pr4, `, includeStack: true`, "includeStack"},
-	} {
-		wantNI(t, f, c.login, fmt.Sprintf(enableMut, c.id, c.more), "enablePullRequestAutoMerge", c.why)
-	}
-	// disablePullRequestAutoMerge has nothing to disable (card 125).
-	wantNI(t, f, bobTok, `mutation { disablePullRequestAutoMerge(input: {pullRequestId: "`+pr4+`"}) { clientMutationId } }`, "disablePullRequestAutoMerge", "nothing to disable")
 }

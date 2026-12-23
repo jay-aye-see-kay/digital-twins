@@ -9,6 +9,7 @@
 # reverse: a property that version's description still has but GitHub
 # doesn't send in it, taken out of that version's description so the trim
 # makes it optional (as for a property a later version removes).
+# `set property nullable` lets a property the description has be null.
 
 # An owner's GET /orgs/{org}, false, in both versions; members and others
 # don't get it (captures/20261203T131638Z-org-users 003 and 604,
@@ -81,3 +82,10 @@ app-permissions secret_scanning_dismissal_requests {"type": "string", "enum": ["
 # (captures/20261203T131638Z-org-users 781 and 1198; 180 has it in
 # 2022-11-28).
 repo-search-result-item has_downloads dropped-in=2026-03-10
+
+# A pull request's auto_merge has commit_title and commit_message null where
+# whoever enabled it gave none (reported to GitHub by the readers of its
+# description: github/rest-api-description#2491; card 222). The webhook
+# payloads' own schemas say so.
+auto-merge commit_title nullable
+auto-merge commit_message nullable

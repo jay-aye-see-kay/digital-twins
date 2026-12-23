@@ -21,11 +21,8 @@ import (
 // 120); updatePullRequestBranch on branches_merged, as REST's
 // pulls/update-branch (card 121); revertPullRequest on commit_reverted (a
 // real git revert of the merge on a new branch) and pr_opened, all or
-// nothing; and enablePullRequestAutoMerge, which only refuses: the twin has
-// no auto-merge to enable (disablePullRequestAutoMerge stays outside the
-// field gate, NOT_IMPLEMENTED, as there is none to disable) (merging once the
-// requirements are met would need an actor and a system the twin doesn't
-// model; backlog: auto-merge.md).
+// nothing; and enablePullRequestAutoMerge and disablePullRequestAutoMerge
+// (card 222, docs/domain-pull-requests.md#auto-merge).
 //
 // No capture sends one of these mutations, so every answer here is
 // believed, from the schema and REST's captured behaviour of the same
@@ -35,11 +32,9 @@ import (
 // GitHub's GraphQL words for refused merges (believed: as GitHub's clients,
 // gh among them, quote the mutations' errors).
 const (
-	msgGQLHeadModified    = "Head branch was modified. Review and try the merge again."
-	msgGQLNotMergeable    = "Pull Request is not mergeable"
-	msgGQLHeadSHAChanged  = "expected head sha didn't match current head ref."
-	msgAutoMergeNotAllow  = "Auto merge is not allowed for this repository"
-	msgAutoMergeCleanPull = "Pull request Pull request is in clean status"
+	msgGQLHeadModified   = "Head branch was modified. Review and try the merge again."
+	msgGQLNotMergeable   = "Pull Request is not mergeable"
+	msgGQLHeadSHAChanged = "expected head sha didn't match current head ref."
 )
 
 // The mutations whose gates the viewer's merge fields ask too.
@@ -271,17 +266,16 @@ func revertable(p prproj.Pull) string {
 	return ""
 }
 
-// EnablePullRequestAutoMerge refuses what the docs determine without a
-// merge happening later: a repository that doesn't allow auto-merge, and a
-// pull request that could be merged now (mergeStateStatus CLEAN), each
-// UNPROCESSABLE in GitHub's words (believed: as gh quotes them). Enabling
-// auto-merge for any other merge state is not implemented, including
-// UNSTABLE (mergeable with non-passing optional checks). The twin doesn't
-// model auto-merge scheduling (backlog: auto-merge.md), so autoMergeRequest
-// stays null. Also not implemented: authorEmail, includeStack, a caller
-// without write, and a pull request that isn't open or is a draft.
+// EnablePullRequestAutoMerge asks for the pull request to be merged, as the
+// viewer, once its base branch's rule allows it (auto_merge_enabled): the twin
+// makes that merge itself (prdomain.Domain.Follow). mergeMethod is a merge commit
+// when it isn't given, and commitHeadline and commitBody are the merge's title and
+// message. Enabling it again changes nothing. pullwrite.EnableAutoMerge says what
+// is refused, in GitHub's words where a source shows them
+// (docs/domain-pull-requests.md#auto-merge). Also not implemented: authorEmail,
+// includeStack, and an expectedHeadOid that isn't the head.
 func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input model.EnablePullRequestAutoMergeInput) (*model.EnablePullRequestAutoMergePayload, error) {
-	const field = "enablePullRequestAutoMerge"
+	const mutation, field = "EnablePullRequestAutoMerge", "enablePullRequestAutoMerge"
 	switch {
 	case input.AuthorEmail != nil:
 		return nil, notImplementedArg("Mutation." + field + " with an authorEmail")
@@ -292,17 +286,80 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case !p.Repository.Permission.AtLeast(orgdomain.Write):
-		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to enabling auto-merge without write")
-	case p.State != prdomain.Open:
-		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to enabling auto-merge on a pull request that isn't open")
-	case p.IsDraft:
-		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to enabling auto-merge on a draft")
-	case !p.Repository.Settings.AllowAutoMerge:
-		return nil, unprocessable("%s", msgAutoMergeNotAllow)
-	case p.MergeState() == prproj.MergeStateClean:
-		return nil, unprocessable("%s", msgAutoMergeCleanPull)
+	ev := prdomain.AutoMergeEnabled{
+		Repo: p.Repository.FullName(), Number: p.Number, Method: gitmodel.MergeCommit,
+		CommitTitle: deref(input.CommitHeadline), CommitMessage: input.CommitBody,
 	}
-	return nil, notImplementedArg("Mutation." + field + " on a pull request whose merge state isn't CLEAN (auto-merge scheduling isn't modelled)")
+	if input.MergeMethod != nil {
+		ev.Method = mergeMethods[*input.MergeMethod]
+	}
+	answer, err := pullwrite.EnableAutoMerge(ctx, m.r.pulls, viewerOf(ctx), p, ev.Method)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("twin: %w", err)
+	case answer.Unsupported != nil:
+		return nil, unsupportedArg(field, answer.Unsupported)
+	case answer.Message != "":
+		return nil, unprocessable("%s", answer.Message)
+	case input.ExpectedHeadOid != nil && *input.ExpectedHeadOid != p.HeadSHA:
+		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to an expectedHeadOid that isn't the head")
+	}
+	if !answer.On {
+		if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+			return nil, err
+		}
+	}
+	pr, actor, err := m.r.pullAndActor(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &model.EnablePullRequestAutoMergePayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
+}
+
+// autoMergeRefusals answers what only the domain can tell, by name.
+func autoMergeRefusals(ctx context.Context, mutation, id string) refusals {
+	rf := pullRefusals(ctx, mutation, id)
+	field := lowerFirst(mutation)
+	named := func(err error) error {
+		return notImplementedArg("Mutation." + field + ": " + prdomain.AutoMergeCase(err))
+	}
+	rf.notAllowed = func() error {
+		return notImplementedArg("Mutation." + field + ": GitHub's answer to a pull request auto-merge can't wait for")
+	}
+	rf.cases = []refusalCase{
+		{err: prdomain.ErrAutoMergeUnmodelled, detail: named},
+		{err: prdomain.ErrReviewUnmodelled, detail: func(err error) error {
+			return notImplementedArg("Mutation." + field + " " + reviewwrite.WhyUnknown(prdomain.UnknownOf(err)))
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
+		}},
+	}
+	return rf
+}
+
+// DisablePullRequestAutoMerge withdraws it (auto_merge_disabled), for the
+// pull request's author or anyone with write; pullwrite.DisableAutoMerge names
+// what isn't implemented, as is includeStack.
+func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input model.DisablePullRequestAutoMergeInput) (*model.DisablePullRequestAutoMergePayload, error) {
+	const mutation, field = "DisablePullRequestAutoMerge", "disablePullRequestAutoMerge"
+	if input.IncludeStack != nil && *input.IncludeStack {
+		return nil, notImplementedArg("Mutation." + field + " with includeStack")
+	}
+	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if u := pullwrite.DisableAutoMerge(p, authored(viewerOf(ctx), p.Author.Login)); u != nil {
+		return nil, unsupportedArg(field, u)
+	}
+	ev := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
+	if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		return nil, err
+	}
+	pr, actor, err := m.r.pullAndActor(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &model.DisablePullRequestAutoMergePayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
 }

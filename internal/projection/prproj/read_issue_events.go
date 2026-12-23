@@ -35,10 +35,12 @@ type IssueEvent struct {
 	OtherID int64
 	Other   *Issue
 	// Name is the label's name, the milestone's title, the type's name, the
-	// lock reason, a rename's new title or a dismissal's message; Color the
+	// lock reason, a rename's new title, a dismissal's message or why auto-merge
+	// was disabled; Color the
 	// label's or the type's colour; Prev a rename's old title or a type
-	// change's old type; Reason a close's state_reason ("" for null) or a
-	// dismissed review's state; TypeID the type's database ID; CommitSHA a
+	// change's old type; Reason a close's state_reason ("" for null), a
+	// dismissed review's state or auto-merge's reason code ("" where it isn't
+	// known); TypeID the type's database ID; CommitSHA a
 	// merge's commit; ReviewID the dismissed review's ID.
 	Name, Color, Prev, Reason string
 	TypeID, ReviewID          int64
@@ -64,6 +66,8 @@ var nodeKinds = map[string]ids.Kind{ //nolint:gochecknoglobals // a constant tab
 	evReviewRequestRemoved: ids.EventReviewRequestRemoved, evReadyForReview: ids.EventReadyForReview, evConvertToDraft: ids.EventConvertToDraft,
 	evHeadRefDeleted: ids.EventHeadRefDeleted, evReviewDismissed: ids.EventReviewDismissed,
 	evBaseRefChanged: ids.EventBaseRefChanged, evHeadRefForcePushed: ids.EventHeadRefForcePushed, evBaseRefForcePushed: ids.EventBaseRefForcePushed,
+	evAutoMergeEnabled: ids.EventAutoMergeEnabled, evAutoSquashEnabled: ids.EventAutoSquashEnabled,
+	evAutoRebaseEnabled: ids.EventAutoRebaseEnabled, evAutoMergeDisabled: ids.EventAutoMergeDisabled,
 	evAutoBaseChanged: ids.EventAutomaticBaseChangeSucceeded,
 }
 

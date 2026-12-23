@@ -2216,7 +2216,7 @@ in     UpdateRefPayload.ref
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
 
-## Milestone 4: Pull requests (fields 472 in, 7 out, 72 later; mutations 30 in, 0 out, 0 later)
+## Milestone 4: Pull requests (fields 479 in, 7 out, 65 later; mutations 30 in, 0 out, 0 later)
 
 ### AddPullRequestReviewCommentPayload
 in     AddPullRequestReviewCommentPayload.clientMutationId
@@ -2257,13 +2257,13 @@ in     AutoMergeEnabledEvent.id
 in     AutoMergeEnabledEvent.pullRequest
 
 ### AutoMergeRequest
-later  AutoMergeRequest.authorEmail  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.commitBody  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.commitHeadline  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.enabledAt  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.enabledBy  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.mergeMethod  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-later  AutoMergeRequest.pullRequest  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+in     AutoMergeRequest.authorEmail
+in     AutoMergeRequest.commitBody
+in     AutoMergeRequest.commitHeadline
+in     AutoMergeRequest.enabledAt
+in     AutoMergeRequest.enabledBy
+in     AutoMergeRequest.mergeMethod
+in     AutoMergeRequest.pullRequest
 
 ### AutoRebaseEnabledEvent
 in     AutoRebaseEnabledEvent.actor

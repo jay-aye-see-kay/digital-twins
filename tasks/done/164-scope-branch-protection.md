@@ -28,7 +28,7 @@ No GitHub calls: the lab's admin is flagged and an appeal is open, so every lab 
   - REST against GraphQL (REST is per branch, GraphQL per rule and pattern: what REST shows and writes when the matching rule is a pattern);
   - an App that merges: which grant, and what protection asks of it. Fold in backlog `graphql-merge-app-permission` and what [App writers](../../docs/app-writers.md) refuses today.
 - **Cards**, numbered **166 to 179** (don't use numbers outside that range; fewer is fine), in dependency order, each sized for one implementer session, each naming its Done-when, the one domain doc section it updates, and the consumer workflow test or contract it adds. Mark which pairs could be built at the same time without touching the same files. Include: the rule model and its migration; REST reads and writes; GraphQL reads and mutations; pushes under protection; conversation resolution in the gate; CODEOWNERS; admin enforcement and bypass; the App merging; `TestAppReviewGate` setting its rules through GitHub's API in place of `/_twin`. A capture card (`Needs test org:`) and a milestone 6 check card are **not** numbered: write them as backlog ideas, since the lab is quiet.
-- Backlog ideas (not numbered) for rulesets and the merge queue, beside the existing [auto-merge](../ready/222-auto-merge.md), each saying what the model here leaves open for it.
+- Backlog ideas (not numbered) for rulesets and the merge queue, beside the existing [auto-merge](222-auto-merge.md), each saying what the model here leaves open for it.
 
 ## Out of scope
 
@@ -82,12 +82,12 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 
 With two at a time: 166; 167; 168 and 170; 169 and 176; 171 and 178; 172 and 173; 174 and 177; 175 and 179. Every pair still shares the lists that merge as a union (`fields.txt`, the operations table), `cmd/contracts`'s registry, the refused list and the doc's build state.
 
-**Backlog**: [capture-branch-protection](../backlog/capture-branch-protection.md), [milestone-six-check](../backlog/milestone-six-check.md), [repository-rulesets](../backlog/repository-rulesets.md), [merge-queue](../backlog/merge-queue.md); [auto-merge](../ready/222-auto-merge.md), [merge-upstream](../backlog/merge-upstream.md) and [plan-derived-features](../backlog/plan-derived-features.md) say what the model leaves them.
+**Backlog**: [capture-branch-protection](../backlog/capture-branch-protection.md), [milestone-six-check](../backlog/milestone-six-check.md), [repository-rulesets](../backlog/repository-rulesets.md), [merge-queue](../backlog/merge-queue.md); [auto-merge](222-auto-merge.md), [merge-upstream](../backlog/merge-upstream.md) and [plan-derived-features](../backlog/plan-derived-features.md) say what the model leaves them.
 
 **For the main session**, files this card didn't edit:
 
 - `AGENTS.md`, under Domains, after domain-checks: `- [domain-branch-protection](docs/domain-branch-protection.md): the rule by pattern, what it does to merges and pushes, bypass, CODEOWNERS`.
-- `tasks/milestones.md`, row 6: `| 6 | [Branch protection](../docs/milestones-scope.md#milestone-6-branch-protection), then rulesets and the merge queue | Carded | The cards, then captures, which need admin | [166](ready/166-branch-rule-model.md) to [179](ready/179-strict-review-rules.md); backlog [rulesets](backlog/repository-rulesets.md), [merge queue](backlog/merge-queue.md), [auto-merge](ready/222-auto-merge.md) |`.
+- `tasks/milestones.md`, row 6: `| 6 | [Branch protection](../docs/milestones-scope.md#milestone-6-branch-protection), then rulesets and the merge queue | Carded | The cards, then captures, which need admin | [166](ready/166-branch-rule-model.md) to [179](ready/179-strict-review-rules.md); backlog [rulesets](backlog/repository-rulesets.md), [merge queue](backlog/merge-queue.md), [auto-merge](done/222-auto-merge.md) |`.
 
 **What this makes out of date elsewhere**: 165's `branch_protection_rule` webhook can use the three events once 166 is in, and its last card needs 171 and 172. 147's and 148's runbook D (required checks under admin) is steps 1, 2 and 4 of capture-branch-protection.
 

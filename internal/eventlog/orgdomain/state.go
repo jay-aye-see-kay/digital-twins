@@ -28,6 +28,8 @@ type Domain struct {
 	hasBranch     func(repo, branch string) bool        // KnowBranches
 	hasRules      func(repo string) bool                // KnowRules
 	linear        func(repo string) bool                // KnowRules
+	// strandsAutoMerge is KnowAutoMerges'.
+	strandsAutoMerge func(repo string, s RepoSettings) bool
 
 	// blocks is each blocker's blocked users, lowercase (card 078).
 	blocks        map[string]map[string]bool

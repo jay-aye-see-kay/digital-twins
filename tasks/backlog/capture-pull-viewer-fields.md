@@ -6,7 +6,7 @@ Card 129 serves the `viewerCan*`, `viewerCannotUpdateReasons`, `viewerSubscripti
 
 - The App's token: every field (the twin: NOT_IMPLEMENTED, as its pull request writes are), and `viewerSubscription` (the twin: null).
 - A locked pull request: `viewerCanReact` for a viewer without write, and whether `addReaction` is then accepted (the twin's write accepts; GitHub's comment rule would refuse: the field is NOT_IMPLEMENTED).
-- `viewerCanEnableAutoMerge` on a repository that allows auto-merge, for a pull request that is `BLOCKED`, `UNKNOWN` and `CLEAN` (the twin: false for `CLEAN`, NOT_IMPLEMENTED otherwise).
+- `viewerCanEnableAutoMerge` on a repository that allows auto-merge, for a pull request that is `BLOCKED`, `UNKNOWN` and `CLEAN` (the twin: true for `BLOCKED`, false for `CLEAN`, NOT_IMPLEMENTED for `UNKNOWN`).
 - `viewerCanReopen` for a closed pull request whose head branch was deleted, whose head is in a fork, and with another open pull request on the same branches.
 - An admin editing someone else's review comment (`viewerCanUpdate`, then the write), and a writer editing someone else's review.
 - A pending review and its comments: `viewerCanUpdate`, `viewerCanDelete`, `viewerCanReact` and `viewerLatestReview` (the twin: NOT_IMPLEMENTED for the last while one is pending).

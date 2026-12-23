@@ -29,6 +29,7 @@ type Log struct {
 	clock     Clock
 	build     Factory
 	types     map[Type]registration
+	followers []Follower // in the factory's order
 	events    []Event
 	scheduled []Event // future-dated, Seq 0, in release order
 	dropped   []Dropped
@@ -38,6 +39,9 @@ type Log struct {
 	// events (a prefix of events) on domains of its own, nil until the first
 	// batch and after a rehearsal that can't be kept (batch.go).
 	rehearsal *Log
+	// made are the events the last one asked for brought on that nobody has
+	// appended again (repeated).
+	made []Event
 }
 
 type registration struct {
@@ -60,6 +64,9 @@ type Dropped struct {
 func New(clock Clock, build Factory) (*Log, error) {
 	l := &Log{clock: clock, build: build, types: map[Type]registration{}}
 	for _, d := range build() {
+		if f, ok := d.(Follower); ok {
+			l.followers = append(l.followers, f)
+		}
 		for _, p := range d.Payloads() {
 			typ := p.EventType()
 			if _, dup := l.types[typ]; dup {
@@ -95,6 +102,11 @@ func (l *Log) Subscribe(o Observer) { l.observers = append(l.observers, o) }
 // scheduled event the clock has passed. One of them failing is not this
 // caller's error: it goes to Dropped. Append fails only for the draft itself,
 // or because the log is broken.
+//
+// What the event brings on by itself (Follower) is recorded right after it, at
+// its time; Append returns the event asked for alone. A log's events appended
+// again one by one, each at its own time, include those: such a draft is answered
+// with the event already recorded.
 func (l *Log) Append(d Draft) (Event, error) {
 	if err := l.broken(); err != nil {
 		return Event{}, err
@@ -110,6 +122,11 @@ func (l *Log) Append(d Draft) (Event, error) {
 	ev := Event{At: at, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}
 	if err := l.precheck(ev); err != nil {
 		return Event{}, err
+	}
+	if !stamped {
+		if made, ok := l.repeated(ev); ok {
+			return made, nil
+		}
 	}
 	if hasClock {
 		if _, err := l.release(now); err != nil {
@@ -130,6 +147,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 	}
 	ev.Seq = int64(len(l.events)) + 1
 	if err := l.admit(ev); err != nil {
+		return Event{}, err
+	}
+	if err := l.settle(nil); err != nil {
 		return Event{}, err
 	}
 	if _, still := ev.Payload.(Unstepped); stamped && !still {
@@ -269,7 +289,8 @@ func (l *Log) withScheduled(ev Event) []Event {
 // order, on a scratch log with fresh domains, and returns the index of the
 // first scheduled event that is refused. Live writes between now and then can
 // still make an event fail when due (that is what Dropped is for), but a
-// seed or a scheduled write that is wrong by itself fails now.
+// seed or a scheduled write that is wrong by itself fails now. What the scheduled
+// events bring on (Follower) is admitted too, and isn't counted by the index.
 func (l *Log) dryRun(schedule []Event) (int, error) {
 	scratch, err := New(nil, l.build)
 	if err != nil {
@@ -285,8 +306,75 @@ func (l *Log) dryRun(schedule []Event) (int, error) {
 		if err := scratch.admit(ev); err != nil {
 			return i, err
 		}
+		if err := scratch.settle(first(schedule[i+1:])); err != nil {
+			return i, err
+		}
 	}
 	return -1, nil
+}
+
+// settle records what the last event brings on by itself, until nothing more is
+// called for (Follower). next is the event known to come after the last one,
+// from a file or the schedule, or nil: if it is the very event called for, a
+// saved log's own, it is left to be admitted in its turn and not made twice.
+//
+// It is called wherever an event is admitted for the first time, after every
+// one, so a log and its reload settle alike. Recorded events that are replayed
+// (a rehearsal's, a dry run's) are admitted without it: theirs are among them.
+//
+// One that is refused is the twin's fault and nobody's write, and the event that
+// brought it on is recorded, so it breaks the log.
+func (l *Log) settle(next *Event) error {
+	l.made = nil
+	for len(l.events) > 0 {
+		last := l.events[len(l.events)-1]
+		ev, ok := l.follow(last)
+		if !ok || next != nil && sameEvent(ev, *next) {
+			return nil
+		}
+		ev.Seq = last.Seq + 1
+		if err := l.admit(ev); err != nil {
+			if l.fatal == nil {
+				l.fatal = fmt.Errorf("what event %d (%s) brings on: %w", last.Seq, last.Type(), err)
+			}
+			return l.broken()
+		}
+		l.made = append(l.made, ev)
+	}
+	return nil
+}
+
+// repeated is the next of the events the log just made itself, if ev is it.
+func (l *Log) repeated(ev Event) (Event, bool) {
+	if len(l.made) == 0 || !sameEvent(l.made[0], ev) {
+		return Event{}, false
+	}
+	made := l.made[0]
+	l.made = l.made[1:]
+	return made, true
+}
+
+// follow is the event the first domain that has one calls for, unnumbered.
+func (l *Log) follow(last Event) (Event, bool) {
+	for _, f := range l.followers {
+		if d, ok := f.Follow(last); ok {
+			return Event{At: last.At, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}, true
+		}
+	}
+	return Event{}, false
+}
+
+// sameEvent says two events are one cause at one time, whatever their numbers.
+func sameEvent(a, b Event) bool {
+	a.Seq, b.Seq = 0, 0
+	return reflect.DeepEqual(a, b)
+}
+
+func first(events []Event) *Event {
+	if len(events) == 0 {
+		return nil
+	}
+	return &events[0]
 }
 
 func (l *Log) release(now time.Time) ([]Dropped, error) {
@@ -303,6 +391,10 @@ func (l *Log) release(now time.Time) ([]Dropped, error) {
 			d := Dropped{Event: l.scheduledForm(ev), Err: fmt.Errorf("%w: %w", ErrScheduled, err)}
 			l.dropped = append(l.dropped, d)
 			dropped = append(dropped, d)
+			continue
+		}
+		if err := l.settle(first(l.scheduled)); err != nil {
+			return dropped, err
 		}
 	}
 	return dropped, nil

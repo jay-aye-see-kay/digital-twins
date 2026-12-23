@@ -9897,11 +9897,11 @@ func (s *AutoMerge) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("commit_title")
-		e.Str(s.CommitTitle)
+		s.CommitTitle.Encode(e)
 	}
 	{
 		e.FieldStart("commit_message")
-		e.Str(s.CommitMessage)
+		s.CommitMessage.Encode(e)
 	}
 }
 
@@ -9944,9 +9944,7 @@ func (s *AutoMerge) Decode(d *jx.Decoder) error {
 		case "commit_title":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := d.Str()
-				s.CommitTitle = string(v)
-				if err != nil {
+				if err := s.CommitTitle.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -9956,9 +9954,7 @@ func (s *AutoMerge) Decode(d *jx.Decoder) error {
 		case "commit_message":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := d.Str()
-				s.CommitMessage = string(v)
-				if err != nil {
+				if err := s.CommitMessage.Decode(d); err != nil {
 					return err
 				}
 				return nil

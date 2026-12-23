@@ -42,3 +42,5 @@ webhook-pull-request-*.pull_request.assignees[].user_view_type extra every recor
 webhook-status.commit.author.user_view_type extra every recorded account has it, and the schema's other accounts do
 webhook-status.commit.committer.user_view_type extra every recorded account has it, and the schema's other accounts do
 pull-request.requested_teams[].parent extra every recorded requested team has it
+auto-merge.commit_title null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it
+auto-merge.commit_message null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it

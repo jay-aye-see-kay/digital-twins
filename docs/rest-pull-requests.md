@@ -32,7 +32,6 @@ Modelled or derived from identity, except the constants in [`constants.go`](../i
 
 | Constant | Value | True because |
 | --- | --- | --- |
-| `auto_merge` | `null` | nothing enables auto-merge |
 | label `archived_at`, `archived_by` | `null` | no archived labels; `archived_at` inside an issue or pull request isn't in GitHub's description, so [`overlay.txt`](../internal/github/rest/overlay.txt) adds it (captured: `pr-bumps`, `issues-rest`) (`default` is the label's: GitHub's ten are default) |
 | `is_copilot_code_review`, `copilot_code_review_*` | `false`, `null`, `[]` | no Copilot reviews (observed on a human's) |
 | commit `comment_count` | `0` | no commit comments |

@@ -7285,9 +7285,9 @@ type AutoMerge struct {
 	// The merge method to use.
 	MergeMethod AutoMergeMergeMethod `json:"merge_method"`
 	// Title for the merge commit message.
-	CommitTitle string `json:"commit_title"`
+	CommitTitle NilString `json:"commit_title"`
 	// Commit message for the merge commit.
-	CommitMessage string `json:"commit_message"`
+	CommitMessage NilString `json:"commit_message"`
 }
 
 // GetEnabledBy returns the value of EnabledBy.
@@ -7301,12 +7301,12 @@ func (s *AutoMerge) GetMergeMethod() AutoMergeMergeMethod {
 }
 
 // GetCommitTitle returns the value of CommitTitle.
-func (s *AutoMerge) GetCommitTitle() string {
+func (s *AutoMerge) GetCommitTitle() NilString {
 	return s.CommitTitle
 }
 
 // GetCommitMessage returns the value of CommitMessage.
-func (s *AutoMerge) GetCommitMessage() string {
+func (s *AutoMerge) GetCommitMessage() NilString {
 	return s.CommitMessage
 }
 
@@ -7321,12 +7321,12 @@ func (s *AutoMerge) SetMergeMethod(val AutoMergeMergeMethod) {
 }
 
 // SetCommitTitle sets the value of CommitTitle.
-func (s *AutoMerge) SetCommitTitle(val string) {
+func (s *AutoMerge) SetCommitTitle(val NilString) {
 	s.CommitTitle = val
 }
 
 // SetCommitMessage sets the value of CommitMessage.
-func (s *AutoMerge) SetCommitMessage(val string) {
+func (s *AutoMerge) SetCommitMessage(val NilString) {
 	s.CommitMessage = val
 }
 

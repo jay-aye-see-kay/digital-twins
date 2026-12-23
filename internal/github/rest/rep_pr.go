@@ -69,6 +69,18 @@ const (
 	stateClosed = "closed"
 )
 
+// autoMerge is a pull request's auto-merge as it was enabled, null while it
+// isn't: its title and message are null unless they were given
+// (docs/domain-pull-requests.md#auto-merge).
+func (x *exchange) autoMerge(p prproj.Pull) any {
+	am := p.AutoMerge
+	if am == nil {
+		return nil
+	}
+	return newObj().set("enabled_by", x.simpleUser(am.EnabledBy.Actor)).set("merge_method", string(am.Method)).
+		set("commit_title", optString(am.Title)).set("commit_message", optString(am.Message))
+}
+
 // pullObj builds the fields pull-request-simple and pull-request share. full
 // adds the single GET's own fields (counts, merge state).
 func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, full bool) (*obj, error) {
@@ -118,7 +130,7 @@ func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prp
 			set("statuses", link(statuses)).set("html", link(webOf(p.PullRef))).set("issue", link(u.issue)).
 			set("review_comments", link(u.self+"/comments")).set("review_comment", link(u.repo+"/pulls/comments{/number}")).
 			set("self", link(u.self))).
-		set("author_association", string(p.AuthorAssociation)).set("auto_merge", autoMerge(p)).set("draft", p.IsDraft)
+		set("author_association", string(p.AuthorAssociation)).set("auto_merge", x.autoMerge(p)).set("draft", p.IsDraft)
 	if !full {
 		return o, nil
 	}

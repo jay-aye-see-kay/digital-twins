@@ -42,6 +42,19 @@ var ErrRulesStranded = errors.New("branch protection on a private repository who
 // wrapped with eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
 var ErrLinearHistoryStranded = errors.New("a linear history required with neither squash nor rebase merges allowed isn't modelled")
 
+// ErrAutoMergeStranded is a change that would turn off auto-merge, or a merge
+// method, that an open pull request waits to be merged with. When GitHub disables
+// that auto-merge isn't known. It is wrapped with eventlog.ErrInvalid, and is the
+// twin's refusal, not GitHub's.
+var ErrAutoMergeStranded = errors.New("turning off auto-merge, or its merge method, under a pull request that has it enabled isn't modelled")
+
+// KnowAutoMerges registers strands, which says whether an open pull request of the
+// repository has auto-merge enabled that the settings no longer allow
+// (prdomain.New registers it).
+func (d *Domain) KnowAutoMerges(strands func(repo string, s RepoSettings) bool) {
+	d.strandsAutoMerge = strands
+}
+
 // KnowRules registers has, which says whether a repository has protection
 // rules, and linear, whether one of them asks for a linear history, so a change
 // of plan, visibility or merge methods can refuse to strand them. The
@@ -50,8 +63,12 @@ var ErrLinearHistoryStranded = errors.New("a linear history required with neithe
 func (d *Domain) KnowRules(has, linear func(repo string) bool) { d.hasRules, d.linear = has, linear }
 
 // checkMethodsKeepRules refuses settings under which nothing could be merged
-// into a branch whose rule asks for a linear history.
+// into a branch whose rule asks for a linear history, or a pull request couldn't
+// be merged as its auto-merge asks.
 func (d *Domain) checkMethodsKeepRules(r *repo, s RepoSettings) error {
+	if d.strandsAutoMerge != nil && d.strandsAutoMerge(r.fullName(), s) {
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrAutoMergeStranded, r.fullName())
+	}
 	if s.AllowSquashMerge || s.AllowRebaseMerge || d.linear == nil || !d.linear(r.fullName()) {
 		return nil
 	}

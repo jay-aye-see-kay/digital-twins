@@ -232,6 +232,11 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if pr.state != Open {
 		return nil
 	}
+	if pr.auto != nil && !a.perm.AtLeast(orgdomain.Write) {
+		// GitHub's docs say it disables auto-merge; the reason it gives isn't
+		// known.
+		return unmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
+	}
 	// The head must still have commits the new base doesn't, as opening
 	// needs (believed: GitHub's "There are no new commits between" refusal).
 	head, _, ok := d.span(a.rs, pr)

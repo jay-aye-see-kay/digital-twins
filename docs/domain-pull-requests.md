@@ -125,7 +125,7 @@ Repository-level causes the PR domain needs: `label_created` (name, colour, desc
 | Decision | `reviewDecision` | **none** |
 | URLs | `url`, `resourcePath`, `permalink` | `html_url`, `url`, `diff_url`, `patch_url`, `issue_url`, `commits_url`, `comments_url`, `review_comments_url`, `review_comment_url`, `statuses_url`, `_links` (each a function of repository and number, as the repository's) |
 
-The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: auto-merge, merge queue, `stack`, projects, hovercards, suggestions, the legacy `timeline`. A pull request's `participants` are an issue's ([issues](domain-issues.md)) plus whoever submitted a review, and its body, reviews' and review comments' edits are `userContentEdits` rows (believed). REST fields the schema requires that the twin has no cause for (`auto_merge`) follow [the policy for REST bodies](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
+The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: merge queue, `stack`, projects, hovercards, suggestions, the legacy `timeline`. A pull request's `participants` are an issue's ([issues](domain-issues.md)) plus whoever submitted a review, and its body, reviews' and review comments' edits are `userContentEdits` rows (believed). REST fields the schema requires that the twin has no cause for follow [the policy for REST bodies](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
 
 **Endpoints**
 
@@ -497,6 +497,7 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `pr_edited` (title, body) | Yes, at once | **Captured**. Base change not captured |
 | `pr_closed`, `pr_reopened`, `pr_merged` | Yes, at once | **Captured** (squash merge); also observed in the sample |
 | `pr_ready_for_review`, `pr_converted_to_draft` | Yes, at once | **Captured** |
+| `auto_merge_enabled`, `auto_merge_disabled` | Yes, at once | Believed, as the timeline's other events |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `pr_review_requested`, `pr_review_request_removed`, `issue_locked`, `issue_unlocked` | Yes, at once | **Captured**, each on its own |
 | `issue_assigned`, `issue_unassigned` | Yes, at once, **when the assignment leaves one assignee, or the removal none**: a second assignee, and taking one of two off, bump nothing | **Captured** for one assignee added and taken off (`pr-bumps`); the other two on plain issues in `issues-rest` ([issues](domain-issues.md#updatedat)), believed as a rule about the count |
 | A label on the PR **renamed** in the repository | **No** (14 s) | **Captured** |
@@ -553,6 +554,77 @@ Whether the PR can merge now. Computed in the tick, **read as unknown until a de
 - **`rebaseable`** and GraphQL's `canBeRebased`: the test rebase, made in the tick with the test merge (`prproj` `testRebase`, `gitmodel.Store.TestRebase`): each of the pull request's commits replayed onto the base by the three-way merge in order; false if one conflicts or the result isn't the test merge's tree (an "unsafe" rebase), or if the merge conflicts (**believed**, from GitHub's docs on rebase and merge; **captured**: false with a conflict, true for clean pull requests). **Captured** too (merge-gate 049 to 076): after a push to the base it reads false although `mergeable` is true and nothing conflicts; the twin says false after a base move until the head moves or the pull request is reopened or retargeted (why GitHub does isn't known). It is null while `mergeable` is (hidden, and once merged), and false a moment after a close, the close's own answer keeping the old value (pr-bumps 367 and 368, review-decision 129 and 130, forks 045 and 047). `canBeRebased` is false where REST says null (believed). A rebase merge that can't rebase is refused: REST 405 "This branch can't be rebased", GraphQL `UNPROCESSABLE` (believed).
 
 **Merging** (`pr_merged`, `prdomain/merge.go`). Refused as GitHub refuses `PUT /pulls/{n}/merge`, in its order (**captured**, merge-gate): a `merge_method` that isn't one of the three (422 `Invalid request.\n\n<m> is not a member of ["merge", "squash", "rebase"].`), a PR that isn't open or is a draft, a `sha` that isn't the head (409 `Head branch was modified. Review and try the merge again.`), a conflict, for an admin too (405 `Pull Request has merge conflicts`), for a rebase merge one that can't rebase (405 `This branch can't be rebased`, believed), and the base's review rule unless `reviewDecision` is `APPROVED` (405 `At least 1 approving review is required by reviewers with write access.`), which the author doesn't get past; then an unresolved thread under a rule that requires [conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge) (believed); then the base's checks rule (believed: 405 `Required status check "build" is expected.`, `... is in progress.` or `... has failed.`, then `Head branch is not up to date with the base branch` under a strict rule; [the merge gate](checks.md#the-merge-gate)). Admins and others get past those as [who gets past](domain-branch-protection.md#who-gets-past) says. `prdomain.MergeRefusal` maps the refusals to these answers. `GET /pulls/{n}/merge` is 204 once merged, else 404 (captured). The commits a merge makes are in [pull-request-events.md](pull-request-events.md).
+
+## Auto-merge
+
+Someone with write asks for a pull request to be merged as soon as its base branch's [rule](domain-branch-protection.md#what-a-rule-does-to-a-merge) allows it, and GitHub makes that merge, as them. Nothing here is captured: all of it is **believed**, from GitHub's docs and what public pull requests and issues show, or **inferred** where it says so.
+
+| Event | Actor needs | Effect |
+| --- | --- | --- |
+| `auto_merge_enabled` (method, commit title and message) | Write [A1] | `autoMergeRequest`, REST `auto_merge` |
+| `auto_merge_disabled` | The author, or write [A1] | Neither |
+| `pr_merged` with `auto` | Made by the twin, for the enabler | The merge, as any other |
+
+**Enabling** is decided in this order (`pullwrite.EnableAutoMerge`, and `AutoMergeEnabled` in the domain). A refusal is GraphQL's `UNPROCESSABLE`:
+
+| Case | Answer | Source |
+| --- | --- | --- |
+| The repository's Allow auto-merge is off | `Auto merge is not allowed for this repository` | [A2] |
+| Enabled already | Succeeds and changes nothing | [A3]; by someone else, or with another method: inferred |
+| The base branch has no rule | `Pull request Protected branch rules not configured for this branch` | [A4] |
+| The base's rule names who may push, and not them | `Pull request User is not authorized for this protected branch` | [A5] |
+| A merge commit, where merge commits are off | `Merge method merge commits are not allowed on this repository` | [A6] |
+| `CLEAN` | `Pull request Pull request is in clean status` | [A7] |
+| `UNSTABLE` | `Pull request Pull request is in unstable status` | [A8] |
+| `BLOCKED`, `BEHIND` | Enabled | [A1], [A9] |
+
+The title and the message are null unless they were given [A10], and then the merge has those it would have had by hand at that moment.
+
+**The merge.** The twin appends it itself ([how, and why once](event-log.md#an-event-the-twin-makes)), in the tick of the event that removed the last thing holding it: a review, a status or check run, a thread resolved, a push, a rule changed or deleted.
+
+- It is by the enabler: `mergedBy`, the `MergedEvent`'s actor and the squash's author [A11]. Their rights are asked at that moment. If they have lost write it waits (inferred).
+- It waits for **every** requirement ("when all merge requirements are met" [A1]): an admin's or a bypasser's enabling skips nothing. Only the list of who may push is asked of the enabler.
+- Several that one event frees are merged in the order they were enabled, each only if the ones before it leave it mergeable (twin).
+- Where merged heads are deleted, the head goes right after it, by the enabler, as after a merge by hand. If the domain refuses the deletion then, the branch stays (twin).
+- A pull request that comes to conflict keeps auto-merge, and waits [A12]. So does one held by something the twin can't decide.
+- The request stays on the merged pull request [A13], with nothing left to disable.
+- A rule deleted, or a base changed by someone with write to a branch without one, leaves nothing to wait for, so it merges at once (inferred).
+
+**What disables it**, as an effect of the event: `autoMergeEnded` in the domain, `runAutoMerge` in the projection. The timeline's `AutoMergeDisabledEvent` has the reason. When nobody asked for it, its actor and `disabler` are the enabler [A14].
+
+| Cause | `reason` | `reasonCode` | Source |
+| --- | --- | --- | --- |
+| `auto_merge_disabled` | `Manually disabled by user` | `manually_disabled` | [A14] |
+| A push to the head by someone who can't write to the base repository | `Head branch was pushed to by a user without write access` | not implemented | [A1], [A15] |
+| `pr_closed`. Reopening doesn't bring it back | `Pull request was closed` | `closed` | [A14], [A16] |
+| `pr_converted_to_draft` | `Pull request was converted to draft` | not implemented | [A17] |
+
+A push by someone with write leaves it on [A1], and so does a new base by someone with write.
+
+**Timeline.** Enabling is `AutoMergeEnabledEvent`, `AutoSquashEnabledEvent` or `AutoRebaseEnabledEvent` by its method [A18]; REST has `auto_merge_enabled`, `auto_squash_enabled`, `auto_rebase_enabled` and `auto_merge_disabled`, with nothing of their own.
+
+**Refused by name**, before anything is appended (questions P25 to P30 [below](#open-questions)): enabling without write, on a draft, on one that is closed, conflicts or whose merge state is `UNKNOWN`; a squash or a rebase the repository doesn't allow, a rebase that can't be made, and a merge commit where the rule asks for a linear history; an `expectedHeadOid` that isn't the head, `authorEmail` and `includeStack`; a head branch that is gone, or that deleting on merge has no known answer for; disabling where there is none, or without write on someone else's; any of it by an App; a new base by someone without write; and turning off Allow auto-merge, or the method asked for, under a pull request that waits.
+
+**Sources**, read 2026-12-24:
+
+- [A1] [Automatically merging a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)
+- [A2] [Managing auto-merge for pull requests in your repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-auto-merge-for-pull-requests-in-your-repository); the words are those `gh` users quote
+- [A3] [stickleprojects/claude-sdlc#386](https://github.com/stickleprojects/claude-sdlc/issues/386)
+- [A4] [Unifinity-Software/messagebus-client#132](https://github.com/Unifinity-Software/messagebus-client/issues/132), [community 129063](https://github.com/orgs/community/discussions/129063)
+- [A5] [community 67124](https://github.com/orgs/community/discussions/67124)
+- [A6] [community 190610](https://github.com/orgs/community/discussions/190610), [gitbutlerapp/gitbutler#17178](https://github.com/gitbutlerapp/gitbutler/pull/17178)
+- [A7] [community 53088](https://github.com/orgs/community/discussions/53088), [jnewland/.github#78](https://github.com/jnewland/.github/pull/78)
+- [A8] [peter-evans/enable-pull-request-automerge#355](https://github.com/peter-evans/enable-pull-request-automerge/issues/355)
+- [A9] [QwenLM/qwen-code#21541](https://github.com/QwenLM/qwen-code/pull/21541)
+- [A10] [autoteam-ai/autoteam#100](https://github.com/autoteam-ai/autoteam/pull/100), [pablontiv/a4s#294](https://github.com/pablontiv/a4s/issues/294), [github/rest-api-description#2491](https://github.com/github/rest-api-description/issues/2491)
+- [A11] [joshuafolkken/kit#3914](https://github.com/joshuafolkken/kit/pull/3914), [tonypine/symphony#131](https://github.com/tonypine/symphony/pull/131)
+- [A12] [tonypine/symphony#131](https://github.com/tonypine/symphony/pull/131); a blog post says a conflict disables it (P27)
+- [A13] [stephenhoward/pavillion#1294](https://github.com/stephenhoward/pavillion/pull/1294)
+- [A14] [sjawhar/legion#2020](https://github.com/sjawhar/legion/pull/2020), [joshuafolkken/kit#4148](https://github.com/joshuafolkken/kit/issues/4148)
+- [A15] [GitHub's changelog, 2021-03-22](https://github.blog/changelog/2021-03-22-updated-pull-request-auto-merge-behavior-for-users-without-write-access/); [carbon-lang#4317](https://github.com/carbon-language/carbon-lang/pull/4317), [bevy#11777](https://github.com/bevyengine/bevy/pull/11777), [renovate#30540](https://github.com/renovatebot/renovate/pull/30540). The changelog excepts updating the branch from its base, which the twin refuses for a fork's head
+- [A16] [AntelopeJS/.github#207](https://github.com/AntelopeJS/.github/pull/207)
+- [A17] [objectstack-ai/objectstack#4745](https://github.com/objectstack-ai/objectstack/pull/4745), [devantler-tech/monorepo#3904](https://github.com/devantler-tech/monorepo/pull/3904)
+- [A18] [community 61192](https://github.com/orgs/community/discussions/61192), [maputnik#2396](https://github.com/maplibre/maputnik/pull/2396), and the schema
 
 ## Visibility
 
@@ -622,6 +694,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 | `review_dismissed` (the previous state, the message, the review) | `review_dismissed` | believed |
 | `ready_for_review`, `convert_to_draft` | `pr_ready_for_review`, `pr_converted_to_draft` | believed |
 | `head_ref_deleted` | `head_ref_deleted` | believed |
+| `auto_merge_enabled`, `auto_squash_enabled`, `auto_rebase_enabled`, `auto_merge_disabled` | `auto_merge_enabled` by its method; `auto_merge_disabled`, or [what else ends it](#auto-merge) | believed: public timelines |
 | `base_ref_changed` (previous and current names) | `pr_edited` with a new base | believed: no capture |
 | `automatic_base_change_succeeded` (old and new base names; actor: the deleter) on each open pull request based on the branch | `head_ref_deleted` of a merged pull request ([retargets](#retargets)) | believed: no capture |
 | `base_ref_changed` (old and new names; actor: the renamer) on each open pull request based on the branch | `branch_renamed` ([retargets](#retargets)) | believed: no capture |
@@ -630,7 +703,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 
 Deleting a branch that is another open pull request's base is refused (`events_meta.go`), unless it is a merged pull request's head, whose deletion retargets them ([retargets](#retargets)): GitHub would close the others, which isn't modelled.
 
-**Never written, so `itemTypes` naming only them is empty, as no cause in the model can produce them:** `AutoMergeEnabledEvent`, `AutoMergeDisabledEvent`, `AutoRebaseEnabledEvent`, `AutoSquashEnabledEvent` (no auto-merge), `AutomaticBaseChangeFailedEvent` (a retarget that would fail is refused, [retargets](#retargets)), `BaseRefDeletedEvent` (a base can't be deleted, above), `HeadRefRestoredEvent` (no restore cause), `ConvertedFromDraftEvent`, `PullRequestRevisionMarker` (a per-viewer "since your last visit" marker; no visits are modelled), and `PullRequestCommitCommentThread` (no commit comments). Each type's fields are implemented, so a fragment on it is valid.
+**Never written, so `itemTypes` naming only them is empty, as no cause in the model can produce them:** `AutomaticBaseChangeFailedEvent` (a retarget that would fail is refused, [retargets](#retargets)), `BaseRefDeletedEvent` (a base can't be deleted, above), `HeadRefRestoredEvent` (no restore cause), `ConvertedFromDraftEvent`, `PullRequestRevisionMarker` (a per-viewer "since your last visit" marker; no visits are modelled), and `PullRequestCommitCommentThread` (no commit comments). Each type's fields are implemented, so a fragment on it is valid.
 
 **Not implemented, each with its reason** (`prproj.ErrUnmodelled`, `NOT_IMPLEMENTED` over GraphQL, 501 over REST):
 
@@ -665,7 +738,7 @@ GitHub's own differences, which the [agreement tests](api-agreement.md#declared-
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; auto-merge and merge queue; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; webhooks.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; merge queue; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; webhooks.
 
 ## Open questions
 
@@ -709,3 +782,12 @@ Settled by captures, so not listed: P2 (reactions), P16 (changed files), and the
 **A team asked to review**
 
 - P24. What is left of [a team's request](#a-teams-request), each refused by name. Does a member's reply on its own end it (it makes a `COMMENTED` review, as a single comment does, but reports disagree: [one](https://github.com/oronbz/pullfather/issues/25) says any does, for a user's request, and [one](https://github.com/vladsavelyev/skills/issues/424) that a team's stays, neither with a pull request to show)? Does a review by a member of a child team only (REST lists them as the parent's members, and GitHub's docs say they "are not direct members" of it)? By the author, in the team? What does asking a team with review assignment on do: whom does it pick, in what order, which events say so and by whom, and when does the team stay? To confirm by capture: each verdict, a comment on its own, someone in two teams asked, no `review_request_removed` event or webhook, and that a review by someone in none of the teams, or by an App, leaves the team asked.
+
+**Auto-merge** (needs `admin` for the setting and a rule; `alpha` to enable, a fork's author without write; [the capture task](../tasks/backlog/capture-graphql-merge-mutations.md))
+
+- P25. What enabling answers for a caller without write (an author included), a closed pull request, a draft, a conflict, an `UNKNOWN` merge state, a squash or rebase that is off or can't be made, a merge commit under a linear history, another `expectedHeadOid` and a head branch that is gone. What disabling answers where there is none, or without write. What `authorEmail` does.
+- P26. The `reasonCode` of a disabling by a push and by a draft, and the actor GitHub shows for each: two public pull requests show the enabler.
+- P27. Does a conflict disable it? One public pull request says it waits; [a blog post](https://dev.to/kalemi/github-actions-pull-request-is-not-mergeable-with-auto-merge-4gid) says it goes. When a merge GitHub tries is refused for another reason, does it try again or give up?
+- P28. What turning off Allow auto-merge or the merge method does to those waiting, and what the enabler losing write does.
+- P29. The reason for a new base by someone without write, which GitHub's docs say disables it. Does taking the rule away, or a new base without one, merge at once?
+- P30. Can an App enable or disable it, with which permissions, and who is then the merger? The schema's `enabler` is a `User`.

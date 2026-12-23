@@ -495,7 +495,7 @@ PullRequest.mergeStateStatus
 # Card 031: the twin's own test merge (its oid is the twin's, as REST's
 # merge_commit_sha; docs/domain-pull-requests.md "Mergeability").
 PullRequest.potentialMergeCommit
-# Card 041, for gh: null, as REST's auto_merge: nothing enables auto-merge.
+# Card 041, for gh; served since card 222.
 PullRequest.autoMergeRequest
 
 PullRequestConnection.edges
@@ -1702,9 +1702,9 @@ EnablePullRequestAutoMergePayload.clientMutationId
 EnablePullRequestAutoMergePayload.pullRequest
 
 # Card 125: thread resolution, review comment edits and deletes, files
-# marked viewed (a changed file's viewerViewedState), and the archive pair
-# and disablePullRequestAutoMerge, which refuse every case
-# (mutation_pr_thread.go).
+# marked viewed (a changed file's viewerViewedState), and the archive pair,
+# which refuses every case (mutation_pr_thread.go), and
+# disablePullRequestAutoMerge.
 PullRequestChangedFile.viewerViewedState
 Mutation.resolveReviewThread
 ResolveReviewThreadPayload.clientMutationId
@@ -2271,3 +2271,13 @@ UpdateBranchProtectionRulePayload.branchProtectionRule
 UpdateBranchProtectionRulePayload.clientMutationId
 Mutation.deleteBranchProtectionRule
 DeleteBranchProtectionRulePayload.clientMutationId
+
+# Card 222: a pull request's auto-merge (its timeline events and the two
+# mutations are above). authorEmail is null: the twin takes none.
+AutoMergeRequest.authorEmail
+AutoMergeRequest.commitBody
+AutoMergeRequest.commitHeadline
+AutoMergeRequest.enabledAt
+AutoMergeRequest.enabledBy
+AutoMergeRequest.mergeMethod
+AutoMergeRequest.pullRequest

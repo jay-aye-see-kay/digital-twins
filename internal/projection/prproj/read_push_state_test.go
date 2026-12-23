@@ -39,6 +39,16 @@ func (w *twin) refsByRepo() map[string]map[string]string {
 	return out
 }
 
+// observer sees each event once the projection has applied it, those the log makes
+// itself one by one too.
+type observer func(ev eventlog.Event)
+
+// Observe implements eventlog.Observer.
+func (o observer) Observe(ev eventlog.Event) error {
+	o(ev)
+	return nil
+}
+
 // TestMovesRefs holds prdomain.MovesRefs, on which the push webhook depends, to
 // what happens: an event of any other type leaves every ref where it was, and
 // one of these moves only refs of the repository it names.
@@ -55,7 +65,7 @@ func TestMovesRefs(t *testing.T) {
 		}
 		w := newTwin(t)
 		was, moved := w.refsByRepo(), 0
-		w.replay(events, func(i int, ev eventlog.Event) {
+		w.log.Subscribe(observer(func(ev eventlog.Event) {
 			now := w.refsByRepo()
 			for _, repo := range slices.Sorted(maps.Keys(now)) {
 				if maps.Equal(was[repo], now[repo]) {
@@ -63,14 +73,15 @@ func TestMovesRefs(t *testing.T) {
 				}
 				moved++
 				if !prdomain.MovesRefs(ev.Payload) {
-					t.Errorf("%s: event %d (%s) moved a ref of %s, and MovesRefs says it can't", name, i+1, ev.Type(), repo)
+					t.Errorf("%s: event %d (%s) moved a ref of %s, and MovesRefs says it can't", name, ev.Seq, ev.Type(), repo)
 				}
 				if said := fmt.Sprintf("%+v", ev.Payload); !strings.Contains(strings.ToLower(said), repo) && !strings.Contains(strings.ToLower(said), repo[strings.Index(repo, "/")+1:]) {
-					t.Errorf("%s: event %d (%s) moved a ref of %s, which it doesn't name", name, i+1, ev.Type(), repo)
+					t.Errorf("%s: event %d (%s) moved a ref of %s, which it doesn't name", name, ev.Seq, ev.Type(), repo)
 				}
 			}
 			was = now
-		})
+		}))
+		w.replay(events, nil)
 		if moved == 0 {
 			t.Errorf("%s: no event moved a ref", name)
 		}

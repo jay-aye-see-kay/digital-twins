@@ -51,7 +51,7 @@ func TestDomainAgreesWithProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDomainAgreement(t, events, []string{"acme/api", "acme/ops"})
+	checkDomainAgreement(t, events, []string{"acme/api", "acme/ops", "acme/auto"})
 }
 
 // TestLabAgreesWithProjection runs the same oracle over the lab world, whose
@@ -246,7 +246,7 @@ func (w *twin) checkRules(step int, ev eventlog.Event, repo string, branches []s
 	}
 }
 
-func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
+func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) { //nolint:funlen // a table of facets
 	w.t.Helper()
 	want, ok := w.pr.Pull(repo, number)
 	if !ok {
@@ -278,6 +278,7 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		{"author", value(`(SELECT login FROM actors WHERE id = i.author_id)`), want.Author},
 		{"head", value(`COALESCE(p.head_sha, '')`), want.HeadSHA},
 		{"head deleted", value(`p.head_deleted`), flag(want.HeadDeleted)},
+		{"auto-merge", value(`COALESCE((SELECT a.login || ' ' || am.method FROM auto_merges am JOIN actors a ON a.id = am.enabler_id WHERE am.pull_id = p.id), '')`), want.AutoMerge},
 		{"milestone", value(`COALESCE((SELECT m.number FROM milestones m WHERE m.id = i.milestone_id), 0)`), strconv.Itoa(want.Milestone)},
 		{"labels", issueList(`issue_labels x JOIN labels l ON l.id = x.label_id`, `l.name_key`, `l.name_key`), strings.Join(want.Labels, ",")},
 		{"assignees", issueList(`issue_assignees x JOIN actors a ON a.id = x.user_id`, `lower(a.login)`, `lower(a.login)`), strings.Join(want.Assignees, ",")},
@@ -402,7 +403,7 @@ func TestUpdatedAtFollowsTheDoc(t *testing.T) {
 
 func checkUpdatedAt(t *testing.T, events []eventlog.Event) {
 	t.Helper()
-	o := &bumpOracle{updated: map[string]string{}, opened: map[string]int{}, head: map[string]string{}, base: map[string]string{}, open: map[string]bool{}, merged: map[string]bool{}, labels: map[string]map[string]bool{}, milestone: map[string]int{}, assignees: map[string]int{}}
+	o := &bumpOracle{updated: map[string]string{}, opened: map[string]int{}, head: map[string]string{}, fork: map[string]string{}, base: map[string]string{}, open: map[string]bool{}, merged: map[string]bool{}, labels: map[string]map[string]bool{}, milestone: map[string]int{}, assignees: map[string]int{}}
 	w := newTwin(t)
 	w.replay(events, func(i int, ev eventlog.Event) {
 		o.apply(ev)
@@ -422,6 +423,7 @@ type bumpOracle struct {
 	updated map[string]string // "repo#n" to the time
 	opened  map[string]int    // pull requests opened per repo
 	head    map[string]string // "repo#n" to its head branch
+	fork    map[string]string // "repo#n" to the fork its head is in
 	base    map[string]string // "repo#n" to its base branch
 	open    map[string]bool
 	merged  map[string]bool
@@ -435,7 +437,8 @@ type bumpOracle struct {
 // pushed bumps the open pull requests whose head is the branch.
 func (o *bumpOracle) pushed(repo, branch, at string) {
 	for k, head := range o.head {
-		if strings.HasPrefix(k, strings.ToLower(repo)+"#") && head == branch && o.open[k] {
+		in, ofRepo := o.fork[k], strings.HasPrefix(k, strings.ToLower(repo)+"#")
+		if head == branch && o.open[k] && (in == "" && ofRepo || strings.EqualFold(in, repo)) {
 			o.updated[k] = at
 		}
 	}
@@ -512,7 +515,7 @@ func (o *bumpOracle) repoDeleted(repo string) {
 	}
 }
 
-func (o *bumpOracle) apply(ev eventlog.Event) {
+func (o *bumpOracle) apply(ev eventlog.Event) { //nolint:funlen // one case for each kind of event
 	at := projection.FormatTime(ev.At)
 	key := func(repo string, n int) string { return fmt.Sprintf("%s#%d", strings.ToLower(repo), n) }
 	pullOf := func() string {
@@ -526,6 +529,9 @@ func (o *bumpOracle) apply(ev eventlog.Event) {
 	case prdomain.PROpened:
 		k := o.number(p.Repo)
 		o.updated[k], o.head[k], o.base[k], o.open[k] = at, p.Head, p.Base, true
+		if !strings.EqualFold(p.HeadRepo, p.Repo) {
+			o.fork[k] = p.HeadRepo
+		}
 	case prdomain.IssueOpened:
 		o.issueOpened(p, at)
 	case prdomain.PREdited:
@@ -556,7 +562,7 @@ func (o *bumpOracle) apply(ev eventlog.Event) {
 		o.renamed(p, at)
 	case orgdomain.RepoDeleted:
 		o.repoDeleted(p.Repo)
-	case prdomain.PRReadyForReview, prdomain.PRConvertedToDraft,
+	case prdomain.PRReadyForReview, prdomain.PRConvertedToDraft, prdomain.AutoMergeEnabled, prdomain.AutoMergeDisabled,
 		prdomain.IssueEdited, prdomain.IssueClosed, prdomain.IssueReopened, prdomain.IssueReasonChanged, prdomain.IssueTypeChanged,
 		prdomain.PRReviewRequested, prdomain.PRReviewRequestRemoved,
 		prdomain.IssueLocked, prdomain.IssueUnlocked,

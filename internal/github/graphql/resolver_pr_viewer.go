@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -402,12 +403,11 @@ func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj
 	return nil, nil //nolint:nilnil // the viewer is not asked: null
 }
 
-// ViewerCanEnableAutoMerge is what enablePullRequestAutoMerge would do:
-// false where it refuses (no login, an archived repository, the repository
-// doesn't allow auto-merge, or the pull request could be merged now), and
-// where GitHub can't enable it (without write, not open, a draft); not
-// implemented where the mutation isn't (a pull request that can't be merged
-// yet, or whose merge state is unknown), and for includeStack.
+// ViewerCanEnableAutoMerge is what enablePullRequestAutoMerge would do with a
+// method the repository allows (pullwrite.EnableAutoMerge): false where it refuses,
+// where it is enabled already, and where GitHub can't enable it (no login, an
+// archived repository, without write, not open, a draft, a conflict); not
+// implemented where the mutation isn't, and for includeStack.
 func (pr pullRequestResolver) ViewerCanEnableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error) {
 	if includeStack != nil && *includeStack {
 		return false, viewerNI(ctx, "with includeStack")
@@ -420,22 +420,38 @@ func (pr pullRequestResolver) ViewerCanEnableAutoMerge(ctx context.Context, obj 
 		return false, err
 	}
 	p := k.p
-	switch {
-	case !k.writable() || !k.write() || p.State != prdomain.Open || p.IsDraft,
-		!p.Repository.Settings.AllowAutoMerge, p.MergeState() == prproj.MergeStateClean:
+	if !k.writable() || !k.write() || p.State != prdomain.Open || p.IsDraft || p.MergeState() == prproj.MergeStateDirty {
 		return false, nil
 	}
-	return false, viewerNI(ctx, "on a pull request that can't be merged yet (merging it once it can isn't modelled)")
+	method, err := pullwrite.AutoMergeMethod(ctx, pr.r.pulls, k.v, p)
+	if err != nil {
+		return false, fmt.Errorf("twin: %w", err)
+	}
+	answer, err := pullwrite.EnableAutoMerge(ctx, pr.r.pulls, k.v, p, method)
+	switch {
+	case err != nil:
+		return false, fmt.Errorf("twin: %w", err)
+	case answer.Unsupported != nil:
+		return false, viewerNI(ctx, "where it turns on GitHub's answer to "+answer.Unsupported.What)
+	}
+	return !answer.On && answer.Message == "", nil
 }
 
-// ViewerCanDisableAutoMerge is false: auto-merge is never enabled in the
-// twin, so there is nothing to disable. includeStack is not implemented.
+// ViewerCanDisableAutoMerge is what disablePullRequestAutoMerge would do: the
+// author or anyone with write, while it is enabled on an open pull request.
+// includeStack is not implemented.
 func (pr pullRequestResolver) ViewerCanDisableAutoMerge(ctx context.Context, obj *model.PullRequest, includeStack *bool) (bool, error) {
 	if includeStack != nil && *includeStack {
 		return false, viewerNI(ctx, "with includeStack")
 	}
-	_, err := pr.r.pullOfModel(ctx, obj)
-	return false, err
+	k, err := pr.pullStandingOf(ctx, obj)
+	if err != nil || k.p.AutoMerge == nil || k.p.State != prdomain.Open {
+		return false, err // nothing to disable, whoever asks
+	}
+	if err := k.gate(ctx); err != nil {
+		return false, err
+	}
+	return k.writable() && pullwrite.DisableAutoMerge(k.p, k.Author) == nil, nil
 }
 
 // reviewStanding is the viewer's standing on a review and its pull request.

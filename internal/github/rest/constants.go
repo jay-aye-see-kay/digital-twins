@@ -190,6 +190,8 @@ func prSafe() []string {
 		// Card 101: a thread subscription is a row of its own, which no
 		// repository or account body reads.
 		"issue_subscription_set",
+		// Card 222: a pull request's auto-merge is its own.
+		"auto_merge_enabled", "auto_merge_disabled",
 	}
 }
 
@@ -231,12 +233,9 @@ func license(orgproj.Repo) any { return nil }
 func customProperties(orgproj.Repo) *obj { return newObj() }
 
 // The pull request domain's constants (docs/rest-pull-requests.md). prSafe
-// lists the events reviewed for them: none adds auto-merge, a
+// lists the events reviewed for them: none adds a
 // default label, an archived label, a Copilot review, a commit comment or a
 // signature.
-
-// autoMerge is null: nothing enables auto-merge.
-func autoMerge(prproj.Pull) any { return nil }
 
 // validityChecks is false: the twin has no secret scanning, and an
 // organisation without GitHub Advanced Security can't turn the checks on

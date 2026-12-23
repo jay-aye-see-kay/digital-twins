@@ -9,9 +9,10 @@ import (
 )
 
 var (
-	ErrBadOverlayLine = errors.New("overlay.txt line is not `set property [after=name] {schema}` or `set property dropped-in=version`")
+	ErrBadOverlayLine = errors.New("overlay.txt line is not `set property [after=name] {schema}`, `set property dropped-in=version` or `set property nullable`")
 	ErrOverlayExists  = errors.New("overlay property is already in GitHub's schema")
 	ErrOverlayGone    = errors.New("overlay drops a property GitHub's schema doesn't have")
+	ErrOverlayNull    = errors.New("overlay property is already nullable in GitHub's schema")
 )
 
 // addition is one property overlay.txt adds to a schema of GitHub's
@@ -27,6 +28,9 @@ type addition struct {
 	// out of that version's description instead of adding anything, so the
 	// trim makes it optional, as for a property a later version removes.
 	droppedIn string
+	// nullable is a property GitHub's description has, that GitHub sends null
+	// too, though the description doesn't say so.
+	nullable bool
 }
 
 // readOverlay reads overlay.txt: one `set property [after=name] {schema}`
@@ -48,6 +52,10 @@ func readOverlay(path string) ([]addition, error) {
 			continue
 		}
 		words := strings.Fields(head)
+		if !ok && len(words) == 3 && words[2] == "nullable" {
+			out = append(out, addition{set: words[0], property: words[1], nullable: true})
+			continue
+		}
 		if !ok && len(words) == 3 {
 			v, dropped := strings.CutPrefix(words[2], "dropped-in=")
 			if !dropped || !slices.Contains(versions(), v) {
@@ -90,7 +98,8 @@ func applyOverlay(docs []*object, adds []addition) error {
 }
 
 // applyAddition applies one overlay entry to one version's description:
-// adds the property, or deletes it where it was dropped in that version.
+// adds the property, makes it nullable, or deletes it where it was dropped in
+// that version.
 func applyAddition(doc *object, a addition) error {
 	schema, err := resolveSet(doc, a.set)
 	if err != nil {
@@ -99,6 +108,9 @@ func applyAddition(doc *object, a addition) error {
 	props, err := schema.child("properties")
 	if err != nil {
 		return fmt.Errorf("overlay %s: %w", a.set, err)
+	}
+	if a.nullable {
+		return makeNullable(props, a)
 	}
 	if a.droppedIn != "" {
 		if _, ok := props.get(a.property); !ok {
@@ -124,5 +136,20 @@ func applyAddition(doc *object, a addition) error {
 	}
 	props.vals[a.property] = v
 	props.keys = slices.Insert(props.keys, at, a.property)
+	return nil
+}
+
+// makeNullable lets one property of a schema be null. It fails if GitHub's
+// description already does (the overlay entry is then stale).
+func makeNullable(props *object, a addition) error {
+	p, err := props.child(a.property)
+	if err != nil {
+		return fmt.Errorf("overlay %s.%s: %w", a.set, a.property, err)
+	}
+	if _, ok := p.get("nullable"); ok {
+		return fmt.Errorf("%w: %s.%s", ErrOverlayNull, a.set, a.property)
+	}
+	p.vals["nullable"] = true
+	p.keys = append(p.keys, "nullable")
 	return nil
 }

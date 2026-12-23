@@ -78,10 +78,7 @@ mutation 4 in updatePullRequestBranch requestReviews requestReviewsByLogin rereq
 mutation 4 in addPullRequestReview addPullRequestReviewComment addPullRequestReviewThread addPullRequestReviewThreadReply submitPullRequestReview
 mutation 4 in updatePullRequestReview dismissPullRequestReview deletePullRequestReview updatePullRequestReviewComment deletePullRequestReviewComment
 mutation 4 in resolveReviewThread unresolveReviewThread markFileAsViewed unmarkFileAsViewed archivePullRequest unarchivePullRequest
-# Card 130b: what milestone 4 can't serve. PullRequest.autoMergeRequest is
-# served (null: no cause enables auto-merge), so it stays in.
-type 4 later AutoMergeRequest | unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
-field 4 in PullRequest.autoMergeRequest
+# Card 130b: what milestone 4 can't serve.
 type 4 later SuggestedReviewer* | GitHub's suggestion algorithm (blame of the changed lines, recent activity) is unpublished
 type 4 out PullRequestThread | no field of the schema returns it, only node with an ID the twin never hands out
 type 4 out PullRequestTimelineConnection PullRequestTimelineItemEdge | reached only from the deprecated PullRequest.timeline

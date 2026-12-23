@@ -31,6 +31,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 type ResolverRoot interface {
 	AddCommentPayload() AddCommentPayloadResolver
 	App() AppResolver
+	AutoMergeDisabledEvent() AutoMergeDisabledEventResolver
 	Bot() BotResolver
 	BranchProtectionRule() BranchProtectionRuleResolver
 	BypassForcePushAllowance() BypassForcePushAllowanceResolver
@@ -9942,6 +9943,9 @@ type AppResolver interface {
 	ClientID(ctx context.Context, obj *model.App) (*string, error)
 
 	LogoBackgroundColor(ctx context.Context, obj *model.App) (string, error)
+}
+type AutoMergeDisabledEventResolver interface {
+	ReasonCode(ctx context.Context, obj *model.AutoMergeDisabledEvent) (*string, error)
 }
 type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
@@ -173926,7 +173930,7 @@ func (ec *executionContext) _AutoMergeDisabledEvent_reasonCode(ctx context.Conte
 			return ec.fieldContext_AutoMergeDisabledEvent_reasonCode(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ReasonCode, nil
+			return ec.Resolvers.AutoMergeDisabledEvent().ReasonCode(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -173937,7 +173941,7 @@ func (ec *executionContext) _AutoMergeDisabledEvent_reasonCode(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_AutoMergeDisabledEvent_reasonCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("AutoMergeDisabledEvent", field, false, false, "String")
+	return graphql.NewScalarFieldContext("AutoMergeDisabledEvent", field, true, true, "String")
 }
 
 func (ec *executionContext) _AutoMergeEnabledEvent_actor(ctx context.Context, field graphql.CollectedField, obj *model.AutoMergeEnabledEvent) (ret graphql.Marshaler) {
@@ -409640,38 +409644,39 @@ func (ec *executionContext) _AutoMergeDisabledEvent(ctx context.Context, sel ast
 		case "actor":
 			out.Values[i] = ec._AutoMergeDisabledEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._AutoMergeDisabledEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "disabler":
 			out.Values[i] = ec._AutoMergeDisabledEvent_disabler(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._AutoMergeDisabledEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._AutoMergeDisabledEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reason":
 			out.Values[i] = ec._AutoMergeDisabledEvent_reason(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reasonCode":
-			out.Values[i] = ec._AutoMergeDisabledEvent_reasonCode(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AutoMergeDisabledEvent_reasonCode(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

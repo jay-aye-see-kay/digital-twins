@@ -80,3 +80,34 @@ func TestOverlayRefKeepsItsHash(t *testing.T) {
 		t.Errorf("read %+v", adds)
 	}
 }
+
+// TestOverlayMakesNullable: `set property nullable` lets a property GitHub's
+// description has be null, and fails once the description does.
+func TestOverlayMakesNullable(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "overlay.txt")
+	if err := os.WriteFile(path, []byte("thing title nullable\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adds, err := readOverlay(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := decodeObject(strings.NewReader(`{"components": {"schemas": {"thing": {"properties": {"title": {"type": "string"}}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyOverlay([]*object{doc}, adds); err != nil {
+		t.Fatal(err)
+	}
+	thing, err := resolveSet(doc, "thing.title")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := thing.get("nullable"); v != true {
+		t.Errorf("thing.title's nullable = %v", v)
+	}
+	if err := applyOverlay([]*object{doc}, adds); !errors.Is(err, ErrOverlayNull) {
+		t.Errorf("made nullable twice: %v, want ErrOverlayNull", err)
+	}
+}

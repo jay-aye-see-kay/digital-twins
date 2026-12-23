@@ -26,7 +26,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
-| 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 72 | 30 | 0 | 0 |
+| 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 65 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 34 | 0 | 19 | 83 | 0 | 120 | 3 | 0 | 5 |
 | 7 Webhooks | 5 | 0 | 32 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -149,7 +149,7 @@ The model is [branch protection](domain-branch-protection.md); the cards are 166
 | `repos/rules`, `repos/rule-suites` | later | rulesets: a second gate beside protection, carded after it ([repository-rulesets](../tasks/backlog/repository-rulesets.md)) |
 | `orgs/rules`, `orgs/rule-suites` | later | the same, for an organisation on a paid plan |
 
-GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `branchProtectionRuleConflicts` and its four allowance connections, `Ref.refUpdateRule` (what a viewer who isn't an admin reads), and the mutations `createBranchProtectionRule`, `updateBranchProtectionRule` and `deleteBranchProtectionRule`. `requiredDeploymentEnvironments` waits for deployments. Later: the ruleset types and their 3 mutations, and the merge queue's types with `enqueuePullRequest` and `dequeuePullRequest` ([merge-queue](../tasks/backlog/merge-queue.md)). Auto-merge stays in milestone 4: `PullRequest.autoMergeRequest` and its two mutations are in, `AutoMergeRequest`'s fields later ([auto-merge](../tasks/ready/222-auto-merge.md)).
+GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `branchProtectionRuleConflicts` and its four allowance connections, `Ref.refUpdateRule` (what a viewer who isn't an admin reads), and the mutations `createBranchProtectionRule`, `updateBranchProtectionRule` and `deleteBranchProtectionRule`. `requiredDeploymentEnvironments` waits for deployments. Later: the ruleset types and their 3 mutations, and the merge queue's types with `enqueuePullRequest` and `dequeuePullRequest` ([merge-queue](../tasks/backlog/merge-queue.md)). Auto-merge stays in milestone 4: `PullRequest.autoMergeRequest` and its two mutations are in, `AutoMergeRequest`'s fields later ([auto-merge](../tasks/done/222-auto-merge.md)).
 
 Rulesets and the merge queue are this milestone's work, carded later. The scope tool has no status for that, so they are `later` until the card that scopes them moves them to `in`; until then the milestone can read MET without them.
 

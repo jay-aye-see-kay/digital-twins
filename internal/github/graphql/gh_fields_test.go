@@ -23,30 +23,6 @@ func TestRepositoryConstants(t *testing.T) {
 	}
 }
 
-// The pull request's constants below hold only while nothing in the model
-// can change them. This names that limit: when an event can enable
-// auto-merge, it fails, and the constant must read the projection instead.
-// (The merge methods read the projection since card 133; a comment's
-// isMinimized since card 094.)
-func TestNoAutoMergeCause(t *testing.T) {
-	t.Parallel()
-	for _, payload := range prPayloads() {
-		for _, word := range []string{"auto_merge"} {
-			if strings.Contains(payload.typ, word) {
-				t.Errorf("event %s: make autoMergeRequest read the projection (convert_pr.go)", payload.typ)
-			}
-		}
-	}
-}
-
-// gh's `pr view` asks for autoMergeRequest: null, as REST's auto_merge.
-func TestAutoMergeRequestIsNull(t *testing.T) {
-	t.Parallel()
-	f := newBase(t)
-	f.ask("alice", `{ `+api3+`{ autoMergeRequest { enabledAt mergeMethod } } } }`).
-		want(t, `{"repository":{"pullRequest":{"autoMergeRequest":null}}}`)
-}
-
 // gh's comment fields: whether it was edited, whether the viewer wrote it,
 // and shown while nothing has minimised it.
 func TestCommentFieldsForGh(t *testing.T) {

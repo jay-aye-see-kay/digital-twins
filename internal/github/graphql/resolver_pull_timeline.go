@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
@@ -28,7 +29,7 @@ import (
 // isn't known), and the legacy timeline field (out of scope). Card 133c
 // adds the automatic base change a merged pull request's head deleted makes
 // on the pull requests based on it (believed). The item types the twin can
-// prove never happened (auto merge, rebase and squash, a failed automatic
+// prove never happened (a failed automatic
 // base change, a base ref deleted, a head ref restored, revision markers,
 // commit comment threads, a project draft converted) select nothing.
 
@@ -36,6 +37,10 @@ import (
 const (
 	kindReviewRequested    = "review_requested"
 	kindHeadRefForcePushed = "head_ref_force_pushed"
+	kindAutoMergeEnabled   = "auto_merge_enabled"
+	kindAutoSquashEnabled  = "auto_squash_enabled"
+	kindAutoRebaseEnabled  = "auto_rebase_enabled"
+	kindAutoMergeDisabled  = "auto_merge_disabled"
 )
 
 // pullTimelineKinds are the REST event kinds of the item types only a pull
@@ -52,9 +57,10 @@ var pullTimelineKinds = map[model.PullRequestTimelineItemsItemType][]string{ //n
 	model.PullRequestTimelineItemsItemTypeHeadRefForcePushedEvent:   {kindHeadRefForcePushed},
 	model.PullRequestTimelineItemsItemTypeBaseRefForcePushedEvent:   {"base_ref_force_pushed"},
 	model.PullRequestTimelineItemsItemTypeHeadRefDeletedEvent:       {"head_ref_deleted"},
-	// Enabling auto-merge is refused, and so disabling it never happens.
-	model.PullRequestTimelineItemsItemTypeAutoMergeEnabledEvent: nil, model.PullRequestTimelineItemsItemTypeAutoMergeDisabledEvent: nil,
-	model.PullRequestTimelineItemsItemTypeAutoRebaseEnabledEvent: nil, model.PullRequestTimelineItemsItemTypeAutoSquashEnabledEvent: nil,
+	model.PullRequestTimelineItemsItemTypeAutoMergeEnabledEvent:     {kindAutoMergeEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoSquashEnabledEvent:    {kindAutoSquashEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoRebaseEnabledEvent:    {kindAutoRebaseEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoMergeDisabledEvent:    {kindAutoMergeDisabled},
 	// A merged pull request's head deleted retargets the open pull
 	// requests based on it (card 133c); a retarget the twin can't make is
 	// refused, as is deleting a branch another open pull request is based
@@ -219,8 +225,29 @@ func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, e
 			return nil, err
 		}
 		return &model.HeadRefDeletedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, PullRequest: c.pull, HeadRefName: c.pr.HeadBranch, HeadRef: ref}, nil
+	case kindAutoMergeEnabled, kindAutoSquashEnabled, kindAutoRebaseEnabled, kindAutoMergeDisabled:
+		return c.autoMergeEvent(ev, h)
 	}
 	return nil, notImplementedArg("PullRequest.timelineItems of a " + ev.Kind + " event")
+}
+
+// autoMergeEvent is auto-merge enabled, by the method it was asked for, or
+// disabled. The enabler or disabler is the actor: no App enables it here.
+func (c *timelineConverter) autoMergeEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+	user, _ := h.actor.(*model.User)
+	switch ev.Kind {
+	case kindAutoMergeEnabled:
+		return &model.AutoMergeEnabledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Enabler: user, PullRequest: c.pull}, nil
+	case kindAutoSquashEnabled:
+		return &model.AutoSquashEnabledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Enabler: user, PullRequest: c.pull}, nil
+	case kindAutoRebaseEnabled:
+		return &model.AutoRebaseEnabledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Enabler: user, PullRequest: c.pull}, nil
+	}
+	out := &model.AutoMergeDisabledEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Disabler: user, PullRequest: c.pull, Reason: &ev.Name}
+	if ev.Reason != "" {
+		out.ReasonCode = &ev.Reason
+	}
+	return out, nil
 }
 
 // mergedEvent is the merge: its commit, and the base branch it went into
@@ -362,6 +389,22 @@ func (c *timelineConverter) branchRef(repo *orgproj.Repo, branch string) (*model
 // reviewDismissedEventResolver resolves what a dismissal reads besides its
 // own fields (card 128b).
 type reviewDismissedEventResolver struct{ r *Resolver }
+
+// AutoMergeDisabledEvent resolves a disabling's fields.
+func (r *Resolver) AutoMergeDisabledEvent() exec.AutoMergeDisabledEventResolver {
+	return autoMergeDisabledEventResolver{}
+}
+
+type autoMergeDisabledEventResolver struct{}
+
+// ReasonCode is why GitHub disabled it, not implemented for a push or a draft:
+// their reason's words are observed, their code isn't.
+func (autoMergeDisabledEventResolver) ReasonCode(_ context.Context, obj *model.AutoMergeDisabledEvent) (*string, error) {
+	if obj.ReasonCode == nil {
+		return nil, notImplementedArg("AutoMergeDisabledEvent.reasonCode where the reason is " + strconv.Quote(deref(obj.Reason)))
+	}
+	return obj.ReasonCode, nil
+}
 
 // ReviewDismissedEvent resolves a dismissal's fields.
 func (r *Resolver) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {

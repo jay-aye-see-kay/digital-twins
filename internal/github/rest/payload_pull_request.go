@@ -31,6 +31,10 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	case "edited":
 		o.set("changes", pullChanges(about.Changes))
 		pullMergeSettings(pull, pr.Repository)
+	case "auto_merge_enabled":
+		// Its schema is one written out in full too.
+	case "auto_merge_disabled":
+		o.set("reason", about.Reason)
 	case "labeled", "unlabeled":
 		label, err := s.pulls.RepoLabel(ctx, x.viewer, pr.Repo, about.Label)
 		if err != nil {
@@ -47,7 +51,7 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 
 // pullMergeSettings are the settings GitHub's schema has in the pull request
 // itself, for every action but the ones whose schema is written out in full
-// (synchronize, labels and review requests). No published sample has them there
+// (synchronize, labels, review requests and auto-merge). No published sample has them there
 // (docs/webhooks.md, open question W26). REST has them on a repository.
 func pullMergeSettings(pull *obj, r orgproj.Repo) {
 	st := r.Settings
