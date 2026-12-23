@@ -81,17 +81,17 @@ func (p ContainerManifestPushed) checkNames(c Contents, pk *pkg) error {
 	}
 	for _, want := range c.Names {
 		var (
-			size int64
-			ok   bool
+			named version
+			ok    bool
 		)
 		if pk != nil {
-			size, ok = pk.versions[want.Digest]
+			named, ok = pk.versions[want.Digest]
 		}
 		if !ok {
 			return fmt.Errorf("%w: %w: %s, which the index names, isn't a version of %s", eventlog.ErrReference, ErrManifestUnknown, want.Digest, p.Package)
 		}
-		if size != want.Size {
-			return badManifest("it says %s has %d bytes, and it has %d", want.Digest, want.Size, size)
+		if named.size != want.Size {
+			return badManifest("it says %s has %d bytes, and it has %d", want.Digest, want.Size, named.size)
 		}
 	}
 	return nil
@@ -117,12 +117,17 @@ func (p ContainerManifestPushed) apply(d *Domain, ev eventlog.Event) {
 	pk := d.packages[key]
 	if pk == nil {
 		pk = &pkg{
-			versions: map[digest.Digest]int64{}, visibility: Private, publisher: ev.Actor,
+			versions: map[digest.Digest]version{}, tags: map[string]digest.Digest{}, visibility: Private, publisher: ev.Actor,
 			users: map[int64]Role{}, teams: map[int64]Role{},
 		}
 		d.packages[key] = pk
 	}
-	pk.versions[p.Manifest.Digest] = p.Manifest.Size
+	if _, there := pk.versions[p.Manifest.Digest]; !there {
+		pk.versions[p.Manifest.Digest] = version{id: ev.Seq, size: p.Manifest.Size}
+	}
+	if p.Tag != "" {
+		pk.tags[p.Tag] = p.Manifest.Digest
+	}
 	if pk.linked {
 		return
 	}

@@ -69190,6 +69190,12 @@ func (s *PackageVersion) encodeFields(e *jx.Encoder) {
 		json.EncodeDateTime(e, s.UpdatedAt)
 	}
 	{
+		if s.DeletedAt.Set {
+			e.FieldStart("deleted_at")
+			s.DeletedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
 		if s.Metadata.Set {
 			e.FieldStart("metadata")
 			s.Metadata.Encode(e)
@@ -69197,17 +69203,18 @@ func (s *PackageVersion) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPackageVersion = [10]string{
-	0: "id",
-	1: "name",
-	2: "url",
-	3: "package_html_url",
-	4: "html_url",
-	5: "license",
-	6: "description",
-	7: "created_at",
-	8: "updated_at",
-	9: "metadata",
+var jsonFieldsNameOfPackageVersion = [11]string{
+	0:  "id",
+	1:  "name",
+	2:  "url",
+	3:  "package_html_url",
+	4:  "html_url",
+	5:  "license",
+	6:  "description",
+	7:  "created_at",
+	8:  "updated_at",
+	9:  "deleted_at",
+	10: "metadata",
 }
 
 // Decode decodes PackageVersion from json.
@@ -69320,6 +69327,16 @@ func (s *PackageVersion) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"updated_at\"")
+			}
+		case "deleted_at":
+			if err := func() error {
+				s.DeletedAt.Reset()
+				if err := s.DeletedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"deleted_at\"")
 			}
 		case "metadata":
 			if err := func() error {
@@ -69691,6 +69708,690 @@ func (s PackageVisibility) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PackageVisibility) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForAuthenticatedUserForbidden as json.
+func (s *PackagesDeletePackageForAuthenticatedUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForAuthenticatedUserForbidden from json.
+func (s *PackagesDeletePackageForAuthenticatedUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForAuthenticatedUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForAuthenticatedUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForAuthenticatedUserNotFound as json.
+func (s *PackagesDeletePackageForAuthenticatedUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForAuthenticatedUserNotFound from json.
+func (s *PackagesDeletePackageForAuthenticatedUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForAuthenticatedUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForAuthenticatedUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForAuthenticatedUserUnauthorized as json.
+func (s *PackagesDeletePackageForAuthenticatedUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForAuthenticatedUserUnauthorized from json.
+func (s *PackagesDeletePackageForAuthenticatedUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForAuthenticatedUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForAuthenticatedUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForAuthenticatedUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForOrgForbidden as json.
+func (s *PackagesDeletePackageForOrgForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForOrgForbidden from json.
+func (s *PackagesDeletePackageForOrgForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForOrgForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForOrgForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForOrgForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForOrgForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForOrgNotFound as json.
+func (s *PackagesDeletePackageForOrgNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForOrgNotFound from json.
+func (s *PackagesDeletePackageForOrgNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForOrgNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForOrgNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForOrgNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForOrgNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForOrgUnauthorized as json.
+func (s *PackagesDeletePackageForOrgUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForOrgUnauthorized from json.
+func (s *PackagesDeletePackageForOrgUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForOrgUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForOrgUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForOrgUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForOrgUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForUserForbidden as json.
+func (s *PackagesDeletePackageForUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForUserForbidden from json.
+func (s *PackagesDeletePackageForUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForUserNotFound as json.
+func (s *PackagesDeletePackageForUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForUserNotFound from json.
+func (s *PackagesDeletePackageForUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageForUserUnauthorized as json.
+func (s *PackagesDeletePackageForUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageForUserUnauthorized from json.
+func (s *PackagesDeletePackageForUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageForUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageForUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageForUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageForUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForAuthenticatedUserForbidden as json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForAuthenticatedUserForbidden from json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForAuthenticatedUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForAuthenticatedUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForAuthenticatedUserNotFound as json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForAuthenticatedUserNotFound from json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForAuthenticatedUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForAuthenticatedUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForAuthenticatedUserUnauthorized as json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForAuthenticatedUserUnauthorized from json.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForAuthenticatedUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForAuthenticatedUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForAuthenticatedUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForOrgForbidden as json.
+func (s *PackagesDeletePackageVersionForOrgForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForOrgForbidden from json.
+func (s *PackagesDeletePackageVersionForOrgForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForOrgForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForOrgForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForOrgForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForOrgForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForOrgNotFound as json.
+func (s *PackagesDeletePackageVersionForOrgNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForOrgNotFound from json.
+func (s *PackagesDeletePackageVersionForOrgNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForOrgNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForOrgNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForOrgNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForOrgNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForOrgUnauthorized as json.
+func (s *PackagesDeletePackageVersionForOrgUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForOrgUnauthorized from json.
+func (s *PackagesDeletePackageVersionForOrgUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForOrgUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForOrgUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForOrgUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForOrgUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForUserForbidden as json.
+func (s *PackagesDeletePackageVersionForUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForUserForbidden from json.
+func (s *PackagesDeletePackageVersionForUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForUserNotFound as json.
+func (s *PackagesDeletePackageVersionForUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForUserNotFound from json.
+func (s *PackagesDeletePackageVersionForUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesDeletePackageVersionForUserUnauthorized as json.
+func (s *PackagesDeletePackageVersionForUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesDeletePackageVersionForUserUnauthorized from json.
+func (s *PackagesDeletePackageVersionForUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesDeletePackageVersionForUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesDeletePackageVersionForUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesDeletePackageVersionForUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesDeletePackageVersionForUserUnauthorized) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -70485,6 +71186,690 @@ func (s *PackagesListPackagesForUserUnauthorized) MarshalJSON() ([]byte, error) 
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PackagesListPackagesForUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForAuthenticatedUserForbidden as json.
+func (s *PackagesRestorePackageForAuthenticatedUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForAuthenticatedUserForbidden from json.
+func (s *PackagesRestorePackageForAuthenticatedUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForAuthenticatedUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForAuthenticatedUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForAuthenticatedUserNotFound as json.
+func (s *PackagesRestorePackageForAuthenticatedUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForAuthenticatedUserNotFound from json.
+func (s *PackagesRestorePackageForAuthenticatedUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForAuthenticatedUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForAuthenticatedUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForAuthenticatedUserUnauthorized as json.
+func (s *PackagesRestorePackageForAuthenticatedUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForAuthenticatedUserUnauthorized from json.
+func (s *PackagesRestorePackageForAuthenticatedUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForAuthenticatedUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForAuthenticatedUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForAuthenticatedUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForOrgForbidden as json.
+func (s *PackagesRestorePackageForOrgForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForOrgForbidden from json.
+func (s *PackagesRestorePackageForOrgForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForOrgForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForOrgForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForOrgForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForOrgForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForOrgNotFound as json.
+func (s *PackagesRestorePackageForOrgNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForOrgNotFound from json.
+func (s *PackagesRestorePackageForOrgNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForOrgNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForOrgNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForOrgNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForOrgNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForOrgUnauthorized as json.
+func (s *PackagesRestorePackageForOrgUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForOrgUnauthorized from json.
+func (s *PackagesRestorePackageForOrgUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForOrgUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForOrgUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForOrgUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForOrgUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForUserForbidden as json.
+func (s *PackagesRestorePackageForUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForUserForbidden from json.
+func (s *PackagesRestorePackageForUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForUserNotFound as json.
+func (s *PackagesRestorePackageForUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForUserNotFound from json.
+func (s *PackagesRestorePackageForUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageForUserUnauthorized as json.
+func (s *PackagesRestorePackageForUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageForUserUnauthorized from json.
+func (s *PackagesRestorePackageForUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageForUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageForUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageForUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageForUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForAuthenticatedUserForbidden as json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForAuthenticatedUserForbidden from json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForAuthenticatedUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForAuthenticatedUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForAuthenticatedUserNotFound as json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForAuthenticatedUserNotFound from json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForAuthenticatedUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForAuthenticatedUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForAuthenticatedUserUnauthorized as json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForAuthenticatedUserUnauthorized from json.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForAuthenticatedUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForAuthenticatedUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForAuthenticatedUserUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForOrgForbidden as json.
+func (s *PackagesRestorePackageVersionForOrgForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForOrgForbidden from json.
+func (s *PackagesRestorePackageVersionForOrgForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForOrgForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForOrgForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForOrgForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForOrgForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForOrgNotFound as json.
+func (s *PackagesRestorePackageVersionForOrgNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForOrgNotFound from json.
+func (s *PackagesRestorePackageVersionForOrgNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForOrgNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForOrgNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForOrgNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForOrgNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForOrgUnauthorized as json.
+func (s *PackagesRestorePackageVersionForOrgUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForOrgUnauthorized from json.
+func (s *PackagesRestorePackageVersionForOrgUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForOrgUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForOrgUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForOrgUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForOrgUnauthorized) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForUserForbidden as json.
+func (s *PackagesRestorePackageVersionForUserForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForUserForbidden from json.
+func (s *PackagesRestorePackageVersionForUserForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForUserForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForUserForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForUserForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForUserForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForUserNotFound as json.
+func (s *PackagesRestorePackageVersionForUserNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForUserNotFound from json.
+func (s *PackagesRestorePackageVersionForUserNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForUserNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForUserNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForUserNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForUserNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PackagesRestorePackageVersionForUserUnauthorized as json.
+func (s *PackagesRestorePackageVersionForUserUnauthorized) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes PackagesRestorePackageVersionForUserUnauthorized from json.
+func (s *PackagesRestorePackageVersionForUserUnauthorized) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PackagesRestorePackageVersionForUserUnauthorized to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = PackagesRestorePackageVersionForUserUnauthorized(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PackagesRestorePackageVersionForUserUnauthorized) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PackagesRestorePackageVersionForUserUnauthorized) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

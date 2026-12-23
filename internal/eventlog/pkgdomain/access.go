@@ -211,7 +211,7 @@ func (d *Domain) access(login string, n Name, p *pkg) Access {
 
 // require is whether the event's actor has the role on a package.
 func (d *Domain) require(ev eventlog.Event, n Name, p *pkg, need Role) error {
-	role := d.RoleOf(ev.Actor, n)
+	role := d.access(ev.Actor, n, p).Role()
 	if d.org.IsBot(ev.Actor) {
 		var err error
 		if role, err = d.botRole(ev, n, p, need); err != nil {

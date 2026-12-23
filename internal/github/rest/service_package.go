@@ -17,7 +17,7 @@ import (
 // Packages (card 206): list, get, list versions and get a version, each for an
 // organisation, a user and the caller, in both versions of the API. What each
 // answers, to whom and how sure that is are in docs/packages.md ("Over REST").
-// None was captured.
+// None was captured. Deleting and restoring are in service_package_write.go.
 
 // Path segments and query values of the packages operations.
 const (
@@ -81,15 +81,15 @@ func packagesPath(kind, login string) string {
 	return "/users/" + login + pathPackages
 }
 
-// packageAccess finds the owner for a caller whose credential may read packages
-// at all: 401 with none, the integration 403 to an App and 403 without the
-// scope, before the type, the owner or the package is looked at, so that a
+// packageAccess finds the owner for a caller whose credential may do the action
+// to packages at all: 401 with none, the integration 403 to an App and 403 without its
+// scopes, before the type, the owner or the package is looked at, so that a
 // refusal says nothing of them.
-func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageOwner, kind, scopeMessage string) (ownerPaths, error) {
+func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageOwner, kind string, a pkgproj.Action, scopeMessage string) (ownerPaths, error) {
 	if s.packages == nil {
 		return ownerPaths{}, x.notImplemented("packages, without WithPackages")
 	}
-	switch err := pkgproj.Allows(x.cred, pkgproj.ViaREST, pkgproj.Pull); {
+	switch err := pkgproj.Allows(x.cred, pkgproj.ViaREST, a); {
 	case errors.Is(err, pkgproj.ErrAnonymous):
 		return ownerPaths{}, x.requireAuth("", genericDocs)
 	case errors.Is(err, pkgproj.ErrIntegration):
@@ -123,7 +123,7 @@ func packageError(x *exchange, err error) error {
 // listPackages is a page of an account's packages.
 func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, visibility, perPage, pageNo string) ([]oas.Package, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, kind, msgListPackages)
+	o, err := s.packageAccess(ctx, x, owner, kind, pkgproj.Pull, msgListPackages)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, vi
 // getPackage is one package.
 func (s *service) getPackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string) (*oas.Package, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func queryVersionPage(ctx context.Context) versionPage {
 // listVersions is a page of a package's versions.
 func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, q versionPage) ([]oas.PackageVersion, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
@@ -200,16 +200,25 @@ func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas
 		return nil, err
 	}
 	n := containerPackage(o, name)
-	page, err := s.packages.Versions(ctx, v, n, p.args())
+	role, err := s.packages.Role(ctx, v, n)
 	if err != nil {
 		return nil, packageError(x, err)
 	}
-	switch q.state {
-	case "", stateActive:
-	case stateDeleted:
-		return []oas.PackageVersion{}, nil // nothing can delete one yet: card 208
-	default:
+	versions := s.packages.Versions
+	switch {
+	case role == pkgdomain.RoleNone:
+		return nil, x.notFound()
+	case q.state == "", q.state == stateActive:
+	case q.state != stateDeleted:
 		return nil, x.notImplemented(fmt.Sprintf("package versions in state %q", q.state))
+	case !role.AtLeast(pkgdomain.RoleAdmin):
+		return nil, x.notImplemented("the deleted versions of a package, to somebody who can't restore them (K33 in docs/packages.md)")
+	default:
+		versions = s.packages.DeletedVersions
+	}
+	page, err := versions(ctx, v, n, p.args())
+	if err != nil {
+		return nil, packageError(x, err)
 	}
 	objs := make([]*obj, len(page.Items))
 	for i, item := range page.Items {
@@ -222,12 +231,17 @@ func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas
 // getVersion is one version of a package.
 func (s *service) getVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) (*oas.PackageVersion, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
 	n := containerPackage(o, name)
 	pv, err := s.packages.VersionByID(ctx, v, n, int64(id))
+	if errors.Is(err, pkgproj.ErrNotFound) {
+		if gone, err := s.packages.DeletedVersionByID(ctx, v, n, int64(id)); err == nil && gone.Restorable {
+			return nil, x.notImplemented("a deleted version by its ID (K33 in docs/packages.md)")
+		}
+	}
 	if err != nil {
 		return nil, packageError(x, err)
 	}
@@ -275,7 +289,8 @@ func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o 
 }
 
 // versionObj is a version of the package n. description and license are only
-// there when it was published with them, as in GitHub's examples.
+// there when it was published with them, as in GitHub's examples, and deleted_at
+// when it is deleted.
 func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgproj.Version) *obj {
 	path := packagePath(n)
 	b := newObj().
@@ -286,6 +301,9 @@ func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgproj.Version
 		b.set("license", *pv.License)
 	}
 	b.set("created_at", timestamp(pv.CreatedAt)).set("updated_at", timestamp(pv.UpdatedAt))
+	if pv.DeletedAt != nil {
+		b.set("deleted_at", timestamp(*pv.DeletedAt))
+	}
 	if pv.Description != nil {
 		b.set("description", *pv.Description)
 	}

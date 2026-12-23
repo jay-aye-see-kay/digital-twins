@@ -14992,6 +14992,628 @@ func (s *Server) handleOrgsUpdateMembershipForAuthenticatedUserRequest(args [1]s
 	}
 }
 
+// handlePackagesDeletePackageForAuthenticatedUserRequest handles packages/delete-package-for-authenticated-user operation.
+//
+// Deletes a package owned by the authenticated user. You cannot delete a public package if any version
+// of the package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// DELETE /user/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesDeletePackageForAuthenticatedUserRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageForAuthenticatedUserOperation,
+			ID:   "packages/delete-package-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesDeletePackageForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageForAuthenticatedUserOperation,
+			OperationSummary: "Delete a package for the authenticated user",
+			OperationID:      "packages/delete-package-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageForAuthenticatedUserParams
+			Response = PackagesDeletePackageForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesDeletePackageForOrgRequest handles packages/delete-package-for-org operation.
+//
+// Deletes an entire package in an organization. You cannot delete a public package if any version of
+// the package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /orgs/{org}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesDeletePackageForOrgRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageForOrgOperation,
+			ID:   "packages/delete-package-for-org",
+		}
+	)
+	params, err := decodePackagesDeletePackageForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageForOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageForOrgOperation,
+			OperationSummary: "Delete a package for an organization",
+			OperationID:      "packages/delete-package-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageForOrgParams
+			Response = PackagesDeletePackageForOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageForOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesDeletePackageForUserRequest handles packages/delete-package-for-user operation.
+//
+// Deletes an entire package for a user. You cannot delete a public package if any version of the
+// package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /users/{username}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesDeletePackageForUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageForUserOperation,
+			ID:   "packages/delete-package-for-user",
+		}
+	)
+	params, err := decodePackagesDeletePackageForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageForUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageForUserOperation,
+			OperationSummary: "Delete a package for a user",
+			OperationID:      "packages/delete-package-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageForUserParams
+			Response = PackagesDeletePackageForUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesDeletePackageVersionForAuthenticatedUserRequest handles packages/delete-package-version-for-authenticated-user operation.
+//
+// Deletes a specific package version for a package owned by the authenticated user. If the package is
+// public and the package version has more than 5,000 downloads, you cannot delete the package version.
+// In this scenario, contact GitHub support for further assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// DELETE /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesDeletePackageVersionForAuthenticatedUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageVersionForAuthenticatedUserOperation,
+			ID:   "packages/delete-package-version-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesDeletePackageVersionForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageVersionForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageVersionForAuthenticatedUserOperation,
+			OperationSummary: "Delete a package version for the authenticated user",
+			OperationID:      "packages/delete-package-version-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageVersionForAuthenticatedUserParams
+			Response = PackagesDeletePackageVersionForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageVersionForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageVersionForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageVersionForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageVersionForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesDeletePackageVersionForOrgRequest handles packages/delete-package-version-for-org operation.
+//
+// Deletes a specific package version in an organization. If the package is public and the package
+// version has more than 5,000 downloads, you cannot delete the package version. In this scenario,
+// contact GitHub support for further assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesDeletePackageVersionForOrgRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageVersionForOrgOperation,
+			ID:   "packages/delete-package-version-for-org",
+		}
+	)
+	params, err := decodePackagesDeletePackageVersionForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageVersionForOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageVersionForOrgOperation,
+			OperationSummary: "Delete package version for an organization",
+			OperationID:      "packages/delete-package-version-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageVersionForOrgParams
+			Response = PackagesDeletePackageVersionForOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageVersionForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageVersionForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageVersionForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageVersionForOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesDeletePackageVersionForUserRequest handles packages/delete-package-version-for-user operation.
+//
+// Deletes a specific package version for a user. If the package is public and the package version has
+// more than 5,000 downloads, you cannot delete the package version. In this scenario, contact GitHub
+// support for further assistance.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesDeletePackageVersionForUserRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesDeletePackageVersionForUserOperation,
+			ID:   "packages/delete-package-version-for-user",
+		}
+	)
+	params, err := decodePackagesDeletePackageVersionForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesDeletePackageVersionForUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesDeletePackageVersionForUserOperation,
+			OperationSummary: "Delete package version for a user",
+			OperationID:      "packages/delete-package-version-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesDeletePackageVersionForUserParams
+			Response = PackagesDeletePackageVersionForUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesDeletePackageVersionForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesDeletePackageVersionForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesDeletePackageVersionForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesDeletePackageVersionForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRequest handles packages/get-all-package-versions-for-package-owned-by-authenticated-user operation.
 //
 // Lists package versions for a package owned by the authenticated user.
@@ -16192,6 +16814,674 @@ func (s *Server) handlePackagesListPackagesForUserRequest(args [1]string, argsEs
 	}
 
 	if err := encodePackagesListPackagesForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageForAuthenticatedUserRequest handles packages/restore-package-for-authenticated-user operation.
+//
+// Restores a package owned by the authenticated user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// POST /user/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesRestorePackageForAuthenticatedUserRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageForAuthenticatedUserOperation,
+			ID:   "packages/restore-package-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesRestorePackageForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageForAuthenticatedUserOperation,
+			OperationSummary: "Restore a package for the authenticated user",
+			OperationID:      "packages/restore-package-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "token",
+					In:   "query",
+				}: params.Token,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageForAuthenticatedUserParams
+			Response = PackagesRestorePackageForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageForOrgRequest handles packages/restore-package-for-org operation.
+//
+// Restores an entire package in an organization.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /orgs/{org}/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesRestorePackageForOrgRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageForOrgOperation,
+			ID:   "packages/restore-package-for-org",
+		}
+	)
+	params, err := decodePackagesRestorePackageForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageForOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageForOrgOperation,
+			OperationSummary: "Restore a package for an organization",
+			OperationID:      "packages/restore-package-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "token",
+					In:   "query",
+				}: params.Token,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageForOrgParams
+			Response = PackagesRestorePackageForOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageForOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageForUserRequest handles packages/restore-package-for-user operation.
+//
+// Restores an entire package for a user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /users/{username}/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesRestorePackageForUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageForUserOperation,
+			ID:   "packages/restore-package-for-user",
+		}
+	)
+	params, err := decodePackagesRestorePackageForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageForUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageForUserOperation,
+			OperationSummary: "Restore a package for a user",
+			OperationID:      "packages/restore-package-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+				{
+					Name: "token",
+					In:   "query",
+				}: params.Token,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageForUserParams
+			Response = PackagesRestorePackageForUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageVersionForAuthenticatedUserRequest handles packages/restore-package-version-for-authenticated-user operation.
+//
+// Restores a package version owned by the authenticated user.
+//
+// You can restore a deleted package version under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// POST /user/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesRestorePackageVersionForAuthenticatedUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageVersionForAuthenticatedUserOperation,
+			ID:   "packages/restore-package-version-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesRestorePackageVersionForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageVersionForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageVersionForAuthenticatedUserOperation,
+			OperationSummary: "Restore a package version for the authenticated user",
+			OperationID:      "packages/restore-package-version-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageVersionForAuthenticatedUserParams
+			Response = PackagesRestorePackageVersionForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageVersionForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageVersionForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageVersionForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageVersionForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageVersionForOrgRequest handles packages/restore-package-version-for-org operation.
+//
+// Restores a specific package version in an organization.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesRestorePackageVersionForOrgRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageVersionForOrgOperation,
+			ID:   "packages/restore-package-version-for-org",
+		}
+	)
+	params, err := decodePackagesRestorePackageVersionForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageVersionForOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageVersionForOrgOperation,
+			OperationSummary: "Restore package version for an organization",
+			OperationID:      "packages/restore-package-version-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageVersionForOrgParams
+			Response = PackagesRestorePackageVersionForOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageVersionForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageVersionForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageVersionForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageVersionForOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesRestorePackageVersionForUserRequest handles packages/restore-package-version-for-user operation.
+//
+// Restores a specific package version for a user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (s *Server) handlePackagesRestorePackageVersionForUserRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesRestorePackageVersionForUserOperation,
+			ID:   "packages/restore-package-version-for-user",
+		}
+	)
+	params, err := decodePackagesRestorePackageVersionForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesRestorePackageVersionForUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesRestorePackageVersionForUserOperation,
+			OperationSummary: "Restore package version for a user",
+			OperationID:      "packages/restore-package-version-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesRestorePackageVersionForUserParams
+			Response = PackagesRestorePackageVersionForUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesRestorePackageVersionForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesRestorePackageVersionForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesRestorePackageVersionForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesRestorePackageVersionForUserResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

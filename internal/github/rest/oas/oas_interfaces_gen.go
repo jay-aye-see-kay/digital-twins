@@ -433,6 +433,30 @@ type OrgsUpdateRes interface {
 	orgsUpdateRes()
 }
 
+type PackagesDeletePackageForAuthenticatedUserRes interface {
+	packagesDeletePackageForAuthenticatedUserRes()
+}
+
+type PackagesDeletePackageForOrgRes interface {
+	packagesDeletePackageForOrgRes()
+}
+
+type PackagesDeletePackageForUserRes interface {
+	packagesDeletePackageForUserRes()
+}
+
+type PackagesDeletePackageVersionForAuthenticatedUserRes interface {
+	packagesDeletePackageVersionForAuthenticatedUserRes()
+}
+
+type PackagesDeletePackageVersionForOrgRes interface {
+	packagesDeletePackageVersionForOrgRes()
+}
+
+type PackagesDeletePackageVersionForUserRes interface {
+	packagesDeletePackageVersionForUserRes()
+}
+
 type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes interface {
 	packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes()
 }
@@ -455,6 +479,30 @@ type PackagesListPackagesForOrganizationRes interface {
 
 type PackagesListPackagesForUserRes interface {
 	packagesListPackagesForUserRes()
+}
+
+type PackagesRestorePackageForAuthenticatedUserRes interface {
+	packagesRestorePackageForAuthenticatedUserRes()
+}
+
+type PackagesRestorePackageForOrgRes interface {
+	packagesRestorePackageForOrgRes()
+}
+
+type PackagesRestorePackageForUserRes interface {
+	packagesRestorePackageForUserRes()
+}
+
+type PackagesRestorePackageVersionForAuthenticatedUserRes interface {
+	packagesRestorePackageVersionForAuthenticatedUserRes()
+}
+
+type PackagesRestorePackageVersionForOrgRes interface {
+	packagesRestorePackageVersionForOrgRes()
+}
+
+type PackagesRestorePackageVersionForUserRes interface {
+	packagesRestorePackageVersionForUserRes()
 }
 
 type PullsCheckIfMergedRes interface {

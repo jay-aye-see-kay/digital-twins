@@ -141,7 +141,8 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	// name gets its own here.
 	params := strings.NewReplacer("{org}", "acme", "{owner}", "acme", "{repo}", "api", "{username}", "dave",
 		"{invitation_id}", "1", "{installation_id}", "1", "{key_id}", "1", "{ssh_signing_key_id}", "1",
-		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1", "{check_run_id}", "1")
+		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1", "{check_run_id}", "1",
+		"{package_type}", "container", "{package_name}", "cli", "{package_version_id}", "1")
 	n := 0
 	for i, op := range operations {
 		if !op.generated || op.method == http.MethodGet || op.method == http.MethodHead {

@@ -40,7 +40,7 @@ var _ projection.Module = (*Module)(nil)
 // the log's domains check against. It panics on features that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
 func New(blobs blob.Source) *Module {
-	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), linkFeature(), accessFeature()})
+	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), linkFeature(), accessFeature(), deleteFeature()})
 	if err != nil {
 		panic(fmt.Errorf("pkgproj: %w", err))
 	}
@@ -122,9 +122,9 @@ func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, er
 	return n, nil
 }
 
-// packageIDOf finds a package by packageArgs.
+// packageIDOf finds a package that isn't deleted by packageArgs.
 const packageIDOf = `(SELECT p.id FROM packages p JOIN actors o ON o.id = p.owner_id
-	WHERE o.login_key = ? AND p.type = ? AND p.name = ?)`
+	WHERE o.login_key = ? AND p.type = ? AND p.name = ? AND p.deleted_at IS NULL)`
 
 func packageArgs(n pkgdomain.Name) []any {
 	return []any{orgdomain.Fold(n.Owner), string(n.Kind), n.Name}

@@ -88,13 +88,13 @@ func str(rows *sql.Rows) (string, error) {
 	return s, rows.Scan(&s) //nolint:wrapcheck // a test
 }
 
-func (a *accessWorld) query(query string, args ...any) []string {
+func (a *accessWorld) query(query string) []string {
 	a.t.Helper()
 	db, err := a.proj.Read(a.t.Context())
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	out, err := projection.QueryAll(a.t.Context(), db, str, query, args...)
+	out, err := projection.QueryAll(a.t.Context(), db, str, query)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -104,10 +104,10 @@ func (a *accessWorld) query(query string, args ...any) []string {
 func (a *accessWorld) checkAgreement(when string) {
 	a.t.Helper()
 	got := a.query(`SELECT u.login || ' ' || o.login || '/' || p.name || ' ' || r.role FROM package_roles r
-		JOIN packages p ON p.id = r.package_id JOIN actors o ON o.id = p.owner_id JOIN actors u ON u.id = r.user_id`)
+		JOIN packages p ON p.id = r.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id JOIN actors u ON u.id = r.user_id`)
 	var want []string
 	users := a.query(`SELECT login FROM actors WHERE kind = 'User'`)
-	for _, name := range a.query(`SELECT o.login || '/' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id`) {
+	for _, name := range a.query(`SELECT o.login || '/' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id WHERE p.deleted_at IS NULL`) {
 		n := mustName(a.t, name)
 		for _, u := range users {
 			if role := a.pkgs.RoleOf(u, n); role != pkgdomain.RoleNone {
@@ -119,6 +119,29 @@ func (a *accessWorld) checkAgreement(when string) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		a.t.Fatalf("after %s: the projection has\n%s\nthe domain\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	a.checkDeletes(when, users)
+}
+
+// checkDeletes is that the domain and Authorise agree on who may delete, and
+// restore, each package there is or was.
+func (a *accessWorld) checkDeletes(when string, users []string) {
+	a.t.Helper()
+	kind := pkgdomain.Container
+	for _, name := range a.query(`SELECT DISTINCT o.login || '/' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id`) {
+		for _, u := range users {
+			for act, p := range map[pkgproj.Action]eventlog.Payload{
+				pkgproj.Delete:         pkgdomain.PackageDeleted{Kind: kind, Package: name},
+				pkgproj.RestorePackage: pkgdomain.PackageRestored{Kind: kind, Package: name},
+			} {
+				domain := a.pkgs.Check(eventlog.Event{Seq: 1 << 40, At: a.now, Actor: u, Payload: p})
+				may := domain == nil || errors.Is(domain, pkgdomain.ErrDeclined)
+				cred := orgproj.Credential{Viewer: orgproj.Viewer(u), OAuth: true, Scopes: []string{"delete:packages", "write:packages"}}
+				if err := a.reader.Authorise(a.t.Context(), cred, pkgproj.ViaREST, act, mustName(a.t, name)); (err == nil) != may {
+					a.t.Fatalf("after %s: %s, %T of %s: %v, and the domain says %v", when, u, p, name, err, domain)
+				}
+			}
+		}
 	}
 }
 

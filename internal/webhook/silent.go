@@ -155,12 +155,17 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			pkgdomain.TypePackageAccessRemoved,
 			pkgdomain.TypePackageInheritanceChanged,
 			pkgdomain.TypeOrgPackageSettingsChanged,
+			pkgdomain.TypePackageDeleted, // a package is only `published` or `updated`
+			pkgdomain.TypePackageRestored,
+			pkgdomain.TypePackageVersionDeleted,
+			pkgdomain.TypePackageVersionRestored,
 		}},
 		{"the harness's own, nothing on GitHub", []eventlog.Type{
 			faultdomain.TypeFaultScripted,
 			faultdomain.TypeFaultsCleared,
 			consistdomain.TypeConsistencySet,
 			orgdomain.TypeInvitationLimitsSet,
+			pkgdomain.TypePackageDownloadsRecorded,
 		}},
 		{"what an App answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
 			hookdomain.TypeDeliveryAttempted,

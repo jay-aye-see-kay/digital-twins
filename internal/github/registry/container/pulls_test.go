@@ -450,7 +450,7 @@ func TestLookingBeforeAPush(t *testing.T) {
 	}
 }
 
-// A pull that has begun ends well, though the package is made private and the
+// A pull that has begun ends well, though the package is deleted and the
 // layer's file is taken away, which is more than a delete does. The layer is far
 // more than the sockets hold, so the server is still in the middle of it.
 func TestAPullOutlivesItsPackage(t *testing.T) {
@@ -481,7 +481,7 @@ func TestAPullOutlivesItsPackage(t *testing.T) {
 	}
 	ticketed := f.noRedirect(http.MethodGet, path, bearer).header.Get("Location")
 
-	f.do(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: world.PackageHandbook, Visibility: pkgdomain.Private})
+	f.do(world.Owner, pkgdomain.PackageDeleted{Kind: pkgdomain.Container, Package: world.PackageHandbook})
 	if a := f.noRedirect(http.MethodGet, path, bearer); a.status != http.StatusForbidden || a.body != saysDenied {
 		t.Errorf("a pull that begins now: %s", a)
 	}
