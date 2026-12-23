@@ -24,6 +24,7 @@ type Domain struct {
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
+	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
 	hasBranch     func(repo, branch string) bool        // KnowBranches
 	hasRules      func(repo string) bool                // KnowRules
 	linear        func(repo string) bool                // KnowRules
@@ -254,6 +255,7 @@ func New() *Domain {
 		subscriptions: map[starKey]Subscription{},
 		revoked:       map[string]bool{},
 		primaries:     map[string]string{},
+		verified:      map[string]map[string]bool{},
 		issueTypes:    map[int64]*issueType{},
 	}
 }

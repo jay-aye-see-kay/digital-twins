@@ -180,6 +180,9 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	if errors.Is(err, prdomain.ErrAppPermission) {
 		return eventlog.Event{}, x.bot() // whatever the operation says of a person
 	}
+	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
+		return eventlog.Event{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
+	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("write: %w", err)
@@ -244,6 +247,8 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 			return evs, -1, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(ps), err)
 		case errors.Is(err, prdomain.ErrAppPermission):
 			return nil, -1, x.bot()
+		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
+			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandEvent
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}

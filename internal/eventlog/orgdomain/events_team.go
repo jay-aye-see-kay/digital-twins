@@ -110,6 +110,8 @@ type team struct {
 	parent  *team
 	members map[string]TeamRole  // by lowercase login
 	repos   map[int64]Permission // by repository ID, so a deleted name reused is a new repository
+	// assigns says review assignment is on (TeamReviewAssignmentChanged).
+	assigns bool
 }
 
 func teamKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }

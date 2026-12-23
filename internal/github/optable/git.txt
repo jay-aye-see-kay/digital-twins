@@ -83,3 +83,8 @@ repos/get-hash-algorithm    | repo              | - | metadata=read
 repos/create-fork           | ""                | - | administration=write,contents=read | unmodelled | repo_forked
 repos/create-using-template | public_repo, repo | - | administration=write,contents=read | unmodelled | repo_generated
 search/commits              | ""                | - | permissionless
+
+# The CODEOWNERS file's errors (card 178)
+# Scopes: believed, not captured: repo, as the contents read of the file sends.
+# Permissions: GitHub's App permissions page, contents.
+repos/codeowners-errors | repo | - | contents=read

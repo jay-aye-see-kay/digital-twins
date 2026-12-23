@@ -261,7 +261,9 @@ with one `remote: error:` line per violation (I), and GitHub's reason beside the
 
 ## CODEOWNERS
 
-**The file** (D _codeowners_): the first found of `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`, at the tip of the pull request's **base branch**. Over 3 MB it isn't loaded. Code owners need the same plan as protection.
+All of this is believed: no capture has such a file. The parser and the matcher are [`internal/codeowners`](../internal/codeowners/codeowners.go), which knows no repositories. Who owns a path, and who of them counts, is one function for the domain and the projection: `prdomain.LoadCodeOwners`, then [`CodeOwners.Of`](../internal/eventlog/prdomain/codeowners.go).
+
+**The file** (D _codeowners_): the first found of `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`, at the tip of the pull request's **base branch**. One of 3 MB or more "won't be loaded", and owns nothing. Code owners need the same plan as protection: on a private repository of a Free organisation the file has no effect.
 
 **A line** is a pattern, then owners separated by spaces; `#` starts a comment, also after a pattern. An invalid line is skipped and the rest hold. Owners are `@login`, `@org/team` or an email.
 
@@ -279,13 +281,26 @@ with one `remote: error:` line per violation (I), and GitHub's reason beside the
 
 A renamed file is matched by its new name; whether the old one counts too is B17.
 
-**Who counts.** A user with write on the repository, by their own access; a team that is visible and has write on the repository itself, even if its members have it elsewhere (D). Anyone else is an unknown owner: an error for that line's owner, and not assigned. A line keeps its other owners. An App's bot as an owner is refused by name (B18).
+**Who counts.** A user with write on the repository, from any source; a team of the repository's organisation that is visible and has write on the repository itself (or by a parent team), even if its members have it elsewhere (D). An email is a user's if it is their noreply address or one they verified: the docs have the owner found by it "just like we do for commit author emails" (B41). Anyone else is an unknown owner: an error for that line's owner, and not assigned. A line keeps its other owners. An App's bot as an owner is refused by name (B18).
 
-**Review requests** (D). When a pull request that isn't a draft is opened, the owners of the files it changes are asked to review; for a draft, when it is marked ready (the docs say "notified", I): `ReviewRequest.asCodeOwner` is true, and a team is asked as a team. The author isn't asked. It is an effect of the opening, computed in its tick, never a `review_requested` event. A push that touches a file with new owners, and a base change that brings another file in, would ask or not ask we don't know whom: refused by name (B19). A team with review assignment on is refused by name.
+**Review requests.** "Code owners are automatically requested for review when someone opens a pull request that modifies code that they own", and for a draft when it is marked ready (D: "notified", taken as asked, I). It is an effect of `pr_opened` or `pr_ready_for_review`, computed in its tick, never a `pr_review_requested` event:
+
+- The owners of every changed file are asked, users and then teams, each in the order the files by path name them (B42), a team as a team. The author isn't asked, nor someone who is asked already.
+- `ReviewRequest.asCodeOwner` is true, until someone asks the same owner by hand. The timeline's `review_requested` is by whoever opened the pull request, or marked it ready. `updatedAt` is the cause's own.
+- An App is told of each ([webhooks](webhooks.md#events)).
+
+Refused by name (`ErrOwnersUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` over GraphQL), from every source:
+
+- a push, a base change or a reopening after which an open pull request that isn't a draft changes files of an owner it never asked (B19);
+- marking ready a draft one of whose owners was asked before and no longer is, or has reviewed it (B40);
+- a file that has an App's bot as an owner of a changed file (B18), or a team with review assignment on;
+- a file that is a symlink or a submodule, or whose repository's plan isn't known.
+
+The base branch moving, to a new CODEOWNERS file too, asks nobody (B43).
 
 **"Require review from code owners"** (D _about_): for each changed file that has owners, at least one approval that counts must be from one of them: the user, or a member of the team. Any one owner is enough for a file; one approval may cover many. A file whose only owner is the author can never pass, but for a bypass (the literal reading).
 
-**`GET /codeowners/errors`** (D spec; `contents:read`): `errors[]` of `line`, `column`, `source`, `kind`, `suggestion`, `message`, `path`, for the file at `ref` (default branch if left out), 404 without a file. The spec's examples give two kinds, `Invalid pattern` and `Invalid owner`, with their `message` layout. `Unknown owner` is a third (W).
+**`GET /codeowners/errors`** (D spec; `contents:read`): `errors[]` of `line`, `column`, `source`, `kind`, `suggestion`, `message`, `path`, for the file at `ref` (default branch if left out), 404 without a file. The spec's examples give two kinds, `Invalid pattern` and `Invalid owner`, with their `message` layout. `Unknown owner`, one who doesn't count, is a third (W: [people](https://github.com/corona-warn-app/cwa-documentation/issues/911) [quote](https://github.com/SO4-Markets/so4-oracle/issues/999) [it](https://github.com/AgroTrades-CO/agrotrades/pull/40)). They are in the order of the lines. A file that has no effect is refused by name (B44). GraphQL's `Repository.codeowners` isn't served.
 
 ## Reading and writing rules
 
@@ -419,7 +434,8 @@ What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and 
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
 | [176](../tasks/done/176-graphql-protection-reads.md) | **Built**: GraphQL's reads, `refUpdateRule` included |
 | [177](../tasks/done/177-graphql-protection-mutations.md) | **Built**: GraphQL's mutations |
-| [178](../tasks/ready/178-codeowners-review-requests.md), [179](../tasks/ready/179-strict-review-rules.md) | CODEOWNERS; code owner approval, last push, dismissers |
+| [178](../tasks/done/178-codeowners-review-requests.md) | **Built**: CODEOWNERS, its errors and the reviews it asks for |
+| [179](../tasks/ready/179-strict-review-rules.md) | code owner approval, last push, dismissers |
 
 ## Open questions
 
@@ -444,8 +460,8 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B15 | The status and words of a refused `POST /merges`, `update-branch` and `POST /git/refs` | refused by name |
 | B16 | A push of several refs of which one is protected | none is taken |
 | B17 | A renamed file's old name in CODEOWNERS matching | the new name only |
-| B18 | An App's bot as a code owner | refused by name |
-| B19 | Do later pushes and base changes ask new owners? | refused by name when there would be one |
+| B18 | An App's bot as a code owner | refused by name, when a changed file is its |
+| B19 | Do later pushes, base changes and reopenings ask new owners? | refused by name when there would be one |
 | B20 | A writer's `PUT`: 403 or 404? | 403 where the repository is visible |
 | B21 | Which settings a `PUT` leaves alone; a GraphQL rule with reviews on and no count | as above |
 | B22 | How recent is "recently provided", which App when several did, and does an App's commit status count? | refused by name, but for one App's run within 7 days |
@@ -457,6 +473,12 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B28 | What `branchProtectionRules`, `branchProtectionRule` and `node(id:)` show someone who isn't an admin: the rule, null, or an error. That `refUpdateRule` exists for them suggests less than the whole | the whole rule, its lists included |
 | B29 | What the mutations answer to a pattern no branch can have, a count outside 0 to 6, a blank context, an archived repository and a plan without protection; what `requiresApprovingReviews` reads with a count of 0 | refused by name, the plan as `FORBIDDEN`; true |
 | B30 | A mutation that sends a setting of a part that is off, such as a count without `requiresApprovingReviews`: kept, dropped, or the part turned on? | refused by name, unless sent as off |
+| B40 | Does marking a draft ready ask an owner who was asked and withdrawn, or who reviewed the draft? | refused by name |
+| B41 | Which addresses name an owner: any verified one, or only a public one? What does the error of an unknown address suggest? | noreply and verified; `suggestion` is null |
+| B42 | The order owners are asked in | users, then teams, by path |
+| B43 | Does a CODEOWNERS file that changes on the base ask the owners of open pull requests? | no |
+| B44 | `codeowners/errors` for a file that has no effect: 3 MB or more, or no plan for it | refused by name |
+| B45 | In an error, is `column` counted in characters or bytes, and what does a tab count? Is one owner unknown on two lines two errors? | characters, a tab one; yes |
 
 **Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 

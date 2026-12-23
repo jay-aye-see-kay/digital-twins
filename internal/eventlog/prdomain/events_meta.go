@@ -31,11 +31,19 @@ func (p PRReadyForReview) check(d *Domain, ev eventlog.Event) error {
 	if !pr.draft {
 		return fmt.Errorf("%w: #%d is not a draft", eventlog.ErrInvalid, p.Number)
 	}
-	return nil
+	owners, err := d.readyOwners(a.rs, pr)
+	if err == nil && len(owners) > 0 && pr.state != Open {
+		return unmodelledOwners("#%d marked ready for review while %s", p.Number, pr.state)
+	}
+	return err
 }
 
 func (p PRReadyForReview) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].draft = false
+	rs := d.state(p.Repo)
+	pr := rs.prs[p.Number]
+	pr.draft = false
+	owners, _ := d.readyOwners(rs, pr) // Check passed, so they are known
+	pr.ask(owners)
 }
 
 // PRConvertedToDraft is the author, or someone with write, converting a pull
@@ -136,9 +144,12 @@ func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
 	if p.Team != "" {
 		id, _ := d.teamOf(p.Repo, p.Team)
 		pr.requestedTeams[id] = true
+		pr.askedBySomeone(ownerKey{id, true})
 		return
 	}
 	pr.requested[fold(p.Reviewer)] = true
+	id, _ := d.org.UserID(p.Reviewer)
+	pr.askedBySomeone(ownerKey{id, false})
 }
 
 // oneReviewer refuses a review request, or its removal, naming both a user

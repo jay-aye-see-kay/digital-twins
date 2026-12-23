@@ -482,7 +482,7 @@ func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int6
 	if err != nil {
 		return planError(err)
 	}
-	return d.checkUpdate(ev, a, store, p.Branch, commits[len(commits)-1].SHA, commits...)
+	return d.checkMove(ev, a, store, p.Branch, commits[len(commits)-1].SHA, commits...)
 }
 
 // checkPushTime is what any push to a repository must meet: not before GitHub

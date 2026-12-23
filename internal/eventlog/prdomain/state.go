@@ -142,9 +142,12 @@ type pull struct {
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
 	requestedTeams map[int64]bool
-	reviews        map[int64]*review
-	reviewCmts     map[int64]*reviewComment
-	threads        map[int64]*thread
+	// everAsked are the users and teams ever asked, and asOwner those whose
+	// last request was made because they own a file (codeowners.go).
+	everAsked, asOwner map[ownerKey]bool
+	reviews            map[int64]*review
+	reviewCmts         map[int64]*reviewComment
+	threads            map[int64]*thread
 }
 
 type issueComment struct {
@@ -562,6 +565,9 @@ type PullInfo struct {
 	Milestone int
 	Assignees []string
 	Requested []string
+	// RequestedTeams are the teams asked, "@slug", and CodeOwners those of
+	// both asked as code owners.
+	RequestedTeams, CodeOwners []string
 	// Commits are the SHAs between the base and the head, oldest first, and
 	// Files the paths changed.
 	Commits []string
@@ -610,6 +616,7 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 			info.Files = append(info.Files, f.Path)
 		}
 	}
+	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
 	info.Decision = d.decision(rs, pr, repo)
 	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
 	// Read with no run stale: a stale run fails where an incomplete one

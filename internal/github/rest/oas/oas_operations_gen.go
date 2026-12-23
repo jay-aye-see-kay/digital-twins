@@ -197,6 +197,7 @@ const (
 	ReposAddCollaboratorOperation                               OperationName = "ReposAddCollaborator"
 	ReposAddStatusCheckContextsOperation                        OperationName = "ReposAddStatusCheckContexts"
 	ReposCheckCollaboratorOperation                             OperationName = "ReposCheckCollaborator"
+	ReposCodeownersErrorsOperation                              OperationName = "ReposCodeownersErrors"
 	ReposCompareCommitsOperation                                OperationName = "ReposCompareCommits"
 	ReposCreateCommitSignatureProtectionOperation               OperationName = "ReposCreateCommitSignatureProtection"
 	ReposCreateCommitStatusOperation                            OperationName = "ReposCreateCommitStatus"

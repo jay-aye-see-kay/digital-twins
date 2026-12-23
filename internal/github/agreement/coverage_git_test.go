@@ -22,6 +22,8 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/get-all-status-check-contexts", "a part of repos/get-status-checks-protection; the same test compares the two"},
 	// card 169
 	{"repos/get-admin-branch-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	// card 178
+	{"repos/codeowners-errors", "the CODEOWNERS file's errors: GraphQL's Repository.codeowners isn't served; tested by TestConsumerRoutesReviewsToOwners in internal/server"},
 	// card 174
 	{"repos/get-commit-signature-protection", "a part of repos/get-branch-protection; the same test compares the two"},
 }

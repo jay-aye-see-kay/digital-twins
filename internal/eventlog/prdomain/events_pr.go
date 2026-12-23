@@ -109,7 +109,11 @@ func (p PROpened) check(d *Domain, ev eventlog.Event) error {
 	if mb, _ := both.MergeBase(base.SHA, head.SHA); len(both.Between(mb, head.SHA)) == 0 {
 		return fmt.Errorf("%w: no commits between %s and %s", eventlog.ErrInvalid, p.Base, p.Head)
 	}
-	return a.rs.checkNoOpenPull(p.Base, p.Head, headID, 0)
+	if err := a.rs.checkNoOpenPull(p.Base, p.Head, headID, 0); err != nil {
+		return err
+	}
+	_, err = d.openingOwners(ev, a.rs, both, p, head.SHA)
+	return err
 }
 
 // headRepo is the repository the head branch is in.
@@ -159,7 +163,7 @@ func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	pr := &pull{
 		issue: newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body), draft: p.Draft, base: p.Base, head: p.Head,
 		requested: map[string]bool{}, requestedTeams: map[int64]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
-		threads: map[int64]*thread{},
+		threads: map[int64]*thread{}, everAsked: map[ownerKey]bool{}, asOwner: map[ownerKey]bool{},
 	}
 	pr.pull = pr
 	if p.Cross() {
@@ -171,6 +175,10 @@ func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	rs.issues[rs.nextNumber] = pr.issue
 	rs.prs[rs.nextNumber] = pr
 	rs.nextNumber++
+	if head, _, ok := d.span(rs, pr); ok {
+		owners, _ := d.openingOwners(ev, rs, d.git(rs), p, head) // Check passed, so they are known
+		pr.ask(owners)
+	}
 }
 
 // PREdited is the author, or someone with write, changing a pull request's
@@ -245,7 +253,10 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 			}
 		}
 	}
-	return a.rs.checkNoOpenPull(*p.Base, pr.head, pr.headRepoID, p.Number)
+	if err := a.rs.checkNoOpenPull(*p.Base, pr.head, pr.headRepoID, p.Number); err != nil || pr.draft {
+		return err
+	}
+	return d.checkNoNewOwners(a.rs, g, pr, *p.Base, head)
 }
 
 // ErrBaseChangeUnmodelled is a change of base branch whose effects the twin
@@ -335,10 +346,14 @@ func (p PRReopened) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.headState(pr); pr.cross() && !ok {
 		return fmt.Errorf("%w: #%d's head repository %s was deleted", eventlog.ErrNotAllowed, p.Number, pr.headRepo)
 	}
-	if _, ok := d.liveHead(a.rs, pr); !ok {
+	head, ok := d.liveHead(a.rs, pr)
+	if !ok {
 		return fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, p.Repo)
 	}
-	return a.rs.checkNoOpenPull(pr.base, pr.head, pr.headRepoID, p.Number)
+	if err := a.rs.checkNoOpenPull(pr.base, pr.head, pr.headRepoID, p.Number); err != nil || pr.draft {
+		return err
+	}
+	return d.checkReopenOwners(a.rs, pr, head.SHA)
 }
 
 func (p PRReopened) apply(d *Domain, _ eventlog.Event) {

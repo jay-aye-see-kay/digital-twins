@@ -90,7 +90,7 @@ func registry() []contract { //nolint:funlen // a list, one line each
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp(), wildcardRules())...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp(), wildcardRules(), codeOwners())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -296,6 +296,15 @@ func reviewerApp() []contract {
 		{"Reviewer App: looks again at a new base", "TestReviewerLooksAgainAtANewBase", payloads + "#pull_request", "The same head passes against main and is blocked against a branch without its TODO. No rule: a base change that might dismiss an approval is refused by name." + believed},
 		{"Reviewer App: a push while it reads", "TestReviewerHeadMoves", best, "The head moves between the App's look at it and its reading of the diff: no verdict on the old head, and the new one is reviewed." + believed},
 		{"Reviewer App: beside the twin on a wall clock", "cmd/github-twin:TestReviewerAppOnAWallClock", best + "#respond-within-10-seconds", "The example built and run as a process of its own, answering 202 and working afterwards: blocked, fixed and merged, waited for with the control plane's wait. Believed, no capture. The main path alone."},
+	}
+}
+
+// codeOwners are the reviews a CODEOWNERS file asks for
+// (docs/domain-branch-protection.md#codeowners).
+func codeOwners() []contract {
+	return []contract{
+		{"Reviews routed by CODEOWNERS", "TestConsumerRoutesReviewsToOwners", "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners", "An owner mends the file by its codeowners/errors; a pull request asks a user and a team of the files it changes, over both APIs, and a draft none until it is ready. Believed, no capture: the words of an unknown owner's error are from answers people have quoted. A push that brings in a new owner is refused by name (B19)."},
+		{"App told of the code owners asked", "TestCodeOwnerWebhooks", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request", "One review_requested for each owner, after opened or ready_for_review; a team the App can't see is withheld. Believed, no capture (W70)."},
 	}
 }
 

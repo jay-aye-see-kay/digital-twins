@@ -315,3 +315,6 @@ simple-commit.committer: name email
 check-suite-preference: preferences repository
 check-suite-preference.preferences: auto_trigger_checks
 check-suite-preference.preferences.auto_trigger_checks: app_id setting
+# The CODEOWNERS file's errors (card 178)
+codeowners-errors: errors
+codeowners-errors.errors: line column source kind suggestion message path

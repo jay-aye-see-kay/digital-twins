@@ -76,8 +76,13 @@ func (p UserEmailSet) check(d *Domain, ev eventlog.Event) error {
 
 // apply keeps the user's primary address (card 080: its visibility is set
 // by UserEmailVisibilitySet): a new primary replaces it, and telling it
-// again as not primary leaves the user with none.
+// again as not primary leaves the user with none. It keeps who verified an
+// address too (OwnerByEmail).
 func (p UserEmailSet) apply(d *Domain, _ eventlog.Event) {
+	if d.verified[fold(p.Email)] == nil {
+		d.verified[fold(p.Email)] = map[string]bool{}
+	}
+	d.verified[fold(p.Email)][fold(p.Login)] = p.Verified
 	switch {
 	case p.Primary:
 		d.primaries[fold(p.Login)] = fold(p.Email)

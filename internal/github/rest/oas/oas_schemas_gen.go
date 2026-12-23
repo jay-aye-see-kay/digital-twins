@@ -10208,6 +10208,113 @@ func (s *ChecksUpdateReqStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+// A list of errors found in a repo's CODEOWNERS file.
+// Ref: #/components/schemas/codeowners-errors
+type CodeownersErrors struct {
+	Errors []CodeownersErrorsErrorsItem `json:"errors"`
+}
+
+// GetErrors returns the value of Errors.
+func (s *CodeownersErrors) GetErrors() []CodeownersErrorsErrorsItem {
+	return s.Errors
+}
+
+// SetErrors sets the value of Errors.
+func (s *CodeownersErrors) SetErrors(val []CodeownersErrorsErrorsItem) {
+	s.Errors = val
+}
+
+func (*CodeownersErrors) reposCodeownersErrorsRes() {}
+
+type CodeownersErrorsErrorsItem struct {
+	// The line number where this errors occurs.
+	Line int `json:"line"`
+	// The column number where this errors occurs.
+	Column int `json:"column"`
+	// The contents of the line where the error occurs.
+	Source OptString `json:"source"`
+	// The type of error.
+	Kind string `json:"kind"`
+	// Suggested action to fix the error. This will usually be `null`, but is provided for some common
+	// errors.
+	Suggestion OptNilString `json:"suggestion"`
+	// A human-readable description of the error, combining information from multiple fields, laid out for
+	// display in a monospaced typeface (for example, a command-line setting).
+	Message string `json:"message"`
+	// The path of the file where the error occured.
+	Path string `json:"path"`
+}
+
+// GetLine returns the value of Line.
+func (s *CodeownersErrorsErrorsItem) GetLine() int {
+	return s.Line
+}
+
+// GetColumn returns the value of Column.
+func (s *CodeownersErrorsErrorsItem) GetColumn() int {
+	return s.Column
+}
+
+// GetSource returns the value of Source.
+func (s *CodeownersErrorsErrorsItem) GetSource() OptString {
+	return s.Source
+}
+
+// GetKind returns the value of Kind.
+func (s *CodeownersErrorsErrorsItem) GetKind() string {
+	return s.Kind
+}
+
+// GetSuggestion returns the value of Suggestion.
+func (s *CodeownersErrorsErrorsItem) GetSuggestion() OptNilString {
+	return s.Suggestion
+}
+
+// GetMessage returns the value of Message.
+func (s *CodeownersErrorsErrorsItem) GetMessage() string {
+	return s.Message
+}
+
+// GetPath returns the value of Path.
+func (s *CodeownersErrorsErrorsItem) GetPath() string {
+	return s.Path
+}
+
+// SetLine sets the value of Line.
+func (s *CodeownersErrorsErrorsItem) SetLine(val int) {
+	s.Line = val
+}
+
+// SetColumn sets the value of Column.
+func (s *CodeownersErrorsErrorsItem) SetColumn(val int) {
+	s.Column = val
+}
+
+// SetSource sets the value of Source.
+func (s *CodeownersErrorsErrorsItem) SetSource(val OptString) {
+	s.Source = val
+}
+
+// SetKind sets the value of Kind.
+func (s *CodeownersErrorsErrorsItem) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetSuggestion sets the value of Suggestion.
+func (s *CodeownersErrorsErrorsItem) SetSuggestion(val OptNilString) {
+	s.Suggestion = val
+}
+
+// SetMessage sets the value of Message.
+func (s *CodeownersErrorsErrorsItem) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetPath sets the value of Path.
+func (s *CodeownersErrorsErrorsItem) SetPath(val string) {
+	s.Path = val
+}
+
 // Collaborator.
 // Ref: #/components/schemas/collaborator
 type Collaborator struct {
@@ -54812,6 +54919,11 @@ func (*ReposCheckCollaboratorNoContent) reposCheckCollaboratorRes() {}
 type ReposCheckCollaboratorNotFound struct{}
 
 func (*ReposCheckCollaboratorNotFound) reposCheckCollaboratorRes() {}
+
+// ReposCodeownersErrorsNotFound is response for ReposCodeownersErrors operation.
+type ReposCodeownersErrorsNotFound struct{}
+
+func (*ReposCodeownersErrorsNotFound) reposCodeownersErrorsRes() {}
 
 type ReposCompareCommitsInternalServerError BasicError
 

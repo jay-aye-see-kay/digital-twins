@@ -252,9 +252,8 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 	if !ok {
 		w.t.Fatalf("step %d: domain has no %s#%d", step, repo, number)
 	}
-	const where = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`
 	value := func(col string) string {
-		got := w.strings(`SELECT `+col+where, repo, number)
+		got := w.strings(`SELECT `+col+wherePull, repo, number)
 		if len(got) != 1 {
 			w.t.Fatalf("step %d: %s#%d is not in the projection", step, repo, number)
 		}
@@ -283,6 +282,8 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		{"labels", issueList(`issue_labels x JOIN labels l ON l.id = x.label_id`, `l.name_key`, `l.name_key`), strings.Join(want.Labels, ",")},
 		{"assignees", issueList(`issue_assignees x JOIN actors a ON a.id = x.user_id`, `lower(a.login)`, `lower(a.login)`), strings.Join(want.Assignees, ",")},
 		{"review requests", list(`pull_review_requests x JOIN actors a ON a.id = x.user_id`, `lower(a.login)`, `lower(a.login)`), strings.Join(want.Requested, ",")},
+		{"team review requests", list(`pull_team_review_requests x JOIN teams t ON t.id = x.team_id`, `'@' || t.slug`, `t.slug`), strings.Join(want.RequestedTeams, ",")},
+		{"code owners asked", list(ownersAsked, `x.name`, `x.team, x.name`), strings.Join(want.CodeOwners, ",")},
 		{"commits", list(`pull_commits x`, `x.sha`, `x.pos`), strings.Join(want.Commits, ",")},
 		{"files", list(`pull_files x`, `x.path`, `x.path`), strings.Join(want.Files, ",")},
 		// The merge gate's reading of the reviews is the reviews system's.
@@ -317,6 +318,13 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		}
 	}
 }
+
+// wherePull is one pull request, by its repository and number.
+const wherePull = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`
+
+// ownersAsked are the requests made of code owners, as x.
+const ownersAsked = `(SELECT q.pull_id, 0 AS team, lower(a.login) AS name FROM pull_review_requests q JOIN actors a ON a.id = q.user_id WHERE q.as_code_owner
+	UNION ALL SELECT q.pull_id, 1, '@' || t.slug FROM pull_team_review_requests q JOIN teams t ON t.id = q.team_id WHERE q.as_code_owner) x`
 
 // sameStrings compares two lists, treating nil as empty.
 func sameStrings(a, b []string) bool { return slices.Equal(nonNil(a), nonNil(b)) }

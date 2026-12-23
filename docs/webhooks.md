@@ -289,7 +289,7 @@ An installation event goes to its App whatever that subscribed to.
 | `pull_request` (built) | `opened`, `closed`, `reopened`, `ready_for_review`, `converted_to_draft` | The `pr_*` event. A merge is `closed` with `merged: true`. One reopened with another head is also [W22](#open-questions) |
 |  | `edited` (`changes`) | A `pr_edited`: the old title, body, or base branch and commit, of what really changed. A first body is [W21](#open-questions), an automatic retarget [W7](#open-questions) |
 |  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the projection's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
-|  | `review_requested`, `review_request_removed` | One per reviewer or team. A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |
+|  | `review_requested`, `review_request_removed` | One per reviewer or team, and one per [code owner](domain-branch-protection.md#codeowners) that an opening or a draft made ready asks, after its `opened` or `ready_for_review` ([W70](#open-questions)). A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |
 |  | `labeled`, `unlabeled` | One per label on a pull request. A label deleted from the repository is [W25](#open-questions) |
 | `pull_request_review` (built) | `submitted` | `review_submitted`: a pending review is silent until then. A reply in a thread, or a comment made alone, is a review of its own (W33) |
 |  | `edited` (`changes`) | `review_edited`. A first body is [W21](#open-questions), the same text again [W31](#open-questions) |
@@ -401,6 +401,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W65 | What fills the fields no setting of either API gives? `ignore_approvals_from_contributors`; the approving count of a rule that requires no pull request, once it did (the samples [S12] have false, and 1); `create_protected`, taken to be `block_creations`; and what a team or an App is called in `authorized_actor_names` (the samples have a user's login) | As the samples. A rule that says who may push would be `withheld`, and none can yet |
 | W66 | Whose time zone are a rule's times in? The samples [S12] have milliseconds and an offset, `-04:00`, where REST has UTC | Milliseconds, in Melbourne's zone, as an [invitation's `created_at`](rest-organisation.md) is everywhere |
 | W67 | Is one write one event? In the samples [S12] a rule made on GitHub's page and an edit of it have the same second, as if the page saved it twice | One each |
+| W70 | When an opening asks code owners, does each get a `review_requested`, sent by the author, and does `opened` come first and list them already? GitHub's docs say when owners are asked, and that the action is a review being requested, not how the two meet | Yes to each: the payloads are the pull request as it is after its cause |
 
 ## Sources
 
