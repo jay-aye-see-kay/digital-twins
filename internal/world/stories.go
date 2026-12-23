@@ -20,8 +20,9 @@ var ErrUnknownStory = errors.New("unknown story")
 // of its own in acme (app-writers has a few more), dated after the base world
 // and after every story before it. It puts a consumer at a boundary where
 // syncs break, or, for app-writers and app-reviewer, gives it identities to
-// write with, or, for code-owners, shows it one feature.
-// docs/base-world.md lists them; each has tests through both APIs.
+// write with, or, for code-owners and packages, shows it one feature.
+// docs/base-world.md lists them; each has tests through both APIs,
+// but packages, which neither has yet.
 type Story struct {
 	// Name is how tests, seeds and later cards refer to it: the seed is
 	// stories/<Name>.jsonl.
@@ -63,7 +64,8 @@ func SyncTie() time.Time { return SyncEdge().Add(time.Minute) }
 func BackfillDay() time.Time { return time.Date(2025, time.September, 1, 0, 0, 0, 0, time.UTC) }
 
 // Stories are the boundary stories (card 015), app-writers (card 151),
-// app-reviewer (card 181) and code-owners (card 196), in date order.
+// app-reviewer (card 181), code-owners (card 196) and packages (card 204), in
+// date order.
 func Stories() []Story {
 	return []Story{
 		{"page-edge-pulls", RepoPages, "101 pull requests, one closed: exactly 100 open and 101 in all, the edge of a page of 100 on both APIs", tellPageEdgePulls},
@@ -75,6 +77,7 @@ func Stories() []Story {
 		{StoryAppWriters, RepoShop, "Four Apps that differ in one grant or only in who they are, a person's pull request for them to work on, and repositories out of their reach", tellAppWriters},
 		{StoryAppReviewer, RepoLedger, "An App with a webhook, subscribed to every event it may have, and a private repository with an open pull request for it to review", tellAppReviewer},
 		{StoryCodeOwners, RepoCheckout, "A CODEOWNERS file naming a team, users and nobody, main asking for a code owner's review, and a pull request in each state that makes", tellCodeOwners},
+		{StoryPackages, RepoDepot, "Container packages: one linked to its repository, with tags that moved, one linked to none, a multi-platform one and a user's own", tellPackages},
 	}
 }
 

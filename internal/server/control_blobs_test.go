@@ -130,7 +130,7 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	}
 
 	// Each blob once, where the log first names it, the scheduled event's last.
-	refs := []blob.Ref{first.Manifest, first.Layers[0], first.Layers[1], first.Layers[2], first.Layers[3], second.Manifest, later.Manifest, later.Layers[1]}
+	refs := []blob.Ref{first.Manifest, first.Layers[0], first.Layers[1], first.Layers[2], first.Layers[3], second.Manifest, second.Layers[0], later.Manifest, later.Layers[0], later.Layers[1]}
 	list := make([]string, 0, len(refs))
 	for _, r := range refs {
 		list = append(list, fmt.Sprintf(`{"digest":%q,"size":%d,"inline":%v}`, r.Digest, r.Size, r.Size <= blob.InlineMax))
