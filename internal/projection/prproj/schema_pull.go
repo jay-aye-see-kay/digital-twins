@@ -81,6 +81,14 @@ func pullChildTables() []string {
 		as_code_owner INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, team_id)
 	) STRICT, WITHOUT ROWID`,
+		// The users and teams a CODEOWNERS file ever had the pull request ask
+		// (card 194): it doesn't ask them twice.
+		`CREATE TABLE pull_owners_asked (
+		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
+		owner_id INTEGER NOT NULL,
+		team INTEGER NOT NULL,
+		PRIMARY KEY (pull_id, owner_id, team)
+	) STRICT, WITHOUT ROWID`,
 		// Asynchronous merge requests (REST's merge-async, card 121), by
 		// the UUID from the sequence of the pr_merged that asked: what was
 		// sent, as its result echoes it, and the merge commit it made.

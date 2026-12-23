@@ -2,12 +2,14 @@ package prproj_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -71,13 +73,126 @@ func ownedStory() *story.World {
 	return w
 }
 
+// askedLaterStory is pull requests that come to have owners after they were
+// opened, by each cause that can bring them in, and causes that bring in nobody.
+func askedLaterStory() *story.World { //nolint:funlen // one story
+	w := story.New(start(), story.WithStep(time.Second))
+	for _, u := range []string{"alice", "bob", "carol", "dave"} {
+		w.User(u)
+	}
+	acme := w.Org("acme", "alice")
+	acme.Member("carol")
+	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write).Collaborator("carol", orgdomain.Write)
+	acme.Team("Core").Closed().Member("carol").Repo("acme/api", orgdomain.Write)
+	w.Wait(orgdomain.SetupTime)
+	api := w.Repo("acme/api").By("alice")
+	api.Branch("bare").From("main").Push(story.Commit("Bare").File("bare.txt", "x\n"))
+	api.Branch("main").Push(story.Commit("Owners").File("CODEOWNERS", "*.go @carol\n*.md @acme/core\n*.js @alice\n"))
+	push := func(repo, branch, by string, files ...string) {
+		c := story.Commit("Change " + branch)
+		for _, f := range files {
+			c.File(f, f+" by "+by+"\n")
+		}
+		w.Repo(repo).Branch(branch).By(by).Push(c)
+	}
+	open := func(head, base string) *story.PR {
+		p := api.OpenPR("bob", head).Head(head).Base(base)
+		p.Number()
+		return p
+	}
+
+	// 1 and 2 are from one branch: a push by someone else asks for both.
+	api.Branch("release").From("main").Push(story.Commit("Release").File("RELEASE", "1\n"))
+	api.Branch("feature").From("main").By("bob").Push(story.Commit("Feature").File("a.txt", "a\n"))
+	first := open("feature", "main")
+	open("feature", "release")
+	push("acme/api", "feature", "alice", "a.go", "b.md")
+	// Nobody is asked twice: reviewed, withdrawn, or asked still.
+	first.By("carol").Approve("")
+	w.Do("bob", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 1, Team: "core"})
+	push("acme/api", "feature", "bob", "a.go", "b.md", "c.js")
+
+	// 3 gets a base with a file, by someone else.
+	api.Branch("moved").From("bare").By("bob").Push(story.Commit("Moved").File("m.go", "m\n"))
+	open("moved", "bare").By("alice").Edit(nil, nil, new("main"))
+	// 4 is pushed to while closed, and opened again by someone else.
+	api.Branch("again").From("main").By("bob").Push(story.Commit("Again").File("again.txt", "a\n"))
+	again := open("again", "main").Close()
+	push("acme/api", "again", "bob", "d.md")
+	again.By("alice").Reopen()
+	// 5 is from a fork, asked of someone by hand who took it back.
+	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
+	push("dave/api", "main", "dave", "e.txt")
+	fork := api.OpenPR("dave", "Fork").Head("main").HeadIn("dave/api")
+	fork.Number()
+	fork.By("alice").RequestReview("carol")
+	fork.By("carol").WithdrawReviewRequest("carol")
+	push("dave/api", "main", "dave", "e.go")
+	// 6 has 7 merged into its head.
+	api.Branch("under").From("main").By("bob").Push(story.Commit("Under").File("under.txt", "u\n"))
+	open("under", "main")
+	api.Branch("over").From("under").By("bob").Push(story.Commit("Over").File("over.js", "o\n"))
+	open("over", "under").By("carol").Merge(gitmodel.Squash)
+	return w
+}
+
 func TestCodeOwnersAgree(t *testing.T) {
 	t.Parallel()
-	events, err := ownedStory().Events()
+	for name, tell := range map[string]func() *story.World{"at the opening": ownedStory, "later": askedLaterStory} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			events, err := tell().Events()
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkDomainAgreement(t, events, []string{"acme/api", "dave/api"})
+		})
+	}
+}
+
+// TestOwnersAskedByLaterCauses is who each cause of the story asks, by its own
+// actor, with IDs that are its children, and updated_at no later than the cause.
+func TestOwnersAskedByLaterCauses(t *testing.T) {
+	t.Parallel()
+	events, err := askedLaterStory().Events()
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDomainAgreement(t, events, []string{"acme/api", "dave/api"})
+	want := []string{
+		"commits_pushed by alice: #1 carol, #1 @core, #2 carol, #2 @core",
+		"commits_pushed by bob: #1 alice, #2 alice",
+		"pr_edited by alice: #3 carol",
+		"pr_reopened by alice: #4 @core",
+		"pr_review_requested by alice: #5 carol",
+		"commits_pushed by dave: #5 carol",
+		"pr_opened by bob: #7 alice",
+		"pr_merged by carol: #6 alice",
+	}
+	var got []string
+	w := newTwin(t)
+	w.replay(events, func(_ int, ev eventlog.Event) {
+		told := w.strings(`SELECT '#' || i.number || ' ' || COALESCE((SELECT login FROM actors WHERE id = e.user_id), '@' || (SELECT slug FROM teams WHERE id = e.ref_id))
+			FROM issue_events e JOIN issues i ON i.id = e.issue_id JOIN actors a ON a.id = e.actor_id
+			WHERE e.seq = ? AND e.kind = 'review_requested' AND a.login = ? AND e.created_at = i.updated_at ORDER BY e.id`, ev.Seq, ev.Actor)
+		if len(told) == 0 {
+			return
+		}
+		got = append(got, string(ev.Type())+" by "+ev.Actor+": "+strings.Join(told, ", "))
+		if ev.Type() == "pr_review_requested" {
+			return
+		}
+		requests := w.strings(`SELECT id FROM (SELECT id, as_code_owner FROM pull_review_requests UNION ALL SELECT id, as_code_owner FROM pull_team_review_requests)
+			WHERE as_code_owner AND id BETWEEN ? AND ? ORDER BY id`, ids.Child(ev.Seq, 1), ids.Child(ev.Seq, ids.ChildrenPerSequence-1))
+		for i := range told {
+			if len(requests) != len(told) || requests[i] != strconv.FormatInt(ids.Child(ev.Seq, i+1), 10) {
+				t.Errorf("%s: requests %v for %v", ev.Type(), requests, told)
+				break
+			}
+		}
+	})
+	if !slices.Equal(got, want) {
+		t.Errorf("asked\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }
 
 // TestCodeOwnerRequests is what the projection has of the story's requests

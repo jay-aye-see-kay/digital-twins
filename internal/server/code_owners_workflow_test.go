@@ -4,11 +4,14 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -102,33 +105,32 @@ func TestConsumerRoutesReviewsToOwners(t *testing.T) { //nolint:funlen // one wo
 	if opened["updated_at"] != opened["created_at"] {
 		t.Errorf("created %v, updated %v", opened["created_at"], opened["updated_at"])
 	}
-	checkOwnersAsked(t, alice, opened["number"], []string{"mia as owner", "engineering as owner"}, []string{"alice asks mia", "alice asks engineering"})
+	checkOwnersAsked(t, alice, "acme/api", opened["number"], []string{"mia as owner", "engineering as owner"}, []string{"alice asks mia", "alice asks engineering"})
 	// Someone asked by hand is no owner, and comes after them.
 	alice.object(alice.do(http.MethodPost, fmt.Sprintf("%s/pulls/%v/requested_reviewers", api, opened["number"]), `{"reviewers":["bob"]}`), http.StatusCreated)
-	checkOwnersAsked(t, alice, opened["number"], []string{"mia as owner", "engineering as owner", "bob"}, []string{"alice asks mia", "alice asks engineering", "alice asks bob"})
+	checkOwnersAsked(t, alice, "acme/api", opened["number"], []string{"mia as owner", "engineering as owner", "bob"}, []string{"alice asks mia", "alice asks engineering", "alice asks bob"})
 
-	// A push that brings in nobody new, and one that isn't modelled.
+	// A push that brings in nobody new, and one that does.
 	put(alice, "routed", "cmd/stop.go", "stop\n")
+	checkOwnersAsked(t, alice, "acme/api", opened["number"], []string{"mia as owner", "engineering as owner", "bob"}, []string{"alice asks mia", "alice asks engineering", "alice asks bob"})
 	branch("plain", "LICENCE")
 	plain := alice.object(alice.do(http.MethodPost, api+"/pulls", `{"title":"Licence","head":"plain","base":"main"}`), http.StatusCreated)
-	checkOwnersAsked(t, alice, plain["number"], nil, nil)
-	refused := alice.do(http.MethodPut, api+"/contents/late.go", `{"message":"Late","content":"bGF0ZQo=","branch":"plain"}`)
-	if refused.status != http.StatusNotImplemented || !strings.Contains(refused.body, `CODEOWNERS: a change that brings in \"mia\"`) {
-		t.Errorf("a push with a new owner: %d %s", refused.status, refused.body)
-	}
+	checkOwnersAsked(t, alice, "acme/api", plain["number"], nil, nil)
+	put(alice, "plain", "late.go", "late\n")
+	checkOwnersAsked(t, alice, "acme/api", plain["number"], []string{"mia as owner"}, []string{"alice asks mia"})
 
 	// A draft asks nobody until it is ready.
 	branch("sketch", "docs/sketch.md")
 	draft := alice.object(alice.do(http.MethodPost, api+"/pulls", `{"title":"Sketch","head":"sketch","base":"main","draft":true}`), http.StatusCreated)
-	checkOwnersAsked(t, alice, draft["number"], nil, nil)
+	checkOwnersAsked(t, alice, "acme/api", draft["number"], nil, nil)
 	alice.graphql(fmt.Sprintf(`mutation { markPullRequestReadyForReview(input: {pullRequestId: %q}) { clientMutationId } }`, draft["node_id"]), &struct{}{})
-	checkOwnersAsked(t, alice, draft["number"], []string{"engineering as owner"}, []string{"alice asks engineering"})
+	checkOwnersAsked(t, alice, "acme/api", draft["number"], []string{"engineering as owner"}, []string{"alice asks engineering"})
 }
 
 // checkOwnersAsked checks who a pull request asks, in GraphQL's order and with
 // its asCodeOwner, against REST, and who its events, and its timeline, say asked
 // them.
-func checkOwnersAsked(t *testing.T, c lifecycleClient, number any, want, events []string) {
+func checkOwnersAsked(t *testing.T, c lifecycleClient, repo string, number any, want, events []string) {
 	t.Helper()
 	var data struct {
 		Repository struct {
@@ -149,9 +151,10 @@ func checkOwnersAsked(t *testing.T, c lifecycleClient, number any, want, events 
 		}
 	}
 	const reviewer = `requestedReviewer { ... on User { login } ... on Team { slug } }`
-	c.graphql(fmt.Sprintf(`{ repository(owner: "acme", name: "api") { pullRequest(number: %v) {
+	org, name, _ := strings.Cut(repo, "/")
+	c.graphql(fmt.Sprintf(`{ repository(owner: %q, name: %q) { pullRequest(number: %v) {
 		reviewRequests(first: 10) { nodes { asCodeOwner %s } }
-		timelineItems(first: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes { ... on ReviewRequestedEvent { actor { login } %s } } } } } }`, number, reviewer, reviewer), &data)
+		timelineItems(first: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes { ... on ReviewRequestedEvent { actor { login } %s } } } } } }`, org, name, number, reviewer, reviewer), &data)
 	pr := data.Repository.PullRequest
 	var users, teams []string
 	asked, told := make([]string, 0, len(want)), make([]string, 0, len(events))
@@ -170,7 +173,7 @@ func checkOwnersAsked(t *testing.T, c lifecycleClient, number any, want, events 
 	if !slices.Equal(asked, want) {
 		t.Errorf("#%v: GraphQL asks %v, want %v", number, asked, want)
 	}
-	if u, ts := c.requested(fmt.Sprintf("/repos/acme/api/pulls/%v", number)); !slices.Equal(u, users) || !slices.Equal(ts, teams) {
+	if u, ts := c.requested(fmt.Sprintf("/repos/%s/pulls/%v", repo, number)); !slices.Equal(u, users) || !slices.Equal(ts, teams) {
 		t.Errorf("#%v: REST asks %v and %v, and GraphQL %v and %v", number, u, ts, users, teams)
 	}
 	for _, n := range pr.TimelineItems.Nodes {
@@ -179,16 +182,16 @@ func checkOwnersAsked(t *testing.T, c lifecycleClient, number any, want, events 
 	if !slices.Equal(told, events) {
 		t.Errorf("#%v: GraphQL's timeline has %v, want %v", number, told, events)
 	}
-	if rest := c.requestEvents(number); !slices.Equal(rest, events) {
+	if rest := c.requestEvents(repo, number); !slices.Equal(rest, events) {
 		t.Errorf("#%v: REST's events have %v, want %v", number, rest, events)
 	}
 }
 
 // requestEvents are the pull request's review_requested events over REST.
-func (c lifecycleClient) requestEvents(number any) []string {
+func (c lifecycleClient) requestEvents(repo string, number any) []string {
 	c.t.Helper()
 	var rest []string
-	for _, e := range c.list(c.do(http.MethodGet, fmt.Sprintf("/repos/acme/api/issues/%v/events", number), "")) {
+	for _, e := range c.list(c.do(http.MethodGet, fmt.Sprintf("/repos/%s/issues/%v/events", repo, number), "")) {
 		if e["event"] == "review_requested" {
 			who := asObject(e["requested_reviewer"])["login"]
 			if who == nil {
@@ -236,7 +239,7 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 		got := h.after(step.do)
 		told := make([]string, 0, len(got))
 		for _, d := range got {
-			told = append(told, h.askedIn(d))
+			told = append(told, h.askedIn(d, world.Alice))
 		}
 		if !slices.Equal(told, step.want) {
 			t.Errorf("%s: told %q, want %q", step.name, told, step.want)
@@ -245,16 +248,106 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 	checkWebhookReplay(t, h.f)
 }
 
+// TestCodeOwnersAskedByAPush is a pull request whose files come to have owners
+// after it opened: a git push by someone else, a new base and a reopening each
+// ask the owners they bring in, once, by whoever did it, over both APIs, and the
+// App hears of each. An owner who has reviewed isn't asked again. Offline and
+// believed, from what GitHub shows of others' pull requests:
+// https://github.com/python/cpython/pull/120971
+// https://github.com/NixOS/nixpkgs/pull/340300
+// https://github.com/NixOS/nixpkgs/pull/261801
+func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow, step by step
+	t.Parallel()
+	gittest.Require(t)
+	h := newPullHooks(t, world.ReviewerHookURL, WithGitDir(t.TempDir()))
+	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	covers(t, h.f, `"ledger"`, "members")
+	h.branch("bare", "main") // without the file
+	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
+		base64.StdEncoding.EncodeToString([]byte("*.go @"+world.Owner+"\n/docs/ @acme/engineering\n"))))
+	reader := lifecycleClient{t: t, srv: h.f.srv, token: world.Token(world.Alice)}
+
+	dir := t.TempDir()
+	push := func(files ...string) {
+		t.Helper()
+		for _, f := range files {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(f+" by bob\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		runGit(t, dir, "add", ".")
+		runGit(t, dir, "-c", "user.name=Bob", "-c", "user.email=bob@acme.test", "commit", "--quiet", "-m", "More")
+		runGit(t, dir, "push", "--quiet", "origin", "owned")
+	}
+	open := func(head, base string) {
+		t.Helper()
+		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", fmt.Sprintf(`{"title":"Owned","head":%q,"base":%q}`, head, base))
+	}
+	ownerAsked, teamAsked := "review_requested "+world.Owner, "review_requested engineering"
+	for _, step := range []struct {
+		name          string
+		do            func()
+		sender        string
+		told          []string // each its action, and whom it asks or why it is withheld
+		number        int
+		asked, events []string
+	}{
+		{"opened", func() {
+			h.branch("owned", "main")
+			h.put(world.Alice, "owned", "run.go")
+			open("owned", "main")
+		}, world.Alice, []string{"opened", ownerAsked}, 2, []string{world.Owner + " as owner"}, []string{"alice asks " + world.Owner}},
+		{"bob pushes to a reviewed file and the team's", func() {
+			h.rest(world.Owner, http.MethodPost, ledgerAPI+"/pulls/2/reviews", `{"event":"COMMENT","body":"And the docs?"}`)
+			runGit(t, dir, "clone", "--quiet", "--branch", "owned", strings.Replace(h.f.srv.URL, "://", "://x-access-token:"+world.Token(world.Bob)+"@", 1)+"/"+world.RepoLedger+".git", ".")
+			push("run.go", "docs/run.md")
+		}, world.Bob, []string{"synchronize", teamAsked}, 2, []string{"engineering as owner"}, []string{"alice asks " + world.Owner, "bob asks engineering"}},
+		{"and again", func() { push("docs/more.md") },
+			world.Bob, []string{"synchronize"}, 2, []string{"engineering as owner"}, []string{"alice asks " + world.Owner, "bob asks engineering"}},
+		{"into a branch without the file", func() {
+			h.branch("moved", "bare")
+			h.put(world.Alice, "moved", "moved.go")
+			open("moved", "bare")
+		}, world.Alice, []string{"opened"}, 3, nil, nil},
+		{"and then into main", func() { h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/pulls/3", `{"base":"main"}`) },
+			world.Alice, []string{"edited", ownerAsked}, 3, []string{world.Owner + " as owner"}, []string{"alice asks " + world.Owner}},
+		{"with no owned file", func() {
+			h.branch("shut", "main")
+			h.put(world.Alice, "shut", "shut.txt")
+			open("shut", "main")
+		}, world.Alice, []string{"opened"}, 4, nil, nil},
+		{"closed", func() { h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/pulls/4", `{"state":"closed"}`) },
+			world.Alice, []string{"closed"}, 4, nil, nil},
+		{"pushed to while closed", func() { h.put(world.Alice, "shut", "shut.go") }, world.Alice, nil, 4, nil, nil},
+		{"and opened again", func() { h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/pulls/4", `{"state":"open"}`) },
+			world.Alice, []string{"reopened", "synchronize W22", ownerAsked}, 4, []string{world.Owner + " as owner"}, []string{"alice asks " + world.Owner}},
+	} {
+		got := h.after(step.do)
+		told := make([]string, 0, len(got))
+		for _, d := range got {
+			told = append(told, h.askedIn(d, step.sender))
+		}
+		if !slices.Equal(told, step.told) {
+			t.Errorf("%s: told %q, want %q", step.name, told, step.told)
+		}
+		checkOwnersAsked(t, reader, world.RepoLedger, step.number, step.asked, step.events)
+	}
+	checkWebhookReplay(t, h.f)
+}
+
 // askedIn is a delivery's action and whom it asks, or its open question where
-// it is withheld. It is alice's, about the pull request as REST has it.
-func (h *pullHooks) askedIn(d deliveryJSON) string {
+// it is withheld. It is the sender's, about the pull request as REST has it.
+func (h *pullHooks) askedIn(d deliveryJSON, sender string) string {
 	h.t.Helper()
 	if d.State == "withheld" {
 		_, question, _ := strings.Cut(d.Reason, "open question ")
 		return d.Action + " " + strings.TrimSuffix(question, ")")
 	}
 	body := decodeBody(h.t, d)
-	if asObject(body["sender"])["login"] != world.Alice {
+	if asObject(body["sender"])["login"] != sender {
 		h.t.Errorf("%s sent by %v", d.Action, body["sender"])
 	}
 	samePull(h.t, d, h.pull(world.RepoLedger, body["number"]))
@@ -287,17 +380,18 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	h.put(world.Bob, "stacked", "stacked.go")
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Plain","head":"plain","base":"main"}`)    // 2
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Stacked","head":"stacked","base":"plain"}`) // 3
+	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls/2/reviews", `{"event":"COMMENT","body":"Fine so far."}`)
 
 	token, tip, seq := world.Token(world.Alice), h.tip("plain"), h.f.twin.Status().Seq
 	for name, c := range map[string]struct {
 		got  reply
 		want string
 	}{
-		"REST's merge into its head": {h.f.do(http.MethodPut, ledgerAPI+"/pulls/3/merge", token, ""), `CODEOWNERS: a change that brings in \"bob\", a code owner #2 of acme/ledger didn't ask`},
+		"REST's merge into its head": {h.f.do(http.MethodPut, ledgerAPI+"/pulls/3/merge", token, ""), `CODEOWNERS: a change that makes \"bob\" a code owner of #2 of acme/ledger, which they reviewed before`},
 		"GraphQL's commit": {h.f.query(token, fmt.Sprintf(`mutation { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "acme/ledger", branchName: "plain"}, expectedHeadOid: %q, message: {headline: "Go"}, fileChanges: {additions: [{path: "b.go", contents: "Yg=="}]}}) { clientMutationId } }`, tip)),
-			`CODEOWNERS: a change that brings in \"bob\"`},
+			`CODEOWNERS: a change that makes \"bob\" a code owner`},
 		"GraphQL's update of refs": {h.f.query(token, fmt.Sprintf(`mutation { updateRefs(input: {repositoryId: %q, refUpdates: [{name: "refs/heads/plain", afterOid: %q, force: true}]}) { clientMutationId } }`,
-			h.rest(world.Alice, http.MethodGet, ledgerAPI, "")["node_id"], h.tip("stacked"))), `CODEOWNERS: a change that brings in \"bob\"`},
+			h.rest(world.Alice, http.MethodGet, ledgerAPI, "")["node_id"], h.tip("stacked"))), `CODEOWNERS: a change that makes \"bob\" a code owner`},
 	} {
 		if !strings.Contains(c.got.body, c.want) || c.got.status != http.StatusNotImplemented && !strings.Contains(c.got.body, "NOT_IMPLEMENTED") || h.f.twin.Status().Seq != seq {
 			t.Errorf("%s: %d %s (seq %d, was %d)", name, c.got.status, c.got.body, h.f.twin.Status().Seq, seq)

@@ -183,17 +183,6 @@ func onPull[P eventlog.Payload](own func(p P, was, now prproj.PullState) []Notic
 			for _, n := range own(p, was, now[0]) {
 				notices = append(notices, pullOwed{pull: now[0], notice: n})
 			}
-			owners, err := t.Pulls.CodeOwnersAsked(ctx, was.ID, t.Event.Seq)
-			if err != nil {
-				return fmt.Errorf("pull request: %w", err)
-			}
-			for _, o := range owners { // asked by the event itself (W70)
-				about := AboutPull{Pull: was.ID, Reviewer: o.Name}
-				if o.Team {
-					about.Reviewer, about.Team = "", o.Name
-				}
-				notices = append(notices, pullOwed{pull: now[0], notice: pullNotice("review_requested", about)})
-			}
 			return t.owePulls(ctx, open, notices)
 		}, nil
 	})
@@ -235,9 +224,10 @@ type pullOwed struct {
 	notice Notice
 }
 
-// owePulls owes the notices given and, for each pull request open both before
-// the event and after, those of its branches the event moved: by repository and
-// number, with a pull request's given ones first.
+// owePulls owes the notices given, for each pull request open both before the
+// event and after those of its branches the event moved, and one for each code
+// owner the event asked (W70): by repository and number, with a pull request's
+// in that order.
 func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []pullOwed) error {
 	still, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
 	if err != nil {
@@ -252,6 +242,19 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 			for _, n := range t.moved(was, is) {
 				notices = append(notices, pullOwed{pull: is, notice: n})
 			}
+		}
+	}
+	asked, err := t.Pulls.OwnersAsked(ctx, t.Event.Seq)
+	if err != nil {
+		return fmt.Errorf("pull requests moved: %w", err)
+	}
+	for _, pr := range still {
+		for _, o := range asked[pr.ID] {
+			about := AboutPull{Pull: pr.ID, Reviewer: o.Name}
+			if o.Team {
+				about.Reviewer, about.Team = "", o.Name
+			}
+			notices = append(notices, pullOwed{pull: pr, notice: pullNotice("review_requested", about)})
 		}
 	}
 	slices.SortStableFunc(notices, func(a, b pullOwed) int {
