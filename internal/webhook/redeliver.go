@@ -57,6 +57,9 @@ func (o *Outbox) redeliverable(actor string, id int64) (*Delivery, error) {
 	if d == nil {
 		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, eventlog.ErrReference)
 	}
+	if d.State == Dropped {
+		return nil, fmt.Errorf("%w: GitHub has no delivery %d, as fault rule %d dropped it: %w", ErrRedelivery, id, d.Fault.ID, eventlog.ErrReference)
+	}
 	if !strings.EqualFold(actor, d.AppSlug+orgdomain.BotSuffix) {
 		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, actor, eventlog.ErrNotAllowed)
 	}
@@ -86,7 +89,8 @@ func (o *Outbox) sameHook(ctx context.Context, d Delivery) (bool, error) {
 }
 
 // redeliver makes the delivery an App asked for: the one it names, with an ID
-// and a due time of its own, and the same GUID and request.
+// and a due time of its own, and the same GUID and request. What went wrong with
+// that one doesn't with this one, but a fault rule may fire again.
 func (o *Outbox) redeliver(ev eventlog.Event, p hookdomain.RedeliveryRequested) error {
 	d, err := o.redeliverable(ev.Actor, p.Delivery)
 	if err != nil {
@@ -95,9 +99,16 @@ func (o *Outbox) redeliver(ev eventlog.Event, p hookdomain.RedeliveryRequested) 
 	again := *d
 	again.ID, again.Seq, again.RedeliveryOf = ids.Child(ev.Seq, 1), ev.Seq, d.ID
 	again.Due, again.State, again.Reason, again.Attempt = ev.At, Owed, "", nil
+	again.Fault, again.DuplicateOf = nil, 0
 	if o.loading {
 		again.State = Past
 	}
-	o.deliveries = append(o.deliveries, again)
-	return nil
+	return o.pinned(ev, func(ctx context.Context) error {
+		in, err := o.disorder(ctx)
+		if err != nil {
+			return err
+		}
+		o.deliveries = o.put(o.deliveries, again, in)
+		return nil
+	})
 }

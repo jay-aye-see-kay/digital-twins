@@ -184,7 +184,7 @@ func (s *service) AppsGetWebhookDelivery(ctx context.Context, params oas.AppsGet
 		return nil, err
 	}
 	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(params.DeliveryID) })
-	if i < 0 {
+	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
 		return nil, x.notFound()
 	}
 	d := all[i]

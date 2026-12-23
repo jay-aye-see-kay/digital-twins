@@ -8,7 +8,7 @@ The twin is consistent by default and inconsistent on request ([AGENTS.md](../AG
 
 ```sh
 curl -X POST localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
-curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0}
+curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0}
 ```
 
 | Setting | Seconds that | Captured on GitHub |
@@ -19,6 +19,7 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 | `push_visibility_delay` | a push takes to reach the open pull requests whose head or base it moved: until then they read the old head SHA, commits, changed files, counts and `mergeable`, and no bump | 2 s after the push, all at once ([below](#the-push-lag-captured)) |
 | `search_delay` | an issue or pull request, once opened, takes to reach the search index: until then `GET /search/issues` and GraphQL's `search(type: ISSUE)` don't find it; and a star or unstar takes to reach repository search's `stars:` and `sort=stars` ([below](#search)) | For stars, 1 to 6 s (search 082 to 088; the lab uses 5 from the search chapter on). For issues not seen: no capture shows it ([below](#search)) |
 | `anonymous_cache` | GitHub's shared cache answers an anonymous REST read with an identical earlier read's answer ([below](#the-shared-cache)) | 7 s after a repository was made private, an anonymous read had the public answer of the read before ([below](#the-shared-cache)); its cache-control says `max-age=60` |
+| `webhook_delay` | after its cause every webhook delivery is due ([webhooks](webhooks.md#faults-and-disorder)) | Not seen. GitHub's docs say that deliveries may be late |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
 `POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`.

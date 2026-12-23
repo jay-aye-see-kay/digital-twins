@@ -15,15 +15,18 @@ import (
 // and the sending between Take and the attempt's event is not.
 
 // Take marks the oldest delivery that is owed and due as in flight, and returns
-// it: by due time, then ID. ok is false if none is due.
+// it: by due time, then ID, but for the reordered (turn). ok is false if none is
+// due.
 func (o *Outbox) Take(now time.Time) (d Delivery, ok bool) {
-	next := -1
+	next, first := -1, held
 	for i, d := range o.deliveries {
 		if d.State != Owed || d.Due.After(now) {
 			continue
 		}
-		if next < 0 || d.Due.Before(o.deliveries[next].Due) { // they are in the order of their IDs
-			next = i
+		// A held one is never first: the one it waits for may be due later.
+		turn := turnOf(o.deliveries, i)
+		if turn < first || turn == first && turn != held && d.Due.Before(o.deliveries[next].Due) { // they are in the order of their IDs
+			next, first = i, turn
 		}
 	}
 	if next < 0 {

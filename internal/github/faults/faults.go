@@ -131,6 +131,9 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 	case faultdomain.ServiceUnavailable:
 		// believed: GitHub's edge's wording for a 503; not recorded.
 		writeBody(w, http.StatusServiceUnavailable, body{Message: "No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists."})
+	case faultdomain.Drop, faultdomain.Delay, faultdomain.Reorder, faultdomain.Duplicate, faultdomain.DeliveryTimeout, faultdomain.ConnectionFailed:
+		// Unreachable: a webhook rule matches no call (faultdomain's Matches).
+		writeBody(w, http.StatusInternalServerError, body{Message: "twin: " + string(rule.Effect) + " is a webhook delivery's"})
 	}
 }
 

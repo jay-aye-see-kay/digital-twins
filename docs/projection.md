@@ -65,11 +65,11 @@ The pull request module (`prproj`, [pull request events](pull-request-events.md)
 
 ## Consistency
 
-The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay.
+The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay, and the [webhook outbox](webhooks.md) just after it.
 
 ## Faults
 
-The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `fault_rules`, one row per `fault_scripted` event, which a `faults_cleared` deletes; the rule is kept as its JSON. It has no systems. How often each rule has fired depends on requests, not events, so the twin counts it in memory, not here.
+The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `fault_rules`, one row per `fault_scripted` event, which a `faults_cleared` deletes; the rule is kept as its JSON. It has no systems. How often each rule has fired depends on requests, not events, so the twin counts it in memory, not here; the webhook outbox counts a rule on deliveries.
 
 ## Webhook deliveries
 

@@ -72,6 +72,18 @@ func TimedOut(delivery int64) DeliveryAttempted {
 	return DeliveryAttempted{Delivery: delivery, Status: StatusTimedOut, Duration: TimeoutSeconds}
 }
 
+// Refused is the attempt at a delivery whose connection the consumer's machine
+// refused.
+func Refused(delivery int64) DeliveryAttempted {
+	return DeliveryAttempted{Delivery: delivery, Status: StatusRefused, StatusCode: CodeNoConnection}
+}
+
+// Connected reports whether the consumer may have got the delivery: all but one
+// that GitHub's words say it never connected for.
+func (p DeliveryAttempted) Connected() bool {
+	return p.Response != nil || p.StatusCode != CodeNoConnection
+}
+
 // Header is one header of a response.
 type Header struct {
 	Name  string `json:"name"`

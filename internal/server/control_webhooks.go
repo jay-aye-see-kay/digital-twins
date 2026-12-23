@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -31,16 +32,20 @@ type deliveryJSON struct {
 	// Seq is the sequence of the event that caused it.
 	Seq int64 `json:"seq"`
 	// RedeliveryOf is the delivery it sends again, for a redelivery.
-	RedeliveryOf int64  `json:"redelivery_of,omitempty"`
-	App          string `json:"app"`
-	AppID        int64  `json:"app_id"`
-	Event        string `json:"event"`
-	Action       string `json:"action,omitempty"`
-	State        string `json:"state"`
-	Reason       string `json:"reason,omitempty"`
-	Due          string `json:"due"`
-	Install      *int64 `json:"installation_id"`
-	Repo         *int64 `json:"repository_id"`
+	RedeliveryOf int64 `json:"redelivery_of,omitempty"`
+	// DuplicateOf is the delivery it repeats, for one a fault rule made, and
+	// Fault what a rule does to it.
+	DuplicateOf int64      `json:"duplicate_of,omitempty"`
+	Fault       *faultJSON `json:"fault,omitempty"`
+	App         string     `json:"app"`
+	AppID       int64      `json:"app_id"`
+	Event       string     `json:"event"`
+	Action      string     `json:"action,omitempty"`
+	State       string     `json:"state"`
+	Reason      string     `json:"reason,omitempty"`
+	Due         string     `json:"due"`
+	Install     *int64     `json:"installation_id"`
+	Repo        *int64     `json:"repository_id"`
 	// Hook is the webhook's configuration as it was, without its secret.
 	Hook hookJSON `json:"hook"`
 	// Headers and Body are the request, Body exactly as it is signed and sent.
@@ -48,6 +53,12 @@ type deliveryJSON struct {
 	Body    string            `json:"body,omitempty"`
 	// Attempt is what came of sending it, for an attempted one.
 	Attempt *attemptJSON `json:"attempt,omitempty"`
+}
+
+// faultJSON is a rule of GET /_twin/faults, by its ID, and its effect.
+type faultJSON struct {
+	Rule   int64              `json:"rule"`
+	Effect faultdomain.Effect `json:"effect"`
 }
 
 type attemptJSON struct {
@@ -277,9 +288,12 @@ func briefBodies(ds []webhook.Delivery) []deliveryJSON {
 
 func deliveryBody(d webhook.Delivery) deliveryJSON {
 	out := deliveryJSON{
-		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
+		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, DuplicateOf: d.DuplicateOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
 		State: string(d.State), Reason: d.Reason, Due: projection.FormatTime(d.Due), Body: string(d.Body), Attempt: attemptBody(d.Attempt),
 		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL},
+	}
+	if d.Fault != nil {
+		out.Fault = &faultJSON{Rule: d.Fault.ID, Effect: d.Fault.Effect}
 	}
 	if d.Installation != 0 {
 		out.Install = &d.Installation
