@@ -1,8 +1,8 @@
 // Package npm is the npm registry's origin, npm.pkg.github.com's
 // (docs/packages.md#the-npm-registry): installing, which is the packument
-// (packument.go), its tarballs and its dist-tags (installs.go), and the reader of
-// a publish's body (body.go), which no route has yet. Every other path is a 501,
-// in the registry's own shape.
+// (packument.go), its tarballs and its dist-tags (installs.go), and publishing
+// (publishes.go), whose body is read as a stream (body.go). Every other path is a
+// 501, in the registry's own shape.
 package npm
 
 import (
@@ -52,16 +52,54 @@ func New(t *twin.Twin, url string) http.Handler {
 var (
 	packumentPath = regexp.MustCompile(`^/@([^/]+)/([^/]+)$`)
 	distTagsPath  = regexp.MustCompile(`^/-/package/@([^/]+)/([^/]+)/dist-tags$`)
+	distTagPath   = regexp.MustCompile(`^/-/package/@([^/]+)/([^/]+)/dist-tags/([^/]+)$`)
 	unscopedPath  = regexp.MustCompile(`^/[^/@-][^/]*$`)
 	tarballPath   = regexp.MustCompile(`^/download/@([^/]+)/([^/]+)/([^/]+)/([^/]+)$`)
+	// revisedPath is what npm unpublish changes: a package or a tarball at a
+	// revision, which a packument of the twin's doesn't have.
+	revisedPath = regexp.MustCompile(`^/[^-].*/-rev/[^/]*$`)
 )
 
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Path
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		h.routeRead(w, r)
+	case http.MethodPut, http.MethodDelete:
+		h.routeWrite(w, r)
+	default:
 		notImplemented(w, r)
+	}
+}
+
+// routeWrite routes a PUT or a DELETE.
+func (h *handler) routeWrite(w http.ResponseWriter, r *http.Request) {
+	path, put := r.URL.Path, r.Method == http.MethodPut
+	if m := packumentPath.FindStringSubmatch(path); m != nil && put {
+		h.publish(w, r, asked{m[1], m[2]})
 		return
 	}
+	if m := distTagPath.FindStringSubmatch(path); m != nil {
+		if put {
+			h.setTag(w, r, asked{m[1], m[2]}, m[3])
+		} else {
+			h.removeTag(w, r, asked{m[1], m[2]}, m[3]) //nolint:contextcheck // appending an event isn't the request's to cancel
+		}
+		return
+	}
+	if unscopedPath.MatchString(path) && put {
+		h.unscoped(w, r)
+		return
+	}
+	if revisedPath.MatchString(path) {
+		unbuilt("npm unpublish (K15): REST deletes a package or a version")(w, r)
+		return
+	}
+	notImplemented(w, r)
+}
+
+// routeRead routes a GET or a HEAD.
+func (h *handler) routeRead(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
 	if path == "/-/ping" {
 		w.WriteHeader(http.StatusOK) // and no body (observed)
 		return

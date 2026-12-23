@@ -1,14 +1,19 @@
 package npm_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -33,9 +38,7 @@ func (f *registryOf) consumer(token string) consumer {
 		npmrc += strings.TrimPrefix(f.srv.URL, "http:") + "/:_authToken=" + token + "\n"
 	}
 	for name, content := range map[string]string{".npmrc": npmrc, "package.json": `{"name":"consumer","version":"1.0.0"}`} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			f.t.Fatal(err)
-		}
+		write(f.t, filepath.Join(dir, name), content)
 	}
 	return consumer{f.t, dir, []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "npm_config_cache=" + filepath.Join(home, "cache"), "npm_config_update_notifier=false",
@@ -62,6 +65,13 @@ func (c consumer) must(name string, args ...string) string {
 		c.t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
 	return out
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil { //nolint:gosec // G703: the tests' own paths
+		t.Fatal(err)
+	}
 }
 
 // npm itself installs the story's packages, a dependency between them included,
@@ -140,5 +150,108 @@ func TestNPMViews(t *testing.T) {
 	}
 	if out, err := f.consumer("").run("npm", "view", world.NPMLabel); err == nil || !strings.Contains(out, "E501") || !strings.Contains(out, "(K16)") {
 		t.Errorf("a public one with no token: %v, %s", err, out)
+	}
+}
+
+// labelFiles are the version of the label that publishFixture is a publish of.
+func labelFiles(version string) map[string]string {
+	return map[string]string{
+		"package.json": `{
+  "name": "@acme/label",
+  "version": "` + version + `",
+  "description": "Labels for what acme ships",
+  "license": "MIT",
+  "main": "index.js",
+  "bin": { "label": "bin.js" }
+}
+`,
+		"index.js":  "module.exports = (name) => `<${name}>`\n",
+		"bin.js":    "#!/usr/bin/env node\nconsole.log(require('./index.js')('" + version + "'))\n",
+		"README.md": "# label\n\nLabels, now in angle brackets.\n",
+	}
+}
+
+// npm itself publishes a new version of a package, moves its tags and installs it
+// back. With TWIN_NPM_CAPTURE, a path, the body of the publish is written there:
+// that is how publishFixture was made.
+func TestNPMPublishes(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	f.do(world.Owner, pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: world.NPMLabel, User: world.Alice, Role: pkgdomain.RoleWrite})
+	if path := os.Getenv("TWIN_NPM_CAPTURE"); path != "" {
+		served, first := f.srv.Config.Handler, sync.Once{}
+		f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut && r.URL.Path == "/"+world.NPMLabel {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				first.Do(func() { write(t, path, string(body)) })
+				r.Body = io.NopCloser(bytes.NewReader(body))
+			}
+			served.ServeHTTP(w, r)
+		})
+	}
+	c := f.consumer("alice-publishes")
+	for name, content := range labelFiles("1.2.0") {
+		write(t, filepath.Join(c.dir, name), content)
+	}
+	c.must("npm", "publish")
+	c.must("npm", "dist-tag", "add", world.NPMLabel+"@1.0.0", "old")
+	c.must("npm", "dist-tag", "add", world.NPMLabel+"@1.2.0", "next") // from another version
+	c.must("npm", "dist-tag", "rm", world.NPMLabel, "stable")
+	if got := c.must("npm", "dist-tag", "ls", world.NPMLabel); got != "latest: 1.2.0\nnext: 1.2.0\nold: 1.0.0\n" {
+		t.Errorf("the tags: %q", got)
+	}
+
+	// Somebody else installs it.
+	reader := f.consumer("tom-packages")
+	reader.must("npm", "install", world.NPMLabel)
+	if got := reader.must(filepath.Join(reader.dir, "node_modules", ".bin", "label")); got != "<1.2.0>\n" {
+		t.Errorf("label says %q", got)
+	}
+
+	// What npm looks up first it refuses by itself; --force has it ask. It says
+	// each refusal in the registry's words.
+	for _, refused := range []struct {
+		token, code, words string
+		args               []string
+	}{
+		{"alice-publishes", "E409", "Cannot publish over existing version", []string{"publish", "--force"}},
+		{"bob-publishes", "E403", "permission_denied: write_package", []string{"publish", "--force"}},
+		{"alice-packages", "E403", "does not match expected scopes", []string{"publish", "--force"}},
+		{"alice-publishes", "E501", "(K15)", []string{"deprecate", world.NPMLabel + "@1.0.0", "too old"}},
+		{"alice-publishes", "E501", "(K15)", []string{"unpublish", "--force", world.NPMLabel + "@1.0.0"}},
+		{"alice-publishes", "E501", "(K15)", []string{"unpublish", "--force", world.NPMLabel}},
+		{"alice-publishes", "E501", "(K36)", []string{"dist-tag", "rm", world.NPMLabel, "latest"}},
+		{"bob-publishes", "E403", "permission_denied: write_package", []string{"dist-tag", "add", world.NPMLabel + "@1.0.0", "mine"}},
+	} {
+		before := f.twin.Status().Seq
+		c := f.consumer(refused.token)
+		for name, content := range labelFiles("1.2.0") {
+			write(t, filepath.Join(c.dir, name), content)
+		}
+		out, err := c.run("npm", append(refused.args, "--fetch-retries=0")...)
+		if err == nil || !strings.Contains(out, refused.code) || !strings.Contains(out, refused.words) {
+			t.Errorf("%s, npm %v: %v, %s", refused.token, refused.args, err, out)
+		}
+		if after := f.twin.Status().Seq; after != before {
+			t.Errorf("%s, npm %v: %d events", refused.token, refused.args, after-before)
+		}
+	}
+}
+
+// npm makes a package that isn't there, linked by its repository.
+func TestNPMPublishesANewPackage(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	c := f.consumer("alice-publishes")
+	write(t, filepath.Join(c.dir, "package.json"), `{"name":"@acme/fresh","version":"0.1.0-rc.1","repository":"acme/api"}`)
+	c.must("npm", "publish", "--tag", "next")
+	if got := f.packument("@acme/fresh", "alice-packages").Tags; len(got) != 2 || got["next"] != "0.1.0-rc.1" || got["latest"] != "0.1.0-rc.1" {
+		t.Errorf("its tags: %v", got)
+	}
+	if out, err := c.run("npm", "publish", "--tag", "next", "--access", "public", "--force", "--fetch-retries=0"); err == nil || !strings.Contains(out, "(K39)") {
+		t.Errorf("--access public: %v, %s", err, out)
 	}
 }

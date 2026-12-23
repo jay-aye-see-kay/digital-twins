@@ -35,8 +35,7 @@ var (
 
 // Publish is what a publish's body says, whose tarball is in the blob store.
 type Publish struct {
-	// Name is the package's, with its scope. Whether it is the URL's is for the
-	// caller to ask.
+	// Name is the package's, with its scope.
 	Name    string
 	Version string
 	// Manifest is the version's, as sent.
@@ -54,7 +53,8 @@ func (p Publish) Event() pkgdomain.NPMVersionPublished {
 	return pkgdomain.NPMVersionPublished{Package: p.Name, Version: p.Version, Manifest: p.Manifest, Tags: p.Tags, Tarball: p.Tarball}
 }
 
-// ReadPublish reads a publish's body, sending its tarball to the store. It holds
+// ReadPublish reads the body of a publish to the package that its URL names,
+// sending its tarball to the store. It holds
 // what isn't the tarball, a little over pkgdomain.MaxDocument at most, so call it
 // without the twin's lock. Unless it returns no error the store is as it was.
 //
@@ -62,13 +62,13 @@ func (p Publish) Event() pkgdomain.NPMVersionPublished {
 // pkgdomain.ErrTooLarge; pkgdomain.ErrManifest, for a manifest that isn't its
 // version's or its tarball's; or pkgdomain.ErrDeclined, for what the twin doesn't
 // take, such as a body with no tarball (npm deprecate and unpublish, K15).
-func ReadPublish(r io.Reader, store *blob.Store) (Publish, error) {
+func ReadPublish(r io.Reader, store *blob.Store, to pkgdomain.Name) (Publish, error) {
 	b := &bodyReader{in: bufio.NewReaderSize(r, 64<<10), store: store}
 	defer b.cancel()
 	if err := b.document(); err != nil {
 		return Publish{}, err
 	}
-	return b.publish()
+	return b.publish(to)
 }
 
 // bodyReader copies a document to rest as it reads it, but for the tarball.
@@ -92,7 +92,7 @@ func declined(format string, args ...any) error {
 }
 
 // publish makes sense of what document read.
-func (b *bodyReader) publish() (Publish, error) {
+func (b *bodyReader) publish(to pkgdomain.Name) (Publish, error) {
 	var out Publish
 	if err := json.Unmarshal(b.rest.Bytes(), &out.Members); err != nil {
 		return out, fmt.Errorf("%w: %w", ErrBody, err)
@@ -136,6 +136,9 @@ func (b *bodyReader) publish() (Publish, error) {
 	contents, err := pkgdomain.ReadNPM(out.Name, out.Version, out.Manifest)
 	if err != nil {
 		return out, fmt.Errorf("npm publish: %w", err)
+	}
+	if out.Name != to.String() {
+		return out, fmt.Errorf("%w of %s: it is of %s", ErrBody, to, out.Name)
 	}
 	if err := contents.Dist.Check(b.dist); err != nil {
 		return out, fmt.Errorf("npm publish: %w", err)

@@ -54,8 +54,23 @@ func body(p pkgdomain.NPMVersionPublished) string {
 	if err != nil {
 		panic(err) // a number
 	}
-	return `{"_id":"` + name + `","name":"` + name + `","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":` + manifest + `},"access":null,` +
-		`"_attachments":{"` + name + `-1.0.0.tgz":{"content_type":"application/octet-stream","data":"` + data + `","length":` + string(length) + `}}}`
+	return `{"_id":"` + name + `","name":"` + name + `","dist-tags":{"latest":"` + p.Version + `"},"versions":{"` + p.Version + `":` + manifest + `},"access":null,` +
+		`"_attachments":{"` + name + `-` + p.Version + `.tgz":{"content_type":"application/octet-stream","data":"` + data + `","length":` + string(length) + `}}}`
+}
+
+// web is the package that the tests' bodies are of.
+func web(t *testing.T) pkgdomain.Name {
+	t.Helper()
+	return named(t, "@acme/web")
+}
+
+func named(t *testing.T, name string) pkgdomain.Name {
+	t.Helper()
+	n, err := pkgdomain.ParseName(pkgdomain.NPM, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 func TestReadPublish(t *testing.T) {
@@ -76,7 +91,7 @@ func TestReadPublish(t *testing.T) {
 			if slowly {
 				in = iotest.OneByteReader(in)
 			}
-			p, err := npm.ReadPublish(in, store)
+			p, err := npm.ReadPublish(in, store, web(t))
 			if err != nil {
 				t.Errorf("%s: %v", name, err)
 				continue
@@ -145,6 +160,7 @@ func TestReadPublishRefusals(t *testing.T) {
 		"another tarball":             {swap(data, "QUJD"), npm.ErrBody}, // by its length
 		"no length, another tarball":  {strings.Replace(swap(data, "QUJD"), `"length"`, `"size"`, 1), pkgdomain.ErrManifest},
 		"another name":                {swap(`"name":"@acme/web"`, `"name":"@acme/other"`), pkgdomain.ErrManifest},
+		"another package":             {strings.ReplaceAll(usual, "@acme/web", "@acme/other"), npm.ErrBody},
 		"no tarball":                  {`{"name":"@acme/web","versions":{}}`, pkgdomain.ErrDeclined},
 		"an attachment with no data":  {swap(`"data"`, `"date"`), pkgdomain.ErrDeclined},
 		"provenance":                  {swap(`"_attachments":{`, `"_attachments":{"b":{"data":""},`), pkgdomain.ErrDeclined},
@@ -153,7 +169,7 @@ func TestReadPublishRefusals(t *testing.T) {
 		"more than a manifest's room": {swap(`"access":null`, `"readme":"`+strings.Repeat("a", 5<<20)+`"`), pkgdomain.ErrDeclined},
 	} {
 		store, dir := newStore(t)
-		if _, err := npm.ReadPublish(strings.NewReader(tt.body), store); !errors.Is(err, tt.want) {
+		if _, err := npm.ReadPublish(strings.NewReader(tt.body), store, web(t)); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", name, err, tt.want)
 		}
 		if n := files(t, dir); n != 0 {
@@ -164,7 +180,7 @@ func TestReadPublishRefusals(t *testing.T) {
 	// A connection that fails isn't a body that is wrong.
 	store, dir := newStore(t)
 	cut := io.MultiReader(strings.NewReader(usual[:strings.Index(usual, data)+100]), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if _, err := npm.ReadPublish(cut, store); !errors.Is(err, blob.ErrCut) || errors.Is(err, npm.ErrBody) || files(t, dir) != 0 {
+	if _, err := npm.ReadPublish(cut, store, web(t)); !errors.Is(err, blob.ErrCut) || errors.Is(err, npm.ErrBody) || files(t, dir) != 0 {
 		t.Errorf("cut off: %v", err)
 	}
 }
@@ -214,7 +230,7 @@ func TestLargePublish(t *testing.T) { //nolint:paralleltest // it measures the p
 		in := large(t, size, first)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		p, err := npm.ReadPublish(in, store)
+		p, err := npm.ReadPublish(in, store, web(t))
 		runtime.ReadMemStats(&after)
 		if err != nil {
 			t.Fatal(err)
@@ -234,7 +250,7 @@ func TestLargePublish(t *testing.T) { //nolint:paralleltest // it measures the p
 func TestTooLargePublish(t *testing.T) { //nolint:paralleltest // beside TestLargePublish it would be measured
 	store, dir := newStore(t)
 	in := large(t, pkgdomain.MaxTarball+(1<<20), false)
-	if _, err := npm.ReadPublish(in, store); !errors.Is(err, pkgdomain.ErrTooLarge) || files(t, dir) != 0 {
+	if _, err := npm.ReadPublish(in, store, web(t)); !errors.Is(err, pkgdomain.ErrTooLarge) || files(t, dir) != 0 {
 		t.Errorf("%v, with %d files left", err, files(t, dir))
 	}
 	if left, err := io.Copy(io.Discard, in); err != nil || left == 0 {

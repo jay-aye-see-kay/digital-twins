@@ -43,6 +43,7 @@ const (
 
 	pusher   = "pusher"
 	appTok   = "pusher-token"  // ends in an hour
+	writeTok = "writer-token"  // likewise, and may publish
 	noAppTok = "outsider-app"  // an App's without the packages permission
 	bareTok  = "alice-no-pkgs" // a user's without a packages scope
 
@@ -54,7 +55,8 @@ func saysMissing(name string) string {
 }
 
 // registryOf serves the packages story's twin's npm registry, with one package
-// more. Every user has a token "<login>-packages", which may read packages.
+// more. Every user has a token "<login>-packages", which may read packages, and
+// "<login>-publishes", which may publish them too.
 type registryOf struct {
 	t     *testing.T
 	twin  *twin.Twin
@@ -90,17 +92,20 @@ func newRegistry(t *testing.T) *registryOf {
 	for _, v := range world.Viewers() {
 		if v.Login != "" && v.Login != world.AppBot {
 			f.do(v.Login, orgdomain.TokenIssued{Token: v.Login + "-packages", Login: v.Login, Scopes: []string{"read:packages"}})
+			f.do(v.Login, orgdomain.TokenIssued{Token: v.Login + "-publishes", Login: v.Login, Scopes: []string{"write:packages"}})
 		}
 	}
 	f.do(world.Alice, orgdomain.TokenIssued{Token: bareTok, Login: world.Alice, Scopes: []string{"repo"}})
 	hour := start().Add(time.Hour)
-	for slug, app := range map[string]struct {
-		token string
-		perms map[string]string
+	for _, app := range []struct {
+		slug, token string
+		perms       map[string]string
 	}{
-		pusher:     {appTok, map[string]string{"metadata": "read", "packages": "read"}},
-		"outsider": {noAppTok, map[string]string{"metadata": "read"}},
+		{pusher, appTok, map[string]string{"metadata": "read", "packages": "read"}},
+		{"writer", writeTok, map[string]string{"metadata": "read", "packages": "write"}},
+		{"outsider", noAppTok, map[string]string{"metadata": "read"}},
 	} {
+		slug := app.slug
 		f.do(world.Owner, orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: world.Org, Permissions: app.perms})
 		installation := f.do(world.Owner, orgdomain.AppInstalled{App: slug, Org: world.Org, Selection: orgdomain.SelectionAll, Permissions: app.perms})
 		f.do(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: app.token, Login: slug + orgdomain.BotSuffix, Installation: installation, ExpiresAt: &hour})
@@ -138,10 +143,15 @@ func (a answer) String() string {
 // headers are names and values in turn.
 func (f *registryOf) send(method, url, bearer string, headers ...string) answer {
 	f.t.Helper()
+	return f.sendBody(method, url, bearer, nil, headers...)
+}
+
+func (f *registryOf) sendBody(method, url, bearer string, in io.Reader, headers ...string) answer {
+	f.t.Helper()
 	if strings.HasPrefix(url, "/") {
 		url = f.srv.URL + url
 	}
-	req, err := http.NewRequestWithContext(f.t.Context(), method, url, nil)
+	req, err := http.NewRequestWithContext(f.t.Context(), method, url, in)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -452,13 +462,19 @@ func TestNPMRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	for _, c := range []struct{ method, path, says string }{
-		{http.MethodPut, at(world.NPMLabel), "PUT /@acme%2flabel"},
 		{http.MethodGet, "/left-pad", "a package with no scope (K14)"},
 		{http.MethodGet, at(world.NPMLabel) + "/1.0.0", "GET /@acme%2flabel/1.0.0"},
 		{http.MethodGet, "/-/whoami", "GET /-/whoami"},
 		{http.MethodGet, "/-/v1/search?text=label", "GET /-/v1/search"},
 		{http.MethodPost, "/-/npm/v1/security/advisories/bulk", "POST /-/npm/v1/security/advisories/bulk"},
-		{http.MethodPut, "/-/package" + at(world.NPMLabel) + "/dist-tags/x", "PUT /-/package/@acme%2flabel/dist-tags/x"},
+		{http.MethodGet, "/-/package" + at(world.NPMLabel) + "/dist-tags/next", "GET /-/package/@acme%2flabel/dist-tags/next"},
+		{http.MethodPost, "/-/package" + at(world.NPMLabel) + "/dist-tags", "POST /-/package/@acme%2flabel/dist-tags"},
+		{http.MethodDelete, at(world.NPMLabel), "DELETE /@acme%2flabel"},
+		{http.MethodDelete, "/-/ping", "DELETE /-/ping"},
+		{http.MethodPost, "/-/stage/package" + at(world.NPMLabel), "POST /-/stage/package/@acme%2flabel"},
+		{http.MethodPut, at(world.NPMLabel) + "/-rev/undefined", "npm unpublish (K15): REST deletes a package or a version"},
+		{http.MethodDelete, at(world.NPMLabel) + "/-rev/1-a", "npm unpublish (K15): REST deletes a package or a version"},
+		{http.MethodDelete, "/download/@acme/label/1.0.0/abc/-rev/undefined", "npm unpublish (K15): REST deletes a package or a version"},
 	} {
 		a := f.send(c.method, c.path, "owen-packages")
 		if a.status != http.StatusNotImplemented || a.body != `{"error":"not implemented by the twin: `+c.says+`"}` {
@@ -494,7 +510,7 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	big = big[:start] + base64.StdEncoding.EncodeToString(tarball) + big[start+strings.Index(big[start:], `"`):]
 	big = strings.NewReplacer(old.Dist().Integrity, h.Dist().Integrity, old.Dist().Shasum, h.Dist().Shasum,
 		`"length":`+strconv.FormatInt(small.Tarball.Size, 10), `"length":`+strconv.Itoa(len(tarball))).Replace(big)
-	p, err := npm.ReadPublish(strings.NewReader(big), f.blobs)
+	p, err := npm.ReadPublish(strings.NewReader(big), f.blobs, named(t, "@acme/big"))
 	if err != nil {
 		t.Fatal(err)
 	}
