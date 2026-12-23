@@ -17,9 +17,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// TestAppReviewGate is a whole consumer (card 158, docs/app-writers.md#a-review-gate):
-// an automated review gate on alice's acme/shop#1, from its first read to the
+// TestAppReviewGate is a whole consumer (docs/app-writers.md#a-review-gate): an
+// automated review gate on alice's acme/shop#1, from its first read to the
 // merge. Read the steps in order; each starts from the world the last one left.
+//
+// The owner protects main through GitHub's own API: the check `gate` from the
+// App gate, one approval that a push dismisses, and every conversation
+// resolved. From then on that rule holds the merge for a person with write and
+// for an App alike. Only an admin could get past it, and none tries.
 //
 // Two Apps play it, because of what each may do:
 //
@@ -27,15 +32,15 @@ import (
 //     run on the head, one marker comment, and a comment on the diff. Its
 //     approval doesn't count, and it can't resolve a thread.
 //   - mender has contents:write too, so its approval counts and it can resolve
-//     the thread it started. It decides.
+//     the thread it started. It decides, and it merges.
 //
-// What is a problem, what blocks and when to approve are this consumer's own
-// policy (nitIn, blockerIn, blocked). The twin only answers as GitHub would.
+// What is a problem and when to approve are this consumer's own policy (nitIn,
+// blockerIn, unsettled). What holds the merge is main's rule.
 //
 // Everything goes over HTTP: the REST API, GraphQL, and a real git push. The
-// control plane, /_twin, does only what those can't: it gives main its rules
-// (branch protection isn't served) and lets two hours pass. Offline and
-// believed: no recording has an installation token writing any of this.
+// control plane, /_twin, only lets two hours pass. Offline and believed: no
+// recording has an installation token writing any of this, or a rule that asks
+// for a check or for resolved conversations.
 func TestAppReviewGate(t *testing.T) { //nolint:tparallel // its subtests are steps, in order
 	t.Parallel()
 	gittest.Require(t)
@@ -79,24 +84,26 @@ type reviewGate struct {
 	run         gateRun      // the check run on the head now
 	marker      marked       // gate's one comment
 	nit         commentID    // gate's comment on the diff
-	blocker     commentID    // mender's, which starts the blocking thread
+	blocker     commentID    // mender's, which starts the thread it wants settled
 	conv        []threadRead // the threads before the base changes
 }
 
-// The consumer's policy: a bare 10 is worth a comment, and a TODO blocks.
+// The consumer's policy: a bare 10 is worth a comment, and a TODO has to be
+// settled before the merge.
 func nitIn(diff string) int     { return addedLine(diff, "price.go", ">= 10") }
 func blockerIn(diff string) int { return addedLine(diff, "price.go", "TODO") }
 
-// blocked says whether a thread mender started is unresolved. The
-// rules here don't require conversation resolution, so nothing but this
-// consumer's check makes a thread block.
-func blocked(threads []threadRead) bool {
+// unsettled says whether a thread mender started is unresolved, which is all
+// this consumer waits for. main's rule waits for more: every thread, whoever
+// started it.
+func unsettled(threads []threadRead) bool {
 	return slices.ContainsFunc(threads, func(th threadRead) bool {
 		return th.Comments[0].Login == world.Mender && !th.Resolved
 	})
 }
 
-// 1. Exchange the App's JWT for a token, and read a person's pull request.
+// 1. Exchange the App's JWT for a token, and read a person's pull request. It
+// could be merged, until the owner protects main.
 func (g *reviewGate) readsThePull() {
 	g.stale = g.token(world.Gate)
 	g.head = readShopPull(g.f, g.stale) // its two files too
@@ -105,9 +112,7 @@ func (g *reviewGate) readsThePull() {
 	if diff := g.diff(); nitIn(diff) != 5 || blockerIn(diff) != 0 {
 		g.t.Errorf("the diff should have a bare 10 on line 5, and no TODO: %s", diff)
 	}
-	// The owner makes main ask for the gate: its check, and one approval that a
-	// push dismisses. GitHub sets these by branch protection, not served yet.
-	tell(g.t, g.f, `{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"gate"}]}}}}`)
+	wantGateRule(g.t, g.f, protectsMain(g.t, g.f))
 	g.wantPull(pullView{Base: "main", Head: g.head, Files: 2, Merge: "BLOCKED"})
 }
 
@@ -142,7 +147,10 @@ func (g *reviewGate) reviewsWithAComment() {
 
 // 5. Give a verdict, and complete the check. gate's approval is accepted, as
 // main requires approvals, but only one with contents:write counts: mender's.
-// Bob can merge when both the approval and the check are there, and not before.
+// Two threads are open, dana's question from before and gate's own comment on
+// the diff, and an App can resolve neither: gate hasn't the grant, and mender
+// started neither. Alice does. Each thing main asks for holds the merge until
+// it is there, and nothing else does.
 func (g *reviewGate) approvesAndCompletes() {
 	g.approves(world.Gate)
 	wantStanding(g.t, g.f, "REVIEW_REQUIRED", []string{"gate APPROVED"}, []string{"gate APPROVED"})
@@ -151,6 +159,11 @@ func (g *reviewGate) approvesAndCompletes() {
 	g.approves(world.Mender)
 	both := []string{"gate APPROVED", "mender APPROVED"}
 	wantStanding(g.t, g.f, stateApproved, both, both)
+	threads := g.threads()
+	for _, open := range []commentID{threads[0].Comments[0].id(), g.nit} {
+		g.wantMergeRefused(heldByThread)
+		resolves(g.t, g.f, world.Token(world.Alice), open)
+	}
 	g.wantMergeRefused(`Required status check "gate" is in progress.`)
 
 	g.completes("success")
@@ -179,9 +192,9 @@ func (g *reviewGate) seesAPush() {
 		g.t.Errorf("the marker is %+v, was %+v", m, g.marker)
 	}
 	// The review is still of the old commit, and its comment is outdated: the
-	// line has changed.
+	// line has changed. Its thread stays resolved.
 	nit := g.threads()[1]
-	if !nit.Outdated || nit.Resolved || nit.Comments[0].id() != g.nit || nit.Comments[0].OriginalLine != 5 {
+	if !nit.Outdated || !nit.Resolved || nit.Comments[0].id() != g.nit || nit.Comments[0].OriginalLine != 5 {
 		g.t.Errorf("gate's thread after the push: %+v", nit)
 	}
 	// The push dismissed the approvals, counted or not.
@@ -194,25 +207,40 @@ func (g *reviewGate) seesAPush() {
 	g.wantMergeRefused("At least 1 approving review is required")
 }
 
-// 7. Review the new head: a new check run, the same marker, and this time a
-// thread that blocks. mender starts it, as only an App with contents:write can
-// resolve one, and only its own.
+// 7. Review the new head: a new check run, the same marker, and a thread that
+// mender starts, as only an App with contents:write can resolve one, and only
+// its own. The thread is enough to hold the merge: mender approves, the check
+// passes, and main's rule still refuses.
+//
+// Then gate fails its check too, so that whoever looks at the checks sees why,
+// and bob dismisses the approval: under a review rule the twin lets no App do
+// it, as what GitHub allows isn't known.
 func (g *reviewGate) blocksTheNewHead() {
 	g.startRun()
 	diff := g.diff()
 	if nitIn(diff) != 0 || blockerIn(diff) == 0 {
 		g.t.Fatalf("the new diff should have a TODO, and no bare 10: %s", diff)
 	}
-	g.blocker, _ = accepted(g.t, g.f, world.Mender, g.token(world.Mender), func(token string) (commentID, answer) {
-		return graphThreads{}.alone(g.t, g.f, token, onShop(commentID{}), inlineAt{Line: blockerIn(diff), Body: "Settle this first"})
-	})
-	if !blocked(g.threads()) {
-		g.t.Error("mender's new thread should block")
+	g.startsThread(blockerIn(diff), "Settle this first")
+	approval := g.approves(world.Mender)
+	g.completes("success")
+	wantStanding(g.t, g.f, stateApproved, []string{"gate DISMISSED", "mender APPROVED"}, []string{"mender APPROVED"})
+	for i, th := range g.threads() {
+		if mine := th.Comments[0].id() == g.blocker; th.Resolved == mine {
+			g.t.Errorf("only mender's thread should be open: %d is %+v", i, th)
+		}
 	}
+	g.wantMergeRefused(heldByThread)
+
 	g.completes("failure")
 	g.marks("blocked by a thread")
 	g.wantRuns(g.first, g.firstRun)
-	g.wantRuns(g.head, g.run)
+	g.wantMergeRefused(heldByThread) // still what is named first
+	bob := world.Token(world.Bob)
+	if _, a := (restReviews{restNext}).dismiss(g.t, g.f, bob, reviewID(g.t, g.f, bob, approval.NodeID), "Not before billing agrees"); a.refused != "" {
+		g.t.Fatalf("bob dismisses mender's approval: %+v", a)
+	}
+	wantStanding(g.t, g.f, "REVIEW_REQUIRED", []string{"gate DISMISSED", "mender DISMISSED"}, nil)
 }
 
 // 8. Alice moves the pull request to release, and back, without a push. What
@@ -238,29 +266,33 @@ func (g *reviewGate) seesANewBase() {
 	g.wantRuns(g.head, g.run)
 }
 
-// 9. Alice answers; mender resolves its thread and approves the new head. The
-// failed check still refuses the merge, until gate reports again.
+// 9. Alice answers, and three things still hold the merge. It goes when mender
+// has approved the new head and resolved its thread, and gate has passed the
+// check: after each, the refusal names the next. Then the App merges: mender,
+// as gate, without contents:write, may not.
 func (g *reviewGate) resolvesAndApproves() {
 	if _, a := (graphThreads{}).answerTo(g.t, g.f, world.Token(world.Alice), onShop(g.blocker), "Billing agreed"); a.refused != "" {
 		g.t.Fatalf("alice's answer: %+v", a)
 	}
-	accepted(g.t, g.f, world.Mender, g.token(world.Mender), func(token string) (threadRead, answer) {
-		return graphThreads{}.settle(g.t, g.f, token, g.blocker, true)
-	})
-	if blocked(g.threads()) {
-		g.t.Fatal("the thread is resolved, and still blocks")
-	}
+	g.wantMergeRefused("At least 1 approving review is required")
+
 	g.approves(world.Mender)
 	wantStanding(g.t, g.f, stateApproved, []string{"gate DISMISSED", "mender APPROVED"}, []string{"mender APPROVED"})
+	g.wantMergeRefused(heldByThread) // an answer doesn't resolve it
+
+	g.settlesThread()
 	g.wantMergeRefused(`Required status check "gate" has failed.`)
 
 	g.completes("success") // the same run: one per head
 	g.marks("passed")
 	g.wantPull(pullView{Base: "main", Head: g.head, Files: 2, Merge: "CLEAN"})
-	if a := mergeAs(g.t, g.f, world.Token(world.Bob), false); a.refused != "" {
-		g.t.Fatalf("bob merges: %+v", a)
+
+	gate := g.token(world.Gate)
+	for graph, api := range map[bool]commentAPI{false: restComments(restDefault), true: graphComments{}} {
+		wantRefusal(g.t, g.f, api, kindNoGrant, "", func() answer { return mergeAs(g.t, g.f, gate, graph) })
 	}
-	g.wantPull(pullView{Base: "main", Head: g.head, Files: 2, Merge: "UNKNOWN", Merged: true})
+	g.merges()
+	g.wantPull(pullView{Base: "main", Head: g.head, Files: 2, Merge: "UNKNOWN", Merged: true, By: world.Mender})
 }
 
 // 10. It all reads back the same over both REST versions and GraphQL, to a
@@ -293,7 +325,7 @@ func (g *reviewGate) readsTheSame() {
 			g.t.Errorf("%s reads %+v\nwant %+v", who, got, want)
 		}
 	}
-	paths := []string{shopPull, shopPull + "/files", shopPull + "/reviews", shopPull + "/comments", shopConversation, runsPath(g.first), runsPath(g.head)}
+	paths := []string{shopProtection, shopPull, shopPull + "/files", shopPull + "/reviews", shopPull + "/comments", shopConversation, runsPath(g.first), runsPath(g.head)}
 	for _, path := range paths {
 		if r := g.f.do(http.MethodGet, path, world.Token(world.Erin), ""); r.status != http.StatusNotFound {
 			g.t.Errorf("an outsider gets %s: %d %s", path, r.status, r.body)
@@ -367,7 +399,7 @@ func (g *reviewGate) marks(what string) {
 }
 
 // approves submits an App's approval of the head.
-func (g *reviewGate) approves(slug string) {
+func (g *reviewGate) approves(slug string) reviewed {
 	g.t.Helper()
 	review, _ := accepted(g.t, g.f, slug, g.token(slug), func(token string) (reviewed, answer) {
 		return graphReviews{}.review(g.t, g.f, token, world.RepoShop, 1, approve, "")
@@ -375,6 +407,38 @@ func (g *reviewGate) approves(slug string) {
 	if review.State != stateApproved || review.Commit != g.head {
 		g.t.Errorf("%s's approval of %s: %+v", slug, g.head, review)
 	}
+	return review
+}
+
+// startsThread has mender comment on a line of the diff, which it remembers as
+// the thread to settle.
+func (g *reviewGate) startsThread(line int, body string) {
+	g.t.Helper()
+	g.blocker, _ = accepted(g.t, g.f, world.Mender, g.token(world.Mender), func(token string) (commentID, answer) {
+		return graphThreads{}.alone(g.t, g.f, token, onShop(commentID{}), inlineAt{Line: line, Body: body})
+	})
+	if !unsettled(g.threads()) {
+		g.t.Error("mender's new thread should be unresolved")
+	}
+}
+
+// settlesThread has mender resolve the thread it started.
+func (g *reviewGate) settlesThread() {
+	g.t.Helper()
+	accepted(g.t, g.f, world.Mender, g.token(world.Mender), func(token string) (threadRead, answer) {
+		return graphThreads{}.settle(g.t, g.f, token, g.blocker, true)
+	})
+	if unsettled(g.threads()) {
+		g.t.Fatal("mender's thread is still unresolved")
+	}
+}
+
+// merges has mender merge.
+func (g *reviewGate) merges() {
+	g.t.Helper()
+	accepted(g.t, g.f, world.Mender, g.token(world.Mender), func(token string) (struct{}, answer) {
+		return struct{}{}, mergeAs(g.t, g.f, token, false)
+	})
 }
 
 // gateRun is a check run as the consumer compares it.
@@ -466,6 +530,7 @@ type pullView struct {
 	Files      int
 	Merge      string // mergeStateStatus
 	Merged     bool
+	By         string // who merged it, a bot without [bot]
 }
 
 // readPull is acme/shop#1, which both REST versions and GraphQL must read alike.
@@ -477,22 +542,24 @@ func readPull(t *testing.T, f *fixture, token string) pullView {
 				BaseRefName, HeadRefOid, MergeStateStatus string
 				ChangedFiles                              int
 				Merged                                    bool
+				MergedBy                                  struct{ Login string }
 			}
 		}
 	}
-	syncQueryAs(t, f, token, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { baseRefName headRefOid mergeStateStatus changedFiles merged } } }`, nil, &data)
+	syncQueryAs(t, f, token, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { baseRefName headRefOid mergeStateStatus changedFiles merged mergedBy { login } } } }`, nil, &data)
 	pr := data.Repository.PullRequest
-	graph := pullView{pr.BaseRefName, pr.HeadRefOid, pr.ChangedFiles, pr.MergeStateStatus, pr.Merged}
+	graph := pullView{pr.BaseRefName, pr.HeadRefOid, pr.ChangedFiles, pr.MergeStateStatus, pr.Merged, pr.MergedBy.Login}
 	for _, version := range []string{restDefault, restNext} {
 		var p struct {
-			Base   struct{ Ref string }
-			Head   struct{ SHA string }
-			Files  int    `json:"changed_files"`
-			Merge  string `json:"mergeable_state"`
-			Merged bool
+			Base     struct{ Ref string }
+			Head     struct{ SHA string }
+			Files    int    `json:"changed_files"`
+			Merge    string `json:"mergeable_state"`
+			Merged   bool
+			MergedBy struct{ Login string } `json:"merged_by"`
 		}
 		readerDecode(t, restComments(version).send(t, f, token, http.MethodGet, shopPull, ""), http.StatusOK, &p)
-		if rest := (pullView{p.Base.Ref, p.Head.SHA, p.Files, strings.ToUpper(p.Merge), p.Merged}); rest != graph {
+		if rest := (pullView{p.Base.Ref, p.Head.SHA, p.Files, strings.ToUpper(p.Merge), p.Merged, strings.TrimSuffix(p.MergedBy.Login, "[bot]")}); rest != graph {
 			t.Errorf("REST %s reads %+v\nGraphQL reads %+v", version, rest, graph)
 		}
 	}
@@ -506,16 +573,137 @@ func (g *reviewGate) wantPull(want pullView) {
 	}
 }
 
-// wantMergeRefused asserts bob, who has write, can't merge, and why.
+// wantMergeRefused asserts main's rule holds the merge, and why: of bob, who
+// has write, and of mender alike.
 func (g *reviewGate) wantMergeRefused(why string) {
 	g.t.Helper()
-	for api, code := range map[bool]string{false: "405", true: "UNPROCESSABLE"} {
-		var a answer
-		twintest.WantNothingAppended(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, world.Token(world.Bob), api) })
-		if a.refused != code || !strings.Contains(a.message, why) {
-			g.t.Errorf("bob merges: %+v, want %s %q", a, code, why)
+	wantShopState(g.t, g.f, "BLOCKED")
+	for who, token := range map[string]string{"bob": world.Token(world.Bob), "mender": g.token(world.Mender)} {
+		for api, code := range map[bool]string{false: "405", true: "UNPROCESSABLE"} {
+			var a answer
+			twintest.WantNothingAppended(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, token, api) })
+			if a.refused != code || !strings.Contains(a.message, why) {
+				g.t.Errorf("%s merges: %+v, want %s %q", who, a, code, why)
+			}
 		}
 	}
+}
+
+// gateRule is the protection the gate needs, as an admin sends it: one
+// approval, dismissed by a push; the check `gate`, from that App alone; and
+// every conversation resolved. The App is named, as it has never run the check
+// here: GitHub would otherwise take one from any source.
+func gateRule(app int64) string {
+	return fmt.Sprintf(`{
+		"required_pull_request_reviews": {"required_approving_review_count": 1, "dismiss_stale_reviews": true},
+		"required_status_checks": {"strict": false, "checks": [{"context": "gate", "app_id": %d}]},
+		"required_conversation_resolution": true,
+		"enforce_admins": false,
+		"restrictions": null
+	}`, app)
+}
+
+// protectsMain has owen, who owns acme, protect main. It returns gate's ID.
+func protectsMain(t *testing.T, f *fixture) int64 {
+	t.Helper()
+	var app struct{ ID int64 }
+	readerDecode(t, f.do(http.MethodGet, "/apps/"+world.Gate, world.Token(world.Owner), ""), http.StatusOK, &app)
+	if r := f.do(http.MethodPut, shopProtection, world.Token(world.Owner), gateRule(app.ID)); r.status != http.StatusOK {
+		t.Fatalf("protecting main: %d %s", r.status, r.body)
+	}
+	return app.ID
+}
+
+// ruleView is main's rule, as both APIs show it.
+type ruleView struct {
+	Approvals     int
+	Stale, Strict bool
+	Checks        []requiredBy
+}
+
+type requiredBy struct {
+	Context string
+	App     int64
+}
+
+// wantGateRule asserts owen reads back the rule protectsMain set, over both
+// REST versions and GraphQL. That conversations must be resolved is REST's
+// alone to say: the twin's GraphQL doesn't answer
+// requiresConversationResolution yet.
+func wantGateRule(t *testing.T, f *fixture, app int64) {
+	t.Helper()
+	want := ruleView{Approvals: 1, Stale: true, Checks: []requiredBy{{"gate", app}}}
+	for api, got := range map[string]ruleView{
+		"REST " + restDefault: restRule(t, f, restDefault), "REST " + restNext: restRule(t, f, restNext), "GraphQL": graphRule(t, f),
+	} {
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s reads the rule %+v, want %+v", api, got, want)
+		}
+	}
+}
+
+// restRule is main's rule over a REST version, whose one switch that is on
+// must be the conversations'.
+func restRule(t *testing.T, f *fixture, version string) ruleView {
+	t.Helper()
+	r := restComments(version).send(t, f, world.Token(world.Owner), http.MethodGet, shopProtection, "")
+	var rule struct {
+		Reviews struct {
+			Approvals int  `json:"required_approving_review_count"`
+			Stale     bool `json:"dismiss_stale_reviews"`
+		} `json:"required_pull_request_reviews"`
+		Checks struct {
+			Strict bool
+			Checks []struct {
+				Context string
+				App     int64 `json:"app_id"`
+			}
+		} `json:"required_status_checks"`
+	}
+	readerDecode(t, r, http.StatusOK, &rule)
+	got := ruleView{Approvals: rule.Reviews.Approvals, Stale: rule.Reviews.Stale, Strict: rule.Checks.Strict}
+	for _, c := range rule.Checks.Checks {
+		got.Checks = append(got.Checks, requiredBy{c.Context, c.App})
+	}
+	var parts map[string]any
+	readerDecode(t, r, http.StatusOK, &parts)
+	var on []string
+	for name, part := range parts {
+		if asObject(part)["enabled"] == true {
+			on = append(on, name)
+		}
+	}
+	if !slices.Equal(on, []string{"required_conversation_resolution"}) || parts["restrictions"] != nil {
+		t.Errorf("REST %s has %q on, want resolved conversations alone: %s", version, on, r.body)
+	}
+	return got
+}
+
+// graphRule is main's rule over GraphQL.
+func graphRule(t *testing.T, f *fixture) ruleView {
+	t.Helper()
+	var data struct {
+		Repository struct {
+			Ref struct {
+				BranchProtectionRule struct {
+					RequiredApprovingReviewCount                      int
+					DismissesStaleReviews, RequiresStrictStatusChecks bool
+					RequiredStatusChecks                              []struct {
+						Context string
+						App     struct{ DatabaseID int64 }
+					}
+				}
+			}
+		}
+	}
+	syncQueryAs(t, f, world.Token(world.Owner), `{ repository(owner: "acme", name: "shop") { ref(qualifiedName: "main") { branchProtectionRule {
+		requiredApprovingReviewCount dismissesStaleReviews requiresStrictStatusChecks requiredStatusChecks { context app { databaseId } } } } } }`, nil, &data)
+	rule := data.Repository.Ref.BranchProtectionRule
+	got := ruleView{Approvals: rule.RequiredApprovingReviewCount, Stale: rule.DismissesStaleReviews, Strict: rule.RequiresStrictStatusChecks}
+	for _, c := range rule.RequiredStatusChecks {
+		got.Checks = append(got.Checks, requiredBy{c.Context, c.App.DatabaseID})
+	}
+	return got
 }
 
 // retargets has alice change the base.
@@ -566,12 +754,12 @@ func Price(n, each int) int {
 // TestAppReviewGateRefusals is what the gate can't do, each asked for over
 // every API that has it. Nothing is appended. Most are the twin's own "not
 // implemented", as what GitHub does isn't known (docs/app-writers.md#refusals);
-// the rest are GitHub's refusals of a grant the App hasn't. gate and mender
-// have both approved, under a rule that dismisses stale approvals.
+// the rest are GitHub's refusals of a grant the App hasn't. main has the
+// gate's rule, and gate and mender have both approved.
 func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was appended
 	t.Parallel()
 	w := newRefusalWorld(t)
-	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals()) {
+	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals(), w.ruleRefusals()) {
 		t.Run(c.name, func(t *testing.T) {
 			for _, try := range c.tries {
 				wantRefusal(t, w.f, try.api, c.kind, c.words, func() answer { return try.write(t) })
@@ -615,7 +803,7 @@ func newRefusalWorld(t *testing.T) *refusalWorld {
 		t.Fatal(err)
 	}
 	w.repo = repo
-	tell(t, f, reviewRule("main", 1, true))
+	protectsMain(t, f)
 	w.thread, _ = accepted(t, f, world.Gate, w.gate, func(token string) (commentID, answer) {
 		return w.rest.alone(t, f, token, onShop(commentID{}), inlineAt{Line: 5})
 	})
@@ -726,6 +914,34 @@ func (w *refusalWorld) ownershipRefusals() []refusedCase {
 		{"anothers-check-run", kindHidden, "", []refusedTry{
 			w.overREST(w.critic, http.MethodPatch, fmt.Sprintf("/repos/%s/check-runs/%d", world.RepoShop, w.run), `{"status":"completed","conclusion":"success"}`),
 			w.overGraphQL(w.critic, "updateCheckRun", complete),
+		}},
+	}
+}
+
+// ruleRefusals: main's rule, which takes administration to read or change. No
+// App here holds it, so none can lift what holds its merge. GraphQL is asked
+// only to read: its mutations of a rule aren't served to anyone yet.
+func (w *refusalWorld) ruleRefusals() []refusedCase {
+	const reviews = shopProtection + "/required_pull_request_reviews"
+	read := refusedTry{w.graph, func(t *testing.T) answer {
+		t.Helper()
+		var res struct {
+			Errors []struct{ Type, Message string }
+		}
+		readerDecode(t, w.f.query(w.mender, `{ repository(owner: "acme", name: "shop") { ref(qualifiedName: "main") { branchProtectionRule { pattern } } } }`), http.StatusOK, &res)
+		if len(res.Errors) != 1 {
+			t.Fatalf("mender reads the rule: %+v", res)
+		}
+		return answer{res.Errors[0].Type, res.Errors[0].Message}
+	}}
+	return []refusedCase{
+		{"the-rule-without-administration", kindNoGrant, "", []refusedTry{
+			w.overREST(w.mender, http.MethodGet, shopProtection, ""),
+			w.overREST(w.mender, http.MethodPut, shopProtection, `{"required_pull_request_reviews":null,"required_status_checks":null,"enforce_admins":null,"restrictions":null}`),
+			w.overREST(w.mender, http.MethodPatch, reviews, `{"required_approving_review_count":0}`),
+			w.overREST(w.mender, http.MethodDelete, reviews, ""),
+			w.overREST(w.mender, http.MethodDelete, shopProtection, ""),
+			read,
 		}},
 	}
 }

@@ -12,7 +12,7 @@ Not supported, and refused: an App opening, editing or reverting a pull request,
 
 ## A review gate
 
-`TestAppReviewGate` ([app_review_gate_workflow_test.go](../internal/server/app_review_gate_workflow_test.go)) is a whole consumer, to read top to bottom: an automated review gate on alice's pull request in a private repository. It uses HTTP and `git push` alone.
+`TestAppReviewGate` ([app_review_gate_workflow_test.go](../internal/server/app_review_gate_workflow_test.go)) is a whole consumer, to read top to bottom: an automated review gate on alice's pull request in a private repository. The owner protects `main` through GitHub's own API, and from then on that rule holds the merge. It uses HTTP and `git push` alone.
 
     nix develop
     go test -v -run TestAppReviewGate ./internal/server    # the steps, then the refusals
@@ -20,24 +20,26 @@ Not supported, and refused: an App opening, editing or reverting a pull request,
 
 | Step | What happens | Who, and the grant it takes |
 | --- | --- | --- |
-| 1 | Exchange the App's JWT for a token; read the pull request, its files and its diff | `gate`: `contents:read`, `pull_requests:read` |
+| 1 | Exchange the App's JWT for a token; read the pull request, its files and its diff. Owen protects `main` and reads the rule back: the merge is `BLOCKED` | `gate`: `contents:read`, `pull_requests:read`; owen: admin |
 | 2 | Start a check run on the head, `in_progress` | `gate`: `checks:write` |
 | 3 | Look for its marker comment by author and body, and post it; edit that one from then on | `gate`: `pull_requests:write` |
 | 4 | Submit a `COMMENT` review with an inline comment | `gate`: `pull_requests:write` |
-| 5 | Approve, and complete the check. `gate`'s approval shows and doesn't count; `mender`'s counts | `mender`: `contents:write` too |
-| 6 | Alice pushes, and the tokens have expired. With new ones: the check stays on the old commit, the marker keeps its ID, the inline comment's thread is outdated, both approvals are dismissed | `gate` |
-| 7 | Check the new head; start a thread that blocks; fail the check | `gate`, and `mender` for the thread |
+| 5 | Approve, and complete the check. `gate`'s approval shows and doesn't count; `mender`'s counts. Alice resolves the two open threads, dana's and `gate`'s | `mender`: `contents:write` too |
+| 6 | Alice pushes, and the tokens have expired. With new ones: the check stays on the old commit, the marker keeps its ID, the inline comment's thread is outdated and still resolved, both approvals are dismissed | `gate` |
+| 7 | Check the new head; start a thread. Approved and with the check green, that thread alone holds the merge. Then fail the check too; bob dismisses the approval | `gate`, and `mender` for the thread and the approval |
 | 8 | Alice changes the base to `release` and back. The head, its checks and the threads stay; the diff changes | — |
-| 9 | Alice answers; `mender` resolves its thread and approves; `gate` passes the check; bob merges | `mender`: `contents:write` |
+| 9 | Alice answers; `mender` approves and resolves its thread; `gate` passes the check. Each is needed. `gate` may not merge; `mender` does | `mender`: `contents:write` |
 | 10 | Everything reads the same over both REST versions and GraphQL, to each App and a member, and after a replay. An outsider finds nothing | — |
 
-- **Two Apps**, because one grant decides so much. `gate` can report but not decide: without `contents:write` its approval never counts, its request for changes is refused, and it can neither resolve a thread nor dismiss a review. A real App with `contents:write` can play both.
-- **The consumer decides what blocks.** The rules here don't [require conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge), so an unresolved thread blocks only because this consumer fails its check.
-- **The merge is a person's.** Bob's is refused while the approval or the check is missing, and accepted when both are there.
-- **`/_twin` is used twice**: to give `main` its rules, one approval that a push dismisses and the check `gate` (an admin could `PUT` the same [over REST](domain-branch-protection.md#reading-and-writing-rules)), and to let two hours pass.
+- **Two Apps**, because one grant decides so much. `gate` can report but not decide: without `contents:write` its approval never counts, its request for changes is refused, and it can neither resolve a thread, dismiss a review nor merge. A real App with `contents:write` can play both.
+- **GitHub's rule decides what blocks**, not the consumer: one approval that a push dismisses, the check `gate` from that App alone (pinned by `app_id`), and [conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge). The consumer decides only what to say, and when its own thread is settled. The rule doesn't include admins, so owen [could get past it](domain-branch-protection.md#who-gets-past).
+- **Every open thread blocks**, whoever started it. An App can resolve only its own, and only with `contents:write`, so a person has to resolve dana's and the one `gate`'s comment on the diff starts.
+- **The merge is the App's**, `mender`'s. Until everything the rule asks for is there, it is refused in the same words as bob's, a person with write. The refusal names one thing at a time: the approval, then the threads, then the check (the order and the threads' words are guesses).
+- **A person dismisses `mender`'s approval** in step 7, as [an App can't](#who-a-verdict-counts-for) under a review rule. It has to go before step 8: a change of base under an approval that might be dismissed is refused.
+- **`/_twin` is used once**, to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
 
-`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, and another App's check run.
+`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, another App's check run, and reading or changing the branch's rule without `administration`.
 
 **By hand**, or from a consumer in another language, run the same world and sign the App's JWT with its fixture key (`API` is any free port):
 
@@ -55,7 +57,23 @@ JWT=$claims.$(printf %s "$claims" | openssl dgst -sha256 -sign "$KEY" -binary | 
 ID=$(curl -s -H "Authorization: Bearer $JWT" $API/orgs/acme/installation | jq .id)
 TOKEN=$(curl -s -X POST -H "Authorization: Bearer $JWT" $API/app/installations/$ID/access_tokens | jq -r .token)
 curl -s -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github.diff' $API/repos/acme/shop/pulls/1
-curl -s -H "Authorization: Bearer $TOKEN" $API/repos/acme/shop/issues/1/comments -d '{"body":"<!-- gate:marker --> hello"}'
+curl -s -H "Authorization: Bearer $TOKEN" $API/repos/acme/shop/issues/1/comments -d '{"body":"<!-- gate:marker --> hello"}' | jq .html_url
+```
+
+Then protect `main` as its owner. The merge is held from here on, until `gate` has passed the check of that name, an approval counts and every thread is resolved:
+
+```sh
+OWNER="Authorization: Bearer fake-token-owen"
+APP=$(curl -s -H "$OWNER" $API/apps/gate | jq .id)
+curl -s -X PUT -H "$OWNER" $API/repos/acme/shop/branches/main/protection -d '{
+  "required_pull_request_reviews": {"required_approving_review_count": 1, "dismiss_stale_reviews": true},
+  "required_status_checks": {"strict": false, "checks": [{"context": "gate", "app_id": '"$APP"'}]},
+  "required_conversation_resolution": true,
+  "enforce_admins": false,
+  "restrictions": null
+}' | jq .
+curl -s -H "Authorization: Bearer $TOKEN" $API/repos/acme/shop/pulls/1 | jq -r .mergeable_state    # blocked
+curl -s -X PUT -H "Authorization: Bearer fake-token-bob" $API/repos/acme/shop/pulls/1/merge -d '{}' | jq -r .message
 ```
 
 Stop it from the same shell:
@@ -65,7 +83,7 @@ kill "$TWIN" && wait "$TWIN"
 rm -r "$BIN"
 ```
 
-`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, `PUT` the branch's protection as an admin or as an App with `administration:write` ([over REST](domain-branch-protection.md#reading-and-writing-rules)), or post `branch_protection_rule_created` to `/_twin/events` ([its JSON](domain-branch-protection.md#causes)), as the test does.
+`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To merge as the App, make `mender`'s token the same way and `PUT` as bob does above. A rule can also be set by an App with `administration:write` ([over REST](domain-branch-protection.md#reading-and-writing-rules)), or in a seed ([its JSON](domain-branch-protection.md#causes)).
 
 ## How sure we are
 

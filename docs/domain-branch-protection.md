@@ -372,7 +372,7 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [169](../tasks/done/169-admin-merge-bypass.md) | **Built**: admins included, and the bypass list, at the merge |
 | [170](../tasks/done/170-conversation-resolution-gate.md) | **Built**: conversations, at the merge |
 | [171](../tasks/done/171-app-pull-merges.md) | **Built**: an App merging, and updating a branch |
-| [172](../tasks/ready/172-app-gate-protection.md) | the review gate on GitHub's own API |
+| [172](../tasks/done/172-app-gate-protection.md) | **Built**: [the review gate](app-writers.md#a-review-gate) on GitHub's own API |
 | [173](../tasks/ready/173-protected-branch-updates.md) | updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
 | [174](../tasks/ready/174-protected-git-pushes.md) | `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
