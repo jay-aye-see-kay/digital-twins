@@ -7483,7 +7483,10 @@ func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposDeleteBranchProtectionRes()                 {}
+func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
+func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
@@ -26325,6 +26328,141 @@ func (o NilNullableTeamSimple) Or(d NullableTeamSimple) NullableTeamSimple {
 	return d
 }
 
+// NewNilReposUpdateBranchProtectionReqRequiredPullRequestReviews returns new NilReposUpdateBranchProtectionReqRequiredPullRequestReviews with value set to v.
+func NewNilReposUpdateBranchProtectionReqRequiredPullRequestReviews(v ReposUpdateBranchProtectionReqRequiredPullRequestReviews) NilReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	return NilReposUpdateBranchProtectionReqRequiredPullRequestReviews{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRequiredPullRequestReviews is nullable ReposUpdateBranchProtectionReqRequiredPullRequestReviews.
+type NilReposUpdateBranchProtectionReqRequiredPullRequestReviews struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviews
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviews) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviews
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviews, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviews) ReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilReposUpdateBranchProtectionReqRequiredStatusChecks returns new NilReposUpdateBranchProtectionReqRequiredStatusChecks with value set to v.
+func NewNilReposUpdateBranchProtectionReqRequiredStatusChecks(v ReposUpdateBranchProtectionReqRequiredStatusChecks) NilReposUpdateBranchProtectionReqRequiredStatusChecks {
+	return NilReposUpdateBranchProtectionReqRequiredStatusChecks{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRequiredStatusChecks is nullable ReposUpdateBranchProtectionReqRequiredStatusChecks.
+type NilReposUpdateBranchProtectionReqRequiredStatusChecks struct {
+	Value ReposUpdateBranchProtectionReqRequiredStatusChecks
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRequiredStatusChecks) SetTo(v ReposUpdateBranchProtectionReqRequiredStatusChecks) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRequiredStatusChecks) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRequiredStatusChecks
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) Get() (v ReposUpdateBranchProtectionReqRequiredStatusChecks, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) Or(d ReposUpdateBranchProtectionReqRequiredStatusChecks) ReposUpdateBranchProtectionReqRequiredStatusChecks {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilReposUpdateBranchProtectionReqRestrictions returns new NilReposUpdateBranchProtectionReqRestrictions with value set to v.
+func NewNilReposUpdateBranchProtectionReqRestrictions(v ReposUpdateBranchProtectionReqRestrictions) NilReposUpdateBranchProtectionReqRestrictions {
+	return NilReposUpdateBranchProtectionReqRestrictions{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRestrictions is nullable ReposUpdateBranchProtectionReqRestrictions.
+type NilReposUpdateBranchProtectionReqRestrictions struct {
+	Value ReposUpdateBranchProtectionReqRestrictions
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRestrictions) SetTo(v ReposUpdateBranchProtectionReqRestrictions) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRestrictions) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRestrictions) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRestrictions
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRestrictions) Get() (v ReposUpdateBranchProtectionReqRestrictions, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRestrictions) Or(d ReposUpdateBranchProtectionReqRestrictions) ReposUpdateBranchProtectionReqRestrictions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilRepository returns new NilRepository with value set to v.
 func NewNilRepository(v Repository) NilRepository {
 	return NilRepository{
@@ -40689,6 +40827,102 @@ func (o OptReposDeleteFileReqCommitter) Or(d ReposDeleteFileReqCommitter) ReposD
 	return d
 }
 
+// NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances returns new OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances with value set to v.
+func NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	return OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances is optional ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances.
+type OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Reset() {
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions returns new OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions with value set to v.
+func NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	return OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions is optional ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions.
+type OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Reset() {
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposUpdateInvitationReq returns new OptReposUpdateInvitationReq with value set to v.
 func NewOptReposUpdateInvitationReq(v ReposUpdateInvitationReq) OptReposUpdateInvitationReq {
 	return OptReposUpdateInvitationReq{
@@ -40775,6 +41009,146 @@ func (o OptReposUpdateInvitationReqPermissions) Get() (v ReposUpdateInvitationRe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposUpdateInvitationReqPermissions) Or(d ReposUpdateInvitationReqPermissions) ReposUpdateInvitationReqPermissions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReq returns new OptReposUpdatePullRequestReviewProtectionReq with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReq(v ReposUpdatePullRequestReviewProtectionReq) OptReposUpdatePullRequestReviewProtectionReq {
+	return OptReposUpdatePullRequestReviewProtectionReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReq is optional ReposUpdatePullRequestReviewProtectionReq.
+type OptReposUpdatePullRequestReviewProtectionReq struct {
+	Value ReposUpdatePullRequestReviewProtectionReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReq was set.
+func (o OptReposUpdatePullRequestReviewProtectionReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReq) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReq) SetTo(v ReposUpdatePullRequestReviewProtectionReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReq) Get() (v ReposUpdatePullRequestReviewProtectionReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReq) Or(d ReposUpdatePullRequestReviewProtectionReq) ReposUpdatePullRequestReviewProtectionReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances returns new OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances(v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	return OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances is optional ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances.
+type OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances struct {
+	Value ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetTo(v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Get() (v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Or(d ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions returns new OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions(v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
+	return OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions is optional ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions.
+type OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions struct {
+	Value ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTo(v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Get() (v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Or(d ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -55377,6 +55751,11 @@ type ReposDeclineInvitationForAuthenticatedUserNotFound BasicError
 func (*ReposDeclineInvitationForAuthenticatedUserNotFound) reposDeclineInvitationForAuthenticatedUserRes() {
 }
 
+// ReposDeleteBranchProtectionNoContent is response for ReposDeleteBranchProtection operation.
+type ReposDeleteBranchProtectionNoContent struct{}
+
+func (*ReposDeleteBranchProtectionNoContent) reposDeleteBranchProtectionRes() {}
+
 type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
@@ -55547,6 +55926,11 @@ type ReposDeleteNotFound BasicError
 
 func (*ReposDeleteNotFound) reposDeleteRes() {}
 
+// ReposDeletePullRequestReviewProtectionNoContent is response for ReposDeletePullRequestReviewProtection operation.
+type ReposDeletePullRequestReviewProtectionNoContent struct{}
+
+func (*ReposDeletePullRequestReviewProtectionNoContent) reposDeletePullRequestReviewProtectionRes() {}
+
 type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
@@ -55588,6 +55972,10 @@ func (*ReposGetBranchMovedPermanently) reposGetBranchRes() {}
 type ReposGetBranchNotFound BasicError
 
 func (*ReposGetBranchNotFound) reposGetBranchRes() {}
+
+type ReposGetBranchProtectionOKApplicationJSON jx.Raw
+
+func (*ReposGetBranchProtectionOKApplicationJSON) reposGetBranchProtectionRes() {}
 
 type ReposGetCommitConflict BasicError
 
@@ -56250,6 +56638,455 @@ func (s *ReposReplaceAllTopicsReq) SetNames(val []string) {
 	s.Names = val
 }
 
+type ReposUpdateBranchProtectionForbidden BasicError
+
+func (*ReposUpdateBranchProtectionForbidden) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionNotFound BasicError
+
+func (*ReposUpdateBranchProtectionNotFound) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdateBranchProtectionOKApplicationJSON) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionReq struct {
+	// Require status checks to pass before merging. Set to `null` to disable.
+	RequiredStatusChecks NilReposUpdateBranchProtectionReqRequiredStatusChecks `json:"required_status_checks"`
+	// Enforce all configured restrictions for administrators. Set to `true` to enforce required status
+	// checks for repository administrators. Set to `null` to disable.
+	EnforceAdmins NilBool `json:"enforce_admins"`
+	// Require at least one approving review on a pull request, before merging. Set to `null` to disable.
+	RequiredPullRequestReviews NilReposUpdateBranchProtectionReqRequiredPullRequestReviews `json:"required_pull_request_reviews"`
+	// Restrict who can push to the protected branch. User, app, and team `restrictions` are only available
+	// for organization-owned repositories. Set to `null` to disable.
+	Restrictions NilReposUpdateBranchProtectionReqRestrictions `json:"restrictions"`
+	// Enforces a linear commit Git history, which prevents anyone from pushing merge commits to a branch.
+	// Set to `true` to enforce a linear commit history. Set to `false` to disable a linear commit Git
+	// history. Your repository must allow squash merging or rebase merging before you can enable a linear
+	// commit history. Default: `false`. For more information, see "[Requiring a linear commit history]" in
+	// the GitHub Help documentation.
+	//
+	// [Requiring a linear commit history]: https://docs.github.com/github/administering-a-repository/requiring-a-linear-commit-history
+	RequiredLinearHistory OptNilBool `json:"required_linear_history"`
+	// Permits force pushes to the protected branch by anyone with write access to the repository. Set to
+	// `true` to allow force pushes. Set to `false` or `null` to block force pushes. Default: `false`. For
+	// more information, see "[Enabling force pushes to a protected branch]" in the GitHub Help
+	// documentation.".
+	//
+	// [Enabling force pushes to a protected branch]: https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch
+	AllowForcePushes OptNilBool `json:"allow_force_pushes"`
+	// Allows deletion of the protected branch by anyone with write access to the repository. Set to
+	// `false` to prevent deletion of the protected branch. Default: `false`. For more information, see
+	// "[Enabling force pushes to a protected branch]" in the GitHub Help documentation.
+	//
+	// [Enabling force pushes to a protected branch]: https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch
+	AllowDeletions OptNilBool `json:"allow_deletions"`
+	// If set to `true`, the `restrictions` branch protection settings which limits who can push will also
+	// block pushes which create new branches, unless the push is initiated by a user, team, or app which
+	// has the ability to push. Set to `true` to restrict new branch creation. Default: `false`.
+	BlockCreations OptNilBool `json:"block_creations"`
+	// Requires all conversations on code to be resolved before a pull request can be merged into a branch
+	// that matches this rule. Set to `false` to disable. Default: `false`.
+	RequiredConversationResolution OptNilBool `json:"required_conversation_resolution"`
+	// Whether to set the branch as read-only. If this is true, users will not be able to push to the
+	// branch. Default: `false`.
+	LockBranch OptNilBool `json:"lock_branch"`
+	// Whether users can pull changes from upstream when the branch is locked. Set to `true` to allow fork
+	// syncing. Set to `false` to prevent fork syncing. Default: `false`.
+	AllowForkSyncing OptNilBool `json:"allow_fork_syncing"`
+}
+
+// GetRequiredStatusChecks returns the value of RequiredStatusChecks.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredStatusChecks() NilReposUpdateBranchProtectionReqRequiredStatusChecks {
+	return s.RequiredStatusChecks
+}
+
+// GetEnforceAdmins returns the value of EnforceAdmins.
+func (s *ReposUpdateBranchProtectionReq) GetEnforceAdmins() NilBool {
+	return s.EnforceAdmins
+}
+
+// GetRequiredPullRequestReviews returns the value of RequiredPullRequestReviews.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredPullRequestReviews() NilReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	return s.RequiredPullRequestReviews
+}
+
+// GetRestrictions returns the value of Restrictions.
+func (s *ReposUpdateBranchProtectionReq) GetRestrictions() NilReposUpdateBranchProtectionReqRestrictions {
+	return s.Restrictions
+}
+
+// GetRequiredLinearHistory returns the value of RequiredLinearHistory.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredLinearHistory() OptNilBool {
+	return s.RequiredLinearHistory
+}
+
+// GetAllowForcePushes returns the value of AllowForcePushes.
+func (s *ReposUpdateBranchProtectionReq) GetAllowForcePushes() OptNilBool {
+	return s.AllowForcePushes
+}
+
+// GetAllowDeletions returns the value of AllowDeletions.
+func (s *ReposUpdateBranchProtectionReq) GetAllowDeletions() OptNilBool {
+	return s.AllowDeletions
+}
+
+// GetBlockCreations returns the value of BlockCreations.
+func (s *ReposUpdateBranchProtectionReq) GetBlockCreations() OptNilBool {
+	return s.BlockCreations
+}
+
+// GetRequiredConversationResolution returns the value of RequiredConversationResolution.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredConversationResolution() OptNilBool {
+	return s.RequiredConversationResolution
+}
+
+// GetLockBranch returns the value of LockBranch.
+func (s *ReposUpdateBranchProtectionReq) GetLockBranch() OptNilBool {
+	return s.LockBranch
+}
+
+// GetAllowForkSyncing returns the value of AllowForkSyncing.
+func (s *ReposUpdateBranchProtectionReq) GetAllowForkSyncing() OptNilBool {
+	return s.AllowForkSyncing
+}
+
+// SetRequiredStatusChecks sets the value of RequiredStatusChecks.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredStatusChecks(val NilReposUpdateBranchProtectionReqRequiredStatusChecks) {
+	s.RequiredStatusChecks = val
+}
+
+// SetEnforceAdmins sets the value of EnforceAdmins.
+func (s *ReposUpdateBranchProtectionReq) SetEnforceAdmins(val NilBool) {
+	s.EnforceAdmins = val
+}
+
+// SetRequiredPullRequestReviews sets the value of RequiredPullRequestReviews.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredPullRequestReviews(val NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) {
+	s.RequiredPullRequestReviews = val
+}
+
+// SetRestrictions sets the value of Restrictions.
+func (s *ReposUpdateBranchProtectionReq) SetRestrictions(val NilReposUpdateBranchProtectionReqRestrictions) {
+	s.Restrictions = val
+}
+
+// SetRequiredLinearHistory sets the value of RequiredLinearHistory.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredLinearHistory(val OptNilBool) {
+	s.RequiredLinearHistory = val
+}
+
+// SetAllowForcePushes sets the value of AllowForcePushes.
+func (s *ReposUpdateBranchProtectionReq) SetAllowForcePushes(val OptNilBool) {
+	s.AllowForcePushes = val
+}
+
+// SetAllowDeletions sets the value of AllowDeletions.
+func (s *ReposUpdateBranchProtectionReq) SetAllowDeletions(val OptNilBool) {
+	s.AllowDeletions = val
+}
+
+// SetBlockCreations sets the value of BlockCreations.
+func (s *ReposUpdateBranchProtectionReq) SetBlockCreations(val OptNilBool) {
+	s.BlockCreations = val
+}
+
+// SetRequiredConversationResolution sets the value of RequiredConversationResolution.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredConversationResolution(val OptNilBool) {
+	s.RequiredConversationResolution = val
+}
+
+// SetLockBranch sets the value of LockBranch.
+func (s *ReposUpdateBranchProtectionReq) SetLockBranch(val OptNilBool) {
+	s.LockBranch = val
+}
+
+// SetAllowForkSyncing sets the value of AllowForkSyncing.
+func (s *ReposUpdateBranchProtectionReq) SetAllowForkSyncing(val OptNilBool) {
+	s.AllowForkSyncing = val
+}
+
+// Require at least one approving review on a pull request, before merging. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviews struct {
+	// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+	// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+	// available for organization-owned repositories. Omit this parameter for personal repositories.
+	DismissalRestrictions OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions `json:"dismissal_restrictions"`
+	// Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new
+	// commit.
+	DismissStaleReviews OptNilBool `json:"dismiss_stale_reviews"`
+	// Blocks merging pull requests until [code owners] review them.
+	//
+	// [code owners]: https://docs.github.com/articles/about-code-owners/
+	RequireCodeOwnerReviews OptNilBool `json:"require_code_owner_reviews"`
+	// Specify the number of reviewers required to approve pull requests. Use a number between 1 and 6 or 0
+	// to not require reviewers.
+	RequiredApprovingReviewCount OptInt `json:"required_approving_review_count"`
+	// Whether the most recent push must be approved by someone other than the person who pushed it.
+	// Default: `false`.
+	RequireLastPushApproval OptNilBool `json:"require_last_push_approval"`
+	// Allow specific users, teams, or apps to bypass pull request requirements.
+	BypassPullRequestAllowances OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances `json:"bypass_pull_request_allowances"`
+}
+
+// GetDismissalRestrictions returns the value of DismissalRestrictions.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetDismissalRestrictions() OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	return s.DismissalRestrictions
+}
+
+// GetDismissStaleReviews returns the value of DismissStaleReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetDismissStaleReviews() OptNilBool {
+	return s.DismissStaleReviews
+}
+
+// GetRequireCodeOwnerReviews returns the value of RequireCodeOwnerReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequireCodeOwnerReviews() OptNilBool {
+	return s.RequireCodeOwnerReviews
+}
+
+// GetRequiredApprovingReviewCount returns the value of RequiredApprovingReviewCount.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequiredApprovingReviewCount() OptInt {
+	return s.RequiredApprovingReviewCount
+}
+
+// GetRequireLastPushApproval returns the value of RequireLastPushApproval.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequireLastPushApproval() OptNilBool {
+	return s.RequireLastPushApproval
+}
+
+// GetBypassPullRequestAllowances returns the value of BypassPullRequestAllowances.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetBypassPullRequestAllowances() OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	return s.BypassPullRequestAllowances
+}
+
+// SetDismissalRestrictions sets the value of DismissalRestrictions.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetDismissalRestrictions(val OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) {
+	s.DismissalRestrictions = val
+}
+
+// SetDismissStaleReviews sets the value of DismissStaleReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetDismissStaleReviews(val OptNilBool) {
+	s.DismissStaleReviews = val
+}
+
+// SetRequireCodeOwnerReviews sets the value of RequireCodeOwnerReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequireCodeOwnerReviews(val OptNilBool) {
+	s.RequireCodeOwnerReviews = val
+}
+
+// SetRequiredApprovingReviewCount sets the value of RequiredApprovingReviewCount.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequiredApprovingReviewCount(val OptInt) {
+	s.RequiredApprovingReviewCount = val
+}
+
+// SetRequireLastPushApproval sets the value of RequireLastPushApproval.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequireLastPushApproval(val OptNilBool) {
+	s.RequireLastPushApproval = val
+}
+
+// SetBypassPullRequestAllowances sets the value of BypassPullRequestAllowances.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetBypassPullRequestAllowances(val OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) {
+	s.BypassPullRequestAllowances = val
+}
+
+// Allow specific users, teams, or apps to bypass pull request requirements.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances struct {
+	// The list of user `login`s allowed to bypass pull request requirements.
+	Users []string `json:"users"`
+	// The list of team `slug`s allowed to bypass pull request requirements.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s allowed to bypass pull request requirements.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+// available for organization-owned repositories. Omit this parameter for personal repositories.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions struct {
+	// The list of user `login`s with dismissal access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with dismissal access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with dismissal access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Require status checks to pass before merging. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRequiredStatusChecks struct {
+	// Require branches to be up to date before merging.
+	Strict bool `json:"strict"`
+	// Closing down notice: The list of status checks to require in order to merge into this branch. If any
+	// of these checks have recently been set by a particular GitHub App, they will be required to come
+	// from that app in future for the branch to merge. Use `checks` instead of `contexts` for more
+	// fine-grained control.
+	//
+	// Deprecated: schema marks this property as deprecated.
+	Contexts []string `json:"contexts"`
+	// The list of status checks to require in order to merge into this branch.
+	Checks []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem `json:"checks"`
+}
+
+// GetStrict returns the value of Strict.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetStrict() bool {
+	return s.Strict
+}
+
+// GetContexts returns the value of Contexts.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetContexts() []string {
+	return s.Contexts
+}
+
+// GetChecks returns the value of Checks.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetChecks() []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem {
+	return s.Checks
+}
+
+// SetStrict sets the value of Strict.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetStrict(val bool) {
+	s.Strict = val
+}
+
+// SetContexts sets the value of Contexts.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetContexts(val []string) {
+	s.Contexts = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetChecks(val []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) {
+	s.Checks = val
+}
+
+type ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem struct {
+	// The name of the required check.
+	Context string `json:"context"`
+	// The ID of the GitHub App that must provide this check. Omit this field to automatically select the
+	// GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass
+	// -1 to explicitly allow any app to set the status.
+	AppID OptInt `json:"app_id"`
+}
+
+// GetContext returns the value of Context.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) GetContext() string {
+	return s.Context
+}
+
+// GetAppID returns the value of AppID.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) GetAppID() OptInt {
+	return s.AppID
+}
+
+// SetContext sets the value of Context.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) SetContext(val string) {
+	s.Context = val
+}
+
+// SetAppID sets the value of AppID.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) SetAppID(val OptInt) {
+	s.AppID = val
+}
+
+// Restrict who can push to the protected branch. User, app, and team `restrictions` are only available
+// for organization-owned repositories. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRestrictions struct {
+	// The list of user `login`s with push access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with push access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with push access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetApps(val []string) {
+	s.Apps = val
+}
+
 type ReposUpdateForbidden BasicError
 
 func (*ReposUpdateForbidden) reposUpdateRes() {}
@@ -56344,6 +57181,175 @@ func (s *ReposUpdateInvitationReqPermissions) UnmarshalText(data []byte) error {
 type ReposUpdateNotFound BasicError
 
 func (*ReposUpdateNotFound) reposUpdateRes() {}
+
+type ReposUpdatePullRequestReviewProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdatePullRequestReviewProtectionOKApplicationJSON) reposUpdatePullRequestReviewProtectionRes() {
+}
+
+type ReposUpdatePullRequestReviewProtectionReq struct {
+	// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+	// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+	// available for organization-owned repositories. Omit this parameter for personal repositories.
+	DismissalRestrictions OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions `json:"dismissal_restrictions"`
+	// Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new
+	// commit.
+	DismissStaleReviews OptBool `json:"dismiss_stale_reviews"`
+	// Blocks merging pull requests until [code owners] have reviewed.
+	//
+	// [code owners]: https://docs.github.com/articles/about-code-owners/
+	RequireCodeOwnerReviews OptBool `json:"require_code_owner_reviews"`
+	// Specifies the number of reviewers required to approve pull requests. Use a number between 1 and 6 or
+	// 0 to not require reviewers.
+	RequiredApprovingReviewCount OptInt `json:"required_approving_review_count"`
+	// Whether the most recent push must be approved by someone other than the person who pushed it.
+	// Default: `false`.
+	RequireLastPushApproval OptBool `json:"require_last_push_approval"`
+	// Allow specific users, teams, or apps to bypass pull request requirements.
+	BypassPullRequestAllowances OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances `json:"bypass_pull_request_allowances"`
+}
+
+// GetDismissalRestrictions returns the value of DismissalRestrictions.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetDismissalRestrictions() OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
+	return s.DismissalRestrictions
+}
+
+// GetDismissStaleReviews returns the value of DismissStaleReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetDismissStaleReviews() OptBool {
+	return s.DismissStaleReviews
+}
+
+// GetRequireCodeOwnerReviews returns the value of RequireCodeOwnerReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequireCodeOwnerReviews() OptBool {
+	return s.RequireCodeOwnerReviews
+}
+
+// GetRequiredApprovingReviewCount returns the value of RequiredApprovingReviewCount.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequiredApprovingReviewCount() OptInt {
+	return s.RequiredApprovingReviewCount
+}
+
+// GetRequireLastPushApproval returns the value of RequireLastPushApproval.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequireLastPushApproval() OptBool {
+	return s.RequireLastPushApproval
+}
+
+// GetBypassPullRequestAllowances returns the value of BypassPullRequestAllowances.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetBypassPullRequestAllowances() OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	return s.BypassPullRequestAllowances
+}
+
+// SetDismissalRestrictions sets the value of DismissalRestrictions.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetDismissalRestrictions(val OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) {
+	s.DismissalRestrictions = val
+}
+
+// SetDismissStaleReviews sets the value of DismissStaleReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetDismissStaleReviews(val OptBool) {
+	s.DismissStaleReviews = val
+}
+
+// SetRequireCodeOwnerReviews sets the value of RequireCodeOwnerReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequireCodeOwnerReviews(val OptBool) {
+	s.RequireCodeOwnerReviews = val
+}
+
+// SetRequiredApprovingReviewCount sets the value of RequiredApprovingReviewCount.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequiredApprovingReviewCount(val OptInt) {
+	s.RequiredApprovingReviewCount = val
+}
+
+// SetRequireLastPushApproval sets the value of RequireLastPushApproval.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequireLastPushApproval(val OptBool) {
+	s.RequireLastPushApproval = val
+}
+
+// SetBypassPullRequestAllowances sets the value of BypassPullRequestAllowances.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetBypassPullRequestAllowances(val OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) {
+	s.BypassPullRequestAllowances = val
+}
+
+// Allow specific users, teams, or apps to bypass pull request requirements.
+type ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances struct {
+	// The list of user `login`s allowed to bypass pull request requirements.
+	Users []string `json:"users"`
+	// The list of team `slug`s allowed to bypass pull request requirements.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s allowed to bypass pull request requirements.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+// available for organization-owned repositories. Omit this parameter for personal repositories.
+type ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions struct {
+	// The list of user `login`s with dismissal access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with dismissal access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with dismissal access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetApps(val []string) {
+	s.Apps = val
+}
 
 type ReposUpdateReq struct {
 	// The name of the repository.
@@ -65582,6 +66588,7 @@ func (*ValidationError) reposListForAuthenticatedUserRes()                      
 func (*ValidationError) reposMergeRes()                                         {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
 func (*ValidationError) reposRenameBranchRes()                                  {}
+func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
 func (*ValidationError) reposUpdateRes()                                        {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
 func (*ValidationError) searchLabelsRes()                                       {}
@@ -65842,6 +66849,7 @@ func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) pullsUpdateReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
+func (*ValidationErrorSimple) reposUpdateBranchProtectionRes()           {}
 
 // Ref: #/components/schemas/verification
 type Verification struct {

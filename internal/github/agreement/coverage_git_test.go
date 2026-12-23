@@ -15,6 +15,9 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/download-zipball-archive", "as repos/download-tarball-archive, a zip; tested by TestContentsReads in internal/github/rest"},
 	// card 109
 	{"repos/list-branches-for-head-commit", "the branches whose tip is a commit: GraphQL has no such list (Commit.associatedPullRequests is pull requests); tested by TestCommitReads and TestBranchReads in internal/github/rest"},
+	// card 167
+	{"repos/get-branch-protection", "an admin's read of the branch's rule, whose settings no branch list shows; TestProtectionRESTWritesReadBackAcrossAPIs compares it with Ref.branchProtectionRule"},
+	{"repos/get-pull-request-review-protection", "a part of repos/get-branch-protection; the same test compares the two"},
 }
 
 // gitGQLUnmatched are the git domain's lines of gqlUnmatched

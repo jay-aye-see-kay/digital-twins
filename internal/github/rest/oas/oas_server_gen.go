@@ -2870,6 +2870,17 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}
 	ReposDelete(ctx context.Context, params ReposDeleteParams) (ReposDeleteRes, error)
+	// ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (ReposDeleteBranchProtectionRes, error)
 	// ReposDeleteFile implements repos/delete-file operation.
 	//
 	// Deletes a file in a repository.
@@ -2898,6 +2909,17 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/invitations/{invitation_id}
 	ReposDeleteInvitation(ctx context.Context, params ReposDeleteInvitationParams) error
+	// ReposDeletePullRequestReviewProtection implements repos/delete-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (ReposDeletePullRequestReviewProtectionRes, error)
 	// ReposDownloadTarballArchive implements repos/download-tarball-archive operation.
 	//
 	// Gets a redirect URL to download a tar archive for a repository. If you omit `:ref`, the
@@ -2954,6 +2976,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/branches/{branch}
 	ReposGetBranch(ctx context.Context, params ReposGetBranchParams) (ReposGetBranchRes, error)
+	// ReposGetBranchProtection implements repos/get-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposGetBranchProtection(ctx context.Context, params ReposGetBranchProtectionParams) (ReposGetBranchProtectionRes, error)
 	// ReposGetCollaboratorPermissionLevel implements repos/get-collaborator-permission-level operation.
 	//
 	// Checks the repository permission and role of a collaborator.
@@ -3102,6 +3135,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/hash-algorithm
 	ReposGetHashAlgorithm(ctx context.Context, params ReposGetHashAlgorithmParams) (ReposGetHashAlgorithmRes, error)
+	// ReposGetPullRequestReviewProtection implements repos/get-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposGetPullRequestReviewProtection(ctx context.Context, params ReposGetPullRequestReviewProtectionParams) (jx.Raw, error)
 	// ReposGetReadme implements repos/get-readme operation.
 	//
 	// Gets the preferred README for a repository.
@@ -3391,12 +3435,45 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}
 	ReposUpdate(ctx context.Context, req OptReposUpdateReq, params ReposUpdateParams) (ReposUpdateRes, error)
+	// ReposUpdateBranchProtection implements repos/update-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Protecting a branch requires admin or owner permissions to the repository.
+	//
+	// 	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+	//
+	// 	[!NOTE] The list of users, apps, and teams in total is limited to 100 items.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (ReposUpdateBranchProtectionRes, error)
 	// ReposUpdateInvitation implements repos/update-invitation operation.
 	//
 	// Update a repository invitation.
 	//
 	// PATCH /repos/{owner}/{repo}/invitations/{invitation_id}
 	ReposUpdateInvitation(ctx context.Context, req OptReposUpdateInvitationReq, params ReposUpdateInvitationParams) (*RepositoryInvitation, error)
+	// ReposUpdatePullRequestReviewProtection implements repos/update-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Updating pull request review enforcement requires admin or owner permissions to the repository and
+	// branch protection to be enabled.
+	//
+	// 	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (ReposUpdatePullRequestReviewProtectionRes, error)
 	// SearchCommits implements search/commits operation.
 	//
 	// Find commits via various criteria on the default branch (usually `main`). This method returns up to

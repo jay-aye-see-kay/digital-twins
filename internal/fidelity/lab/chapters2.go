@@ -68,8 +68,8 @@ func reviewDecision() []act {
 		{at29(3, 53, 21), func(w *story.World) { pr(w, Bravo).RequestChanges("Changes from bravo.") }},
 		{at29(3, 53, 28), func(w *story.World) { pr(w, Bravo).Approve("") }},
 		{at29(3, 53, 35), func(w *story.World) { pr(w, Alpha).Close() }},
-		// Removing branch protection: the twin's nearest is a rule requiring
-		// nothing and dismissing nothing.
+		// Requiring nothing and dismissing nothing deletes the rule, as the
+		// recorded DELETE of the protection does.
 		{at29(3, 53, 41), rule(0, false)},
 		{at29(3, 53, 42), func(w *story.World) { pr(w, Alpha).DeleteHeadBranch() }},
 	}

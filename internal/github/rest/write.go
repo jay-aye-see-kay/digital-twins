@@ -363,6 +363,7 @@ func members[T ~string](values []T) []string {
 //     words it ("name" wasn't supplied.);
 //   - a value that isn't a date-time where one is wanted: 422 "Invalid request."
 //     naming it (captured: a milestone's due_on);
+//   - a value of the wrong type in branch protection's bodies: 422 (wrongType);
 //   - anything else (a value of the wrong type, one outside an enum): 501,
 //     because GitHub's wording for those wasn't captured.
 //
@@ -428,6 +429,7 @@ func (x *exchange) badBody(err error) bool {
 			msg = missingKey(invalid.Fields[0].Name)
 		}
 		x.problem = &problem{status: http.StatusUnprocessableEntity, message: invalidRequest + msg, docs: x.op.docs}
+	case errors.As(err, &body) && x.wrongType(body.Body):
 	default:
 		x.problem = &problem{status: http.StatusNotImplemented, message: "not implemented: GitHub's answer to this body (" + dre.Err.Error() + ")", docs: x.op.docs}
 	}

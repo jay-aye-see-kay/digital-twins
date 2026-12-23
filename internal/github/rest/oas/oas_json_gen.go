@@ -47169,6 +47169,138 @@ func (s *NilNullableTeamSimple) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ReposUpdateBranchProtectionReqRequiredPullRequestReviews as json.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Encode(e *jx.Encoder) {
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviews from json.
+func (o *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode NilReposUpdateBranchProtectionReqRequiredPullRequestReviews to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v ReposUpdateBranchProtectionReqRequiredPullRequestReviews
+		o.Value = v
+		o.Null = true
+		return nil
+	}
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdateBranchProtectionReqRequiredStatusChecks as json.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) Encode(e *jx.Encoder) {
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredStatusChecks from json.
+func (o *NilReposUpdateBranchProtectionReqRequiredStatusChecks) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode NilReposUpdateBranchProtectionReqRequiredStatusChecks to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v ReposUpdateBranchProtectionReqRequiredStatusChecks
+		o.Value = v
+		o.Null = true
+		return nil
+	}
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s NilReposUpdateBranchProtectionReqRequiredStatusChecks) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *NilReposUpdateBranchProtectionReqRequiredStatusChecks) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdateBranchProtectionReqRestrictions as json.
+func (o NilReposUpdateBranchProtectionReqRestrictions) Encode(e *jx.Encoder) {
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRestrictions from json.
+func (o *NilReposUpdateBranchProtectionReqRestrictions) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode NilReposUpdateBranchProtectionReqRestrictions to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v ReposUpdateBranchProtectionReqRestrictions
+		o.Value = v
+		o.Null = true
+		return nil
+	}
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s NilReposUpdateBranchProtectionReqRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *NilReposUpdateBranchProtectionReqRestrictions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes Repository as json.
 func (o NilRepository) Encode(e *jx.Encoder) {
 	if o.Null {
@@ -59510,6 +59642,72 @@ func (s *OptReposDeleteFileReqCommitter) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances as json.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances from json.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions as json.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions from json.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ReposUpdateInvitationReq as json.
 func (o OptReposUpdateInvitationReq) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -59572,6 +59770,105 @@ func (s OptReposUpdateInvitationReqPermissions) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptReposUpdateInvitationReqPermissions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdatePullRequestReviewProtectionReq as json.
+func (o OptReposUpdatePullRequestReviewProtectionReq) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReq from json.
+func (o *OptReposUpdatePullRequestReviewProtectionReq) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReposUpdatePullRequestReviewProtectionReq to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReposUpdatePullRequestReviewProtectionReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReposUpdatePullRequestReviewProtectionReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances as json.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances from json.
+func (o *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions as json.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions from json.
+func (o *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -84507,6 +84804,48 @@ func (s *ReposGetBranchNotFound) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ReposGetBranchProtectionOKApplicationJSON as json.
+func (s ReposGetBranchProtectionOKApplicationJSON) Encode(e *jx.Encoder) {
+	unwrapped := jx.Raw(s)
+
+	if len(unwrapped) != 0 {
+		e.Raw(unwrapped)
+	}
+}
+
+// Decode decodes ReposGetBranchProtectionOKApplicationJSON from json.
+func (s *ReposGetBranchProtectionOKApplicationJSON) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposGetBranchProtectionOKApplicationJSON to nil")
+	}
+	var unwrapped jx.Raw
+	if err := func() error {
+		v, err := d.RawAppend(nil)
+		unwrapped = jx.Raw(v)
+		if err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReposGetBranchProtectionOKApplicationJSON(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ReposGetBranchProtectionOKApplicationJSON) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposGetBranchProtectionOKApplicationJSON) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ReposGetCommitConflict as json.
 func (s *ReposGetCommitConflict) Encode(e *jx.Encoder) {
 	unwrapped := (*BasicError)(s)
@@ -85933,6 +86272,1237 @@ func (s *ReposReplaceAllTopicsReq) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ReposUpdateBranchProtectionForbidden as json.
+func (s *ReposUpdateBranchProtectionForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionForbidden from json.
+func (s *ReposUpdateBranchProtectionForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionForbidden to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReposUpdateBranchProtectionForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdateBranchProtectionNotFound as json.
+func (s *ReposUpdateBranchProtectionNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*BasicError)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ReposUpdateBranchProtectionNotFound from json.
+func (s *ReposUpdateBranchProtectionNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionNotFound to nil")
+	}
+	var unwrapped BasicError
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReposUpdateBranchProtectionNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdateBranchProtectionOKApplicationJSON as json.
+func (s ReposUpdateBranchProtectionOKApplicationJSON) Encode(e *jx.Encoder) {
+	unwrapped := jx.Raw(s)
+
+	if len(unwrapped) != 0 {
+		e.Raw(unwrapped)
+	}
+}
+
+// Decode decodes ReposUpdateBranchProtectionOKApplicationJSON from json.
+func (s *ReposUpdateBranchProtectionOKApplicationJSON) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionOKApplicationJSON to nil")
+	}
+	var unwrapped jx.Raw
+	if err := func() error {
+		v, err := d.RawAppend(nil)
+		unwrapped = jx.Raw(v)
+		if err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReposUpdateBranchProtectionOKApplicationJSON(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ReposUpdateBranchProtectionOKApplicationJSON) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionOKApplicationJSON) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReq) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("required_status_checks")
+		s.RequiredStatusChecks.Encode(e)
+	}
+	{
+		e.FieldStart("enforce_admins")
+		s.EnforceAdmins.Encode(e)
+	}
+	{
+		e.FieldStart("required_pull_request_reviews")
+		s.RequiredPullRequestReviews.Encode(e)
+	}
+	{
+		e.FieldStart("restrictions")
+		s.Restrictions.Encode(e)
+	}
+	{
+		if s.RequiredLinearHistory.Set {
+			e.FieldStart("required_linear_history")
+			s.RequiredLinearHistory.Encode(e)
+		}
+	}
+	{
+		if s.AllowForcePushes.Set {
+			e.FieldStart("allow_force_pushes")
+			s.AllowForcePushes.Encode(e)
+		}
+	}
+	{
+		if s.AllowDeletions.Set {
+			e.FieldStart("allow_deletions")
+			s.AllowDeletions.Encode(e)
+		}
+	}
+	{
+		if s.BlockCreations.Set {
+			e.FieldStart("block_creations")
+			s.BlockCreations.Encode(e)
+		}
+	}
+	{
+		if s.RequiredConversationResolution.Set {
+			e.FieldStart("required_conversation_resolution")
+			s.RequiredConversationResolution.Encode(e)
+		}
+	}
+	{
+		if s.LockBranch.Set {
+			e.FieldStart("lock_branch")
+			s.LockBranch.Encode(e)
+		}
+	}
+	{
+		if s.AllowForkSyncing.Set {
+			e.FieldStart("allow_fork_syncing")
+			s.AllowForkSyncing.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReq = [11]string{
+	0:  "required_status_checks",
+	1:  "enforce_admins",
+	2:  "required_pull_request_reviews",
+	3:  "restrictions",
+	4:  "required_linear_history",
+	5:  "allow_force_pushes",
+	6:  "allow_deletions",
+	7:  "block_creations",
+	8:  "required_conversation_resolution",
+	9:  "lock_branch",
+	10: "allow_fork_syncing",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReq from json.
+func (s *ReposUpdateBranchProtectionReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReq to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "required_status_checks":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.RequiredStatusChecks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_status_checks\"")
+			}
+		case "enforce_admins":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.EnforceAdmins.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"enforce_admins\"")
+			}
+		case "required_pull_request_reviews":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.RequiredPullRequestReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_pull_request_reviews\"")
+			}
+		case "restrictions":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Restrictions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"restrictions\"")
+			}
+		case "required_linear_history":
+			if err := func() error {
+				s.RequiredLinearHistory.Reset()
+				if err := s.RequiredLinearHistory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_linear_history\"")
+			}
+		case "allow_force_pushes":
+			if err := func() error {
+				s.AllowForcePushes.Reset()
+				if err := s.AllowForcePushes.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"allow_force_pushes\"")
+			}
+		case "allow_deletions":
+			if err := func() error {
+				s.AllowDeletions.Reset()
+				if err := s.AllowDeletions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"allow_deletions\"")
+			}
+		case "block_creations":
+			if err := func() error {
+				s.BlockCreations.Reset()
+				if err := s.BlockCreations.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"block_creations\"")
+			}
+		case "required_conversation_resolution":
+			if err := func() error {
+				s.RequiredConversationResolution.Reset()
+				if err := s.RequiredConversationResolution.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_conversation_resolution\"")
+			}
+		case "lock_branch":
+			if err := func() error {
+				s.LockBranch.Reset()
+				if err := s.LockBranch.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lock_branch\"")
+			}
+		case "allow_fork_syncing":
+			if err := func() error {
+				s.AllowForkSyncing.Reset()
+				if err := s.AllowForkSyncing.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"allow_fork_syncing\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReq")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00001111,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReposUpdateBranchProtectionReq) {
+					name = jsonFieldsNameOfReposUpdateBranchProtectionReq[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) encodeFields(e *jx.Encoder) {
+	{
+		if s.DismissalRestrictions.Set {
+			e.FieldStart("dismissal_restrictions")
+			s.DismissalRestrictions.Encode(e)
+		}
+	}
+	{
+		if s.DismissStaleReviews.Set {
+			e.FieldStart("dismiss_stale_reviews")
+			s.DismissStaleReviews.Encode(e)
+		}
+	}
+	{
+		if s.RequireCodeOwnerReviews.Set {
+			e.FieldStart("require_code_owner_reviews")
+			s.RequireCodeOwnerReviews.Encode(e)
+		}
+	}
+	{
+		if s.RequiredApprovingReviewCount.Set {
+			e.FieldStart("required_approving_review_count")
+			s.RequiredApprovingReviewCount.Encode(e)
+		}
+	}
+	{
+		if s.RequireLastPushApproval.Set {
+			e.FieldStart("require_last_push_approval")
+			s.RequireLastPushApproval.Encode(e)
+		}
+	}
+	{
+		if s.BypassPullRequestAllowances.Set {
+			e.FieldStart("bypass_pull_request_allowances")
+			s.BypassPullRequestAllowances.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredPullRequestReviews = [6]string{
+	0: "dismissal_restrictions",
+	1: "dismiss_stale_reviews",
+	2: "require_code_owner_reviews",
+	3: "required_approving_review_count",
+	4: "require_last_push_approval",
+	5: "bypass_pull_request_allowances",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviews from json.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRequiredPullRequestReviews to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "dismissal_restrictions":
+			if err := func() error {
+				s.DismissalRestrictions.Reset()
+				if err := s.DismissalRestrictions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dismissal_restrictions\"")
+			}
+		case "dismiss_stale_reviews":
+			if err := func() error {
+				s.DismissStaleReviews.Reset()
+				if err := s.DismissStaleReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dismiss_stale_reviews\"")
+			}
+		case "require_code_owner_reviews":
+			if err := func() error {
+				s.RequireCodeOwnerReviews.Reset()
+				if err := s.RequireCodeOwnerReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"require_code_owner_reviews\"")
+			}
+		case "required_approving_review_count":
+			if err := func() error {
+				s.RequiredApprovingReviewCount.Reset()
+				if err := s.RequiredApprovingReviewCount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_approving_review_count\"")
+			}
+		case "require_last_push_approval":
+			if err := func() error {
+				s.RequireLastPushApproval.Reset()
+				if err := s.RequireLastPushApproval.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"require_last_push_approval\"")
+			}
+		case "bypass_pull_request_allowances":
+			if err := func() error {
+				s.BypassPullRequestAllowances.Reset()
+				if err := s.BypassPullRequestAllowances.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"bypass_pull_request_allowances\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRequiredPullRequestReviews")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) encodeFields(e *jx.Encoder) {
+	{
+		if s.Users != nil {
+			e.FieldStart("users")
+			e.ArrStart()
+			for _, elem := range s.Users {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Teams != nil {
+			e.FieldStart("teams")
+			e.ArrStart()
+			for _, elem := range s.Teams {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Apps != nil {
+			e.FieldStart("apps")
+			e.ArrStart()
+			for _, elem := range s.Apps {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances = [3]string{
+	0: "users",
+	1: "teams",
+	2: "apps",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances from json.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			if err := func() error {
+				s.Users = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			if err := func() error {
+				s.Teams = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		case "apps":
+			if err := func() error {
+				s.Apps = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Apps = append(s.Apps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"apps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) encodeFields(e *jx.Encoder) {
+	{
+		if s.Users != nil {
+			e.FieldStart("users")
+			e.ArrStart()
+			for _, elem := range s.Users {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Teams != nil {
+			e.FieldStart("teams")
+			e.ArrStart()
+			for _, elem := range s.Teams {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Apps != nil {
+			e.FieldStart("apps")
+			e.ArrStart()
+			for _, elem := range s.Apps {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions = [3]string{
+	0: "users",
+	1: "teams",
+	2: "apps",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions from json.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			if err := func() error {
+				s.Users = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			if err := func() error {
+				s.Teams = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		case "apps":
+			if err := func() error {
+				s.Apps = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Apps = append(s.Apps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"apps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("strict")
+		e.Bool(s.Strict)
+	}
+	{
+		if s.Contexts != nil {
+			e.FieldStart("contexts")
+			e.ArrStart()
+			for _, elem := range s.Contexts {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Checks != nil {
+			e.FieldStart("checks")
+			e.ArrStart()
+			for _, elem := range s.Checks {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecks = [3]string{
+	0: "strict",
+	1: "contexts",
+	2: "checks",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredStatusChecks from json.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRequiredStatusChecks to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "strict":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Bool()
+				s.Strict = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"strict\"")
+			}
+		case "contexts":
+			if err := func() error {
+				s.Contexts = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Contexts = append(s.Contexts, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"contexts\"")
+			}
+		case "checks":
+			if err := func() error {
+				s.Checks = make([]ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Checks = append(s.Checks, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"checks\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRequiredStatusChecks")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecks) {
+					name = jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecks[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("context")
+		e.Str(s.Context)
+	}
+	{
+		if s.AppID.Set {
+			e.FieldStart("app_id")
+			s.AppID.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem = [2]string{
+	0: "context",
+	1: "app_id",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem from json.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "context":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Context = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"context\"")
+			}
+		case "app_id":
+			if err := func() error {
+				s.AppID.Reset()
+				if err := s.AppID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"app_id\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) {
+					name = jsonFieldsNameOfReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRestrictions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdateBranchProtectionReqRestrictions) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("users")
+		e.ArrStart()
+		for _, elem := range s.Users {
+			e.Str(elem)
+		}
+		e.ArrEnd()
+	}
+	{
+		e.FieldStart("teams")
+		e.ArrStart()
+		for _, elem := range s.Teams {
+			e.Str(elem)
+		}
+		e.ArrEnd()
+	}
+	{
+		if s.Apps != nil {
+			e.FieldStart("apps")
+			e.ArrStart()
+			for _, elem := range s.Apps {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdateBranchProtectionReqRestrictions = [3]string{
+	0: "users",
+	1: "teams",
+	2: "apps",
+}
+
+// Decode decodes ReposUpdateBranchProtectionReqRestrictions from json.
+func (s *ReposUpdateBranchProtectionReqRestrictions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdateBranchProtectionReqRestrictions to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				s.Users = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				s.Teams = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		case "apps":
+			if err := func() error {
+				s.Apps = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Apps = append(s.Apps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"apps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdateBranchProtectionReqRestrictions")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReposUpdateBranchProtectionReqRestrictions) {
+					name = jsonFieldsNameOfReposUpdateBranchProtectionReqRestrictions[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdateBranchProtectionReqRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdateBranchProtectionReqRestrictions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ReposUpdateForbidden as json.
 func (s *ReposUpdateForbidden) Encode(e *jx.Encoder) {
 	unwrapped := (*BasicError)(s)
@@ -86116,6 +87686,468 @@ func (s *ReposUpdateNotFound) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ReposUpdateNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReposUpdatePullRequestReviewProtectionOKApplicationJSON as json.
+func (s ReposUpdatePullRequestReviewProtectionOKApplicationJSON) Encode(e *jx.Encoder) {
+	unwrapped := jx.Raw(s)
+
+	if len(unwrapped) != 0 {
+		e.Raw(unwrapped)
+	}
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionOKApplicationJSON from json.
+func (s *ReposUpdatePullRequestReviewProtectionOKApplicationJSON) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdatePullRequestReviewProtectionOKApplicationJSON to nil")
+	}
+	var unwrapped jx.Raw
+	if err := func() error {
+		v, err := d.RawAppend(nil)
+		unwrapped = jx.Raw(v)
+		if err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReposUpdatePullRequestReviewProtectionOKApplicationJSON(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ReposUpdatePullRequestReviewProtectionOKApplicationJSON) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdatePullRequestReviewProtectionOKApplicationJSON) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdatePullRequestReviewProtectionReq) encodeFields(e *jx.Encoder) {
+	{
+		if s.DismissalRestrictions.Set {
+			e.FieldStart("dismissal_restrictions")
+			s.DismissalRestrictions.Encode(e)
+		}
+	}
+	{
+		if s.DismissStaleReviews.Set {
+			e.FieldStart("dismiss_stale_reviews")
+			s.DismissStaleReviews.Encode(e)
+		}
+	}
+	{
+		if s.RequireCodeOwnerReviews.Set {
+			e.FieldStart("require_code_owner_reviews")
+			s.RequireCodeOwnerReviews.Encode(e)
+		}
+	}
+	{
+		if s.RequiredApprovingReviewCount.Set {
+			e.FieldStart("required_approving_review_count")
+			s.RequiredApprovingReviewCount.Encode(e)
+		}
+	}
+	{
+		if s.RequireLastPushApproval.Set {
+			e.FieldStart("require_last_push_approval")
+			s.RequireLastPushApproval.Encode(e)
+		}
+	}
+	{
+		if s.BypassPullRequestAllowances.Set {
+			e.FieldStart("bypass_pull_request_allowances")
+			s.BypassPullRequestAllowances.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdatePullRequestReviewProtectionReq = [6]string{
+	0: "dismissal_restrictions",
+	1: "dismiss_stale_reviews",
+	2: "require_code_owner_reviews",
+	3: "required_approving_review_count",
+	4: "require_last_push_approval",
+	5: "bypass_pull_request_allowances",
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReq from json.
+func (s *ReposUpdatePullRequestReviewProtectionReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdatePullRequestReviewProtectionReq to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "dismissal_restrictions":
+			if err := func() error {
+				s.DismissalRestrictions.Reset()
+				if err := s.DismissalRestrictions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dismissal_restrictions\"")
+			}
+		case "dismiss_stale_reviews":
+			if err := func() error {
+				s.DismissStaleReviews.Reset()
+				if err := s.DismissStaleReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dismiss_stale_reviews\"")
+			}
+		case "require_code_owner_reviews":
+			if err := func() error {
+				s.RequireCodeOwnerReviews.Reset()
+				if err := s.RequireCodeOwnerReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"require_code_owner_reviews\"")
+			}
+		case "required_approving_review_count":
+			if err := func() error {
+				s.RequiredApprovingReviewCount.Reset()
+				if err := s.RequiredApprovingReviewCount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"required_approving_review_count\"")
+			}
+		case "require_last_push_approval":
+			if err := func() error {
+				s.RequireLastPushApproval.Reset()
+				if err := s.RequireLastPushApproval.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"require_last_push_approval\"")
+			}
+		case "bypass_pull_request_allowances":
+			if err := func() error {
+				s.BypassPullRequestAllowances.Reset()
+				if err := s.BypassPullRequestAllowances.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"bypass_pull_request_allowances\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdatePullRequestReviewProtectionReq")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) encodeFields(e *jx.Encoder) {
+	{
+		if s.Users != nil {
+			e.FieldStart("users")
+			e.ArrStart()
+			for _, elem := range s.Users {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Teams != nil {
+			e.FieldStart("teams")
+			e.ArrStart()
+			for _, elem := range s.Teams {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Apps != nil {
+			e.FieldStart("apps")
+			e.ArrStart()
+			for _, elem := range s.Apps {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances = [3]string{
+	0: "users",
+	1: "teams",
+	2: "apps",
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances from json.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			if err := func() error {
+				s.Users = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			if err := func() error {
+				s.Teams = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		case "apps":
+			if err := func() error {
+				s.Apps = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Apps = append(s.Apps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"apps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) encodeFields(e *jx.Encoder) {
+	{
+		if s.Users != nil {
+			e.FieldStart("users")
+			e.ArrStart()
+			for _, elem := range s.Users {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Teams != nil {
+			e.FieldStart("teams")
+			e.ArrStart()
+			for _, elem := range s.Teams {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Apps != nil {
+			e.FieldStart("apps")
+			e.ArrStart()
+			for _, elem := range s.Apps {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfReposUpdatePullRequestReviewProtectionReqDismissalRestrictions = [3]string{
+	0: "users",
+	1: "teams",
+	2: "apps",
+}
+
+// Decode decodes ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions from json.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			if err := func() error {
+				s.Users = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			if err := func() error {
+				s.Teams = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		case "apps":
+			if err := func() error {
+				s.Apps = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Apps = append(s.Apps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"apps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

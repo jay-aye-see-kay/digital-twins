@@ -3479,6 +3479,20 @@ func (UnimplementedHandler) ReposDelete(ctx context.Context, params ReposDeleteP
 	return r, ht.ErrNotImplemented
 }
 
+// ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (r ReposDeleteBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposDeleteFile implements repos/delete-file operation.
 //
 // Deletes a file in a repository.
@@ -3511,6 +3525,20 @@ func (UnimplementedHandler) ReposDeleteFile(ctx context.Context, req *ReposDelet
 // DELETE /repos/{owner}/{repo}/invitations/{invitation_id}
 func (UnimplementedHandler) ReposDeleteInvitation(ctx context.Context, params ReposDeleteInvitationParams) error {
 	return ht.ErrNotImplemented
+}
+
+// ReposDeletePullRequestReviewProtection implements repos/delete-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (r ReposDeletePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ReposDownloadTarballArchive implements repos/download-tarball-archive operation.
@@ -3581,6 +3609,20 @@ func (UnimplementedHandler) ReposGetAllTopics(ctx context.Context, params ReposG
 //
 // GET /repos/{owner}/{repo}/branches/{branch}
 func (UnimplementedHandler) ReposGetBranch(ctx context.Context, params ReposGetBranchParams) (r ReposGetBranchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetBranchProtection implements repos/get-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetBranchProtection(ctx context.Context, params ReposGetBranchProtectionParams) (r ReposGetBranchProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3749,6 +3791,20 @@ func (UnimplementedHandler) ReposGetContent(ctx context.Context, params ReposGet
 //
 // GET /repos/{owner}/{repo}/hash-algorithm
 func (UnimplementedHandler) ReposGetHashAlgorithm(ctx context.Context, params ReposGetHashAlgorithmParams) (r ReposGetHashAlgorithmRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetPullRequestReviewProtection implements repos/get-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetPullRequestReviewProtection(ctx context.Context, params ReposGetPullRequestReviewProtectionParams) (r jx.Raw, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4112,12 +4168,51 @@ func (UnimplementedHandler) ReposUpdate(ctx context.Context, req OptReposUpdateR
 	return r, ht.ErrNotImplemented
 }
 
+// ReposUpdateBranchProtection implements repos/update-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Protecting a branch requires admin or owner permissions to the repository.
+//
+//	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+//
+//	[!NOTE] The list of users, apps, and teams in total is limited to 100 items.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (r ReposUpdateBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposUpdateInvitation implements repos/update-invitation operation.
 //
 // Update a repository invitation.
 //
 // PATCH /repos/{owner}/{repo}/invitations/{invitation_id}
 func (UnimplementedHandler) ReposUpdateInvitation(ctx context.Context, req OptReposUpdateInvitationReq, params ReposUpdateInvitationParams) (r *RepositoryInvitation, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdatePullRequestReviewProtection implements repos/update-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Updating pull request review enforcement requires admin or owner permissions to the repository and
+// branch protection to be enabled.
+//
+//	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+//
+// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (r ReposUpdatePullRequestReviewProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

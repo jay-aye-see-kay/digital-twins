@@ -206,10 +206,10 @@ func (d *Domain) checkRequired(required []RequiredCheck) error {
 	return nil
 }
 
-// checkPlan checks that the repository's plan has protected branches: a
+// CheckPlan checks that the repository's plan has protected branches: a
 // public repository's always does, and a private one's when its organisation
 // is on Team or Enterprise (GitHub's docs, "GitHub's plans").
-func checkPlan(info orgdomain.RepoInfo) error {
+func CheckPlan(info orgdomain.RepoInfo) error {
 	switch {
 	case !info.Private, info.OwnerIsOrg && orgdomain.PlanProtectsPrivate(info.Plan):
 		return nil

@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -206,6 +207,15 @@ func TestWholeRuleIsStored(t *testing.T) {
 		if got := tw.strings(query); !slices.Equal(got, want) {
 			t.Errorf("%s:\n got %q\nwant %q", query, got, want)
 		}
+	}
+	// And read back whole, as a write that changes part of it starts from.
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	got, ok, err := r.Protection(t.Context(), "alice", repoID(t, tw, "acme/api"), "main")
+	if err != nil || !ok || got.Pattern != "main" || !reflect.DeepEqual(got.Rule, rule) {
+		t.Errorf("read back: %v %v\n got %+v\nwant %+v", ok, err, got, rule)
+	}
+	if got, ok, err := r.Protection(t.Context(), "alice", repoID(t, tw, "acme/api"), "other"); ok || err != nil {
+		t.Errorf("another branch's rule: %+v %v", got, err)
 	}
 }
 

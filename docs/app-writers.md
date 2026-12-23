@@ -32,7 +32,7 @@ Not supported, and refused: an App merging, opening or editing a pull request, a
 - **Two Apps**, because one grant decides so much. `gate` can report but not decide: without `contents:write` its approval never counts, its request for changes is refused, and it can neither resolve a thread nor dismiss a review. A real App with `contents:write` can play both.
 - **The consumer decides what blocks.** GitHub's "require conversation resolution" isn't modelled, so an unresolved thread blocks only because this consumer fails its check.
 - **The merge is a person's.** Bob's is refused while the approval or the check is missing, and accepted when both are there.
-- **`/_twin` is used twice**: to give `main` its rules, one approval that a push dismisses and the check `gate` (the twin doesn't serve branch protection's API), and to let two hours pass.
+- **`/_twin` is used twice**: to give `main` its rules, one approval that a push dismisses and the check `gate` (an admin could `PUT` the same [over REST](domain-branch-protection.md#reading-and-writing-rules)), and to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
 
 `TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or a merge by an App, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, and another App's check run.
@@ -63,7 +63,7 @@ kill "$TWIN" && wait "$TWIN"
 rm -r "$BIN"
 ```
 
-`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, post `branch_protection_rule_created` to `/_twin/events` ([its JSON](domain-branch-protection.md#causes)), as the test does.
+`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, `PUT` the branch's protection as an admin or as an App with `administration:write` ([over REST](domain-branch-protection.md#reading-and-writing-rules)), or post `branch_protection_rule_created` to `/_twin/events` ([its JSON](domain-branch-protection.md#causes)), as the test does.
 
 ## How sure we are
 
