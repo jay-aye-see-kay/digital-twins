@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -14,12 +15,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// Branch rules (cards 144 and 166, docs/checks.md "Required checks"): what a
-// rule requires of reviews and status checks as a BranchProtectionRule, which
-// refs it protects, and isRequired on a status and a check run. Seeded only;
-// every rule here is believed from the schema's docs (no capture has a rule's
-// GraphQL yet, card 147). The rest of BranchProtectionRule is milestone 6's and stays
-// not implemented (fields.txt).
+// Branch rules (cards 144, 166 and 176,
+// docs/domain-branch-protection.md#reading-and-writing-rules): a rule as a
+// BranchProtectionRule, which refs it protects and which other rules match
+// them, and isRequired on a status and a check run. Who its lists name is in
+// resolver_rule_allowance.go, and what anyone who sees the branch may read in
+// resolver_ref_update_rule.go. All of it is believed from the schema's docs: no
+// capture has a rule's GraphQL (card 147).
 
 // BranchProtectionRule implements exec.ResolverRoot.
 func (r *Resolver) BranchProtectionRule() exec.BranchProtectionRuleResolver {
@@ -35,13 +37,21 @@ func (r *Resolver) RequiredStatusCheckDescription() exec.RequiredStatusCheckDesc
 // null without a review part (believed: the schema makes it nullable), and
 // requiresStatusChecks is whether the checks part is set, contexts or
 // strict. A required check's App holds only its node ID; its resolver reads
-// it.
+// it. requiresDeployments is false because no rule can require one: neither a
+// seed nor an API takes the setting.
 func branchRuleModel(b prproj.BranchRule) *model.BranchProtectionRule {
 	m := &model.BranchProtectionRule{
 		ID: b.NodeID(), DatabaseID: intp(b.ID), Pattern: b.Pattern,
 		RequiresApprovingReviews: b.RequiresApprovingReviews(), DismissesStaleReviews: b.Reviews && b.DismissStale,
 		RequiresStatusChecks: b.Checks, RequiresStrictStatusChecks: b.Checks && b.Strict,
 		RequiredStatusCheckContexts: []*string{}, RequiredStatusChecks: []*model.RequiredStatusCheckDescription{},
+		Creator:         actorModel(b.Creator),
+		AllowsDeletions: b.Deletions, AllowsForcePushes: b.ForcePushes, BlocksCreations: b.BlockCreations,
+		IsAdminEnforced: b.EnforceAdmins, LockBranch: b.Lock, LockAllowsFetchAndMerge: b.ForkSyncing,
+		RequireLastPushApproval: b.LastPush, RequiresCodeOwnerReviews: b.CodeOwners,
+		RequiresCommitSignatures: b.Signatures, RequiresConversationResolution: b.Conversations,
+		RequiresLinearHistory: b.LinearHistory, RequiresDeployments: false,
+		RestrictsPushes: b.RestrictPushes, RestrictsReviewDismissals: b.RestrictDismissals,
 	}
 	if b.Reviews {
 		n := b.RequiredApprovals
@@ -149,6 +159,67 @@ func (br branchRuleResolver) MatchingRefs(ctx context.Context, obj *model.Branch
 		})))
 }
 
+// ruleConflict is a branch that a rule and another both match.
+type ruleConflict struct {
+	ref         prproj.GitRef
+	rule, other prproj.BranchRule
+}
+
+// BranchProtectionRuleConflicts are the branches the rule and another both
+// match, by name, one for each other rule, oldest first. Which of the two the
+// branch gets makes no difference: the winner and the loser both list it, each
+// as branchProtectionRule (B4).
+func (br branchRuleResolver) BranchProtectionRuleConflicts(ctx context.Context, obj *model.BranchProtectionRule, after, before *string, first, last *int) (*model.BranchProtectionRuleConflictConnection, error) {
+	b, repo, ok, err := br.r.ruleOf(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	var conflicts []ruleConflict
+	if ok {
+		if conflicts, err = br.r.conflictsOf(ctx, b, repo); err != nil {
+			return nil, err
+		}
+	}
+	return serveConn(ctx, prArgs(first, last, after, before, "branchProtectionRuleConflicts"), true,
+		func(p projection.PageArgs) (projection.Paged[ruleConflict], error) {
+			return projection.PaginatePositions(conflicts, p)
+		},
+		plainConn[model.BranchProtectionRuleConflictEdge, model.BranchProtectionRuleConflictConnection](infallible(func(c ruleConflict) *model.BranchProtectionRuleConflict {
+			return &model.BranchProtectionRuleConflict{
+				Ref:                  refModel(repo.ID, c.ref, headsPrefix),
+				BranchProtectionRule: branchRuleModel(c.rule), ConflictingBranchProtectionRule: branchRuleModel(c.other),
+			}
+		})))
+}
+
+func (r *Resolver) conflictsOf(ctx context.Context, b prproj.BranchRule, repo orgproj.Repo) ([]ruleConflict, error) {
+	v := viewerOf(ctx)
+	rules, err := r.pulls.BranchRules(ctx, v, repo.ID)
+	if err != nil {
+		return nil, fail(err, "Could not resolve to a Repository.")
+	}
+	refs, err := r.pulls.GitRefs(ctx, v, repo.FullName())
+	if err != nil {
+		return nil, fail(err, "Could not resolve to a Repository.")
+	}
+	matches := func(x prproj.BranchRule, branch string) bool {
+		return prdomain.EffectivePattern([]string{x.Pattern}, branch) == 0
+	}
+	var out []ruleConflict
+	for _, g := range refs.Refs {
+		branch, isBranch := strings.CutPrefix(g.Name, headsPrefix)
+		if !isBranch || !matches(b, branch) {
+			continue
+		}
+		for _, other := range rules {
+			if other.ID != b.ID && matches(other, branch) {
+				out = append(out, ruleConflict{ref: g, rule: b, other: other})
+			}
+		}
+	}
+	return out, nil
+}
+
 type requiredCheckResolver struct {
 	UnimplementedRequiredStatusCheckDescription
 	r *Resolver
@@ -171,23 +242,29 @@ func (rr requiredCheckResolver) App(ctx context.Context, obj *model.RequiredStat
 	return appModel(a)
 }
 
-// BranchProtectionRule is a branch ref's effective rule, null for a branch
-// without one, another kind of ref, or a ref that is gone (believed).
-func (rr refResolver) BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error) {
-	repo, g, ok, err := rr.r.refOfNode(ctx, obj.ID)
-	if err != nil || !ok {
-		return nil, err
+// ruleOfRef is the effective rule of the ref a REF_ node ID names, with its
+// repository and branch. ok is false for a branch without one, another kind of
+// ref, or a ref that is gone (believed: null).
+func (r *Resolver) ruleOfRef(ctx context.Context, id string) (repo orgproj.Repo, branch string, b prproj.BranchRule, ok bool, err error) {
+	repo, g, found, err := r.refOfNode(ctx, id)
+	if err != nil || !found {
+		return repo, "", b, false, err
 	}
 	branch, isBranch := strings.CutPrefix(g.Name, headsPrefix)
 	if !isBranch {
-		return nil, nil //nolint:nilnil // only a branch has a rule
+		return repo, "", b, false, nil // only a branch has a rule
 	}
-	b, has, err := rr.r.pulls.BranchRule(ctx, viewerOf(ctx), repo.ID, branch)
-	if err != nil {
-		return nil, fail(err, "Could not resolve to a Repository.")
+	if b, ok, err = r.pulls.BranchRule(ctx, viewerOf(ctx), repo.ID, branch); err != nil {
+		return repo, branch, b, false, fail(err, "Could not resolve to a Repository.")
 	}
-	if !has {
-		return nil, nil //nolint:nilnil // an unprotected branch
+	return repo, branch, b, ok, nil
+}
+
+// BranchProtectionRule is a branch ref's effective rule, or null (ruleOfRef).
+func (rr refResolver) BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error) {
+	_, _, b, ok, err := rr.r.ruleOfRef(ctx, obj.ID)
+	if err != nil || !ok {
+		return nil, err
 	}
 	return branchRuleModel(b), nil
 }

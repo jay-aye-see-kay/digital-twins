@@ -69,19 +69,69 @@ func (r *Reader) branchRules(ctx context.Context, v Viewer, repoID int64, where 
 	}
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (BranchRule, error) {
 		b := BranchRule{RepoID: repoID}
-		return b, scanErr(rows.Scan(&b.ID, &b.Pattern, &b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.Checks, &b.Strict, &b.EnforceAdmins))
-	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, checks, strict, enforce_admins FROM branch_rules WHERE repo_id = ? `+where+` ORDER BY id`,
+		return b, scanErr(rows.Scan(&b.ID, &b.Pattern, &b.Creator.ID,
+			&b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.CodeOwners, &b.LastPush, &b.RestrictDismissals,
+			&b.Checks, &b.Strict, &b.EnforceAdmins, &b.Conversations, &b.Signatures, &b.LinearHistory, &b.Lock, &b.ForkSyncing,
+			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions))
+	}, `SELECT id, pattern, creator_id, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals,
+			checks, strict, enforce_admins, conversations, signatures, linear_history, lock, fork_syncing,
+			restrict_pushes, block_creations, force_pushes, deletions
+		FROM branch_rules WHERE repo_id = ? `+where+` ORDER BY id`,
 		append([]any{repoID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	apps := map[int64]orgproj.App{}
 	for i := range rules {
+		if rules[i].Creator, err = e.account(ctx, rules[i].Creator.ID); err != nil {
+			return nil, err
+		}
 		if rules[i].Required, err = e.requiredChecks(ctx, rules[i].ID, apps); err != nil {
 			return nil, err
 		}
 	}
 	return rules, nil
+}
+
+// RuleAllowance is someone one of a rule's actor lists names: GraphQL's
+// PushAllowance and its three siblings.
+type RuleAllowance struct {
+	RepoID, RuleID int64
+	// List is which list, by prdomain's name for it.
+	List string
+	// ID is the actor's: a user's, an App's or a team's, which Kind tells
+	// apart. No two of them share one, as each has its own event's.
+	ID   int64
+	Kind AllowedKind
+}
+
+// AllowedKind is what an allowance names.
+type AllowedKind string
+
+// The kinds a list can name.
+const (
+	AllowedUser AllowedKind = "user"
+	AllowedApp  AllowedKind = "App"
+	AllowedTeam AllowedKind = "team"
+)
+
+// RuleAllowances are who one of a rule's lists names, in the order the rule
+// keeps them: users, then Apps, then teams, each as the event gave them. None
+// where the setting is off. The viewer sees the rule, but maybe not every team.
+func (r *Reader) RuleAllowances(ctx context.Context, v Viewer, b BranchRule, list string) ([]RuleAllowance, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := e.repo(ctx, b.RepoID); err != nil {
+		return nil, err
+	}
+	return queryAll(ctx, e.db, func(rows *sql.Rows) (RuleAllowance, error) {
+		x := RuleAllowance{RepoID: b.RepoID, RuleID: b.ID, List: list}
+		return x, scanErr(rows.Scan(&x.ID, &x.Kind))
+	}, `SELECT COALESCE(l.actor_id, l.team_id), CASE WHEN l.team_id IS NOT NULL THEN 'team' WHEN a.kind = 'Bot' THEN 'App' ELSE 'user' END
+		FROM branch_rule_actors l LEFT JOIN actors a ON a.id = l.actor_id
+		WHERE l.rule_id = ? AND l.list = ? ORDER BY l.position`, b.ID, list)
 }
 
 // requiredChecks are a rule's required contexts, in its order.

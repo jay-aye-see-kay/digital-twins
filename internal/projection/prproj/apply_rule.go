@@ -198,7 +198,7 @@ func writeRule(ctx context.Context, tx *sql.Tx, id, repoID, creator int64, patte
 	return nil
 }
 
-// writeRuleActors writes who one list names: users, then teams, then Apps.
+// writeRuleActors writes who one list names: users, then Apps, then teams.
 func writeRuleActors(ctx context.Context, tx *sql.Tx, ruleID int64, owner string, l prdomain.NamedList) error {
 	position := 0
 	add := func(column string, id int64) error {
@@ -323,22 +323,43 @@ type RequiredCheck struct {
 	App     *orgproj.App
 }
 
-// BranchRule is a protection rule as GraphQL's BranchProtectionRule shows it:
-// what is built of its settings.
+// BranchRule is a protection rule as GraphQL's BranchProtectionRule shows it.
+// Who its lists name is RuleAllowances'. A setting the domain still refuses
+// (prdomain's unbuilt) is off in every rule there is.
 type BranchRule struct {
 	ID, RepoID int64
 	// Pattern is what it protects: a branch's name, or a wildcard.
 	Pattern string
-	// Reviews is whether it requires a pull request.
-	Reviews           bool
-	RequiredApprovals int
-	DismissStale      bool
+	// Creator is who made it, a person or an App's bot; an edit keeps them.
+	Creator orgproj.Account
+	// Reviews is whether it requires a pull request, and the rest what that
+	// asks: RestrictDismissals is whether it says who may dismiss a review.
+	Reviews            bool
+	RequiredApprovals  int
+	DismissStale       bool
+	CodeOwners         bool
+	LastPush           bool
+	RestrictDismissals bool
 	// Checks is whether it requires status checks.
 	Checks   bool
 	Strict   bool
 	Required []RequiredCheck
 	// EnforceAdmins is whether it holds admins too.
 	EnforceAdmins bool
+	Conversations bool
+	Signatures    bool
+	LinearHistory bool
+	// Lock makes the branch read-only, but for a fork's syncing with
+	// ForkSyncing.
+	Lock        bool
+	ForkSyncing bool
+	// RestrictPushes is whether it says who may push.
+	RestrictPushes bool
+	BlockCreations bool
+	// ForcePushes and Deletions are whether it allows them to everyone who can
+	// push.
+	ForcePushes bool
+	Deletions   bool
 }
 
 // NodeID is the rule's node ID (ids.BranchProtectionRule).

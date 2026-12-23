@@ -618,6 +618,7 @@ func protectsMain(t *testing.T, f *fixture) int64 {
 type ruleView struct {
 	Approvals     int
 	Stale, Strict bool
+	Conversations bool
 	Checks        []requiredBy
 }
 
@@ -627,12 +628,10 @@ type requiredBy struct {
 }
 
 // wantGateRule asserts owen reads back the rule protectsMain set, over both
-// REST versions and GraphQL. That conversations must be resolved is REST's
-// alone to say: the twin's GraphQL doesn't answer
-// requiresConversationResolution yet.
+// REST versions and GraphQL.
 func wantGateRule(t *testing.T, f *fixture, app int64) {
 	t.Helper()
-	want := ruleView{Approvals: 1, Stale: true, Checks: []requiredBy{{"gate", app}}}
+	want := ruleView{Approvals: 1, Stale: true, Conversations: true, Checks: []requiredBy{{"gate", app}}}
 	for api, got := range map[string]ruleView{
 		"REST " + restDefault: restRule(t, f, restDefault), "REST " + restNext: restRule(t, f, restNext), "GraphQL": graphRule(t, f),
 	} {
@@ -676,6 +675,7 @@ func restRule(t *testing.T, f *fixture, version string) ruleView {
 	if !slices.Equal(on, []string{"required_conversation_resolution"}) || parts["restrictions"] != nil {
 		t.Errorf("REST %s has %q on, want resolved conversations alone: %s", version, on, r.body)
 	}
+	got.Conversations = asObject(parts["required_conversation_resolution"])["enabled"] == true
 	return got
 }
 
@@ -688,6 +688,7 @@ func graphRule(t *testing.T, f *fixture) ruleView {
 				BranchProtectionRule struct {
 					RequiredApprovingReviewCount                      int
 					DismissesStaleReviews, RequiresStrictStatusChecks bool
+					RequiresConversationResolution                    bool
 					RequiredStatusChecks                              []struct {
 						Context string
 						App     struct{ DatabaseID int64 }
@@ -697,9 +698,9 @@ func graphRule(t *testing.T, f *fixture) ruleView {
 		}
 	}
 	syncQueryAs(t, f, world.Token(world.Owner), `{ repository(owner: "acme", name: "shop") { ref(qualifiedName: "main") { branchProtectionRule {
-		requiredApprovingReviewCount dismissesStaleReviews requiresStrictStatusChecks requiredStatusChecks { context app { databaseId } } } } } }`, nil, &data)
+		requiredApprovingReviewCount dismissesStaleReviews requiresStrictStatusChecks requiresConversationResolution requiredStatusChecks { context app { databaseId } } } } } }`, nil, &data)
 	rule := data.Repository.Ref.BranchProtectionRule
-	got := ruleView{Approvals: rule.RequiredApprovingReviewCount, Stale: rule.DismissesStaleReviews, Strict: rule.RequiresStrictStatusChecks}
+	got := ruleView{Approvals: rule.RequiredApprovingReviewCount, Stale: rule.DismissesStaleReviews, Strict: rule.RequiresStrictStatusChecks, Conversations: rule.RequiresConversationResolution}
 	for _, c := range rule.RequiredStatusChecks {
 		got.Checks = append(got.Checks, requiredBy{c.Context, c.App.DatabaseID})
 	}

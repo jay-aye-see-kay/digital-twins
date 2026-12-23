@@ -33,6 +33,8 @@ func (r *Resolver) checkNode(ctx context.Context, id string) (found model.Node, 
 		found, err = r.rollupNode(ctx, id)
 	case ids.BranchProtectionRule: // card 144
 		found, err = r.ruleNode(ctx, id)
+	case ids.PushAllowance, ids.BypassForcePushAllowance, ids.BypassPullRequestAllowance, ids.ReviewDismissalAllowance: // card 176
+		found, err = r.allowanceNode(ctx, id)
 	default:
 		return nil, false, nil
 	}

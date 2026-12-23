@@ -94,9 +94,9 @@ func TestBranchProtectionRuleUnprotectedAndUnsupported(t *testing.T) {
 	f := newBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "rework-config") { branchProtectionRule { id } } } }`)
 	r.want(t, `{"repository":{"ref":{"branchProtectionRule":null}}}`)
-	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { lockBranch } } } }`)
-	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.lockBranch"`) {
-		t.Errorf("lockBranch: %s", r.Raw)
+	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { requiredDeploymentEnvironments } } } }`)
+	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.requiredDeploymentEnvironments"`) {
+		t.Errorf("requiredDeploymentEnvironments: %s", r.Raw)
 	}
 	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { matchingRefs(first: 1, query: "m") { totalCount } } } } }`)
 	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.matchingRefs(query:)"`) {
