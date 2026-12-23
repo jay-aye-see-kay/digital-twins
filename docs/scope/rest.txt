@@ -703,7 +703,7 @@ in     read   repos/get-combined-status-for-ref  GET /repos/{owner}/{repo}/commi
 in     read   repos/list-commit-statuses-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/statuses
 in     write  repos/create-commit-status  POST /repos/{owner}/{repo}/statuses/{sha}
 
-## Milestone 6: Branch protection (34 in, 0 out, 19 later)
+## Milestone 6: Branch protection (42 in, 0 out, 11 later)
 
 ### branches/branch-protection
 in     write  repos/delete-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection
@@ -741,34 +741,34 @@ in     write  repos/add-user-access-restrictions  POST /repos/{owner}/{repo}/bra
 in     write  repos/set-user-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
 
 ### orgs/rule-suites
-later  read   repos/get-org-rule-suites  GET /orgs/{org}/rulesets/rule-suites  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-org-rule-suite  GET /orgs/{org}/rulesets/rule-suites/{rule_suite_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-org-rule-suites  GET /orgs/{org}/rulesets/rule-suites  # organisation rulesets, then rule suites (docs/rulesets.md#rule-suites)
+later  read   repos/get-org-rule-suite  GET /orgs/{org}/rulesets/rule-suites/{rule_suite_id}  # organisation rulesets, then rule suites (docs/rulesets.md#rule-suites)
 
 ### orgs/rules
-later  read   repos/get-org-rulesets  GET /orgs/{org}/rulesets  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  write  repos/create-org-ruleset  POST /orgs/{org}/rulesets  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  write  repos/delete-org-ruleset  DELETE /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-org-ruleset  GET /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  write  repos/update-org-ruleset  PUT /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  read   orgs/get-org-ruleset-history  GET /orgs/{org}/rulesets/{ruleset_id}/history  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-later  read   orgs/get-org-ruleset-version  GET /orgs/{org}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-org-rulesets  GET /orgs/{org}/rulesets  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  write  repos/create-org-ruleset  POST /orgs/{org}/rulesets  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  write  repos/delete-org-ruleset  DELETE /orgs/{org}/rulesets/{ruleset_id}  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  read   repos/get-org-ruleset  GET /orgs/{org}/rulesets/{ruleset_id}  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  write  repos/update-org-ruleset  PUT /orgs/{org}/rulesets/{ruleset_id}  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  read   orgs/get-org-ruleset-history  GET /orgs/{org}/rulesets/{ruleset_id}/history  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  read   orgs/get-org-ruleset-version  GET /orgs/{org}/rulesets/{ruleset_id}/history/{version_id}  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
 
 ### repos/repos
 in     read   repos/codeowners-errors  GET /repos/{owner}/{repo}/codeowners/errors
 
 ### repos/rule-suites
-later  read   repos/get-repo-rule-suites  GET /repos/{owner}/{repo}/rulesets/rule-suites  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-repo-rule-suite  GET /repos/{owner}/{repo}/rulesets/rule-suites/{rule_suite_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-rule-suites  GET /repos/{owner}/{repo}/rulesets/rule-suites  # rule suites: a refused push or merge is no event, so the log can't give them (docs/rulesets.md#rule-suites)
+later  read   repos/get-repo-rule-suite  GET /repos/{owner}/{repo}/rulesets/rule-suites/{rule_suite_id}  # rule suites: a refused push or merge is no event, so the log can't give them (docs/rulesets.md#rule-suites)
 
 ### repos/rules
-later  read   repos/get-branch-rules  GET /repos/{owner}/{repo}/rules/branches/{branch}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-repo-rulesets  GET /repos/{owner}/{repo}/rulesets  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  write  repos/create-repo-ruleset  POST /repos/{owner}/{repo}/rulesets  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  write  repos/delete-repo-ruleset  DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-repo-ruleset  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     read   repos/get-branch-rules  GET /repos/{owner}/{repo}/rules/branches/{branch}
+in     read   repos/get-repo-rulesets  GET /repos/{owner}/{repo}/rulesets
+in     write  repos/create-repo-ruleset  POST /repos/{owner}/{repo}/rulesets
+in     write  repos/delete-repo-ruleset  DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}
+in     read   repos/get-repo-ruleset  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}
+in     write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}
+in     read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
+in     read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
 
 ## Milestone 7: Webhooks (5 in, 0 out, 32 later)
 

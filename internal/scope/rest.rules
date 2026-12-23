@@ -201,16 +201,15 @@
 
 # ---------------------------------------------------------------- milestone 6
 # Branch protection (card 164, docs/domain-branch-protection.md): a branch's rule
-# and each of its settings, and the CODEOWNERS file's errors. Rulesets belong to
-# the same milestone but aren't carded: this tool has no "in, carded later", so
-# they are later here until the card that scopes them moves them to in.
+# and each of its settings, and the CODEOWNERS file's errors. Then a repository's
+# rulesets (card 223, docs/rulesets.md).
 
 6 in    branches/branch-protection
 6 in    op:repos/codeowners-errors
-6 later repos/rules                     | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-6 later repos/rule-suites               | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-6 later orgs/rules                      | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
-6 later orgs/rule-suites                | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+6 in    repos/rules
+6 later repos/rule-suites               | rule suites: a refused push or merge is no event, so the log can't give them (docs/rulesets.md#rule-suites)
+6 later orgs/rules                      | organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+6 later orgs/rule-suites                | organisation rulesets, then rule suites (docs/rulesets.md#rule-suites)
 
 # ---------------------------------------------------------------- milestone 7
 # Webhooks (card 180, docs/webhooks.md): an App's one webhook, and what it was

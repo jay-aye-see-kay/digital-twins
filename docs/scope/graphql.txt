@@ -2216,7 +2216,7 @@ in     UpdateRefPayload.ref
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
 
-## Milestone 4: Pull requests (fields 479 in, 7 out, 65 later; mutations 30 in, 0 out, 0 later)
+## Milestone 4: Pull requests (fields 479 in, 7 out, 56 later; mutations 30 in, 0 out, 0 later)
 
 ### AddPullRequestReviewCommentPayload
 in     AddPullRequestReviewCommentPayload.clientMutationId
@@ -2601,13 +2601,13 @@ in     PullRequestCommit.resourcePath
 in     PullRequestCommit.url
 
 ### PullRequestCommitCommentThread
-later  PullRequestCommitCommentThread.comments  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.commit  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.id  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.path  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.position  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.pullRequest  # rules, templates and commit comments
-later  PullRequestCommitCommentThread.repository  # rules, templates and commit comments
+later  PullRequestCommitCommentThread.comments  # templates and commit comments
+later  PullRequestCommitCommentThread.commit  # templates and commit comments
+later  PullRequestCommitCommentThread.id  # templates and commit comments
+later  PullRequestCommitCommentThread.path  # templates and commit comments
+later  PullRequestCommitCommentThread.position  # templates and commit comments
+later  PullRequestCommitCommentThread.pullRequest  # templates and commit comments
+later  PullRequestCommitCommentThread.repository  # templates and commit comments
 
 ### PullRequestCommitConnection
 in     PullRequestCommitConnection.edges
@@ -2626,22 +2626,11 @@ in     PullRequestConnection.pageInfo
 in     PullRequestConnection.totalCount
 
 ### PullRequestCreationCapConfig
-later  PullRequestCreationCapConfig.bypassedUsers  # rules, templates and commit comments
+later  PullRequestCreationCapConfig.bypassedUsers  # templates and commit comments
 
 ### PullRequestEdge
 in     PullRequestEdge.cursor
 in     PullRequestEdge.node
-
-### PullRequestParameters
-later  PullRequestParameters.allowedMergeMethods  # rules, templates and commit comments
-later  PullRequestParameters.dismissStaleReviewsOnPush  # rules, templates and commit comments
-later  PullRequestParameters.dismissalRestriction  # rules, templates and commit comments
-later  PullRequestParameters.requireCodeOwnerReview  # rules, templates and commit comments
-later  PullRequestParameters.requireExtraApprovalForUnattributedChanges  # rules, templates and commit comments
-later  PullRequestParameters.requireLastPushApproval  # rules, templates and commit comments
-later  PullRequestParameters.requiredApprovingReviewCount  # rules, templates and commit comments
-later  PullRequestParameters.requiredReviewThreadResolution  # rules, templates and commit comments
-later  PullRequestParameters.requiredReviewers  # rules, templates and commit comments
 
 ### PullRequestReview
 in     PullRequestReview.author
@@ -2817,9 +2806,9 @@ later  PullRequestStackEntryEdge.cursor  # preview; availability on Free unverif
 later  PullRequestStackEntryEdge.node  # preview; availability on Free unverified
 
 ### PullRequestTemplate
-later  PullRequestTemplate.body  # rules, templates and commit comments
-later  PullRequestTemplate.filename  # rules, templates and commit comments
-later  PullRequestTemplate.repository  # rules, templates and commit comments
+later  PullRequestTemplate.body  # templates and commit comments
+later  PullRequestTemplate.filename  # templates and commit comments
+later  PullRequestTemplate.repository  # templates and commit comments
 
 ### PullRequestTimelineItemsConnection
 in     PullRequestTimelineItemsConnection.edges
@@ -2851,8 +2840,8 @@ in     ReopenPullRequestPayload.pullRequest
 
 ### Repository
 in     Repository.pullRequest
-later  Repository.pullRequestCreationCapConfig  # returns PullRequestCreationCapConfig: rules, templates and commit comments
-later  Repository.pullRequestTemplates  # returns PullRequestTemplate: rules, templates and commit comments
+later  Repository.pullRequestCreationCapConfig  # returns PullRequestCreationCapConfig: templates and commit comments
+later  Repository.pullRequestTemplates  # returns PullRequestTemplate: templates and commit comments
 in     Repository.pullRequests
 
 ### RequestReviewsByLoginPayload
@@ -3263,7 +3252,7 @@ later  WorkflowRunConnection.totalCount  # reached only through Workflow.runs, d
 later  WorkflowRunEdge.cursor  # reached only through Workflow.runs, deferred to the Actions milestone
 later  WorkflowRunEdge.node  # reached only through Workflow.runs, deferred to the Actions milestone
 
-## Milestone 6: Branch protection (fields 83 in, 0 out, 120 later; mutations 3 in, 0 out, 5 later)
+## Milestone 6: Branch protection (fields 151 in, 3 out, 68 later; mutations 6 in, 0 out, 2 later)
 
 ### AddedToMergeQueueEvent
 later  AddedToMergeQueueEvent.actor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
@@ -3346,18 +3335,22 @@ in     CreateBranchProtectionRulePayload.branchProtectionRule
 in     CreateBranchProtectionRulePayload.clientMutationId
 
 ### CreateRepositoryRulesetPayload
-later  CreateRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  CreateRepositoryRulesetPayload.ruleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     CreateRepositoryRulesetPayload.clientMutationId
+in     CreateRepositoryRulesetPayload.ruleset
 
 ### DeleteBranchProtectionRulePayload
 in     DeleteBranchProtectionRulePayload.clientMutationId
 
 ### DeleteRepositoryRulesetPayload
-later  DeleteRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     DeleteRepositoryRulesetPayload.clientMutationId
 
 ### DequeuePullRequestPayload
 later  DequeuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
 later  DequeuePullRequestPayload.mergeQueueEntry  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### DismissalRestriction
+in     DismissalRestriction.allowedActors
+in     DismissalRestriction.enabled
 
 ### EnqueuePullRequestPayload
 later  EnqueuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
@@ -3416,21 +3409,32 @@ later  MergeQueueParameters.minEntriesToMergeWaitMinutes  # merge queue, after r
 
 ### Mutation
 in     Mutation.createBranchProtectionRule
-later  Mutation.createRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Mutation.createRepositoryRuleset
 in     Mutation.deleteBranchProtectionRule
-later  Mutation.deleteRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Mutation.deleteRepositoryRuleset
 later  Mutation.dequeuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
 later  Mutation.enqueuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
 in     Mutation.updateBranchProtectionRule
-later  Mutation.updateRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Mutation.updateRepositoryRuleset
 
 ### Organization
-later  Organization.ruleset  # returns RepositoryRuleset: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  Organization.rulesets  # returns RepositoryRulesetConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  Organization.ruleset  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
+later  Organization.rulesets  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
 
 ### PullRequest
 later  PullRequest.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
 later  PullRequest.mergeQueueEntry  # returns MergeQueueEntry: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### PullRequestParameters
+in     PullRequestParameters.allowedMergeMethods
+in     PullRequestParameters.dismissStaleReviewsOnPush
+in     PullRequestParameters.dismissalRestriction
+in     PullRequestParameters.requireCodeOwnerReview
+in     PullRequestParameters.requireExtraApprovalForUnattributedChanges
+in     PullRequestParameters.requireLastPushApproval
+in     PullRequestParameters.requiredApprovingReviewCount
+in     PullRequestParameters.requiredReviewThreadResolution
+later  PullRequestParameters.requiredReviewers  # required reviewers by file pattern: a ruleset with one is refused (docs/rulesets.md#rules)
 
 ### PushAllowance
 in     PushAllowance.actor
@@ -3449,7 +3453,11 @@ in     PushAllowanceEdge.node
 
 ### Ref
 in     Ref.refUpdateRule
-later  Ref.rules  # returns RepositoryRuleConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Ref.rules
+
+### RefNameConditionTarget
+in     RefNameConditionTarget.exclude
+in     RefNameConditionTarget.include
 
 ### RefUpdateRule
 in     RefUpdateRule.allowsDeletions
@@ -3477,77 +3485,82 @@ later  RemovedFromMergeQueueEvent.reason  # merge queue, after rulesets (tasks/b
 
 ### Repository
 later  Repository.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  Repository.ruleset  # returns RepositoryRuleset: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  Repository.rulesets  # returns RepositoryRulesetConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Repository.ruleset
+in     Repository.rulesets
 
 ### RepositoryRule
-later  RepositoryRule.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRule.parameters  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRule.repositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRule.type  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRule.id
+in     RepositoryRule.parameters
+in     RepositoryRule.repositoryRuleset
+in     RepositoryRule.type
 
 ### RepositoryRuleConditions
-later  RepositoryRuleConditions.organizationProperty  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConditions.refName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConditions.repositoryId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConditions.repositoryName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConditions.repositoryProperty  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConditions.organizationProperty  # conditions of organisation and enterprise rulesets (docs/rulesets.md#organisation-rulesets)
+in     RepositoryRuleConditions.refName
+later  RepositoryRuleConditions.repositoryId  # conditions of organisation and enterprise rulesets (docs/rulesets.md#organisation-rulesets)
+later  RepositoryRuleConditions.repositoryName  # conditions of organisation and enterprise rulesets (docs/rulesets.md#organisation-rulesets)
+later  RepositoryRuleConditions.repositoryProperty  # conditions of organisation and enterprise rulesets (docs/rulesets.md#organisation-rulesets)
 
 ### RepositoryRuleConnection
-later  RepositoryRuleConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRuleConnection.edges
+in     RepositoryRuleConnection.nodes
+in     RepositoryRuleConnection.pageInfo
+in     RepositoryRuleConnection.totalCount
 
 ### RepositoryRuleEdge
-later  RepositoryRuleEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRuleEdge.cursor
+in     RepositoryRuleEdge.node
 
 ### RepositoryRuleset
-later  RepositoryRuleset.bypassActors  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.conditions  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.createdAt  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.databaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.enforcement  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.name  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.rules  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.source  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.target  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRuleset.updatedAt  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRuleset.bypassActors
+in     RepositoryRuleset.conditions
+in     RepositoryRuleset.createdAt
+in     RepositoryRuleset.databaseId
+in     RepositoryRuleset.enforcement
+in     RepositoryRuleset.id
+in     RepositoryRuleset.name
+in     RepositoryRuleset.rules
+in     RepositoryRuleset.source
+in     RepositoryRuleset.target
+in     RepositoryRuleset.updatedAt
 
 ### RepositoryRulesetBypassActor
-later  RepositoryRulesetBypassActor.actor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.bypassMode  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.deployKey  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.enterpriseOwner  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.enterpriseRole  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.enterpriseRoleDatabaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.organizationAdmin  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.repositoryRoleDatabaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.repositoryRoleName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActor.repositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRulesetBypassActor.actor
+in     RepositoryRulesetBypassActor.bypassMode
+in     RepositoryRulesetBypassActor.deployKey
+out    RepositoryRulesetBypassActor.enterpriseOwner  # Enterprise Cloud
+out    RepositoryRulesetBypassActor.enterpriseRole  # Enterprise Cloud
+out    RepositoryRulesetBypassActor.enterpriseRoleDatabaseId  # Enterprise Cloud
+in     RepositoryRulesetBypassActor.id
+in     RepositoryRulesetBypassActor.organizationAdmin
+in     RepositoryRulesetBypassActor.repositoryRoleDatabaseId
+in     RepositoryRulesetBypassActor.repositoryRoleName
+in     RepositoryRulesetBypassActor.repositoryRuleset
 
 ### RepositoryRulesetBypassActorConnection
-later  RepositoryRulesetBypassActorConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActorConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActorConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActorConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRulesetBypassActorConnection.edges
+in     RepositoryRulesetBypassActorConnection.nodes
+in     RepositoryRulesetBypassActorConnection.pageInfo
+in     RepositoryRulesetBypassActorConnection.totalCount
 
 ### RepositoryRulesetBypassActorEdge
-later  RepositoryRulesetBypassActorEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetBypassActorEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRulesetBypassActorEdge.cursor
+in     RepositoryRulesetBypassActorEdge.node
 
 ### RepositoryRulesetConnection
-later  RepositoryRulesetConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRulesetConnection.edges
+in     RepositoryRulesetConnection.nodes
+in     RepositoryRulesetConnection.pageInfo
+in     RepositoryRulesetConnection.totalCount
 
 ### RepositoryRulesetEdge
-later  RepositoryRulesetEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  RepositoryRulesetEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     RepositoryRulesetEdge.cursor
+in     RepositoryRulesetEdge.node
+
+### RequiredStatusChecksParameters
+in     RequiredStatusChecksParameters.doNotEnforceOnCreate
+in     RequiredStatusChecksParameters.requiredStatusChecks
+in     RequiredStatusChecksParameters.strictRequiredStatusChecksPolicy
 
 ### ReviewDismissalAllowance
 in     ReviewDismissalAllowance.actor
@@ -3564,13 +3577,20 @@ in     ReviewDismissalAllowanceConnection.totalCount
 in     ReviewDismissalAllowanceEdge.cursor
 in     ReviewDismissalAllowanceEdge.node
 
+### StatusCheckConfiguration
+in     StatusCheckConfiguration.context
+in     StatusCheckConfiguration.integrationId
+
 ### UpdateBranchProtectionRulePayload
 in     UpdateBranchProtectionRulePayload.branchProtectionRule
 in     UpdateBranchProtectionRulePayload.clientMutationId
 
+### UpdateParameters
+in     UpdateParameters.updateAllowsFetchAndMerge
+
 ### UpdateRepositoryRulesetPayload
-later  UpdateRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
-later  UpdateRepositoryRulesetPayload.ruleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     UpdateRepositoryRulesetPayload.clientMutationId
+in     UpdateRepositoryRulesetPayload.ruleset
 
 ## Milestone 7: Webhooks (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
 

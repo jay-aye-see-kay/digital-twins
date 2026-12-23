@@ -439,7 +439,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Not modelled
 
-[Rulesets](../tasks/backlog/repository-rulesets.md): they apply beside the rule, the strictest winning (D _rulesets_). The [merge queue](../tasks/backlog/merge-queue.md) would wait on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does. Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). `allow_fork_syncing` is stored and has no effect until [merge-upstream](../tasks/backlog/merge-upstream.md) is served. The past-week rule on which contexts the settings page offers isn't an API rule.
+[Rulesets](rulesets.md), which apply beside the rule, the strictest winning: designed, not built. The [merge queue](../tasks/backlog/merge-queue.md) would wait on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does. Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). `allow_fork_syncing` is stored and has no effect until [merge-upstream](../tasks/backlog/merge-upstream.md) is served. The past-week rule on which contexts the settings page offers isn't an API rule.
 
 ## Build state
 
