@@ -26,9 +26,9 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
-| 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 65 | 30 | 0 | 0 |
+| 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
-| 6 Branch protection | 34 | 0 | 19 | 83 | 0 | 120 | 3 | 0 | 5 |
+| 6 Branch protection | 42 | 0 | 11 | 151 | 3 | 68 | 6 | 0 | 2 |
 | 7 Webhooks | 5 | 0 | 32 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
@@ -140,20 +140,21 @@ GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.st
 
 ## Milestone 6: branch protection
 
-The model is [branch protection](domain-branch-protection.md); the cards are 166 to 179.
+The models are [branch protection](domain-branch-protection.md), whose cards are 166 to 179, and [rulesets](rulesets.md), whose cards are [listed](../tasks/backlog/ruleset-cards.md).
 
 | Group | Status | Why |
 | --- | --- | --- |
 | `branches/branch-protection` (33 operations: the whole rule, and each of its settings) | in | the domain: what an admin, or an App with `administration:write`, sets to gate merges and pushes |
 | `repos/codeowners-errors` | in | a rule can require a code owner's review, so the file is modelled |
-| `repos/rules`, `repos/rule-suites` | later | rulesets: a second gate beside protection, carded after it ([repository-rulesets](../tasks/backlog/repository-rulesets.md)) |
-| `orgs/rules`, `orgs/rule-suites` | later | the same, for an organisation on a paid plan |
+| `repos/rules` (8 operations: a repository's rulesets, their history, and a branch's rules) | in | a second gate beside protection, which combines with it |
+| `repos/rule-suites` | later | a refused push or merge is no event, so the log can't give them ([why](rulesets.md#rule-suites)) |
+| `orgs/rules`, `orgs/rule-suites` | later | they need a paid plan, which the test org hasn't |
 
-GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `branchProtectionRuleConflicts` and its four allowance connections, `Ref.refUpdateRule` (what a viewer who isn't an admin reads), and the mutations `createBranchProtectionRule`, `updateBranchProtectionRule` and `deleteBranchProtectionRule`. `requiredDeploymentEnvironments` waits for deployments. Later: the ruleset types and their 3 mutations, and the merge queue's types with `enqueuePullRequest` and `dequeuePullRequest` ([merge-queue](../tasks/backlog/merge-queue.md)). Auto-merge stays in milestone 4: `PullRequest.autoMergeRequest` and its two mutations are in, `AutoMergeRequest`'s fields later ([auto-merge](../tasks/done/222-auto-merge.md)).
+GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `branchProtectionRuleConflicts` and its four allowance connections, `Ref.refUpdateRule` (what a viewer who isn't an admin reads), and the mutations `createBranchProtectionRule`, `updateBranchProtectionRule` and `deleteBranchProtectionRule`. `requiredDeploymentEnvironments` waits for deployments. For rulesets: `Repository.ruleset` and `rulesets`, `Ref.rules`, the ruleset with its rules, conditions and bypass actors, the parameters of the rules the twin serves, and `createRepositoryRuleset`, `updateRepositoryRuleset` and `deleteRepositoryRuleset`. Later: an organisation's rulesets and the conditions only they have, and the merge queue's types with `enqueuePullRequest` and `dequeuePullRequest` ([merge-queue](../tasks/backlog/merge-queue.md)). Auto-merge stays in milestone 4: `PullRequest.autoMergeRequest` and its two mutations are in, `AutoMergeRequest`'s fields later ([auto-merge](../tasks/done/222-auto-merge.md)).
 
-Rulesets and the merge queue are this milestone's work, carded later. The scope tool has no status for that, so they are `later` until the card that scopes them moves them to `in`; until then the milestone can read MET without them.
+The merge queue is this milestone's work, not carded yet. The scope tool has no status for that, so it is `later` until the card that scopes it moves it to `in`; until then the milestone can read MET without it.
 
-**Recording it.** Protection needs an admin, and admin waits ([test org](test-org.md#runbook-milestone-5s-captures)); some of the 33 operations are on record already, as scaffolding of milestone 3's and 4's captures. The rest is [capture-branch-protection](../tasks/backlog/capture-branch-protection.md).
+**Recording it.** Protection needs an admin, and admin waits ([test org](test-org.md#runbook-milestone-5s-captures)); some of the 33 operations are on record already, as scaffolding of milestone 3's and 4's captures. The rest is [capture-branch-protection](../tasks/backlog/capture-branch-protection.md), and [capture-rulesets](../tasks/backlog/capture-rulesets.md).
 
 ## Milestone 7: webhooks
 

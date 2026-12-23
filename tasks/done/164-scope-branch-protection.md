@@ -82,7 +82,7 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 
 With two at a time: 166; 167; 168 and 170; 169 and 176; 171 and 178; 172 and 173; 174 and 177; 175 and 179. Every pair still shares the lists that merge as a union (`fields.txt`, the operations table), `cmd/contracts`'s registry, the refused list and the doc's build state.
 
-**Backlog**: [capture-branch-protection](../backlog/capture-branch-protection.md), [milestone-six-check](../backlog/milestone-six-check.md), [repository-rulesets](../backlog/repository-rulesets.md), [merge-queue](../backlog/merge-queue.md); [auto-merge](222-auto-merge.md), [merge-upstream](../backlog/merge-upstream.md) and [plan-derived-features](../backlog/plan-derived-features.md) say what the model leaves them.
+**Backlog**: [capture-branch-protection](../backlog/capture-branch-protection.md), [milestone-six-check](../backlog/milestone-six-check.md), [repository-rulesets](../backlog/ruleset-cards.md), [merge-queue](../backlog/merge-queue.md); [auto-merge](222-auto-merge.md), [merge-upstream](../backlog/merge-upstream.md) and [plan-derived-features](../backlog/plan-derived-features.md) say what the model leaves them.
 
 **For the main session**, files this card didn't edit:
 

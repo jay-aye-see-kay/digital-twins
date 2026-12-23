@@ -1,0 +1,352 @@
+# GitHub rulesets domain
+
+> How the twin will model a repository's rulesets (milestone 6): the ruleset, how every matching one combines with the branch's protection rule, who bypasses which, the words of a refusal, reading and writing, and the open questions. A design: the [cards](../tasks/backlog/ruleset-cards.md) build it.
+
+It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
+
+## The ruleset
+
+```mermaid
+flowchart LR
+    P[the branch's protection rule, at most one] --> L
+    R1[ruleset 1] -->|active, conditions match| L
+    R2[ruleset 2] -->|active, conditions match| L
+    L[the branch's layers] --> A{which hold this actor?}
+    L --> S[reviewDecision, mergeStateStatus, auto-merge: all of them]
+    A --> M[merge gates]
+    A --> V[Violations: update, creation, deletion]
+```
+
+A ruleset belongs to a repository and has (D spec):
+
+| Part | Values | In the twin |
+| --- | --- | --- |
+| `name` | any; two in one repository can't share one (T _duplicate name_) | the same, across targets |
+| `target` | `branch` (default), `tag`, `push`, `repository` | `branch`; `tag` is [a later card](#tags); the others refused |
+| `enforcement` | `active`, `disabled`, `evaluate` (Enterprise only) | `active` and `disabled`; `evaluate` refused |
+| `conditions.ref_name` | `include` and `exclude`: full refs, patterns, `~DEFAULT_BRANCH`, `~ALL` | the same |
+| `rules` | a list, each a type with parameters | [below](#rules) |
+| `bypass_actors` | actor and mode | [below](#who-gets-past) |
+
+Up to 75 a repository (D _about_).
+
+**Which branches.** One `include` must match and no `exclude` may (D spec), against the full ref, `refs/heads/main`. `~DEFAULT_BRANCH` is whatever is the default branch now (I). The branch needn't exist (D spec, `rules/branches`). Patterns are fnmatch with `FNM_PATHNAME` (D _creating_), so `prdomain.MatchesBranch` is the matcher. GitHub lists `\` escapes and `[^a]` sets as unsupported; a pattern with either is refused by name, as is one that doesn't start with `refs/heads/` or `~` (R1). An empty `include` matches nothing (I, from "one of these must match").
+
+A fork doesn't get its parent's rulesets (D _organisation_).
+
+## Rules
+
+| Rule type | Status | As a setting the model has |
+| --- | --- | --- |
+| `pull_request` | first slice | `Reviews` (`Approvals` 0 to 10, `DismissStale`, `CodeOwners`, `LastPush`, `Dismissers`), `Conversations`; `allowed_merge_methods` is new |
+| `required_status_checks` | first slice | `Checks`; `do_not_enforce_on_create` is new |
+| `non_fast_forward` | first slice | not `ForcePushes` |
+| `deletion` | first slice | not `Deletions` |
+| `required_linear_history` | first slice | `LinearHistory` |
+| `creation` | first slice | new: nobody makes a matching branch |
+| `update` | first slice | new: nobody moves a matching branch, a merge included |
+| `required_signatures` | first slice, its own card | `Signatures`, and creations too |
+| `pull_request` with `required_reviewers` | refused; later | its own team and file pattern matching, beside CODEOWNERS |
+| `branch_name_pattern`, `tag_name_pattern`, `commit_message_pattern`, `commit_author_email_pattern`, `committer_email_pattern` | refused; later | their own matching on names, messages and emails, regular expressions included |
+| `merge_queue` | refused | the [merge queue](../tasks/backlog/merge-queue.md) |
+| `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
+| `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
+
+**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed, `/_twin/events` and both APIs. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
+
+**What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
+
+Two parameters have no effect here, are stored and are shown: `update_allows_fetch_and_merge`, as protection's `allow_fork_syncing`, and `require_extra_approval_for_unattributed_changes`, which acts only on pull requests Copilot opens by itself (D _available_), which no event makes.
+
+## How they combine
+
+GitHub's rule (D _about_): "A ruleset does not have a priority. Instead, if multiple rulesets target the same branch or tag in a repository, the rules in each of these rulesets are aggregated. If the same rule is defined in different ways across the aggregated rulesets, the most restrictive version of the rule applies. As well as layering with each other, rulesets also layer with protection rules". Its example: a ruleset with signed commits and 3 reviews, over protection with a linear history and 2 reviews, gives all three with 3 reviews.
+
+**Decision: a list of layers, never one merged rule.** A branch's layers are its effective protection rule, if any, then every active ruleset that matches, by ID. A change has to satisfy each. Merging them into one rule first would be wrong, because a bypass lifts one ruleset only (T _spike_, _devctl_), and would lose where a refusal came from. GitHub's own log has the same shape: a rule suite is a list of evaluations, each naming its `rule_source`, with `protected_branch` one of the kinds (D spec's example).
+
+"Most restrictive" follows, since each requirement is a condition and all must hold:
+
+| Rule type | Over several layers | Source |
+| --- | --- | --- |
+| Pull request required | if any asks | D _about_ |
+| Approvals | the highest number | D _about_'s example; T _mergify_ |
+| Code owners, last push, conversations | if any asks | D _about_ |
+| Dismiss stale approvals | if any asks, whoever pushes | D _about_ for the setting; whose push, I |
+| Who may dismiss | must be allowed by every layer that restricts it | I |
+| Merge methods | those every layer allows, and the repository. None left: no merge | D _available_ for one ruleset and the settings, T _staff_; I between rulesets |
+| Required checks | every one of every layer. A context pinned to an App in one layer and to none in another is two, both to be met. The same pair twice is one | D _about_; the pair I (R2) |
+| Up to date (`strict`) | if any layer asks that also requires a check: it "will not take effect unless at least one status check is enabled" (D spec) | D _about_; per layer, I (R2) |
+| Linear history, signatures | if any asks | D _about_'s example |
+| No force push, no deletion, no creation, no update | if any forbids. Protection that _allows_ force pushes doesn't override a ruleset that forbids them | D _about_, _available_ ("Enabling force pushes will not override any other rules") |
+| Lock, push restrictions, admins included | protection's own; no ruleset has them | D spec |
+
+### What the decision functions need
+
+The rule functions take one `ProtectionRule` today. They take the layers instead, and one new type carries what a ruleset adds:
+
+```go
+// Layer is one source's requirements of a branch.
+type Layer struct {
+	Source  RuleSource     // the protection rule, or a ruleset by ID and name
+	Rule    ProtectionRule // in the settings protection already has
+	Ruleset *RulesetExtras // nil for protection: Creation, Update, Methods, ChecksNotOnCreate, Bypass
+}
+```
+
+- `effectiveRule(branch)` stays, for what is protection's alone (the rule an API reads, renames, conflicts). `layers(branch)` is new, and every gate and check asks it. `prproj.Reader.RuleFor` becomes `LayersFor`.
+- **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A protection layer answers as it does now. A ruleset layer looks at its bypass actors only: no admin, `enforce_admins` or list of protection's counts there.
+- **A merge gate** works in this order: does the block hold over all the layers? If so, does it over those that hold this actor? That one's refusal is the answer. If only layers whose passage isn't known make the difference, it is refused by name.
+- **`Decide` doesn't change.** `reviewAsks` builds its `ReviewAsks` from a list of layers, taking the highest and the union above. `Gate` doesn't either: `gateRequirements` returns the union.
+- **`Violations`** goes through the layers and gains a source: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation from two sources (R3). `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)).
+- Two blocks are new: `BlockUpdate` and `BlockCreation`. The merge methods aren't a block: they join `MethodAllowed`, which comes before them.
+
+`reviewDecision`, `mergeStateStatus` and auto-merge ask all the layers, whoever looks: a bypass actor still reads `REVIEW_REQUIRED` and `BLOCKED`, and auto-merge doesn't use a bypass (T _bypass by API_), as [protection](domain-branch-protection.md#who-gets-past) has it. Exempt is [the exception](#exempt).
+
+In SQL the readers want one row per branch. `branch_layers` is a system's table, one row per branch and source, and the view `branch_asks` its strictest (`MAX` of each column). `branch_protection` stays protection's own.
+
+## Who gets past
+
+Bypass actors are named in the ruleset, each with a mode (D spec). Admins, organisation owners and Apps that administer are held like anyone unless they are listed (T _spike_: an admin read `never`), so B13's question doesn't come up.
+
+| `actor_type` | Who | In the twin |
+| --- | --- | --- |
+| `RepositoryRole` | everyone with the role: `actor_id` 5 is admin (T _spike_), 2 maintain and 4 write (T _role IDs_) | served. Someone whose role is above the one listed is refused by name where it decides (R4). Any other ID is refused |
+| `OrganizationAdmin` | organisation owners; not for a user's repository, `actor_id` ignored (D spec) | served |
+| `Team` | its members, child teams' too (I, as for protection's lists). Not a secret team (D _creating_) | served; a secret team refused (R5) |
+| `Integration` | an App by ID. One that isn't installed is a 422, `Actor … integration must be part of the ruleset source or owner organization` (T _orbital_) | served |
+| `User` | a person, on a repository's ruleset (D _user bypass_) | served |
+| `DeployKey` | any deploy key with write | refused: no domain |
+
+Being listed gives nobody access (I). What a mode does, for its own ruleset alone (T _spike_, _devctl_):
+
+| Mode | A merge of a pull request | Any other update, creation or deletion |
+| --- | --- | --- |
+| `always` | gets past, unasked: a plain `PUT …/merge` merges (T _bypass by API_) | gets past |
+| `pull_request` | gets past the same way (T _bypass by API_) | held (D _creating_; T _spike_) |
+| `exempt` | the rules aren't run (D spec) | the same |
+
+One report says a bypassed ruleset's higher approval count still held a bot (T _contrary_). It was an explanation, not a test, and two tests go against it; it is R6. Another has admins on the list unable to merge under `update` (T _contrary_), where the _spike_'s admin could.
+
+**Beside protection's own bypass.** Each source's exemption lifts that source only (I, from the two tests above): an admin past the protection rule is held by a ruleset that doesn't list them, and a ruleset's bypass actor by the protection rule. Someone in both layers' lists gets past both.
+
+A `merge-async` without `bypass_rules` that needs a bypass stays refused by name, as [protection's](domain-branch-protection.md#who-gets-past). So does a merge by a bypass actor with a method the ruleset doesn't allow (R7: GitHub's staff say a bypass was added, a later report over the API that it isn't honoured).
+
+### Exempt
+
+An exempt actor's rules aren't evaluated, so the layer isn't there for them. That shows in a read: the same pull request read `mergeStateStatus: BLOCKED` to an admin under `pull_request` and `CLEAN` under `exempt` (T _spike_). The twin's merge state is nobody's own, so this needs the viewer in it: its own card, and until then a ruleset with an exempt actor is refused.
+
+## What it holds
+
+**A merge.** [Protection's blocks](domain-branch-protection.md#what-a-rule-does-to-a-merge), plus `update`, which holds every merge for whoever isn't past it (T _atrium_, _spike_), with `mergeStateStatus` `BLOCKED` (T _spike_). A merge method that isn't allowed changes no merge state (I, as linear history).
+
+**An update** ([protection's list](domain-branch-protection.md#what-a-rule-does-to-a-branch)) by `update`, `pull_request`, the checks, linear history, signatures and `non_fast_forward`. One that lands an open pull request's head stays refused by name (B14).
+
+**A deletion** by `deletion` only; `update` doesn't hold it (T _atrium_).
+
+**A creation** by more than protection has:
+
+| Rule | At a creation |
+| --- | --- |
+| `creation` | refused (D _available_) |
+| `required_status_checks` | held, unless `do_not_enforce_on_create` (D spec; T _sw-books_: a new branch from a commit without the checks) |
+| `required_signatures` | "we check only the commits that aren't accessible from other branches" (D _available_) |
+| `pull_request`, `required_linear_history`, `update`, `non_fast_forward` | not held (I: there is nothing to update; R8) |
+
+**A rename** of a branch a ruleset matches, or onto such a name, is refused by name for whoever isn't past all of them (R9).
+
+**Auto-merge** can be enabled where only a ruleset asks for something (T _bypass by API_), and then waits for every layer.
+
+### The words
+
+| Where | Shape | Source |
+| --- | --- | --- |
+| `git push` | `remote: error: GH013: Repository rule violations found for refs/heads/main.`, then as below, then `! [remote rejected] main -> main (push declined due to repository rule violations)` | T _GH013_ |
+| `PUT /pulls/{n}/merge` | 405, `Repository rule violations found`, a blank line, the violations | T _atrium_, _bench-coach_ |
+| `mergePullRequest` | the same message, `UNPROCESSABLE` | T _librarian_, _picard_ for the message; the type I |
+| `PUT /contents/…` | 409, the same message | T _atrium_ |
+| `PATCH /git/refs/…` | 422, the same message | T _atrium_ |
+| `DELETE /git/refs/…` | 422, the same message | I, from `PATCH` |
+| `POST /git/refs`, a creation | 422, `Reference update failed` | T _atrium_, _hanzo_ |
+| `revertPullRequest`, a creation | `Repository rule violations found` and the violation | T _revert_ |
+| other GraphQL ref mutations | the same, `UNPROCESSABLE` | I |
+| `POST /merges`, `update-branch`, a rename | refused by name with the violations | as protection's B15 |
+
+A push's refusal in full, with a line per violation:
+
+```
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: Review all repository rules at https://github.com/acme/api/rules?ref=refs%2Fheads%2Fmain
+remote:
+remote: - Changes must be made through a pull request.
+remote:
+remote: - Required status check "test" is expected.
+```
+
+How several violations are parted over the APIs isn't settled: the reports elide it (R3). The twin parts them by a blank line (W).
+
+| Violation | Words | Source |
+| --- | --- | --- |
+| update | `Cannot update this protected ref.` | T _atrium_, _spike_ |
+| creation | `Cannot create ref due to creations being restricted.` | T _atrium_, _revert_ |
+| force push | `Cannot force-push to this branch` | T _animichi_, _factoryctl_ |
+| pull request | `Changes must be made through a pull request.` | T, all of them |
+| approvals | `At least 1 approving review is required by reviewers with write access.` | T _devctl_ |
+| a check | `Required status check "test" is expected.`; failed, `… is failing.`; several, `2 of 2 required status checks are expected.` | T _spike_, _librarian_, _agaric_ |
+| merge method | `Merge commits are not allowed on this repository.`, without the header, as the setting's refusal; the other methods W | T _methods_ |
+| deletion, linear history, signatures, conversations, code owners, last push | protection's | W |
+
+- **A satisfied rule isn't named** (T _bench-coach_, _spike_): a merge under `update` and `pull_request` names only the first.
+- **A push is told of the pull request and the checks both** (T _spike_, _bench-coach_, _agaric_), where protection names the checks only to someone who needs no pull request.
+- **Order**: update (T _atrium_), force push, pull request, checks (T _animichi_), then protection's order; by ruleset ID across rulesets (I). T _spike_, with two rulesets, had the update last, which fits.
+- **Protection and a ruleset both violated.** That it is refused is certain, how it reads isn't (R10). The twin answers in the ruleset's shape with every violation (W). With protection's alone, protection's shape.
+- **A push that uses a bypass** goes through and is told so: `remote: Bypassed rule violations for refs/heads/main:`, then a line for each (T _bypassed pushes_). An exempt one isn't told (I, D spec: no bypass entry). Protection's own bypasses print one as well (D _bypass messages_), which the twin doesn't; the words there are R11.
+
+## Causes
+
+| Event | Cause |
+| --- | --- |
+| `repository_ruleset_created{repo, ruleset}` | A ruleset made. A name that is taken is `ErrExists` |
+| `repository_ruleset_edited{repo, id, ruleset}` | Changed: `ruleset` is all of it as it stands after |
+| `repository_ruleset_deleted{repo, id}` | Removed |
+
+They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` event's sequence, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID.
+
+```json
+{
+  "name": "protect main",
+  "enforcement": "active",
+  "include": ["~DEFAULT_BRANCH"],
+  "exclude": [],
+  "rules": {
+    "pull_request": { "reviews": { "approvals": 1 }, "conversations": true, "methods": ["squash"] },
+    "checks": {
+      "strict": false,
+      "required": [{ "context": "gate", "app_id": 12 }],
+      "not_on_create": false
+    },
+    "deletion": true,
+    "non_fast_forward": true,
+    "linear_history": false,
+    "signatures": false,
+    "creation": false,
+    "update": { "fetch_and_merge": false }
+  },
+  "bypass": [
+    { "role": "admin", "mode": "pull_request" },
+    { "app": "mender", "mode": "always" }
+  ]
+}
+```
+
+A rule left out isn't there. Rules are keyed by type, so a type given twice can't be written; an API request with one is refused by name (R12). The order in which the API shows them is fixed (I, R12).
+
+The actor needs admin, or an App's installation `administration:write` (D _permissions_). The story builder gets `Ruleset(name, …)` and `DeleteRuleset(name)`. A ruleset changes no `updatedAt` but its own (I).
+
+**The plan**: public repositories on every plan, private ones on Pro, Team and Enterprise Cloud (D _about_). So [protection's rule](domain-branch-protection.md#causes) holds here, refusals included: `ErrProtectionPlan` for a private repository of a Free organisation (the message W), by name for a user's.
+
+## Reading and writing
+
+| Operation | Who | Notes |
+| --- | --- | --- |
+| `GET …/rulesets`, `GET …/rulesets/{id}` | anyone with read (D _about_), anonymous on a public repository (I) | list items have no rules, conditions or bypass actors (D spec's example; T _hidden actors_ for the last) |
+| `GET …/rules/branches/{branch}` | anyone with read; an App with `metadata:read` (D _permissions_) | below |
+| `POST`, `PUT`, `DELETE` | admin; an App with `administration:write` | 201, 200, 204 (D spec) |
+| `GET …/rulesets/{id}/history`, `…/{version}` | the same, `write` even to read (D _permissions_) | below |
+
+- **`bypass_actors`** is there only for someone who may write the ruleset, and left out, not empty, for the rest (D spec; T _hidden actors_). **`current_user_can_bypass`** is for every reader: `always`, `pull_requests_only`, `never` or `exempt` (D spec), and only on `GET …/rulesets/{id}`.
+- **An App with `administration:read` or less**: GitHub's list has these reads under a permission "Rulesets", and marks that others do (D _permissions_). It isn't among an installation's in the spec, so the twin takes `administration:read`, and refuses by name with less (R13).
+- **A disabled ruleset** is one admins see. "Anyone with read access … can view its active rulesets" (D _about_) leaves open whether the others see it, so a list or a read that turns on one is refused by name for them (R14).
+- **`GET …/rules/branches/{branch}`** is every rule of every active ruleset that matches, each with `ruleset_source_type`, `ruleset_source` and `ruleset_id`, uncombined, for any name, whoever asks (D spec). Protection's rule isn't in it (D spec: "from rulesets", I). The order is ruleset ID, then type (I, R12).
+- **`includes_parents`** changes nothing without organisation rulesets. `targets` filters.
+- **A `PUT`** may leave out any key (D spec); one left out keeps its value, and `rules`, `conditions` and `bypass_actors` given replace the whole of theirs (I, R15). A `POST` without conditions is refused by name (R1).
+- **What wasn't sent** (`allowed_merge_methods`, `require_extra_approval_…`, `do_not_enforce_on_create`): GitHub's default as read back isn't documented, so REST leaves the key out, and GraphQL answers not implemented where the field can't be null (R16). An absent list of methods allows all three (I).
+- **Refused requests**: a name taken is 422 `Name must be unique` (T _duplicate name_, body W); the App above; the 76th ruleset, 422 (words W). Without permission, as [protection's writes](domain-branch-protection.md#reading-and-writing-rules) (I). Every other 422 is by name (R5).
+- **History** is the ruleset's own events: a version's ID is its event's sequence, its actor the event's (I), its `state` the ruleset as that event left it (D spec).
+
+**GraphQL** serves the same rulesets: `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and the three mutations. `bypassActors` is null for whoever can't write (I, R14). There is no `currentUserCanBypass`. The schema has two spellings to translate: the mode and rule type enums, and `actorId` as a node ID. `createRepositoryRuleset` with an organisation or enterprise as `sourceId` is refused by name.
+
+**Fields that say what protection does**, on a branch that a ruleset matches:
+
+| Field | Served |
+| --- | --- |
+| `branchProtectionRule`, `GET …/protection` | protection's alone: null, 404 without a rule (I) |
+| `viewerCanUpdateBranch`, `viewerCanEditFiles`, `viewerCanDeleteHeadRef` | from the layers |
+| `isRequired`, `required` checks | from the layers (I) |
+| `viewerCanMergeAsAdmin` | false for a `pull_request` bypass (T _luna_); else refused by name (R17) |
+| REST's `protected` on a branch, `refUpdateRule` | refused by name where only a ruleset matches (R18) |
+
+## Rule suites
+
+GitHub keeps every evaluation: a push, merge or API write, with `pass`, `fail` or `bypass` and each rule's result (D spec). They are derived, so the twin would work them out and store nothing. But **the log can't give the failures**: a refused push or merge appends no event. A list without them would look complete and lie. So the four operations stay `later`. Serving them needs a decision: whether a refused attempt is a cause, and so an event. The layers and `Violation.From` already have what an evaluation says.
+
+## Tags
+
+A `tag` ruleset has the same shape with `refs/tags/`, `creation`, `update`, `deletion`, `non_fast_forward` and signatures, and only `always` and `exempt` bypasses (D spec). The words are the branch's (T _GH013_, a tag's creation). It is a card after the first slice; until then such a ruleset is refused.
+
+## Organisation rulesets
+
+Later: they need Team or Enterprise (D _organisation_), which the test org hasn't, so nothing could check them. They would be more layers, by ID, with the organisation as source, matched by repository name, property or ID first; a repository's can only add to them (D _organisation_). Nothing here has to change for that but where `layers` looks.
+
+## Webhooks
+
+`repository_ruleset`, with `created`, `edited` and `deleted`, for Apps with `administration:read` (D _webhooks_). One delivery per event. The payload has the ruleset as REST shows it (D spec), its bypass actors as a writer sees them (I), and `changes` on an edit: the name and enforcement `from`, and conditions and rules `added`, `deleted` and `updated` (D spec). A change to the bypass actors alone has no place in `changes`, and what is delivered then isn't known (R19): withheld by name, as [W62](webhooks.md#open-questions).
+
+## Open questions
+
+Each keeps its refusal, or the rule served as said, until [the capture](../tasks/backlog/capture-rulesets.md).
+
+|  | Question | Until then |
+| --- | --- | --- |
+| R1 | A condition without `refs/heads/`, with `\` or `[^a]`, and no conditions at all: refused, or stored and never matching? | refused by name |
+| R2 | One context required by two rulesets, one pinned to an App: one check or two in "n of n"? Does one ruleset's `strict` cover another's checks? | two; no |
+| R3 | The same violation from two rulesets: named once or twice? What parts several in an API's message? | once; a blank line |
+| R4 | Does a listed role cover the roles above it? | refused by name where it decides |
+| R5 | The words for a role that doesn't exist, a secret team, an actor of another organisation, a check or pattern that isn't valid | refused by name |
+| R6 | Does a bypassed ruleset's approval count still hold a merge that another ruleset with a lower count also gates? | no |
+| R7 | Does a bypass lift `allowed_merge_methods` over the API? | refused by name |
+| R8 | Does `pull_request`, `update` or a linear history hold the making of a branch? | no |
+| R9 | Renaming a branch a ruleset matches, by an admin who isn't a bypass actor | refused by name |
+| R10 | How a refusal reads when protection and a ruleset are both violated, and in what order | the ruleset's shape, protection's first |
+| R11 | The bypass notice when protection's rule is what was bypassed | none is printed |
+| R12 | Two rules of one type in one ruleset; the order rules and rulesets are listed in | refused by name; by ID, then the order of [the event](#causes) |
+| R13 | What an installation needs to read a ruleset | `administration:read`, else refused by name |
+| R14 | Whether someone who isn't an admin sees a disabled ruleset; `bypassActors` for them over GraphQL | refused by name; null |
+| R15 | A `PUT` that leaves out `bypass_actors`, `rules` or `conditions` | they stay |
+| R16 | What the optional parameters read back as when they weren't sent | left out over REST; not implemented over GraphQL where not null |
+| R17 | `viewerCanMergeAsAdmin` for an `always` bypass, and for an admin past protection but held by a ruleset | refused by name |
+| R18 | `protected` on a branch, and `refUpdateRule`, where only a ruleset matches | refused by name |
+| R19 | The webhook of an edit that changes only the bypass actors | withheld |
+
+**Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
+
+## Sources
+
+GitHub's docs. The ruleset pages are in `repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/`.
+
+| Name here | Page |
+| --- | --- |
+| _about_ | [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) |
+| _available_ | [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) |
+| _creating_ | [Creating rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) |
+| _organisation_ | [Creating rulesets for repositories in your organization](https://docs.github.com/en/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization) |
+| _permissions_ | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) |
+| _webhooks_ | [Webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository_ruleset) |
+| _user bypass_ | [User bypass and branch renaming](https://github.blog/changelog/2026-05-07-repository-rulesets-user-bypass-and-branch-renaming) (GitHub, 2026) |
+| _bypass messages_ | [Info messages for bypassing branch protections in git](https://github.blog/changelog/2023-03-29-info-messages-for-bypassing-branch-protections-in-git/) (GitHub, 2023) |
+| spec, schema | [REST rules](https://docs.github.com/en/rest/repos/rules) and `specs/github/`: the same rule schemas in both API versions |
+
+Third parties, each one party's report and not GitHub's word:
+
+- _spike_: [claude-workflow 169](https://github.com/askrzypczak/claude-workflow/issues/169), a controlled test of two rulesets on a throwaway repository, `pull_request` against `exempt`: merges, pushes, the merge state and the rule log.
+- _devctl_: [giantswarm/devctl 2463](https://github.com/giantswarm/devctl/issues/2463), two rulesets, a bypass on one, held by the other.
+- _bypass by API_: community discussions [113172](https://github.com/orgs/community/discussions/113172) and [136531](https://github.com/orgs/community/discussions/136531), an App as a bypass actor in both modes, merging and with auto-merge.
+- _contrary_: [community discussion 168259](https://github.com/orgs/community/discussions/168259), and a comment in 113172.
+- _atrium_: [jeiang/atrium 85](https://github.com/jeiang/atrium/issues/85), an App that bypasses nothing, at each door.
+- _bench-coach_: [pull 3](https://github.com/losched16/bench-coach/pull/3); _hanzo_: [cloud 127](https://github.com/hanzoai/cloud/issues/127); _sw-books_: [113](https://github.com/ghanbak/sw-books/issues/113); _factoryctl_: [117](https://github.com/Consultologist/factoryctl/issues/117).
+- _GH013_: community discussions [102825](https://github.com/orgs/community/discussions/102825) and [183879](https://github.com/orgs/community/discussions/183879), whole push refusals, a tag's among them.
+- _bypassed pushes_: _agaric_ [4082](https://github.com/jfolcini/agaric/issues/4082), _animichi_ [1843](https://github.com/lifeodyssey/animichi/issues/1843), [forgedb 410](https://github.com/hoodiecollin/forgedb/issues/410) and [statamic 15524](https://github.com/statamic/cms/issues/15524).
+- _librarian_: [1456](https://github.com/joshjhall/librarian/issues/1456); _picard_: [71](https://github.com/sbroenne/picard-code/issues/71); _revert_: [cli 14281](https://github.com/cli/cli/issues/14281). Merge and revert refusals over GraphQL.
+- _methods_: [diskguardian 31](https://github.com/madeinoz67/diskguardian/pull/31) and [mergeloop 173](https://github.com/agent-labs-dev/mergeloop/issues/173) for the words; _staff_: [community discussion 146284](https://github.com/orgs/community/discussions/146284); against it, [kroxylicious 5361](https://github.com/kroxylicious/kroxylicious/issues/5361).
+- _hidden actors_: [terraform-provider-github 3687](https://github.com/integrations/terraform-provider-github/issues/3687) and [github-settings-as-code 137](https://github.com/Vivswan/github-settings-as-code/pull/137).
+- _role IDs_: [the Terraform provider's docs](https://registry.terraform.io/providers/integrations/github/6.3.1/docs/resources/repository_ruleset), "at the time of writing".
+- _duplicate name_: [nickvigilante/infrastructure 44](https://github.com/nickvigilante/infrastructure/pull/44); _orbital_: [obsidian-orbital 42](https://github.com/MMoMM-org/obsidian-orbital/issues/42); _luna_: [gh-luna 74](https://github.com/jonesbusy/gh-luna/pull/74); _mergify_: [its docs on rulesets](https://docs.mergify.com/merge-queue/github-rulesets/).

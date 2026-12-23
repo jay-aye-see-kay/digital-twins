@@ -1,6 +1,6 @@
 # The merge queue
 
-`enqueuePullRequest`, `dequeuePullRequest`, `Repository.mergeQueue`, `PullRequest.mergeQueueEntry` and the two timeline events. In milestone 6 but not carded: `later` in `internal/scope`. GitHub has it for public repositories of an organisation, and private ones on Enterprise Cloud (read 2026-12-23); it is turned on by a branch protection setting in the UI that neither API exposes, or by a ruleset's `merge_queue` rule, so [rulesets](repository-rulesets.md) come first.
+`enqueuePullRequest`, `dequeuePullRequest`, `Repository.mergeQueue`, `PullRequest.mergeQueueEntry` and the two timeline events. In milestone 6 but not carded: `later` in `internal/scope`. GitHub has it for public repositories of an organisation, and private ones on Enterprise Cloud (read 2026-12-23); it is turned on by a branch protection setting in the UI that neither API exposes, or by a ruleset's `merge_queue` rule, so [rulesets](ruleset-cards.md) come first.
 
 What it needs, and what [branch protection](../../docs/domain-branch-protection.md) leaves open for it:
 

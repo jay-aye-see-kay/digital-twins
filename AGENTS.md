@@ -166,6 +166,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
+- [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [app-writers](docs/app-writers.md): what an App's token may write
 
 **APIs**: fields, operations, quirks, refusals
