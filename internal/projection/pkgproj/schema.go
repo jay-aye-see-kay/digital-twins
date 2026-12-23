@@ -119,7 +119,9 @@ func containerTables() []string {
 		`CREATE TABLE container_manifests (
 		version_id INTEGER PRIMARY KEY REFERENCES package_versions (id) ON DELETE CASCADE,
 		media_type TEXT NOT NULL,
-		size INTEGER NOT NULL
+		size INTEGER NOT NULL,
+		-- an image's config, layers and labels (Image), null for anything else
+		image TEXT
 	) STRICT`,
 
 		// What a manifest names, each once, in its order: an image's blobs, the

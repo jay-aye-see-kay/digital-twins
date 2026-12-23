@@ -3,6 +3,7 @@ package pkgproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -114,8 +115,17 @@ func linkPublished(ctx context.Context, tx *sql.Tx, n pkgdomain.Name, source str
 }
 
 func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
-	if _, err := exec(ctx, tx, `INSERT INTO container_manifests (version_id, media_type, size) VALUES (?, ?, ?)`,
-		version, p.MediaType, p.Manifest.Size); err != nil {
+	var image *string
+	if contents.Layers != nil {
+		data, err := json.Marshal(Image{Config: contents.Names[0], Layers: contents.Layers, Labels: contents.Labels})
+		if err != nil {
+			return fmt.Errorf("image: %w", err)
+		}
+		s := string(data)
+		image = &s
+	}
+	if _, err := exec(ctx, tx, `INSERT INTO container_manifests (version_id, media_type, size, image) VALUES (?, ?, ?, ?)`,
+		version, p.MediaType, p.Manifest.Size, image); err != nil {
 		return err
 	}
 	kind := "blob"

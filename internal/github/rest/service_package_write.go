@@ -40,7 +40,7 @@ func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return pkgdomain.Name{}, err
 	}
-	n := containerPackage(o, name)
+	n := packageName(o, kind, name)
 	err = s.packages.Authorise(ctx, x.cred, pkgproj.ViaREST, a, n)
 	if errors.Is(err, pkgproj.ErrRole) {
 		return n, x.fail(http.StatusForbidden, msgPackageAdmin)

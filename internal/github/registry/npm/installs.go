@@ -161,10 +161,9 @@ func write(w http.ResponseWriter, media string, body []byte) {
 	_, _ = w.Write(body) // the client is gone
 }
 
-// tarballURL is where a packument says a version's tarball is: GitHub's path
-// (believed, K13).
+// tarballURL is where a packument says a version's tarball is.
 func tarballURL(origin string, n pkgdomain.Name, version, shasum string) string {
-	return origin + "/download/" + n.String() + "/" + version + "/" + shasum
+	return origin + n.TarballPath(version, shasum)
 }
 
 // tarball redirects to a version's bytes, as a container's blob is (believed,

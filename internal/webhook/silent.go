@@ -92,8 +92,7 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeUserBlocked,
 			orgdomain.TypeUserUnblocked,
 		}},
-		{outside + "`registry_package`", []eventlog.Type{
-			pkgdomain.TypeNPMVersionPublished,
+		{"whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)", []eventlog.Type{
 			pkgdomain.TypeNPMTagSet,
 			pkgdomain.TypeNPMTagRemoved,
 		}},

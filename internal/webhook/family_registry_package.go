@@ -24,12 +24,15 @@ const (
 )
 
 // registryPackage is the registry_package event: a version published to a
-// package's registry. An npm publish is another cause (card 216), whose rule
-// calls owePublished with its own version and tag.
+// package's registry. A dist-tag that npm moves is in silent.
 func registryPackage() Family {
 	return Family{Event: "registry_package", Causes: map[eventlog.Type]Rule{
 		pkgdomain.TypeContainerManifestPushed: after(func(ctx context.Context, t *Tick, p pkgdomain.ContainerManifestPushed) error {
 			return t.owePublished(ctx, pkgdomain.Container, p.Package, p.Manifest.Digest.String(), p.Tag)
+		}),
+		// Its payload has no place for a dist-tag.
+		pkgdomain.TypeNPMVersionPublished: after(func(ctx context.Context, t *Tick, p pkgdomain.NPMVersionPublished) error {
+			return t.owePublished(ctx, pkgdomain.NPM, p.Package, p.Version, "")
 		}),
 	}}
 }

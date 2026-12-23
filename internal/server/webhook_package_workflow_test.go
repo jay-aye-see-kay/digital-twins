@@ -16,6 +16,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -162,8 +164,10 @@ func digestOf(t *testing.T, of interface{ Digest() (v1.Hash, error) }) string {
 }
 
 // checkPublished checks a payload's whole registry_package: REST's values where
-// REST has them, and the names an image has on GitHub.
-func (h packageHooks) checkPublished(d deliveryJSON, digest, tag string) {
+// REST has them, the names an image has on GitHub, and what the sample that
+// octokit/webhooks publishes has besides ([sample] in docs/packages.md). of is the
+// image, nil for an index.
+func (h packageHooks) checkPublished(d deliveryJSON, digest, tag string, of v1.Image) {
 	h.t.Helper()
 	if d.State != "owed" || d.Action != "published" {
 		h.t.Fatalf("%s: %s, %s", d.Action, d.State, d.Reason)
@@ -176,28 +180,71 @@ func (h packageHooks) checkPublished(d deliveryJSON, digest, tag string) {
 	if version["name"] != digest {
 		h.t.Errorf("told of %v, and %s was pushed", version["name"], digest)
 	}
-	image, metadata := "ghcr.io/"+ledgerImage+"@"+digest, map[string]any{}
-	if tag != "" {
-		image, metadata = "ghcr.io/"+ledgerImage+":"+tag, map[string]any{"tag": map[string]any{"name": tag, "digest": digest}}
+	image, metadata := "ghcr.io/"+ledgerImage+":"+tag, map[string]any{"tag": map[string]any{"name": tag, "digest": digest}}
+	if of != nil {
+		metadata["labels"], metadata["manifest"] = h.imageMetadata(of, digest)
 	}
 	wantVersion := map[string]any{
 		"id": version["id"], "version": digest, "name": digest, "html_url": version["html_url"],
 		"created_at": version["created_at"], "updated_at": version["updated_at"],
 		"author":             h.read("/repos/acme/ledger/issues/1")["user"], // alice
 		"container_metadata": metadata, "installation_command": "docker pull " + image, "package_url": image,
+		"manifest": "", "metadata": []any{}, "package_files": []any{},
 	}
 	if about, ok := version["description"]; ok {
-		wantVersion["description"] = about
+		wantVersion["description"], wantVersion["summary"] = about, about
 	}
 	want := map[string]any{
 		"id": pkg["id"], "name": "ledger/web", "namespace": "acme", "html_url": pkg["html_url"], "owner": pkg["owner"],
 		"created_at": pkg["created_at"], "updated_at": pkg["updated_at"], "package_version": wantVersion,
+		"registry": map[string]any{
+			"about_url": "https://docs.github.com/packages/learn-github-packages/introduction-to-github-packages",
+			"name":      "GitHub CONTAINER registry", "type": "CONTAINER", "url": "https://CONTAINER.pkg.github.com/acme", "vendor": "GitHub Inc",
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		h.t.Errorf("registry_package\n%v\nwant\n%v", got, want)
 	}
 	if asObject(body["repository"])["full_name"] != world.RepoLedger || asObject(body["sender"])["login"] != "alice" || asObject(body["organization"])["login"] != "acme" {
 		h.t.Errorf("of %v by %v", asObject(body["repository"])["full_name"], asObject(body["sender"])["login"])
+	}
+}
+
+// imageMetadata is a payload's labels and manifest for an image, from the image.
+func (h packageHooks) imageMetadata(of v1.Image, digest string) (labels, manifest map[string]any) {
+	h.t.Helper()
+	config, err := of.ConfigFile()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	m, err := of.Manifest()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	raw, err := of.RawManifest()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	all := map[string]any{}
+	for label, value := range config.Config.Labels {
+		all[label] = value
+	}
+	labels = map[string]any{"all_labels": all}
+	for member, label := range map[string]string{"description": "description", "source": "source", "image_url": "url", "licenses": "licenses"} {
+		if value, ok := all["org.opencontainers.image."+label]; ok {
+			labels[member] = value
+		}
+	}
+	describe := func(d v1.Descriptor) map[string]any {
+		return map[string]any{"digest": d.Digest.String(), "media_type": string(d.MediaType), "size": float64(d.Size)}
+	}
+	layers := make([]any, len(m.Layers))
+	for i, l := range m.Layers {
+		layers[i] = describe(l)
+	}
+	return labels, map[string]any{
+		"digest": digest, "media_type": string(m.MediaType), "size": float64(len(raw)),
+		"uri": "repositories/" + ledgerImage + "/manifests/" + digest, "config": describe(m.Config), "layers": layers,
 	}
 }
 
@@ -219,9 +266,12 @@ func (h packageHooks) pushIndex() {
 	if len(got) != 3 {
 		h.t.Fatalf("an index of two images: %q", names(got))
 	}
-	for _, d := range got[:2] {
+	for _, d := range got[:2] { // each by its digest, so under a tag with no name
 		digest := fmt.Sprint(asObject(asObject(decodeBody(h.t, d)["registry_package"])["package_version"])["name"])
 		pushed = append(pushed, digest)
+		if tag := asObject(asObject(asObject(asObject(decodeBody(h.t, d)["registry_package"])["package_version"])["container_metadata"])["tag"]); tag["name"] != "" || tag["digest"] != digest {
+			h.t.Errorf("a platform's tag: %v", tag)
+		}
 		if d.State != "owed" || d.Action != "published" {
 			h.t.Errorf("a platform: %+v", d)
 		}
@@ -231,7 +281,7 @@ func (h packageHooks) pushIndex() {
 	if !slices.Equal(pushed, platforms) {
 		h.t.Errorf("told of the platforms %q, want %q", pushed, platforms)
 	}
-	h.checkPublished(got[2], digestOf(h.t, index), "2.0")
+	h.checkPublished(got[2], digestOf(h.t, index), "2.0", nil)
 }
 
 // TestAppToldOfAPush is an App that scans images: a member pushes one with
@@ -247,14 +297,19 @@ func TestAppToldOfAPush(t *testing.T) {
 	deliver(t, h.f, "") // the App's own events
 	app.received()
 
-	first := labelled(t, map[string]string{
+	// Its two layers are the same bytes, as empty ones often are.
+	layer := static.NewLayer([]byte("ledger"), types.OCILayer)
+	first, err := mutate.AppendLayers(labelled(t, map[string]string{
 		"org.opencontainers.image.source": "https://github.com/acme/ledger", "org.opencontainers.image.description": "Sums a ledger",
-	})
+	}), layer, layer)
+	if err != nil {
+		t.Fatal(err)
+	}
 	got := h.told(h.push(packager, ledgerImage+":1.0", first))
 	if len(got) != 1 {
 		t.Fatalf("a push: %+v", got)
 	}
-	h.checkPublished(got[0], digestOf(t, first), "1.0")
+	h.checkPublished(got[0], digestOf(t, first), "1.0", first)
 	seen := make(chan http.Header, 1)
 	app.on(func(_ http.ResponseWriter, r *http.Request, _ string, _ hookPayload) { seen <- r.Header })
 	if out := deliver(t, h.f, ""); !out.Settled || !slices.Equal(app.received(), []string{"registry_package published"}) {
@@ -288,7 +343,7 @@ func TestAppToldOfAPush(t *testing.T) {
 	if got = h.told(h.push(packager, ledgerImage+":1.0", first)); len(got) != 1 {
 		t.Fatalf("pushed after its deletion: %q", names(got))
 	}
-	h.checkPublished(got[0], digestOf(t, first), "1.0")
+	h.checkPublished(got[0], digestOf(t, first), "1.0", first)
 	if out := deliver(t, h.f, ""); !out.Settled || len(app.received()) != 4 {
 		t.Errorf("delivered %+v", out)
 	}

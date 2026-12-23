@@ -36,6 +36,12 @@ func (n Name) String() string {
 	return n.Owner + "/" + n.Name
 }
 
+// TarballPath is where npm's registry has a version's tarball, by its SHA-1:
+// GitHub's path (believed, K13).
+func (n Name) TarballPath(version, shasum string) string {
+	return "/download/" + n.String() + "/" + version + "/" + shasum
+}
+
 // The distribution spec's grammar of a repository's name, which has the owner as
 // its first part, and of a tag.
 var (
