@@ -236,7 +236,7 @@ func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Errorf("error = %v, want one naming line 1", err)
 	}
-	if err := run(t.Context(), []string{"-seed-file", filepath.Join(t.TempDir(), "missing")}, env(nil), io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
+	if err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-seed-file", filepath.Join(t.TempDir(), "missing")}, env(nil), io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a missing seed file: error = %v", err)
 	}
 }
