@@ -34,6 +34,7 @@ import (
 //	GET  /_twin/limits    GitHub's limits the harness sets (card 076)
 //	POST /_twin/limits    change them (an invitation_limits_set event)
 //	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (control_webhooks.go)
+//	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
 //
 // Every write is the same as a seed line or, later, an API write: it goes
 // through twin.Append or the log's clock methods.
@@ -51,6 +52,8 @@ func (c *control) routes() map[string]map[string]http.HandlerFunc {
 		"/_twin/consistency": {http.MethodGet: c.consistency, http.MethodPost: c.setConsistency},
 		"/_twin/limits":      {http.MethodGet: c.limits, http.MethodPost: c.setLimits},
 		"/_twin/webhooks":    {http.MethodGet: c.webhooks},
+
+		"/_twin/webhooks/deliver": {http.MethodPost: c.deliver},
 	}
 }
 
@@ -88,9 +91,12 @@ func statusFor(err error) int {
 		return http.StatusInternalServerError
 	case errors.Is(err, twin.ErrNoWebhooks):
 		return http.StatusNotImplemented
+	case errors.Is(err, twin.ErrDeliveryStopped):
+		return http.StatusServiceUnavailable // the caller has gone, or the twin is stopping
 	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, errBadRequest):
 		return http.StatusBadRequest
-	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock), errors.Is(err, eventlog.ErrClockFixed):
+	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock), errors.Is(err, eventlog.ErrClockFixed),
+		errors.Is(err, twin.ErrDelivering), errors.Is(err, twin.ErrWallClockDelivers):
 		return http.StatusConflict
 	case errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
 		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp),

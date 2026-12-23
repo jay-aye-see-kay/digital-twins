@@ -4,7 +4,9 @@
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the tick of the event that causes it, payload included, and keeps it
 // frozen: a pure function of the log, the origin the payloads' URLs have, and
-// where the load of the log ended. Nothing here sends anything.
+// where the load of the log ended. What the App answered comes from outside, so
+// that is an event (internal/eventlog/hookdomain), which the Outbox puts with
+// its delivery. The Sender posts one, and touches nothing of the twin's.
 //
 // The catalogue says what each event type owes (catalogue.go): a family per
 // webhook event, in its own file, and a list of the types no webhook announces
@@ -20,6 +22,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -33,6 +36,9 @@ var (
 	// owes more deliveries than one event can have. It breaks the twin, as a
 	// failed tick does.
 	ErrRule = errors.New("webhook rule")
+	// ErrAttempt means an attempt is recorded at a delivery that there isn't, or
+	// that wasn't to be sent. It fails the load of a log that has one.
+	ErrAttempt = errors.New("attempt at a webhook delivery")
 )
 
 // World is what a rule and a renderer read: the twin's own readers, at the
@@ -77,7 +83,7 @@ type Payload struct {
 // State is where a delivery stands.
 type State string
 
-// The states a delivery has before anything is sent.
+// The states (docs/webhooks.md#driving-it).
 const (
 	// Owed is to be sent, now or at its due time.
 	Owed State = "owed"
@@ -85,6 +91,12 @@ const (
 	Past State = "past"
 	// Withheld is one GitHub sends or may send and the twin can't make.
 	Withheld State = "withheld"
+	// InFlight is being posted. At most one delivery is.
+	InFlight State = "in_flight"
+	// Attempted has had its one attempt: Delivery.Attempt.
+	Attempted State = "attempted"
+	// Blocked wasn't sent, as its target isn't allowed.
+	Blocked State = "blocked"
 )
 
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
@@ -122,7 +134,38 @@ type Delivery struct {
 	// Due is when it is to be sent.
 	Due   time.Time
 	State State
-	// Reason is why it is withheld. A Past one that would have been withheld
-	// has it too.
+	// Reason is why it is withheld or blocked. A Past one that would have been
+	// withheld has it too. For an Attempted one it is what no document says
+	// about the outcome, and empty for most.
 	Reason string
+	// Attempt is what came of sending it, nil until then. It is never changed.
+	Attempt *Attempt
+}
+
+// Attempt is what a consumer answered to a delivery, and when.
+type Attempt struct {
+	// Seq and At are the event's: At is when the attempt ended.
+	Seq int64
+	At  time.Time
+	hookdomain.DeliveryAttempted
+}
+
+// Settled reports whether there is nothing left to send: no delivery is owed,
+// in flight or blocked. due is when the first that is owed falls due, nil if
+// none is.
+func Settled(deliveries []Delivery) (settled bool, due *time.Time) {
+	settled = true
+	for _, d := range deliveries {
+		switch d.State {
+		case Owed:
+			settled = false
+			if due == nil || d.Due.Before(*due) {
+				due = &d.Due
+			}
+		case InFlight, Blocked:
+			settled = false
+		case Past, Withheld, Attempted:
+		}
+	}
+	return settled, due
 }

@@ -85,8 +85,20 @@ func registry() []contract {
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
-		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200. Nothing is delivered yet."},
-	}, reviewGate()...)
+		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
+	}, append(webhookDeliveries(), reviewGate()...)...)
+}
+
+// webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
+func webhookDeliveries() []contract {
+	return []contract{
+		{"App called back by its webhook", "TestAppCalledBack", "https://docs.github.com/en/webhooks/using-webhooks/handling-webhook-deliveries", "An App checks each delivery's signature, and inside its handler makes an installation token and reads with it; a replay calls nobody. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+		{"Webhook deliveries that cause more", "TestDeliveriesCauseDeliveries", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation_repositories", "What a handler causes is delivered next, by the same deliver, and an App that never ends is stopped. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+		{"Webhook to an App that answers 500 or a redirect", "TestDeliveriesThatFail/answers", "https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries", "One attempt each, never retried or redirected; the redirect's status is not known (W4). Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+		{"Webhook to an App that is down", "TestDeliveriesThatFail/refused", "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks", "The status is that page's; the 502 is only the schema's example. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+		{"Webhook to a target that isn't allowed", "TestDeliveriesThatFail/blocked", "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks", "A twin guarantee, not GitHub's: loopback only unless the harness allows more, and nothing recorded."},
+		{"Webhook to an App that hangs", "TestAHungDelivery", "https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks", "The harness gives up and the delivery is owed again; GitHub's 10 second timeout is not simulated here. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+	}
 }
 
 // reviewGate is the App writers' example (docs/app-writers.md#a-review-gate):

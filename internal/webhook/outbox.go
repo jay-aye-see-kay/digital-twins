@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -22,7 +23,7 @@ type Outbox struct {
 	catalogue *catalogue
 
 	// hooked is false until the log registers an App with a webhook. Until
-	// then an event costs one type assertion.
+	// then an event costs two type assertions.
 	hooked bool
 	// loading is true until Loaded: what an event causes meanwhile is past.
 	loading    bool
@@ -67,6 +68,9 @@ func (o *Outbox) Before() eventlog.Observer { return observer(o.before) }
 func (o *Outbox) After() eventlog.Observer { return observer(o.after) }
 
 func (o *Outbox) before(ev eventlog.Event) error {
+	if p, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok {
+		return o.attempted(ev, p)
+	}
 	if !o.hooked {
 		if p, ok := ev.Payload.(orgdomain.AppRegistered); !ok || p.Webhook == nil {
 			return nil

@@ -71,6 +71,10 @@ The consistency module (`consistproj`) holds the [consistency settings](consiste
 
 The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `fault_rules`, one row per `fault_scripted` event, which a `faults_cleared` deletes; the rule is kept as its JSON. It has no systems. How often each rule has fired depends on requests, not events, so the twin counts it in memory, not here.
 
+## Webhook deliveries
+
+The hook module (`hookproj`) keeps nothing: an attempt at a [webhook delivery](webhooks.md) is no part of GitHub's state, and the outbox, which watches the log beside the projection, holds it. The module is there because every event type must have one.
+
 ## Organisation schema
 
 Both APIs read these rows; REST's `snake_case` and GraphQL's `camelCase` fields come from the same columns. The conventions (IDs, timestamps, lookup keys, NULLs) are in the comment in [schema.go](../internal/projection/orgproj/schema.go), and the tables are with their [features](#features).
