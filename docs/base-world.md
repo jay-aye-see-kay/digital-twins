@@ -189,7 +189,7 @@ All belong to `acme` and are installed there on **selected** repositories, `acme
 | `acme/vault`    | private    | Not selected: hidden                                             |
 | `globex/portal` | private    | Only `gate`'s other installation reaches it                      |
 
-The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it.
+The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it. The story's last event puts `acme` on the Team plan, as a private repository has [branch protection](domain-branch-protection.md#causes) only on a paid one.
 
 **Tokens.** The seed has none for these Apps. [`apptest`](../internal/github/apptest/apptest.go) makes them as a consumer does, by exchanging the App's JWT:
 

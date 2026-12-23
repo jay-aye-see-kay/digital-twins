@@ -196,7 +196,7 @@
 # ---------------------------------------------------------------- milestone 5
 # Checks and statuses (card 138, docs/domain-checks.md): commit statuses and the
 # combined status, check runs, suites and annotations. Branch protection's
-# required checks are read from the branch's rule (seeded, like review_rule_set);
+# required checks are read from the branch's rule (seeded: branch_protection_rule_created);
 # writing the rule over the API is milestone 6's.
 
 5 in    commits/statuses

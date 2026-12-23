@@ -109,13 +109,16 @@ func tellStory(step time.Duration) *story.World {
 }
 
 // tellStatuses (card 139) posts statuses on api's main tip, one context
-// superseded, and one on scratch, which is about to be deleted.
+// superseded, and one on scratch, which is about to be deleted; then api's
+// rules change.
 func tellStatuses(api, scratch *story.RepoRef) {
 	tip := api.RefSHA("main")
 	api.Status(tip, "ci/build").By("bob").Pending()
 	api.Status(tip, "CI/Build").By("alice").Description("ok").TargetURL("https://ci.test/1").Success()
 	api.Status(tip, "lint").By("bob").Error()
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
+	// A wildcard rule beside main's own, and gone again.
+	api.By("alice").Protect("*", reviewing(2)).Protect("main", checking("lint")).Unprotect("*")
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it

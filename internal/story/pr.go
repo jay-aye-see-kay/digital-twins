@@ -118,21 +118,90 @@ func (r *RepoRef) DeleteMilestone(number int) *RepoRef {
 }
 
 // RequireReviews sets what a branch requires of reviews (a repository
-// admin): the number of approvals, and whether a push dismisses them.
+// admin): the number of approvals, and whether a push dismisses them. None
+// and not dismissing asks for nothing, not for a pull request without
+// approvals (Protect says that). What else the branch's rule asks stays, and a
+// rule left asking for nothing is deleted. The branch may be any pattern.
 func (r *RepoRef) RequireReviews(branch string, approvals int, dismissStale bool) *RepoRef {
-	r.w.settle()
-	r.w.emit(r.actor, prdomain.ReviewRuleSet{Repo: r.name, Branch: branch, RequiredApprovals: approvals, DismissStale: dismissStale})
-	return r
+	return r.changeRule(branch, func(rule *prdomain.ProtectionRule) {
+		if approvals == 0 && !dismissStale {
+			rule.Reviews = nil
+			return
+		}
+		if rule.Reviews == nil {
+			rule.Reviews = &prdomain.ReviewRule{}
+		}
+		rule.Reviews.Approvals, rule.Reviews.DismissStale = approvals, dismissStale
+	})
 }
 
 // RequireChecks sets the status checks a branch requires (a repository
 // admin, card 144): each a status context or check run name, optionally an
 // App's, and whether the branch must be up to date (strict). None and not
-// strict clears the checks rule, leaving the review rule.
+// strict asks for no checks. What else the rule asks stays, as for
+// RequireReviews.
 func (r *RepoRef) RequireChecks(branch string, strict bool, checks ...prdomain.RequiredCheck) *RepoRef {
-	r.w.settle()
-	r.w.emit(r.actor, prdomain.BranchChecksRuleSet{Repo: r.name, Branch: branch, Checks: checks, Strict: strict})
+	return r.changeRule(branch, func(rule *prdomain.ProtectionRule) {
+		rule.Checks = nil
+		if len(checks) > 0 || strict {
+			rule.Checks = &prdomain.ChecksRule{Strict: strict, Required: checks}
+		}
+	})
+}
+
+// Protect sets the whole rule for a pattern, a branch's name or a wildcard (a
+// repository admin, card 166): it is made, or edited if there is one.
+func (r *RepoRef) Protect(pattern string, rule prdomain.ProtectionRule) *RepoRef {
+	if _, there, ok := r.rule(pattern); ok {
+		r.setRule(pattern, there, rule)
+	}
 	return r
+}
+
+// Unprotect deletes the rule for a pattern.
+func (r *RepoRef) Unprotect(pattern string) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.BranchProtectionRuleDeleted{Repo: r.name, Pattern: pattern})
+	return r
+}
+
+// changeRule makes the one event that changes the rule for a pattern: created,
+// edited with everything it asks as it stands after, or deleted when that is
+// nothing.
+func (r *RepoRef) changeRule(pattern string, change func(*prdomain.ProtectionRule)) *RepoRef {
+	rule, there, ok := r.rule(pattern)
+	if !ok {
+		return r
+	}
+	change(&rule)
+	if rule == (prdomain.ProtectionRule{}) {
+		return r.Unprotect(pattern)
+	}
+	r.setRule(pattern, there, rule)
+	return r
+}
+
+func (r *RepoRef) setRule(pattern string, there bool, rule prdomain.ProtectionRule) {
+	if there {
+		r.w.emit(r.actor, prdomain.BranchProtectionRuleEdited{Repo: r.name, Pattern: pattern, Rule: rule})
+		return
+	}
+	r.w.emit(r.actor, prdomain.BranchProtectionRuleCreated{Repo: r.name, Pattern: pattern, Rule: rule})
+}
+
+// rule is the rule for a pattern after every event so far, and whether there
+// is one; ok is false once the story has failed.
+func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok bool) {
+	pd, ok := r.w.replayed("find the rules of " + r.name + " in")
+	if !ok {
+		return prdomain.ProtectionRule{}, false, false
+	}
+	for _, i := range pd.Rules(r.name) {
+		if i.Pattern == pattern {
+			return i.Rule, true, true
+		}
+	}
+	return prdomain.ProtectionRule{}, false, true
 }
 
 func sameRepo(a, b string) bool { return orgdomain.Fold(a) == orgdomain.Fold(b) }

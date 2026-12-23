@@ -14,11 +14,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// Branch rules (card 144, docs/checks.md "Required checks"): a branch's
-// review rule and required status checks as one BranchProtectionRule, and
-// isRequired on a status and a check run. Seeded only; every rule here is
-// believed from the schema's docs (no capture has a rule's GraphQL yet,
-// card 147). The rest of BranchProtectionRule is milestone 6's and stays
+// Branch rules (cards 144 and 166, docs/checks.md "Required checks"): what a
+// rule requires of reviews and status checks as a BranchProtectionRule, which
+// refs it protects, and isRequired on a status and a check run. Seeded only;
+// every rule here is believed from the schema's docs (no capture has a rule's
+// GraphQL yet, card 147). The rest of BranchProtectionRule is milestone 6's and stays
 // not implemented (fields.txt).
 
 // BranchProtectionRule implements exec.ResolverRoot.
@@ -31,15 +31,14 @@ func (r *Resolver) RequiredStatusCheckDescription() exec.RequiredStatusCheckDesc
 	return requiredCheckResolver{r: r}
 }
 
-// branchRuleModel is a rule as GraphQL shows it. pattern is the branch's
-// name: the twin's rules are per branch. requiredApprovingReviewCount is
+// branchRuleModel is a rule as GraphQL shows it. requiredApprovingReviewCount is
 // null without a review part (believed: the schema makes it nullable), and
 // requiresStatusChecks is whether the checks part is set, contexts or
 // strict. A required check's App holds only its node ID; its resolver reads
 // it.
 func branchRuleModel(b prproj.BranchRule) *model.BranchProtectionRule {
 	m := &model.BranchProtectionRule{
-		ID: b.NodeID(), DatabaseID: intp(b.ID), Pattern: b.Branch,
+		ID: b.NodeID(), DatabaseID: intp(b.ID), Pattern: b.Pattern,
 		RequiresApprovingReviews: b.RequiresApprovingReviews(), DismissesStaleReviews: b.Reviews && b.DismissStale,
 		RequiresStatusChecks: b.Checks, RequiresStrictStatusChecks: b.Checks && b.Strict,
 		RequiredStatusCheckContexts: []*string{}, RequiredStatusChecks: []*model.RequiredStatusCheckDescription{},
@@ -114,8 +113,9 @@ func (br branchRuleResolver) Repository(ctx context.Context, obj *model.BranchPr
 	return repoModel(repo, viewerOf(ctx))
 }
 
-// MatchingRefs are the refs the rule protects: its branch, while it
-// exists. query is not implemented (as Repository.refs(query:)).
+// MatchingRefs are the refs the rule protects (the schema's words): the
+// branches whose effective rule it is, not those it matches and another rule
+// wins. query is not implemented (as Repository.refs(query:)).
 func (br branchRuleResolver) MatchingRefs(ctx context.Context, obj *model.BranchProtectionRule, after, before *string, first, last *int, query *string) (*model.RefConnection, error) {
 	if query != nil {
 		return nil, notImplementedArg("BranchProtectionRule.matchingRefs(query:)")
@@ -126,12 +126,16 @@ func (br branchRuleResolver) MatchingRefs(ctx context.Context, obj *model.Branch
 	}
 	var refs []prproj.GitRef
 	if ok {
+		branches, err := br.r.pulls.RuleBranches(ctx, viewerOf(ctx), b)
+		if err != nil {
+			return nil, fail(err, "Could not resolve to a Repository.")
+		}
 		all, err := br.r.pulls.GitRefs(ctx, viewerOf(ctx), repo.FullName())
 		if err != nil {
 			return nil, fail(err, "Could not resolve to a Repository.")
 		}
 		for _, g := range all.Refs {
-			if g.Name == headsPrefix+b.Branch {
+			if name, isBranch := strings.CutPrefix(g.Name, headsPrefix); isBranch && branches[name] {
 				refs = append(refs, g)
 			}
 		}
@@ -167,7 +171,7 @@ func (rr requiredCheckResolver) App(ctx context.Context, obj *model.RequiredStat
 	return appModel(a)
 }
 
-// BranchProtectionRule is the rule of a branch ref, null for a branch
+// BranchProtectionRule is a branch ref's effective rule, null for a branch
 // without one, another kind of ref, or a ref that is gone (believed).
 func (rr refResolver) BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error) {
 	repo, g, ok, err := rr.r.refOfNode(ctx, obj.ID)
@@ -188,7 +192,7 @@ func (rr refResolver) BranchProtectionRule(ctx context.Context, obj *model.Ref) 
 	return branchRuleModel(b), nil
 }
 
-// BranchProtectionRules are the repository's rules, by ID, with positional
+// BranchProtectionRules are the repository's rules, oldest first, with positional
 // cursors (believed: the order is not documented, C10).
 func (rr repositoryResolver) BranchProtectionRules(ctx context.Context, obj *model.Repository, after, before *string, first, last *int) (*model.BranchProtectionRuleConnection, error) {
 	if obj.DatabaseID == nil {

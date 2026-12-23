@@ -293,8 +293,8 @@ func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
 // refuses with the same answer as a missing approval. Where the decision turns
 // on an App's verdict whose effect isn't known, so does the merge.
 func (d *Domain) reviewGate(a access, pr *pull, repo string) error {
-	rule := a.rs.rules[pr.base]
-	if rule.RequiredApprovals == 0 || a.perm.AtLeast(orgdomain.Admin) {
+	required := a.rs.reviewRule(pr.base).Approvals
+	if required == 0 || a.perm.AtLeast(orgdomain.Admin) {
 		return nil
 	}
 	switch decision := d.decision(a.rs, pr, repo); decision {
@@ -302,7 +302,7 @@ func (d *Domain) reviewGate(a access, pr *pull, repo string) error {
 	case DecisionUnmodelled:
 		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrReviewUnmodelled, pr.number)
 	default:
-		return fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, rule.RequiredApprovals)
+		return fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, required)
 	}
 	return nil
 }
@@ -333,7 +333,7 @@ func (d *Domain) decision(rs *repoState, pr *pull, repo string) string {
 		}
 		votes = append(votes, Vote{Reviewer: fold(r.author), State: r.state, Dismissed: r.dismissed, By: d.voter(r.author, repo)})
 	}
-	return Decide(rs.rules[pr.base].RequiredApprovals, votes)
+	return Decide(rs.reviewRule(pr.base).Approvals, votes)
 }
 
 // voter is what a reviewer may do on the repository now, by any installation

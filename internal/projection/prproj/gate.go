@@ -13,8 +13,8 @@ import (
 )
 
 // Card 145: the checks merge gate. The gate system works out, in the tick,
-// what the base branch's checks rule (checks_rules, required_checks) says
-// of each open pull request's head: pulls.checks_gate is "blocked" (a
+// what the checks the base branch's rule requires (required_checks) say of
+// each open pull request's head: pulls.checks_gate is "blocked" (a
 // required context hasn't passed), "unstable" (a report the rule doesn't
 // require isn't passing) or NULL, by prdomain.Gate, the rule the domain's
 // merge check reads too. The test merge (mergeable.go) keeps
@@ -63,7 +63,11 @@ func gateScope(ev eventlog.Event) (string, bool) {
 		return p.Repo, true
 	case prdomain.CheckRunUpdated:
 		return p.Repo, true
-	case prdomain.BranchChecksRuleSet:
+	case prdomain.BranchProtectionRuleCreated:
+		return p.Repo, true
+	case prdomain.BranchProtectionRuleEdited:
+		return p.Repo, true
+	case prdomain.BranchProtectionRuleDeleted:
 		return p.Repo, true
 	case prdomain.BranchRenamed:
 		return p.Repo, true
@@ -141,7 +145,7 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // strictChecksRule is the strictness of the rule on a pulls row's base,
 // with the table alias and the current or before base column named by the caller.
 func strictChecksRule(alias, branchCol string) string {
-	return `EXISTS (SELECT 1 FROM checks_rules cr WHERE cr.repo_id = ` + alias + `.repo_id AND cr.branch = ` + alias + `.` + branchCol + ` AND cr.strict = 1)`
+	return `EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = ` + alias + `.repo_id AND bp.branch = ` + alias + `.` + branchCol + ` AND bp.strict = 1)`
 }
 
 // gateOf is the gate on a commit of a repository under a branch's rule, as
@@ -154,8 +158,8 @@ func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha
 		err := rows.Scan(&x.Context, &x.App)
 		x.App = strings.ToLower(x.App)
 		return x, scanErr(err)
-	}, `SELECT rc.context, COALESCE(a.slug, '') FROM required_checks rc LEFT JOIN apps a ON a.id = rc.app_id
-		WHERE rc.repo_id = ? AND rc.branch = ? ORDER BY rc.position`, repoID, branch)
+	}, `SELECT rc.context, COALESCE(a.slug, '') FROM required_checks rc JOIN effective_rules e ON e.rule_id = rc.rule_id LEFT JOIN apps a ON a.id = rc.app_id
+		WHERE e.repo_id = ? AND e.branch = ? ORDER BY rc.position`, repoID, branch)
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
@@ -275,7 +279,7 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull) (MergeChecks
 		rule, strct int
 	)
 	if err := e.db.QueryRowContext(ctx, `SELECT p.head_sha, `+projection.ReadNow+`, p.base_in_head,
-			EXISTS (SELECT 1 FROM checks_rules cr WHERE cr.repo_id = p.repo_id AND cr.branch = p.base_branch),
+			EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = p.repo_id AND bp.branch = p.base_branch AND bp.checks = 1),
 			`+strictChecksRule("p", "base_branch")+`
 		FROM pulls p WHERE p.id = ?`, p.ID).Scan(&head, &now, &inHead, &rule, &strct); err != nil {
 		return MergeChecks{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)

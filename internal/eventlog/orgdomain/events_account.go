@@ -420,7 +420,7 @@ func (p OrgPlanSet) check(d *Domain, ev eventlog.Event) error {
 	if p.Name == "" || p.Space < 0 || p.PrivateRepos < 0 || p.Seats < 0 {
 		return fmt.Errorf("%w: plan needs a name and non-negative numbers", eventlog.ErrInvalid)
 	}
-	return nil
+	return d.checkPlanKeepsRules(p)
 }
 
-func (OrgPlanSet) apply(*Domain, eventlog.Event) {}
+func (p OrgPlanSet) apply(d *Domain, _ eventlog.Event) { d.orgs[fold(p.Org)].plan = p.Name }

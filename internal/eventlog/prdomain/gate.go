@@ -11,7 +11,7 @@ import (
 )
 
 // The checks merge gate (card 145, docs/domain-checks.md "Derived state"):
-// what a branch's checks rule (branch_checks_rule_set) asks of a pull
+// what a branch's rule (events_rule.go) asks of the checks on a pull
 // request's head before it merges, and what a failing report the rule
 // doesn't ask for does to mergeStateStatus. One rule, Gate, which the
 // domain's merge check (PRMerged) and the projection's gate system both
@@ -258,9 +258,9 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 // gateRequirements are the branch's required contexts, in the rule's
 // order.
 func (d *Domain) gateRequirements(rs *repoState, branch string) []GateRequirement {
-	rule := rs.checksRules[branch]
-	out := make([]GateRequirement, len(rule.Checks))
-	for i, c := range rule.Checks {
+	rule, _ := rs.checksRule(branch)
+	out := make([]GateRequirement, len(rule.Required))
+	for i, c := range rule.Required {
 		out[i].Context = c.Context
 		if c.AppID != nil {
 			slug, _ := d.org.AppSlug(*c.AppID)
@@ -297,7 +297,7 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 // review rule (enforce_admins off, the only setting the twin models;
 // believed).
 func (d *Domain) mergeChecks(a access, pr *pull, at time.Time) error {
-	rule, ok := a.rs.checksRules[pr.base]
+	rule, ok := a.rs.checksRule(pr.base)
 	if !ok || a.perm.AtLeast(orgdomain.Admin) {
 		return nil
 	}

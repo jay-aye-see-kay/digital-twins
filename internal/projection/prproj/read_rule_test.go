@@ -12,7 +12,7 @@ func TestBranchRuleLookupIsExact(t *testing.T) {
 	r, _ := reader(t)
 	ctx, v := t.Context(), prproj.Viewer(world.Alice)
 	repoID := mustPull(t, r, v, world.RepoAPI, 3).RepoID
-	if b, ok, err := r.BranchRule(ctx, v, repoID, "main"); err != nil || !ok || b.Branch != "main" {
+	if b, ok, err := r.BranchRule(ctx, v, repoID, "main"); err != nil || !ok || b.Pattern != "main" {
 		t.Fatalf("expected a rule on main, got %+v, %v, %v", b, ok, err)
 	}
 	if b, ok, err := r.BranchRule(ctx, v, repoID, ""); err != nil || ok {

@@ -24,7 +24,7 @@ func TestPullRequestMergeGateOnChecks(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"}]}}`)
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"}]}}}}`)
 	head, _ := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 	sha := str(t, head, "sha")
 	state := func(want string) {
@@ -57,7 +57,7 @@ func TestPullRequestMergeGateOnChecks(t *testing.T) {
 	post("failure", "ci/lint")
 	state("unstable")
 
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"}]}}
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}
 {"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Elsewhere","files":[{"path":"elsewhere.txt","content":"e\n"}]}]}}`)
 	state("behind")
 	refused("Head branch is not up to date with the base branch")
@@ -75,7 +75,7 @@ func TestPullRequestMergeKeepsRefusedChecksMessage(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"}]}}`)
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"}]}}}}`)
 	const pull7 = "/repos/acme/api/pulls/7"
 	head, _ := f.get(world.Alice, pull7).object(t)["head"].(map[string]any)
 	pass := prdomain.StatusPosted{Repo: "acme/api", SHA: str(t, head, "sha"), Context: "ci/build", State: prdomain.StatusSuccess}
@@ -126,7 +126,7 @@ func TestPullRequestMergeAsyncPastChecks(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"}]}}`)
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"}]}}}}`)
 	f.refused(t, http.MethodPut, world.Owner, "/repos/acme/api/pulls/7/merge-async", `{}`, http.StatusNotImplemented)
 	f.refused(t, http.MethodPut, world.Alice, "/repos/acme/api/pulls/7/merge-async", `{}`, http.StatusNotImplemented)
 }

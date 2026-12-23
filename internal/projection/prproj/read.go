@@ -338,7 +338,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	i.total_comment_count, i.closed_by_id, i.last_edited_at, COALESCE(p.review_decision, ''),
 	` + shownConflicting + `,
 	` + shownMergeSHA + `, ` + shownRebaseable + `,
-	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
+	EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = p.repo_id AND bp.branch = p.base_branch AND bp.approvals > 0),
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
 	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind

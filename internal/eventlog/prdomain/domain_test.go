@@ -175,9 +175,8 @@ func rejections5() []rejection {
 		{"a locked conversation takes comments only from write", func(w *story.World) { w.Repo("acme/api").PR(1).By("alice").Lock("") }, "carol", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "x"}, eventlog.ErrNotAllowed},
 		{"a locked conversation takes reviews only from write", func(w *story.World) { w.Repo("acme/api").PR(1).By("alice").Lock("") }, "carol", reviewOf(prdomain.Commented, "x"), eventlog.ErrNotAllowed},
 		{"deleting a head branch that is already gone", func(w *story.World) { w.Repo("acme/api").PR(1).By("alice").DeleteHeadBranch() }, "alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: 1}, eventlog.ErrInvalid},
-		{"a review rule on a missing branch", nil, "alice", prdomain.ReviewRuleSet{Repo: "acme/api", Branch: "gone", RequiredApprovals: 1}, eventlog.ErrReference},
-		{"a review rule by a writer", nil, "bob", prdomain.ReviewRuleSet{Repo: "acme/api", Branch: "main", RequiredApprovals: 1}, eventlog.ErrNotAllowed},
-		{"too many required approvals", nil, "alice", prdomain.ReviewRuleSet{Repo: "acme/api", Branch: "main", RequiredApprovals: 7}, eventlog.ErrInvalid},
+		{"a review rule by a writer", nil, "bob", protect("acme/api", "main", reviewing(1)), eventlog.ErrNotAllowed},
+		{"too many required approvals", nil, "alice", protect("acme/api", "main", reviewing(7)), eventlog.ErrInvalid},
 	}
 }
 

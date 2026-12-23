@@ -63,7 +63,7 @@ kill "$TWIN" && wait "$TWIN"
 rm -r "$BIN"
 ```
 
-`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, post `review_rule_set` and `branch_checks_rule_set` to `/_twin/events`, as the test does.
+`mender`, `critic` and `watcher` work the same way. The world, its Apps and its people are in [base world](base-world.md#app-writers). To set a rule on `main`, post `branch_protection_rule_created` to `/_twin/events` ([its JSON](domain-branch-protection.md#causes)), as the test does.
 
 ## How sure we are
 

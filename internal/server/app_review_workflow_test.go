@@ -394,8 +394,9 @@ const (
 	narrowedToken = "whose contents permission is narrowed below its installation's"
 )
 
+// reviewRule gives a branch of acme/shop, which has no rule, one of reviews.
 func reviewRule(branch string, approvals int, stale bool) string {
-	return fmt.Sprintf(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/shop","branch":%q,"required_approving_review_count":%d,"dismiss_stale_reviews":%t}}`, branch, approvals, stale)
+	return fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":%q,"rule":{"reviews":{"approvals":%d,"dismiss_stale":%t}}}}`, branch, approvals, stale)
 }
 
 // dismissals are acme/shop#1's dismissals over REST, as "actor: message",

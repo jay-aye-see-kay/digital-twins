@@ -14,7 +14,7 @@ import (
 )
 
 // Event types for what a repository holds that pull requests use: labels,
-// milestones, review rules and the commits pushed to its branches.
+// milestones and the commits pushed to its branches.
 const (
 	TypeLabelCreated     eventlog.Type = "label_created"
 	TypeLabelChanged     eventlog.Type = "label_changed"
@@ -22,13 +22,12 @@ const (
 	TypeMilestoneCreated eventlog.Type = "milestone_created"
 	TypeMilestoneChanged eventlog.Type = "milestone_changed"
 	TypeMilestoneDeleted eventlog.Type = "milestone_deleted"
-	TypeReviewRuleSet    eventlog.Type = "review_rule_set"
 	TypeCommitsPushed    eventlog.Type = "commits_pushed"
 )
 
 func repoPayloads() []eventlog.Payload {
 	return []eventlog.Payload{
-		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{},
+		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{},
 		CommitsPushed{},
 	}
 }
@@ -302,45 +301,6 @@ func (p MilestoneDeleted) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
-// ReviewRuleSet is a repository admin setting what a branch requires of
-// reviews. The twin models the count only, and whether a push dismisses
-// approvals (docs/domain-pull-requests.md "Review decision"); the
-// projection's reviews system reads it. A count of 0 keeps the rule for
-// dismissing stale approvals but requires no review (believed).
-type ReviewRuleSet struct {
-	Repo              string `json:"repo"`
-	Branch            string `json:"branch"`
-	RequiredApprovals int    `json:"required_approving_review_count"`
-	DismissStale      bool   `json:"dismiss_stale_reviews,omitempty"`
-}
-
-// EventType implements eventlog.Payload.
-func (ReviewRuleSet) EventType() eventlog.Type { return TypeReviewRuleSet }
-
-// maxRequiredApprovals is GitHub's cap on required approving reviews.
-const maxRequiredApprovals = 6
-
-func (p ReviewRuleSet) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Admin)
-	if err != nil {
-		return err
-	}
-	if err := validBranch(p.Branch); err != nil {
-		return err
-	}
-	if p.RequiredApprovals < 0 || p.RequiredApprovals > maxRequiredApprovals {
-		return fmt.Errorf("%w: required approving reviews %d (want 0 to %d)", eventlog.ErrInvalid, p.RequiredApprovals, maxRequiredApprovals)
-	}
-	if _, ok := d.git(a.rs).Tip(p.Branch); !ok {
-		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
-	}
-	return nil
-}
-
-func (p ReviewRuleSet) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).rules[p.Branch] = ReviewRule{RequiredApprovals: p.RequiredApprovals, DismissStale: p.DismissStale}
-}
-
 // Person is the name, email and date of a commit's author or committer. A
 // field left out is the default: the pushing actor's login and noreply
 // address, and the event's time (for a committer, the author's).
@@ -578,7 +538,7 @@ func (d *Domain) moveHead(repo, branch string) {
 		if pr.cross() {
 			d.fetchHead(base, pr)
 		}
-		if !base.rules[pr.base].DismissStale {
+		if !base.reviewRule(pr.base).DismissStale {
 			continue
 		}
 		for _, r := range pr.reviews {

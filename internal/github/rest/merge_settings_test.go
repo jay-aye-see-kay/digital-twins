@@ -142,7 +142,7 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
 		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 		branch := str(t, head, "ref")
-		f.append(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"` + branch + `","required_approving_review_count":0}}`)
+		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0}}}}`)
 		twintest.WantAppended(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusOK, "")
 		}, twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}})

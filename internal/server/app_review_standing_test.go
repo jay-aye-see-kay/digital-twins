@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -30,6 +31,8 @@ type verdictWorld struct {
 	replay bool
 	// tokens are the installation tokens that wrote.
 	tokens []string
+	// rule is main's, as the case has made it.
+	rule prdomain.ProtectionRule
 }
 
 // step is something that happens to it.
@@ -59,8 +62,28 @@ func happens(jsonl string) step {
 	return func(t *testing.T, w *verdictWorld) { t.Helper(); tell(t, w.f, jsonl) }
 }
 
-// ruled gives main a review rule of so many approvals.
-func ruled(approvals int) step { return happens(reviewRule("main", approvals, false)) }
+// ruled has main's rule require so many approvals, whatever else it asks.
+func ruled(approvals int) step {
+	return func(t *testing.T, w *verdictWorld) {
+		t.Helper()
+		w.protect(t, func(r *prdomain.ProtectionRule) { r.Reviews = &prdomain.ReviewRule{Approvals: approvals} })
+	}
+}
+
+// protect changes main's rule, which the case's first change makes.
+func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRule)) {
+	t.Helper()
+	typ := prdomain.TypeBranchProtectionRuleEdited
+	if w.rule == (prdomain.ProtectionRule{}) {
+		typ = prdomain.TypeBranchProtectionRuleCreated
+	}
+	change(&w.rule)
+	rule, err := json.Marshal(w.rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tell(t, w.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
+}
 
 // onto moves the pull request to another base branch.
 func onto(branch string) step {
@@ -108,7 +131,9 @@ func dismissed(t *testing.T, w *verdictWorld) {
 func checked(state string) step {
 	return func(t *testing.T, w *verdictWorld) {
 		t.Helper()
-		tell(t, w.f, `{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/shop","branch":"main","checks":[{"context":"build"}]}}`)
+		w.protect(t, func(r *prdomain.ProtectionRule) {
+			r.Checks = &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build"}}}
+		})
 		if r := w.f.do(http.MethodPost, "/repos/acme/shop/statuses/"+shopHead(t, w.f), world.Token(world.Alice), fmt.Sprintf(`{"context":"build","state":%q}`, state)); r.status != http.StatusCreated {
 			t.Fatalf("the status: %d %s", r.status, r.body)
 		}

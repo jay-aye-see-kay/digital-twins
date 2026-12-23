@@ -518,7 +518,7 @@ models:
       avatarUrl: { resolver: true }
       # Card 144: whether the pull request's base branch rule requires it.
       isRequired: { resolver: true }
-  # Card 144: a branch's rule (review_rule_set and branch_checks_rule_set).
+  # Card 144: a branch's rule (branch_protection_rule_created).
   BranchProtectionRule:
     fields:
       matchingRefs: { resolver: true }

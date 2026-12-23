@@ -72,7 +72,9 @@ func underChangeSteps() []step {
 				wantSeen(en.t, en, "erin", "acme/web", true)
 				wantSeen(en.t, en, "", "acme/web", true)
 			}},
-		{"a public repository becomes private", `{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"private"}}`,
+		// Its protection rule needs a paid plan to come along.
+		{"a public repository becomes private", `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}
+{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"private"}}`,
 			func(en *env) {
 				wantSeen(en.t, en, "erin", "acme/api", false)
 				wantSeen(en.t, en, "", "acme/api", false)

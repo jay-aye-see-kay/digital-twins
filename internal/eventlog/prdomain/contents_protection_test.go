@@ -15,15 +15,12 @@ import (
 func TestProtectedContentsWrites(t *testing.T) {
 	t.Parallel()
 	const repo, branch = "acme/api", "feature"
-	for _, rule := range []eventlog.Payload{
-		prdomain.ReviewRuleSet{Repo: repo, Branch: branch, RequiredApprovals: 1},
-		prdomain.BranchChecksRuleSet{Repo: repo, Branch: branch, Checks: []prdomain.RequiredCheck{{Context: "build"}}},
-	} {
-		t.Run(string(rule.EventType()), func(t *testing.T) {
+	for name, rule := range map[string]prdomain.ProtectionRule{"reviews": reviewing(1), "checks": checking("build")} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := base()
 			w.Do("alice", orgdomain.CollaboratorAdded{Repo: repo, User: "carol", Permission: orgdomain.Maintain})
-			w.Do("alice", rule)
+			w.Do("alice", protect(repo, branch, rule))
 			l, err := w.Log()
 			if err != nil {
 				t.Fatal(err)
