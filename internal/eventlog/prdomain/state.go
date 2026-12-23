@@ -35,10 +35,9 @@ type repoState struct {
 	// nextMilestone is the last milestone number given: it only rises, so a
 	// deleted milestone's number isn't used again.
 	nextMilestone int
-	rules         map[string]ReviewRule // by branch
-	// checksRules are the branches' required status checks (card 144), by
-	// branch: with rules, a branch's one protection rule.
-	checksRules map[string]ChecksRule
+	// rules are the branch protection rules, one per pattern, in the order
+	// they were made (card 166, events_rule.go).
+	rules []*protection
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
@@ -58,20 +57,6 @@ type label struct{ name string }
 type milestone struct {
 	title string
 	state MilestoneState
-}
-
-// protected says whether a branch has a rule: a review rule, a checks rule
-// or both (GitHub's protected branch).
-func (rs *repoState) protected(branch string) bool {
-	_, review := rs.rules[branch]
-	_, checks := rs.checksRules[branch]
-	return review || checks
-}
-
-// ReviewRule is what a branch requires of reviews, from review_rule_set.
-type ReviewRule struct {
-	RequiredApprovals int
-	DismissStale      bool
 }
 
 // issue is one number of a repository: a plain issue, or the issue facet of
@@ -198,12 +183,14 @@ type reactionKey struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
-// and tells org which branches exist (orgdomain.KnowBranches).
+// and tells org which branches exist (orgdomain.KnowBranches) and which
+// repositories have protection rules (orgdomain.KnowRules).
 func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.KnowBranches(d.hasBranch)
+	org.KnowRules(func(repo string) bool { return len(d.Rules(repo)) > 0 })
 	return d
 }
 
@@ -356,7 +343,7 @@ func (d *Domain) state(fullName string) *repoState {
 	if rs == nil || rs.repoID != info.ID {
 		rs = &repoState{
 			fullName: fullName, repoID: info.ID, nextNumber: 1, issues: map[int]*issue{}, prs: map[int]*pull{}, labels: map[string]*label{},
-			milestones: map[int]*milestone{}, rules: map[string]ReviewRule{}, checksRules: map[string]ChecksRule{},
+			milestones: map[int]*milestone{},
 		}
 		if !info.Fork {
 			for _, l := range DefaultLabels() {

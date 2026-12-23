@@ -103,7 +103,7 @@ field 5 in Workflow.id Workflow.databaseId Workflow.name Workflow.createdAt Work
 field 5 in WorkflowRun.id WorkflowRun.databaseId WorkflowRun.runNumber WorkflowRun.runAttempt WorkflowRun.event WorkflowRun.displayTitle
 field 5 in WorkflowRun.createdAt WorkflowRun.updatedAt WorkflowRun.url WorkflowRun.resourcePath WorkflowRun.checkSuite WorkflowRun.workflow
 # Required checks: isRequired, the merge gate and gh pr status read the base
-# branch's rule, seeded like review_rule_set. Its other settings and the
+# branch's rule, seeded by branch_protection_rule_created. Its other settings and the
 # mutations that write it are milestone 6's (branch protection).
 type 5 in BranchProtectionRule RequiredStatusCheckDescription
 field 5 later BranchProtectionRule.* | milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings

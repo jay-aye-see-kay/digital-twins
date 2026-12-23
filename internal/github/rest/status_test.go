@@ -142,7 +142,7 @@ func TestAppPostsCommitStatus(t *testing.T) {
 func TestCombinedStatusRequired(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"CI/Build"}]}}`)
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"CI/Build"}]}}}}`)
 	main := str(t, f.get(alice, "/repos/acme/api/commits/main").object(t), "sha")
 	for _, c := range []string{"ci/build", "ci/lint"} {
 		wantStatus(t, f.send(http.MethodPost, alice, "/repos/acme/api/statuses/"+main, `{"state":"success","context":"`+c+`"}`), http.StatusCreated, "")

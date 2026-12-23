@@ -72,8 +72,8 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 		var x stale
 		return x, scanErr(r.Scan(&x.review, &x.issue))
 	}, `SELECT r.id, i.id FROM reviews r JOIN pulls p ON p.id = r.pull_id JOIN issues i ON i.pull_id = p.id
-		JOIN review_rules rr ON rr.repo_id = p.repo_id AND rr.branch = p.base_branch
-		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND rr.dismiss_stale = 1
+		JOIN branch_protection bp ON bp.repo_id = p.repo_id AND bp.branch = p.base_branch
+		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND bp.dismiss_stale = 1
 			AND p.head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
 		ORDER BY r.id`, branch, key(repo))
 	if err != nil || len(reviews) == 0 {
@@ -153,8 +153,8 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (pullRule, error) {
 		var x pullRule
 		return x, scanErr(r.Scan(&x.id, &x.required))
-	}, `SELECT p.id, coalesce(rr.required_approvals, 0) FROM pulls p
-		LEFT JOIN review_rules rr ON rr.repo_id = p.repo_id AND rr.branch = p.base_branch ORDER BY p.id`)
+	}, `SELECT p.id, coalesce(bp.approvals, 0) FROM pulls p
+		LEFT JOIN branch_protection bp ON bp.repo_id = p.repo_id AND bp.branch = p.base_branch ORDER BY p.id`)
 	if err != nil {
 		return err
 	}

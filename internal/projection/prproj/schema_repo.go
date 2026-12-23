@@ -37,14 +37,5 @@ func repoTables() []string {
 		deleted INTEGER NOT NULL DEFAULT 0,
 		UNIQUE (repo_id, number)
 	) STRICT`,
-
-		// What a branch requires of reviews. The reviews system reads it.
-		`CREATE TABLE review_rules (
-		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
-		branch TEXT NOT NULL,
-		required_approvals INTEGER NOT NULL,
-		dismiss_stale INTEGER NOT NULL,
-		PRIMARY KEY (repo_id, branch)
-	) STRICT, WITHOUT ROWID`,
 	}
 }

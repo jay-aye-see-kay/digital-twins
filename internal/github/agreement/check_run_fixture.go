@@ -106,7 +106,7 @@ func tellCheckRuns(t *testing.T, en *env) checkRunFixture {
 func tellRequiredStatuses(en *env) {
 	en.t.Helper()
 	c := en.client(en.t, "", 100)
-	en.appendEvents(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"CI/Build"}]}}`)
+	en.appendEvents(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"CI/Build"}]}}}}`)
 	owner := viewerNamed(world.Owner)
 	main, failed := restRev(c, owner, world.RepoAPI, "main")
 	if failed != nil {

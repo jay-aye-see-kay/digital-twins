@@ -249,7 +249,7 @@ func (p RepoVisibilityChanged) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %s doesn't let repository admins change visibility", eventlog.ErrNotAllowed, o.login)
 		}
 	}
-	return nil
+	return d.checkVisibilityKeepsRules(r, p.Visibility)
 }
 
 func (p RepoVisibilityChanged) apply(d *Domain, _ eventlog.Event) {

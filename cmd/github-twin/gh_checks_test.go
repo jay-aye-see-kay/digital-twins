@@ -52,7 +52,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	}
 	g.restJSON("/repos/acme/api/pulls/3", &pr)
 	g.postFixture("/_twin/events", http.StatusOK, strings.Join([]string{
-		`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"},{"context":"tests"}]}}`,
+		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"tests"}]}}}}`,
 		`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`,
 	}, "\n"))
 
@@ -83,7 +83,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	// Replace main's rule with an App-bound required check for #11. Both
 	// workflow events have a build job; neither event's lint job is required.
 	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(
-		`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"build","app_id":%d}]}}`, orgdomain.ActionsAppID))
+		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"build","app_id":%d}]}}}}`, orgdomain.ActionsAppID))
 	ghCase{args: append(actionsCheckArgs(), "--required"), check: func(g *ghViewer, out string) {
 		wantActionsChecks(g, out, "build")
 	}}.verify(g)

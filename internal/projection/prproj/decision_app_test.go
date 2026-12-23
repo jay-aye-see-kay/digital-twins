@@ -67,7 +67,7 @@ func TestBotVerdictsAgreeWithProjection(t *testing.T) {
 	} {
 		give()
 		for _, required := range []int{0, 1, 2} {
-			api.RequireReviews("main", required, false)
+			api.Protect("main", reviewing(required))
 			change(robotGrant("read", ""))
 			change(robotGrant("", ""))
 			change(robotGrant("read", "write"))

@@ -179,7 +179,7 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	case !ok:
 		return fmt.Errorf("%w: %w: branch %q in %s", eventlog.ErrReference, ErrBranchMissing, w.branch, w.repo)
 	}
-	if a.rs.protected(w.branch) && !a.perm.AtLeast(orgdomain.Admin) {
+	if ok && a.rs.protected(w.branch) && !a.perm.AtLeast(orgdomain.Admin) {
 		// The twin models the admin bypass (captured: merge-gate 048,
 		// git-rest 261), not the rule-specific refusal response.
 		return fmt.Errorf("%w: %w: a write to the protected branch %q", eventlog.ErrInvalid, ErrContentsUnmodelled, w.branch)

@@ -30,7 +30,7 @@ func TestConsumerGatesMergeOnChecks(t *testing.T) {
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
 
 	g.poll("before the rule", checkGateView{"CLEAN", "pending", "", ""})
-	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"},{"context":"integration"}]}}`, world.Owner)
+	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"integration"}]}}}}`, world.Owner)
 	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
 	g.poll("nothing reported", checkGateView{"BLOCKED", "pending", "", ""})
 
@@ -76,7 +76,7 @@ func TestStaleRequiredRunRefusesMerge(t *testing.T) {
 	bob.token, admin.token = world.Token(world.Bob), world.Token(world.Owner)
 	id, number, head := openApproved(alice, bob, "stale-required-run")
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
-	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"integration"}]}}`, world.Owner)
+	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"integration"}]}}}}`, world.Owner)
 	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
 	g.createRun(`"status":"queued"`)
 	g.refusesMerge(`Required status check "integration" is in progress.`)

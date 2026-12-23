@@ -14,7 +14,7 @@ import (
 // A merge moves its base as a push does (BranchMove); a rename moves no
 // commit. A rename moves what names the branch with it (card 135, from
 // GitHub's docs "Renaming a branch", all believed): the default branch, the
-// protection rules, the base of each open pull request (retarget.go) and
+// exact-name protection rule, the base of each open pull request (retarget.go) and
 // the head of each open pull request from it; a closed or merged pull
 // request keeps the old name.
 
@@ -44,6 +44,9 @@ var (
 	// with write but not admin: GitHub's docs say it needs admin, and no
 	// capture shows its answer.
 	ErrDefaultBranchNeedsAdmin = errors.New("renaming the default branch needs admin")
+	// ErrProtectedBranchNeedsAdmin is the same for a branch with a
+	// protection rule, as the same docs say.
+	ErrProtectedBranchNeedsAdmin = errors.New("renaming a protected branch needs admin")
 )
 
 // BranchRenamed is someone with write renaming a branch (GitHub's
@@ -95,12 +98,16 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if p.Branch == a.info.DefaultBranch && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrDefaultBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}
+	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
+		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrProtectedBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
+	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)
 	}
-	// Rules can outlive a ref. Renaming onto a name with a rule would
-	// inherit, replace or combine rules; the twin models none of these.
-	if a.rs.protected(p.NewName) {
+	// A rule can be for a branch that isn't there. Renaming onto a name with
+	// its own would inherit or replace it, which the twin doesn't model. A
+	// wildcard that matches the new name just applies to it.
+	if a.rs.ruleFor(p.NewName) != nil {
 		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, ErrRefUnmodelled, p.NewName)
 	}
 	return nil
@@ -116,13 +123,8 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 	g.DeleteBranch(p.Branch)
 	g.SetBranch(p.NewName, tip.SHA)
 	d.org.BranchRenamed(p.Repo, p.Branch, p.NewName)
-	if rule, ok := rs.rules[p.Branch]; ok {
-		delete(rs.rules, p.Branch)
-		rs.rules[p.NewName] = rule
-	}
-	if rule, ok := rs.checksRules[p.Branch]; ok {
-		delete(rs.checksRules, p.Branch)
-		rs.checksRules[p.NewName] = rule
+	if rule := rs.ruleFor(p.Branch); rule != nil {
+		rule.pattern = p.NewName // the one that names it: no branch is called a wildcard
 	}
 	rs.retarget(p.Branch, p.NewName)
 	var heads []*pull

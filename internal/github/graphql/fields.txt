@@ -2103,7 +2103,7 @@ ProjectV2ItemConnection.nodes
 ProjectV2ItemConnection.pageInfo
 ProjectV2ItemConnection.totalCount
 
-# Card 144: a branch's rule (review_rule_set and branch_checks_rule_set,
+# Card 144: a branch's rule (branch_protection_rule_created and _edited,
 # seeded) and isRequired (docs/checks.md "Required checks"). The rest of
 # BranchProtectionRule is milestone 6's.
 StatusContext.isRequired

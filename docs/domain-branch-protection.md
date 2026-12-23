@@ -44,7 +44,7 @@ A **rule** belongs to a repository and is keyed by its **pattern**: a branch nam
 1. the rule whose pattern is the branch's exact name;
 2. else, among the wildcard rules that match, the one created first (the lowest database ID; editing a rule doesn't move it, I).
 
-Every question below ("is this merge blocked", "may this push happen", "what does REST show") is asked of the effective rule alone. Settings of two matching rules never combine.
+`prdomain.EffectivePattern` ([pattern.go](../internal/eventlog/prdomain/pattern.go)) is that choice and the matching below, for the domain and the projection alike. Every question below ("is this merge blocked", "may this push happen", "what does REST show") is asked of the effective rule alone. Settings of two matching rules never combine.
 
 **A wildcard** is a pattern with `*`, `?`, `[` or `]`. Matching is Ruby's `File.fnmatch` with `File::FNM_PATHNAME` (D _managing_), against the branch name without `refs/heads/`, case-sensitively:
 
@@ -103,7 +103,7 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 | `branch_protection_rule_edited{repo, pattern, new_pattern, rule}` | Its settings changed: `rule` is all of them as they stand after. `new_pattern` when that changed too (GraphQL only) |
 | `branch_protection_rule_deleted{repo, pattern}` | The rule removed |
 
-`rule` lists what is on; a setting left out is off:
+`rule` lists what is on; a setting left out is off. One with nothing on still protects its branches, and `reviews` with 0 approvals asks for a pull request but no review (I). `new_pattern` is one that no rule has, this one included:
 
 ```json
 {
@@ -130,18 +130,20 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 }
 ```
 
-**Decision: one whole-rule event, keyed by pattern.** It replaces `review_rule_set` and `branch_checks_rule_set`, which were each half a rule for one existing branch. Both go; no alias stays (events are fixtures: [AGENTS.md](../AGENTS.md)).
+**Decision: one whole-rule event, keyed by pattern**, not one for each half of a rule ([events_rule.go](../internal/eventlog/prdomain/events_rule.go), [protection.go](../internal/eventlog/prdomain/protection.go)).
 
 - _The settings after, not the fields sent._ A partial write (REST's sub-resources, a GraphQL update) is worked out by the command handler from the rule as it stands, under the writer's lock. A diff event would need three states per field (absent, null, value) in every seed, and a reader would have to replay a rule to know it. The change itself is the two rules' difference, which is what a webhook's `changes` needs.
-- _Seeds and stories migrate one to one_, so no sequence number or ID moves: the first of the two old events on a branch is `_created`, a later one `_edited` with both halves (or `_deleted`, if it clears the last of them). `story.RepoRef`'s `RequireReviews` and `RequireChecks` stay and do this.
+- _Stories._ `story.RepoRef`'s `Protect(pattern, rule)` sets the whole rule and `Unprotect` deletes it. `RequireReviews` and `RequireChecks` change one half and keep the other: one event, `_created` or `_edited`, or `_deleted` when nothing is left on.
 - _IDs._ The rule's database ID is its `_created` event's sequence, its creator that event's actor; an edit keeps both. Node ID `BPR_` in the repository. An allowance's node ID is made from the rule, the list and the actor, so an edit that keeps an actor keeps the ID (prefixes believed, B4).
 - _Actor lists_ name logins and slugs in the event, and are kept as account, team and App IDs, so a rename doesn't lose one. Someone listed without write can still not push: an allowance never grants access.
 
-**The plan.** Protection exists for public repositories on every plan, and for private ones when the organisation is on Team or Enterprise (D _plans_). The domain keeps `org_plan_set` for this. A rule event on a private repository of a `free` organisation is `ErrProtectionPlan`; a private repository owned by a user is refused by name (the twin doesn't know users' plans). Making a repository private, or lowering the plan, while a rule would be stranded is refused by name (B5).
+**The plan.** Protection exists for public repositories on every plan, and for private ones when the organisation is on Team or Enterprise (D _plans_). The domain keeps `org_plan_set` for this. A rule event on a private repository of a `free` organisation is `ErrProtectionPlan`; a private repository owned by a user, or by an organisation whose plan was never set or isn't one of GitHub's, is refused by name (the twin doesn't know users' plans). Making a repository private, or lowering the plan, while a rule would be stranded is refused by name (`orgdomain.ErrRulesStranded`, B5).
 
-`ErrProtectionUnmodelled` also covers: the same context twice or more than 100 contexts, a repository owned by a user with an actor list, and [every case a B question names](#open-questions).
+`ErrProtectionUnmodelled` also covers: the same context twice or more than 100 contexts, an actor listed twice, a repository owned by a user with an actor list, and [every case a B question names](#open-questions).
 
-**A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_). A rename onto a name that has its own exact rule stays refused.
+**A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_); a writer's is refused by name (`ErrProtectedBranchNeedsAdmin`), as no document gives the answer. A rule for a branch that isn't there doesn't hold the contents write that makes it (I). A rename onto a name that has its own exact rule stays refused.
+
+**In the projection** ([apply_rule.go](../internal/projection/prproj/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says, the settings refused today included. The `effective_rules` system keeps the rule of every branch there is, and of every pull request's base, in the table of that name, before the systems that read it; SQL asks a branch for its rule through the view `branch_protection`.
 
 **Nothing else moves.** A rule change bumps no `updatedAt` (C: `review-decision`; [the table](domain-pull-requests.md#updatedat)).
 
@@ -333,11 +335,11 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today, until the cards land: `review_rule_set` and `branch_checks_rule_set` on one existing branch, the review, checks and up-to-date blocks, an admin's bypass of them, and the reads in [checks](checks.md#required-checks). Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
+What runs today: rules by pattern, from a seed or `/_twin/events` only; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks, the up-to-date one and an admin's bypass of them; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
 
 | Card | Builds |
 | --- | --- |
-| [166](../tasks/ready/166-branch-rule-model.md) | the rule, patterns, the effective rule, the migration, the plan |
+| [166](../tasks/done/166-branch-rule-model.md) | **Built**: the rule, patterns, the effective rule, the plan |
 | [167](../tasks/ready/167-rest-branch-protection.md), [168](../tasks/ready/168-rest-required-checks.md) | REST: the whole rule and its review part; the required checks and which App they are pinned to |
 | [169](../tasks/ready/169-admin-merge-bypass.md) | admins included, and the bypass list, at the merge |
 | [170](../tasks/ready/170-conversation-resolution-gate.md) | conversations |

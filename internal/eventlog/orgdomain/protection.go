@@ -1,0 +1,110 @@
+package orgdomain
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// What branch protection asks of this domain (card 166,
+// docs/domain-branch-protection.md#causes): which plan gives it to private
+// repositories, and who the actors a rule lists are. The rules themselves are
+// the pull request domain's.
+
+// PlanFree is the name GitHub gives an organisation's Free plan.
+const PlanFree = "free"
+
+// PlanProtectsPrivate says whether an organisation on the plan has protected
+// branches in its private repositories (GitHub's docs, "GitHub's plans": Team
+// and Enterprise). business and business_plus are the schema's names for them
+// (OrgCreateAuditEntryBillingPlan). Any other name, one never set included,
+// isn't known to.
+func PlanProtectsPrivate(plan string) bool {
+	switch plan {
+	case "team", "enterprise", "business", "business_plus":
+		return true
+	}
+	return false
+}
+
+// ErrRulesStranded is a change that would leave a private repository with
+// protection rules on a plan that doesn't have them there: what GitHub does
+// with the rules isn't known (B5). It is wrapped with eventlog.ErrInvalid, and
+// is the twin's refusal, not GitHub's.
+var ErrRulesStranded = errors.New("branch protection on a private repository whose plan doesn't have it isn't modelled")
+
+// KnowRules registers has, which says whether a repository has protection
+// rules, so a change of plan or visibility can refuse to strand them. The
+// rules are the pull request domain's (prdomain.New registers it); without
+// it no repository has any.
+func (d *Domain) KnowRules(has func(repo string) bool) { d.hasRules = has }
+
+// checkVisibilityKeepsRules refuses making a repository private over rules
+// its plan wouldn't have.
+func (d *Domain) checkVisibilityKeepsRules(r *repo, vis Visibility) error {
+	plan := ""
+	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
+		plan = o.plan
+	}
+	if vis != Private || d.hasRules == nil || PlanProtectsPrivate(plan) || !d.hasRules(r.fullName()) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), plan)
+}
+
+// checkPlanKeepsRules refuses a plan that a private repository's rules
+// couldn't stay on.
+func (d *Domain) checkPlanKeepsRules(p OrgPlanSet) error {
+	if d.hasRules == nil || PlanProtectsPrivate(p.Name) {
+		return nil
+	}
+	for _, k := range slices.Sorted(maps.Keys(d.repos)) {
+		r := d.repos[k]
+		if r.ownerIsOrg && fold(r.owner) == fold(p.Org) && r.visibility == Private && d.hasRules(r.fullName()) {
+			return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), p.Name)
+		}
+	}
+	return nil
+}
+
+// UserID is the ID of the user with the login: not an organisation's or a
+// bot's.
+func (d *Domain) UserID(login string) (int64, bool) {
+	u := d.users[fold(login)]
+	if u == nil {
+		return 0, false
+	}
+	return u.id, true
+}
+
+// UserLogin is the login of the user with the ID.
+func (d *Domain) UserLogin(id int64) (string, bool) {
+	for _, u := range d.users {
+		if u.id == id {
+			return u.login, true
+		}
+	}
+	return "", false
+}
+
+// AppID is the ID of the App with the slug.
+func (d *Domain) AppID(slug string) (int64, bool) {
+	a := d.apps[fold(slug)]
+	if a == nil {
+		return 0, false
+	}
+	return a.id, true
+}
+
+// TeamSlug is the slug of the team with the ID, as it is now.
+func (d *Domain) TeamSlug(id int64) (string, bool) {
+	for _, t := range d.teams {
+		if t.id == id {
+			return t.slug, true
+		}
+	}
+	return "", false
+}

@@ -107,8 +107,7 @@ func (g *reviewGate) readsThePull() {
 	}
 	// The owner makes main ask for the gate: its check, and one approval that a
 	// push dismisses. GitHub sets these by branch protection, not served yet.
-	tell(g.t, g.f, reviewRule("main", 1, true)+"\n"+
-		`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/shop","branch":"main","checks":[{"context":"gate"}]}}`)
+	tell(g.t, g.f, `{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"gate"}]}}}}`)
 	g.wantPull(pullView{Base: "main", Head: g.head, Files: 2, Merge: "BLOCKED"})
 }
 

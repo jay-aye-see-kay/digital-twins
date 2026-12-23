@@ -6,9 +6,8 @@ import (
 )
 
 // Branches are a repository's branches as the branches API reads them
-// (card 110): its git database, which branches have a rule, review or checks (GitHub's
-// protected, until branch protection is modelled), and where each renamed
-// name now leads.
+// (card 110): its git database, which branches have a protection rule
+// (GitHub's protected), and where each renamed name now leads.
 type Branches struct {
 	GitObjects
 	Protected map[string]bool
@@ -32,7 +31,7 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
 		var s string
 		return s, scanErr(rows.Scan(&s))
-	}, `SELECT branch FROM review_rules WHERE repo_id = ? UNION SELECT branch FROM checks_rules WHERE repo_id = ?`, g.RepoID, g.RepoID)
+	}, `SELECT branch FROM effective_rules WHERE repo_id = ?`, g.RepoID)
 	if err != nil {
 		return Branches{}, err
 	}
@@ -52,8 +51,8 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	return b, nil
 }
 
-// RequiredApprovals is the number of approving reviews the review rule on
-// the base branch of p, a pull request the viewer has read, requires: 0 when
+// RequiredApprovals is the number of approving reviews the rule on the base
+// branch of p, a pull request the viewer has read, requires: 0 when
 // the branch has no rule. pulls/merge words its refusal by it.
 func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, error) {
 	e, err := r.env(ctx, v)
@@ -63,7 +62,7 @@ func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, 
 	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
 		var n int
 		return n, scanErr(rows.Scan(&n))
-	}, `SELECT required_approvals FROM review_rules WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
+	}, `SELECT approvals FROM branch_protection WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
 	if err != nil || len(n) == 0 {
 		return 0, err
 	}

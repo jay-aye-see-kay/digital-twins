@@ -115,7 +115,7 @@ func faultSafe() []string { return []string{"fault_scripted", "faults_cleared", 
 // prSafe are the pull request domain's event types, reviewed for both groups.
 func prSafe() []string {
 	return []string{
-		"label_created", "label_changed", "label_deleted", "milestone_created", "milestone_changed", "review_rule_set", "commits_pushed",
+		"label_created", "label_changed", "label_deleted", "milestone_created", "milestone_changed", "commits_pushed",
 		"issue_opened", "issue_edited", "issue_closed", "issue_reopened",
 		"pr_opened", "pr_edited", "pr_closed", "pr_reopened", "pr_merged", "pr_ready_for_review", "pr_converted_to_draft",
 		"issue_labeled", "issue_unlabeled", "issue_milestoned", "issue_demilestoned", "issue_assigned", "issue_unassigned",
@@ -133,8 +133,9 @@ func prSafe() []string {
 		"check_run_created", "check_run_updated",
 		// Card 141: suite commands change suites and preference rows.
 		"check_suite_created", "check_suite_rerequested", "check_run_rerequested", "check_suite_preferences_set",
-		// Card 144: a branch's required checks are a rule row.
-		"branch_checks_rule_set",
+		// Card 166: a branch protection rule is rows of its own; which
+		// branches it protects reads the projection.
+		"branch_protection_rule_created", "branch_protection_rule_edited", "branch_protection_rule_deleted",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

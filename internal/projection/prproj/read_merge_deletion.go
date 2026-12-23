@@ -12,7 +12,7 @@ type HeadBranchUse struct {
 	// is the same branch of the same repository: here, or upstream when the
 	// repository is a fork.
 	OtherHeads int
-	// Protected says the branch has a review rule (GitHub's protected, as
+	// Protected says the branch has a protection rule (GitHub's protected, as
 	// the branches API reads it).
 	Protected bool
 }
@@ -40,7 +40,7 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 		p.RepoID, p.HeadBranch, p.ID); err != nil {
 		return HeadBranchUse{}, err
 	}
-	rules, err := count(`SELECT COUNT(*) FROM (SELECT ? AS repo_id, ? AS branch) b WHERE `+ruleExists("b.repo_id", "b.branch"), p.RepoID, p.HeadBranch)
+	rules, err := count(`SELECT COUNT(*) FROM effective_rules WHERE repo_id = ? AND branch = ?`, p.RepoID, p.HeadBranch)
 	if err != nil {
 		return HeadBranchUse{}, err
 	}

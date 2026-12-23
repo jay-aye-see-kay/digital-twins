@@ -118,7 +118,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     repository (not a fork) gets GitHub's default labels. They react to the
 //     organisation domain's events, so they run for those; the rest run only
 //     for this module's events. repo_size: the size of a repository an event
-//     added commits to (size.go).
+//     added commits to (size.go). effective_rules: the protection rule each
+//     branch gets (apply_rule.go, card 166), which reviews and checks_gate
+//     read.
 //  2. pull_git: for every open pull request, the commits it spans, its changed
 //     files, and the counts that come from them.
 //  3. threads: whether each open pull request's review threads are outdated,
@@ -160,6 +162,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Run: runRepoSize},
+		{Name: "effective_rules", Run: ifOwn(own, runEffectiveRules)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
 		{Name: "threads", Run: ifOwn(own, runThreads)},
 		{Name: "counts", Run: ifOwn(own, runCounts)},
