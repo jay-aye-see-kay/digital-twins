@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -300,6 +301,8 @@ func (r *Resolver) appender(ctx context.Context, field string) pullwrite.AppendA
 			return evs, -1, nil
 		case len(evs) > 0:
 			return nil, -1, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
+		case errors.Is(err, prdomain.ErrAppPermission):
+			return nil, -1, integrationForbidden() // as commandEvent
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("twin: %w", err)
 		}

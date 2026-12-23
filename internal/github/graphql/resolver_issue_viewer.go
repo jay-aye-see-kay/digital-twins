@@ -345,11 +345,15 @@ func (ir issueResolver) ViewerThreadSubscriptionFormAction(ctx context.Context, 
 }
 
 // viewerActor is the viewer as GraphQL's Actor: the actor of the mutation
-// they just ran, which is themselves (believed: no capture selected a
-// payload's actor).
+// they just ran, which is themselves, an App's bot too (believed: no capture
+// selected a payload's actor).
 func (r *Resolver) viewerActor(ctx context.Context) (model.Actor, error) {
 	v := viewerOf(ctx)
-	a, err := r.reader.User(ctx, string(v))
+	read := r.reader.User
+	if isBot(v) {
+		read = r.reader.Bot
+	}
+	a, err := read(ctx, string(v))
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a User with the login of '"+string(v)+"'.")
 	}

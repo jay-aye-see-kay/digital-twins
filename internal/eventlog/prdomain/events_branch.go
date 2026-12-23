@@ -58,8 +58,8 @@ type BranchRenamed struct {
 	NewName string `json:"new_name"`
 }
 
-// BranchesMerged is someone with write merging a branch or a commit into a
-// branch (GitHub's merges endpoint): a merge commit with parents the base's
+// BranchesMerged is someone with write (an App with contents:write) merging a
+// branch or a commit into a branch (GitHub's merges endpoint): a merge commit with parents the base's
 // tip and the head, authored by the merger and committed by GitHub, whose
 // message is CommitMessage or "Merge <head> into <base>" (captured git-rest
 // 337 and 660). GitHub makes a merge commit even when the base could fast
@@ -137,7 +137,7 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 }
 
 func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
+	a, err := d.pushAccess(ev, p.Repo)
 	if err != nil {
 		return err
 	}

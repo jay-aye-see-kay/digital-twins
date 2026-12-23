@@ -158,9 +158,11 @@ func (r *Resolver) headRepository(ctx context.Context, field string, repo orgpro
 	return found, nil
 }
 
-// lifecyclePull is the pull request a lifecycle mutation's pullRequestId
-// names, refused where the twin doesn't model the write (an archived
-// repository's, a viewer the owner blocked).
+// lifecyclePull is the pull request a lifecycle or merge mutation's
+// pullRequestId names, refused where an App's token doesn't reach it, and
+// where the twin doesn't model the write (an App REST can't serve, an archived
+// repository's, a viewer the owner blocked). A locked conversation doesn't
+// matter: a lock is on comments.
 func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prproj.Pull, error) {
 	if err := r.writeGate(ctx); err != nil {
 		return prproj.Pull{}, err
@@ -169,7 +171,7 @@ func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prproj.
 	if err != nil {
 		return prproj.Pull{}, err
 	}
-	return p, r.reviewPull(ctx, field, p)
+	return p, r.writablePull(ctx, field, p, false)
 }
 
 // UpdatePullRequest changes what the input sets, each to its cause,

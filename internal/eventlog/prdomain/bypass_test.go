@@ -108,8 +108,8 @@ func passing(t *testing.T) *story.World {
 	return w
 }
 
-// Each kind of actor merging past each block the twin builds. An App's own
-// rows are here, since neither API lets one merge yet (card 171).
+// Each kind of actor merging past each block the twin builds
+// (TestWhoMergesPastARule has the APIs').
 func TestMergePastProtection(t *testing.T) {
 	t.Parallel()
 	const ship = "fleet/ship"

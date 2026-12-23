@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -117,6 +118,7 @@ const (
 	heldByReviews = oneMissing
 	heldByThread  = "All comments must be resolved."
 	heldByChecks  = `Required status check "ci/build" is expected.`
+	unknownAdmin  = "not implemented: branch protection: getting past a rule as an App with administration:write (reviews)"
 	unknownBypass = "not implemented: branch protection: getting past a rule by its bypass list with admins included (enforce_admins) (reviews)"
 	adminAsync    = "not implemented: GitHub's answer to an admin's asynchronous merge past an unmet review rule without bypass_rules"
 	bypasserAsync = "not implemented: GitHub's answer to a bypasser's asynchronous merge past an unmet review rule without bypass_rules"
@@ -130,19 +132,29 @@ const (
 type heldMerge struct {
 	block, reviews, checks string
 	conversations          bool
-	people                 []passer
+	who                    []passer
 }
 
-// heldMerges are the rules of TestWhoMergesPastARule. The list names bob and
-// the team engineering: alice is in it, and mia is in its child, platform.
+// The Apps of TestWhoMergesPastARule, both of which may merge.
+const (
+	lander = "lander"
+	ruler  = "ruler" // and has administration:write
+)
+
+// heldMerges are the rules of TestWhoMergesPastARule. The list names bob, the
+// App lander and the team engineering: alice is in it, and mia is in its child,
+// platform.
 func heldMerges() []heldMerge {
-	const listed = `"bypass_pull_request_allowances":{"users":["bob"],"teams":["engineering"]}`
+	const listed = `"bypass_pull_request_allowances":{"users":["bob"],"teams":["engineering"],"apps":["lander"]}`
 	const reviews, checks = `{"required_approving_review_count":1%s}`, `{"strict":false,"contexts":["ci/build"]}`
 	return []heldMerge{
 		{"reviews, nobody listed", fmt.Sprintf(reviews, ""), "null", false, []passer{
 			{"a writer", world.Bob, false, heldByReviews, false, failsAsync},
 			{"an admin", world.Owner, false, "", true, adminAsync},
 			{"an admin, included", world.Owner, true, heldByReviews, false, failsAsync},
+			{"an App", lander, false, heldByReviews, false, failsAsync},
+			{"an App with administration", ruler, false, unknownAdmin, false, unknownAdmin},
+			{"an App with administration, included", ruler, true, heldByReviews, false, failsAsync},
 		}},
 		{"reviews", fmt.Sprintf(reviews, ","+listed), "null", false, []passer{
 			{"a listed user", world.Bob, false, "", false, bypasserAsync},
@@ -151,31 +163,36 @@ func heldMerges() []heldMerge {
 			{"a listed user, admins included", world.Bob, true, unknownBypass, false, unknownBypass},
 			// Owen made the team, so he is in it.
 			{"an admin in the team, included", world.Owner, true, unknownBypass, false, unknownBypass},
+			{"a listed App", lander, false, "", false, bypasserAsync},
+			{"a listed App, admins included", lander, true, unknownBypass, false, unknownBypass},
 		}},
 		{"conversations", `{"required_approving_review_count":0,` + listed + `}`, "null", true, []passer{
 			{"a listed user", world.Bob, false, heldByThread, false, threadFails},
 			{"an admin", world.Owner, false, "", true, threadAsync},
 			{"an admin, included", world.Owner, true, heldByThread, false, threadFails},
+			{"a listed App", lander, false, heldByThread, false, threadFails},
 		}},
 		{"checks", `{"required_approving_review_count":0,` + listed + `}`, checks, false, []passer{
 			{"a listed user", world.Bob, false, heldByChecks, false, failsAsync},
 			{"an admin", world.Owner, false, "", true, checksAsync},
 			{"an admin, included", world.Owner, true, heldByChecks, false, failsAsync},
+			{"a listed App", lander, false, heldByChecks, false, failsAsync},
 		}},
 	}
 }
 
-// TestWhoMergesPastARule: each kind of person at a merge held by missing
-// approvals, by a review thread left unresolved, and by a missing check, over
-// both APIs and asynchronously. An App can't merge yet (card 171), so its
-// rows are the domain's (TestMergePastProtection).
+// TestWhoMergesPastARule: each kind of person, and an App, at a merge held by
+// missing approvals, by a review thread left unresolved, and by a missing
+// check, over both APIs and asynchronously.
 func TestWhoMergesPastARule(t *testing.T) {
 	t.Parallel()
 	for _, b := range heldMerges() {
-		for _, p := range b.people {
+		for _, p := range b.who {
 			t.Run(b.block+"/"+p.name, func(t *testing.T) {
 				t.Parallel()
 				c, tw := newLifecycleTwin(t)
+				tellMerger(t, tw, lander, "")
+				tellMerger(t, tw, ruler, `"administration":"write",`)
 				owner, who := c, c
 				owner.token, who.token = world.Token(world.Owner), world.Token(p.login)
 				rule := fmt.Sprintf(`{"required_status_checks":%s,"enforce_admins":%t,"required_pull_request_reviews":%s,"restrictions":null,"required_conversation_resolution":%t}`, b.checks, p.enforced, b.reviews, b.conversations)
@@ -210,9 +227,29 @@ func TestWhoMergesPastARule(t *testing.T) {
 	}
 }
 
-// isTold reads the pull request as them: blocked, whoever they are.
+// tellMerger installs an App on all of acme that may merge, with more
+// permissions, whose token is named as a person's is.
+func tellMerger(t *testing.T, tw *twin.Twin, slug, more string) {
+	t.Helper()
+	grants := `"permissions":{` + more + `"contents":"write","pull_requests":"write","metadata":"read"}`
+	if _, line, err := tw.Append(strings.NewReader(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s",%[2]s}}
+{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all",%[2]s}}
+{"actor":"twin","type":"token_issued","payload":{"token":%[3]q,"login":"%[1]s[bot]"}}`, slug, grants, world.Token(slug)))); err != nil {
+		t.Fatalf("the App %s (line %d): %v", slug, line, err)
+	}
+}
+
+// isTold reads the pull request as them: blocked, whoever they are. Where the
+// merge isn't known, neither is the answer.
 func (p passer) isTold(c lifecycleClient, id string) {
 	c.t.Helper()
+	if p.merge == unknownAdmin {
+		said := c.do(http.MethodPost, "/graphql", fmt.Sprintf(`{"query":"{ node(id: \"%s\") { ... on PullRequest { viewerCanMergeAsAdmin } } }"}`, id)).body
+		if !strings.Contains(said, "not implemented: PullRequest.viewerCanMergeAsAdmin for an App with administration:write") {
+			c.t.Errorf("told %s", said)
+		}
+		return
+	}
 	var data struct {
 		Node struct {
 			MergeStateStatus      string

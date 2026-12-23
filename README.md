@@ -42,7 +42,7 @@ Run `mise run contracts` in the dev shell for [offline workflow checks](docs/con
 | Workflow | What the examples check | Limits |
 | --- | --- | --- |
 | App startup | Discover installations, obtain a token, list private repositories and read PRs and files | No token renewal |
-| App review gate | A [whole consumer](docs/app-writers.md#a-review-gate): check runs, one marker comment, reviews, a blocking thread, a push, a new base, and a person's merge | Believed, no recording has an App writing; an App can't merge, and its verdict counts only with `contents:write` |
+| App review gate | A [whole consumer](docs/app-writers.md#a-review-gate): check runs, one marker comment, reviews, a blocking thread, a push, a new base, and a person's merge | Believed, no recording has an App writing. An App merges, and its verdict counts, only with `contents:write` |
 | Ingestion | Page through PRs as a user or installation, resume at a tied timestamp and refresh comments independently of the PR | Seeded changes, not live sync timing |
 | Review threads | Follow independent cursors for threads and replies at 100 and 101 items | No concurrent edits |
 | PR automation | Open, edit, close and reopen a PR; switch between draft and ready; read through REST and GraphQL | User writes; an App can't open or edit a PR |

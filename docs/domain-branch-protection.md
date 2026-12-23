@@ -342,15 +342,17 @@ They are asked in this order (I): the token (401), the repository, who, archived
 
 |  | Token | Settled by |
 | --- | --- | --- |
-| `PUT /pulls/{n}/merge`, `merge-async`; `mergePullRequest` | `contents:write` | D _permissions_; the mutation I, as REST's |
+| `PUT /pulls/{n}/merge`, `merge-async` and its result; `mergePullRequest` | `contents:write` | D _permissions_; the mutation I, as REST's |
 | `PUT /pulls/{n}/update-branch`; `updatePullRequestBranch` | `pull_requests:write`, **and** `contents:write` on the head's repository | D _permissions_, and the operation's note in the spec |
 | Reading whether it can merge | `pull_requests:read` | D |
 
 - The grant is the token's, as narrowed, checked by the API; the domain checks the installation ([App writers](app-writers.md#three-separate-questions)).
 - Protection treats it as a writer ([above](#who-gets-past)): the same blocks, words and statuses as a person's.
 - Without the grant: 403 `Resource not accessible by integration`, `FORBIDDEN` over GraphQL.
-- The bot is `merged_by`, `mergedBy`, the actor of the timeline's `merged`, and the merge commit's author as `slug[bot]` with its noreply address; GitHub commits it (I).
+- The bot is `merged_by`, `mergedBy`, the actor of the timeline's `merged`, and the merge commit's author as `slug[bot]` with its noreply address; GitHub commits it (I). A squash is its pull request's author's, whoever merges (C `merge-ok`).
 - An App whose own approval counts may merge on it: nothing in the docs separates approver and merger (D _about_ restricts only the author's approval).
+
+The twin does all of this: [App writers](app-writers.md#merges) has the details.
 
 An App may also write rules. With `administration:write` its installation reads and writes all 33 operations and the three mutations as an admin does.
 
@@ -369,7 +371,8 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [168](../tasks/done/168-rest-required-checks.md) | **Built**: REST, the required checks and which App they are pinned to |
 | [169](../tasks/done/169-admin-merge-bypass.md) | **Built**: admins included, and the bypass list, at the merge |
 | [170](../tasks/done/170-conversation-resolution-gate.md) | **Built**: conversations, at the merge |
-| [171](../tasks/ready/171-app-pull-merges.md), [172](../tasks/ready/172-app-gate-protection.md) | an App merging; the review gate on GitHub's own API |
+| [171](../tasks/done/171-app-pull-merges.md) | **Built**: an App merging, and updating a branch |
+| [172](../tasks/ready/172-app-gate-protection.md) | the review gate on GitHub's own API |
 | [173](../tasks/ready/173-protected-branch-updates.md) | updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
 | [174](../tasks/ready/174-protected-git-pushes.md) | `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |

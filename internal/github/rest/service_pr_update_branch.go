@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -37,6 +38,10 @@ import (
 // write, a pull request that isn't open, a head in a fork, a head already
 // up to date with the base, a conflict, a head or base branch that is gone,
 // and a head branch under a review rule.
+//
+// An App needs contents:write on the head's repository besides the row's
+// pull_requests:write (docs/app-writers.md#merges), so a head in a fork is
+// refused to it as a missing grant.
 
 // GitHub's words for update-branch (believed: the description's example,
 // and the 422 as GitHub's clients quote it).
@@ -44,6 +49,9 @@ const (
 	msgUpdatingBranch = "Updating pull request branch."
 	msgHeadSHAChanged = "expected head sha didn't match current head ref."
 )
+
+// opPullsUpdateBranch is PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch.
+const opPullsUpdateBranch = "pulls/update-branch"
 
 // PullsUpdateBranch is PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch:
 // the base merged into the head, 202.
@@ -58,6 +66,12 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
+	}
+	switch may, err := pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p); {
+	case err != nil:
+		return nil, fmt.Errorf("update branch: %w", err)
+	case !may:
+		return nil, x.bot()
 	}
 	if u := pullwrite.UpdateBranch(p); u != nil {
 		return nil, x.unsupported(u)
