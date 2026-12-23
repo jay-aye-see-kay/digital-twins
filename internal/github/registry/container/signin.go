@@ -1,0 +1,246 @@
+package container
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+)
+
+// Signing in (docs/packages.md#signing-in): a request with no bearer is
+// challenged, /token exchanges a GitHub token (or nothing) for a registry token,
+// and each request with one is checked again, credential and access both.
+
+const (
+	// service is the challenge's, whatever the origin: a client passes it back.
+	service = "ghcr.io"
+	// anyRepository is what /v2/ challenges for (observed). No package is meant.
+	anyRepository = "user/image"
+
+	pull = "pull"
+	push = "push"
+)
+
+func (h *handler) tokenRoute(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		h.origin.Run(w, r, h.token)
+	case http.MethodPost: // OAuth2's: a client then uses GET (believed, K8)
+		writeError(w, http.StatusMethodNotAllowed, codeUnsupported, "The operation is unsupported.")
+	default:
+		notImplemented(w, r)
+	}
+}
+
+// token exchanges the caller's credential for a registry token with the scopes
+// they ask for: all of them, or none.
+func (h *handler) token(r *http.Request) (registry.Answer, error) {
+	secret, cred, err := h.signIn(r)
+	if errors.Is(err, auth.ErrBadCredentials) {
+		return denied, nil
+	} else if err != nil {
+		return nil, err
+	}
+	g := grant{credential: secret}
+	for _, asked := range scopesOf(r.URL.Query()) {
+		name, s, ok := parseScope(asked)
+		if !ok {
+			return failure(http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: a token for the scope "+asked), nil
+		}
+		refused, err := registry.Answer(denied), error(nil) // what can't be a package's name is no package's
+		if s.name, ok = packageName(name); ok {
+			refused, err = h.may(r.Context(), cred, s)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if refused != nil {
+			if name == anyRepository && cred.Viewer != "" {
+				continue // a client signing in, that asks for what /v2/ challenged it for
+			}
+			return refused, nil
+		}
+		g.scopes = append(g.scopes, s)
+	}
+	body := struct {
+		Token string `json:"token"`
+	}{h.tokens.issue(g)}
+	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, http.StatusOK, body) }, nil
+}
+
+// signIn is who /token's Basic credentials are: the password is a GitHub token,
+// and the user name is anything. None is nobody.
+func (h *handler) signIn(r *http.Request) (secret string, c auth.Credential, err error) {
+	if r.Header.Get("Authorization") == "" {
+		return "", auth.Credential{}, nil
+	}
+	_, secret, ok := r.BasicAuth()
+	if !ok {
+		return "", auth.Credential{}, auth.ErrBadCredentials
+	}
+	c, err = h.authn.Credential(r.Context(), secret)
+	if err != nil {
+		return "", auth.Credential{}, fmt.Errorf("sign in to the container registry: %w", err)
+	}
+	return secret, c, nil
+}
+
+// scopesOf are the scopes a client asks for: a parameter each, or one with
+// spaces between them.
+func scopesOf(q url.Values) []string {
+	return strings.Fields(strings.Join(q["scope"], " "))
+}
+
+// parseScope reads "repository:acme/web:pull,push". It isn't ok for another kind
+// of thing (registry:catalog:*), or another action (delete), which the twin
+// refuses by name. The scope has no name yet.
+func parseScope(asked string) (name string, s scope, ok bool) {
+	kind, rest, _ := strings.Cut(asked, ":")
+	i := strings.LastIndex(rest, ":")
+	if kind != "repository" || i < 0 {
+		return "", scope{}, false
+	}
+	for action := range strings.SplitSeq(rest[i+1:], ",") {
+		switch action {
+		case pull:
+			s.pull = true
+		case push:
+			s.push = true
+		default:
+			return "", scope{}, false
+		}
+	}
+	return rest[:i], s, true
+}
+
+// may is whether the credential may have the scope: nil, or the refusal. Who may
+// push may pull what they push, even before the package is there.
+func (h *handler) may(ctx context.Context, c auth.Credential, s scope) (registry.Answer, error) {
+	action := pkgproj.Pull
+	if s.push {
+		action = pkgproj.Publish
+	}
+	return refusal(h.twin.Packages().Authorise(ctx, c, pkgproj.ViaRegistry, action, s.name))
+}
+
+func packageName(name string) (pkgdomain.Name, bool) {
+	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
+	n.Owner = orgdomain.Fold(n.Owner)
+	return n, err == nil
+}
+
+// refusal is how an answer of Authorise's is said: nil if it allows it. What
+// can't be read is in the same words as what isn't there.
+func refusal(err error) (registry.Answer, error) {
+	switch {
+	case err == nil:
+		return nil, nil //nolint:nilnil // no refusal
+	case errors.Is(err, pkgdomain.ErrDeclined):
+		return failure(http.StatusNotImplemented, codeUnsupported, err.Error()), nil
+	case errors.Is(err, pkgproj.ErrAnonymous), errors.Is(err, pkgproj.ErrScope), errors.Is(err, pkgproj.ErrIntegration),
+		errors.Is(err, pkgproj.ErrNotFound), errors.Is(err, pkgproj.ErrRole):
+		return denied, nil
+	}
+	return nil, err
+}
+
+// base answers GET /v2/, which is how a client asks whether it is signed in.
+func (h *handler) base(r *http.Request) (registry.Answer, error) {
+	_, _, refused, err := h.bearer(r, h.challenge(r, anyRepository, pull))
+	if err != nil || refused != nil {
+		return refused, err
+	}
+	// distribution's body (believed).
+	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, http.StatusOK, struct{}{}) }, nil
+}
+
+// access is who a request on a repository is from, or the answer if they may not
+// do it. Call it in every Decide, and again in an upload's last: a token that was
+// revoked and a package made private stop a client that is signed in.
+func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (auth.Credential, registry.Answer, error) {
+	actions := pull
+	if a != pkgproj.Pull {
+		actions = pull + "," + push // the token specification's
+	}
+	challenge := h.challenge(r, repository, actions)
+	g, c, refused, err := h.bearer(r, func(w http.ResponseWriter, r *http.Request) {
+		withoutTwoHeaders(w)
+		challenge(w, r)
+	})
+	if err != nil || refused != nil {
+		return c, refused, err
+	}
+	n, ok := packageName(repository)
+	has := g.on(n)
+	if !ok || a == pkgproj.Pull && !has.pull || a != pkgproj.Pull && !has.push {
+		return c, denied, nil
+	}
+	ctx, packages := r.Context(), h.twin.Packages()
+	err = packages.Authorise(ctx, c, pkgproj.ViaRegistry, a, n)
+	if a == pkgproj.Pull && has.push && errors.Is(err, pkgproj.ErrNotFound) {
+		// A push asks first what is there already, of a package it may be about
+		// to make.
+		err = packages.Authorise(ctx, c, pkgproj.ViaRegistry, pkgproj.Publish, n)
+	}
+	refused, err = refusal(err)
+	return c, refused, err
+}
+
+// bearer is what the request's registry token stands for, and whose it is now.
+// With none it is refused with the challenge, and one whose credential has ended
+// is one that nobody issued (believed, K9).
+func (h *handler) bearer(r *http.Request, challenge registry.Answer) (grant, auth.Credential, registry.Answer, error) {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "bearer") {
+		return grant{}, auth.Credential{}, challenge, nil
+	}
+	g, ok := h.tokens.grants[strings.TrimSpace(token)]
+	if !ok {
+		return grant{}, auth.Credential{}, invalidToken, nil
+	}
+	if g.credential == "" {
+		return g, auth.Credential{}, nil, nil
+	}
+	c, err := h.authn.Credential(r.Context(), g.credential)
+	if errors.Is(err, auth.ErrBadCredentials) {
+		return grant{}, auth.Credential{}, invalidToken, nil
+	} else if err != nil {
+		return grant{}, auth.Credential{}, nil, fmt.Errorf("a registry token's credential: %w", err)
+	}
+	return g, c, nil, nil
+}
+
+// challenge is the 401 that says where to get a token, and for what.
+func (h *handler) challenge(r *http.Request, repository, actions string) registry.Answer {
+	name := (&url.URL{Path: repository}).EscapedPath() // no quote ends the string
+	header := fmt.Sprintf(`Bearer realm="%s/token",service="%s",scope="repository:%s:%s"`, h.origin.URL(r), service, name, actions)
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", header)
+		writeError(w, http.StatusUnauthorized, codeUnauthorized, "authentication required")
+	}
+}
+
+// denied is the one refusal of a caller who may not: what they may not see and
+// what isn't there are the same (observed).
+func denied(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusForbidden, codeDenied, "requested access to the resource is denied")
+}
+
+// invalidToken is the answer to a bearer nobody issued (observed).
+func invalidToken(w http.ResponseWriter, _ *http.Request) {
+	withoutTwoHeaders(w)
+	writeErrorAs(w, mediaText, http.StatusForbidden, codeDenied, "invalid token")
+}
+
+func withoutTwoHeaders(w http.ResponseWriter) {
+	w.Header().Del(apiVersionHeader)
+	w.Header().Del(strictHeader)
+}

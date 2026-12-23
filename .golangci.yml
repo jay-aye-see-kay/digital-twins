@@ -77,6 +77,16 @@ linters:
             - pkg: crypto/rand
               desc: use the seeded random source passed in (internal/rng); runs must replay from their seed
 
+        # A registry client, the tests' oracle. It brings eight modules with it
+        # (docker/cli among them) that the binary has no use for.
+        registry-client:
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: github.com/google/go-containerregistry
+              desc: a registry client for tests only (docs/packages.md#libraries); the twin's types are image-spec's
+
         # An example is copied out of this repository, and proves that the
         # public HTTP surface is enough.
         examples:

@@ -2,7 +2,9 @@ package world_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -45,8 +48,30 @@ func packageSays(ctx context.Context, tw *twin.Twin, owner orgproj.Viewer, name 
 	return fmt.Sprintf("linked %v: %s", p.RepoID != nil, strings.Join(out, ", ")), nil
 }
 
+// readers are the viewers of the base world that can read a package, nobody
+// ("anonymous") among them.
+func readers(ctx context.Context, tw *twin.Twin, name string) (string, error) {
+	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
+	if err != nil {
+		return "", err //nolint:wrapcheck // for the test to report
+	}
+	var out []string
+	for _, v := range world.Viewers() {
+		if v.Login == world.AppBot {
+			continue // it has no packages permission
+		}
+		switch _, err := tw.Packages().Package(ctx, orgproj.Viewer(v.Login), n); {
+		case err == nil:
+			out = append(out, cmp.Or(v.Login, "anonymous"))
+		case !errors.Is(err, pkgproj.ErrNotFound):
+			return "", err //nolint:wrapcheck // for the test to report
+		}
+	}
+	return strings.Join(out, " "), nil
+}
+
 // TestPackagesStory is what the packages story holds, as each package's owner
-// reads it, from the committed seed alone: every blob is in it.
+// reads it, and who else can, from the committed seed alone: every blob is in it.
 func TestPackagesStory(t *testing.T) {
 	t.Parallel()
 	seed, err := world.StoryJSONL(world.StoryPackages)
@@ -71,14 +96,19 @@ func TestPackagesStory(t *testing.T) {
 			name  string
 			owner orgproj.Viewer
 			want  string
+			read  string
 		}{
-			{world.PackageServer, world.Owner, "linked true: image [1.1 latest nightly], image [], image [1.0]"},
-			{world.PackageSigner, world.Owner, "linked false: image [1.0]"},
-			{world.PackageCLI, world.Owner, "linked false: index [1.0 latest], image [], image []"},
-			{world.PackageShell, world.Frank, "linked false: image [latest]"},
+			{world.PackageServer, world.Owner, "linked true: image [1.1 latest nightly], image [], image [1.0]", "owen alice bob dana mia tom"},
+			{world.PackageSigner, world.Owner, "linked false: image [1.0]", "owen dana"},
+			{world.PackageCLI, world.Owner, "linked false: index [1.0 latest], image [], image []", "owen alice bob dana mia tom carol dave erin frank anonymous"},
+			{world.PackageShell, world.Frank, "linked false: image [latest]", "frank"},
+			{world.PackageHandbook, world.Owner, "linked false: image [1.0]", "owen alice bob dana mia tom"},
 		} {
 			if got, err := packageSays(t.Context(), tw, c.owner, c.name); err != nil || got != c.want {
 				t.Errorf("%s: %s, %v, want %s", c.name, got, err, c.want)
+			}
+			if got, err := readers(t.Context(), tw, c.name); err != nil || got != c.read {
+				t.Errorf("%s is read by %s, %v, want %s", c.name, got, err, c.read)
 			}
 		}
 		server := pkgdomain.Name{Kind: pkgdomain.Container, Owner: world.Org, Name: "depot/server"}

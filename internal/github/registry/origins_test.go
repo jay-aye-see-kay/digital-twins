@@ -25,9 +25,8 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		media, body        string
 	}{
 		{"container", http.MethodGet, "/", 501, "application/json", containerSays + `GET /"}]}`},
-		{"container", http.MethodGet, "/v2/", 501, "application/json", containerSays + `GET /v2/"}]}`},
-		{"container", http.MethodGet, "/token?service=ghcr.io", 501, "application/json", containerSays + `GET /token"}]}`},
-		{"container", http.MethodPut, "/v2/acme/api/web/manifests/1.0", 501, "application/json", containerSays + `PUT /v2/acme/api/web/manifests/1.0"}]}`},
+		{"container", http.MethodPut, "/token?service=ghcr.io", 501, "application/json", containerSays + `PUT /token"}]}`},
+		{"container", http.MethodGet, "/v2/_catalog", 501, "application/json", containerSays + `GET /v2/_catalog"}]}`},
 		{"container", http.MethodGet, "/v2//x/../y", 501, "application/json", containerSays + `GET /v2//x/../y"}]}`},
 		{"container", http.MethodGet, "/-/ping", 501, "application/json", containerSays + `GET /-/ping"}]}`},
 		{"container", http.MethodGet, "/_twin/status", 501, "application/json", containerSays + `GET /_twin/status"}]}`},

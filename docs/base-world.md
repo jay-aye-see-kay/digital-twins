@@ -253,11 +253,22 @@ mia has write too, through `platform`, `engineering`'s child team. Her review of
 | Package | Pushed by | Linked to | Versions, oldest first | Shows |
 | --- | --- | --- | --- | --- |
 | `acme/depot/server` | owen | `acme/depot`, by its label | `1.0`; one with no tag; `1.1`, `latest` and `nightly` | Tags that moved: `latest` left `1.0`, and `nightly` left a version with none. The three share a layer, and have a description and a licence |
-| `acme/signer` | owen | nothing | `1.0` | An organisation's package that no repository speaks for |
+| `acme/signer` | owen | nothing | `1.0` | A private package that no repository speaks for |
 | `acme/cli` | owen | nothing | `linux/amd64` and `linux/arm64`, with no tag; their index, `1.0` and `latest` | A multi-platform image: three versions |
 | `frank/shell` | frank | nothing | `latest` | A user's own package |
+| `acme/handbook` | owen | nothing | `1.0` | An internal package |
 
-All are private, and only their owner reads them: the rest of [who may do what](packages.md#who-may-do-what) isn't built. [`TestPackagesStory`](../internal/world/packages_test.go) reads each.
+Each is read by [another rule](packages.md#who-may-do-what), and [`TestPackagesStory`](../internal/world/packages_test.go) reads it as every viewer:
+
+| Package | Visibility | Who reads it |
+| --- | --- | --- |
+| `acme/depot/server` | private | acme's members, through `acme/depot`, whose access it inherits as it was linked at its first publish. alice and bob write |
+| `acme/signer` | private | owen, and dana, who was given read |
+| `acme/cli` | public | Anyone, with no credential too |
+| `acme/handbook` | internal | acme's members |
+| `frank/shell` | private | frank |
+
+No token here has a packages scope, so to pull what isn't public a test issues one that has (a `token_issued` event with `read:packages`).
 
 ## Decisions
 

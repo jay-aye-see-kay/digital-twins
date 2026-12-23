@@ -6,11 +6,12 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
-// The packages story (card 204): container packages of an organisation and of a
-// user (docs/base-world.md#packages).
+// The packages story (cards 204 and 205): container packages of an organisation
+// and of a user, one for each way of being read (docs/base-world.md#packages).
 const (
 	StoryPackages = "packages"
 
@@ -20,6 +21,8 @@ const (
 	PackageSigner = Org + "/signer"       // linked to nothing
 	PackageCLI    = Org + "/cli"          // an index of two platforms, linked to nothing
 	PackageShell  = Frank + "/shell"      // a user's own, linked to nothing
+
+	PackageHandbook = Org + "/handbook" // linked to nothing, and internal
 )
 
 func tellPackages(w *story.World) {
@@ -52,4 +55,13 @@ func tellPackages(w *story.World) {
 
 	w.Wait(time.Hour)
 	w.Package(PackageShell).By(Frank).Image("latest", story.File("root/.profile", "export EDITOR=vi\n"))
+
+	// Who may read them, told last. acme/depot/server needs nothing said: it was
+	// linked as it was first published, so it inherits acme/depot's access.
+	w.Wait(time.Hour)
+	cli.Public()
+	w.Package(PackageSigner).By(Owner).Grant(Dana, pkgdomain.RoleRead)
+	handbook := w.Package(PackageHandbook).By(Owner)
+	handbook.Image("1.0", story.File("handbook.md", "How acme works\n"))
+	handbook.Internal()
 }

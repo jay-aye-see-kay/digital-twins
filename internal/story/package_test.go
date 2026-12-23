@@ -145,3 +145,36 @@ func TestImageRefusals(t *testing.T) {
 		}
 	}
 }
+
+// Each step of a package's settings is one event, by whoever the handle acts as.
+func TestPackageSettings(t *testing.T) {
+	t.Parallel()
+	w := acmeWithAPI()
+	web := w.Package("acme/web").By("alice")
+	web.Image("1")
+	before, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	web.Internal().Private().Grant("alice", pkgdomain.RoleWrite).Revoke("alice").Public()
+	api := w.Repo("acme/api").By("alice").Package("api")
+	api.Image("1")
+	api.Inherit(false).Inherit(true)
+	w.Check(t)
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(events)-len(before))
+	for _, ev := range events[len(before):] {
+		got = append(got, string(ev.Type()))
+	}
+	const visibility, inheritance = "package_visibility_changed", "package_inheritance_changed"
+	want := strings.Join([]string{
+		visibility, visibility, "package_access_granted", "package_access_removed", visibility,
+		"container_manifest_pushed", inheritance, inheritance,
+	}, " ")
+	if strings.Join(got, " ") != want {
+		t.Errorf("told %s, want %s", strings.Join(got, " "), want)
+	}
+}
