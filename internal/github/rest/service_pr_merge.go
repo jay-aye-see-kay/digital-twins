@@ -122,7 +122,7 @@ func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p
 		return nil, x.unsupported(out.Unsupported)
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable:
 		return nil, refused(x.op.docs)
-	case pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+	case pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
 		return nil, refused(docsProtectedBranches)
 	case pullwrite.MergeReviewUnmodelled:
 		return nil, x.notImplemented("a merge " + reviewwrite.UnknownDecision)

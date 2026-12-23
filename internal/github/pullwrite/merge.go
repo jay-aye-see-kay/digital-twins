@@ -55,6 +55,9 @@ const (
 	// MergeReviewUnmodelled is a review rule that turns on an App's verdict
 	// whose effect isn't known (reviewwrite.UnknownDecision).
 	MergeReviewUnmodelled
+	// MergeConversationsOpen is a review thread left unresolved where the
+	// base branch's rule asks for them resolved.
+	MergeConversationsOpen
 	// MergeChecksRequired is a required check that hasn't passed.
 	MergeChecksRequired
 	// MergeBehind is a strict checks rule's head without the base's tip.
@@ -80,6 +83,7 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
 	{prdomain.ErrReviewUnmodelled, MergeReviewUnmodelled},
+	{prdomain.ErrConversationsOpen, MergeConversationsOpen},
 	{prdomain.ErrChecksRequired, MergeChecksRequired},
 	{prdomain.ErrBehind, MergeBehind},
 }
@@ -209,10 +213,11 @@ func mergeRefused(err error) (MergeResult, bool) {
 }
 
 // asyncBypass refuses an asynchronous merge without bypass_rules past an
-// unmet review rule or checks rule (card 145) by someone the rule lets past
-// it (prdomain.WhoPasses: an admin, or a bypasser of the reviews): the domain
-// lets them past, as pulls/merge does, but whether GitHub's background run
-// does unasked isn't known. nil for any other merge.
+// unmet review rule, an unresolved thread or an unmet checks rule (cards 145
+// and 170) by someone the rule lets past it (prdomain.WhoPasses: an admin, or
+// a bypasser of the reviews): the domain lets them past, as pulls/merge does,
+// but whether GitHub's background run does unasked isn't known. nil for any
+// other merge.
 func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, async *prdomain.AsyncMerge, required int) (*reviewwrite.Unsupported, error) {
 	if async == nil || async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
@@ -234,6 +239,13 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.UnknownDecision}, nil
 		}
 		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
+	}
+	open, err := reader.ConversationsOpen(ctx, v, p)
+	if err != nil {
+		return nil, fmt.Errorf("the conversations rule on %s: %w", p.BaseBranch, err)
+	}
+	if open && passes(prdomain.BlockConversations) {
+		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unresolved review thread without bypass_rules", Unrecorded: true}, nil
 	}
 	checks, err := reader.MergeChecks(ctx, v, p)
 	if err != nil {

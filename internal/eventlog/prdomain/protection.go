@@ -19,7 +19,8 @@ type ProtectionRule struct {
 	Reviews *ReviewRule `json:"reviews,omitempty"`
 	// Checks is status checks required, nil for not.
 	Checks *ChecksRule `json:"checks,omitempty"`
-	// Conversations is conversations resolved before a merge.
+	// Conversations is every review thread resolved before a merge
+	// (ConversationsOpen).
 	Conversations bool `json:"conversations,omitempty"`
 	Signatures    bool `json:"signatures,omitempty"`
 	LinearHistory bool `json:"linear_history,omitempty"`
@@ -131,7 +132,6 @@ func (r ProtectionRule) unbuilt() []string {
 		name string
 		on   bool
 	}{
-		{"conversations", r.Conversations},
 		{"signatures", r.Signatures},
 		{"linear_history", r.LinearHistory},
 		{"lock", r.Lock},

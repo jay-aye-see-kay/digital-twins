@@ -170,7 +170,7 @@ A refused merge is REST's 405 (D spec: "Method Not Allowed if merge cannot be pe
 - **Approvals** count from people with write, and Apps by [their own table](app-writers.md#who-a-verdict-counts-for). A pull request required with 0 approvals doesn't hold a merge, and `reviewDecision` is null.
 - **Someone with write who asked for changes** holds the merge until they approve or the review is dismissed (D _about_, _reviews_; C `review-decision`), as `Decide` has it. Another open pull request with the same head and a blocking review also holds it (D _about_): refused by name (B8).
 - **Last push** (D _about_): an approval by someone other than the person who made the most recent push to the head, submitted after it. Earlier approvals still count toward the number; they aren't dismissed. Someone who approved before may approve again. The last pusher is the push's actor, whichever way the head moved. A push that leaves the diff as it was (Update branch) is refused by name in `reviewDecision` and the merge, as an App's unknown verdict is: the docs say "reviewable push" (B9).
-- **Conversations** (D spec: "all conversations on code"): every review thread the pull request has, on a line or on a file, whoever started it, **outdated ones included** (the literal reading, B10). A thread in a pending review isn't there yet. Conversation comments and a review's own body have nothing to resolve. Resolving unblocks at once, in the tick.
+- **Conversations** (D spec: "all conversations on code"): every review thread the pull request has, on a line or on a file, whoever started it, **outdated ones included** (the literal reading, B10). A thread in a pending review isn't there yet. Conversation comments and a review's own body have nothing to resolve. Resolving unblocks at once, in the tick, and so do deleting the thread's only comment and moving to a base that doesn't ask; answering a thread or outdating it doesn't. Any App with `pull_requests:write` can hold a merge this way, and lets it go by [resolving its own thread](app-writers.md#inline-comments-and-threads). The one function is `prdomain.ConversationsOpen` ([conversations.go](../internal/eventlog/prdomain/conversations.go)). A closed pull request keeps its last state, as for [checks](checks.md#the-merge-gate) (I).
 - **Signatures** (D _about_): the pull request's own commits are checked even for a squash. The twin has no signature it can verify, so an unsigned commit blocks and a commit carrying a signature is refused by name.
 - **Stale approvals** are dismissed when the head moves, as today. GitHub goes by the diff (D _about_), so a push that leaves the diff alone, or a base that brings the change in, would differ (B9).
 - **Dismissing a review** takes write (D _about_). With dismissers named, it takes admin or being on the list, as a user, a team's member or an App (D spec); anyone else is refused by name, as no document gives the status (B24). Whether `enforce_admins` takes the admins' right away is B24 too. An App on an unrestricted base needs `contents:write`, as a person needs write (I).
@@ -360,7 +360,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; admins included and the bypass list, at the merge ([who gets past](#who-gets-past)); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list, at the merge ([who gets past](#who-gets-past)); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
 
 | Card | Builds |
 | --- | --- |
@@ -368,7 +368,7 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [167](../tasks/done/167-rest-branch-protection.md) | **Built**: REST, the whole rule and its review part |
 | [168](../tasks/done/168-rest-required-checks.md) | **Built**: REST, the required checks and which App they are pinned to |
 | [169](../tasks/done/169-admin-merge-bypass.md) | **Built**: admins included, and the bypass list, at the merge |
-| [170](../tasks/ready/170-conversation-resolution-gate.md) | conversations |
+| [170](../tasks/done/170-conversation-resolution-gate.md) | **Built**: conversations, at the merge |
 | [171](../tasks/ready/171-app-pull-merges.md), [172](../tasks/ready/172-app-gate-protection.md) | an App merging; the review gate on GitHub's own API |
 | [173](../tasks/ready/173-protected-branch-updates.md) | updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
 | [174](../tasks/ready/174-protected-git-pushes.md) | `git push`'s answer; lock, linear history and signatures, for merges and updates |
@@ -391,7 +391,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B7 | The order of blocks, and whether a merge names one or all; `is failing` or `has failed.` | the first; `has failed.` |
 | B8 | Another open pull request with the same head and a blocking review | refused by name |
 | B9 | What is a "reviewable push": does an update from the base, or a push that leaves the diff alone, need a new approval or dismiss one? | last push: refused by name. Dismissal: any move of the head, as today |
-| B10 | Do outdated or minimized threads count toward conversation resolution? | outdated do; a thread whose root is minimized does too |
+| B10 | Do outdated or minimized threads count toward conversation resolution? | outdated do; a thread whose root is minimized does too, though the twin can't minimize a review comment |
 | B11 | `delete_branch_on_merge` with a protected head branch | refused by name |
 | B12 | Does `enforce_admins` switch off the bypass list? | refused by name when both are set and it matters |
 | B13 | Does an App with `administration:write` bypass as an admin does? | refused by name when it matters |

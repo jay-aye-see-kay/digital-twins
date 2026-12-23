@@ -32,7 +32,7 @@ Not supported, and refused: an App merging, opening or editing a pull request, a
 | 10 | Everything reads the same over both REST versions and GraphQL, to each App and a member, and after a replay. An outsider finds nothing | — |
 
 - **Two Apps**, because one grant decides so much. `gate` can report but not decide: without `contents:write` its approval never counts, its request for changes is refused, and it can neither resolve a thread nor dismiss a review. A real App with `contents:write` can play both.
-- **The consumer decides what blocks.** GitHub's "require conversation resolution" isn't modelled, so an unresolved thread blocks only because this consumer fails its check.
+- **The consumer decides what blocks.** The rules here don't [require conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge), so an unresolved thread blocks only because this consumer fails its check.
 - **The merge is a person's.** Bob's is refused while the approval or the check is missing, and accepted when both are there.
 - **`/_twin` is used twice**: to give `main` its rules, one approval that a push dismisses and the check `gate` (an admin could `PUT` the same [over REST](domain-branch-protection.md#reading-and-writing-rules)), and to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
@@ -253,7 +253,7 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 
 **Dismissal.** By hand: supported with `contents:write` on both token and installation, on a base with no review rule, for its own review or another's (I: "anyone with write permissions" can dismiss). Refused with `contents:read` (U: the endpoint's grant is only `pull_requests:write`, but the domain asks for write) and on a base with a review rule, even one that requires no approval (U: the docs name administrators and people listed as able to dismiss, and don't say who the policy admits of Apps). A person dismisses a bot's verdict there by the rules for anyone's. Stale dismissal is not an App's write: a push does it to a bot's approval, counted or not, as to a person's (R for people, I). GitHub documents it as happening when the **diff** changes; the twin dismisses on any move of the head.
 
-**Not modelled at all**, so no case to refuse: code owner reviews, "approval of the most recent reviewable push", dismissal restrictions and required conversation resolution. `ReviewRule` has only a count and stale dismissal.
+**Not modelled at all**, so no case to refuse: code owner reviews, "approval of the most recent reviewable push" and dismissal restrictions ([build state](domain-branch-protection.md#build-state)).
 
 ### Inline comments and threads
 
@@ -279,7 +279,7 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 - **A push** that changes the line leaves the thread outdated, where it was made. It can still be answered, and resolved.
 - **Resolving moves nothing else**: not the pull request's `updatedAt`, and nothing REST reads. An edit of a comment leaves its thread resolved, and so does a reply (R for people that REST has no field; I for the rest).
 - A bot's inline comment ends nobody's review request. A person deletes it with write, resolves its thread by the rules for anyone's, and an admin's edit of it is refused by name, as of anyone's.
-- **"Blocking"** can only mean unresolved: required conversation resolution isn't modelled.
+- **"Blocking"** means unresolved, under a rule that [requires conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge). `TestConsumerAppHoldsMerge` holds a person's merge with an App's thread alone.
 
 ### Checks
 

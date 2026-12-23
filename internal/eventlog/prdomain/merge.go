@@ -60,11 +60,12 @@ func GitHubIdentity() gitmodel.Identity {
 // a pull request that isn't open (a merged one answers its first merge again
 // on GitHub, ErrAlreadyMerged) or is a draft; a SHA that isn't the head; a
 // conflict with the base, for everyone, an admin included; and the base
-// branch's review rule (reviewGate); then its checks rule, a required context
-// that hasn't passed and a strict rule's head without the base's tip (card
-// 145, mergeChecks). Who gets past each of those is WhoPasses. believed: the
-// draft check's place, the SHA check before the conflict, and the checks
-// after the reviews.
+// branch's review rule (reviewGate); then a review thread left unresolved
+// where its rule asks for them resolved (conversationsGate); then its checks
+// rule, a required context that hasn't passed and a strict rule's head without
+// the base's tip (card 145, mergeChecks). Who gets past each of those is
+// WhoPasses. believed: the draft check's place, the SHA check before the
+// conflict, and the order after the reviews.
 //
 // A merge never deletes the head branch itself. In a repository with
 // delete_branch_on_merge on, the merge's command handlers append the
@@ -153,6 +154,9 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := d.reviewGate(ev, a, pr, p.Repo); err != nil {
 		return err
 	}
+	if err := d.conversationsGate(ev, a, pr); err != nil {
+		return err
+	}
 	if err := d.mergeChecks(ev, a, pr); err != nil {
 		return err
 	}
@@ -212,6 +216,8 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
 	case errors.Is(err, ErrReviewRequired):
 		return http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.", true
+	case errors.Is(err, ErrConversationsOpen): // believed
+		return http.StatusMethodNotAllowed, MsgConversationsOpen, true
 	case errors.Is(err, ErrChecksRequired): // believed (card 145, C7)
 		if refusal, ok := errors.AsType[*requiredCheckError](err); ok {
 			return http.StatusMethodNotAllowed, refusal.message, true
