@@ -9,3 +9,5 @@ What it needs:
 - The answer: `{"message", "merge_type", "base_branch": "owner:branch"}`, each value from a capture.
 
 Record it first: a fork in the lab, the source moved ahead, the fork synced (a fast-forward), then again with nothing to do, then with a diverging commit on each side, then with a conflict.
+
+A fork's locked branch may still be synced when its rule has `allow_fork_syncing` (stored by card 174, with no effect until this exists); any other rule on it judges the sync as an update ([branch protection](../../docs/domain-branch-protection.md#what-a-rule-does-to-a-branch)).

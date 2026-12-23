@@ -39,8 +39,8 @@ const (
 	Later Status = "later" // not covered by this milestone, planned for a later one
 )
 
-// Milestones is how many there are (1 to 5); 0 means in no milestone yet.
-const Milestones = 5
+// Milestones is how many there are (1 to 6); 0 means in no milestone yet.
+const Milestones = 6
 
 // Name is a milestone's title, as milestones.md gives it.
 func Name(m int) string {
@@ -55,6 +55,8 @@ func Name(m int) string {
 		return "Pull requests"
 	case 5:
 		return "Checks and statuses"
+	case 6:
+		return "Branch protection"
 	}
 	return "Not in a milestone yet"
 }
