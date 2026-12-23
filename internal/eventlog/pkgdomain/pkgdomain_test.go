@@ -88,14 +88,15 @@ func TestPushRefusals(t *testing.T) {
 		p     pkgdomain.ContainerManifestPushed
 		want  []error
 	}{
-		"nobody":            {"zoe", good, []error{eventlog.ErrReference}},
-		"a member":          {"bob", good, []error{eventlog.ErrNotAllowed}},
-		"another user's":    {"alice", pkgtest.Image("carol/web", "", nil), []error{eventlog.ErrNotAllowed}},
-		"no such owner":     {"alice", pkgtest.Image("nobody/web", "", nil), []error{eventlog.ErrReference}},
-		"no owner":          {"alice", pkgtest.Image("web", "", nil), []error{eventlog.ErrInvalid}},
-		"capitals":          {"alice", pkgtest.Image("acme/Web", "", nil), []error{eventlog.ErrInvalid}},
-		"a bad tag":         {"alice", pkgtest.Image("acme/web", "a b", nil), []error{eventlog.ErrInvalid}},
-		"a layer not there": {"alice", pkgtest.Image("acme/web", "", nil, pkgtest.Large('x')), []error{eventlog.ErrReference, blob.ErrMissing}},
+		"nobody":                 {"zoe", good, []error{eventlog.ErrReference}},
+		"a member, on another's": {"bob", pkgtest.Image("acme/there", "2", nil), []error{eventlog.ErrNotAllowed}},
+		"a new one, no member":   {"carol", good, []error{eventlog.ErrNotAllowed}},
+		"another user's":         {"alice", pkgtest.Image("carol/web", "", nil), []error{eventlog.ErrNotAllowed}},
+		"no such owner":          {"alice", pkgtest.Image("nobody/web", "", nil), []error{eventlog.ErrReference}},
+		"no owner":               {"alice", pkgtest.Image("web", "", nil), []error{eventlog.ErrInvalid}},
+		"capitals":               {"alice", pkgtest.Image("acme/Web", "", nil), []error{eventlog.ErrInvalid}},
+		"a bad tag":              {"alice", pkgtest.Image("acme/web", "a b", nil), []error{eventlog.ErrInvalid}},
+		"a layer not there":      {"alice", pkgtest.Image("acme/web", "", nil, pkgtest.Large('x')), []error{eventlog.ErrReference, blob.ErrMissing}},
 		"schema 1": {"alice", with(func(p *pkgdomain.ContainerManifestPushed) {
 			p.MediaType = "application/vnd.docker.distribution.manifest.v1+json"
 		}), []error{eventlog.ErrInvalid, pkgdomain.ErrDeclined}},

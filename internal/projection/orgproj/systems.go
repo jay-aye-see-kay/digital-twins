@@ -111,7 +111,7 @@ func runPermissions(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
 }
 
 func insertPermissions(ctx context.Context, tx *sql.Tx, g *grants, repos []repoRow, acting []actingRow) (err error) {
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO repo_permissions (actor_id, repo_id, permission, rank) VALUES (?, ?, ?, ?)`)
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
@@ -122,11 +122,12 @@ func insertPermissions(ctx context.Context, tx *sql.Tx, g *grants, repos []repoR
 	}()
 	for _, r := range repos {
 		for _, a := range acting {
-			p := g.access(r, a).Permission()
+			acc := g.access(r, a)
+			p := acc.Permission()
 			if !p.AtLeast(orgdomain.Read) {
 				continue
 			}
-			if _, err := stmt.ExecContext(ctx, a.id, r.id, string(p), p.Rank()); err != nil {
+			if _, err := stmt.ExecContext(ctx, a.id, r.id, string(p), p.Rank(), string(acc.Granted())); err != nil {
 				return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 			}
 		}
@@ -137,7 +138,7 @@ func insertPermissions(ctx context.Context, tx *sql.Tx, g *grants, repos []repoR
 			if !p.AtLeast(orgdomain.Read) {
 				continue
 			}
-			if _, err := stmt.ExecContext(ctx, -t.id, r.id, string(p), p.Rank()); err != nil {
+			if _, err := stmt.ExecContext(ctx, -t.id, r.id, string(p), p.Rank(), string(p)); err != nil {
 				return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 			}
 		}

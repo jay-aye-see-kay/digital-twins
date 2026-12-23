@@ -32,6 +32,9 @@ func accessTables() []string {
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		permission TEXT NOT NULL CHECK (permission IN ('read', 'triage', 'write', 'maintain', 'admin')),
 		rank INTEGER NOT NULL,
+		-- orgdomain.Access.Granted: the permission without what a public
+		-- repository gives anyone, which a linked package inherits (pkgproj)
+		granted TEXT NOT NULL CHECK (granted IN ('none', 'read', 'triage', 'write', 'maintain', 'admin')),
 		PRIMARY KEY (actor_id, repo_id)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX repo_permissions_by_repo ON repo_permissions (repo_id, actor_id)`,

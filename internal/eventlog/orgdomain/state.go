@@ -526,13 +526,18 @@ func (d *Domain) CanReadOf(ev eventlog.Event, fullName string) bool {
 }
 
 func (d *Domain) effective(actor string, installation int64, r *repo) Permission {
+	return d.access(actor, installation, r).Permission()
+}
+
+// access is what the permission rule reads about the actor and the repository.
+func (d *Domain) access(actor string, installation int64, r *repo) Access {
 	a := Access{Public: r.visibility == Public}
 	if p, ok := r.collaborators[fold(actor)]; ok {
 		a.Direct = p
 	}
 	if !r.ownerIsOrg {
 		a.UserOwner = fold(actor) == fold(r.owner)
-		return a.Permission()
+		return a
 	}
 	o := d.orgs[fold(r.owner)]
 	m := o.members[fold(actor)]
@@ -541,7 +546,7 @@ func (d *Domain) effective(actor string, installation int64, r *repo) Permission
 	a.Base = o.BasePermission
 	a.Bot = d.botPermission(actor, installation, o, r)
 	a.Team = d.teamGrant(o, actor, r)
-	return a.Permission()
+	return a
 }
 
 // Access is everything the effective-permission rule reads about one actor and
@@ -599,6 +604,14 @@ func (a Access) Permission() Permission {
 	}
 	raise(a.Bot)
 	return best
+}
+
+// Granted is Permission without what the repository's visibility gives anyone:
+// what the actor has been given there. A package linked to a repository inherits
+// this (docs/packages.md), as a public repository's package may be private.
+func (a Access) Granted() Permission {
+	a.Public = false
+	return a.Permission()
 }
 
 // mayCreateRepos reports whether login can create a repository with the

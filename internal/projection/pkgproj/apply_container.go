@@ -78,14 +78,26 @@ func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	}
 	// The domain has refused a repository the label may not link to.
 	if source, ok := contents.SourceRepo(); ok {
-		repo := orgdomain.Fold(source)
-		if _, err := exec(ctx, tx, `UPDATE packages SET linked = 1, repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
-			WHERE id = `+packageIDOf+` AND linked = 0 AND EXISTS (SELECT 1 FROM repos WHERE full_name_key = ?)`,
-			slices.Concat([]any{repo}, id, []any{repo})...); err != nil {
-			return err
-		}
+		return linkPublished(ctx, tx, n, source)
 	}
 	return nil
+}
+
+// linkPublished links a package that never was to the repository its publish
+// names, if that is there, and gives it that repository's access, unless its
+// organisation turned that off or somebody has been given access already.
+func linkPublished(ctx context.Context, tx *sql.Tx, n pkgdomain.Name, source string) error {
+	settings, err := orgSettings(ctx, tx, n.Owner)
+	if err != nil {
+		return err
+	}
+	repo := orgdomain.Fold(source)
+	_, err = exec(ctx, tx, `UPDATE packages SET linked = 1, repo_id = (SELECT id FROM repos WHERE full_name_key = ?), inherits = ?
+			AND NOT EXISTS (SELECT 1 FROM package_user_grants g WHERE g.package_id = packages.id)
+			AND NOT EXISTS (SELECT 1 FROM package_team_grants g WHERE g.package_id = packages.id)
+		WHERE id = `+packageIDOf+` AND linked = 0 AND EXISTS (SELECT 1 FROM repos WHERE full_name_key = ?)`,
+		slices.Concat([]any{repo, settings.InheritAccess}, packageArgs(n), []any{repo})...)
+	return err
 }
 
 func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {

@@ -115,7 +115,10 @@ func repoSafe() []string {
 // groups: a package is no account's or repository's field, and its link to a
 // repository is the package's.
 func packageSafe() []string {
-	return []string{"container_manifest_pushed", "package_linked", "package_unlinked"}
+	return []string{
+		"container_manifest_pushed", "package_linked", "package_unlinked", "package_visibility_changed",
+		"package_access_granted", "package_access_removed", "package_inheritance_changed", "org_package_settings_changed",
+	}
 }
 
 // faultSafe are the harness's event types that change how the twin answers

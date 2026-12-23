@@ -20,15 +20,14 @@ import (
 // package: the two are the same answer. It is orgproj's.
 var ErrNotFound = orgproj.ErrNotFound
 
-// Visibility is a package's, which unlike a repository's in the twin may be
-// internal.
-type Visibility string
+// Visibility is a package's.
+type Visibility = pkgdomain.Visibility
 
 // Visibilities.
 const (
-	Public   Visibility = "public"
-	Private  Visibility = "private"
-	Internal Visibility = "internal"
+	Public   = pkgdomain.Public
+	Private  = pkgdomain.Private
+	Internal = pkgdomain.Internal
 )
 
 // Package is a package as a viewer sees it.
@@ -41,6 +40,8 @@ type Package struct {
 	// RepoID is the linked repository, nil for none. The viewer may not be able
 	// to read it: orgproj.Reader.RepoByID says.
 	RepoID *int64
+	// Inherits is whether the package's access is that repository's.
+	Inherits bool
 	// Versions is how many it has, tagged or not.
 	Versions int
 	// Publisher published it first.
@@ -90,23 +91,24 @@ type Blob struct {
 }
 
 // Reader reads the packages. Every method takes the viewer and answers for a
-// package they can't read as for one that doesn't exist, ErrNotFound. Who can is
-// decided in one place, packagesFrom and readable.
+// package they can't read as for one that doesn't exist, ErrNotFound: see
+// readable. A read made as the caller, with their credential in the context,
+// needs its scope or permission too (ErrScope, ErrIntegration), and what an
+// installation may read that nothing documents is pkgdomain.ErrDeclined. A
+// request asks Authorise first, which has the other actions.
 type Reader struct{ p *projection.Projection }
 
 // NewReader returns a reader of p, which must be bound to its log.
 func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 
 // packagesFrom is the packages p with their owners o and the viewer, one bind
-// argument: orgproj.AccessKey. readable keeps those the viewer can read. So far
-// that is their owner: the user, or an organisation's owners. An installation
-// token's key is no login, so it reads none. Card 203 has the other roles.
+// argument: orgproj.AccessKey. readable keeps those the viewer can read: a public
+// one, one they have a role on, or for an installation's token one that inherits
+// from a repository the token reaches (access.go).
 const (
 	packagesFrom = `FROM packages p JOIN actors o ON o.id = p.owner_id JOIN (SELECT ? AS key) viewer`
-	readable     = `((o.kind = 'User' AND o.login_key = viewer.key) OR EXISTS (
-		SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
-		WHERE m.org_id = p.owner_id AND m.role = 'admin' AND m.state = 'active' AND u.login_key = viewer.key))`
-	isPackage = `o.login_key = ? AND p.type = ? AND p.name = ?`
+	readable     = `(p.visibility = 'public' OR ` + userRole + ` IS NOT NULL OR (p.inherits AND ` + covered + `))`
+	isPackage    = `o.login_key = ? AND p.type = ? AND p.name = ?`
 )
 
 // PackageQuery is one page of a listing of packages, each filter "" for all.
@@ -123,15 +125,26 @@ func (r *Reader) Package(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name
 		return Package{}, err
 	}
 	if len(page.Items) == 0 {
-		return Package{}, fmt.Errorf("%w: %s package %s", ErrNotFound, n.Kind, n)
+		s, err := r.standing(ctx, v, n)
+		switch {
+		case err != nil:
+			return Package{}, err
+		case s.undecided:
+			return Package{}, unlinkedApp(n)
+		}
+		return Package{}, notFound(n)
 	}
 	return page.Items[0], nil
 }
 
 // Packages lists an account's packages that the viewer can read, in the order
 // they were first published (believed: GitHub doesn't document one). An account
-// that doesn't exist has none.
+// that doesn't exist has none. An installation's token gets no list, as only REST
+// has one and it takes none (ErrIntegration).
 func (r *Reader) Packages(ctx context.Context, v orgproj.Viewer, owner string, q PackageQuery) (projection.Paged[Package], error) {
+	if isBot(v) {
+		return projection.Paged[Package]{}, ErrIntegration
+	}
 	conds, args := []string{`o.login_key = ?`}, []any{orgdomain.Fold(owner)}
 	if q.Kind != "" {
 		conds, args = append(conds, `p.type = ?`), append(args, string(q.Kind))
@@ -143,8 +156,11 @@ func (r *Reader) Packages(ctx context.Context, v orgproj.Viewer, owner string, q
 }
 
 func (r *Reader) packages(ctx context.Context, v orgproj.Viewer, page projection.PageArgs, conds []string, args []any) (projection.Paged[Package], error) {
+	if err := mayRead(ctx, v); err != nil {
+		return projection.Paged[Package]{}, err
+	}
 	return paginate(ctx, r, projection.Spec[Package]{
-		Select: `p.id, p.type, p.name, p.visibility, p.repo_id, p.created_at, p.updated_at,
+		Select: `p.id, p.type, p.name, p.visibility, p.repo_id, p.repo_id IS NOT NULL AND p.inherits, p.created_at, p.updated_at,
 			(SELECT COUNT(*) FROM package_versions n WHERE n.package_id = p.id), ` + actorColumns("o") + `, ` + actorColumns("w"),
 		From:  packagesFrom + ` JOIN actors w ON w.id = p.publisher_id`,
 		Where: append([]string{readable}, conds...),
@@ -156,7 +172,7 @@ func (r *Reader) packages(ctx context.Context, v orgproj.Viewer, page projection
 				created, updated string
 				owner, publisher actor
 			)
-			if err := scan(slices.Concat([]any{&p.ID, &p.Kind, &p.Name, &p.Visibility, &p.RepoID, &created, &updated, &p.Versions}, owner.dest(), publisher.dest())...); err != nil {
+			if err := scan(slices.Concat([]any{&p.ID, &p.Kind, &p.Name, &p.Visibility, &p.RepoID, &p.Inherits, &created, &updated, &p.Versions}, owner.dest(), publisher.dest())...); err != nil {
 				return p, err
 			}
 			p.Owner, p.Publisher = owner.actor(), publisher.actor()
@@ -189,6 +205,9 @@ func (r *Reader) VersionByTag(ctx context.Context, v orgproj.Viewer, n pkgdomain
 }
 
 func (r *Reader) version(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, what, cond string, arg any) (Version, error) {
+	if _, err := r.Package(ctx, v, n); err != nil {
+		return Version{}, err
+	}
 	page, err := r.versions(ctx, v, n, projection.PageArgs{Size: 1}, cond, []any{arg})
 	if err != nil {
 		return Version{}, err

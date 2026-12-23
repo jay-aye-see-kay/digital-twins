@@ -150,6 +150,11 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeUserTwoFactorSet,
 			pkgdomain.TypePackageLinked,
 			pkgdomain.TypePackageUnlinked,
+			pkgdomain.TypePackageVisibilityChanged,
+			pkgdomain.TypePackageAccessGranted,
+			pkgdomain.TypePackageAccessRemoved,
+			pkgdomain.TypePackageInheritanceChanged,
+			pkgdomain.TypeOrgPackageSettingsChanged,
 		}},
 		{"the harness's own, nothing on GitHub", []eventlog.Type{
 			faultdomain.TypeFaultScripted,
