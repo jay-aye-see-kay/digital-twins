@@ -10,7 +10,7 @@ Milestone 2 (issues at 100%) is split into numbered `ready/` cards from 089 on, 
 
 Jack asked on 2026-12-09 for milestone 2 to be planned and implemented as far as this machine can, before the remaining captures are taken on the personal machine. As with card 056, this card's agent writes the milestone's cards into `ready/`. Card 047 (`docs/milestones-scope.md#milestone-2-issues`) says what's in scope: 65 REST operations, 563 GraphQL fields, 38 mutations; `docs/scope/` lists them. Card 050's recordings (61 of 65 REST operations in both versions, all 38 mutations) say what GitHub did; the rest of card 050 needs the test org.
 
-Milestone 1 is the model for how the work was split and built (cards 063 to 087): one write core, `writeGate` in both APIs, `orgdomain.RefusalOf`, `botWrites`/`mutationWrites`, accepted scopes and permissions, viewer-scoped SQL reads binding `AccessKey`, agreement read-back tests per write domain, `WriteEffects`, and "believed" labels for anything no capture shows. The twin already serves a pull request's issue facet (labels, milestones, assignees, comments, reactions, lock on pull requests); plain issues are a 404 (`issues-domain`, folded into card [089](../ready/089-issues-domain-shape.md)). Issues and pull requests share a number counter per repository.
+Milestone 1 is the model for how the work was split and built (cards 063 to 087): one write core, `writeGate` in both APIs, `orgdomain.RefusalOf`, `botWrites`/`mutationWrites`, accepted scopes and permissions, viewer-scoped SQL reads binding `AccessKey`, agreement read-back tests per write domain, `WriteEffects`, and "believed" labels for anything no capture shows. The twin already serves a pull request's issue facet (labels, milestones, assignees, comments, reactions, lock on pull requests); plain issues are a 404 (`issues-domain`, folded into card [089](089-issues-domain-shape.md)). Issues and pull requests share a number counter per repository.
 
 ## In scope
 
@@ -50,19 +50,19 @@ At planning (2026-12-09), milestone 2's block in `mise run fidelity` read:
 
 | Card | Scope | Depends on | Test org | Size |
 | --- | --- | --- | --- | --- |
-| [089](../ready/089-issues-domain-shape.md) | The domain shape: plain issues and the pull request facet as one model, one number counter, the nine existing reads serving plain issues, the write pattern's missing doc rows, the file layout for parallel cards | none | no | 2–2.5k |
-| [090](../ready/090-issue-types.md) | Issue types: 6 REST operations, 3 mutations, `IssueType` | none | for `createIssueType`'s permitted case, Apps | 1–1.5k |
-| [091](../ready/091-issue-lifecycle-rest.md) | `issues/create`, `update`, `lock`, `unlock`; the issue body; bumps | 089, 090 | for the other personas and Apps | 2k |
-| [092](../ready/092-issue-lifecycle-graphql.md) | 10 mutations (create to transfer and delete), `Issue`'s core fields, `Repository.issue`, the agreement entity | 089, 090 | for 3 permitted cases | 2k |
-| [093](../ready/093-issue-lists.md) | 3 REST lists and `list-for-repo` in full; 5 GraphQL connections; `sort=comments` | 091, 092 | for the other personas and Apps | 1.5k |
-| [094](../ready/094-issue-comments.md) | 5 REST operations, 7 mutations, `IssueComment`, edit history | 091, 092 | for minimize's permitted case | 2k |
-| [095](../ready/095-labels-and-milestones.md) | 14 REST operations, 6 mutations, milestone deletion and bumps | 091, 092 | for Apps | 1.5–2k |
-| [096](../ready/096-assignees-and-reactions.md) | 9 REST operations, 5 mutations, reaction and assignee fields | 091, 092 | for Apps | 1.5k |
-| [097](../ready/097-sub-issues-dependencies-pins.md) | 9 REST operations, 7 mutations, the summaries, pinned issues | 091, 092 | for `list-dependencies-blocking` in `2026-03-10` | 1.5–2k |
-| [098](../ready/098-issue-label-search.md) | 2 REST searches, `Query.search` for issues, the search delay | 093, 095 | no | 1k |
-| [099](../ready/099-issue-events-rest.md) | The issue events table and 4 REST operations | 090, 092, 094, 095, 096, 097 | for events other actors cause | 2k |
-| [100](../ready/100-issue-timeline-graphql.md) | `timelineItems` and its 38 item types | 099 | for field-by-field reads | 2k |
-| [101](../ready/101-remaining-issue-fields.md) | The remaining `Issue` fields: `viewerCan*`, subscriptions, participants | 093, 094, 095, 096, 097 | for field-by-field reads | 1–1.5k |
+| [089](089-issues-domain-shape.md) | The domain shape: plain issues and the pull request facet as one model, one number counter, the nine existing reads serving plain issues, the write pattern's missing doc rows, the file layout for parallel cards | none | no | 2–2.5k |
+| [090](090-issue-types.md) | Issue types: 6 REST operations, 3 mutations, `IssueType` | none | for `createIssueType`'s permitted case, Apps | 1–1.5k |
+| [091](091-issue-lifecycle-rest.md) | `issues/create`, `update`, `lock`, `unlock`; the issue body; bumps | 089, 090 | for the other personas and Apps | 2k |
+| [092](092-issue-lifecycle-graphql.md) | 10 mutations (create to transfer and delete), `Issue`'s core fields, `Repository.issue`, the agreement entity | 089, 090 | for 3 permitted cases | 2k |
+| [093](093-issue-lists.md) | 3 REST lists and `list-for-repo` in full; 5 GraphQL connections; `sort=comments` | 091, 092 | for the other personas and Apps | 1.5k |
+| [094](094-issue-comments.md) | 5 REST operations, 7 mutations, `IssueComment`, edit history | 091, 092 | for minimize's permitted case | 2k |
+| [095](095-labels-and-milestones.md) | 14 REST operations, 6 mutations, milestone deletion and bumps | 091, 092 | for Apps | 1.5–2k |
+| [096](096-assignees-and-reactions.md) | 9 REST operations, 5 mutations, reaction and assignee fields | 091, 092 | for Apps | 1.5k |
+| [097](097-sub-issues-dependencies-pins.md) | 9 REST operations, 7 mutations, the summaries, pinned issues | 091, 092 | for `list-dependencies-blocking` in `2026-03-10` | 1.5–2k |
+| [098](098-issue-label-search.md) | 2 REST searches, `Query.search` for issues, the search delay | 093, 095 | no | 1k |
+| [099](099-issue-events-rest.md) | The issue events table and 4 REST operations | 090, 092, 094, 095, 096, 097 | for events other actors cause | 2k |
+| [100](100-issue-timeline-graphql.md) | `timelineItems` and its 38 item types | 099 | for field-by-field reads | 2k |
+| [101](101-remaining-issue-fields.md) | The remaining `Issue` fields: `viewerCan*`, subscriptions, participants | 093, 094, 095, 096, 097 | for field-by-field reads | 1–1.5k |
 | [102](../done/102-milestone-two-capture-ready.md) | Card 050's remaining captures scripted and dry-run, a runbook | 099, 101 | no | under 1k |
 | [103](../ready/103-milestone-two-check.md) | Check MET; remove `causeM2`; update milestones.md | all, plus 046 and 050 | yes | small |
 

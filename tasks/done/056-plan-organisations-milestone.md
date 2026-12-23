@@ -54,17 +54,17 @@ The 114 unimplemented REST operations are split exactly across 064 to 081, and t
 | [070](../done/070-teams-model-reads.md) | Teams: events, permissions through teams, 11 reads | 063 | to confirm non-empty |
 | [071](071-search-users-repos.md) | Search users and repositories | 068, 069 | no |
 | [072](../done/072-repository-create-delete.md) | First writes: create and delete repositories; the write helpers | 063 | for `2026-03-10` and the unrecorded ones |
-| [073](../ready/073-settings-writes.md) | Repository and organisation settings writes, 6 mutations | 066, 072 | yes, to record |
+| [073](073-settings-writes.md) | Repository and organisation settings writes, 6 mutations | 066, 072 | yes, to record |
 | [074](../done/074-topics.md) | Topics | 072 | yes, to record the write |
-| [075](../ready/075-collaborator-writes.md) | Collaborator and repository invitation writes | 072 | for 2 operations and `2026-03-10` |
+| [075](075-collaborator-writes.md) | Collaborator and repository invitation writes | 072 | for 2 operations and `2026-03-10` |
 | [076](../done/076-membership-writes.md) | Membership and invitation writes, the invitation rate limit | 065, 075 | yes (the 50/24 h limit) |
-| [077](../ready/077-teams-writes.md) | Team writes, 2 mutations | 070, 072 | yes, to record |
-| [078](../ready/078-blocks.md) | Blocks, reads and writes | 072 | yes, for the writes |
-| [079](../ready/079-social-writes.md) | Star, watch and follow writes, 7 mutations | 068, 069, 072 | yes, to record |
-| [080](../ready/080-profile-writes.md) | Profile, key, social account, email-visibility and status writes | 067, 068, 072 | yes, to record |
+| [077](077-teams-writes.md) | Team writes, 2 mutations | 070, 072 | yes, to record |
+| [078](078-blocks.md) | Blocks, reads and writes | 072 | yes, for the writes |
+| [079](079-social-writes.md) | Star, watch and follow writes, 7 mutations | 068, 069, 072 | yes, to record |
+| [080](080-profile-writes.md) | Profile, key, social account, email-visibility and status writes | 067, 068, 072 | yes, to record |
 | [081](../done/081-apps.md) | Apps: JWTs, installation tokens, permissions, 10 operations | 072 | yes, for recordings (needs 048) |
 | [082](082-repository-graphql-fields.md) | Remaining `Repository` GraphQL fields | 066, 069, 074 | no |
-| [083](../ready/083-account-graphql-fields.md) | Remaining `Organization`, `User`, `Query` GraphQL fields | 065, 067, 068, 070, 080, 081 | no |
+| [083](083-account-graphql-fields.md) | Remaining `Organization`, `User`, `Query` GraphQL fields | 065, 067, 068, 070, 080, 081 | no |
 | [084](../ready/084-milestone-one-check.md) | Check MET; update milestones.md | all, plus 048 and 049 | yes |
 
 The backlog cards were folded in and deleted, with references updated outside `done/`:

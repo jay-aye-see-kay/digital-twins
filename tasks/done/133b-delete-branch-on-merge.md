@@ -27,7 +27,7 @@ Card 133 models the merge methods and the commit title and message settings; `de
 
 - **Refused by name**, appending nothing:
   - a head branch another open pull request also heads (`MergeDeletesSharedHead`, unrecorded);
-  - a head branch another pull request is based on (`MergeRetargets`). GitHub retargets those, which is new card [133c](../ready/133c-merge-retargets-stacked.md), and card 131 now depends on it.
+  - a head branch another pull request is based on (`MergeRetargets`). GitHub retargets those, which is new card [133c](133c-merge-retargets-stacked.md), and card 131 now depends on it.
 - **Tests:**
   - REST, merge-async and GraphQL handler tests;
   - a unit table for `MergeDeletion`;
