@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -32,7 +33,8 @@ import (
 )
 
 // maxBody caps a request body (a GraphQL query, or the JSONL of
-// POST /_twin/events). Far above anything a consumer sends.
+// POST /_twin/events). Far above anything a consumer sends. A blob, which is
+// streamed and not held, has no cap.
 const maxBody = 32 << 20
 
 // Option configures New.
@@ -96,7 +98,9 @@ func gitOr(dir string, git, next http.Handler) http.Handler {
 
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		if !strings.HasPrefix(r.URL.Path, blobPath) {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		}
 		next.ServeHTTP(w, r)
 	})
 }

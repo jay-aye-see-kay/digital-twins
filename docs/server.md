@@ -18,6 +18,7 @@
 | `-random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup |
 | `-webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
 | `-git-dir` | `GITHUB_TWIN_GIT_DIR` | a temporary directory, removed on exit | Where the bare repositories that [git clones](git.md) are served from are written; made if need be and kept when given |
+| `-blob-dir` | `GITHUB_TWIN_BLOB_DIR` | a temporary directory, removed on exit | Where the [blobs](packages.md#the-blob-store) that are too large for the event log are; made if need be and kept when given. Twins can share one |
 
 A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
 
@@ -78,6 +79,7 @@ flowchart TD
     gx --> gq["graphql: authenticate, then the field gate"]
     rx --> rt["rest: route table, authenticate, version, handler"]
     ctl --> tw
+    ctl <-->|"blobs: streamed, no lock"| bl[("blob.Store")]
     ctl -->|"deliver: no lock held"| app["the App's webhook"]
     git --> tw
     gq --> tw
@@ -86,6 +88,7 @@ flowchart TD
 ```
 
 - `internal/twin` assembles the log, clock, projection and random source, and owns the lock.
+- `internal/blob` is the bytes the log names by digest, in files beside it ([packages](packages.md#the-blob-store)).
 - `internal/server` is the HTTP surface: routing, the `exclusive` wrapper, the control plane.
 - `internal/github/gitserve` serves git's smart HTTP endpoints ([git](git.md)).
 - `internal/github/auth` turns credentials into a viewer for both APIs.
@@ -100,6 +103,7 @@ flowchart TD
 - **Nothing holds it over the network.** `POST /_twin/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
 - **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Twin.changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
 - **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `changes` between looks. It doesn't poll.
+- **Blobs are streamed without it.** `GET` and `PUT /_twin/blobs/{digest}` use the [blob store](packages.md#the-blob-store), which is files and no state of the twin's, and never take the mutex: a blob can be 10 GB.
 - The response is buffered while the lock is held and written to the client after it is released, so a slow client can't hold the twin.
 
 The alternative, one goroutine owning the twin and serving requests over a channel, would make the rule structural, but handlers would have to be written as messages. A mutex lets a handler read the twin directly, and running requests one at a time is what a deterministic simulation wants anyway at test scale. The cost is that a slow handler delays everyone; if that matters, the answer is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` run many goroutines against the twin and fail under `go test -race` if any part is touched outside the lock.
@@ -236,8 +240,11 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET /_twin/webhooks` | The deliveries Apps' webhooks are owed, each with its request, or why the twin can't make it, and what the App answered ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/wait` | Answer once every delivery is settled, or an event of a type has come: `{"settled": true}` or `{"until": {"type", "after"}}`, with `timeout` in real seconds. 408 if it passes, 409 if a blocked delivery means it never settles ([webhooks](webhooks.md#driving-it)) |
+| `GET /_twin/blobs` | `{"blobs": [{"digest", "size", "inline"}]}`: each [blob](packages.md#the-blob-store) the log names, once, in the log's order. One that isn't `inline` has to be moved beside `GET /_twin/events` |
+| `GET /_twin/blobs/{digest}` | A stored blob's bytes, or a `Range` of them, whether or not the log names it. 404 if it isn't there |
+| `PUT /_twin/blobs/{digest}` | Store the body, of any size: 201 `{"digest", "size"}`. 422 if it isn't the digest's, 400 for a digest that isn't `sha256:` and lowercase hex |
 
-`POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time, 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB, 500 for a twin fault.
+`POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time, 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB (a blob has no limit), 500 for a twin fault.
 
 ## When the twin breaks
 
@@ -247,7 +254,7 @@ If the projection fails on an event, the log is broken for good (`eventlog.ErrBr
 
 - **The binary is `github-twin`**, flags with environment fallbacks. The environment is a convenience for containers; every flag is documented above.
 - **One mutex**, over a goroutine that owns the twin (above), and never held while the twin calls an App.
-- **Tokens are `token_issued` events** in the organisation domain, not a side table or flag, so they replay, can be future-dated, can be issued mid-run, and a log is the whole fixture. The alternative, a `-tokens` flag or file, would be state outside the log.
+- **Tokens are `token_issued` events** in the organisation domain, not a side table or flag, so they replay, can be future-dated, can be issued mid-run, and a log is the whole fixture. The alternative, a `-tokens` flag or file, would be state outside the log, which only [blobs](packages.md#the-blob-store) are.
 - **The default clock start comes from the seed**, so a seed is fully visible unless the harness asks otherwise. A fixed default would silently schedule a seed dated after it.
 - **A broken twin answers 500, not 503**, so a consumer's retry logic doesn't treat it as a transient fault and hide it.
 - **Authentication is by the credential, before the version and before the body**, in the order GitHub does it (table above).

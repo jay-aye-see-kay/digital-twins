@@ -40,7 +40,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 
 **Determinism**
 
-- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log.
+- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log, and the [blobs they name by digest](docs/packages.md#the-blob-store).
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
 **Writes.** A write endpoint is a command handler: check the caller's permission, validate against the projection, append an event stamped with the clock's now, apply it, answer from the projection ([how](docs/event-log.md#writes)). Seeded and API-created events are the same event.
@@ -111,7 +111,7 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 | --- | --- |
 | Deterministic simulation | Single writer, ticks, all nondeterminism injected |
 | Simulated clock, time compression | Twin time is controlled by the harness, not the wall clock |
-| Seed and replay | Any run reproduces exactly from seed + event log |
+| Seed and replay | Any run reproduces exactly from seed + event log (+ the [blobs](docs/packages.md#the-blob-store) it names) |
 | Fault injection (BUGGIFY-style) | Scripted faults via the control plane |
 | Invariants, test oracle | Properties that must always hold; how we know it's right |
 | Fidelity test | A scenario verified against real GitHub, replayed against the twin |
@@ -184,7 +184,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane
 - [webhooks](docs/webhooks.md): deliveries to an App
-- [packages](docs/packages.md): the package registries and the blob store (designed, not built)
+- [packages](docs/packages.md): the package registries (designed, not built) and the blob store
 - [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
 - [base-world](docs/base-world.md): the world and stories
 - [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field
