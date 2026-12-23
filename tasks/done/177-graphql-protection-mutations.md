@@ -67,5 +67,5 @@ No expectation was removed or loosened, and no seed, fixture, recording, declara
 
 **For later cards**
 
-- [175](../ready/175-push-restriction-lists.md): `restrictsPushes`, `pushActorIds` and `blocksCreations` already make the rule's `Pushers` and `BlockCreations`; taking the lines off `unbuilt` serves them. `restrictsPushes: true` alone is an empty list, not nil. `restrictsPushes: false` drops the list and leaves `blocksCreations` as it is, so what that reads back as is 175's to decide. Its rows in `TestRuleRefusals` go, and get one in `TestCreateRuleInputs`.
+- [175](175-push-restriction-lists.md): `restrictsPushes`, `pushActorIds` and `blocksCreations` already make the rule's `Pushers` and `BlockCreations`; taking the lines off `unbuilt` serves them. `restrictsPushes: true` alone is an empty list, not nil. `restrictsPushes: false` drops the list and leaves `blocksCreations` as it is, so what that reads back as is 175's to decide. Its rows in `TestRuleRefusals` go, and get one in `TestCreateRuleInputs`.
 - [179](../ready/179-strict-review-rules.md): the same for `requiresCodeOwnerReviews`, `requireLastPushApproval`, `restrictsReviewDismissals` and `reviewDismissalActorIds`.

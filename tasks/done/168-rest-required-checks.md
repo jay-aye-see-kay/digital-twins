@@ -62,6 +62,6 @@ The past-week rule for the settings page. Reports from an unexpected App (`Requi
 
 - [172](172-app-gate-protection.md): an App that is to be pinned must have run its check in the repository before the admin adds it, within 7 days. Added before, it is any source's until a `PUT` or `PATCH` names it again, or gives `app_id`. `app_review_gate_workflow_test.go` still says branch protection isn't served.
 - [177](177-graphql-protection-mutations.md): call `PinChecks` for a check without an `appId`, and answer `ErrPinUnsettled` as `NOT_IMPLEMENTED`; its text names the check and says why.
-- [175](../ready/175-push-restriction-lists.md): `contextsFrom` reads the same two body shapes the `teams`, `users` and `apps` lists take, and `writeContexts` is the shape of their add, set and remove.
+- [175](175-push-restriction-lists.md): `contextsFrom` reads the same two body shapes the `teams`, `users` and `apps` lists take, and `writeContexts` is the shape of their add, set and remove.
 - [164](164-scope-branch-protection.md) and [167](167-rest-branch-protection.md) link this card in `ready/`.
 - [The capture list](../backlog/capture-branch-protection.md) has the bot's status and B25 now.
