@@ -325,8 +325,6 @@ func TestProtectionUnbuilt(t *testing.T) {
 	before := f.get(world.Owner, main).Raw
 	for _, c := range []struct{ body, names string }{
 		{putWith(`"required_linear_history":true`), "linear_history"},
-		{putWith(`"allow_force_pushes":true`), "force_pushes"},
-		{putWith(`"allow_deletions":true`), "deletions"},
 		{putWith(`"block_creations":true`), "block_creations"},
 		{putWith(`"lock_branch":true`), "lock"},
 		{putWith(`"allow_fork_syncing":true`), "fork_syncing"},

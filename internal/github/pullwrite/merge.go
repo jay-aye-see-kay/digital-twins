@@ -274,20 +274,21 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 // handlers append both.
 //
 // Believed, from GitHub's docs ("Managing the automatic deletion of
-// branches") and not captured: the actor is the merger; a head in a fork,
-// the default branch and a branch with a review rule (protected) are not
-// deleted, and the merge goes ahead. An open pull request based on the head
-// branch is retargeted onto this one's base by the deletion itself, which
-// the domain decides (prdomain.HeadRefDeleted, card 133c): a retarget it
-// can't make is refused as MergeRetargetUnmodelled. Not implemented, as
-// GitHub's answer isn't known: a head branch another open pull request also
-// heads (whether GitHub deletes it from under that one, closing it, or keeps
-// it).
+// branches") and not captured: the actor is the merger; a head in a fork and
+// the default branch are not deleted, and the merge goes ahead. An open pull
+// request based on the head branch is retargeted onto this one's base by the
+// deletion itself, which the domain decides (prdomain.HeadRefDeleted, card
+// 133c): a retarget it can't make is refused as MergeRetargetUnmodelled. Not
+// implemented, as GitHub's answer isn't known: a head branch whose rule
+// doesn't allow deletions (B11), and one another open pull request also heads
+// (whether GitHub deletes it from under that one, closing it, or keeps it).
 func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
 	switch {
 	case !p.Repository.Settings.DeleteBranchOnMerge, p.IsCrossRepository, p.HeadDeleted,
-		p.HeadBranch == p.Repository.DefaultBranch, use.Protected:
+		p.HeadBranch == p.Repository.DefaultBranch:
 		return nil, nil
+	case use.Undeletable:
+		return nil, &reviewwrite.Unsupported{What: MergeDeletesProtectedHead, Unrecorded: true}
 	case use.OtherHeads > 0:
 		return nil, &reviewwrite.Unsupported{What: MergeDeletesSharedHead, Unrecorded: true}
 	}
@@ -317,14 +318,16 @@ func mergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 }
 
 // What a merge that deletes its head branch (MergeDeletion) refuses by name:
-// a head branch another open pull request also heads, before appending, and
-// the deletion's retarget of an open pull request based on the head branch
-// that the domain can't make (prdomain.ErrRefUnmodelled on the
-// head_ref_deleted: it has no commits the new base lacks, another open pull
-// request from its head is already into the new base, or a stale-approval
-// rule might dismiss its approval), GitHub's automatic_base_change_failed,
-// whose effects aren't known.
+// before appending, a head branch that its protection rule keeps from
+// deletion, or that another open pull request also heads; and the deletion's
+// retarget of an open pull request based on the head branch that the domain
+// can't make (prdomain.ErrRefUnmodelled on the head_ref_deleted: it has no
+// commits the new base lacks, another open pull request from its head is
+// already into the new base, or a stale-approval rule might dismiss its
+// approval), GitHub's automatic_base_change_failed, whose effects aren't
+// known.
 const (
-	MergeDeletesSharedHead  = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
-	MergeRetargetUnmodelled = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
+	MergeDeletesProtectedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch a protection rule keeps from deletion"
+	MergeDeletesSharedHead    = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
+	MergeRetargetUnmodelled   = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 )

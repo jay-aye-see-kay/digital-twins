@@ -23,11 +23,11 @@ import (
 // with main, and main wants two approvals and a check. acme/api deletes head
 // branches on merge and allows no rebase; #16 shares #15's head, and #17 is
 // based on it and can't move onto main, where #18 already joins its head.
-const laddered = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
+const laddered = `{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"elsewhere","from":"main","commits":[{"message":"Elsewhere","files":[{"path":"e.txt","content":"e\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"ladder","from":"main","commits":[{"message":"Shout two","files":[{"path":"words.txt","content":"one\nTWO\nthree\n"},{"path":"l.txt","content":"l\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"stacked","from":"ladder","commits":[{"message":"On top","files":[{"path":"s.txt","content":"s\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
+{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Ladder","base":"main","head":"ladder"}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Sibling","base":"elsewhere","head":"ladder"}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stacked","base":"ladder","head":"stacked"}}

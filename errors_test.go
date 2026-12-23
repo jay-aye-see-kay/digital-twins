@@ -23,6 +23,7 @@ func TestNoCustomErrorTypes(t *testing.T) {
 	// errors.Is; err113 enforces that side.
 	allowed := map[string]string{
 		"internal/eventlog/prdomain/gate.go:requiredCheckError": "wraps ErrChecksRequired and carries the blocking message across the append boundary without re-reading changing state",
+		"internal/eventlog/prdomain/update.go:protectedError":   "wraps ErrBranchProtected and carries what the rule refused the change for, as requiredCheckError does",
 	}
 
 	fset := token.NewFileSet()

@@ -268,7 +268,7 @@ func TestUpdateCheckSuitePreferencesGraphQL(t *testing.T) {
 	}
 	push := func(file string) int {
 		t.Helper()
-		f.append(fmt.Sprintf(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add %s","files":[{"path":%q,"content":"x"}]}]}}`, file, file))
+		f.append(fmt.Sprintf(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add %s","files":[{"path":%q,"content":"x"}]}]}}`, file, file))
 		r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { target { ... on Commit { checkSuites(first: 5) { totalCount } } } } } }`)
 		return int(num(lookup(r.Data, "repository", "ref", "target", "checkSuites", "totalCount")))
 	}

@@ -246,7 +246,7 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 // commit and its Location. Captured: a head already in the base is a 204
 // with nothing made, a head that isn't there a 404, without write a 403
 // that asks for admin, and a conflict a 409. A missing base's message is
-// believed.
+// believed. A merge the base's rule refuses is refused by name.
 func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -259,13 +259,12 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 	failed := func(err error, status int, msg string) refusalCase {
 		return refusalCase{err: err, answer: func() error { return x.fail(status, msg) }}
 	}
-	cases := []refusalCase{
-		{err: prdomain.ErrRefUnmodelled, answer: func() error { return x.notImplemented("a merge into a protected branch") }},
-		{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
+	cases := append(x.protectedMerge("a merge into a branch"),
+		refusalCase{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
 		failed(prdomain.ErrBaseMissing, http.StatusNotFound, msgBaseMissing),
 		failed(prdomain.ErrHeadMissing, http.StatusNotFound, msgHeadMissing),
 		failed(prdomain.ErrBranchConflict, http.StatusConflict, msgMergeConflict),
-	}
+	)
 	err = s.command(x, v, prdomain.BranchesMerged{Repo: r.FullName(), Base: req.Base, Head: req.Head, CommitMessage: req.CommitMessage.Value}, refusals{
 		cases:      cases,
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },

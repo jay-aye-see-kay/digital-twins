@@ -175,7 +175,12 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 	rf.cases = []refusalCase{
 		{err: prdomain.ErrNothingToMerge, answer: ni("updating a head branch already up to date with its base")},
 		{err: prdomain.ErrBranchConflict, answer: ni("updating a head branch that conflicts with its base")},
-		{err: prdomain.ErrRefUnmodelled, answer: ni("updating a head branch under a review rule")},
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return ni("updating a head branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")()
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
+		}},
 	}
 	if err := m.r.command(ctx, "Mutation."+field, pullwrite.UpdateBranchMerge(p), rf); err != nil {
 		return nil, err

@@ -12,8 +12,8 @@ func TestGitExtrasReads(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	lib := strings.Repeat("a", 40)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"},{"path":".gitmodules","content":"[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = https://github.com/acme/lib.git\n\tbranch = main\n[submodule \"gone\"]\n\tpath = vendor/gone\n\turl = ../gone.git\n"},{"path":"vendor/lib","mode":"160000","content":"` + lib + `"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Shout two\n\non-behalf-of: @acme <ops@acme.example>","files":[{"path":"notes.txt","content":"one\nTWO\nthree\nfour\n"}]}]}}
+	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","author":{"name":"alice","email":"4+alice@users.noreply.github.com"},"files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"},{"path":".gitmodules","content":"[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = https://github.com/acme/lib.git\n\tbranch = main\n[submodule \"gone\"]\n\tpath = vendor/gone\n\turl = ../gone.git\n"},{"path":"vendor/lib","mode":"160000","content":"` + lib + `"}]}]}}
+{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Shout two\n\non-behalf-of: @acme <ops@acme.example>","author":{"name":"alice","email":"4+alice@users.noreply.github.com"},"files":[{"path":"notes.txt","content":"one\nTWO\nthree\nfour\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"side","from":"main","commits":[{"message":"One\n\nCo-authored-by: Sam <sam@example.com>","files":[{"path":"a.txt","content":"a\n"}]},{"message":"Two","files":[{"path":"b.txt","content":"b\n"}]}]}}`)
 	const repo = `repository(owner: "acme", name: "api")`
 	hist := arr(obj(obj(obj(obj(f.ask("dana", `{ `+repo+` { object(expression: "main") { ... on Commit { history(first: 2) { nodes { oid } } } } } }`).Data)["repository"])["object"])["history"])["nodes"])

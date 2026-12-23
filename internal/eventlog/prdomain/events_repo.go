@@ -443,7 +443,7 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if p.SHA != "" {
-		if err := p.checkPushed(d, a); err != nil {
+		if err := p.checkPushed(d, ev, a); err != nil {
 			return err
 		}
 		return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
@@ -463,10 +463,21 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if err := checkCommits(p.Commits); err != nil {
 		return err
 	}
-	if _, err := d.git(a.rs).PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At)); err != nil {
-		return planError(err)
+	if err := d.checkPush(ev, a, p, id); err != nil {
+		return err
 	}
 	return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+}
+
+// checkPush checks that a push of commits, by the account with the ID, can be
+// made on its branch, then that the branch's rule lets it.
+func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int64) error {
+	store := d.git(a.rs)
+	commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At))
+	if err != nil {
+		return planError(err)
+	}
+	return d.checkUpdate(ev, a, store, p.Branch, commits[len(commits)-1].SHA, commits...)
 }
 
 // checkPushTime is what any push to a repository must meet: not before GitHub

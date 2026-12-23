@@ -174,7 +174,7 @@ A refused merge is REST's 405 (D spec: "Method Not Allowed if merge cannot be pe
 - **Signatures** (D _about_): the pull request's own commits are checked even for a squash. The twin has no signature it can verify, so an unsigned commit blocks and a commit carrying a signature is refused by name.
 - **Stale approvals** are dismissed when the head moves, as today. GitHub goes by the diff (D _about_), so a push that leaves the diff alone, or a base that brings the change in, would differ (B9).
 - **Dismissing a review** takes write (D _about_). With dismissers named, it takes admin or being on the list, as a user, a team's member or an App (D spec); anyone else is refused by name, as no document gives the status (B24). Whether `enforce_admins` takes the admins' right away is B24 too. An App on an unrestricted base needs `contents:write`, as a person needs write (I).
-- **Deleting the head branch** with the merge (`delete_branch_on_merge`) when a rule protects the head branch from deletion: refused by name (B11).
+- **Deleting the head branch** with the merge (`delete_branch_on_merge`) when a rule protects the head branch from deletion: the merge is refused by name (B11). A rule that allows deletions lets it go.
 - **`viewerCanMergeAsAdmin`** is false under "admins included".
 
 ## Who gets past
@@ -197,13 +197,12 @@ Three different exemptions. Each lifts only what its row says (T _BloodHound_, w
 - An admin on the bypass list, under a rule that includes admins, is a listed writer there: B12.
 - **A merge state is nobody's own**: `BLOCKED` for an admin and a bypasser too (C `merge-gate` for an admin).
 - `merge-async` without `bypass_rules`, by someone who would get past the unmet rule, is refused by name.
-- **A commit over the contents APIs** by someone who gets past the pull request goes through where the rule requires no checks. Anyone the rule holds, an included admin too, is refused by name until [173](../tasks/ready/173-protected-branch-updates.md).
 
 **An App** is a writer here when its installation has `contents:write`, and gets past only by being listed. Is one that also has `administration:write` an admin? For push restrictions, yes (the quote above says "people and apps"). For the first row the docs say only "people with admin permissions", so where that would decide it, a merge, a push or an API write is refused by name (B13). Where nothing blocks the App, or admins are included, it is served as a writer.
 
 ## What a rule does to a branch
 
-Every way of moving a protected branch other than a merge of a pull request is an **update**, a **creation** or a **deletion**, judged by one pure function that returns all violations in order. The words are the same everywhere; each door wraps them its own way.
+Every way of moving a protected branch other than a merge of a pull request is an **update**, a **creation** or a **deletion**, judged by one pure function that returns all violations in order, `prdomain.Violations` ([update.go](../internal/eventlog/prdomain/update.go)). The words are the same everywhere; each door wraps them its own way.
 
 | Violation | When | Words |
 | --- | --- | --- |
@@ -217,8 +216,11 @@ Every way of moving a protected branch other than a merge of a pull request is a
 | Deletion | not allowed | `Cannot delete this branch` (C `git-rest` 258) |
 
 - Several violations are one message, joined by a space (C `git-rest` 257: `Changes must be made through a pull request. Cannot force-push to this branch`). Only that pair is captured; the order of the rest is the table's (I, B7).
+- **To whom.** Each violation is asked of [who gets past](#who-gets-past), so a bypasser needs no pull request but is held by the checks, which the rule then names to them alone. Where that isn't known (B12, B13) the change is refused by name, whatever else is wrong with it.
+- **The checks** are those reported on the new tip. A commit the write itself makes (contents, `createCommitOnBranch`, a merge of branches) has none, so a required check always holds it: `Required status check "ci" is expected.` (I).
+- **What comes first** (I): what is wrong with the request (a file's `sha`, a branch that isn't there, a move that isn't a fast-forward without `force`, a conflict) is answered before the rule is asked, since GitHub asks it when the ref moves. A deletion is the other way round: a branch that can't be deleted says so before what deleting it would do to a pull request. Deleting the default branch stays refused by name, protected or not ([refs](domain-git.md#refs)).
 - **Creating** a branch a pattern matches is checked only against `block_creations` with push restrictions (T _BloodHound_, five cases; D _rules_ for signatures). Everything else starts once it exists.
-- **A push that lands an approved pull request.** Pushing a pull request's head, or its merge, to the base is accepted when the pull request meets the rule, and marks it merged (D _troubleshooting_, _merges_). An update under "pull request required" whose new commits hold an open pull request's head into this branch is refused by name (B14), not told to open one.
+- **A push that lands an approved pull request.** Pushing a pull request's head, or its merge, to the base is accepted when the pull request meets the rule, and marks it merged (D _troubleshooting_, _merges_). An update under "pull request required" whose new commits hold an open pull request's head into this branch is refused by name (B14), not told to open one, unless the person needs none.
 
 The doors:
 
@@ -227,8 +229,10 @@ The doors:
 | `PATCH /git/refs/…`, `DELETE /git/refs/…` | 422, the words, `documentation_url` `https://docs.github.com/articles/about-protected-branches` (C `git-rest` 255 to 258, 582 to 585) |
 | `PUT /contents/…` | 409 `Could not create file: Changes must be made through a pull request.` (C `git-rest` 259); `Could not update file: …` and `Could not delete file: …` (W) |
 | GraphQL's `updateRef`, `updateRefs`, `deleteRef`, `createCommitOnBranch`, `mergeBranch` | `UNPROCESSABLE` with the words (I) |
-| `POST /merges`, `PUT /pulls/{n}/update-branch` onto a protected head, a creation refused over `POST /git/refs` | refused by name (B15): the outcome is documented, no status is |
+| `POST /merges`; `PUT /pulls/{n}/update-branch` and `updatePullRequestBranch` onto a protected head; a creation refused over `POST /git/refs` | made when nothing is violated, else refused by name with the violations (B15): the outcome is documented, no status is |
 | `git push` | see below |
+
+Of these an App's token may only update a pull request's branch ([App writers](app-writers.md#merges)), and is held as a person is (I). The fields that say beforehand ask the same function: `viewerCanEditFiles`, `viewerCanUpdateBranch` and `viewerCanDeleteHeadRef` ([GraphQL](graphql-pull-requests.md#what-the-viewer-can-do)).
 
 **`git push`** (D _troubleshooting_, _about_): the client sees, once per refused ref,
 
@@ -362,7 +366,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list, at the merge ([who gets past](#who-gets-past)); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. `git push` is held to the rule, but the client reads the twin's own error, not GitHub's GH006 lines.
 
 | Card | Builds |
 | --- | --- |
@@ -373,7 +377,7 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [170](../tasks/done/170-conversation-resolution-gate.md) | **Built**: conversations, at the merge |
 | [171](../tasks/done/171-app-pull-merges.md) | **Built**: an App merging, and updating a branch |
 | [172](../tasks/done/172-app-gate-protection.md) | **Built**: [the review gate](app-writers.md#a-review-gate) on GitHub's own API |
-| [173](../tasks/ready/173-protected-branch-updates.md) | updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
+| [173](../tasks/done/173-protected-branch-updates.md) | **Built**: updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
 | [174](../tasks/ready/174-protected-git-pushes.md) | `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
 | [176](../tasks/ready/176-graphql-protection-reads.md), [177](../tasks/ready/177-graphql-protection-mutations.md) | GraphQL |

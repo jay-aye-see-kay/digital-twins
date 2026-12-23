@@ -241,6 +241,7 @@ func TestBranchRenameOntoDeletedNameWithRule(t *testing.T) {
 			if tc.sourceRule {
 				api.RequireChecks(from, false, prdomain.RequiredCheck{Context: "test"})
 			}
+			tc.targetRule.Deletions = !tc.clear // so the name can go
 			api.Protect(to, tc.targetRule)
 			if tc.clear {
 				api.RequireChecks(to, false)

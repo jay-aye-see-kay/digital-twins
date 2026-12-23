@@ -242,7 +242,9 @@ var errWrittenMissing = errors.New("a written ref is missing")
 // GitUpdateRef is PATCH /repos/{owner}/{repo}/git/refs/{ref}: 200 with the
 // ref. The same SHA again is 200 and appends nothing (captured: 194, and no
 // capture read pushed_at after it); a move that isn't a fast-forward needs
-// force (captured, on a branch, the default one included).
+// force (captured, on a branch, the default one included). A move or a
+// deletion the branch's rule refuses is a 422 with its words (captured: 255
+// to 258).
 func (s *service) GitUpdateRef(ctx context.Context, req *oas.GitUpdateRefReq, params oas.GitUpdateRefParams) (oas.GitUpdateRefRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.refRepo(ctx, x, v, params.Owner, params.Repo)
@@ -270,11 +272,11 @@ func (s *service) GitUpdateRef(ctx context.Context, req *oas.GitUpdateRefReq, pa
 		return func() error { return x.fail(http.StatusUnprocessableEntity, msg) }
 	}
 	err = s.command(x, v, prdomain.RefUpdated{Repo: r.FullName(), Ref: full, SHA: req.Sha, Force: req.Force.Or(false)}, refusals{
-		cases: []refusalCase{
+		cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""),
 			x.refUnmodelled(),
-			{err: prdomain.ErrNotFastForward, answer: failed(msgNotFastForward)},
-			{err: prdomain.ErrNotCommit, answer: failed(msgObjectNotCommit)},
-		},
+			refusalCase{err: prdomain.ErrNotFastForward, answer: failed(msgNotFastForward)},
+			refusalCase{err: prdomain.ErrNotCommit, answer: failed(msgObjectNotCommit)},
+		),
 		notAllowed: x.notFound,
 		invalid:    x.unrecorded("a ref update it refuses"),
 		reference:  failed(msgObjectMissing),
@@ -312,7 +314,7 @@ func (s *service) GitDeleteRef(ctx context.Context, params oas.GitDeleteRefParam
 		return nil, fmt.Errorf("ref delete: %w", err)
 	}
 	err = s.command(x, v, p, refusals{
-		cases:      []refusalCase{x.refUnmodelled()},
+		cases:      append(x.protectedChange(http.StatusUnprocessableEntity, ""), x.refUnmodelled()),
 		notAllowed: x.notFound,
 		reference:  missing,
 	})

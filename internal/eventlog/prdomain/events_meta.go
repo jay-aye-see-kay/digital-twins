@@ -233,6 +233,9 @@ func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
 	if pr.head == a.info.DefaultBranch {
 		return fmt.Errorf("%w: %q is the default branch", eventlog.ErrNotAllowed, pr.head)
 	}
+	if err := d.checkDeletion(ev, a, pr.head); err != nil {
+		return err
+	}
 	// The head branch of a merged pull request deleted moves every open
 	// pull request based on it onto the merged one's base (card 133c,
 	// believed: GitHub's docs, "Managing the automatic deletion of
