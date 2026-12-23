@@ -73,6 +73,6 @@ The ten steps and their names are as they were. What changed in them:
 
 **For later cards:**
 
-- [192](../ready/192-example-reviewer-app.md): `gateRule` is the rule as a `PUT` body, and `protectsMain` finds the App's ID as an owner would. The consumer's acts are each a method (`startRun`, `completes`, `marks`, `approves`, `startsThread`, `settlesThread`, `merges`), apart from what the steps assert. With an App that both approves and leaves a thread, a person must dismiss the approval before anyone changes the base.
+- [192](192-example-reviewer-app.md): `gateRule` is the rule as a `PUT` body, and `protectsMain` finds the App's ID as an owner would. The consumer's acts are each a method (`startRun`, `completes`, `marks`, `approves`, `startsThread`, `settlesThread`, `merges`), apart from what the steps assert. With an App that both approves and leaves a thread, a person must dismiss the approval before anyone changes the base.
 - [176](176-graphql-protection-reads.md) and [177](../ready/177-graphql-protection-mutations.md): `graphRule` can read the conversations setting, and `ruleRefusals` can try the mutations.
 - 164, 168, 170 and 171 link this card in `ready/`.

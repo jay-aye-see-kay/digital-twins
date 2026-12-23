@@ -67,5 +67,5 @@ An App's installation token merges a pull request and updates its branch, over b
 **For later cards:**
 
 - [172](172-app-gate-protection.md): `mender` merges with what it has. `TestAppMergesPull` sets the rule by the owner's `PUT` and is close to step 9. A branch update by an App moves the head, so it dismisses stale approvals and needs a new check run: update first.
-- [192](../ready/192-example-reviewer-app.md): give the App `contents:write`, and not `administration:write`, or its merge past an unmet rule is refused by name. A merge that isn't ready is 405 (REST) or `UNPROCESSABLE`, with the first block's words; without the grant 403 or `FORBIDDEN`. None of this card's tests covers the webhooks an App's own merge sends.
+- [192](192-example-reviewer-app.md): give the App `contents:write`, and not `administration:write`, or its merge past an unmet rule is refused by name. A merge that isn't ready is 405 (REST) or `UNPROCESSABLE`, with the first block's words; without the grant 403 or `FORBIDDEN`. None of this card's tests covers the webhooks an App's own merge sends.
 - 150, 162, 164, 169 and 170 link this card in `ready/`.

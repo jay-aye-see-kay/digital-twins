@@ -44,7 +44,7 @@ No GitHub calls: the lab's admin is flagged and an appeal is open, so every lab 
 
 ## Outcome
 
-[Webhooks](../../docs/webhooks.md) is the design, and cards [180](180-scope-webhooks-milestone.md) to [192](../ready/192-example-reviewer-app.md) build it. No code changed, and nothing is served or captured yet: all of it is believed.
+[Webhooks](../../docs/webhooks.md) is the design, and cards [180](180-scope-webhooks-milestone.md) to [192](192-example-reviewer-app.md) build it. No code changed, and nothing is served or captured yet: all of it is believed.
 
 **Decided.** An outbox derived from the log, with payloads rendered and frozen in the tick of their cause; one delivery in flight at a time with the twin unlocked, so a handler can call the API; each attempt's outcome an event. Loading a log never calls anyone. The harness drives sending on a manual or step clock, and the twin on a wall clock. GitHub never retries by itself, so neither does the twin.
 

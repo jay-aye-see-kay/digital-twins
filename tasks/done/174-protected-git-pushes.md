@@ -68,5 +68,5 @@ No seed, fixture, recording or event type changed.
 **For later cards**
 
 - [175](../ready/175-push-restriction-lists.md): what a change goes against is a list, `BranchChange.against`; the restricted violation goes after the lock, and a creation returns nothing there today. A push then prints it with no change to `gitserve`. At a merge, `ruleGates` is the order.
-- [192](../ready/192-example-reviewer-app.md): an App with `contents:write` can push with its installation token, so its bypass attempt reads the lines above (`TestConsumerPushIsProtected` does it with `mender`). Over the REST and GraphQL contents and refs writes an App is still refused by name first.
+- [192](192-example-reviewer-app.md): an App with `contents:write` can push with its installation token, so its bypass attempt reads the lines above (`TestConsumerPushIsProtected` does it with `mender`). Over the REST and GraphQL contents and refs writes an App is still refused by name first.
 - 164 and 173 link this card in `ready/`.
