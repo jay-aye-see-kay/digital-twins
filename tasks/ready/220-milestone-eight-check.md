@@ -20,3 +20,4 @@ What the design gives to another card.
 
 ## Done when
 
+- [ ] Each shortfall of milestone 8 in `mise run fidelity` is listed with its owner.

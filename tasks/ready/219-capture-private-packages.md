@@ -22,3 +22,5 @@ What the design gives to another card.
 
 ## Done when
 
+- [ ] Every open question of the design that 218 could not settle says captured, with the scenario and step, or says why it still can't be asked.
+- [ ] The lab holds no package the run made.
