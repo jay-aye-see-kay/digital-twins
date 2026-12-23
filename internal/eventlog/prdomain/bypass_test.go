@@ -117,19 +117,20 @@ func TestMergePastProtection(t *testing.T) {
 	reviews := prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, Bypassers: listed}}
 	checks := prdomain.ProtectionRule{Checks: checking("build").Checks, Reviews: &prdomain.ReviewRule{Bypassers: listed}}
 	strict := prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Strict: true}, Reviews: &prdomain.ReviewRule{Bypassers: listed}}
+	threads := prdomain.ProtectionRule{Conversations: true, Reviews: &prdomain.ReviewRule{Bypassers: listed}}
 	unknown := prdomain.ErrProtectionUnmodelled
 	for _, c := range []struct {
-		actor                                string
-		reviews, checks, behind              error
-		enforcedReviews, enforced, enforcedB error
+		actor                                           string
+		reviews, threads, checks, behind                error
+		enforcedReviews, enforcedT, enforced, enforcedB error
 	}{
-		{"bob", prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind, prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"alice", nil, nil, nil, prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"carol", nil, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"dave", nil, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"helper[bot]", nil, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"other[bot]", prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind, prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind},
-		{"ruler[bot]", unknown, unknown, unknown, prdomain.ErrReviewRequired, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"bob", prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind, prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"alice", nil, nil, nil, nil, prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"carol", nil, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"dave", nil, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"helper[bot]", nil, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind, unknown, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"other[bot]", prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind, prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
+		{"ruler[bot]", unknown, unknown, unknown, unknown, prdomain.ErrReviewRequired, prdomain.ErrConversationsOpen, prdomain.ErrChecksRequired, prdomain.ErrBehind},
 	} {
 		for _, k := range []struct {
 			name           string
@@ -137,12 +138,14 @@ func TestMergePastProtection(t *testing.T) {
 			want, enforced error
 		}{
 			{"reviews", reviews, c.reviews, c.enforcedReviews},
+			{"an open thread", threads, c.threads, c.enforcedT},
 			{"checks", checks, c.checks, c.enforced},
 			{"behind", strict, c.behind, c.enforcedB},
 		} {
 			for enforce, want := range map[bool]error{false: k.want, true: k.enforced} {
 				w := passing(t)
 				w.Repo(ship).By("alice").Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
+				w.Repo(ship).PR(1).By("other[bot]").ReviewComment("", story.Inline("a.txt", 1, "Why?")) // an App's thread
 				rule := k.rule
 				rule.EnforceAdmins = enforce
 				w.Do("alice", protect(ship, "main", rule))

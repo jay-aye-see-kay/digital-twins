@@ -138,8 +138,10 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
 //     checks_gate: the base branch's checks rule's verdict on the head
-//     (gate.go, card 145), after a status, a run, a rule, a branch move
-//     and the pull request events the test merge follows.
+//     (gate.go, card 145), and whether its rule holds a merge for an
+//     unresolved review thread (card 170), after a status, a run, a rule, a
+//     branch move, a thread's changes and the pull request events the test
+//     merge follows.
 //  9. deleted_labels: removes a label label_deleted marked, after the
 //     updated_at system has bumped the pull requests that carried it.
 //  10. issue_types_cleared: an organisation's issue type deleted

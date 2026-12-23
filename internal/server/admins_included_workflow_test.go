@@ -77,6 +77,15 @@ func openBlocked(author, admin lifecycleClient, head, base string) string {
 	return pull
 }
 
+// asksInline starts a review thread on a file the pull request adds, by the
+// client, and is the thread's node ID.
+func asksInline(c lifecycleClient, pull, path string) string {
+	c.t.Helper()
+	head := asObject(c.object(c.do(http.MethodGet, pull, ""), http.StatusOK)["head"])["sha"]
+	made := c.object(c.do(http.MethodPost, pull+"/comments", fmt.Sprintf(`{"commit_id":%q,"path":%q,"line":1,"body":"Why?"}`, head, path)), http.StatusCreated)
+	return threadNode(c.t, commentID{node: fmt.Sprint(made["node_id"])})
+}
+
 func mergesNow(c lifecycleClient, pull string) {
 	c.t.Helper()
 	if merged := c.object(c.do(http.MethodPut, pull+"/merge", `{}`), http.StatusOK); merged["merged"] != true {
@@ -106,33 +115,36 @@ type passer struct {
 // The answers a merge may get.
 const (
 	heldByReviews = oneMissing
+	heldByThread  = "All comments must be resolved."
 	heldByChecks  = `Required status check "ci/build" is expected.`
 	unknownBypass = "not implemented: branch protection: getting past a rule by its bypass list with admins included (enforce_admins) (reviews)"
 	adminAsync    = "not implemented: GitHub's answer to an admin's asynchronous merge past an unmet review rule without bypass_rules"
 	bypasserAsync = "not implemented: GitHub's answer to a bypasser's asynchronous merge past an unmet review rule without bypass_rules"
 	checksAsync   = "not implemented: GitHub's answer to an admin's asynchronous merge past an unmet checks rule without bypass_rules"
+	threadAsync   = "not implemented: GitHub's answer to an admin's asynchronous merge past an unresolved review thread without bypass_rules"
+	threadFails   = "not implemented: GitHub's answer to an asynchronous merge the background run would fail (an unresolved review thread the base branch's rule asks to be resolved)"
 	failsAsync    = "not implemented: GitHub's answer to an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)"
 )
 
-// TestWhoMergesPastARule: each kind of person at a merge held by missing
-// approvals, and by a missing check, over both APIs and asynchronously. The
-// list names bob and the team engineering: alice is in it, and mia is in its
-// child, platform. An App can't merge yet (card 171), so its rows are the
-// domain's (TestMergePastProtection).
-func TestWhoMergesPastARule(t *testing.T) {
-	t.Parallel()
+// heldMerge is a rule that holds a pull request, and who meets it.
+type heldMerge struct {
+	block, reviews, checks string
+	conversations          bool
+	people                 []passer
+}
+
+// heldMerges are the rules of TestWhoMergesPastARule. The list names bob and
+// the team engineering: alice is in it, and mia is in its child, platform.
+func heldMerges() []heldMerge {
 	const listed = `"bypass_pull_request_allowances":{"users":["bob"],"teams":["engineering"]}`
 	const reviews, checks = `{"required_approving_review_count":1%s}`, `{"strict":false,"contexts":["ci/build"]}`
-	for _, b := range []struct {
-		block, reviews, checks string
-		people                 []passer
-	}{
-		{"reviews, nobody listed", fmt.Sprintf(reviews, ""), "null", []passer{
+	return []heldMerge{
+		{"reviews, nobody listed", fmt.Sprintf(reviews, ""), "null", false, []passer{
 			{"a writer", world.Bob, false, heldByReviews, false, failsAsync},
 			{"an admin", world.Owner, false, "", true, adminAsync},
 			{"an admin, included", world.Owner, true, heldByReviews, false, failsAsync},
 		}},
-		{"reviews", fmt.Sprintf(reviews, ","+listed), "null", []passer{
+		{"reviews", fmt.Sprintf(reviews, ","+listed), "null", false, []passer{
 			{"a listed user", world.Bob, false, "", false, bypasserAsync},
 			{"a team's member", world.Alice, false, "", false, bypasserAsync},
 			{"a child team's member", world.Mia, false, "", false, bypasserAsync},
@@ -140,19 +152,33 @@ func TestWhoMergesPastARule(t *testing.T) {
 			// Owen made the team, so he is in it.
 			{"an admin in the team, included", world.Owner, true, unknownBypass, false, unknownBypass},
 		}},
-		{"checks", `{"required_approving_review_count":0,` + listed + `}`, checks, []passer{
+		{"conversations", `{"required_approving_review_count":0,` + listed + `}`, "null", true, []passer{
+			{"a listed user", world.Bob, false, heldByThread, false, threadFails},
+			{"an admin", world.Owner, false, "", true, threadAsync},
+			{"an admin, included", world.Owner, true, heldByThread, false, threadFails},
+		}},
+		{"checks", `{"required_approving_review_count":0,` + listed + `}`, checks, false, []passer{
 			{"a listed user", world.Bob, false, heldByChecks, false, failsAsync},
 			{"an admin", world.Owner, false, "", true, checksAsync},
 			{"an admin, included", world.Owner, true, heldByChecks, false, failsAsync},
 		}},
-	} {
+	}
+}
+
+// TestWhoMergesPastARule: each kind of person at a merge held by missing
+// approvals, by a review thread left unresolved, and by a missing check, over
+// both APIs and asynchronously. An App can't merge yet (card 171), so its
+// rows are the domain's (TestMergePastProtection).
+func TestWhoMergesPastARule(t *testing.T) {
+	t.Parallel()
+	for _, b := range heldMerges() {
 		for _, p := range b.people {
 			t.Run(b.block+"/"+p.name, func(t *testing.T) {
 				t.Parallel()
 				c, tw := newLifecycleTwin(t)
 				owner, who := c, c
 				owner.token, who.token = world.Token(world.Owner), world.Token(p.login)
-				rule := fmt.Sprintf(`{"required_status_checks":%s,"enforce_admins":%t,"required_pull_request_reviews":%s,"restrictions":null}`, b.checks, p.enforced, b.reviews)
+				rule := fmt.Sprintf(`{"required_status_checks":%s,"enforce_admins":%t,"required_pull_request_reviews":%s,"restrictions":null,"required_conversation_resolution":%t}`, b.checks, p.enforced, b.reviews, b.conversations)
 				owner.object(owner.do(http.MethodPut, apiProtection, rule), http.StatusOK)
 				for i, merge := range []func(id, pull string) string{
 					func(_, pull string) string { return restMerge(who, pull+"/merge") },
@@ -162,6 +188,8 @@ func TestWhoMergesPastARule(t *testing.T) {
 					newHead(c, head)
 					made := c.object(c.do(http.MethodPost, "/repos/acme/api/pulls", fmt.Sprintf(`{"title":"Change","head":%q,"base":"main"}`, head)), http.StatusCreated)
 					id := fmt.Sprint(made["node_id"])
+					// Alice's own thread, which only the rule that asks minds.
+					asksInline(c, linkPath(c, made), head+".txt")
 					p.isTold(who, id)
 					if got := restMerge(who, linkPath(c, made)+"/merge-async"); got != p.async {
 						t.Errorf("merge-async: %q, want %q", got, p.async)

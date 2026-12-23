@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -43,7 +44,7 @@ func registry() []contract {
 		{"Gate on a commit's statuses", "TestConsumerGatesOnCommitStatus", "https://docs.github.com/en/rest/commits/statuses", "Statuses posted by a writer on two contexts, read as REST's combined state and newest-first history and GraphQL's Commit.status; believed, no capture; not an App's token, required contexts or check runs."},
 		{"Gate a pull request merge on required checks", "TestConsumerGatesMergeOnChecks", "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging", "A writer polls REST on the current head; required status and App check failures and pending reports refuse merges over both APIs. Missing checks, optional failure and strict freshness are exercised; believed, not captured (C7). Not auto-merge, a merge queue or admin bypass."},
 		{"Read a wildcard protection rule", "TestConsumerReadsAWildcardRule", "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule", "One seeded rule on release/*, made before the branch: which branches it protects and the review it holds a merge for, over both APIs. Believed, not captured. Not writing the rule over an API, or its other settings."},
-		{"Protect a branch over REST", "TestConsumerProtectsABranch", "https://docs.github.com/en/rest/branches/branch-protection#update-branch-protection", "An admin's PUT of one approval and one check on main, held against a writer's merge until both pass, then DELETE and a 404. The PUT and DELETE of a review rule are captured; the check, the refusals' order and the 404's words are believed. Not a private repository, an App's token, or a setting the twin refuses by name (restrictions, conversations and the rest)."},
+		{"Protect a branch over REST", "TestConsumerProtectsABranch", "https://docs.github.com/en/rest/branches/branch-protection#update-branch-protection", "An admin's PUT of one approval and one check on main, held against a writer's merge until both pass, then DELETE and a 404. The PUT and DELETE of a review rule are captured; the check, the refusals' order and the 404's words are believed. Not a private repository, an App's token, or a setting the twin refuses by name (restrictions, signatures and the rest)."},
 		{"Require an App's own check", "TestConsumerRequiresItsOwnCheck", "https://docs.github.com/en/rest/branches/branch-protection#add-status-check-contexts", "An admin adds a check one App reports to a protected branch's contexts, which pins it to that App; another App's check of the name doesn't unblock the merge, and the first App's does. One required before any run takes any App's. Believed, not captured. Not a name two Apps report, one last run over 7 days ago or one only a bot's status has, which are refused by name."},
 		{"Include admins in a branch's rule", "TestConsumerCannotBypassWithAdminsIncluded", "https://docs.github.com/en/rest/branches/branch-protection#set-admin-branch-protection", "An owner merges past a missing approval, turns enforce_admins on and is refused with a writer's 405; a user and a team's member on another branch's bypass_pull_request_allowances merge without approval. The admin's merge and the 405 are captured; the rest is believed. Not an App on the list (Apps can't merge yet), a direct push, or a bypasser under enforce_admins, refused by name."},
 		{"Read an App's check runs", "TestConsumerReadsAppCheckRuns", "https://docs.github.com/en/rest/checks/runs", "Two runs on a PR head, their status transitions, appended annotations, ref filters and a user's refused write; believed, no capture."},
@@ -87,7 +88,7 @@ func registry() []contract {
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, append(webhookDeliveries(), reviewGate()...)...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -100,6 +101,16 @@ func webhookDeliveries() []contract {
 		{"Webhook to a target that isn't allowed", "TestDeliveriesThatFail/blocked", "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks", "A twin guarantee, not GitHub's: loopback only unless the harness allows more, and nothing recorded."},
 		{"Webhook to an App that hangs", "TestAHungDelivery", "https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks", "The harness gives up and the delivery is owed again; GitHub's 10 second timeout is not simulated here. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
 		{"App told of a pull request's life", "TestPullRequestWebhooks", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request", "Opened, pushed to by git, REST and GraphQL, edited, reviewers asked, labelled, closed, reopened and merged: each delivery's pull request is what the installation's token reads then. Believed, no capture. On a step clock, through the control plane's deliver; an automatic retarget, assignees, milestones and locks are withheld."},
+	}
+}
+
+// resolvedConversations are a branch rule that requires conversations resolved
+// (docs/domain-branch-protection.md#what-a-rule-does-to-a-merge).
+func resolvedConversations() []contract {
+	const source = "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-conversation-resolution-before-merging"
+	return []contract{
+		{"Resolve conversations to merge", "TestConsumerResolvesToMerge", source, "An admin's PUT of one approval and required_conversation_resolution on main; an approved pull request is BLOCKED and its merge refused over both APIs while either of two threads is unresolved, and merges once both are resolved over GraphQL. Believed, not captured, and the refusal's words are a guess. Not a minimized comment."},
+		{"Hold a merge with an App's thread", "TestConsumerAppHoldsMerge", source, "An App's inline comment alone holds a person's merge under required_conversation_resolution, also once a push outdates it, until the App resolves it. Believed, not captured: whether an outdated thread counts isn't documented (B10). A person merges, not the App."},
 	}
 }
 
@@ -118,7 +129,7 @@ func reviewGate() []contract {
 		{"Review gate: review with an inline comment", "TestAppReviewGate/reviews-with-a-comment", docs + "rest/pulls/reviews#create-a-review-for-a-pull-request", "A COMMENT review with pull_requests:write; it decides nothing." + believed},
 		{"Review gate: approve and complete the check", "TestAppReviewGate/approves-and-completes-the-check", docs + "repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging", "An approval counts by its installation's contents:write: GitHub's docs don't mention Apps, so this is inferred. The merges tried are a person's." + believed},
 		{"Review gate: return after a push", "TestAppReviewGate/sees-a-push", docs + "repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging", "A real git push after the tokens expire: the check stays on the old commit, the thread is outdated, and a stale-approval rule dismisses both approvals. The twin dismisses on any push, GitHub's docs say on one that changes the diff." + believed},
-		{"Review gate: block the new head", "TestAppReviewGate/blocks-the-new-head", docs + "rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Blocking is the consumer's own rule, reported by its check: required conversation resolution isn't modelled." + believed},
+		{"Review gate: block the new head", "TestAppReviewGate/blocks-the-new-head", docs + "rest/pulls/comments#create-a-review-comment-for-a-pull-request", "Blocking is the consumer's own rule, reported by its check: required conversation resolution isn't asked for by its rules." + believed},
 		{"Review gate: follow a new base", "TestAppReviewGate/sees-a-new-base", docs + "pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-base-branch-of-a-pull-request", "A person changes the base while no approval stands: the head, checks and threads stay, the diff changes." + believed},
 		{"Review gate: resolve, approve and merge", "TestAppReviewGate/resolves-and-approves", docs + "graphql/reference/mutations#resolvereviewthread", "An App resolves only a thread it started, with contents:write (inferred, GraphQL only). A person merges." + believed},
 		{"Review gate: read the same to everyone", "TestAppReviewGate/reads-the-same-to-everyone", docs + "rest/pulls/pulls#get-a-pull-request", "Both REST versions and GraphQL, to two Apps and a member, and after a replay; an outsider gets a 404. Agreement is not independent evidence." + believed},

@@ -580,6 +580,9 @@ type PullInfo struct {
 	// whether the head contains the base branch's tip (card 145).
 	ChecksGate string
 	BaseInHead bool
+	// ConversationsOpen is whether the conversations block holds a merge
+	// (conversations.go).
+	ConversationsOpen bool
 }
 
 // Pull returns what the index says of pull request number in a repository.
@@ -607,6 +610,7 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 	// waits, which doesn't change the kind (RunGateState).
 	info.ChecksGate = d.checksGate(rs, pr, time.Time{}).GateKind()
 	info.BaseInHead = d.baseInHead(rs, pr)
+	info.ConversationsOpen = rs.conversationsOpen(pr)
 	return info, true
 }
 

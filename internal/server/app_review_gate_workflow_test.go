@@ -87,8 +87,8 @@ type reviewGate struct {
 func nitIn(diff string) int     { return addedLine(diff, "price.go", ">= 10") }
 func blockerIn(diff string) int { return addedLine(diff, "price.go", "TODO") }
 
-// blocked says whether a thread mender started is unresolved. GitHub's
-// "require conversation resolution" isn't modelled, so nothing but this
+// blocked says whether a thread mender started is unresolved. The
+// rules here don't require conversation resolution, so nothing but this
 // consumer's check makes a thread block.
 func blocked(threads []threadRead) bool {
 	return slices.ContainsFunc(threads, func(th threadRead) bool {

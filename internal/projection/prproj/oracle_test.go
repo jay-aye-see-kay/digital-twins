@@ -292,6 +292,10 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 			w.t.Fatalf("step %d (%s): %s#%d %s: projection %q, domain %q", step, ev.Type(), repo, number, f.what, f.got, f.want)
 		}
 	}
+	// The conversations block's verdict (card 170), likewise.
+	if got := value(`p.conversations_open`); want.State == prdomain.Open && got != flag(want.ConversationsOpen) {
+		w.t.Fatalf("step %d (%s): %s#%d conversations open: projection %s, domain %v", step, ev.Type(), repo, number, got, want.ConversationsOpen)
+	}
 	// The merge gate's conflict check is the mergeable system's test merge,
 	// while the pull request is open (a closed one keeps its last).
 	if want.State == prdomain.Open {

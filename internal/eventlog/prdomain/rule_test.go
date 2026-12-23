@@ -109,7 +109,6 @@ func TestUnbuiltProtectionSettings(t *testing.T) {
 	bob := &prdomain.ActorList{Users: []string{"bob"}}
 	review := func(r prdomain.ReviewRule) prdomain.ProtectionRule { return prdomain.ProtectionRule{Reviews: &r} }
 	for name, rule := range map[string]prdomain.ProtectionRule{
-		"conversations":       {Conversations: true},
 		"signatures":          {Signatures: true},
 		"linear_history":      {LinearHistory: true},
 		"lock":                {Lock: true},
