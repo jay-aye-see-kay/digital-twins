@@ -15,3 +15,14 @@ func (d *Domain) CheckRulesetModel(repo string, r Ruleset) error {
 	}
 	return d.checkRulesetModel(info, r, nil)
 }
+
+// GatesUnder asks a merge's gates with these layers on the base, which no event
+// can put there yet.
+func (d *Domain) GatesUnder(ev eventlog.Event, layers []Layer) error {
+	p, _ := ev.Payload.(PRMerged)
+	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
+	if err != nil {
+		return err
+	}
+	return d.ruleGates(ev, a, pr, layers, p)
+}

@@ -251,7 +251,7 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	// Whether a base change dismisses approvals under a rule that dismisses
 	// stale ones isn't documented or captured, so the case is refused rather
 	// than guessed (card 132).
-	if a.rs.reviewRule(pr.base).DismissStale || a.rs.reviewRule(*p.Base).DismissStale {
+	if AsksOf(d.layers(a.rs, pr.base)).DismissStale || AsksOf(d.layers(a.rs, *p.Base)).DismissStale {
 		for _, r := range pr.reviews {
 			if r.state == Approved && !r.dismissed {
 				return fmt.Errorf("%w: %w: #%d has an approval a stale-approval rule might dismiss", eventlog.ErrInvalid, ErrBaseChangeUnmodelled, p.Number)

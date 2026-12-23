@@ -97,7 +97,12 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 		return "", "", viewerNI(ctx, "for a viewer who can't merge it")
 	case p.State != prdomain.Open:
 		return "", "", viewerNI(ctx, "on a pull request that isn't open")
-	case !prdomain.MethodAllowed(p.Repository.Settings, method):
+	}
+	_, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return "", "", fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
+	}
+	if !prdomain.MethodAllowed(p.Repository.Settings, layers, method) {
 		return "", "", viewerNI(ctx, "for a merge method the repository doesn't allow")
 	}
 	br, err := pr.mergeBranches(ctx, k)
@@ -170,8 +175,8 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	// known (B15).
 	store := br.Store.Clone()
 	store.Add(merged)
-	switch may, err := pr.headRuleLets(ctx, k, func(r prdomain.ProtectionRule) prdomain.BranchChange {
-		return prdomain.NewCommit(r).Brings(store, p.HeadSHA, merged.SHA)
+	switch may, err := pr.headRuleLets(ctx, k, func(layers []prdomain.Layer) prdomain.BranchChange {
+		return prdomain.NewCommit(layers).Brings(store, p.HeadSHA, merged.SHA)
 	}); {
 	case err != nil:
 		return false, err
@@ -187,18 +192,15 @@ func (pr pullRequestResolver) maySetHead(ctx context.Context, k pullStanding) (b
 	return pr.headRuleLets(ctx, k, prdomain.NewCommit)
 }
 
-// headRuleLets is whether the head branch's rule lets the viewer make a
+// headRuleLets is whether the head branch's layers let the viewer make a
 // change to it (prdomain.Violations). Not implemented where whether they get
 // past the rule isn't known.
-func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, change func(prdomain.ProtectionRule) prdomain.BranchChange) (bool, error) {
-	by, rule, on, err := pr.r.pulls.RuleFor(ctx, k.v, k.p.Repository, k.p.HeadBranch)
+func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, change func([]prdomain.Layer) prdomain.BranchChange) (bool, error) {
+	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, k.p.Repository, k.p.HeadBranch)
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", k.p.HeadBranch, err)
 	}
-	if !on {
-		return true, nil
-	}
-	held, err := prdomain.Violations(by, rule, change(rule))
+	held, err := prdomain.Violations(by, layers, change(layers))
 	if err != nil {
 		return false, viewerNI(ctx, "for a head branch: "+prdomain.ProtectionCase(err))
 	}
@@ -238,19 +240,19 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if !br.Protected[p.BaseBranch] {
 		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
 	}
-	by, rule, _, err := pr.r.pulls.RuleFor(ctx, k.v, p.Repository, p.BaseBranch)
+	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
-	passes := prdomain.WhoPasses(by, rule, prdomain.BlockChecks)
-	if passes != prdomain.Skipped && passes != prdomain.AdminApp {
+	holding, _, doubt := prdomain.Holding(by, layers, prdomain.BlockChecks, true)
+	if len(holding) > 0 {
 		return false, nil
 	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
 	}
-	if len(conflicts) == 0 && passes == prdomain.AdminApp {
+	if len(conflicts) == 0 && doubt != nil {
 		return false, viewerNI(ctx, "for an App with administration:write (whether it gets past a rule as an admin isn't known)")
 	}
 	return len(conflicts) == 0, nil
@@ -342,7 +344,7 @@ func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *m
 	case headGone(br, p), p.HeadBranch == p.Repository.DefaultBranch:
 		return false, nil
 	}
-	remove := func(prdomain.ProtectionRule) prdomain.BranchChange {
+	remove := func([]prdomain.Layer) prdomain.BranchChange {
 		return prdomain.BranchChange{Kind: prdomain.BranchDeletion}
 	}
 	if may, err := pr.headRuleLets(ctx, k, remove); err != nil || !may {

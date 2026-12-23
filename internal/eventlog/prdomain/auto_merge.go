@@ -126,14 +126,14 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	case pr.auto != nil:
 		return fmt.Errorf("%w: %w: #%d, by %s", eventlog.ErrExists, ErrAutoMergeOn, p.Number, pr.auto.enabler)
 	}
-	r := a.rs.effectiveRule(pr.base)
-	if r == nil {
+	layers := d.layers(a.rs, pr.base)
+	if len(layers) == 0 {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrAutoMergeNoRule, pr.base)
 	}
-	if err := d.restrictedGate(ev, a, pr); err != nil {
+	if err := d.restrictedGate(ev, a, pr, layers); err != nil {
 		return err
 	}
-	if p.Method == gitmodel.MergeCommit && d.ruleInfo(r).Rule.LinearHistory {
+	if p.Method == gitmodel.MergeCommit && AsksOf(layers).LinearHistory {
 		return unmodelledAutoMerge("a merge commit where the rule asks for a linear history")
 	}
 	if err := d.autoMergeable(ev, a, pr); err != nil {
@@ -333,6 +333,6 @@ func (d *Domain) pushedWithoutWrite(ev eventlog.Event, w waitingPull) bool {
 func (d *Domain) strandsAutoMerge(repo string, s orgdomain.RepoSettings) bool {
 	rs := d.current(repo)
 	return rs != nil && slices.ContainsFunc(d.waiting, func(w waitingPull) bool {
-		return w.rs == rs && (!s.AllowAutoMerge || !MethodAllowed(s, w.pr.auto.merge.Method))
+		return w.rs == rs && (!s.AllowAutoMerge || !MethodAllowed(s, nil, w.pr.auto.merge.Method))
 	})
 }

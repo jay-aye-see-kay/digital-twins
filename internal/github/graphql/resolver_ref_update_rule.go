@@ -59,11 +59,11 @@ func (u refUpdateRuleResolver) ViewerCanPush(ctx context.Context, obj *model.Ref
 	if writes, err := u.r.writesContents(ctx, repo); err != nil || !writes {
 		return false, err
 	}
-	by, rule, _, err := u.r.pulls.RuleFor(ctx, viewerOf(ctx), repo, branch)
+	by, layers, err := u.r.pulls.LayersFor(ctx, viewerOf(ctx), repo, branch)
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", branch, err)
 	}
-	held, err := prdomain.Violations(by, rule, prdomain.BranchChange{Kind: prdomain.BranchUpdate, FastForward: true})
+	held, err := prdomain.Violations(by, layers, prdomain.BranchChange{Kind: prdomain.BranchUpdate, FastForward: true})
 	if err != nil {
 		return false, viewerNI(ctx, "for "+prdomain.ProtectionCase(err))
 	}
@@ -95,11 +95,11 @@ func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context
 	if writes, err := u.r.writesContents(ctx, repo); err != nil || !writes {
 		return false, err
 	}
-	by, rule, _, err := u.r.pulls.RuleFor(ctx, viewerOf(ctx), repo, branch)
+	by, layers, err := u.r.pulls.LayersFor(ctx, viewerOf(ctx), repo, branch)
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", branch, err)
 	}
-	may, err := prdomain.MayDismiss(by, rule)
+	may, err := prdomain.MayDismiss(by, layers)
 	if err != nil {
 		return false, viewerNI(ctx, "for "+prdomain.ProtectionCase(err))
 	}

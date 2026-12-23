@@ -62,7 +62,7 @@ func TestWhoPasses(t *testing.T) {
 		for enforced, want := range map[bool]string{false: c.off, true: c.enforced} {
 			var said strings.Builder
 			for _, b := range blocks {
-				said.WriteString(letters[prdomain.WhoPasses(c.actor, rule(enforced), b)])
+				said.WriteString(letters[prdomain.WhoPasses(c.actor, alone(rule(enforced))[0], b, true)])
 			}
 			if got := said.String(); got != want {
 				t.Errorf("%s, enforce_admins %t: %s, want %s", c.name, enforced, got, want)
@@ -71,7 +71,7 @@ func TestWhoPasses(t *testing.T) {
 	}
 	// Without lists, or without a review part, nobody is on one.
 	for _, r := range []prdomain.ProtectionRule{{}, reviewing(1)} {
-		if got := prdomain.WhoPasses(person("skipper", orgdomain.Write), r, prdomain.BlockReviews); got != prdomain.Applies {
+		if got := prdomain.WhoPasses(person("skipper", orgdomain.Write), alone(r)[0], prdomain.BlockReviews, true); got != prdomain.Applies {
 			t.Errorf("no list in %+v: %v", r, got)
 		}
 	}

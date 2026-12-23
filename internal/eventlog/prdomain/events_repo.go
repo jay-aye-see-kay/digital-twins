@@ -556,7 +556,7 @@ func (d *Domain) moveHead(ev eventlog.Event, repo, branch string) {
 		if pr.cross() {
 			d.fetchHead(base, pr)
 		}
-		if !base.reviewRule(pr.base).DismissStale {
+		if !AsksOf(d.layers(base, pr.base)).DismissStale {
 			continue
 		}
 		for _, r := range pr.reviews {

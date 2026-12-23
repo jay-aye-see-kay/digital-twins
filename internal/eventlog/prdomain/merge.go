@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -140,7 +141,8 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 // ready refuses a merge that can't be made now by someone who may push to the
 // repository: check's order from the method the settings allow.
 func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error {
-	if !MethodAllowed(a.info.Settings, p.Method) {
+	layers := d.layers(a.rs, pr.base)
+	if !MethodAllowed(a.info.Settings, layers, p.Method) {
 		return fmt.Errorf("%w: %w: %s doesn't allow %s", eventlog.ErrNotAllowed, ErrMethodNotAllowed, p.Repo, p.Method)
 	}
 	switch {
@@ -170,7 +172,7 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 			return err
 		}
 	}
-	if err := d.ruleGates(ev, a, pr, p); err != nil {
+	if err := d.ruleGates(ev, a, pr, layers, p); err != nil {
 		return err
 	}
 	commits, err := d.planMerge(a.rs, pr, p, ev)
@@ -181,18 +183,18 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
 }
 
-// ruleGates refuses a merge the base branch's rule holds, naming the first
+// ruleGates refuses a merge the base branch's layers hold, naming the first
 // block in the doc's order (believed, B7).
-func (d *Domain) ruleGates(ev eventlog.Event, a access, pr *pull, p PRMerged) error {
+func (d *Domain) ruleGates(ev eventlog.Event, a access, pr *pull, layers []Layer, p PRMerged) error {
 	for _, gate := range []func() error{
-		func() error { return d.lockGate(ev, a, pr) },
-		func() error { return d.restrictedGate(ev, a, pr) },
-		func() error { return d.reviewGate(ev, a, pr, p.Repo) },
-		func() error { return d.conversationsGate(ev, a, pr) },
-		func() error { return d.checksPass(ev, a, pr) },
-		func() error { return d.signaturesGate(ev, a, pr, p.Method) },
-		func() error { return d.upToDate(ev, a, pr) },
-		func() error { return d.linearGate(ev, a, pr, p.Method) },
+		func() error { return d.lockGate(ev, a, pr, layers) },
+		func() error { return d.restrictedGate(ev, a, pr, layers) },
+		func() error { return d.reviewGate(ev, a, pr, layers, p.Repo) },
+		func() error { return d.conversationsGate(ev, a, pr, layers) },
+		func() error { return d.checksPass(ev, a, pr, layers) },
+		func() error { return d.signaturesGate(ev, a, pr, layers, p.Method) },
+		func() error { return d.upToDate(ev, a, pr, layers) },
+		func() error { return d.linearGate(ev, a, pr, layers, p.Method) },
 	} {
 		if err := gate(); err != nil {
 			return err
@@ -201,11 +203,16 @@ func (d *Domain) ruleGates(ev eventlog.Event, a access, pr *pull, p PRMerged) er
 	return nil
 }
 
-// MethodAllowed reports whether the repository's settings allow merging by
-// method, for the merge and for GraphQL's fields that ask before one
+// MethodAllowed reports whether the repository's settings and every layer of the
+// base allow merging by method, for the merge and for GraphQL's fields that ask before one
 // (believed: GitHub refuses a method its settings turn off, whoever
 // merges, an admin included; docs "About merge methods on GitHub").
-func MethodAllowed(s orgdomain.RepoSettings, method gitmodel.MergeMethod) bool {
+func MethodAllowed(s orgdomain.RepoSettings, layers []Layer, method gitmodel.MergeMethod) bool {
+	for _, l := range layers {
+		if x := l.Ruleset; x != nil && x.Methods != nil && !slices.Contains(x.Methods, method) {
+			return false
+		}
+	}
 	switch method {
 	case gitmodel.MergeCommit:
 		return s.AllowMergeCommit
@@ -357,13 +364,15 @@ func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
 // doesn't (captured: refused alike). believed: a standing change request
 // refuses with the same answer as a missing approval. Where the decision turns
 // on something that isn't known, so does the merge.
-func (d *Domain) reviewGate(ev eventlog.Event, a access, pr *pull, repo string) error {
-	decision := d.decision(a.rs, pr, repo)
-	if !decision.Asked || decision.Value == DecisionApproved {
-		return nil
-	}
+func (d *Domain) reviewGate(ev eventlog.Event, a access, pr *pull, layers []Layer, repo string) error {
 	owner, _, _ := orgdomain.SplitRepo(a.rs.fullName)
-	return d.held(ev, a, pr.base, decision.Unmet, fmt.Errorf("%w: %w", eventlog.ErrNotAllowed, decision.refusal(pr, owner)))
+	return d.held(ev, a, layers, d.decision(a.rs, pr, repo, layers).Unmet, func(ls []Layer) error {
+		decision := d.decision(a.rs, pr, repo, ls)
+		if !decision.Asked || decision.Value == DecisionApproved {
+			return nil
+		}
+		return fmt.Errorf("%w: %w", eventlog.ErrNotAllowed, decision.refusal(pr, owner))
+	})
 }
 
 // voter is what a reviewer may do on the repository now, by any installation

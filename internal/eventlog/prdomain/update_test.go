@@ -24,7 +24,7 @@ func violated(t *testing.T, a prdomain.RuleActor, r prdomain.ProtectionRule, c p
 		prdomain.BlockLock: "Cannot change this locked branch", prdomain.BlockSignatures: "Commits must have verified signatures.",
 		prdomain.BlockLinearHistory: "This branch must not contain merge commits.", prdomain.BlockRestricted: "You're not authorized to push to this branch.",
 	}
-	vs, err := prdomain.Violations(a, r, c)
+	vs, err := prdomain.Violations(a, alone(r), c)
 	var got []byte
 	for _, v := range vs {
 		got = append(got, letters[v.Block])
@@ -55,9 +55,9 @@ func TestViolations(t *testing.T) { //nolint:funlen // a table
 		change(&r)
 		return r
 	}
-	forced := prdomain.NewCommit(build)
+	forced := prdomain.NewCommit(alone(build))
 	forced.FastForward = false
-	passed := prdomain.NewCommit(prdomain.ProtectionRule{})
+	passed := prdomain.NewCommit(nil)
 	unchecked := passed
 	unchecked.FastForward = false
 	landing := passed
@@ -89,11 +89,11 @@ func TestViolations(t *testing.T) { //nolint:funlen // a table
 		{"force pushes allowed", with(func(r *prdomain.ProtectionRule) { r.ForcePushes = true }), unchecked, row{"P", "", "", "P", "?"}, row{"P", "P", "?", "P", "P"}},
 		{"an open pull request's commits", pull, landing, row{"?", "", "", "?", "?"}, row{"?", "?", "?", "?", "?"}},
 		{"the same, checks alone", build, landing, row{}, row{}},
-		{"checks", build, prdomain.NewCommit(build), row{"C", "", "C", "C", "?"}, row{"C", "C", "C", "C", "C"}},
+		{"checks", build, prdomain.NewCommit(alone(build)), row{"C", "", "C", "C", "?"}, row{"C", "C", "C", "C", "C"}},
 		{"checks passed", build, passed, row{}, row{}},
 		{"checks, forced", build, forced, row{"CF", "F", "CF", "CF", "?"}, row{"CF", "CF", "CF", "CF", "CF"}},
 		// Checks are named to someone who needs no pull request.
-		{"a pull request and checks", with(func(r *prdomain.ProtectionRule) { r.Checks = build.Checks }), prdomain.NewCommit(build), row{"P", "", "C", "P", "?"}, row{"P", "P", "?", "P", "P"}},
+		{"a pull request and checks", with(func(r *prdomain.ProtectionRule) { r.Checks = build.Checks }), prdomain.NewCommit(alone(build)), row{"P", "", "C", "P", "?"}, row{"P", "P", "?", "P", "P"}},
 		{"a deletion", pull, remove, row{"D", "D", "D", "D", "D"}, row{"D", "D", "D", "D", "D"}},
 		{"deletions allowed", with(func(r *prdomain.ProtectionRule) { r.Deletions = true }), remove, row{}, row{}},
 		{"a lock", prdomain.ProtectionRule{Lock: true}, passed, row{"L", "", "L", "L", "?"}, row{"L", "L", "L", "L", "L"}},

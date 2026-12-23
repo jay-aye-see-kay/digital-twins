@@ -113,7 +113,7 @@ func recordMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64,
 	return nil
 }
 
-// askedPull is a pull request and what its base's rule asks of its reviews.
+// askedPull is a pull request and what its base's layers ask of its reviews.
 type askedPull struct {
 	id, repo, org        int64
 	base                 string
@@ -143,7 +143,7 @@ func (f ownersFiles) of(ctx context.Context, tx *sql.Tx, b ownedBranch) ownersFi
 	return got
 }
 
-// asks is what the rule asks, as the domain's reviewAsks works it out.
+// asks is what the layers ask, as the domain's reviewAsks works it out.
 func (p askedPull) asks(ctx context.Context, tx *sql.Tx, files ownersFiles) (prdomain.ReviewAsks, error) {
 	out := prdomain.ReviewAsks{Approvals: p.approvals, LastPush: p.lastPush}
 	if p.codeOwners {

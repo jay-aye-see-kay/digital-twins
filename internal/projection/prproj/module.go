@@ -72,6 +72,7 @@ func features() []feature {
 		checkSuiteFeature(),
 		ruleFeature(),
 		rulesetFeature(),
+		layerFeature(),
 		actionsFeature(),
 		issueLinkFeature(),
 		issueEventFeature(),
@@ -122,8 +123,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     organisation domain's events, so they run for those; the rest run only
 //     for this module's events. repo_size: the size of a repository an event
 //     added commits to (size.go). effective_rules: the protection rule each
-//     branch gets (apply_rule.go, card 166), which reviews and checks_gate
-//     read.
+//     branch gets (apply_rule.go, card 166). branch_layers: what holds each
+//     branch, by where it comes from (apply_layers.go, card 225), which reviews
+//     and checks_gate read.
 //  2. pull_git: for every open pull request, the commits it spans, its changed
 //     files, and the counts that come from them, and the pushes that moved it
 //     (head_moves.go, card 179). code_owners: the owners of
@@ -175,6 +177,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Run: runRepoSize},
 		{Name: "effective_rules", Run: ifOwn(own, runEffectiveRules)},
+		{Name: "branch_layers", Run: ifOwn(own, runBranchLayers)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
 		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
 		{Name: "auto_merge", Run: ifOwn(own, runAutoMerge)},
