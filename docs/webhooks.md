@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status` and `branch_protection_rule`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status`, `branch_protection_rule` and `registry_package`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -246,6 +246,7 @@ An App whose hook is active, with an installation that reaches the repository, h
 | `status` | Commit statuses: read |  |
 | `push` | Contents: read |  |
 | `branch_protection_rule` | Administration: read |  |
+| `registry_package` | Packages: read | Of the package's [linked repository](packages.md#webhooks) |
 | `installation`, `installation_repositories` | none | Every App, about itself; can't be subscribed to |
 | `ping` | none | A new hook |
 
@@ -276,6 +277,7 @@ An installation event goes to its App whatever that subscribed to.
   - The merge queue's and deployments' levels are `off`, which is true: no rule here can have either. `ignore_approvals_from_contributors`, which neither API can set, is false, and the approving count is 1 where no pull request is required (W65). `authorized_actor_names` are the logins of the users who may push; a rule that lets a team or an App push is withheld (W65).
   - `changes` has each setting the edit changed of the eleven the schema names, with its old value. Including admins changes the level of all that is on, so they are there too. An edit that changes others only, as the number of approvals, the pattern, or whether conversations must be resolved, has **no `changes`** (W61): compare `rule` with the one before.
   - `deleted` has the rule as it was. Who may skip the pull request and which App a check is pinned to are nowhere in it.
+- **A registry package** has a shape of its own: [packages](packages.md#webhooks) has its fields, and which are left out.
 - **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -316,8 +318,10 @@ An installation event goes to its App whatever that subscribed to.
 | `ping` (built) | (no action) | An App registered with an active hook |
 | `branch_protection_rule` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](domain-branch-protection.md#causes), whichever way they came, one for each write (W67). An edit that changes nothing the payload shows is [W62](#open-questions) |
 |  | `withheld` | A branch renamed with its rule [W63](#open-questions), a rule that lets only some force push [W64](#open-questions) or that lets a team or an App push [W65](#open-questions) |
+| `registry_package` (built) | `published` | `container_manifest_pushed` that makes a version: each platform's manifest, then the index |
+|  | `withheld` | The same push again [K6](packages.md#open-questions), a tag put on a version that was there [K17](packages.md#open-questions), a package linked to nothing [K17](packages.md#open-questions), or one that is private and doesn't inherit [K5](packages.md#open-questions) |
 
-**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`; within each, notices in the order the rule owes them, then Apps by ID.
+**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`; within each, notices in the order the rule owes them, then Apps by ID.
 
 **Later**, `withheld` by name where the App has the event: `pull_request`'s `assigned`, `unassigned`, `milestoned`, `demilestoned`, `locked`, `unlocked` (cheap, but no reviewer needs them), `auto_merge_*`, `enqueued`, `dequeued`, `stacked` (not modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `issues`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
 

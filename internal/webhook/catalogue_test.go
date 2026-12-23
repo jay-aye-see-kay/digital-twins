@@ -67,7 +67,8 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 }
 
 // TestUnbuiltCausesNameTheirRepository: every type a family withholds is about
-// a repository, so its Apps can be found.
+// a repository, so its Apps can be found. A package's is the one it is linked to,
+// which its event doesn't name.
 func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	t.Parallel()
 	c, err := newCatalogue(families(), silent(), eventTypes())
@@ -76,7 +77,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	}
 	for _, p := range payloads() {
 		for _, r := range c.rules[p.EventType()] {
-			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" {
+			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" {
 				continue
 			}
 			if _, err := repoOf(p); err != nil {

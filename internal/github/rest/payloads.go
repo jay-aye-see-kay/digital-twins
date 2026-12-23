@@ -62,6 +62,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"status": commitStatusPayload,
 		// branch_protection_rule: the rule in a shape of its own, and what an edit changed.
 		"branch_protection_rule": branchProtectionRulePayload,
+		// registry_package: a published version in its package, in a shape of the webhook's own.
+		"registry_package": registryPackagePayload,
 	}
 }
 
@@ -90,7 +92,7 @@ func (r *Payloads) Render(ctx context.Context, w webhook.World, p webhook.Payloa
 	ctx = context.WithValue(auth.WithCredential(ctx, p.Credential), exchangeKey{}, x)
 	// No writer and no random source: a payload that reached for one would be
 	// a bug, and fails as one.
-	s := &service{reader: w.Orgs, pulls: w.Pulls, clock: momentClock{p.At}}
+	s := &service{reader: w.Orgs, pulls: w.Pulls, packages: w.Packages, clock: momentClock{p.At}}
 	o, err := s.payload(ctx, x, p, build)
 	if errors.Is(err, ErrProblem) && x.problem.status == http.StatusNotImplemented {
 		return nil, strings.TrimPrefix(x.problem.message, "not implemented: "), nil

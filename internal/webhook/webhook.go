@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -51,8 +52,9 @@ var (
 // World is what a rule and a renderer read: the twin's own readers, at the
 // moment of the event, before it is applied or after.
 type World struct {
-	Orgs  *orgproj.Reader
-	Pulls *prproj.Reader
+	Orgs     *orgproj.Reader
+	Pulls    *prproj.Reader
+	Packages *pkgproj.Reader
 }
 
 // Renderer makes payloads (rest.NewPayloads). It must be a pure function of

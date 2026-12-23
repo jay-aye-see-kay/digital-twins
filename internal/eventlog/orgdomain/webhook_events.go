@@ -40,6 +40,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "pull_request_review_comment", Permission: pulls},
 		{Name: "pull_request_review_thread", Permission: pulls},
 		{Name: "push", Permission: "contents"},
+		{Name: "registry_package", Permission: "packages"},
 		{Name: "status", Permission: "statuses"},
 	}
 }

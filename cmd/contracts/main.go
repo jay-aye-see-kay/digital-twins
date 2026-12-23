@@ -333,11 +333,13 @@ func strictReviews() []contract {
 	}
 }
 
-// packageReads are GitHub Packages over REST (docs/packages.md#over-rest).
+// packageReads are GitHub Packages over REST (docs/packages.md#over-rest), and an
+// App told of them.
 func packageReads() []contract {
 	return []contract{
 		{"Find the digest a container's tag is on", "TestConsumerFindsATagsDigest", "https://docs.github.com/en/rest/packages/packages#list-package-versions-for-a-package-owned-by-an-organization", "A member's classic token with read:packages lists an organisation's private packages, gets one, pages through its versions by Link and finds each tag's digest, which the twin's container registry serves for that tag. Believed, no capture. An unfiltered list that has an internal package is refused by name (K2), and so are types other than container."},
 		{"Delete an image by mistake and restore it", "TestConsumerRestoresAVersion", "https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package", "A package's administrator deletes a tagged version over REST, finds it under state=deleted and restores it with its tag within 30 days of the twin's clock, and the container registry serves it, stops and serves it again. Believed, no capture. What GitHub answers after the 30 days isn't documented, so the twin refuses by name (K19); so are the last version and the last tagged one (K3)."},
+		{"App told of an image pushed", "TestAppToldOfAPush", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#registry_package", "go-containerregistry pushes an image, then a multi-platform index, and an App with packages: read gets registry_package published for each version, by digest and tag, whose package and version agree with REST. Believed, no capture. The fields nothing documents, package_type and ecosystem among them, are left out (K34); the same push again (K6) and a tag moved (K17) are withheld by name."},
 	}
 }
 

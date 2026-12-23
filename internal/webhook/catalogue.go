@@ -51,6 +51,7 @@ func families() []Family {
 		checkSuite(),
 		status(),
 		branchProtectionRule(),
+		registryPackage(),
 	}
 }
 

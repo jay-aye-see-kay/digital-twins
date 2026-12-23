@@ -120,7 +120,7 @@ func TestHarnessSendsNoWebhook(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	err := f.tw.Exclusive(func() error {
-		_, withheld, err := NewPayloads("http://twin.test").Render(t.Context(), webhook.World{Orgs: f.tw.Reader(), Pulls: f.tw.Pulls()},
+		_, withheld, err := NewPayloads("http://twin.test").Render(t.Context(), webhook.World{Orgs: f.tw.Reader(), Pulls: f.tw.Pulls(), Packages: f.tw.Packages()},
 			webhook.Payload{Event: "ping", Sender: "twin"})
 		if withheld != "a webhook whose sender is twin, who has no account" {
 			t.Errorf("withheld %q", withheld)
