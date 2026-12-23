@@ -38,6 +38,30 @@ No GitHub calls: the lab's admin is flagged and an appeal is open, so every lab 
 
 ## Done when
 
-- [ ] `docs/webhooks.md` written: the delivery design decided with the alternatives it rejected, every rule labelled believed with its source, open questions numbered.
-- [ ] Cards in `ready/` within 180 to 194; a backlog idea for the captures; backlog `webhooks.md` trimmed to what is left for milestone 7.
-- [ ] `mise run verify` passes and `mise run fidelity` has 0 unexplained.
+- [x] `docs/webhooks.md` written: the delivery design decided with the alternatives it rejected, every rule labelled believed with its source, open questions numbered.
+- [x] Cards in `ready/` within 180 to 194; a backlog idea for the captures; backlog `webhooks.md` trimmed to what is left for milestone 7.
+- [x] `mise run verify` passes and `mise run fidelity` has 0 unexplained.
+
+## Outcome
+
+[Webhooks](../../docs/webhooks.md) is the design, and cards [180](../ready/180-scope-webhooks-milestone.md) to [192](../ready/192-example-reviewer-app.md) build it. No code changed, and nothing is served or captured yet: all of it is believed.
+
+**Decided.** An outbox derived from the log, with payloads rendered and frozen in the tick of their cause; one delivery in flight at a time with the twin unlocked, so a handler can call the API; each attempt's outcome an event. Loading a log never calls anyone. The harness drives sending on a manual or step clock, and the twin on a wall clock. GitHub never retries by itself, so neither does the twin.
+
+**Rejected:** delivering inside the causing request, holding the lock while posting, a goroutine per delivery, deliveries or payloads as events, nothing recorded at all, and a harness that forwards deliveries itself. The doc says why.
+
+**The card's premise about the specs was wrong.** The pinned descriptions do have the webhooks, under `x-webhooks`. All 276 bodies are the same as the 3.1 descriptions' at the pinned commit, in both API versions, so no new pin is needed.
+
+**Events.** In: every one the card lists, `labeled` and `unlabeled` included; `branch_protection_rule` has its own card (191), after 164's. Later: `repos/webhooks`, `orgs/webhooks`, `pull_request`'s remaining actions and the other domains ([backlog](../backlog/webhooks.md)). An App can't subscribe to an event the twin doesn't send.
+
+**At the same time.** 180 with 181; 183 with one of 184 to 187; 184 with 186 or 187; 188 with 185, 186 or 187; 189 with 186 or 187; 190 with 187 or 191. 188, 189 and 190 change the same package, so one after another. Any pair still shares lists every card appends to (`cmd/contracts/main.go`, the served events, the doc's table).
+
+**Threats to the reviewer scenario**, in order: whether a push that dismisses an approval says so (W5), what a timed-out delivery looks like in the deliveries API (W3), and whether `issue_comment` needs the Issues permission on a pull request (W8). [Captures](../backlog/capture-app-webhooks.md) has the steps.
+
+**Lines for files this card may not edit:**
+
+- `AGENTS.md`, the index, under Engine: `- [webhooks](docs/webhooks.md): deliveries to an App, sending and settling (designed, not built)`. Its Goal still lists webhooks under "Later".
+- `tasks/milestones.md`, row 7: status "Designed, an App's slice carded", next "Implementation", cards `[180](ready/180-scope-webhooks-milestone.md) to [192](ready/192-example-reviewer-app.md), backlog [webhooks](backlog/webhooks.md)`.
+- `docs/milestones-scope.md` and `internal/scope`: card 180.
+
+**For 164's cards:** 191 and 192 need the rule's create, change and delete as events, and an App merging under protection. If CODEOWNERS or a rule requests reviews as an effect of another event, 184 has to announce those requests too.

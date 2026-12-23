@@ -1,0 +1,17 @@
+# Capture an App's webhook deliveries
+
+Needs test org: yes, all of it. An installed App whose webhook is on, with its key, and a way to receive or read its deliveries. The lab's reader App has its webhook off and the writer App can't be installed. No prerequisite for cards 180 to 192.
+
+> What only a real delivery can settle in [webhooks](../../docs/webhooks.md#open-questions), most urgent for a reviewer App first.
+
+`GET /app/hook/deliveries/{id}` returns the request's headers and payload, so most of this needs no public endpoint: point the hook at any address that refuses, act, and read the log with the App's JWT. A second pass needs an endpoint that answers 200, 302, 500 and not at all.
+
+1. **A push to an open pull request** under a rule that dismisses stale approvals, with one: which events come, in what order and how far apart, and is there a `pull_request_review` `dismissed` (W5, W11)?
+2. **Check runs**: one created already complete (W6), a suite the App makes itself (W13), and the App's own runs and comments coming back to it (W12).
+3. **The headers** of any App delivery: `X-GitHub-Hook-Installation-Target-Type` (W1), the user agent, the GUID's version.
+4. **Failures**: `status` and `status_code` for a refused connection, a timeout, a redirect, a 500; is a redirect followed (W3, W4)?
+5. **The payload's version**: is `merge_commit_sha` there (W2)? Keep whole payloads for each event served, as the first real evidence for the schemas.
+6. **`issue_comment`** on a pull request, to an App with Pull requests and not Issues (W8).
+7. A base branch deleted under a stacked pull request (W7); `ping` after changing the URL and reactivating (W9); redelivering after 3 days, and after changing the URL (W10); a run left for 14 days (W14).
+
+Use synthetic repositories, and take secrets, tokens and addresses out of what is kept. Compare each payload with a `GET` as the installation made at once after it, which is the twin's rule for payloads.
