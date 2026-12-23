@@ -246,14 +246,16 @@ func (r *Resolver) pendingOf(ctx context.Context, p prproj.Pull) (prproj.Review,
 	return got.Items[0], true, nil
 }
 
-// teamAsked refuses what, a submission by the viewer, a member of a team asked
-// to review p (reviewwrite.TeamAsked).
-func (r *Resolver) teamAsked(ctx context.Context, field string, p prproj.Pull, what string) error {
-	member, err := r.pulls.InTeamAsked(ctx, viewerOf(ctx), p.ID)
+// teamAsked refuses what, a review the viewer publishes, where what it does to
+// the request of a team asked to review p isn't known (reviewwrite.TeamAsked).
+// reply says it is a reply on its own.
+func (r *Resolver) teamAsked(ctx context.Context, field string, p prproj.Pull, reply bool, what string) error {
+	v := viewerOf(ctx)
+	in, err := r.pulls.InTeamsAsked(ctx, v, p.ID)
 	if err != nil {
 		return fmt.Errorf("twin: teams asked to review: %w", err)
 	}
-	if u := reviewwrite.TeamAsked(member, what); u != nil {
+	if u := reviewwrite.TeamAsked(p, v, in, reply, what); u != nil {
 		return unsupportedArg(field, u)
 	}
 	return nil
@@ -313,7 +315,7 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 		if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
 			return nil, unsupportedArg(field, u)
 		}
-		if err := m.r.teamAsked(ctx, field, p, "a review"); err != nil {
+		if err := m.r.teamAsked(ctx, field, p, false, "a review"); err != nil {
 			return nil, err
 		}
 		ev = prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}
@@ -466,7 +468,7 @@ func (m mutationResolver) SubmitPullRequestReview(ctx context.Context, input mod
 	if u := reviewwrite.Submission(p, rv, state, body, input.Body != nil); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	if err := m.r.teamAsked(ctx, field, p, "a review"); err != nil {
+	if err := m.r.teamAsked(ctx, field, p, false, "a review"); err != nil {
 		return nil, err
 	}
 	ev := prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, Review: rv.ID, State: state, Body: body}
@@ -748,7 +750,7 @@ func (r *Resolver) reply(ctx context.Context, field string, rootID int64, body s
 	if ok {
 		ev = prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Comment: reply}
 	} else {
-		if err := r.teamAsked(ctx, field, p, "a review comment"); err != nil {
+		if err := r.teamAsked(ctx, field, p, true, "a reply"); err != nil {
 			return prproj.ReviewComment{}, err
 		}
 		ev, state = prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, State: prdomain.Commented, Comments: []prdomain.InlineComment{reply}}, prdomain.Commented

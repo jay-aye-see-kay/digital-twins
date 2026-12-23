@@ -299,10 +299,10 @@ func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64
 	return n > 0, nil
 }
 
-// InTeamAsked says whether the viewer is a member of a team asked to review
-// the pull request, or of a team under one: whose review might end the team's
-// request (reviewwrite.TeamAsked). The pull request itself must be visible.
-func (r *Reader) InTeamAsked(ctx context.Context, v Viewer, pullID int64) (bool, error) {
+// TeamEverAsked says whether any team was ever asked to review the pull
+// request, seen or not, whatever became of the request. The pull request itself
+// must be visible.
+func (r *Reader) TeamEverAsked(ctx context.Context, v Viewer, pullID int64) (bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return false, err
@@ -310,10 +310,43 @@ func (r *Reader) InTeamAsked(ctx context.Context, v Viewer, pullID int64) (bool,
 	if _, err := e.requirePull(ctx, pullID); err != nil {
 		return false, err
 	}
-	var in bool
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pull_team_review_requests tr WHERE tr.pull_id = ? AND `+
-		memberOfAsked(`(SELECT id FROM actors WHERE login_key = ?)`)+`)`, pullID, key(string(v))).Scan(&in); err != nil {
+	var is bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM issue_events ev JOIN issues i ON i.id = ev.issue_id
+		WHERE i.pull_id = ? AND ev.kind = ? AND ev.ref_id IS NOT NULL)`, pullID, evReviewRequested).Scan(&is); err != nil {
 		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return is, nil
+}
+
+// InTeamsAsked is how a viewer stands to the teams asked to review a pull
+// request, which decides what their review does to the teams' requests
+// (reviewwrite.TeamAsked).
+type InTeamsAsked struct {
+	// Member says they are in a team asked, or in a team under one.
+	Member bool
+	// ChildOnly says they are in one only through a team under it, and Assigns
+	// that one they are in has review assignment on.
+	ChildOnly, Assigns bool
+}
+
+// InTeamsAsked reads how the viewer stands to the teams asked to review the
+// pull request, seen or not. The pull request itself must be visible.
+func (r *Reader) InTeamsAsked(ctx context.Context, v Viewer, pullID int64) (InTeamsAsked, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return InTeamsAsked{}, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return InTeamsAsked{}, err
+	}
+	const viewer = `(SELECT id FROM actors WHERE login_key = ?1)`
+	var in InTeamsAsked
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) > 0,
+			COALESCE(max(NOT EXISTS (SELECT 1 FROM team_members d WHERE d.team_id = tr.team_id AND d.user_id = `+viewer+`)), 0),
+			COALESCE(max(t.review_enabled), 0)
+		FROM pull_team_review_requests tr JOIN teams t ON t.id = tr.team_id WHERE tr.pull_id = ?2 AND `+memberOfAsked(viewer),
+		key(string(v)), pullID).Scan(&in.Member, &in.ChildOnly, &in.Assigns); err != nil {
+		return InTeamsAsked{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return in, nil
 }

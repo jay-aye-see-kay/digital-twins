@@ -49,9 +49,8 @@ import (
 //     and ranges across the sides are served, card 134, believed);
 //   - a request for changes without a body (the description requires one;
 //     GitHub's answer isn't captured);
-//   - a review by a member of a team asked to review (whether it ends the
-//     team's request isn't modelled; a user's own request ends, believed from
-//     the description of pulls/list-requested-reviewers);
+//   - a review whose effect on the request of a team asked isn't known
+//     (reviewwrite.TeamAsked);
 //   - every other refusal: the author's request for changes, a locked pull
 //     request without write, a submitted review with nothing in it, a
 //     comment off the diff or with a bad side, and a reviewer with a pending
@@ -188,21 +187,21 @@ func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p 
 	if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
 		return nil, "", x.unsupported(u)
 	}
-	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
+	if err := s.teamAsked(ctx, x, v, p, false, "a review"); err != nil {
 		return nil, "", err
 	}
 	return prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}, state, nil
 }
 
-// noTeamAsked is the answer to what, a review submitted by v, a member of a
-// team asked to review p: not implemented (reviewwrite.TeamAsked). Anyone
-// else's is served, and the team stays asked.
-func (s *service) noTeamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, what string) error {
-	member, err := s.pulls.InTeamAsked(ctx, v, p.ID)
+// teamAsked is the answer to what, a review v publishes, where what it does to
+// the request of a team asked to review p isn't known: not implemented
+// (reviewwrite.TeamAsked). reply says it is a reply on its own.
+func (s *service) teamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, reply bool, what string) error {
+	in, err := s.pulls.InTeamsAsked(ctx, v, p.ID)
 	if err != nil {
 		return fmt.Errorf("teams asked to review: %w", err)
 	}
-	if u := reviewwrite.TeamAsked(member, what); u != nil {
+	if u := reviewwrite.TeamAsked(p, v, in, reply, what); u != nil {
 		return x.unsupported(u)
 	}
 	return nil

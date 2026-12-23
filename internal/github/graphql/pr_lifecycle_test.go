@@ -235,11 +235,15 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 		{fmt.Sprintf(requestByLogin, pr3, `, userLogins: ["nobody-here"], union: true`), "requestReviewsByLogin", "no such user"},
 		{fmt.Sprintf(rerequest, pr3, `, userIds: ["`+bob+`"]`), "rerequestReviews", "already asked"},
 		{fmt.Sprintf(rerequest, pr3, `, userIds: ["`+erin+`"]`), "rerequestReviews", "hasn't reviewed"},
-		{fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`), "rerequestReviews", "a team"},
+		{fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`), "rerequestReviews", "a team already asked"},
 		{fmt.Sprintf(rerequest, pr3, ``), "rerequestReviews", "no one"},
 	} {
 		wantNI(t, f, world.Alice, c.query, c.field, c.why)
 	}
+	// A member's review ends the team's request, so it can be asked again.
+	f.append(`{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","body":"x"}}`)
+	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`)) },
+		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Team: "engineering"}})
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"], union: true`)) })
 	r.wantError(t, typeForbidden, `["requestReviews"]`, "dana does not have the correct permissions to execute `RequestReviews`")
 }

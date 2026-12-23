@@ -203,11 +203,11 @@ func TestPullRequestCreateReviewRefusals(t *testing.T) {
 	}
 	wantStatus(t, f.send(http.MethodDelete, world.Alice, "/repos/acme/api/issues/7/lock", ""), http.StatusNoContent, "")
 
-	// A member of a team asked to review: whether their review ends its
-	// request isn't modelled.
+	// A member of a team under the one asked to review: whether their review
+	// ends its request isn't modelled.
 	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"team_reviewers":["engineering"]}`), http.StatusCreated, "")
-	r = f.refused(t, http.MethodPost, world.Bob, reviews7, comment, http.StatusNotImplemented)
-	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "team is asked") {
+	r = f.refused(t, http.MethodPost, world.Mia, reviews7, comment, http.StatusNotImplemented)
+	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "by a member of a team under it") {
 		t.Errorf("with a team asked: %q", msg)
 	}
 

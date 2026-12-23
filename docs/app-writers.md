@@ -398,6 +398,6 @@ What only GitHub can answer. Each keeps its refusal, or its inferred rule, until
 | P21: a bot's login, type, association and `performed_via_github_app` | O and D above; served as I | the rest |
 | P22: which routes and errors an App without Pull requests gets | no-grant | the rest |
 | May an App moderate others' comments, or write to a locked conversation? | Refused | the rest |
-| [P24](domain-pull-requests.md#open-questions): does an App's review end a team's request? | It doesn't | the rest |
+| [P24](domain-pull-requests.md#open-questions): does an App's review end a team's request? | It doesn't: a bot is in no team ([a member's does](domain-pull-requests.md#a-teams-request)) | the rest |
 | Who sees a private App in `performed_via_github_app`? | Everyone who can read the comment | the rest |
 | Does a change of base dismiss a stale approval, a person's or an App's? | Refused under a rule that dismisses them | [base changes](../tasks/backlog/capture-graphql-pull-lifecycle.md) |
