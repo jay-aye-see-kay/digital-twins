@@ -34,7 +34,7 @@ func (h *handler) tokenRoute(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		h.origin.Run(w, r, h.token)
 	case http.MethodPost: // OAuth2's: a client then uses GET (believed, K8)
-		writeError(w, http.StatusMethodNotAllowed, codeUnsupported, "The operation is unsupported.")
+		unsupported(w, r)
 	default:
 		notImplemented(w, r)
 	}
@@ -53,7 +53,7 @@ func (h *handler) token(r *http.Request) (registry.Answer, error) {
 	for _, asked := range scopesOf(r.URL.Query()) {
 		name, s, ok := parseScope(asked)
 		if !ok {
-			return failure(http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: a token for the scope "+asked), nil
+			return declined("a token for the scope " + asked), nil
 		}
 		refused, err := registry.Answer(denied), error(nil) // what can't be a package's name is no package's
 		if s.name, ok = packageName(name); ok {

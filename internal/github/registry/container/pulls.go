@@ -24,22 +24,32 @@ import (
 // it is held in no memory, and what happens to the package meanwhile doesn't end
 // it.
 
-// pulling is a pull that handler.access let through.
-type pulling struct {
+// entry is a request on a repository that handler.access let through.
+type entry struct {
 	ctx        context.Context //nolint:containedctx // the one request's, with its credential
+	cred       auth.Credential
 	viewer     orgproj.Viewer
 	repository string // as the path has it
 	name       pkgdomain.Name
 }
 
+// enter is a request that may do the action to the repository, or the answer if
+// it may not (handler.access).
+func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (entry, registry.Answer, error) {
+	cred, refused, err := h.access(r, repository, a)
+	if err != nil || refused != nil {
+		return entry{}, refused, err
+	}
+	name, _ := packageName(repository) // access refuses what can't be one
+	return entry{ctx: auth.WithCredential(r.Context(), cred), cred: cred, viewer: cred.Viewer, repository: repository, name: name}, nil, nil
+}
+
 // pull answers a GET or HEAD on a repository, whoever it is from.
 func (h *handler) pull(r *http.Request, on target) (registry.Answer, error) {
-	cred, refused, err := h.access(r, on.repository, pkgproj.Pull)
+	p, refused, err := h.enter(r, on.repository, pkgproj.Pull)
 	if err != nil || refused != nil {
 		return refused, err
 	}
-	p := pulling{ctx: auth.WithCredential(r.Context(), cred), viewer: cred.Viewer, repository: on.repository}
-	p.name, _ = packageName(on.repository) // access refuses what can't be one
 	switch on.kind {
 	case manifests:
 		return h.manifest(r, p, on.reference)
@@ -51,7 +61,7 @@ func (h *handler) pull(r *http.Request, on target) (registry.Answer, error) {
 	case tags:
 		return h.tags(r, p)
 	}
-	return notImplemented, nil // an upload's offset
+	return notImplemented, nil
 }
 
 func manifestUnknown(w http.ResponseWriter, _ *http.Request) {
@@ -59,7 +69,7 @@ func manifestUnknown(w http.ResponseWriter, _ *http.Request) {
 }
 
 // manifest answers with a manifest's bytes as they were pushed, by tag or digest.
-func (h *handler) manifest(r *http.Request, p pulling, reference string) (registry.Answer, error) {
+func (h *handler) manifest(r *http.Request, p entry, reference string) (registry.Answer, error) {
 	var (
 		v   pkgproj.Version
 		err error
@@ -80,8 +90,7 @@ func (h *handler) manifest(r *http.Request, p pulling, reference string) (regist
 	}
 	m := v.Container
 	if !accepts(r.Header.Values("Accept"), m.MediaType) {
-		return failure(http.StatusNotImplemented, codeUnsupported,
-			"not implemented by the twin: a manifest of type "+m.MediaType+" for an Accept without it (K10)"), nil
+		return declined("a manifest of type " + m.MediaType + " for an Accept without it (K10)"), nil
 	}
 	return h.stored(m.Digest, m.MediaType)
 }
@@ -103,16 +112,15 @@ func accepts(accept []string, mediaType string) bool {
 
 // blob answers a GET with the redirect to the blob's bytes, and a HEAD itself
 // (believed, K7).
-func (h *handler) blob(r *http.Request, p pulling, reference string) (registry.Answer, error) {
+func (h *handler) blob(r *http.Request, p entry, reference string) (registry.Answer, error) {
 	d, refused := parseDigest(reference)
 	if refused != nil {
 		return refused, nil
 	}
-	_, err := h.twin.Packages().Blob(p.ctx, p.viewer, p.name, d)
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if has, err := h.has(p, p.name, d); err != nil {
+		return nil, err
+	} else if !has {
 		return failure(http.StatusNotFound, codeBlobUnknown, "blob unknown to registry"), nil
-	} else if err != nil {
-		return nil, fmt.Errorf("pull a blob: %w", err)
 	}
 	if r.Method == http.MethodHead {
 		return h.stored(d, mediaBytes)
@@ -122,6 +130,22 @@ func (h *handler) blob(r *http.Request, p pulling, reference string) (registry.A
 		w.Header().Set("Location", location)
 		w.WriteHeader(http.StatusTemporaryRedirect)
 	}, nil
+}
+
+// has is whether the package has the blob: an image of it names it, or it was
+// uploaded or mounted there and none does yet, as a client asks between that and
+// its manifest.
+func (h *handler) has(p entry, n pkgdomain.Name, d digest.Digest) (bool, error) {
+	if h.uploads.has(n, d) {
+		return true, nil
+	}
+	_, err := h.twin.Packages().Blob(p.ctx, p.viewer, n, d)
+	if errors.Is(err, pkgproj.ErrNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("find a blob: %w", err)
+	}
+	return true, nil
 }
 
 // ticketed answers where a blob's redirect leads. The ticket is all it asks for:
@@ -151,20 +175,26 @@ func (h *handler) stored(d digest.Digest, mediaType string) (registry.Answer, er
 	return answer, nil
 }
 
+// digestInvalid is the answer to a digest that isn't one, or isn't that of what
+// came with it.
+func digestInvalid(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusBadRequest, codeDigestInvalid, "provided digest did not match uploaded content")
+}
+
 // parseDigest reads a digest in a path, or refuses it.
 func parseDigest(s string) (digest.Digest, registry.Answer) {
 	d, err := digest.Parse(s)
 	switch {
 	case errors.Is(err, digest.ErrDigestUnsupported), err == nil && d.Algorithm() != digest.SHA256:
-		return "", failure(http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: a digest that isn't sha256: "+s)
+		return "", declined("a digest that isn't sha256: " + s)
 	case err != nil:
-		return "", failure(http.StatusBadRequest, codeDigestInvalid, "provided digest did not match uploaded content")
+		return "", digestInvalid
 	}
 	return d, nil
 }
 
 // tags lists the tags in byte order, n of them after last.
-func (h *handler) tags(r *http.Request, p pulling) (registry.Answer, error) {
+func (h *handler) tags(r *http.Request, p entry) (registry.Answer, error) {
 	q, limit := r.URL.Query(), -1
 	if n := q.Get("n"); n != "" {
 		i, err := strconv.ParseUint(n, 10, 31)

@@ -1,8 +1,8 @@
 // Package container is the container registry's origin, ghcr.io's
 // (docs/packages.md#the-container-registry): signing in, which is the challenge,
-// /token, and who may do what on each request (signin.go), and pulling
-// (pulls.go). A push that may go on is a 501 yet, in the registry's own shape, as
-// every other path is.
+// /token, and who may do what on each request (signin.go), pulling (pulls.go), and
+// pushing, which is blobs (uploads.go) and then the manifest that names them, the
+// one event (pushes.go). Every other path is a 501 in the registry's own shape.
 package container
 
 import (
@@ -30,6 +30,13 @@ const (
 	codeNameUnknown   = "NAME_UNKNOWN"
 	codePageInvalid   = "PAGINATION_NUMBER_INVALID"
 	codeUnknown       = "UNKNOWN" // for an error of the server's
+
+	codeManifestInvalid     = "MANIFEST_INVALID"
+	codeManifestBlobUnknown = "MANIFEST_BLOB_UNKNOWN"
+	codeSizeInvalid         = "SIZE_INVALID"
+	codeRangeInvalid        = "RANGE_INVALID"
+	codeUploadUnknown       = "BLOB_UPLOAD_UNKNOWN"
+	codeUploadInvalid       = "BLOB_UPLOAD_INVALID"
 )
 
 const (
@@ -51,6 +58,7 @@ type handler struct {
 	authn   *auth.Authenticator
 	tokens  *tokens
 	tickets registry.Tickets
+	uploads *uploads
 }
 
 // New is the registry's handler. url is what a client follows is rooted at, or
@@ -74,13 +82,14 @@ func New(t *twin.Twin, url string) http.Handler {
 		authn:   auth.New(t.Reader(), t.Clock()),
 		tokens:  newTokens(t.Rand()),
 		tickets: registry.NewTickets(t.Rand(), "container"),
+		uploads: newUploads(t.Rand()),
 	}
 	return h.origin.Front(http.HandlerFunc(h.route))
 }
 
 // What a path on a repository is of.
 const (
-	uploads   = "blobs/uploads"
+	sessions  = "blobs/uploads"
 	manifests = "manifests"
 	blobs     = "blobs"
 	referrers = "referrers"
@@ -112,7 +121,6 @@ func parseTarget(path string) (on target, ok bool) {
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
 	on, onRepository := parseTarget(r.URL.Path)
-	action, known := actionOf(r.Method)
 	switch {
 	case r.URL.Path == "/token":
 		h.tokenRoute(w, r)
@@ -122,14 +130,20 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		h.origin.Run(w, r, h.ticketed)
 	case noDigestPath.MatchString(r.URL.Path) && reads:
 		notFoundPage(w)
-	case onRepository && reads:
+	case onRepository && on.kind == sessions && on.reference != "":
+		h.session(w, r, on)
+	case onRepository && on.kind != sessions && reads:
 		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.pull(r, on) })
-	case onRepository && known:
+	case onRepository && on.kind == sessions && r.Method == http.MethodPost:
+		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.begin(r, on) })
+	case onRepository && on.kind == manifests && r.Method == http.MethodPut:
+		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.push(r, on) })
+	case onRepository && r.Method == http.MethodDelete && (on.kind == manifests || on.kind == blobs):
 		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
-			if _, refused, err := h.access(r, on.repository, action); err != nil || refused != nil {
+			if _, refused, err := h.enter(r, on.repository, pkgproj.Publish); err != nil || refused != nil {
 				return refused, err
 			}
-			return notImplemented, nil
+			return unsupported, nil
 		})
 	default:
 		notImplemented(w, r)
@@ -143,20 +157,18 @@ func notFoundPage(w http.ResponseWriter) {
 	_, _ = io.WriteString(w, "404 page not found") // the client is gone
 }
 
-// actionOf is what a method does to a repository. A DELETE cancels an upload, or
-// is refused of a tag or a manifest, so it takes no more than a push does.
-func actionOf(method string) (a pkgproj.Action, known bool) {
-	switch method {
-	case http.MethodGet, http.MethodHead:
-		return pkgproj.Pull, true
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-		return pkgproj.Publish, true
-	}
-	return 0, false
+// unsupported is the 405 of what ghcr doesn't do: a delete is REST's (believed).
+func unsupported(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusMethodNotAllowed, codeUnsupported, "The operation is unsupported.")
 }
 
 func notImplemented(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: "+r.Method+" "+r.URL.EscapedPath())
+}
+
+// declined is the answer to what the twin doesn't do, by name.
+func declined(what string) registry.Answer {
+	return failure(http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: "+what)
 }
 
 // failure is the answer that is one error.

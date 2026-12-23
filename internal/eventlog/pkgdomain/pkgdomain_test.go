@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
@@ -106,7 +107,8 @@ func TestPushRefusals(t *testing.T) {
 		"another blob":                     {"alice", with(func(p *pkgdomain.ContainerManifestPushed) { p.Layers = []blob.Ref{config, other} }), []error{pkgdomain.ErrManifest}},
 		"not JSON":                         {"alice", with(func(p *pkgdomain.ContainerManifestPushed) { p.Manifest = other }), []error{pkgdomain.ErrManifest}},
 		"no version":                       {"alice", manifest(func(m *v1.Manifest) { m.SchemaVersion = 0 }), []error{pkgdomain.ErrManifest}},
-		"sha512":                           {"alice", manifest(func(m *v1.Manifest) { m.Layers[0].Digest = "sha512:00" }), []error{eventlog.ErrInvalid, blob.ErrDigest}},
+		"sha512":                           {"alice", manifest(func(m *v1.Manifest) { m.Layers[0].Digest = digest.SHA512.FromString("layer") }), []error{pkgdomain.ErrDeclined, blob.ErrDigest}},
+		"a digest cut short":               {"alice", manifest(func(m *v1.Manifest) { m.Layers[0].Digest = "sha256:00" }), []error{pkgdomain.ErrManifest, blob.ErrDigest}},
 		"two sizes":                        {"alice", manifest(func(m *v1.Manifest) { d := m.Layers[0]; d.Size++; m.Layers = append(m.Layers, d) }), []error{pkgdomain.ErrManifest}},
 		"a foreign layer":                  {"alice", manifest(func(m *v1.Manifest) { m.Layers[0].URLs = []string{"https://example.com/l"} }), []error{pkgdomain.ErrDeclined}},
 		"a config that isn't one":          {"alice", pkgtest.Push("acme/web", "", v1.MediaTypeImageManifest, v1.Manifest{Versioned: version, Config: pkgtest.Descriptor(v1.MediaTypeImageConfig, other), Layers: []v1.Descriptor{}}, other), []error{pkgdomain.ErrDeclined}},

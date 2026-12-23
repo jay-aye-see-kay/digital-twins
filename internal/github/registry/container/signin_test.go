@@ -33,6 +33,7 @@ const (
 	saysUnauthorized = `{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}`
 	saysDenied       = `{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}`
 	saysInvalid      = `{"errors":[{"code":"DENIED","message":"invalid token"}]}`
+	saysNoUpload     = `{"errors":[{"code":"BLOB_UPLOAD_UNKNOWN","message":"blob upload unknown to registry"}]}`
 	saysNoManifest   = `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}`
 )
 
@@ -243,7 +244,8 @@ func TestTheRealmIsTheOriginsURL(t *testing.T) {
 
 // TestWhatEachViewerGets is docs/packages.md#signing-in's table: for each package
 // what /token gives for a pull and for a push, as one word each: ok, denied, or
-// K5, the twin's own refusal. A token it gives then gets as far as the route.
+// K5, the twin's own refusal. A token it gives then gets as far as what was
+// asked for, a push to being told that its empty manifest has no type.
 func TestWhatEachViewerGets(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
@@ -303,7 +305,7 @@ func (f *registryOf) verdict(credential, repository, actions string) string {
 		return "signed in, then " + a.String()
 	}
 	if actions != "pull" {
-		if a := f.with(bearer, http.MethodPut, manifest(repository)); a.status != http.StatusNotImplemented || !strings.Contains(a.body, "PUT /v2/") {
+		if a := f.with(bearer, http.MethodPut, manifest(repository)); a.status != http.StatusNotImplemented || !strings.Contains(a.body, "a manifest of type") {
 			return "signed in, then for a PUT " + a.String()
 		}
 	}

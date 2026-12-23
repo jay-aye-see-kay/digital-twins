@@ -144,7 +144,7 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 | name a blob in an event | a `blob.Ref` (`digest`, `size`, `data`), from `Store.Ref(digest)`, which fills `data` when it is inline, or `blob.NewRef(bytes)`. The payload has a `Blobs() []blob.Ref` method (`blob.Namer`) |
 | ask in a domain's `Check` whether it is there | `blob.Source`'s `Check(ref)`, and its `Bytes(ref)` for a document an event's meaning is in. `domains.With(source)` hands it to the domains, as `pkgproj.New(source)` does to the projection: the twin gives its store, and `domains.All` one that has inline blobs only |
 | read one | `Store.Open`, `Store.Stat`. The twin stores an event's inline blobs before the projection sees it, so every blob a recorded event names is there |
-| write one | `Store.Put` for a stream whose digest is known; `Store.Upload` for one that comes in pieces, or whose digest comes last |
+| write one | `Store.Put` for a stream whose digest is known; `Store.Upload` for one that comes in pieces, or whose digest comes last; `Store.Offer` for a document that is stored only if its event is recorded |
 
 `Twin.Blobs()` is the store, for use without the lock. The errors are `blob`'s own, so a domain wraps them in the event log's: `ErrMissing` in `ErrReference`, the others in `ErrInvalid`.
 
@@ -222,7 +222,7 @@ Built for containers, on `registry.Tickets`, which npm's tarballs will share. Th
 
 ### Signing in
 
-Built (`container/signin.go`). A push that is signed in and may go on is a 501 until [its operations](#protocol) are built.
+Built (`container/signin.go`).
 
 ```mermaid
 sequenceDiagram
@@ -269,7 +269,7 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 
 ### Protocol
 
-Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. The reads are [built](#pulling); the writes are still a design.
+Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. All of it is built: [pulling](#pulling) and [pushing](#pushing).
 
 | Operation |  |  |
 | --- | --- | --- |
@@ -279,7 +279,7 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. The 
 | `POST …/blobs/uploads/`, then `PATCH`es and `PUT`, or one `PUT` | in | Chunks in order, else 416. `GET` for the offset, `DELETE` to cancel |
 | `POST …/uploads/?digest=` with the bytes | later | 202, as [oci] asks of a registry without it: clients go on with a `PUT` |
 | `POST …/uploads/?mount=&from=` | in | 201 if the caller can read `from` and it has the blob, else 202 |
-| `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. A blob or manifest it names that isn't there is `MANIFEST_BLOB_UNKNOWN`, which [oci] allows; the event couldn't name it. With `?tag=`: refused by name |
+| `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. What it names has to be there, which [oci] allows; the event couldn't name it otherwise. With `?tag=`: refused by name |
 | `subject`, `GET …/referrers/{digest}` | as ghcr | 404 `MANIFEST_UNKNOWN` for a manifest that exists (observed), and no `OCI-Subject`: clients fall back to a `sha256-…` tag, which is a tag like any other |
 | `DELETE` a tag, a manifest or a blob | refused | 405 `UNSUPPORTED` `The operation is unsupported.` (believed, [community]): deleting is REST's |
 | `GET /v2/_catalog` | refused by name | not in [oci] ([K11](#open-questions)) |
@@ -287,7 +287,7 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. The 
 
 - **Errors** are `{"errors":[{"code","message"}]}`, with no `detail` (observed). The four seen have `distribution/distribution`'s words, all but `invalid token`, so what wasn't seen takes that project's text for its code: `BLOB_UNKNOWN` `blob unknown to registry`, `DIGEST_INVALID` `provided digest did not match uploaded content`, and so on (believed).
 - **What the twin declines** is a 501 in the same shape, with the code `UNSUPPORTED` and a message that says it is the twin.
-- **Limits**: a layer over 10 GB and an upload over 10 minutes fail on GitHub [container], in words nobody documents: over 10 GB is refused by name, and the minutes aren't timed ([K12](#open-questions)).
+- **Limits**: a layer over 10 GB and an upload over 10 minutes fail on GitHub [container], in words nobody documents: over 10 GB (10 × 2³⁰ bytes, as which GB isn't said) is refused by name, and the minutes aren't timed ([K12](#open-questions)).
 
 ### Pulling
 
@@ -310,6 +310,46 @@ Built (`container/pulls.go`). Each answer is for a viewer [who may pull](#signin
 
 - **What is sent is an open file**, found and opened while holding the twin and streamed without it. So a pull that has begun ends well, though the package is made private or its file is removed meanwhile; a request that comes after is refused.
 - **A pull is no event** and isn't counted ([deleting](#deleting-and-restoring)).
+
+### Pushing
+
+Built: `container/uploads.go` has the blobs, `container/pushes.go` the manifest. A push is any number of blobs, then the manifest that names them, which is [the one event](#events). Each request asks again whether the caller may publish, and one that brings bytes asks again once they have come.
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: POST, 202
+    open --> open: PATCH, 202 · GET, 204
+    open --> [*]: DELETE, 204
+    open --> unnamed: PUT ?digest=, 201
+    [*] --> unnamed: POST ?mount=&from=, 201
+    unnamed --> named: PUT a manifest, 201 (the event)
+```
+
+| Request | Answer | Evidence |
+| --- | --- | --- |
+| `POST …/blobs/uploads/` | 202, no body: `Location` is where the upload goes on, `Docker-Upload-UUID` its name, `Range` what has come (`0-0` for none) | [oci], [distribution] |
+| A `PATCH` | 202 and the same headers. With a `Content-Range` (`8-12`, [oci]'s) that doesn't start at the offset, or can't be read, 416 `RANGE_INVALID` `invalid content range`; without one, the bytes are added | [oci]; the words [distribution] |
+| A `GET` or `HEAD` of the upload | 204 and the same headers. It takes `push`, as the rest does | [oci]; the last believed |
+| A `PUT` with `digest`, and the last bytes, all of them or none | 201: `Location` is the blob's, and `Docker-Content-Digest` | [oci] |
+| The same, of other bytes than the digest's | 400 `DIGEST_INVALID`, and the upload is gone | [distribution] |
+| With no digest, or a malformed one | The same 400, before the bytes are read, and the upload stays | [distribution] |
+| A body that isn't as long as its `Content-Range` | 400 `SIZE_INVALID` `provided length did not match content length`. The upload stays if its `Content-Length` said so first, and is gone if not | [distribution]; the last (twin) |
+| An upload that isn't there, has ended or is another package's | 404 `BLOB_UPLOAD_UNKNOWN` `blob upload unknown to registry` | [distribution] |
+| A mount from a package the caller may pull, and signed in for, that has the blob | 201, as a `PUT`'s | [oci] |
+| Any other mount | 202 and an upload, without saying why | [oci] |
+| A manifest, by tag or digest | 201: `Location` by digest, and `Docker-Content-Digest` | [oci] |
+| A manifest that names a blob its package doesn't have, or an index a manifest | 400 `MANIFEST_BLOB_UNKNOWN` `blob unknown to registry`, though another package has it | [distribution] |
+| One that isn't what its `Content-Type` says, or gives something a size it doesn't have | 400 `MANIFEST_INVALID` `manifest invalid` | [distribution] |
+| One under another digest than its own | 400 `DIGEST_INVALID` | [distribution] |
+| One under what can't be a tag | 404 `404 page not found`, as [distribution]'s router has it | believed |
+| `DELETE` a manifest, a tag or a blob | 405, to who may push | believed, [community] |
+
+All of it is believed: nothing here was observed on ghcr.
+
+- **Refused by name**: a manifest with no `Content-Type`, one over 4 MiB, a layer over 10 GB ([K12](#open-questions)), and what the [events](#events) refuse, such as a source label that can't be settled ([K1](#open-questions)).
+- **An upload** is a file of the [blob store](#the-blob-store)'s and a session in memory, named from the seeded source. It ends with its `PUT`, a `DELETE` or the process. Bytes that were cut off are kept, for the client to ask the offset and go on. Requests at once on one upload take turns (twin).
+- **A blob that no manifest names yet** is its package's: `HEAD` and `GET` have it there and nowhere else, and it can be mounted from there. It stays in the store if the manifest never comes, as [nothing deletes a blob](#the-blob-store).
+- **A refused manifest is never stored.** One of 64 KiB or less is in its event. A longer one is held in memory while the event is checked, and stored as it is recorded (`Store.Offer`).
 
 ## The npm registry
 

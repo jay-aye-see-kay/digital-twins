@@ -2,6 +2,7 @@ package pkgdomain
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -43,17 +44,32 @@ type Contents struct {
 // Read reads the manifest an event pushed and, for its labels, the config. The
 // event's blobs have to be there. The error is one of the event log's.
 func Read(p ContainerManifestPushed, blobs blob.Source) (Contents, error) {
+	data, err := document(blobs, p.Manifest)
+	if err != nil {
+		return Contents{}, err
+	}
+	c, err := ReadManifest(p.MediaType, data)
+	if err != nil || c.Index {
+		return c, err
+	}
+	// The config comes first.
+	if t := c.Names[0].MediaType; t == v1.MediaTypeImageConfig || t == DockerConfig {
+		c.Labels, err = configLabels(p, c.Names[0], blobs)
+	}
+	return c, err
+}
+
+// ReadManifest reads a manifest by itself, pushed as the media type: a push has
+// to find what it names before it is an event. The labels are its own
+// annotations, as an image's are in its config (Read).
+func ReadManifest(mediaType string, data []byte) (Contents, error) {
 	var index bool
-	switch p.MediaType {
+	switch mediaType {
 	case v1.MediaTypeImageManifest, DockerManifest:
 	case v1.MediaTypeImageIndex, DockerManifestList:
 		index = true
 	default:
-		return Contents{}, declined("a manifest of type %q", p.MediaType)
-	}
-	data, err := document(blobs, p.Manifest)
-	if err != nil {
-		return Contents{}, err
+		return Contents{}, declined("a manifest of type %q", mediaType)
 	}
 	var m struct {
 		v1.Manifest
@@ -64,27 +80,24 @@ func Read(p ContainerManifestPushed, blobs blob.Source) (Contents, error) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return Contents{}, badManifest("%w", err)
 	}
-	docker := p.MediaType == DockerManifest || p.MediaType == DockerManifestList
+	docker := mediaType == DockerManifest || mediaType == DockerManifestList
 	switch {
 	case m.SchemaVersion != 2:
 		return Contents{}, badManifest("schemaVersion is %d, not 2", m.SchemaVersion)
-	case m.MediaType != p.MediaType && (m.MediaType != "" || docker):
-		return Contents{}, badManifest("its mediaType is %q, and it was pushed as %q", m.MediaType, p.MediaType)
+	case m.MediaType != mediaType && (m.MediaType != "" || docker):
+		return Contents{}, badManifest("its mediaType is %q, and it was pushed as %q", m.MediaType, mediaType)
 	case index && (m.Config != nil || m.Layers != nil), !index && (m.Config == nil || m.Manifests != nil):
-		return Contents{}, badManifest("it doesn't have the members of a %s", p.MediaType)
+		return Contents{}, badManifest("it doesn't have the members of a %s", mediaType)
 	}
-	c := Contents{Index: index, Labels: m.Annotations}
-	if index {
-		c.Names, err = once(m.Manifests)
-		return c, err
+	named := m.Manifests
+	if !index {
+		named = append([]v1.Descriptor{*m.Config}, m.Layers...)
 	}
-	if c.Names, err = once(append([]v1.Descriptor{*m.Config}, m.Layers...)); err != nil {
+	names, err := once(named)
+	if err != nil {
 		return Contents{}, err
 	}
-	if m.Config.MediaType == v1.MediaTypeImageConfig || m.Config.MediaType == DockerConfig {
-		c.Labels, err = configLabels(p, *m.Config, blobs)
-	}
-	return c, err
+	return Contents{Index: index, Names: names, Labels: m.Annotations}, nil
 }
 
 // configLabels are the labels in an image's config, which is one of the event's
@@ -130,6 +143,9 @@ func once(all []v1.Descriptor) ([]v1.Descriptor, error) {
 	sizes := map[digest.Digest]int64{}
 	for _, d := range all {
 		if err := blob.CheckDigest(d.Digest); err != nil {
+			if known := d.Digest.Validate(); known == nil || errors.Is(known, digest.ErrDigestUnsupported) {
+				return nil, declined("%w", err) // a good one, of another algorithm
+			}
 			return nil, badManifest("%w", err)
 		}
 		if len(d.URLs) > 0 || d.MediaType == dockerForeignLayer || strings.HasPrefix(d.MediaType, ociForeignLayer) {
