@@ -39,9 +39,10 @@ type Notice struct {
 }
 
 // Audience is which Apps a notice goes to: always only ones whose webhook is
-// active. Make one with Repository, Installation or Hook.
+// active. Make one with Repository, Owner, Installation or Hook.
 type Audience struct {
 	repo, installation, hook int64
+	owner                    string
 	app                      int64
 	write                    bool
 }
@@ -50,6 +51,10 @@ type Audience struct {
 // automatically, with an installation that covers the repository and holds the
 // event's permission.
 func Repository(id int64) Audience { return Audience{repo: id} }
+
+// Owner is every App that gets the event with an installation on the account,
+// whichever repositories it covers: for what is about no repository.
+func Owner(login string) Audience { return Audience{owner: login} }
 
 // Only narrows a Repository audience to one App: the one a check belongs to.
 func (a Audience) Only(app int64) Audience { a.app = app; return a }
@@ -148,6 +153,11 @@ func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) 
 			return nil, fmt.Errorf("webhook audience: %w", err)
 		}
 		ins = slices.DeleteFunc(ins, func(in orgproj.Installation) bool { return !a.takes(t.event, in) })
+	case a.owner != "":
+		if ins, err = t.Orgs.OrgInstallations(ctx, a.owner); err != nil {
+			return nil, fmt.Errorf("webhook audience: %w", err)
+		}
+		ins = slices.DeleteFunc(ins, func(in orgproj.Installation) bool { return !a.takes(t.event, in) })
 	default:
 		return nil, fmt.Errorf("%w: a notice of %s has no audience", ErrRule, t.event)
 	}
@@ -167,7 +177,7 @@ func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) 
 	return out, nil
 }
 
-// takes reports whether an installation over the repository gets the event.
+// takes reports whether an installation gets the event, by what it holds.
 func (a Audience) takes(event string, in orgproj.Installation) bool {
 	if a.app != 0 && a.app != in.AppID || !slices.Contains(in.Events, event) {
 		return false

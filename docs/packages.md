@@ -411,9 +411,32 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 
 ## Webhooks
 
+Built for containers (`webhook/family_registry_package.go`, `rest/payload_registry_package.go`). npm's is still a design.
+
 GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. The twin's hooks are Apps', so it sends `registry_package`, and `package` comes with the [other hooks](../tasks/backlog/webhooks.md).
 
-A version's first publish is `published`. What `updated` means (a moved tag, an edited description) isn't said: such a cause is `withheld` ([K17](#open-questions)). A package with no linked repository has no `repository`, which the schema allows; which installations hear of it is K17 too.
+| Cause | Delivery | Evidence |
+| --- | --- | --- |
+| A push that makes a version: the package's first, a later one, each platform's manifest and then the index, or one that was deleted | `published` | "A package was published to a registry" [webhooks]; that each version is one is believed |
+| A tag put on a version that was there already, new or moved | `withheld`, with no action: `updated` is "a package that was previously published to a registry was updated" [webhooks], and nothing says what does that | [K17](#open-questions) |
+| The same manifest again, under a tag it has or none | `withheld`, with no action | [K6](#open-questions) |
+| A deletion, a restore, a setting | none: there is no action for it | [webhooks] |
+
+**Who is told**: each App [subscribed to it, with the permission](webhooks.md#who-gets-a-delivery), on an installation that covers the package's linked repository (believed: the permission is a repository's [webhooks]). It has to be able to read the package too:
+
+| Package | Told |
+| --- | --- |
+| Inherits its repository's access, or is public | yes (believed) |
+| Is linked, private or internal, and doesn't inherit | `withheld` ([K5](#open-questions)) |
+| Is linked to nothing | `withheld`, to every such App on the organisation, whichever repositories it covers ([K17](#open-questions)) |
+
+**The payload**, `registry_package`, is the schema's [spec]. Every value is believed:
+
+- **As REST has them**: the package's `id`, `name`, `html_url`, `owner` and times; the version's `id`, `html_url`, times and, if it was published with one, `description`. `version` and `name` are both the digest.
+- `namespace` is the owner's login, as [container] calls it. `author` is who published the version.
+- `container_metadata.tag` is the tag pushed and the digest, and is left out for a push by digest.
+- `package_url` is the image, `ghcr.io/acme/api/web:1.0`, or `@sha256:…` with no tag, and `installation_command` is `docker pull` of it, as [container] tells people to.
+- **Left out, not guessed** ([K34](#open-questions)): `package_type`, `ecosystem`, `registry`, the package's own `description`; the version's `summary`, `body`, `body_html`, `metadata`, `package_files`, `manifest`; `container_metadata`'s `labels` and `manifest`. What belongs to a release or to another registry is left out too.
 
 ## Faults and the clock
 
@@ -497,7 +520,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K2 | What REST's `visibility` says of an `internal` package | refused by name |
 | K3 | Deleting the only version, or the last tagged one: allowed or not, and in what words. [delete] says only that a package with no versions "will no longer show" | refused by name |
 | K4 | Does the first publisher keep admin when the package inherits? | yes |
-| K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name |
+| K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; whether its App hears of a push to one that is linked and doesn't inherit; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name; `withheld` |
 | K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
 | K7 | A blob's redirect: the status, whether `HEAD` redirects, how long its URL lasts | 307, `HEAD` answers itself, no end |
 | K8 | `/token`'s words for a bad credential, a missing scope and a role too low, and whether it gives a token for less than was asked instead; its answer to a `POST`, and to the action `delete` | `DENIED`, the usual words; 405; `delete` is refused by name |
@@ -509,7 +532,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K14 | npm's words for an existing version, a bad name, a tarball too large and no permission | the status [npm-registry] or HTTP gives, with a message that is the twin's |
 | K15 | `npm unpublish` and `npm deprecate` | refused by name |
 | K16 | A public npm package asked for with no token, and a bad token | refused by name |
-| K17 | What sends `updated`; who hears of a package linked to nothing; `package_version`'s undocumented members | `withheld` |
+| K17 | What sends `updated`; what a tag put on a version that was there sends; who hears of a package linked to nothing | `withheld` |
 | K18 | A registry's 429, 502 and 503: the body and its type, whether a 429 has `Retry-After`, and whether they have the constant headers | [distribution]'s words, as JSON; no body for the other two; it has; they do |
 | K19 | What REST answers when a restore's name is taken, 30 days have passed, what is to be restored isn't deleted, or 5,000 downloads forbid a delete | refused by name |
 | K20 | A user's package: may an outside collaborator of an organisation publish there? | refused, `DENIED` |
@@ -526,6 +549,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K31 | Which package a restore by name brings back when several deleted ones had it, and what the operation's `token` parameter ("package token" [spec]) is | refused by name |
 | K32 | Restoring a version whose tag is on another one now: refused, restored without it, or the tag moved back | refused by name |
 | K33 | Whether somebody who isn't an administrator of a package may list its deleted versions, and what a deleted version's own URL answers | refused by name |
+| K34 | What fills `registry_package`'s members that the schema names and nothing describes: is `package_type` REST's `container` or in capitals, `ecosystem`, `registry`, `summary`, `body`, `metadata`, `package_files`, `container_metadata`'s `labels` and `manifest`? What `description` and `tag` are for a version with neither | [left out](#webhooks) |
 
 ## Later
 

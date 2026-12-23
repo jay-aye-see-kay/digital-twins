@@ -92,9 +92,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeUserBlocked,
 			orgdomain.TypeUserUnblocked,
 		}},
-		{outside + "`registry_package`", []eventlog.Type{
-			pkgdomain.TypeContainerManifestPushed,
-		}},
 		{"a pending review is seen by its author alone; its comments are announced when it is submitted", []eventlog.Type{
 			prdomain.TypeReviewStarted,
 			prdomain.TypeReviewDeleted,

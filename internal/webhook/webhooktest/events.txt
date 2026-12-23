@@ -43,3 +43,4 @@ status
 branch_protection_rule created
 branch_protection_rule edited
 branch_protection_rule deleted
+registry_package published

@@ -233,7 +233,7 @@ func (t *Twin) follow(webhooks webhook.Renderer) error {
 	observers := []eventlog.Observer{t.proj}
 	if webhooks != nil {
 		var err error
-		if t.outbox, err = webhook.New(t.proj, webhook.World{Orgs: t.reader, Pulls: t.pulls}, webhooks); err != nil {
+		if t.outbox, err = webhook.New(t.proj, webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}, webhooks); err != nil {
 			return fmt.Errorf("webhooks: %w", err)
 		}
 		observers = []eventlog.Observer{t.outbox.Before(), t.proj, t.outbox.After()}

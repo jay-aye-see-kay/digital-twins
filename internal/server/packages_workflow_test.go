@@ -134,7 +134,13 @@ func (d deployClient) tags(next string) (tagged map[string]string, versions int)
 // signInToPull is a registry token for the repository, for a GitHub token.
 func signInToPull(t *testing.T, registry *httptest.Server, token, repository string) string {
 	t.Helper()
-	r := fromRegistry(t, registry, "/token?service=ghcr.io&scope=repository:"+repository+":pull", func(r *http.Request) { r.SetBasicAuth("anyone", token) })
+	return signIn(t, registry, token, repository, "pull")
+}
+
+// signIn is a registry token for the actions.
+func signIn(t *testing.T, registry *httptest.Server, token, repository, actions string) string {
+	t.Helper()
+	r := fromRegistry(t, registry, "/token?service=ghcr.io&scope=repository:"+repository+":"+actions, func(r *http.Request) { r.SetBasicAuth("anyone", token) })
 	var got struct {
 		Token string `json:"token"`
 	}
