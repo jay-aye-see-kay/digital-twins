@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -104,6 +105,9 @@ func dueBody(due *time.Time) *string {
 // errDeliverBody is a number out of range, or something after the object.
 var errDeliverBody = errors.New("out of range, or trailing data")
 
+// errWaitBody is a wait for neither or both, or a number missing or out of range.
+var errWaitBody = errors.New("give one condition, whole, and a timeout in range")
+
 // deliverRequest is the body of POST /_twin/webhooks/deliver, which may be
 // empty.
 type deliverRequest struct {
@@ -114,12 +118,21 @@ type deliverRequest struct {
 // deliverJSON is its answer: what it sent, and how things stand after.
 type deliverJSON struct {
 	Delivered []deliveryJSON `json:"delivered"`
-	Settled   bool           `json:"settled"`
-	NextDue   *string        `json:"next_due"`
+	standingJSON
+}
+
+// standingJSON is how the deliveries stand.
+type standingJSON struct {
+	Settled bool    `json:"settled"`
+	NextDue *string `json:"next_due"`
 	// Withheld and Blocked are every one that is, not only those met here.
 	Withheld []deliveryJSON `json:"withheld"`
 	Blocked  []deliveryJSON `json:"blocked"`
 	Seq      int64          `json:"seq"`
+}
+
+func standingBody(s twin.Standing) standingJSON {
+	return standingJSON{Settled: s.Settled, NextDue: dueBody(s.NextDue), Withheld: briefBodies(s.Withheld), Blocked: briefBodies(s.Blocked), Seq: s.Seq}
 }
 
 // deliver runs outside exclusive, as all of the control plane does: it must not
@@ -135,10 +148,7 @@ func (c *control) deliver(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, deliverJSON{
-		Delivered: briefBodies(done.Sent), Settled: done.Settled, NextDue: dueBody(done.NextDue),
-		Withheld: briefBodies(done.Withheld), Blocked: briefBodies(done.Blocked), Seq: done.Seq,
-	})
+	writeJSON(w, http.StatusOK, deliverJSON{Delivered: briefBodies(done.Sent), standingJSON: standingBody(done.Standing)})
 }
 
 func deliverOptions(body io.Reader) (twin.DeliverOptions, error) {
@@ -153,12 +163,10 @@ func deliverOptions(body io.Reader) (twin.DeliverOptions, error) {
 		return opts, nil
 	}
 	var req deliverRequest
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		return opts, fmt.Errorf("decode: %w", err)
+	if err := decodeOnly(raw, &req); err != nil {
+		return opts, err
 	}
-	if dec.More() || req.Max != nil && *req.Max < 1 || req.FromSequence != nil && *req.FromSequence < 1 {
+	if req.Max != nil && *req.Max < 1 || req.FromSequence != nil && *req.FromSequence < 1 {
 		return opts, errDeliverBody
 	}
 	if req.Max != nil {
@@ -166,6 +174,86 @@ func deliverOptions(body io.Reader) (twin.DeliverOptions, error) {
 	}
 	if req.FromSequence != nil {
 		opts.FromSequence = *req.FromSequence
+	}
+	return opts, nil
+}
+
+// decodeOnly decodes raw, one JSON object with no unknown member.
+func decodeOnly(raw []byte, out any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	if dec.More() {
+		return errDeliverBody
+	}
+	return nil
+}
+
+// maxWait is the longest timeout of POST /_twin/webhooks/wait, in seconds.
+const maxWait = 3600
+
+// waitRequest is the body of POST /_twin/webhooks/wait.
+type waitRequest struct {
+	Settled bool `json:"settled"`
+	Until   *struct {
+		Type  eventlog.Type `json:"type"`
+		After *int64        `json:"after"`
+	} `json:"until"`
+	Timeout int64 `json:"timeout"`
+}
+
+// waitJSON is its answer: the event waited for, null if none was or it didn't
+// come, and how things stand. Message is there when the timeout passed.
+type waitJSON struct {
+	Message string          `json:"message,omitempty"`
+	Event   *eventlog.Event `json:"event"`
+	standingJSON
+}
+
+// wait runs outside exclusive, as deliver does: others must be able to do what
+// it waits for.
+func (c *control) wait(w http.ResponseWriter, r *http.Request) {
+	opts, err := waitOptions(r.Body)
+	if err != nil {
+		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds} or {\"until\": {\"type\": \"an event's\", \"after\": a sequence}, \"timeout\": seconds}, the timeout from 1 to %d: %w", errBadRequest, maxWait, err))
+		return
+	}
+	got, err := c.twin.Wait(r.Context(), opts)
+	if err != nil && !errors.Is(err, twin.ErrWaitTimeout) {
+		fail(w, err)
+		return
+	}
+	out := waitJSON{Event: got.Event, standingJSON: standingBody(got.Standing)}
+	if err != nil {
+		out.Message = err.Error()
+		writeJSON(w, statusFor(err), out)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func waitOptions(body io.Reader) (twin.WaitOptions, error) {
+	// To the end, as deliverOptions does, or a client that has gone is waited for.
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return twin.WaitOptions{}, fmt.Errorf("read: %w", err)
+	}
+	var req waitRequest
+	if err := decodeOnly(raw, &req); err != nil {
+		return twin.WaitOptions{}, err
+	}
+	if req.Settled == (req.Until != nil) || req.Timeout < 1 || req.Timeout > maxWait {
+		return twin.WaitOptions{}, errWaitBody
+	}
+	opts := twin.WaitOptions{Timeout: time.Duration(req.Timeout) * time.Second}
+	if req.Until != nil {
+		// after has no default: "from now" would miss what has just come.
+		if req.Until.Type == "" || req.Until.After == nil || *req.Until.After < 0 {
+			return twin.WaitOptions{}, errWaitBody
+		}
+		opts.Until, opts.After = req.Until.Type, *req.Until.After
 	}
 	return opts, nil
 }

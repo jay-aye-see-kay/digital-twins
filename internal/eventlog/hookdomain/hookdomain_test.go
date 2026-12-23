@@ -44,15 +44,20 @@ func TestWhatAnAttemptMayBe(t *testing.T) {
 		class error
 		want  string
 	}{
-		"answered":       {lines: attempt("00:05", "twin", ok)},
-		"refused":        {lines: attempt("00:05", "twin", `{"delivery":1001,"status":"failed to connect to network","status_code":502,"duration":3}`)},
-		"a redirect":     {lines: attempt("00:05", "twin", `{"delivery":1001,"status_code":302,"duration":0,"response":{}}`)},
-		"no answer":      {lines: attempt("00:05", "twin", `{"delivery":1001,"duration":0}`)},
-		"by a user":      {attempt("00:05", "alice", ok), eventlog.ErrNotAllowed, "only the harness"},
-		"twice":          {attempt("00:05", "twin", ok) + attempt("00:05", "twin", ok), eventlog.ErrExists, "delivery 1001 has had its one attempt"},
-		"of a later one": {attempt("00:05", "twin", strings.Replace(ok, "1001", "2001", 1)), eventlog.ErrReference, "webhook delivery 2001"},
-		"in the future":  {attempt("02:00", "twin", ok), eventlog.ErrInvalid, "can't be scheduled"},
-		"a wrong status": {attempt("00:05", "twin", strings.Replace(ok, "200", "500", 1)), eventlog.ErrInvalid, `want "invalid HTTP response"`},
+		"answered":   {lines: attempt("00:05", "twin", ok)},
+		"refused":    {lines: attempt("00:05", "twin", `{"delivery":1001,"status":"failed to connect to network","status_code":502,"duration":3}`)},
+		"a redirect": {lines: attempt("00:05", "twin", `{"delivery":1001,"status_code":302,"duration":0,"response":{}}`)},
+		"no answer":  {lines: attempt("00:05", "twin", `{"delivery":1001,"duration":0}`)},
+		"timed out":  {lines: attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","duration":10}`)},
+		"timed out with a code": {
+			attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","status_code":504,"duration":10}`), eventlog.ErrInvalid, "want none and 10",
+		},
+		"timed out early": {attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","duration":9}`), eventlog.ErrInvalid, "duration 9"},
+		"by a user":       {attempt("00:05", "alice", ok), eventlog.ErrNotAllowed, "only the harness"},
+		"twice":           {attempt("00:05", "twin", ok) + attempt("00:05", "twin", ok), eventlog.ErrExists, "delivery 1001 has had its one attempt"},
+		"of a later one":  {attempt("00:05", "twin", strings.Replace(ok, "1001", "2001", 1)), eventlog.ErrReference, "webhook delivery 2001"},
+		"in the future":   {attempt("02:00", "twin", ok), eventlog.ErrInvalid, "can't be scheduled"},
+		"a wrong status":  {attempt("00:05", "twin", strings.Replace(ok, "200", "500", 1)), eventlog.ErrInvalid, `want "invalid HTTP response"`},
 		"a redirect with a status": {
 			attempt("00:05", "twin", strings.Replace(ok, "200", "302", 1)), eventlog.ErrInvalid, `want ""`,
 		},

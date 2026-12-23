@@ -14,9 +14,15 @@
 //   - an API request runs inside Exclusive, so a handler may use Reader,
 //     Clock and Rand freely and sees one consistent state for the whole
 //     request: no event or clock move can land between two reads of it;
-//   - Deliver, which calls an App's webhook, takes it before and after each
-//     call and never holds it during one (deliver.go): the App may use the twin
-//     before it answers, and would wait for ever otherwise.
+//   - Deliver and KeepDelivering, which call an App's webhook, take it before
+//     and after each call and never hold it during one (deliver.go): the App may
+//     use the twin before it answers, and would wait for ever otherwise;
+//   - Wait takes it to look, and not while it waits (wait.go).
+//
+// The twin starts no goroutine. On a wall clock its caller runs one,
+// KeepDelivering, which calls the Apps by itself and is a writer like any other:
+// it takes the mutex. It is woken by what it might send (wake), not by a
+// ticker, so an idle twin does nothing.
 //
 // A single goroutine that owns the twin and takes requests over a channel
 // would be the other way to do this. A mutex is chosen because handlers are
@@ -97,6 +103,10 @@ type Config struct {
 	// WebhookAllow are the targets deliveries may be sent to besides loopback
 	// (docs/webhooks.md#outbound-access).
 	WebhookAllow []webhook.Target
+	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
+	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
+	// is the machine's (clock.RealTimers); a test gives its own.
+	Timers clock.Timers
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -120,9 +130,13 @@ type Twin struct {
 	// outbox holds the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
 	// sender posts them, and is used without the lock. delivering is whether
-	// Deliver is running: it is the one that sends.
+	// Deliver or KeepDelivering is running: it is the one that sends.
 	sender     *webhook.Sender
 	delivering bool
+	timers     clock.Timers
+	// changed is closed at the next change, for who waits for one (wait.go). Nil
+	// while nobody does.
+	changed chan struct{}
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
@@ -166,7 +180,10 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow)}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
+	if t.timers == nil {
+		t.timers = clock.RealTimers
+	}
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
 	t.faults = faultproj.NewReader(p)
@@ -209,6 +226,7 @@ func (t *Twin) follow(webhooks webhook.Renderer) error {
 	for _, o := range observers {
 		t.log.Subscribe(o)
 	}
+	t.log.Subscribe(waker{t})
 	if t.outbox != nil {
 		t.outbox.Loaded()
 	}
@@ -286,6 +304,7 @@ func (t *Twin) release() error {
 	dropped, err := t.log.Release()
 	t.reportDropped(dropped)
 	if err != nil {
+		t.wake()
 		return fmt.Errorf("release: %w", err)
 	}
 	return nil
@@ -303,6 +322,7 @@ func (t *Twin) reportDropped(dropped []eventlog.Dropped) {
 
 // broken wraps a log failure as ErrBroken and says so, once, in the log.
 func (t *Twin) broken(err error) error {
+	t.wake()
 	if !t.reportedBroken {
 		t.reportedBroken = true
 		t.logger.Error("the twin is broken and will refuse requests until restarted", slog.String("cause", err.Error()))
@@ -413,6 +433,7 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 		}
 		return appended, failedLine, t.failure(err)
 	}
+	t.wake() // for what was scheduled: a sleeping sender has a new time to wake at
 	return appended, 0, nil
 }
 

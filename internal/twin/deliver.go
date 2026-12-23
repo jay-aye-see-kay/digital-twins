@@ -18,13 +18,22 @@ var (
 	// a time.
 	ErrDelivering = errors.New("webhook deliveries are already being sent; a webhook's handler can't ask for more, and needn't")
 	// ErrWallClockDelivers means deliveries were asked for on a wall clock.
-	ErrWallClockDelivers = errors.New("not implemented: webhook deliveries on a wall clock, which the twin is to send by itself; use a manual or step clock")
+	ErrWallClockDelivers = errors.New("on a wall clock the twin sends webhook deliveries by itself; to know when it has, POST /_twin/webhooks/wait")
+	// ErrHarnessDelivers means KeepDelivering was called on a manual or step
+	// clock.
+	ErrHarnessDelivers = errors.New("on a manual or step clock webhook deliveries are sent only when the harness asks (Deliver)")
 	// ErrDeliveryStopped means the context Deliver was given ended. It wraps the
 	// cause.
 	ErrDeliveryStopped = errors.New("webhook deliveries were stopped; one that was in flight is owed again")
 	// ErrRecordedOnly means an event was appended that only the twin records.
 	ErrRecordedOnly = errors.New("only the twin records this event, as it sends a webhook delivery")
+	// errNoAnswer ends a delivery whose consumer took too long. It never leaves
+	// the package: the attempt is recorded as timed out.
+	errNoAnswer = errors.New("the consumer didn't answer the webhook in time")
 )
+
+// deliveryLimit is how long a consumer has to answer on a wall clock.
+const deliveryLimit = hookdomain.TimeoutSeconds * time.Second
 
 // DefaultMaxDeliveries is how many deliveries Deliver sends at most, unless
 // told: two Apps that answer each other would never end.
@@ -43,6 +52,11 @@ type DeliverOptions struct {
 type Delivered struct {
 	// Sent are the deliveries attempted, in order.
 	Sent []webhook.Delivery
+	Standing
+}
+
+// Standing is how the deliveries stand at a moment.
+type Standing struct {
 	// Withheld and Blocked are every delivery that is.
 	Withheld, Blocked []webhook.Delivery
 	// Settled and NextDue are webhook.Settled's.
@@ -62,7 +76,7 @@ type Delivered struct {
 // recorded, though its consumer may have acted on it. The attempts before it
 // stay recorded.
 func (t *Twin) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, error) {
-	if err := t.startDelivering(opts.FromSequence); err != nil {
+	if err := t.startDelivering(false, opts.FromSequence); err != nil {
 		return Delivered{}, err
 	}
 	defer t.stopDelivering()
@@ -92,13 +106,94 @@ func (t *Twin) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, err
 	}
 }
 
-func (t *Twin) startDelivering(from int64) error {
+// KeepDelivering sends the deliveries of a twin on a wall clock as they fall
+// due, one at a time, until ctx ends, and sleeps while none is. It is the twin's
+// only goroutine, and the caller's to start and to wait for
+// (docs/server.md#concurrency). It also releases the scheduled events as the
+// clock reaches them, which on a wall clock nobody else may come to do.
+//
+// It returns nil once ctx has ended: a delivery that was in flight is then owed
+// again, with no attempt recorded, though its consumer may have acted on it. It
+// ends early only with what broke the twin, or a delivery it can't make sense
+// of.
+func (t *Twin) KeepDelivering(ctx context.Context) error {
+	if err := t.startDelivering(true, 0); err != nil {
+		return err
+	}
+	defer t.stopDelivering()
+	for ctx.Err() == nil {
+		next, idle, err := t.nextOrIdle()
+		if err != nil {
+			return err
+		}
+		if next == nil {
+			t.sleep(ctx, idle)
+			continue
+		}
+		if _, err := t.send(ctx, *next); err != nil {
+			if errors.Is(err, ErrDeliveryStopped) {
+				return nil
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// idle is what ends a sleep: a change, or the time until something is due, if
+// anything is.
+type idle struct {
+	changed <-chan struct{}
+	due     time.Duration
+	isDue   bool
+}
+
+// nextOrIdle takes the next delivery that is due, or says until when there is
+// none, in the same hold of the twin, so that nothing falls between.
+func (t *Twin) nextOrIdle() (*taken, idle, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := t.healthy(); err != nil {
+		return nil, idle{}, err
+	}
+	if d := t.take(); d != nil {
+		return d, idle{}, nil
+	}
+	until := idle{changed: t.changes()}
+	due, some := t.log.NextDue()
+	if owed, ok := t.outbox.NextDue(); ok && (!some || owed.Before(due)) {
+		due, some = owed, true
+	}
+	if some {
+		until.due, until.isDue = t.clock.RealUntil(due)
+	}
+	return nil, until, nil
+}
+
+func (t *Twin) sleep(ctx context.Context, until idle) {
+	due := make(chan struct{})
+	if until.isDue {
+		stop := t.timers(until.due, func() { close(due) })
+		defer stop()
+	}
+	select {
+	case <-ctx.Done():
+	case <-until.changed:
+	case <-due:
+	}
+}
+
+// startDelivering makes the caller the one sender. background is whether it is
+// the wall clock's.
+func (t *Twin) startDelivering(background bool, from int64) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch {
 	case t.outbox == nil:
 		return ErrNoWebhooks
-	case t.clock.Mode() == clock.Wall:
+	case background && t.clock.Mode() != clock.Wall:
+		return ErrHarnessDelivers
+	case !background && t.clock.Mode() == clock.Wall:
 		return ErrWallClockDelivers
 	case t.delivering:
 		return ErrDelivering
@@ -128,6 +223,16 @@ type taken struct {
 	at time.Time
 }
 
+// take takes the next delivery that is due, or nil. The caller holds the twin.
+func (t *Twin) take() *taken {
+	now := t.clock.Now()
+	d, ok := t.outbox.Take(now)
+	if !ok {
+		return nil
+	}
+	return &taken{Delivery: d, at: now}
+}
+
 // nextDelivery takes the next delivery that is due. If there is none, or as many
 // were sent as may be, it says how things stand instead, in the same hold of the
 // twin, so that Settled is true of the moment the last one was looked for.
@@ -137,41 +242,59 @@ func (t *Twin) nextDelivery(sent []int64, limit int) (*taken, *Delivered, error)
 	if err := t.healthy(); err != nil {
 		return nil, nil, err
 	}
-	if now := t.clock.Now(); len(sent) < limit {
-		if d, ok := t.outbox.Take(now); ok {
-			return &taken{Delivery: d, at: now}, nil, nil
+	if len(sent) < limit {
+		if d := t.take(); d != nil {
+			return d, nil, nil
 		}
 	}
-	all := t.outbox.Deliveries()
-	out := Delivered{Sent: make([]webhook.Delivery, len(sent)), Seq: int64(t.log.Len())}
-	out.Settled, out.NextDue = webhook.Settled(all)
+	out := Delivered{Sent: make([]webhook.Delivery, len(sent)), Standing: t.standing()}
 	place := make(map[int64]int, len(sent))
 	for i, id := range sent {
 		place[id] = i
 	}
+	for _, d := range t.outbox.Deliveries() {
+		if i, ok := place[d.ID]; ok {
+			out.Sent[i] = d
+		}
+	}
+	return nil, &out, nil
+}
+
+// standing is how the deliveries stand. The caller holds the twin.
+func (t *Twin) standing() Standing {
+	all := t.outbox.Deliveries()
+	out := Standing{Seq: int64(t.log.Len())}
+	out.Settled, out.NextDue = webhook.Settled(all)
 	for _, d := range all {
 		switch d.State { //nolint:exhaustive // the others aren't listed
-		case webhook.Attempted:
-			if i, ok := place[d.ID]; ok {
-				out.Sent[i] = d
-			}
 		case webhook.Withheld:
 			out.Withheld = append(out.Withheld, d)
 		case webhook.Blocked:
 			out.Blocked = append(out.Blocked, d)
 		}
 	}
-	return nil, &out, nil
+	return out
 }
 
 // send posts a delivery that was taken, not holding the twin, and then records
 // what came of it. attempted is false for one that is blocked. An error means
 // nothing was recorded, and the delivery is still in flight: stopDelivering puts
 // it back.
+//
+// On a wall clock the consumer has deliveryLimit to answer in, whole: one that
+// takes longer is hung up on, which is an attempt. On the others a second isn't
+// real, and only the harness ends the wait.
 func (t *Twin) send(ctx context.Context, d taken) (attempted bool, err error) {
-	attempt, err := t.sender.Send(ctx, d.Delivery)
+	limited := ctx
+	if t.clock.Mode() == clock.Wall { // it never changes, so it needs no lock
+		var cancel context.CancelFunc
+		limited, cancel = t.timers.Limit(ctx, deliveryLimit, errNoAnswer)
+		defer cancel()
+	}
+	attempt, err := t.sender.Send(limited, d.Delivery)
+	timedOut := errors.Is(err, errNoAnswer)
 	blocked := errors.Is(err, webhook.ErrBlocked)
-	if err != nil && !blocked {
+	if err != nil && !blocked && !timedOut {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%w: %w", ErrDeliveryStopped, err)
 		}
@@ -181,12 +304,17 @@ func (t *Twin) send(ctx context.Context, d taken) (attempted bool, err error) {
 	defer t.mu.Unlock()
 	if blocked {
 		t.outbox.Block(d.ID, err.Error())
+		t.wake() // no event says so
 		return false, nil
 	}
 	if err := t.healthy(); err != nil {
 		return false, err
 	}
-	attempt.Duration = int64(t.clock.Now().Sub(d.at) / time.Second)
+	if timedOut {
+		attempt = hookdomain.TimedOut(d.ID)
+	} else {
+		attempt.Duration = int64(t.clock.Now().Sub(d.at) / time.Second)
+	}
 	if _, err := t.log.Append(eventlog.Draft{Actor: orgdomain.HarnessActor, Payload: attempt}); err != nil {
 		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, t.failure(err))
 	}

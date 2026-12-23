@@ -43,6 +43,16 @@ func (o *Outbox) PutBack() {
 	}
 }
 
+// NextDue is when the next delivery that is owed falls due. ok is false if none
+// is owed.
+func (o *Outbox) NextDue() (due time.Time, ok bool) {
+	_, next := Settled(o.deliveries)
+	if next == nil {
+		return time.Time{}, false
+	}
+	return *next, true
+}
+
 // Block takes the delivery in flight out of what is to be sent, with why.
 func (o *Outbox) Block(id int64, reason string) {
 	if d := o.find(id); d != nil && d.State == InFlight {
@@ -90,6 +100,8 @@ func (o *Outbox) attempted(ev eventlog.Event, p hookdomain.DeliveryAttempted) er
 // unsettled is what no document says about an attempt's outcome.
 func unsettled(p hookdomain.DeliveryAttempted) string {
 	switch {
+	case p.Status == hookdomain.StatusTimedOut:
+		return "GitHub doesn't document the status_code of a delivery that timed out (W3)"
 	case p.Status != "":
 		return ""
 	case p.Response != nil:
