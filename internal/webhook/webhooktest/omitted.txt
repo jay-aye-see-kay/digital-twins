@@ -5,7 +5,8 @@
 #
 # The schema is the nearest one with a name in schemas.json, and may be a glob;
 # the path is the field's inside it, "[]" for a list's elements; "*" is every
-# top-level field, and "*.user.email" is user.email at any depth. A line that starts with "?" is a field left out only
+# top-level field, "app.permissions.*" every field of that object, and
+# "*.user.email" is user.email at any depth. A line that starts with "?" is a field left out only
 # sometimes: any other is a mistake once it is rendered. Merged as a union: a
 # line listed twice is refused.
 webhook-installation-*.enterprise the twin has no enterprises
@@ -162,3 +163,17 @@ nullable-integration.installations_count REST's comments don't have it (docs/app
 ?integration.permissions.issues only the permissions the App asks for
 ?integration.permissions.metadata only the permissions the App asks for
 integration.installations_count REST's comments don't have it (docs/app-writers.md, Who wrote it)
+webhook-check-run-*.enterprise the twin has no enterprises
+webhook-check-suite-*.enterprise the twin has no enterprises
+check-run-with-simple-check-suite.deployment deployments aren't modelled
+simple-check-suite.repository no published sample has it: the payload has the repository beside the check run
+webhook-check-suite-*.check_suite.rerequestable REST's suites don't have it here, no document says what makes a suite so, and no published sample has it
+webhook-check-suite-*.check_suite.runs_rerequestable REST's suites don't have it here, no document says what makes a suite so, and no published sample has it
+webhook-check-suite-*.check_suite.head_commit.author.date REST's suite has only the author's name and email, as its schema does
+webhook-check-suite-*.check_suite.head_commit.author.username REST's suite has only the author's name and email, as its schema does
+webhook-check-suite-*.check_suite.head_commit.committer.date REST's suite has only the committer's name and email, as its schema does; timestamp is beside them
+webhook-check-suite-*.check_suite.head_commit.committer.username REST's suite has only the committer's name and email, as its schema does
+webhook-check-suite-*.check_suite.app.owner.name not sent for an account inside another object, as over REST
+webhook-check-suite-*.check_suite.app.owner.email not sent for an account inside another object, as over REST
+webhook-check-suite-*.check_suite.app.owner.deleted REST doesn't serve it: no capture has shown it
+?webhook-check-suite-*.check_suite.app.permissions.* only the permissions the App asks for

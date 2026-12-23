@@ -52,7 +52,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"pull_request_review_thread": pullRequestReviewThreadPayload,
 		// issue_comment: the comment, and its issue as the issue's GET has it.
 		"issue_comment": issueCommentPayload,
-		// check_run, check_suite: card 186.
+		// check_run: the run as its own GET has it, with its suite.
+		"check_run": checkRunPayload,
+		// check_suite: the suite, without the repository it is beside.
+		"check_suite": checkSuitePayload,
 		// push, status: card 187.
 		// branch_protection_rule: card 191.
 	}

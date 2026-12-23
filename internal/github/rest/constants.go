@@ -136,6 +136,8 @@ func prSafe() []string {
 		// Card 140: checks change run and suite rows, not account or
 		// repository constants.
 		"check_run_created", "check_run_updated",
+		// Card 186: a check run's button pressed changes nothing.
+		"check_run_action_requested",
 		// Card 141: suite commands change suites and preference rows.
 		"check_suite_created", "check_suite_rerequested", "check_run_rerequested", "check_suite_preferences_set",
 		// Card 166: a branch protection rule is rows of its own; which

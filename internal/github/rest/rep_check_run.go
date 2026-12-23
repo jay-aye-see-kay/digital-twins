@@ -43,7 +43,9 @@ func (x *exchange) annotationBlob(r orgproj.Repo, g prproj.GitObjects, c *gitmod
 	return x.objectURL(r.FullName(), gitmodel.KindBlob, e.sha), nil
 }
 
-func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run prproj.CheckRun) (*oas.CheckRun, error) {
+// checkRunObj is a check run, for its own reads and for the payloads of its
+// webhooks.
+func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run prproj.CheckRun) (*obj, error) {
 	app, err := s.appObj(x, run.App, nil)
 	if err != nil {
 		return nil, err
@@ -78,13 +80,20 @@ func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.View
 	if run.Conclusion != "" {
 		conclusion = string(run.Conclusion)
 	}
-	o := newObj().set("id", run.ID).set("head_sha", run.HeadSHA).set("node_id", run.NodeID()).
+	return newObj().set("id", run.ID).set("head_sha", run.HeadSHA).set("node_id", run.NodeID()).
 		set("external_id", optString(run.ExternalID)).set("url", api).
 		set("html_url", html).
 		set("details_url", optString(details)).set("status", string(run.Status)).set("conclusion", conclusion).
 		set("started_at", optTimestamp(run.StartedAt)).set("completed_at", optTimestamp(run.CompletedAt)).
 		set("output", output).set("name", run.Name).set("check_suite", newObj().set("id", run.SuiteID)).
-		set("app", app).set("pull_requests", prs)
+		set("app", app).set("pull_requests", prs), nil
+}
+
+func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run prproj.CheckRun) (*oas.CheckRun, error) {
+	o, err := s.checkRunObj(ctx, x, v, r, run)
+	if err != nil {
+		return nil, err
+	}
 	var out oas.CheckRun
 	if err := decodeInto(o, &out); err != nil {
 		return nil, err

@@ -31,3 +31,10 @@ pull_request_review_thread unresolved
 issue_comment created
 issue_comment edited
 issue_comment deleted
+check_run created
+check_run completed
+check_run rerequested
+check_run requested_action
+check_suite requested
+check_suite completed
+check_suite rerequested

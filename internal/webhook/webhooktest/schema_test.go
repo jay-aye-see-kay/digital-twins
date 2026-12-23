@@ -13,13 +13,15 @@ const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
 	"both": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}, "in": {"type": "object", "properties": {"c": {"type": "string"}}}}}, {"type": "object", "properties": {"b": {"type": "string"}, "in": {"type": "object", "properties": {"d": {"type": "string"}}}}}]},
-	"things": {"type": "array", "items": {"$ref": "thing"}}, "deep": {"type": "object", "required": ["id", "undescribed"], "properties": {"id": {"type": "integer"}, "by": {"type": "object", "properties": {"id": {"type": "integer"}, "email": {"type": "string"}}}}}, "free": {"type": "object", "additionalProperties": {"type": "string"}}}},
+	"things": {"type": "array", "items": {"$ref": "thing"}}, "deep": {"type": "object", "required": ["id", "undescribed"], "properties": {"id": {"type": "integer"}, "by": {"type": "object", "properties": {"id": {"type": "integer"}, "email": {"type": "string"}}}}}, "free": {"type": "object", "additionalProperties": {"type": "string"}},
+	"may": {"type": "object", "properties": {"read": {"type": "string"}, "write": {"type": "string"}, "in": {"type": "object", "properties": {"it": {"type": "string"}}}}}}},
 "thing": {"type": "object", "properties": {"url": {"type": "string", "format": "uri"}, "extra": {"type": "string"}}}}}`
 
 const testOmitted = `# a comment
 thing-*.note why
 ?thing.extra sometimes
 thing-*.*.by.email at any depth
+?thing-made.may.* every member
 `
 
 const testCorrected = `# a comment
@@ -35,7 +37,7 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"}}`
+	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"},"may":{"write":"w","in":{"it":"i"}}}`
 	if got := v.Payload("thing made", []byte(good)); len(got) != 0 {
 		t.Fatalf("a good payload: %q", got)
 	}
@@ -60,6 +62,8 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 		{`"deep":{"id":1`, `"deep":{"id":null`, "deep.id: is null"},
 		{`"by":{"id":null}`, `"by":{"id":null,"email":"e"}`, "deep.by.email: is in omitted.txt as left out, and is rendered"},
 		{`"owner":null`, `"owner":{"url":5}`, "owner"},
+		{`"it":"i"`, ``, "may.in.it: is in GitHub's schema and missing"},
+		{`,"may":{"write":"w","in":{"it":"i"}}`, ``, "may: is in GitHub's schema and missing"},
 	} {
 		bad := strings.Replace(good, tc.from, tc.to, 1)
 		if bad == good {
