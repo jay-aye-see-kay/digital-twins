@@ -5,5 +5,5 @@
 What it needs, and what [branch protection](../../docs/domain-branch-protection.md) leaves open for it:
 
 - "Ready to enqueue" is the merge's block list asked at another moment, a pure function already. A merge by `PUT /merge` is then refused, and `merge-async` answers with `merge_action: merge_queue`.
-- A group: a temporary branch (`gh-readonly-queue/main/pr-1-<sha>`) with the base, the entries ahead and this one merged, on which the required checks must report; a `merge_group` webhook tells CI. The git model can make those merges; who removes a failed entry, and when, is a system on the clock, like [auto-merge](auto-merge.md)'s: decide both together, since they are the first events the twin causes itself.
+- A group: a temporary branch (`gh-readonly-queue/main/pr-1-<sha>`) with the base, the entries ahead and this one merged, on which the required checks must report; a `merge_group` webhook tells CI. The git model can make those merges; who removes a failed entry, and when, is a system on the clock, like [auto-merge](../ready/222-auto-merge.md)'s: decide both together, since they are the first events the twin causes itself.
 - `isInMergeQueue` and `isMergeQueueEnabled` are served as constants today, true to a world that can't have one.

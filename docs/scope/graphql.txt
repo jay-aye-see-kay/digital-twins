@@ -2257,13 +2257,13 @@ in     AutoMergeEnabledEvent.id
 in     AutoMergeEnabledEvent.pullRequest
 
 ### AutoMergeRequest
-later  AutoMergeRequest.authorEmail  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.commitBody  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.commitHeadline  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.enabledAt  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.enabledBy  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.mergeMethod  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
-later  AutoMergeRequest.pullRequest  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
+later  AutoMergeRequest.authorEmail  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.commitBody  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.commitHeadline  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.enabledAt  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.enabledBy  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.mergeMethod  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
+later  AutoMergeRequest.pullRequest  # unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/ready/222-auto-merge.md)
 
 ### AutoRebaseEnabledEvent
 in     AutoRebaseEnabledEvent.actor
