@@ -328,6 +328,20 @@ apps/create-installation-access-token | (none)                         | - | jwt
 apps/revoke-installation-access-token | ""                             | - | permissionless | own | token_revoked
 orgs/list-app-installations           | admin:org, read:org, write:org | = | organization_administration=read
 
+# An App's webhook (card 181, docs/webhooks.md#configuration): the App's own
+# (a JWT)
+# Scopes: believed, as the App's other JWT operations, which send no OAuth
+# headers.
+# Events: the App changing its hook's URL, content type, secret or SSL setting.
+apps/get-webhook-config-for-app       | (none)                         | - | jwt
+apps/update-webhook-config-for-app    | (none)                         | - | jwt            | own | app_webhook_configured
+# Its deliveries (card 189, docs/webhooks.md#the-deliveries-api).
+# Scopes: believed, as above.
+# Events: the App asking for a delivery to be sent again.
+apps/list-webhook-deliveries          | (none)                         | - | jwt
+apps/get-webhook-delivery             | (none)                         | - | jwt
+apps/redeliver-webhook-delivery       | (none)                         | - | jwt            | own | webhook_redelivery_requested
+
 # Issue types (card 090): an organisation's, listed and written by its owners;
 # a repository's, inherited from its owner; and the viewer's own, GitHub's
 # recorded 403

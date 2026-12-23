@@ -81,6 +81,223 @@
         }
       }
     },
+    "/app/hook/config": {
+      "get": {
+        "summary": "Get a webhook configuration for an app",
+        "description": "Returns the webhook configuration for a GitHub App. For more information about configuring a webhook for your app, see \"[Creating a GitHub App](/developers/apps/creating-a-github-app).\"\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/get-webhook-config-for-app",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/webhooks#get-a-webhook-configuration-for-an-app"
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/webhook-config"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "webhooks"
+        }
+      },
+      "patch": {
+        "summary": "Update a webhook configuration for an app",
+        "description": "Updates the webhook configuration for a GitHub App. For more information about configuring a webhook for your app, see \"[Creating a GitHub App](/developers/apps/creating-a-github-app).\"\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/update-webhook-config-for-app",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/webhooks#update-a-webhook-configuration-for-an-app"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "$ref": "#/components/schemas/webhook-config-url"
+                  },
+                  "content_type": {
+                    "$ref": "#/components/schemas/webhook-config-content-type"
+                  },
+                  "secret": {
+                    "$ref": "#/components/schemas/webhook-config-secret"
+                  },
+                  "insecure_ssl": {
+                    "$ref": "#/components/schemas/webhook-config-insecure-ssl"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/webhook-config"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/app/hook/deliveries": {
+      "get": {
+        "summary": "List deliveries for an app webhook",
+        "description": "Returns a list of webhook deliveries for the webhook configured for a GitHub App.\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/list-webhook-deliveries",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/webhooks#list-deliveries-for-an-app-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/webhook-delivery-status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/hook-delivery-item"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/app/hook/deliveries/{delivery_id}": {
+      "get": {
+        "summary": "Get a delivery for an app webhook",
+        "description": "Returns a delivery for the webhook configured for a GitHub App.\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/get-webhook-delivery",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/webhooks#get-a-delivery-for-an-app-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/delivery-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/hook-delivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/app/hook/deliveries/{delivery_id}/attempts": {
+      "post": {
+        "summary": "Redeliver a delivery for an app webhook",
+        "description": "Redeliver a delivery for the webhook configured for a GitHub App.\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/redeliver-webhook-delivery",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/webhooks#redeliver-a-delivery-for-an-app-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/delivery-id"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/accepted"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "webhooks"
+        }
+      }
+    },
     "/app/installations": {
       "get": {
         "summary": "List installations for the authenticated app",
@@ -4307,6 +4524,1860 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/branches/{branch}/protection": {
+      "get": {
+        "summary": "Get branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "put": {
+        "summary": "Update branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nProtecting a branch requires admin or owner permissions to the repository.\n\n> [!NOTE]\n> Passing new arrays of `users` and `teams` replaces their previous values.\n\n> [!NOTE]\n> The list of users, apps, and teams in total is limited to 100 items.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/update-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#update-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "required_status_checks": {
+                    "type": "object",
+                    "description": "Require status checks to pass before merging. Set to `null` to disable.",
+                    "nullable": true,
+                    "properties": {
+                      "strict": {
+                        "type": "boolean",
+                        "description": "Require branches to be up to date before merging."
+                      },
+                      "contexts": {
+                        "type": "array",
+                        "deprecated": true,
+                        "description": "**Closing down notice**: The list of status checks to require in order to merge into this branch. If any of these checks have recently been set by a particular GitHub App, they will be required to come from that app in future for the branch to merge. Use `checks` instead of `contexts` for more fine-grained control.",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "checks": {
+                        "type": "array",
+                        "description": "The list of status checks to require in order to merge into this branch.",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "context"
+                          ],
+                          "properties": {
+                            "context": {
+                              "type": "string",
+                              "description": "The name of the required check"
+                            },
+                            "app_id": {
+                              "type": "integer",
+                              "description": "The ID of the GitHub App that must provide this check. Omit this field to automatically select the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass -1 to explicitly allow any app to set the status."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "strict"
+                    ]
+                  },
+                  "enforce_admins": {
+                    "type": "boolean",
+                    "description": "Enforce all configured restrictions for administrators. Set to `true` to enforce required status checks for repository administrators. Set to `null` to disable.",
+                    "nullable": true
+                  },
+                  "required_pull_request_reviews": {
+                    "type": "object",
+                    "description": "Require at least one approving review on a pull request, before merging. Set to `null` to disable.",
+                    "nullable": true,
+                    "properties": {
+                      "dismissal_restrictions": {
+                        "type": "object",
+                        "description": "Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only available for organization-owned repositories. Omit this parameter for personal repositories.",
+                        "properties": {
+                          "users": {
+                            "type": "array",
+                            "description": "The list of user `login`s with dismissal access",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "teams": {
+                            "type": "array",
+                            "description": "The list of team `slug`s with dismissal access",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "apps": {
+                            "type": "array",
+                            "description": "The list of app `slug`s with dismissal access",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "dismiss_stale_reviews": {
+                        "type": "boolean",
+                        "description": "Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new commit.",
+                        "nullable": true
+                      },
+                      "require_code_owner_reviews": {
+                        "type": "boolean",
+                        "description": "Blocks merging pull requests until [code owners](https://docs.github.com/articles/about-code-owners/) review them.",
+                        "nullable": true
+                      },
+                      "required_approving_review_count": {
+                        "type": "integer",
+                        "description": "Specify the number of reviewers required to approve pull requests. Use a number between 1 and 6 or 0 to not require reviewers."
+                      },
+                      "require_last_push_approval": {
+                        "type": "boolean",
+                        "description": "Whether the most recent push must be approved by someone other than the person who pushed it. Default: `false`.",
+                        "nullable": true
+                      },
+                      "bypass_pull_request_allowances": {
+                        "type": "object",
+                        "description": "Allow specific users, teams, or apps to bypass pull request requirements.",
+                        "properties": {
+                          "users": {
+                            "type": "array",
+                            "description": "The list of user `login`s allowed to bypass pull request requirements.",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "teams": {
+                            "type": "array",
+                            "description": "The list of team `slug`s allowed to bypass pull request requirements.",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "apps": {
+                            "type": "array",
+                            "description": "The list of app `slug`s allowed to bypass pull request requirements.",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "restrictions": {
+                    "type": "object",
+                    "description": "Restrict who can push to the protected branch. User, app, and team `restrictions` are only available for organization-owned repositories. Set to `null` to disable.",
+                    "nullable": true,
+                    "properties": {
+                      "users": {
+                        "type": "array",
+                        "description": "The list of user `login`s with push access",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "teams": {
+                        "type": "array",
+                        "description": "The list of team `slug`s with push access",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "apps": {
+                        "type": "array",
+                        "description": "The list of app `slug`s with push access",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "users",
+                      "teams"
+                    ]
+                  },
+                  "required_linear_history": {
+                    "type": "boolean",
+                    "description": "Enforces a linear commit Git history, which prevents anyone from pushing merge commits to a branch. Set to `true` to enforce a linear commit history. Set to `false` to disable a linear commit Git history. Your repository must allow squash merging or rebase merging before you can enable a linear commit history. Default: `false`. For more information, see \"[Requiring a linear commit history](https://docs.github.com/github/administering-a-repository/requiring-a-linear-commit-history)\" in the GitHub Help documentation.",
+                    "nullable": true
+                  },
+                  "allow_force_pushes": {
+                    "type": "boolean",
+                    "description": "Permits force pushes to the protected branch by anyone with write access to the repository. Set to `true` to allow force pushes. Set to `false` or `null` to block force pushes. Default: `false`. For more information, see \"[Enabling force pushes to a protected branch](https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch)\" in the GitHub Help documentation.\"",
+                    "nullable": true
+                  },
+                  "allow_deletions": {
+                    "type": "boolean",
+                    "description": "Allows deletion of the protected branch by anyone with write access to the repository. Set to `false` to prevent deletion of the protected branch. Default: `false`. For more information, see \"[Enabling force pushes to a protected branch](https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch)\" in the GitHub Help documentation.",
+                    "nullable": true
+                  },
+                  "block_creations": {
+                    "type": "boolean",
+                    "description": "If set to `true`, the `restrictions` branch protection settings which limits who can push will also block pushes which create new branches, unless the push is initiated by a user, team, or app which has the ability to push. Set to `true` to restrict new branch creation. Default: `false`.",
+                    "nullable": true
+                  },
+                  "required_conversation_resolution": {
+                    "type": "boolean",
+                    "description": "Requires all conversations on code to be resolved before a pull request can be merged into a branch that matches this rule. Set to `false` to disable. Default: `false`.",
+                    "nullable": true
+                  },
+                  "lock_branch": {
+                    "type": "boolean",
+                    "description": "Whether to set the branch as read-only. If this is true, users will not be able to push to the branch. Default: `false`.",
+                    "nullable": true
+                  },
+                  "allow_fork_syncing": {
+                    "type": "boolean",
+                    "description": "Whether users can pull changes from upstream when the branch is locked. Set to `true` to allow fork syncing. Set to `false` to prevent fork syncing. Default: `false`.",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "required_status_checks",
+                  "enforce_admins",
+                  "required_pull_request_reviews",
+                  "restrictions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed_simple"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins": {
+      "get": {
+        "summary": "Get admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Set admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nAdding admin enforcement requires admin or owner permissions to the repository and branch protection to be enabled.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete admin branch protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nRemoving admin enforcement requires admin or owner permissions to the repository and branch protection to be enabled.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-admin-branch-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-admin-branch-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews": {
+      "get": {
+        "summary": "Get pull request review protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-pull-request-review-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-pull-request-review-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "patch": {
+        "summary": "Update pull request review protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nUpdating pull request review enforcement requires admin or owner permissions to the repository and branch protection to be enabled.\n\n> [!NOTE]\n> Passing new arrays of `users` and `teams` replaces their previous values.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/update-pull-request-review-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#update-pull-request-review-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dismissal_restrictions": {
+                    "type": "object",
+                    "description": "Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only available for organization-owned repositories. Omit this parameter for personal repositories.",
+                    "properties": {
+                      "users": {
+                        "type": "array",
+                        "description": "The list of user `login`s with dismissal access",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "teams": {
+                        "type": "array",
+                        "description": "The list of team `slug`s with dismissal access",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "apps": {
+                        "type": "array",
+                        "description": "The list of app `slug`s with dismissal access",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "dismiss_stale_reviews": {
+                    "type": "boolean",
+                    "description": "Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new commit."
+                  },
+                  "require_code_owner_reviews": {
+                    "type": "boolean",
+                    "description": "Blocks merging pull requests until [code owners](https://docs.github.com/articles/about-code-owners/) have reviewed."
+                  },
+                  "required_approving_review_count": {
+                    "type": "integer",
+                    "description": "Specifies the number of reviewers required to approve pull requests. Use a number between 1 and 6 or 0 to not require reviewers."
+                  },
+                  "require_last_push_approval": {
+                    "type": "boolean",
+                    "description": "Whether the most recent push must be approved by someone other than the person who pushed it. Default: `false`"
+                  },
+                  "bypass_pull_request_allowances": {
+                    "type": "object",
+                    "description": "Allow specific users, teams, or apps to bypass pull request requirements.",
+                    "properties": {
+                      "users": {
+                        "type": "array",
+                        "description": "The list of user `login`s allowed to bypass pull request requirements.",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "teams": {
+                        "type": "array",
+                        "description": "The list of team `slug`s allowed to bypass pull request requirements.",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "apps": {
+                        "type": "array",
+                        "description": "The list of app `slug`s allowed to bypass pull request requirements.",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete pull request review protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-pull-request-review-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-pull-request-review-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/required_signatures": {
+      "get": {
+        "summary": "Get commit signature protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nWhen authenticated with admin or owner permissions to the repository, you can use this endpoint to check whether a branch requires signed commits. An enabled status of `true` indicates you must sign commits on this branch. For more information, see [Signing commits with GPG](https://docs.github.com/articles/signing-commits-with-gpg) in GitHub Help.\n\n> [!NOTE]\n> You must enable branch protection to require signed commits.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-commit-signature-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-commit-signature-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Create commit signature protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nWhen authenticated with admin or owner permissions to the repository, you can use this endpoint to require signed commits on a branch. You must enable branch protection to require signed commits.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-commit-signature-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#create-commit-signature-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/protected-branch-admin-enforced"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete commit signature protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nWhen authenticated with admin or owner permissions to the repository, you can use this endpoint to disable required signed commits on a branch. You must enable branch protection to require signed commits.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-commit-signature-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-commit-signature-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks": {
+      "get": {
+        "summary": "Get status checks protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-status-checks-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-status-checks-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "patch": {
+        "summary": "Update status check protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nUpdating required status checks requires admin or owner permissions to the repository and branch protection to be enabled.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/update-status-check-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#update-status-check-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "strict": {
+                    "type": "boolean",
+                    "description": "Require branches to be up to date before merging."
+                  },
+                  "contexts": {
+                    "type": "array",
+                    "deprecated": true,
+                    "description": "**Closing down notice**: The list of status checks to require in order to merge into this branch. If any of these checks have recently been set by a particular GitHub App, they will be required to come from that app in future for the branch to merge. Use `checks` instead of `contexts` for more fine-grained control.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "checks": {
+                    "type": "array",
+                    "description": "The list of status checks to require in order to merge into this branch.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "context"
+                      ],
+                      "properties": {
+                        "context": {
+                          "type": "string",
+                          "description": "The name of the required check"
+                        },
+                        "app_id": {
+                          "type": "integer",
+                          "description": "The ID of the GitHub App that must provide this check. Omit this field to automatically select the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass -1 to explicitly allow any app to set the status."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Remove status check protection",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/remove-status-check-protection",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#remove-status-check-protection"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
+      "get": {
+        "summary": "Get all status check contexts",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-all-status-check-contexts",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-all-status-check-contexts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Add status check contexts",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/add-status-check-contexts",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#add-status-check-contexts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "contexts",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "put": {
+        "summary": "Set status check contexts",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-status-check-contexts",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-status-check-contexts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "contexts",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Remove status check contexts",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/remove-status-check-contexts",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#remove-status-check-contexts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "contexts",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions": {
+      "get": {
+        "summary": "Get access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nLists who has access to this protected branch.\n\n> [!NOTE]\n> Users, apps, and teams `restrictions` are only available for organization-owned repositories.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Delete access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nDisables the ability to restrict who can push to this branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#delete-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
+      "get": {
+        "summary": "Get apps with access to the protected branch",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nLists the GitHub Apps that have push access to this branch. Only GitHub Apps that are installed on the repository and that have been granted write access to the repository contents can be added as authorized actors on a protected branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-apps-with-access-to-protected-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-apps-with-access-to-the-protected-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Add app access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nGrants the specified apps push access for this branch. Only GitHub Apps that are installed on the repository and that have been granted write access to the repository contents can be added as authorized actors on a protected branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/add-app-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#add-app-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "apps",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "put": {
+        "summary": "Set app access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nReplaces the list of apps that have push access to this branch. This removes all apps that previously had push access and grants push access to the new list of apps. Only GitHub Apps that are installed on the repository and that have been granted write access to the repository contents can be added as authorized actors on a protected branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-app-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-app-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "apps",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Remove app access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nRemoves the ability of an app to push to this branch. Only GitHub Apps that are installed on the repository and that have been granted write access to the repository contents can be added as authorized actors on a protected branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/remove-app-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#remove-app-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "apps",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
+      "get": {
+        "summary": "Get teams with access to the protected branch",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nLists the teams who have push access to this branch. The list includes child teams.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-teams-with-access-to-protected-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-teams-with-access-to-the-protected-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Add team access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nGrants the specified teams push access for this branch. You can also give push access to child teams.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/add-team-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#add-team-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "teams",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "put": {
+        "summary": "Set team access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nReplaces the list of teams that have push access to this branch. This removes all teams that previously had push access and grants push access to the new list of teams. Team restrictions include child teams.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-team-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-team-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "teams",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Remove team access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nRemoves the ability of a team to push to this branch. You can also remove push access for child teams.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/remove-team-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#remove-team-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "teams",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
+      "get": {
+        "summary": "Get users with access to the protected branch",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nLists the people who have push access to this branch.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-users-with-access-to-protected-branch",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#get-users-with-access-to-the-protected-branch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "post": {
+        "summary": "Add user access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nGrants the specified people push access for this branch.\n\n| Type    | Description                                                                                                                   |\n| ------- | ----------------------------------------------------------------------------------------------------------------------------- |\n| `array` | Usernames for people who can have push access. **Note**: The list of users, apps, and teams in total is limited to 100 items. |",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/add-user-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#add-user-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "users",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "put": {
+        "summary": "Set user access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nReplaces the list of people that have push access to this branch. This removes all people that previously had push access and grants push access to the new list of people.\n\n| Type    | Description                                                                                                                   |\n| ------- | ----------------------------------------------------------------------------------------------------------------------------- |\n| `array` | Usernames for people who can have push access. **Note**: The list of users, apps, and teams in total is limited to 100 items. |",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/set-user-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#set-user-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "users",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      },
+      "delete": {
+        "summary": "Remove user access restrictions",
+        "description": "Protected branches are available in public repositories with GitHub Free and GitHub Free for organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products](https://docs.github.com/github/getting-started-with-github/githubs-products) in the GitHub Help documentation.\n\nRemoves the ability of a user to push to this branch.\n\n| Type    | Description                                                                                                                                   |\n| ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |\n| `array` | Usernames of the people who should no longer have push access. **Note**: The list of users, apps, and teams in total is limited to 100 items. |",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/remove-user-access-restrictions",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/branches/branch-protection#remove-user-access-restrictions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/branch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "requestBodyParameterName": "users",
+          "category": "branches",
+          "subcategory": "branch-protection"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/branches/{branch}/rename": {
       "post": {
         "summary": "Rename a branch",
@@ -5332,6 +7403,58 @@
           "enabledForGitHubApps": true,
           "category": "checks",
           "subcategory": "suites"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/codeowners/errors": {
+      "get": {
+        "summary": "List CODEOWNERS errors",
+        "description": "List any syntax errors that are detected in the CODEOWNERS\nfile.\n\nFor more information about the correct CODEOWNERS syntax,\nsee \"[About code owners](https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners).\"",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/codeowners-errors",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/repos/repos#list-codeowners-errors"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "name": "ref",
+            "description": "A branch, tag or commit name used to determine which version of the CODEOWNERS file to use. Default: the repository's default branch (e.g. `main`)",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/codeowners-errors"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "previews": [],
+          "category": "repos",
+          "subcategory": "repos"
         }
       }
     },
@@ -19568,6 +21691,22 @@
         },
         "x-multi-segment": true
       },
+      "cursor": {
+        "name": "cursor",
+        "description": "Used for pagination: the starting delivery from which the page of deliveries is fetched. Refer to the `link` header for the next and previous page cursors.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "delivery-id": {
+        "name": "delivery_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
       "direction": {
         "name": "direction",
         "description": "The direction to sort the results by.",
@@ -19850,9 +21989,27 @@
         "schema": {
           "type": "string"
         }
+      },
+      "webhook-delivery-status": {
+        "name": "status",
+        "description": "Returns webhook deliveries filtered by delivery outcome classification based on `status_code` range. A `status` of `success` returns deliveries with a `status_code` in the 200-399 range (inclusive). A `status` of `failure` returns deliveries with a `status_code` in the 400-599 range (inclusive).",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "responses": {
+      "accepted": {
+        "description": "Accepted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
       "bad_request": {
         "description": "Bad Request",
         "content": {
@@ -21623,6 +23780,67 @@
             "$ref": "#/components/schemas/minimal-repository"
           }
         }
+      },
+      "codeowners-errors": {
+        "title": "CODEOWNERS errors",
+        "description": "A list of errors found in a repo's CODEOWNERS file",
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "description": "The line number where this errors occurs.",
+                  "type": "integer",
+                  "example": 7
+                },
+                "column": {
+                  "description": "The column number where this errors occurs.",
+                  "type": "integer",
+                  "example": 3
+                },
+                "source": {
+                  "description": "The contents of the line where the error occurs.",
+                  "type": "string",
+                  "example": "* user"
+                },
+                "kind": {
+                  "description": "The type of error.",
+                  "type": "string",
+                  "example": "Invalid owner"
+                },
+                "suggestion": {
+                  "description": "Suggested action to fix the error. This will usually be `null`, but is provided for some common errors.",
+                  "type": "string",
+                  "nullable": true,
+                  "example": "The pattern `/` will never match anything, did you mean `*` instead?"
+                },
+                "message": {
+                  "description": "A human-readable description of the error, combining information from multiple fields, laid out for display in a monospaced typeface (for example, a command-line setting).",
+                  "type": "string",
+                  "example": "Invalid owner on line 7:\n\n  * user\n    ^"
+                },
+                "path": {
+                  "description": "The path of the file where the error occured.",
+                  "type": "string",
+                  "example": ".github/CODEOWNERS"
+                }
+              },
+              "required": [
+                "line",
+                "column",
+                "kind",
+                "message",
+                "path"
+              ]
+            }
+          }
+        },
+        "required": [
+          "errors"
+        ]
       },
       "collaborator": {
         "title": "Collaborator",
@@ -23485,6 +25703,230 @@
           "sha",
           "tree",
           "truncated"
+        ]
+      },
+      "hook-delivery": {
+        "title": "Webhook delivery",
+        "description": "Delivery made by a webhook.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier of the delivery.",
+            "type": "integer",
+            "example": 42
+          },
+          "guid": {
+            "description": "Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this event).",
+            "type": "string",
+            "example": "58474f00-b361-11eb-836d-0e4f3503ccbe"
+          },
+          "delivered_at": {
+            "description": "Time when the delivery was delivered.",
+            "type": "string",
+            "format": "date-time",
+            "example": "2021-05-12T20:33:44Z"
+          },
+          "redelivery": {
+            "description": "Whether the delivery is a redelivery.",
+            "type": "boolean",
+            "example": false
+          },
+          "duration": {
+            "description": "Time spent delivering.",
+            "type": "number",
+            "example": 0.03
+          },
+          "status": {
+            "description": "Description of the status of the attempted delivery",
+            "type": "string",
+            "example": "failed to connect"
+          },
+          "status_code": {
+            "description": "Status code received when delivery was made.",
+            "type": "integer",
+            "example": 502
+          },
+          "event": {
+            "description": "The event that triggered the delivery.",
+            "type": "string",
+            "example": "issues"
+          },
+          "action": {
+            "description": "The type of activity for the event that triggered the delivery.",
+            "type": "string",
+            "example": "opened",
+            "nullable": true
+          },
+          "installation_id": {
+            "description": "The id of the GitHub App installation associated with this event.",
+            "type": "integer",
+            "example": 123,
+            "nullable": true
+          },
+          "repository_id": {
+            "description": "The id of the repository associated with this event.",
+            "type": "integer",
+            "example": 123,
+            "nullable": true
+          },
+          "throttled_at": {
+            "description": "Time when the webhook delivery was throttled.",
+            "type": "string",
+            "format": "date-time",
+            "example": "2021-05-12T20:33:44Z",
+            "nullable": true
+          },
+          "url": {
+            "description": "The URL target of the delivery.",
+            "type": "string",
+            "example": "https://www.example.com"
+          },
+          "request": {
+            "type": "object",
+            "properties": {
+              "headers": {
+                "description": "The request headers sent with the webhook delivery.",
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": true
+              },
+              "payload": {
+                "description": "The webhook payload.",
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "headers",
+              "payload"
+            ]
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "headers": {
+                "description": "The response headers received when the delivery was made.",
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": true
+              },
+              "payload": {
+                "description": "The response payload received.",
+                "type": "string",
+                "nullable": true,
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "headers",
+              "payload"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "guid",
+          "delivered_at",
+          "redelivery",
+          "duration",
+          "status",
+          "status_code",
+          "event",
+          "action",
+          "installation_id",
+          "repository_id",
+          "request",
+          "response"
+        ]
+      },
+      "hook-delivery-item": {
+        "title": "Simple webhook delivery",
+        "description": "Delivery made by a webhook, without request and response information.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier of the webhook delivery.",
+            "type": "integer",
+            "format": "int64",
+            "example": 42
+          },
+          "guid": {
+            "description": "Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this event).",
+            "type": "string",
+            "example": "58474f00-b361-11eb-836d-0e4f3503ccbe"
+          },
+          "delivered_at": {
+            "description": "Time when the webhook delivery occurred.",
+            "type": "string",
+            "format": "date-time",
+            "example": "2021-05-12T20:33:44Z"
+          },
+          "redelivery": {
+            "description": "Whether the webhook delivery is a redelivery.",
+            "type": "boolean",
+            "example": false
+          },
+          "duration": {
+            "description": "Time spent delivering.",
+            "type": "number",
+            "example": 0.03
+          },
+          "status": {
+            "description": "Describes the response returned after attempting the delivery.",
+            "type": "string",
+            "example": "failed to connect"
+          },
+          "status_code": {
+            "description": "Status code received when delivery was made.",
+            "type": "integer",
+            "example": 502
+          },
+          "event": {
+            "description": "The event that triggered the delivery.",
+            "type": "string",
+            "example": "issues"
+          },
+          "action": {
+            "description": "The type of activity for the event that triggered the delivery.",
+            "type": "string",
+            "example": "opened",
+            "nullable": true
+          },
+          "installation_id": {
+            "description": "The id of the GitHub App installation associated with this event.",
+            "type": "integer",
+            "format": "int64",
+            "example": 123,
+            "nullable": true
+          },
+          "repository_id": {
+            "description": "The id of the repository associated with this event.",
+            "type": "integer",
+            "format": "int64",
+            "example": 123,
+            "nullable": true
+          },
+          "throttled_at": {
+            "description": "Time when the webhook delivery was throttled.",
+            "type": "string",
+            "format": "date-time",
+            "example": "2021-05-12T20:33:44Z",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "guid",
+          "delivered_at",
+          "redelivery",
+          "duration",
+          "status",
+          "status_code",
+          "event",
+          "action",
+          "installation_id",
+          "repository_id"
         ]
       },
       "hovercard": {
@@ -26884,6 +29326,25 @@
           "private_gists",
           "total_private_repos",
           "two_factor_authentication"
+        ]
+      },
+      "protected-branch-admin-enforced": {
+        "title": "Protected Branch Admin Enforced",
+        "description": "Protected Branch Admin Enforced",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/Hello-World/branches/master/protection/enforce_admins"
+          },
+          "enabled": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "url",
+          "enabled"
         ]
       },
       "protected-branch-required-status-check": {
@@ -31331,6 +33792,53 @@
           "signature",
           "verified_at"
         ]
+      },
+      "webhook-config": {
+        "title": "Webhook Configuration",
+        "description": "Configuration object of the webhook",
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "#/components/schemas/webhook-config-url"
+          },
+          "content_type": {
+            "$ref": "#/components/schemas/webhook-config-content-type"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/webhook-config-secret"
+          },
+          "insecure_ssl": {
+            "$ref": "#/components/schemas/webhook-config-insecure-ssl"
+          }
+        }
+      },
+      "webhook-config-content-type": {
+        "type": "string",
+        "description": "The media type used to serialize the payloads. Supported values include `json` and `form`. The default is `form`.",
+        "example": "\"json\""
+      },
+      "webhook-config-insecure-ssl": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Determines whether the SSL certificate of the host for `url` will be verified when delivering payloads. Supported values include `0` (verification is performed) and `1` (verification is not performed). The default is `0`. **We strongly recommend not setting this to `1` as you are subject to man-in-the-middle and other attacks.**",
+            "example": "\"0\""
+          },
+          {
+            "type": "number"
+          }
+        ]
+      },
+      "webhook-config-secret": {
+        "type": "string",
+        "description": "If provided, the `secret` will be used as the `key` to generate the HMAC hex digest value for [delivery signature headers](https://docs.github.com/webhooks/event-payloads/#delivery-headers).",
+        "example": "\"********\""
+      },
+      "webhook-config-url": {
+        "type": "string",
+        "description": "The URL to which the payloads will be delivered.",
+        "example": "https://example.com/webhook",
+        "format": "uri"
       }
     }
   }

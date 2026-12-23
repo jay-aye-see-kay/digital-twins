@@ -35,10 +35,9 @@ type repoState struct {
 	// nextMilestone is the last milestone number given: it only rises, so a
 	// deleted milestone's number isn't used again.
 	nextMilestone int
-	rules         map[string]ReviewRule // by branch
-	// checksRules are the branches' required status checks (card 144), by
-	// branch: with rules, a branch's one protection rule.
-	checksRules map[string]ChecksRule
+	// rules are the branch protection rules, one per pattern, in the order
+	// they were made (card 166, events_rule.go).
+	rules []*protection
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
@@ -48,6 +47,8 @@ type repoState struct {
 	// latestStatus is each commit's latest status of each case-folded
 	// context, by SHA, for the checks merge gate (card 145, gate.go).
 	latestStatus map[string]map[string]statusReport
+	// movers are who last moved each branch (heads.go).
+	movers map[string]mover
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -58,20 +59,6 @@ type label struct{ name string }
 type milestone struct {
 	title string
 	state MilestoneState
-}
-
-// protected says whether a branch has a rule: a review rule, a checks rule
-// or both (GitHub's protected branch).
-func (rs *repoState) protected(branch string) bool {
-	_, review := rs.rules[branch]
-	_, checks := rs.checksRules[branch]
-	return review || checks
-}
-
-// ReviewRule is what a branch requires of reviews, from review_rule_set.
-type ReviewRule struct {
-	RequiredApprovals int
-	DismissStale      bool
 }
 
 // issue is one number of a repository: a plain issue, or the issue facet of
@@ -153,13 +140,18 @@ type pull struct {
 	// once it is closed or its head branch is deleted (gitmodel.PullRange).
 	frozenHead, frozenMergeBase string
 	headDeleted                 bool
+	// moves are the commits it has spanned while open, oldest first (heads.go).
+	moves []HeadMove
 
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
 	requestedTeams map[int64]bool
-	reviews        map[int64]*review
-	reviewCmts     map[int64]*reviewComment
-	threads        map[int64]*thread
+	// everAsked are the users and teams ever asked, and asOwner those whose
+	// last request was made because they own a file (codeowners.go).
+	everAsked, asOwner map[ownerKey]bool
+	reviews            map[int64]*review
+	reviewCmts         map[int64]*reviewComment
+	threads            map[int64]*thread
 }
 
 type issueComment struct {
@@ -175,6 +167,10 @@ type review struct {
 	body      string
 	dismissed bool
 	pending   bool
+	// submitted is the sequence of its submission, and commit the commit it is
+	// of.
+	submitted int64
+	commit    string
 }
 
 type reviewComment struct {
@@ -198,12 +194,16 @@ type reactionKey struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
-// and tells org which branches exist (orgdomain.KnowBranches).
+// and tells org which branches exist (orgdomain.KnowBranches) and which
+// repositories have protection rules (orgdomain.KnowRules).
 func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.KnowBranches(d.hasBranch)
+	org.KnowRules(func(repo string) bool { return len(d.Rules(repo)) > 0 }, func(repo string) bool {
+		return slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.LinearHistory })
+	})
 	return d
 }
 
@@ -333,6 +333,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
+		d.trackHeads(ev)
 		d.pushSuites(ev)
 	}
 }
@@ -356,7 +357,7 @@ func (d *Domain) state(fullName string) *repoState {
 	if rs == nil || rs.repoID != info.ID {
 		rs = &repoState{
 			fullName: fullName, repoID: info.ID, nextNumber: 1, issues: map[int]*issue{}, prs: map[int]*pull{}, labels: map[string]*label{},
-			milestones: map[int]*milestone{}, rules: map[string]ReviewRule{}, checksRules: map[string]ChecksRule{},
+			milestones: map[int]*milestone{}, movers: map[string]mover{},
 		}
 		if !info.Fork {
 			for _, l := range DefaultLabels() {
@@ -573,6 +574,9 @@ type PullInfo struct {
 	Milestone int
 	Assignees []string
 	Requested []string
+	// RequestedTeams are the teams asked, "@slug", and CodeOwners those of
+	// both asked as code owners.
+	RequestedTeams, CodeOwners []string
 	// Commits are the SHAs between the base and the head, oldest first, and
 	// Files the paths changed.
 	Commits []string
@@ -585,7 +589,7 @@ type PullInfo struct {
 	// Decision constants, "" for null), and Conflicts the paths its test
 	// merge into the base's tip conflicts on now (merge.go), or
 	// TestMergeErr why that test merge failed.
-	Decision     string
+	Decision     Decision
 	Conflicts    []string
 	TestMergeErr error
 	// ChecksGate is the checks merge gate's verdict on the head (gate.go,
@@ -593,6 +597,13 @@ type PullInfo struct {
 	// whether the head contains the base branch's tip (card 145).
 	ChecksGate string
 	BaseInHead bool
+	// ConversationsOpen is whether the conversations block holds a merge
+	// (conversations.go).
+	ConversationsOpen bool
+	// BaseLocked is whether the base is locked, and Signatures what the
+	// commits are to a base that asks for verified ones (signatures.go).
+	BaseLocked bool
+	Signatures Signatures
 }
 
 // Pull returns what the index says of pull request number in a repository.
@@ -614,12 +625,15 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 			info.Files = append(info.Files, f.Path)
 		}
 	}
+	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
 	info.Decision = d.decision(rs, pr, repo)
 	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
 	// Read with no run stale: a stale run fails where an incomplete one
 	// waits, which doesn't change the kind (RunGateState).
 	info.ChecksGate = d.checksGate(rs, pr, time.Time{}).GateKind()
 	info.BaseInHead = d.baseInHead(rs, pr)
+	info.ConversationsOpen = rs.conversationsOpen(pr)
+	info.BaseLocked, info.Signatures = rs.baseLocked(pr), d.pullSignatures(rs, pr)
 	return info, true
 }
 

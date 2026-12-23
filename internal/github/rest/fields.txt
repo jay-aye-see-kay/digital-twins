@@ -220,13 +220,20 @@ rate-limit-overview: resources rate
 rate-limit-overview.resources: core graphql search code_search source_import integration_manifest actions_runner_registration scim dependency_snapshots dependency_sbom code_scanning_autofix copilot_usage_records
 rate-limit: limit remaining reset used
 
-# Apps (card 081, docs/rest-organisation.md#apps). events is [] (the twin has
-# no webhooks), and the single-file and suspension fields are the documented
+# Apps (card 081, docs/rest-organisation.md#apps). events are the webhook
+# events subscribed to (docs/webhooks.md#configuration), and the single-file and suspension fields are the documented
 # constants of an installation that isn't suspended and has no single file.
 integration: id slug node_id client_id owner name description external_url html_url created_at updated_at permissions events installations_count
 installation: id client_id account repository_selection access_tokens_url repositories_url html_url app_id app_slug target_id target_type permissions events created_at updated_at single_file_name has_multiple_single_files single_file_paths suspended_by suspended_at
 installation-token: token expires_at permissions repository_selection repositories
 integration.permissions: issues checks metadata contents deployments
+# An App's webhook configuration (card 181), whole.
+webhook-config: url content_type secret insecure_ssl
+# Its deliveries (card 189), whole.
+hook-delivery-item: id guid delivered_at redelivery duration status status_code event action installation_id repository_id throttled_at
+hook-delivery: id guid delivered_at redelivery duration status status_code event action installation_id repository_id throttled_at url request response
+hook-delivery.request: headers payload
+hook-delivery.response: headers payload
 app-permissions: actions actions_variables administration agent_secrets agent_tasks agent_variables artifact_metadata attestations checks code_quality codespaces codespaces_lifecycle_admin codespaces_metadata contents copilot_agent_settings custom_properties_for_organizations dependabot_secrets deployments discussions email_addresses enterprise_custom_properties_for_organizations environments followers git_ssh_keys gpg_keys interaction_limits issue_fields issue_types issues license_compliance_alerts members merge_queues metadata org_copilot_content_exclusion organization_actions_variables organization_administration organization_agent_secrets organization_agent_variables organization_announcement_banners organization_api_insights organization_campaigns organization_code_scanning_dismissal_requests organization_codespaces organization_codespaces_secrets organization_codespaces_settings organization_copilot_agent_settings organization_copilot_metrics organization_copilot_requests organization_copilot_seat_management organization_copilot_spaces organization_credentials organization_custom_org_roles organization_custom_properties organization_custom_roles organization_dependabot_dismissal_requests organization_dependabot_secrets organization_events organization_external_properties_for_repos organization_hooks organization_innersource_vulnerabilities organization_ip_allow_list organization_models organization_network_configurations organization_packages organization_personal_access_token_requests organization_personal_access_tokens organization_plan organization_private_registries organization_projects organization_runner_custom_images organization_secret_scanning_bypass_requests organization_secrets organization_self_hosted_runners organization_user_blocking organization_verifiable_domains packages pages profile pull_requests repo_secret_scanning_dismissal_requests repository_advisories repository_custom_properties repository_hooks repository_license_policy repository_projects secret_scanning_alerts secret_scanning_bypass_requests secret_scanning_dismissal_requests secrets security_events single_file starring statuses vulnerability_alerts workflows
 # An organisation's issue type (card 090; captured: issues-rest, both
 # versions), as the issue-types operations and an issue's type serve it.
@@ -262,6 +269,7 @@ branch-with-protection._links: html self
 branch-protection: enabled required_status_checks
 protected-branch-required-status-check: enforcement_level contexts checks
 protected-branch-required-status-check.checks: context app_id
+protected-branch-admin-enforced: url enabled
 file-commit: content commit
 file-commit.content: name path sha size url html_url git_url download_url type _links
 file-commit.content._links: self git html
@@ -307,3 +315,6 @@ simple-commit.committer: name email
 check-suite-preference: preferences repository
 check-suite-preference.preferences: auto_trigger_checks
 check-suite-preference.preferences.auto_trigger_checks: app_id setting
+# The CODEOWNERS file's errors (card 178)
+codeowners-errors: errors
+codeowners-errors.errors: line column source kind suggestion message path

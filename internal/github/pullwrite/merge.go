@@ -50,15 +50,29 @@ const (
 	MergeConflicts
 	// MergeNotRebaseable is a rebase that can't be made.
 	MergeNotRebaseable
-	// MergeReviewRequired is the base branch's review rule unmet.
+	// MergeBaseLocked is a base branch its rule locks.
+	MergeBaseLocked
+	// MergeRestricted is a base branch whose rule doesn't let the merger push.
+	MergeRestricted
+	// MergeReviewRequired is the base branch's review rule unmet: too few
+	// approvals, or none by a code owner or since the last push.
 	MergeReviewRequired
-	// MergeReviewUnmodelled is a review rule that turns on an App's verdict
-	// whose effect isn't known (reviewwrite.UnknownDecision).
+	// MergeReviewUnmodelled is a review rule that turns on something that
+	// isn't known, MergeOutcome.Unknown (reviewwrite.WhyUnknown).
 	MergeReviewUnmodelled
+	// MergeConversationsOpen is a review thread left unresolved where the
+	// base branch's rule asks for them resolved.
+	MergeConversationsOpen
 	// MergeChecksRequired is a required check that hasn't passed.
 	MergeChecksRequired
+	// MergeUnsigned is an unsigned commit where the base branch's rule asks
+	// for verified signatures.
+	MergeUnsigned
 	// MergeBehind is a strict checks rule's head without the base's tip.
 	MergeBehind
+	// MergeNotLinear is a merge commit where the base branch's rule asks for a
+	// linear history.
+	MergeNotLinear
 	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the domain's
 	// refusals for none of the reasons above, by kind
 	// (orgdomain.RefusalOf): what is decided before them leaves none the
@@ -78,10 +92,17 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrHeadModified, MergeHeadModified},
 	{prdomain.ErrMergeConflicts, MergeConflicts},
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
+	{prdomain.ErrBaseLocked, MergeBaseLocked},
+	{prdomain.ErrMergeRestricted, MergeRestricted},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
+	{prdomain.ErrOwnerReview, MergeReviewRequired},
+	{prdomain.ErrLastPushApproval, MergeReviewRequired},
 	{prdomain.ErrReviewUnmodelled, MergeReviewUnmodelled},
+	{prdomain.ErrConversationsOpen, MergeConversationsOpen},
 	{prdomain.ErrChecksRequired, MergeChecksRequired},
+	{prdomain.ErrUnsignedCommits, MergeUnsigned},
 	{prdomain.ErrBehind, MergeBehind},
+	{prdomain.ErrMergeCommitRefused, MergeNotLinear},
 }
 
 // MergeOutcome is a merge's result, with what an API needs to answer it.
@@ -93,6 +114,8 @@ type MergeOutcome struct {
 	// mergePullRequest share, of MergeWithoutWrite, MergeClosed, MergeDraft
 	// and MergeUnsupported.
 	Unsupported *reviewwrite.Unsupported
+	// Unknown is what a MergeReviewUnmodelled turns on.
+	Unknown prdomain.Unknown
 
 	refusal  error                // the domain's
 	method   gitmodel.MergeMethod // asked for
@@ -101,7 +124,7 @@ type MergeOutcome struct {
 
 // RESTAnswer is GitHub's status and message over REST for a refusal of the
 // domain's that has them (prdomain.MergeRefusal): MergeMethodUnknown to
-// MergeBehind, but for MergeReviewUnmodelled. GraphQL borrows some messages.
+// MergeNotLinear, but for MergeReviewUnmodelled. GraphQL borrows some messages.
 func (o MergeOutcome) RESTAnswer() (status int, message string) {
 	status, message, _ = prdomain.MergeRefusal(o.refusal, o.method, o.required)
 	return status, message
@@ -134,7 +157,7 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if err != nil {
 		return MergeOutcome{}, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
 	}
-	u, err := asyncBypass(ctx, reader, v, p, ask.Async, required)
+	u, err := asyncBypass(ctx, reader, v, p, ask)
 	if err != nil {
 		return MergeOutcome{}, err
 	}
@@ -157,8 +180,16 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 		// The deletion's retarget; mergeCauses checked the rest of it.
 		return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: MergeRetargetUnmodelled}}, nil
 	case failed == 0:
+		if errors.Is(err, prdomain.ErrProtectionUnmodelled) {
+			// Whether the merger gets past the base branch's rule isn't known.
+			return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: prdomain.ProtectionCase(err)}}, nil
+		}
 		if result, ok := mergeRefused(err); ok {
-			return MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}, nil
+			out := MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}
+			if result == MergeReviewUnmodelled {
+				out.Unknown = prdomain.UnknownOf(err)
+			}
+			return out, nil
 		}
 	}
 	return MergeOutcome{}, fmt.Errorf("%w: %w", errMergeUnmapped, err)
@@ -204,27 +235,64 @@ func mergeRefused(err error) (MergeResult, bool) {
 	return 0, false
 }
 
-// asyncBypass refuses an admin's asynchronous merge past an unmet review
-// rule or checks rule (card 145) without bypass_rules: the domain lets an
-// admin past them (pulls/merge's captured bypass of the review rule), but
-// whether GitHub's background run does unasked isn't known. nil for any
-// other merge.
-func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, async *prdomain.AsyncMerge, required int) (*reviewwrite.Unsupported, error) {
-	if async == nil || async.BypassRules || !p.Repository.Permission.AtLeast(orgdomain.Admin) {
+// asyncBypass refuses an asynchronous merge without bypass_rules past
+// anything the base branch's rule holds it for (cards 145, 170 and 174) by
+// someone the rule lets past it (prdomain.WhoPasses: an admin, or a bypasser of
+// the reviews): the domain lets them past, as pulls/merge does, but whether
+// GitHub's background run does unasked isn't known. nil for any other merge.
+func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
+	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
-	if required > 0 && p.Decision == prdomain.DecisionUnmodelled {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge " + reviewwrite.UnknownDecision}, nil
+	by, rule, on, err := reader.RuleFor(ctx, v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
-	if required > 0 && p.Decision != prdomain.DecisionApproved {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
+	if !on {
+		return nil, nil //nolint:nilnil // not refused
+	}
+	passes := func(b prdomain.Block) bool { return prdomain.WhoPasses(by, rule, b) == prdomain.Skipped }
+	past := func(what string) (*reviewwrite.Unsupported, error) {
+		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past " + what + " without bypass_rules", Unrecorded: true}, nil
+	}
+	if rule.Lock && passes(prdomain.BlockLock) {
+		return past("a locked base branch")
+	}
+	if p.RequiresReview && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews) {
+		who := "an admin's"
+		if !p.Repository.Permission.AtLeast(orgdomain.Admin) {
+			who = "a bypasser's"
+		}
+		if p.Decision == prdomain.DecisionUnmodelled {
+			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.WhyUnknown(p.DecisionTurnsOn)}, nil
+		}
+		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
+	}
+	open, err := reader.ConversationsOpen(ctx, v, p)
+	if err != nil {
+		return nil, fmt.Errorf("the conversations rule on %s: %w", p.BaseBranch, err)
+	}
+	if open && passes(prdomain.BlockConversations) {
+		return past("an unresolved review thread")
 	}
 	checks, err := reader.MergeChecks(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
 	}
-	if checks.Blocks() {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unmet checks rule without bypass_rules", Unrecorded: true}, nil
+	if checks.Gate.Blocked() && passes(prdomain.BlockChecks) || checks.Behind && passes(prdomain.BlockBehind) {
+		return past("an unmet checks rule")
+	}
+	if rule.Signatures && passes(prdomain.BlockSignatures) {
+		signatures, err := reader.PullSignatures(ctx, v, p)
+		if err != nil {
+			return nil, fmt.Errorf("the signatures rule on %s: %w", p.BaseBranch, err)
+		}
+		if prdomain.SignaturesHold(signatures, ask.Method) {
+			return past("required signatures")
+		}
+	}
+	if rule.LinearHistory && ask.Method == gitmodel.MergeCommit && passes(prdomain.BlockLinearHistory) {
+		return past("a required linear history")
 	}
 	return nil, nil //nolint:nilnil // not refused
 }
@@ -246,20 +314,21 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 // handlers append both.
 //
 // Believed, from GitHub's docs ("Managing the automatic deletion of
-// branches") and not captured: the actor is the merger; a head in a fork,
-// the default branch and a branch with a review rule (protected) are not
-// deleted, and the merge goes ahead. An open pull request based on the head
-// branch is retargeted onto this one's base by the deletion itself, which
-// the domain decides (prdomain.HeadRefDeleted, card 133c): a retarget it
-// can't make is refused as MergeRetargetUnmodelled. Not implemented, as
-// GitHub's answer isn't known: a head branch another open pull request also
-// heads (whether GitHub deletes it from under that one, closing it, or keeps
-// it).
+// branches") and not captured: the actor is the merger; a head in a fork and
+// the default branch are not deleted, and the merge goes ahead. An open pull
+// request based on the head branch is retargeted onto this one's base by the
+// deletion itself, which the domain decides (prdomain.HeadRefDeleted, card
+// 133c): a retarget it can't make is refused as MergeRetargetUnmodelled. Not
+// implemented, as GitHub's answer isn't known: a head branch whose rule
+// doesn't allow deletions (B11), and one another open pull request also heads
+// (whether GitHub deletes it from under that one, closing it, or keeps it).
 func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
 	switch {
 	case !p.Repository.Settings.DeleteBranchOnMerge, p.IsCrossRepository, p.HeadDeleted,
-		p.HeadBranch == p.Repository.DefaultBranch, use.Protected:
+		p.HeadBranch == p.Repository.DefaultBranch:
 		return nil, nil
+	case use.Undeletable:
+		return nil, &reviewwrite.Unsupported{What: MergeDeletesProtectedHead, Unrecorded: true}
 	case use.OtherHeads > 0:
 		return nil, &reviewwrite.Unsupported{What: MergeDeletesSharedHead, Unrecorded: true}
 	}
@@ -289,14 +358,16 @@ func mergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 }
 
 // What a merge that deletes its head branch (MergeDeletion) refuses by name:
-// a head branch another open pull request also heads, before appending, and
-// the deletion's retarget of an open pull request based on the head branch
-// that the domain can't make (prdomain.ErrRefUnmodelled on the
-// head_ref_deleted: it has no commits the new base lacks, another open pull
-// request from its head is already into the new base, or a stale-approval
-// rule might dismiss its approval), GitHub's automatic_base_change_failed,
-// whose effects aren't known.
+// before appending, a head branch that its protection rule keeps from
+// deletion, or that another open pull request also heads; and the deletion's
+// retarget of an open pull request based on the head branch that the domain
+// can't make (prdomain.ErrRefUnmodelled on the head_ref_deleted: it has no
+// commits the new base lacks, another open pull request from its head is
+// already into the new base, or a stale-approval rule might dismiss its
+// approval), GitHub's automatic_base_change_failed, whose effects aren't
+// known.
 const (
-	MergeDeletesSharedHead  = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
-	MergeRetargetUnmodelled = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
+	MergeDeletesProtectedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch a protection rule keeps from deletion"
+	MergeDeletesSharedHead    = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
+	MergeRetargetUnmodelled   = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 )

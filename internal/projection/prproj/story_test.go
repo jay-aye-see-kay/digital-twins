@@ -109,13 +109,16 @@ func tellStory(step time.Duration) *story.World {
 }
 
 // tellStatuses (card 139) posts statuses on api's main tip, one context
-// superseded, and one on scratch, which is about to be deleted.
+// superseded, and one on scratch, which is about to be deleted; then api's
+// rules change.
 func tellStatuses(api, scratch *story.RepoRef) {
 	tip := api.RefSHA("main")
 	api.Status(tip, "ci/build").By("bob").Pending()
 	api.Status(tip, "CI/Build").By("alice").Description("ok").TargetURL("https://ci.test/1").Success()
 	api.Status(tip, "lint").By("bob").Error()
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
+	// A wildcard rule beside main's own, and gone again.
+	api.By("alice").Protect("*", reviewing(2)).Protect("main", checking("lint")).Unprotect("*")
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it
@@ -141,7 +144,7 @@ func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) *story.App {
 // completes the suite again. alice turns ci's auto-trigger off, so bob's
 // next push makes none and ci creates its suite by hand, runs a check and
 // rerequests the suite; she turns it back on, and a contents write makes
-// one.
+// one. bob presses a button of the first run.
 func tellCheckSuites(app *story.App, api *story.RepoRef) {
 	ci := api.App("ci")
 	api.Branch("checked").From("main").By("bob").Push(story.Commit("Checked").File("checked.txt", "1\n"))
@@ -157,6 +160,9 @@ func tellCheckSuites(app *story.App, api *story.RepoRef) {
 	ci.RerequestSuite(suite.ID())
 	api.By("alice").AutoTriggerChecks(app.ID(), true)
 	api.Branch("checked").CommitFile("checked.txt", "3\n", "Write through contents")
+	// Card 186: a completed run offers a button, and bob presses it.
+	run.Offers("Fix", "Fix it", "fix")
+	api.By("bob").RequestAction(run.ID(), "fix")
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

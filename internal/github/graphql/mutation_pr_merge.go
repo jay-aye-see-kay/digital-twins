@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
@@ -41,6 +42,12 @@ const (
 	msgAutoMergeCleanPull = "Pull request Pull request is in clean status"
 )
 
+// The mutations whose gates the viewer's merge fields ask too.
+const (
+	opMergePullRequest        = "mergePullRequest"
+	opUpdatePullRequestBranch = "updatePullRequestBranch"
+)
+
 // mergeMethods are GraphQL's merge methods as the domain's.
 var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //nolint:gochecknoglobals // a constant table
 	model.PullRequestMergeMethodMerge:  gitmodel.MergeCommit,
@@ -54,7 +61,10 @@ var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //noli
 // merge is the one REST makes (pullwrite.Merge, card 162); mergeRefusal
 // answers what it refuses. Not implemented: authorEmail.
 func (m mutationResolver) MergePullRequest(ctx context.Context, input model.MergePullRequestInput) (*model.MergePullRequestPayload, error) {
-	const field = "mergePullRequest"
+	const field = opMergePullRequest
+	if err := m.r.nodeGate(ctx, &input.PullRequestID); err != nil {
+		return nil, err
+	}
 	if input.AuthorEmail != nil {
 		return nil, notImplementedArg("Mutation." + field + " with an authorEmail")
 	}
@@ -99,11 +109,12 @@ func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
 	case pullwrite.MergeConflicts: // REST says "Pull Request has merge conflicts" (captured)
 		return unprocessable("%s", msgGQLNotMergeable)
 	case pullwrite.MergeMethodOff, pullwrite.MergeNotRebaseable,
-		pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+		pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
+		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
 	case pullwrite.MergeReviewUnmodelled:
-		return notImplementedArg("Mutation." + field + " " + reviewwrite.UnknownDecision)
+		return notImplementedArg("Mutation." + field + " " + reviewwrite.WhyUnknown(out.Unknown))
 	case pullwrite.MergeHeadGone:
 		return ni("merging a pull request whose head branch is gone")
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeInvalid:
@@ -135,13 +146,19 @@ func (r *Resolver) pullAndActor(ctx context.Context, id int64) (*model.PullReque
 // (pullwrite.UpdateBranch, and the domain's refusals: up to date, a
 // conflict, a review rule on the head, a branch that is gone).
 func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input model.UpdatePullRequestBranchInput) (*model.UpdatePullRequestBranchPayload, error) {
-	const mutation, field = "UpdatePullRequestBranch", "updatePullRequestBranch"
-	if input.UpdateMethod != nil && *input.UpdateMethod == model.PullRequestBranchUpdateMethodRebase {
-		return nil, notImplementedArg("Mutation." + field + " with updateMethod REBASE")
-	}
+	const mutation, field = "UpdatePullRequestBranch", opUpdatePullRequestBranch
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
+	}
+	switch may, err := pullwrite.AppPushesHead(ctx, m.r.reader, auth.CredentialFrom(ctx).Installation, p); {
+	case err != nil:
+		return nil, fmt.Errorf("twin: %w", err)
+	case !may:
+		return nil, integrationForbidden()
+	}
+	if input.UpdateMethod != nil && *input.UpdateMethod == model.PullRequestBranchUpdateMethodRebase {
+		return nil, notImplementedArg("Mutation." + field + " with updateMethod REBASE")
 	}
 	if u := pullwrite.UpdateBranch(p); u != nil {
 		return nil, unsupportedArg(field, u)
@@ -159,7 +176,12 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 	rf.cases = []refusalCase{
 		{err: prdomain.ErrNothingToMerge, answer: ni("updating a head branch already up to date with its base")},
 		{err: prdomain.ErrBranchConflict, answer: ni("updating a head branch that conflicts with its base")},
-		{err: prdomain.ErrRefUnmodelled, answer: ni("updating a head branch under a review rule")},
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return ni("updating a head branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")()
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
+		}},
 	}
 	if err := m.r.command(ctx, "Mutation."+field, pullwrite.UpdateBranchMerge(p), rf); err != nil {
 		return nil, err
@@ -216,6 +238,9 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 		{err: prdomain.ErrNothingToRevert, answer: ni("a revert that changes nothing")},
 		{err: prdomain.ErrRefConflict, answer: ni("a revert branch beside a ref of the same path")},
 		{err: prdomain.ErrRefUnmodelled, answer: ni("a revert branch a pull request already names")},
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return ni("a revert whose branch a rule refuses (" + prdomain.ProtectionWords(err) + ")")()
+		}},
 	}
 	evs, err := m.r.commandAllEvents(ctx, "Mutation."+field, events, []refusals{rf, pullRefusals(ctx, mutation, input.PullRequestID)})
 	if err != nil {

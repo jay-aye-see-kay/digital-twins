@@ -22,11 +22,11 @@ Milestone 1 (cards 063 to 084) and milestone 2 (088's plan, cards 089 to 103) ar
 | --- | --- | --- | --- |
 | 106 | [Git objects as git stores them](106-git-objects-model.md): `gitmodel` holds blobs, moded trees, exact commits and tags; `docs/domain-git.md` | none | no |
 | 107 | [Refs](107-git-refs-api.md): `refs/*` beyond branches, the five ref operations, GraphQL `Ref` and its mutations | 106 | GraphQL only |
-| 108 | [Blobs, trees, commits and tags](../ready/108-git-data-objects.md) over the Git Data API | 106, 107 | GraphQL only |
-| 109 | [Commits](../ready/109-repository-commits-api.md): list, get, compare, branches where head; `history`, `Comparison` | 106 | GraphQL only |
-| 110 | [Branches](../ready/110-branch-operations-api.md): list, get, rename, merge, merge upstream; `mergeBranch` | 107, 109 | `merge-upstream`, GraphQL |
-| 111 | [Contents](../ready/111-contents-api-files.md): files, directories, readme, archives; `createCommitOnBranch` | 106, 107 | happy-path delete, GraphQL |
-| 112 | [Tags, contributors, hash algorithm, forks, templates, commit search](../ready/112-repository-git-extras.md) | 107, 109, 111 | most of it |
+| 108 | [Blobs, trees, commits and tags](108-git-data-objects.md) over the Git Data API | 106, 107 | GraphQL only |
+| 109 | [Commits](109-repository-commits-api.md): list, get, compare, branches where head; `history`, `Comparison` | 106 | GraphQL only |
+| 110 | [Branches](110-branch-operations-api.md): list, get, rename, merge, merge upstream; `mergeBranch` | 107, 109 | `merge-upstream`, GraphQL |
+| 111 | [Contents](111-contents-api-files.md): files, directories, readme, archives; `createCommitOnBranch` | 106, 107 | happy-path delete, GraphQL |
+| 112 | [Tags, contributors, hash algorithm, forks, templates, commit search](112-repository-git-extras.md) | 107, 109, 111 | most of it |
 | 113 | [The rest of the GraphQL](../done/113-git-graphql-rest.md): blame, submodules, signatures | 108, 109 | yes |
 | 114 | [Pushes over smart HTTP](../done/114-git-push-http.md) (the second half of [git push groundwork](../backlog/git-push-groundwork.md)) | 106, 107 | yes, for GitHub's answers |
 | 115 | [Check milestone 3](../ready/115-milestone-three-check.md): `causeM3` removed, MET | all | for recaptures |

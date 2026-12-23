@@ -56,6 +56,7 @@ func features() []feature {
 		pullFeature(),
 		lagFeature(),
 		gateFeature(),
+		reviewAskFeature(),
 		testMergeFeature(),
 		issueFeature(),
 		issueLifecycleFeature(),
@@ -118,9 +119,14 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     repository (not a fork) gets GitHub's default labels. They react to the
 //     organisation domain's events, so they run for those; the rest run only
 //     for this module's events. repo_size: the size of a repository an event
-//     added commits to (size.go).
+//     added commits to (size.go). effective_rules: the protection rule each
+//     branch gets (apply_rule.go, card 166), which reviews and checks_gate
+//     read.
 //  2. pull_git: for every open pull request, the commits it spans, its changed
-//     files, and the counts that come from them.
+//     files, and the counts that come from them, and the pushes that moved it
+//     (head_moves.go, card 179). code_owners: the owners of
+//     those files asked to review one just opened or marked ready
+//     (apply_code_owners.go, card 178).
 //  3. threads: whether each open pull request's review threads are outdated,
 //     and the lines they sit on now.
 //  4. counts: comment and review counts.
@@ -129,15 +135,18 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  6. reviews: the approvals a push makes stale, and every pull request's
 //     reviewDecision (decision.go). It runs for every event, because a
 //     reviewer's permission, which the organisation domain changes, decides
-//     whether their review counts.
+//     whether their review counts, as their teams and the base's CODEOWNERS
+//     file decide which files it counts for.
 //  7. updated_at: bumps, by the features' bump rules (bump.go),
 //     delayed when the consistency settings say so.
 //  8. mergeable: the test merge, made again after an open, reopen, base
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
 //     checks_gate: the base branch's checks rule's verdict on the head
-//     (gate.go, card 145), after a status, a run, a rule, a branch move
-//     and the pull request events the test merge follows.
+//     (gate.go, card 145), and whether its rule holds a merge for an
+//     unresolved review thread (card 170), after a status, a run, a rule, a
+//     branch move, a thread's changes and the pull request events the test
+//     merge follows.
 //  9. deleted_labels: removes a label label_deleted marked, after the
 //     updated_at system has bumped the pull requests that carried it.
 //  10. issue_types_cleared: an organisation's issue type deleted
@@ -160,7 +169,9 @@ func (m *Module) Systems() []projection.System {
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Run: runRepoSize},
+		{Name: "effective_rules", Run: ifOwn(own, runEffectiveRules)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
+		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
 		{Name: "threads", Run: ifOwn(own, runThreads)},
 		{Name: "counts", Run: ifOwn(own, runCounts)},
 		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},

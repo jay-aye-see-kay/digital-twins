@@ -1,13 +1,14 @@
 package prdomain
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
-// App permissions the conversation's writes need (docs/app-writers.md#grants).
+// App permissions a pull request's writes need (docs/app-writers.md#grants).
 const (
 	permContents = "contents"
 	permIssues   = "issues"
@@ -15,8 +16,8 @@ const (
 )
 
 // ErrAppPermission is an App's bot whose installation doesn't give it the
-// permission a comment, review or thread write needs on the repository
-// (GitHub: "Resource not accessible by integration"). It wraps
+// permission a comment, review or thread write, or a merge, needs on the
+// repository (GitHub: "Resource not accessible by integration"). It wraps
 // eventlog.ErrNotAllowed.
 var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this", eventlog.ErrNotAllowed)
 
@@ -65,4 +66,27 @@ func (d *Domain) reviewAccess(ev eventlog.Event, repo string, number int, need o
 		return access{}, nil, err
 	}
 	return a, pr, d.appGrant(ev, repo, permPulls)
+}
+
+// pushAccess is repoAccess for an event that moves or deletes a branch: write,
+// which an App needs as contents (docs/domain-branch-protection.md#an-app-that-merges).
+// Its role won't do: administration raises that too.
+func (d *Domain) pushAccess(ev eventlog.Event, repo string) (access, error) {
+	a, err := d.repoAccess(ev, repo, orgdomain.Write)
+	if err == nil || errors.Is(err, eventlog.ErrNotAllowed) {
+		if grant := d.appGrant(ev, repo, permContents); grant != nil {
+			return access{}, grant
+		}
+	}
+	return a, err
+}
+
+// pullPushAccess is pushAccess for an event on a pull request.
+func (d *Domain) pullPushAccess(ev eventlog.Event, repo string, number int) (access, *pull, error) {
+	a, err := d.pushAccess(ev, repo)
+	if err != nil {
+		return access{}, nil, err
+	}
+	pr, err := a.rs.pull(number)
+	return a, pr, err
 }

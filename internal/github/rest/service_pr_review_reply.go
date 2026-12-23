@@ -28,9 +28,9 @@ import (
 // otherwise the plain 404 (the description documents a 404; its body isn't
 // captured). Not implemented, before anything is appended (replySent,
 // commentAlone): a reply to a reply (the description: "Replies to replies
-// are not supported"), to a comment of the viewer's pending review, while a
-// team is asked to review, and the domain's refusals no capture shows (a
-// locked pull request without write, a blank body, a replier with a pending
+// are not supported"), to a comment of the viewer's pending review, by a
+// member of a team asked to review, and the domain's refusals no capture shows
+// (a locked pull request without write, a blank body, a replier with a pending
 // review).
 
 // PullsCreateReplyForReviewComment is POST

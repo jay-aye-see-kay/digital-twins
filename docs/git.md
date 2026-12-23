@@ -56,6 +56,7 @@ What a clone holds is what the viewer may see at the clock's now, because the sn
 | A push by a viewer without write (an installation token without `contents: write`) to a repository they can see | 403 `text/plain` `Permission to owner/name.git denied to login.` | believed |
 | A push to an archived repository | 403 `This repository was archived so it is read-only.` | believed |
 | A push the domain refuses (a non-fast-forward without `--force`, deleting the default branch, a ref that isn't a commit) | git's own `! [remote rejected] ... (pre-receive hook declined)`, with `remote: error: <the twin's reason>` | the twin's wording; GitHub's own (`git-push`, card 051 part 2) isn't recorded |
+| A push to a [protected branch](domain-branch-protection.md#what-a-rule-does-to-a-branch) its rule refuses | `remote: error: GH006: Protected branch update failed for refs/heads/main.`, a `remote: error:` line per violation, and `! [remote rejected] main -> main (protected branch hook declined)` | the first line and a check's are documented, the other words captured over REST, the reason believed |
 
 Git sends no credentials until a 401 asks, so a public repository is always served anonymously, and a bad token in the URL only shows on a private one. Observations are from 2026-11-30, `curl` against `github.com`, anonymous and read-only; the authenticated rows wait for a recording on the [test org](test-org.md).
 
@@ -80,11 +81,12 @@ sequenceDiagram
     A-->>C: git's answer
 ```
 
-- **Events.** One per ref, in the client's order: `commits_pushed{repo, branch, sha, force, objects}` for a branch, `ref_created` or `ref_updated{force}` for any other ref (a tag), `ref_deleted` for a deletion. The objects the repository didn't have ride on the first that isn't a deletion, as `{type, data}` with the exact bytes, so a pushed commit keeps its file modes, signature, binary content, message spacing and dates in any zone, and its SHA. `force` is from git (`merge-base --is-ancestor`); the domain refuses a non-fast-forward without it.
-- **All or nothing.** The events are appended together; if the log refuses one, none is taken and the hook prints the reason. Refs move in the bare repository only when the log took the events, and the next request writes the repository from the projection anyway, so the projection stays its one owner.
+- **Events.** One per ref, in the client's order: `commits_pushed{repo, branch, sha, force, objects}` for a branch, `ref_created` or `ref_updated{force}` for any other ref (a tag), `ref_deleted` for a deletion. The objects the repository didn't have ride on the first that isn't a deletion, as `{type, data}` with the exact bytes, so a pushed commit keeps its file modes, signature, binary content, message spacing and dates in any zone, and its SHA. `force` is from git (`merge-base --is-ancestor`); the domain refuses a non-fast-forward without it. Each event of a push of several refs also has `together{branches, tags}`, how many there were, and each owes a [`push` webhook](webhooks.md#events), whose caps go by it.
+- **All or nothing.** The events are appended together; if the log refuses one, none is taken and the hook prints the reason of every ref that is refused, in the client's order: the push is tried again without each, beside an event that can't be taken. Refs move in the bare repository only when the log took the events, and the next request writes the repository from the projection anyway, so the projection stays its one owner.
+- **A protected branch.** Only a `proc-receive` hook can give git a ref's reason, so when a rule refuses a ref the answer comes from a third arrangement: `pre-receive` prints the lines and passes, and `receive.procReceiveRefs=refs` hands every ref to the twin's `proc-receive`, which declines each, a protected one with GitHub's reason and the rest as `pre-receive hook declined`. Git moves no ref then, but once `pre-receive` passes it keeps the pushed objects, and a later push of them would reach the log without them. So that run is on a copy of the repository in the push's scratch directory (`gitrepo.Borrow`: its own refs, the objects borrowed as alternates).
 - **Before the hook.** A push receive-pack refuses itself (a bad pack, a stale old value) or that changes nothing is answered from the first run, and nothing is appended.
 - **Git 2.31 or later** (`GIT_CONFIG_COUNT`), checked once per process and named in the startup log (`gitserve.Found`); an older git fails pushes with 500 and serves clones.
-- `TestPushAgreesWithAPIs` pushes an executable, a symlink, binary bytes, a verbatim message, an old author date in another zone, a fast-forward, a refused and then forced rewrite and an annotated tag, and reads them back through REST, GraphQL and a clone. `TestPushRefusals` covers a viewer without write and a refused deletion.
+- `TestPushAgreesWithAPIs` pushes an executable, a symlink, binary bytes, a verbatim message, an old author date in another zone, a fast-forward, a refused and then forced rewrite and an annotated tag, and reads them back through REST, GraphQL and a clone. `TestPushRefusals` covers a viewer without write and a refused deletion, and `TestPushProtected` and its neighbours a protected branch.
 
 ## Decisions
 
@@ -97,7 +99,7 @@ sequenceDiagram
 
 ## Not yet
 
-- GitHub's own wording for a refused push, a protected branch's refusal and what the API shows after a push (`pushed_at`, the commits) as recorded: `git-push` (card 051 part 2).
+- As recorded: GitHub's wording for a refused push, a protected branch's among them, and what the API shows after a push (`pushed_at`, the commits): `git-push` (card 051 part 2).
 - SSH.
 - Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.

@@ -78,7 +78,6 @@ mutation 4 in updatePullRequestBranch requestReviews requestReviewsByLogin rereq
 mutation 4 in addPullRequestReview addPullRequestReviewComment addPullRequestReviewThread addPullRequestReviewThreadReply submitPullRequestReview
 mutation 4 in updatePullRequestReview dismissPullRequestReview deletePullRequestReview updatePullRequestReviewComment deletePullRequestReviewComment
 mutation 4 in resolveReviewThread unresolveReviewThread markFileAsViewed unmarkFileAsViewed archivePullRequest unarchivePullRequest
-mutation 4 later enqueuePullRequest dequeuePullRequest | merge queue
 # Card 130b: what milestone 4 can't serve. PullRequest.autoMergeRequest is
 # served (null: no cause enables auto-merge), so it stays in.
 type 4 later AutoMergeRequest | unreachable: no cause enables auto-merge, so autoMergeRequest is always null (tasks/backlog/auto-merge.md)
@@ -104,10 +103,30 @@ field 5 in Workflow.id Workflow.databaseId Workflow.name Workflow.createdAt Work
 field 5 in WorkflowRun.id WorkflowRun.databaseId WorkflowRun.runNumber WorkflowRun.runAttempt WorkflowRun.event WorkflowRun.displayTitle
 field 5 in WorkflowRun.createdAt WorkflowRun.updatedAt WorkflowRun.url WorkflowRun.resourcePath WorkflowRun.checkSuite WorkflowRun.workflow
 # Required checks: isRequired, the merge gate and gh pr status read the base
-# branch's rule, seeded like review_rule_set. Its other settings and the
+# branch's rule, seeded by branch_protection_rule_created. Its other settings and the
 # mutations that write it are milestone 6's (branch protection).
 type 5 in BranchProtectionRule RequiredStatusCheckDescription
 field 5 later BranchProtectionRule.* | milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 field 5 in BranchProtectionRule.id BranchProtectionRule.databaseId BranchProtectionRule.pattern BranchProtectionRule.repository BranchProtectionRule.matchingRefs
 field 5 in BranchProtectionRule.requiresApprovingReviews BranchProtectionRule.requiredApprovingReviewCount BranchProtectionRule.dismissesStaleReviews
 field 5 in BranchProtectionRule.requiresStatusChecks BranchProtectionRule.requiresStrictStatusChecks BranchProtectionRule.requiredStatusCheckContexts BranchProtectionRule.requiredStatusChecks
+
+# ---------------------------------------------------------------- milestone 6
+# Branch protection (card 164, docs/domain-branch-protection.md). The fields
+# milestone 5 already reads stay in it; the rest of the rule is here.
+field 6 in BranchProtectionRule.allowsDeletions BranchProtectionRule.allowsForcePushes BranchProtectionRule.blocksCreations BranchProtectionRule.creator
+field 6 in BranchProtectionRule.isAdminEnforced BranchProtectionRule.lockAllowsFetchAndMerge BranchProtectionRule.lockBranch BranchProtectionRule.requireLastPushApproval
+field 6 in BranchProtectionRule.requiresCodeOwnerReviews BranchProtectionRule.requiresCommitSignatures BranchProtectionRule.requiresConversationResolution
+field 6 in BranchProtectionRule.requiresDeployments BranchProtectionRule.requiresLinearHistory BranchProtectionRule.restrictsPushes BranchProtectionRule.restrictsReviewDismissals
+field 6 in BranchProtectionRule.branchProtectionRuleConflicts BranchProtectionRule.bypassForcePushAllowances BranchProtectionRule.bypassPullRequestAllowances
+field 6 in BranchProtectionRule.pushAllowances BranchProtectionRule.reviewDismissalAllowances
+field 6 later BranchProtectionRule.requiredDeploymentEnvironments | deployments, which no milestone models: no rule can require one, and whether GitHub then reads null or an empty list isn't documented
+type 6 in BranchProtectionRuleConflict BypassForcePushAllowance BypassPullRequestAllowance PushAllowance ReviewDismissalAllowance
+type 6 in BranchActorAllowanceActor PushAllowanceActor ReviewDismissalAllowanceActor RefUpdateRule
+mutation 6 in createBranchProtectionRule updateBranchProtectionRule deleteBranchProtectionRule
+# Rulesets and the merge queue belong to milestone 6 but aren't carded: later
+# until the card that scopes them (see rest.rules).
+type 6 later RepositoryRule RepositoryRuleConditions RepositoryRuleset RepositoryRulesetBypassActor RuleParameters RuleSource | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+mutation 6 later createRepositoryRuleset updateRepositoryRuleset deleteRepositoryRuleset | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+type 6 later MergeQueue MergeQueueConfiguration MergeQueueEntry MergeQueueParameters AddedToMergeQueueEvent RemovedFromMergeQueueEvent | merge queue, after rulesets (tasks/backlog/merge-queue.md)
+mutation 6 later enqueuePullRequest dequeuePullRequest | merge queue, after rulesets (tasks/backlog/merge-queue.md)

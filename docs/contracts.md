@@ -12,4 +12,6 @@ The [required-check merge gate](https://docs.github.com/en/repositories/configur
 
 The App writers' example, [a review gate](app-writers.md#a-review-gate), is one workflow registered step by step (`TestAppReviewGate/...`), then each thing it is refused (`TestAppReviewGateRefusals/...`). Its steps share a world, so a step that fails is `fail` and those after it `missing`. An installation token writing any of it is **believed**: nothing is captured.
 
+The [reviewer App](webhooks.md#a-worked-example) is another, registered the same way (`TestReviewerApp/...`): `examples/reviewer`, a program of its own that hears of everything by its webhook. The test plays the people, and scripts what goes wrong.
+
 To add a case, add an offline test with meaningful assertions, then register its exact name, scenario, authoritative source and honest limitations. Tests default to `internal/server`; specify `cmd/github-twin:TestName` for CLI examples. Register important subtests individually: merely registering their parent cannot detect a deleted child. Test the report logic with `go test ./cmd/contracts`. This report is independent of `mise run fidelity` and its real-GitHub recordings; passing one does not imply passing the other.

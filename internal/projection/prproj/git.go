@@ -398,7 +398,7 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 		}
 		tip = commits[len(commits)-1].SHA
 	}
-	if err := setBranch(ctx, tx, repoID, p.Branch, tip); err != nil {
+	if err := moveBranch(ctx, tx, ev, repoID, p.Branch, tip); err != nil {
 		return err
 	}
 	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {

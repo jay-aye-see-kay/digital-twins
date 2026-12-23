@@ -81,6 +81,9 @@ func (p *pulls) open(pr *story.PR) *story.PR {
 	return pr
 }
 
+// aliceID is her database ID: her user_created event's sequence.
+const aliceID = 4
+
 // acme/api gets labels, milestones, a review rule and a scaffold pushed
 // straight to main. "bug" is one of GitHub's default labels, which every new
 // repository has.
@@ -97,7 +100,9 @@ func (p *pulls) apiSetup() {
 	p.api(Owner).RequireReviews("main", 1, true)
 
 	p.hour(time.April, 16, 10, 15)
-	p.api(Alice).Branch("main").Push(story.Commit("Scaffold the API").
+	// The rule sends alice to a pull request, so owen, an admin, pushes her
+	// commit.
+	p.api(Owner).Branch("main").Push(story.Commit("Scaffold the API").AuthoredBy(Alice, gitmodel.NoReplyEmail(aliceID, Alice)).
 		File("paginate.go", scaffoldPaginate).File("config.go", scaffoldConfig).
 		File("handlers.go", scaffoldHandlers).File("routes.go", scaffoldRoutes).File("README.md", scaffoldReadme))
 }

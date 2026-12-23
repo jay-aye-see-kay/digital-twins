@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -22,10 +23,12 @@ import (
 // what they answer is believed: someone without write is FORBIDDEN as for
 // the other mutations, a ref ID that names nothing is NOT_FOUND, and a name
 // that is taken is UNPROCESSABLE "A ref named "<name>" already exists in the
-// repository.". What GitHub answers anything else the domain refuses (a
-// move that isn't a fast-forward, an object the repository doesn't have, a
-// name git refuses, a write on an archived repository) isn't known, so the
-// twin says not implemented rather than guess a message.
+// repository.". A move or a deletion the branch's rule refuses is
+// UNPROCESSABLE with REST's words (inferred). What GitHub answers anything
+// else the domain refuses (a move that isn't a fast-forward, an object the
+// repository doesn't have, a name git refuses, a write on an archived
+// repository) isn't known, so the twin says not implemented rather than guess
+// a message.
 
 // zeroOid is updateRefs' "no ref": as beforeOid, the ref must not exist; as
 // afterOid, delete it.
@@ -52,17 +55,33 @@ func checkOid(mutation, oid string) error {
 	return nil
 }
 
+// protectedChange are a mutation's answers to a change of a branch that its
+// rule refuses, UNPROCESSABLE with REST's words (inferred: no mutation is
+// captured), and to one GitHub's answer to isn't known: a branch it may not
+// make is one (B15).
+func protectedChange(field string) []refusalCase {
+	return []refusalCase{
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			if prdomain.CreationRefused(err) {
+				return notImplementedArg(field + ": GitHub's answer to making a branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")
+			}
+			return unprocessable("%s", prdomain.ProtectionWords(err))
+		}},
+		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error { return notImplementedArg(field + ": " + prdomain.ProtectionCase(err)) }},
+	}
+}
+
 // refRefusals are what a ref mutation answers the domain's refusals.
 func refRefusals(ctx context.Context, mutation, full string) refusals {
 	unknown := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + lowerFirst(mutation) + " " + what) }
 	}
 	return refusals{
-		cases: []refusalCase{
+		cases: append(protectedChange("Mutation."+lowerFirst(mutation)), []refusalCase{
 			{err: prdomain.ErrRefUnmodelled, answer: unknown("on a pull request's branch, the default branch or refs/pull/")},
 			{err: prdomain.ErrNotFastForward, answer: unknown("that isn't a fast-forward, without force")},
 			{err: prdomain.ErrNotCommit, answer: unknown("to an object that isn't a commit")},
-		},
+		}...),
 		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
 		exists: func() error {
 			return unprocessable("A ref named \"%s\" already exists in the repository.", full)
@@ -218,6 +237,7 @@ func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefs
 			rfs = append(rfs, refRefusals(ctx, mutation, u.Name))
 		}
 	}
+	prdomain.WriteTogether(ps, true)
 	if err := m.r.commandAll(ctx, "Mutation.updateRefs", ps, rfs); err != nil {
 		return nil, err
 	}
@@ -300,6 +320,10 @@ func (r *Resolver) appender(ctx context.Context, field string) pullwrite.AppendA
 			return evs, -1, nil
 		case len(evs) > 0:
 			return nil, -1, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
+		case errors.Is(err, prdomain.ErrAppPermission):
+			return nil, -1, integrationForbidden() // as commandEvent
+		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // as commandEvent
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("twin: %w", err)
 		}

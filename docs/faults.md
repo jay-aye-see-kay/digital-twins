@@ -31,6 +31,7 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | --- | --- |
 | `path` | A pattern of the request's path, query string ignored. A segment `*` or `{name}` matches one segment, a final `**` any number (none included); other segments match their own text, ignoring case. A trailing slash is ignored. `/graphql` matches every GraphQL call |
 | `method` | An upper-case HTTP method, or left out for any |
+| `webhook` | Webhook deliveries instead of calls, with effects of their own: [webhooks](webhooks.md#faults-and-disorder) |
 | `operation` | A GraphQL operation name instead of `path`: the request's `operationName`, or the name of the document's only operation. Exact (GraphQL names are case-sensitive). Anonymous operations and documents that don't parse have no name |
 | `after` | Matching calls to let through first (default 0) |
 | `times` | Matching calls to fault after those; left out, every one after |
@@ -45,7 +46,7 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 | Endpoint |  |
 | --- | --- |
 | `POST /_twin/faults` | Script a rule: appends a `fault_scripted` event and answers as `POST /_twin/events` does (`{"appended": [event]}`; the event's `seq` is the rule's ID, 0 if scheduled). 400 for a body it can't read or an unknown field, 422 for a rule the log refuses |
-| `GET /_twin/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls it matched) and `fired` (calls it faulted). A scheduled rule isn't listed until the clock reaches it |
+| `GET /_twin/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). A scheduled rule isn't listed until the clock reaches it |
 | `DELETE /_twin/faults` | Clear: appends a `faults_cleared` event, which removes every rule before it. A rule scheduled for later is after it, so it stays |
 
 `POST /_twin/events` with a `fault_scripted` or `faults_cleared` line does the same as the first and last; only the harness (`twin`) may cause them.
@@ -86,9 +87,9 @@ Each shape names its source: **captured** is in `captures/`, **believed** is fro
 
 The alternative, rules as control-plane state outside the log, would make `GET /_twin/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
 
-**What is not in the log:** firings. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in memory, under the lock (`internal/twin/faults.go`).
+**What is not in the log:** firings, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follow from it. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in memory, under the lock (`internal/twin/faults.go`).
 
-**What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /_twin/events` starts every rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
+**What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /_twin/events` starts every such rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
 
 ## Fidelity
 

@@ -43,6 +43,22 @@ func (Unimplemented) BranchProtectionRule() exec.BranchProtectionRuleResolver {
 // UnimplementedBranchProtectionRule answers "not implemented" for every field of BranchProtectionRule.
 type UnimplementedBranchProtectionRule struct{}
 
+// BypassForcePushAllowance returns exec.BypassForcePushAllowanceResolver implementation.
+func (Unimplemented) BypassForcePushAllowance() exec.BypassForcePushAllowanceResolver {
+	return UnimplementedBypassForcePushAllowance{}
+}
+
+// UnimplementedBypassForcePushAllowance answers "not implemented" for every field of BypassForcePushAllowance.
+type UnimplementedBypassForcePushAllowance struct{}
+
+// BypassPullRequestAllowance returns exec.BypassPullRequestAllowanceResolver implementation.
+func (Unimplemented) BypassPullRequestAllowance() exec.BypassPullRequestAllowanceResolver {
+	return UnimplementedBypassPullRequestAllowance{}
+}
+
+// UnimplementedBypassPullRequestAllowance answers "not implemented" for every field of BypassPullRequestAllowance.
+type UnimplementedBypassPullRequestAllowance struct{}
+
 // CheckRun returns exec.CheckRunResolver implementation.
 func (Unimplemented) CheckRun() exec.CheckRunResolver { return UnimplementedCheckRun{} }
 
@@ -161,6 +177,12 @@ func (Unimplemented) PullRequestReviewThread() exec.PullRequestReviewThreadResol
 // UnimplementedPullRequestReviewThread answers "not implemented" for every field of PullRequestReviewThread.
 type UnimplementedPullRequestReviewThread struct{}
 
+// PushAllowance returns exec.PushAllowanceResolver implementation.
+func (Unimplemented) PushAllowance() exec.PushAllowanceResolver { return UnimplementedPushAllowance{} }
+
+// UnimplementedPushAllowance answers "not implemented" for every field of PushAllowance.
+type UnimplementedPushAllowance struct{}
+
 // Query returns exec.QueryResolver implementation.
 func (Unimplemented) Query() exec.QueryResolver { return UnimplementedQuery{} }
 
@@ -178,6 +200,12 @@ func (Unimplemented) Ref() exec.RefResolver { return UnimplementedRef{} }
 
 // UnimplementedRef answers "not implemented" for every field of Ref.
 type UnimplementedRef struct{}
+
+// RefUpdateRule returns exec.RefUpdateRuleResolver implementation.
+func (Unimplemented) RefUpdateRule() exec.RefUpdateRuleResolver { return UnimplementedRefUpdateRule{} }
+
+// UnimplementedRefUpdateRule answers "not implemented" for every field of RefUpdateRule.
+type UnimplementedRefUpdateRule struct{}
 
 // Repository returns exec.RepositoryResolver implementation.
 func (Unimplemented) Repository() exec.RepositoryResolver { return UnimplementedRepository{} }
@@ -224,6 +252,14 @@ func (Unimplemented) RerequestReviewsPayload() exec.RerequestReviewsPayloadResol
 
 // UnimplementedRerequestReviewsPayload answers "not implemented" for every field of RerequestReviewsPayload.
 type UnimplementedRerequestReviewsPayload struct{}
+
+// ReviewDismissalAllowance returns exec.ReviewDismissalAllowanceResolver implementation.
+func (Unimplemented) ReviewDismissalAllowance() exec.ReviewDismissalAllowanceResolver {
+	return UnimplementedReviewDismissalAllowance{}
+}
+
+// UnimplementedReviewDismissalAllowance answers "not implemented" for every field of ReviewDismissalAllowance.
+type UnimplementedReviewDismissalAllowance struct{}
 
 // ReviewDismissedEvent returns exec.ReviewDismissedEventResolver implementation.
 func (Unimplemented) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
@@ -321,12 +357,40 @@ func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int
 	var zero string
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedBranchProtectionRule) BranchProtectionRuleConflicts(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BranchProtectionRuleConflictConnection, error) {
+	var zero *model.BranchProtectionRuleConflictConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBranchProtectionRule) BypassForcePushAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BypassForcePushAllowanceConnection, error) {
+	var zero *model.BypassForcePushAllowanceConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBranchProtectionRule) BypassPullRequestAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BypassPullRequestAllowanceConnection, error) {
+	var zero *model.BypassPullRequestAllowanceConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedBranchProtectionRule) MatchingRefs(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int, query *string) (*model.RefConnection, error) {
 	var zero *model.RefConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedBranchProtectionRule) PushAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.PushAllowanceConnection, error) {
+	var zero *model.PushAllowanceConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedBranchProtectionRule) Repository(ctx context.Context, obj *model.BranchProtectionRule) (*model.Repository, error) {
 	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBranchProtectionRule) ReviewDismissalAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.ReviewDismissalAllowanceConnection, error) {
+	var zero *model.ReviewDismissalAllowanceConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBypassForcePushAllowance) Actor(ctx context.Context, obj *model.BypassForcePushAllowance) (model.BranchActorAllowanceActor, error) {
+	var zero model.BranchActorAllowanceActor
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedBypassPullRequestAllowance) Actor(ctx context.Context, obj *model.BypassPullRequestAllowance) (model.BranchActorAllowanceActor, error) {
+	var zero model.BranchActorAllowanceActor
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCheckRun) Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error) {
@@ -2345,6 +2409,10 @@ func (UnimplementedPullRequestReviewThread) ViewerCanUnresolve(ctx context.Conte
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPushAllowance) Actor(ctx context.Context, obj *model.PushAllowance) (model.PushAllowanceActor, error) {
+	var zero model.PushAllowanceActor
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedQuery) CodeOfConduct(ctx context.Context, key string) (*model.CodeOfConduct, error) {
 	var zero *model.CodeOfConduct
 	return zero, notImplemented(ctx)
@@ -2485,12 +2553,24 @@ func (UnimplementedRef) Compare(ctx context.Context, obj *model.Ref, headRef str
 	var zero *model.Comparison
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRef) RefUpdateRule(ctx context.Context, obj *model.Ref) (*model.RefUpdateRule, error) {
+	var zero *model.RefUpdateRule
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRef) Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error) {
 	var zero *model.Repository
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRef) Target(ctx context.Context, obj *model.Ref) (model.GitObject, error) {
 	var zero model.GitObject
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRefUpdateRule) ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRefUpdateRule) ViewerCanPush(ctx context.Context, obj *model.RefUpdateRule) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
@@ -2683,6 +2763,10 @@ func (UnimplementedRequiredStatusCheckDescription) App(ctx context.Context, obj 
 }
 func (UnimplementedRerequestReviewsPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error) {
 	var zero *model.UserEdge
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReviewDismissalAllowance) Actor(ctx context.Context, obj *model.ReviewDismissalAllowance) (model.ReviewDismissalAllowanceActor, error) {
+	var zero model.ReviewDismissalAllowanceActor
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error) {

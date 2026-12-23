@@ -12,6 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -255,9 +256,9 @@ func (r *Reader) Assignees(ctx context.Context, v Viewer, issueID int64, page pr
 	return paginatePositions(accounts, page)
 }
 
-// ReviewRequest is a request for a user's review, or a team's. Its ID is
-// the sequence of the event that made it, in a sequence of its own on
-// GitHub.
+// ReviewRequest is a request for a user's review, or a team's. Its ID comes
+// from the sequence of the event that made it (requestID), in a sequence of
+// its own on GitHub.
 type ReviewRequest struct {
 	PullRef
 	ID int64
@@ -265,6 +266,9 @@ type ReviewRequest struct {
 	// then Reviewer is the zero Account.
 	Reviewer orgproj.Account
 	Team     *orgproj.Team
+	// AsCodeOwner says it was made because they own a file the pull request
+	// changes (card 178).
+	AsCodeOwner bool
 }
 
 // NodeID is the review request's node ID.
@@ -272,15 +276,14 @@ func (q ReviewRequest) NodeID() string { return ids.NodeInRepo(ids.ReviewRequest
 
 // reviewRequestsFrom is a pull request's users and teams asked to review, as
 // rr, with the teams joined as t for orgproj.TeamVisible.
-const reviewRequestsFrom = `FROM (SELECT pull_id, seq, user_id, NULL AS team_id FROM pull_review_requests
-		UNION ALL SELECT pull_id, seq, NULL, team_id FROM pull_team_review_requests) rr
+const reviewRequestsFrom = `FROM (SELECT pull_id, id, user_id, NULL AS team_id, as_code_owner FROM pull_review_requests
+		UNION ALL SELECT pull_id, id, NULL, team_id, as_code_owner FROM pull_team_review_requests) rr
 	LEFT JOIN teams t ON t.id = rr.team_id`
 
 // TeamReviewRequested says whether any team is asked to review the pull
 // request, whether or not the viewer may see the team: for a write that
-// must know before it changes anything (pulls/create-review refuses while a
-// team is asked, as whether a member's review ends the team's request isn't
-// modelled). The pull request itself must be visible.
+// must know before it changes anything (requestReviews refuses to replace the
+// requests then). The pull request itself must be visible.
 func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64) (bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -294,6 +297,25 @@ func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64
 		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return n > 0, nil
+}
+
+// InTeamAsked says whether the viewer is a member of a team asked to review
+// the pull request, or of a team under one: whose review might end the team's
+// request (reviewwrite.TeamAsked). The pull request itself must be visible.
+func (r *Reader) InTeamAsked(ctx context.Context, v Viewer, pullID int64) (bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return false, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return false, err
+	}
+	var in bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pull_team_review_requests tr WHERE tr.pull_id = ? AND `+
+		memberOfAsked(`(SELECT id FROM actors WHERE login_key = ?)`)+`)`, pullID, key(string(v))).Scan(&in); err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return in, nil
 }
 
 // ReviewRequests lists the open requests for review on a pull request, users
@@ -313,22 +335,23 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 	type row struct {
 		id         int64
 		user, team sql.NullInt64
+		owner      bool
 	}
 	paged, err := projection.Paginate(ctx, e.db, projection.Spec[row]{
-		Select: `rr.seq, rr.user_id, rr.team_id`, From: reviewRequestsFrom,
+		Select: `rr.id, rr.user_id, rr.team_id, rr.as_code_owner`, From: reviewRequestsFrom,
 		Where: []string{`rr.pull_id = ?`, `(rr.team_id IS NULL OR ` + orgproj.TeamVisible + `)`},
 		Args:  append([]any{pullID}, orgproj.TeamVisibleArgs(ctx, v)...),
-		ID:    `rr.seq`, Page: page,
+		ID:    `rr.id`, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scanErr(scan(&x.id, &x.user, &x.team))
+			return x, scanErr(scan(&x.id, &x.user, &x.team, &x.owner))
 		},
 	})
 	if err != nil {
 		return projection.Paged[ReviewRequest]{}, fmt.Errorf("list review requests: %w", err)
 	}
 	return mapPaged(paged, func(x row) (ReviewRequest, error) {
-		q := ReviewRequest{PullRef: ref, ID: x.id}
+		q := ReviewRequest{PullRef: ref, ID: x.id, AsCodeOwner: x.owner}
 		if x.team.Valid {
 			t, err := r.org.TeamByID(ctx, v, x.team.Int64)
 			if err != nil {
@@ -604,7 +627,7 @@ func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, err
 // is what the twin gives a commit pushed without an identity. Anything else
 // maps to no account (believed: GitHub maps any verified email).
 func (e *env) userOfEmail(ctx context.Context, email string) (*orgproj.Account, error) {
-	id, login, ok := parseNoReply(email)
+	id, login, ok := gitmodel.ParseNoReplyEmail(email)
 	if !ok {
 		return nil, nil //nolint:nilnil // an email that maps to no account
 	}

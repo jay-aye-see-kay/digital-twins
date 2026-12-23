@@ -63,7 +63,7 @@ func TestBranchProtectionRule(t *testing.T) {
 		t.Errorf("branchProtectionRules %v", list)
 	}
 
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"},{"context":"build","app_id":%d}]}}`, app))
+	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"build","app_id":%d}]}}}}`, app))
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || !flag(rule["requiresStatusChecks"]) || !flag(rule["requiresStrictStatusChecks"]) ||
 		jsonString(t, rule["requiredStatusCheckContexts"]) != `["ci/build","build"]` ||
@@ -82,7 +82,7 @@ func TestBranchProtectionRule(t *testing.T) {
 	r.wantError(t, "NOT_FOUND", `["node"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", zeroID))
 	r.wantData(t, `{"node":null}`)
 
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main"}}`)
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true}}}}`)
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || flag(rule["requiresStatusChecks"]) || len(arr(rule["requiredStatusChecks"])) != 0 {
 		t.Errorf("cleared: %v", rule)
@@ -94,9 +94,9 @@ func TestBranchProtectionRuleUnprotectedAndUnsupported(t *testing.T) {
 	f := newBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "rework-config") { branchProtectionRule { id } } } }`)
 	r.want(t, `{"repository":{"ref":{"branchProtectionRule":null}}}`)
-	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { lockBranch } } } }`)
-	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.lockBranch"`) {
-		t.Errorf("lockBranch: %s", r.Raw)
+	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { requiredDeploymentEnvironments } } } }`)
+	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.requiredDeploymentEnvironments"`) {
+		t.Errorf("requiredDeploymentEnvironments: %s", r.Raw)
 	}
 	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { matchingRefs(first: 1, query: "m") { totalCount } } } } }`)
 	if !strings.Contains(r.Raw, `"not implemented: BranchProtectionRule.matchingRefs(query:)"`) {
@@ -135,7 +135,7 @@ func TestIsRequired(t *testing.T) {
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	checkRun(f, "acme/api", head, "test", `,"status":"in_progress"`)
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"},{"context":"build","app_id":%[1]d},{"context":"ci/lint","app_id":%[1]d}]}}`, app))
+	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"},{"context":"build","app_id":%[1]d},{"context":"ci/lint","app_id":%[1]d}]}}}}`, app))
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } }`)
 	prID := str(obj(obj(obj(pr.Data)["repository"])["pullRequest"])["id"])
 
@@ -174,9 +174,11 @@ func TestIsRequiredPullRequestAccess(t *testing.T) {
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	// Both repositories have matching requirements, so reading the wrong
-	// branch would disclose a positive result.
-	f.append(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"},{"context":"build"}]}}
-{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/ops","branch":"main","checks":[{"context":"ci/build"},{"context":"build"}]}}`)
+	// branch would disclose a positive result. acme/ops is private, which
+	// needs a paid plan.
+	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"},{"context":"build"}]}}}}
+{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}
+{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/ops","pattern":"main","rule":{"checks":{"required":[{"context":"ci/build"},{"context":"build"}]}}}}`)
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } other: repository(owner: "acme", name: "ops") { pullRequest(number: 2) { id } } }`)
 	prID := str(lookup(pr.Data, "repository", "pullRequest", "id"))
 	otherID := str(lookup(pr.Data, "other", "pullRequest", "id"))

@@ -7,7 +7,9 @@ import (
 	"flag"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,13 +43,13 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	e := env(map[string]string{
 		"GITHUB_TWIN_ADDR": ":9999", "GITHUB_TWIN_SEED_FILE": "/env/seed.jsonl", "GITHUB_TWIN_CLOCK": "manual",
 		"GITHUB_TWIN_CLOCK_START": "2030-01-01T00:00:00Z", "GITHUB_TWIN_CLOCK_STEP": "0s", "GITHUB_TWIN_RANDOM_SEED": "42",
-		"GITHUB_TWIN_GIT_DIR": "/env/git",
+		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
 	})
 	o, err := parseOptions([]string{"-addr", ":1234", "-random-seed", "7"}, e, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git"}
+	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", hookAllow: "app:3000"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
 	}
@@ -58,6 +60,7 @@ func TestBadOptions(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"-clock-step", "soon"}, {"-random-seed", "-1"}, {"-random-seed", "x"}, {"-nope"}, {"extra"},
+		{"-webhook-allow", "http://app:3000"},
 	} {
 		if _, err := parseOptions(args, env(nil), io.Discard); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: error = %v, want ErrUsage", args, err)
@@ -233,7 +236,7 @@ func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Errorf("error = %v, want one naming line 1", err)
 	}
-	if err := run(t.Context(), []string{"-seed-file", filepath.Join(t.TempDir(), "missing")}, env(nil), io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
+	if err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-seed-file", filepath.Join(t.TempDir(), "missing")}, env(nil), io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a missing seed file: error = %v", err)
 	}
 }
@@ -277,5 +280,46 @@ func TestRunServesClones(t *testing.T) {
 	repos, err := filepath.Glob(filepath.Join(gitDir, "*.git", "HEAD"))
 	if err != nil || len(repos) != 1 {
 		t.Errorf("repositories kept in -git-dir: %v %v", repos, err)
+	}
+}
+
+// TestWebhookPayloadsNameTheTwin: the command derives webhook deliveries, whose
+// URLs are the address it listens on, or -api-url.
+func TestWebhookPayloadsNameTheTwin(t *testing.T) {
+	t.Parallel()
+	events, err := world.StoryJSONL(world.StoryAppReviewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(t.TempDir(), "seed.jsonl")
+	if err := os.WriteFile(seed, events, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, apiURL := range []string{"", "http://twin.test:81"} {
+		addr, _, stop := runInBackground(t, "-seed-file", seed, "-api-url", apiURL)
+		want := apiURL
+		if want == "" {
+			want = "http://" + addr
+		}
+		status, body := get(t, "http://"+addr+"/_twin/webhooks")
+		if status != http.StatusOK || !strings.Contains(body, `"event":"ping"`) || !strings.Contains(body, want+`/users/owen/repos`) {
+			t.Errorf("-api-url %q: %d, without %s: %.600s", apiURL, status, want, body)
+		}
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	t.Parallel()
+	for listening, want := range map[string]string{
+		"127.0.0.1:80": "http://127.0.0.1:80", "0.0.0.0:80": "http://127.0.0.1:80", "[::]:80": "http://127.0.0.1:80",
+		"[::1]:80": "http://[::1]:80", "10.0.0.1:80": "http://10.0.0.1:80",
+	} {
+		addr := net.TCPAddrFromAddrPort(netip.MustParseAddrPort(listening))
+		if got := (options{}).origin(addr); got != want {
+			t.Errorf("%s: %s, want %s", listening, got, want)
+		}
 	}
 }

@@ -132,9 +132,9 @@ func TestPullRequestCreateReplyForReviewCommentRefusals(t *testing.T) {
 	}
 	wantStatus(t, f.send(http.MethodDelete, world.Alice, "/repos/acme/api/issues/7/lock", ""), http.StatusNoContent, "")
 
-	// A team asked to review.
+	// A member of a team asked to review.
 	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"team_reviewers":["engineering"]}`), http.StatusCreated, "")
-	r = f.refused(t, http.MethodPost, world.Erin, path, ok, http.StatusNotImplemented)
+	r = f.refused(t, http.MethodPost, world.Bob, path, ok, http.StatusNotImplemented)
 	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "team is asked") {
 		t.Errorf("with a team asked: %q", msg)
 	}

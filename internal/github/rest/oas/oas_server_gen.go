@@ -230,6 +230,28 @@ type Handler interface {
 	//
 	// GET /users/{username}/installation
 	AppsGetUserInstallation(ctx context.Context, params AppsGetUserInstallationParams) (*Installation, error)
+	// AppsGetWebhookConfigForApp implements apps/get-webhook-config-for-app operation.
+	//
+	// Returns the webhook configuration for a GitHub App. For more information about configuring a webhook
+	// for your app, see "[Creating a GitHub App]."
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/config
+	AppsGetWebhookConfigForApp(ctx context.Context) (*WebhookConfig, error)
+	// AppsGetWebhookDelivery implements apps/get-webhook-delivery operation.
+	//
+	// Returns a delivery for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/deliveries/{delivery_id}
+	AppsGetWebhookDelivery(ctx context.Context, params AppsGetWebhookDeliveryParams) (AppsGetWebhookDeliveryRes, error)
 	// AppsListInstallations implements apps/list-installations operation.
 	//
 	// The permissions the installation has are included under the `permissions` key.
@@ -246,6 +268,26 @@ type Handler interface {
 	//
 	// GET /installation/repositories
 	AppsListReposAccessibleToInstallation(ctx context.Context, params AppsListReposAccessibleToInstallationParams) (AppsListReposAccessibleToInstallationRes, error)
+	// AppsListWebhookDeliveries implements apps/list-webhook-deliveries operation.
+	//
+	// Returns a list of webhook deliveries for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/deliveries
+	AppsListWebhookDeliveries(ctx context.Context, params AppsListWebhookDeliveriesParams) (AppsListWebhookDeliveriesRes, error)
+	// AppsRedeliverWebhookDelivery implements apps/redeliver-webhook-delivery operation.
+	//
+	// Redeliver a delivery for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// POST /app/hook/deliveries/{delivery_id}/attempts
+	AppsRedeliverWebhookDelivery(ctx context.Context, params AppsRedeliverWebhookDeliveryParams) (AppsRedeliverWebhookDeliveryRes, error)
 	// AppsRevokeInstallationAccessToken implements apps/revoke-installation-access-token operation.
 	//
 	// Revokes the installation token you're using to authenticate as an installation and access this
@@ -259,6 +301,18 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// AppsUpdateWebhookConfigForApp implements apps/update-webhook-config-for-app operation.
+	//
+	// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook
+	// for your app, see "[Creating a GitHub App]."
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// PATCH /app/hook/config
+	AppsUpdateWebhookConfigForApp(ctx context.Context, req *AppsUpdateWebhookConfigForAppReq) (*WebhookConfig, error)
 	// ChecksCreate implements checks/create operation.
 	//
 	// Creates a new check run for a specific commit in a repository.
@@ -2609,6 +2663,21 @@ type Handler interface {
 	//
 	// PATCH /user/repository_invitations/{invitation_id}
 	ReposAcceptInvitationForAuthenticatedUser(ctx context.Context, params ReposAcceptInvitationForAuthenticatedUserParams) (ReposAcceptInvitationForAuthenticatedUserRes, error)
+	// ReposAddAppAccessRestrictions implements repos/add-app-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Grants the specified apps push access for this branch. Only GitHub Apps that are installed on the
+	// repository and that have been granted write access to the repository contents can be added as
+	// authorized actors on a protected branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+	ReposAddAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddAppAccessRestrictionsParams) (ReposAddAppAccessRestrictionsRes, error)
 	// ReposAddCollaborator implements repos/add-collaborator operation.
 	//
 	// Add a user to a repository with a specified level of access. If the repository is owned by an
@@ -2664,6 +2733,48 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/collaborators/{username}
 	ReposAddCollaborator(ctx context.Context, req OptReposAddCollaboratorReq, params ReposAddCollaboratorParams) (ReposAddCollaboratorRes, error)
+	// ReposAddStatusCheckContexts implements repos/add-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposAddStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposAddStatusCheckContextsParams) (ReposAddStatusCheckContextsRes, error)
+	// ReposAddTeamAccessRestrictions implements repos/add-team-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Grants the specified teams push access for this branch. You can also give push access to child
+	// teams.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+	ReposAddTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddTeamAccessRestrictionsParams) (ReposAddTeamAccessRestrictionsRes, error)
+	// ReposAddUserAccessRestrictions implements repos/add-user-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Grants the specified people push access for this branch.
+	//
+	// 	Type    | Description
+	// 	--------+--------------------------------------------------------------------------------------------------------------------------
+	// 	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+	ReposAddUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddUserAccessRestrictionsParams) (ReposAddUserAccessRestrictionsRes, error)
 	// ReposCheckCollaborator implements repos/check-collaborator operation.
 	//
 	// For organization-owned repositories, the list of collaborators includes outside collaborators,
@@ -2680,6 +2791,16 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/collaborators/{username}
 	ReposCheckCollaborator(ctx context.Context, params ReposCheckCollaboratorParams) (ReposCheckCollaboratorRes, error)
+	// ReposCodeownersErrors implements repos/codeowners-errors operation.
+	//
+	// List any syntax errors that are detected in the CODEOWNERS file.
+	//
+	// For more information about the correct CODEOWNERS syntax, see "[About code owners].".
+	//
+	// [About code owners]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+	//
+	// GET /repos/{owner}/{repo}/codeowners/errors
+	ReposCodeownersErrors(ctx context.Context, params ReposCodeownersErrorsParams) (ReposCodeownersErrorsRes, error)
 	// ReposCompareCommits implements repos/compare-commits operation.
 	//
 	// Compares two commits against one another. You can compare refs (branches or tags) and commit SHAs in
@@ -2755,6 +2876,20 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/compare/{basehead}
 	ReposCompareCommits(ctx context.Context, params ReposCompareCommitsParams) (ReposCompareCommitsRes, error)
+	// ReposCreateCommitSignatureProtection implements repos/create-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// require signed commits on a branch. You must enable branch protection to require signed commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposCreateCommitSignatureProtection(ctx context.Context, params ReposCreateCommitSignatureProtectionParams) (ReposCreateCommitSignatureProtectionRes, error)
 	// ReposCreateCommitStatus implements repos/create-commit-status operation.
 	//
 	// Users with push access in a repository can create commit statuses for a given SHA.
@@ -2846,6 +2981,59 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}
 	ReposDelete(ctx context.Context, params ReposDeleteParams) (ReposDeleteRes, error)
+	// ReposDeleteAccessRestrictions implements repos/delete-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Disables the ability to restrict who can push to this branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+	ReposDeleteAccessRestrictions(ctx context.Context, params ReposDeleteAccessRestrictionsParams) error
+	// ReposDeleteAdminBranchProtection implements repos/delete-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Removing admin enforcement requires admin or owner permissions to the repository and branch
+	// protection to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposDeleteAdminBranchProtection(ctx context.Context, params ReposDeleteAdminBranchProtectionParams) (ReposDeleteAdminBranchProtectionRes, error)
+	// ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (ReposDeleteBranchProtectionRes, error)
+	// ReposDeleteCommitSignatureProtection implements repos/delete-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// disable required signed commits on a branch. You must enable branch protection to require signed
+	// commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposDeleteCommitSignatureProtection(ctx context.Context, params ReposDeleteCommitSignatureProtectionParams) (ReposDeleteCommitSignatureProtectionRes, error)
 	// ReposDeleteFile implements repos/delete-file operation.
 	//
 	// Deletes a file in a repository.
@@ -2874,6 +3062,17 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/invitations/{invitation_id}
 	ReposDeleteInvitation(ctx context.Context, params ReposDeleteInvitationParams) error
+	// ReposDeletePullRequestReviewProtection implements repos/delete-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (ReposDeletePullRequestReviewProtectionRes, error)
 	// ReposDownloadTarballArchive implements repos/download-tarball-archive operation.
 	//
 	// Gets a redirect URL to download a tar archive for a repository. If you omit `:ref`, the
@@ -2918,18 +3117,82 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}
 	ReposGet(ctx context.Context, params ReposGetParams) (ReposGetRes, error)
+	// ReposGetAccessRestrictions implements repos/get-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Lists who has access to this protected branch.
+	//
+	// 	[!NOTE] Users, apps, and teams `restrictions` are only available for organization-owned
+	// 	repositories.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+	ReposGetAccessRestrictions(ctx context.Context, params ReposGetAccessRestrictionsParams) (ReposGetAccessRestrictionsRes, error)
+	// ReposGetAdminBranchProtection implements repos/get-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposGetAdminBranchProtection(ctx context.Context, params ReposGetAdminBranchProtectionParams) (*ProtectedBranchAdminEnforced, error)
+	// ReposGetAllStatusCheckContexts implements repos/get-all-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposGetAllStatusCheckContexts(ctx context.Context, params ReposGetAllStatusCheckContextsParams) (ReposGetAllStatusCheckContextsRes, error)
 	// ReposGetAllTopics implements repos/get-all-topics operation.
 	//
 	// Get all repository topics.
 	//
 	// GET /repos/{owner}/{repo}/topics
 	ReposGetAllTopics(ctx context.Context, params ReposGetAllTopicsParams) (ReposGetAllTopicsRes, error)
+	// ReposGetAppsWithAccessToProtectedBranch implements repos/get-apps-with-access-to-protected-branch operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Lists the GitHub Apps that have push access to this branch. Only GitHub Apps that are installed on
+	// the repository and that have been granted write access to the repository contents can be added as
+	// authorized actors on a protected branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+	ReposGetAppsWithAccessToProtectedBranch(ctx context.Context, params ReposGetAppsWithAccessToProtectedBranchParams) (ReposGetAppsWithAccessToProtectedBranchRes, error)
 	// ReposGetBranch implements repos/get-branch operation.
 	//
 	// Get a branch.
 	//
 	// GET /repos/{owner}/{repo}/branches/{branch}
 	ReposGetBranch(ctx context.Context, params ReposGetBranchParams) (ReposGetBranchRes, error)
+	// ReposGetBranchProtection implements repos/get-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposGetBranchProtection(ctx context.Context, params ReposGetBranchProtectionParams) (ReposGetBranchProtectionRes, error)
 	// ReposGetCollaboratorPermissionLevel implements repos/get-collaborator-permission-level operation.
 	//
 	// Checks the repository permission and role of a collaborator.
@@ -3016,6 +3279,24 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/commits/{ref}
 	ReposGetCommit(ctx context.Context, params ReposGetCommitParams) (ReposGetCommitRes, error)
+	// ReposGetCommitSignatureProtection implements repos/get-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// check whether a branch requires signed commits. An enabled status of `true` indicates you must sign
+	// commits on this branch. For more information, see [Signing commits with GPG] in GitHub Help.
+	//
+	// 	[!NOTE] You must enable branch protection to require signed commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	// [Signing commits with GPG]: https://docs.github.com/articles/signing-commits-with-gpg
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposGetCommitSignatureProtection(ctx context.Context, params ReposGetCommitSignatureProtectionParams) (ReposGetCommitSignatureProtectionRes, error)
 	// ReposGetContent implements repos/get-content operation.
 	//
 	// Gets the contents of a file or directory in a repository. Specify the file path or directory with
@@ -3078,6 +3359,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/hash-algorithm
 	ReposGetHashAlgorithm(ctx context.Context, params ReposGetHashAlgorithmParams) (ReposGetHashAlgorithmRes, error)
+	// ReposGetPullRequestReviewProtection implements repos/get-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposGetPullRequestReviewProtection(ctx context.Context, params ReposGetPullRequestReviewProtectionParams) (jx.Raw, error)
 	// ReposGetReadme implements repos/get-readme operation.
 	//
 	// Gets the preferred README for a repository.
@@ -3110,6 +3402,43 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/readme/{dir}
 	ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (ReposGetReadmeInDirectoryRes, error)
+	// ReposGetStatusChecksProtection implements repos/get-status-checks-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposGetStatusChecksProtection(ctx context.Context, params ReposGetStatusChecksProtectionParams) (ReposGetStatusChecksProtectionRes, error)
+	// ReposGetTeamsWithAccessToProtectedBranch implements repos/get-teams-with-access-to-protected-branch operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Lists the teams who have push access to this branch. The list includes child teams.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+	ReposGetTeamsWithAccessToProtectedBranch(ctx context.Context, params ReposGetTeamsWithAccessToProtectedBranchParams) (ReposGetTeamsWithAccessToProtectedBranchRes, error)
+	// ReposGetUsersWithAccessToProtectedBranch implements repos/get-users-with-access-to-protected-branch operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Lists the people who have push access to this branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+	ReposGetUsersWithAccessToProtectedBranch(ctx context.Context, params ReposGetUsersWithAccessToProtectedBranchParams) (ReposGetUsersWithAccessToProtectedBranchRes, error)
 	// ReposListBranches implements repos/list-branches operation.
 	//
 	// List branches.
@@ -3299,6 +3628,21 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/merges
 	ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (ReposMergeRes, error)
+	// ReposRemoveAppAccessRestrictions implements repos/remove-app-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Removes the ability of an app to push to this branch. Only GitHub Apps that are installed on the
+	// repository and that have been granted write access to the repository contents can be added as
+	// authorized actors on a protected branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+	ReposRemoveAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveAppAccessRestrictionsParams) (ReposRemoveAppAccessRestrictionsRes, error)
 	// ReposRemoveCollaborator implements repos/remove-collaborator operation.
 	//
 	// Removes a collaborator from a repository.
@@ -3335,6 +3679,59 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/collaborators/{username}
 	ReposRemoveCollaborator(ctx context.Context, params ReposRemoveCollaboratorParams) (ReposRemoveCollaboratorRes, error)
+	// ReposRemoveStatusCheckContexts implements repos/remove-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposRemoveStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposRemoveStatusCheckContextsParams) (ReposRemoveStatusCheckContextsRes, error)
+	// ReposRemoveStatusCheckProtection implements repos/remove-status-check-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposRemoveStatusCheckProtection(ctx context.Context, params ReposRemoveStatusCheckProtectionParams) error
+	// ReposRemoveTeamAccessRestrictions implements repos/remove-team-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Removes the ability of a team to push to this branch. You can also remove push access for child
+	// teams.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+	ReposRemoveTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveTeamAccessRestrictionsParams) (ReposRemoveTeamAccessRestrictionsRes, error)
+	// ReposRemoveUserAccessRestrictions implements repos/remove-user-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Removes the ability of a user to push to this branch.
+	//
+	// 	Type    | Description
+	// 	--------+------------------------------------------------------------------------------------------------------------------------------------------
+	// 	`array` | Usernames of the people who should no longer have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+	ReposRemoveUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveUserAccessRestrictionsParams) (ReposRemoveUserAccessRestrictionsRes, error)
 	// ReposRenameBranch implements repos/rename-branch operation.
 	//
 	// Renames a branch in a repository.
@@ -3359,6 +3756,80 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/topics
 	ReposReplaceAllTopics(ctx context.Context, req *ReposReplaceAllTopicsReq, params ReposReplaceAllTopicsParams) (ReposReplaceAllTopicsRes, error)
+	// ReposSetAdminBranchProtection implements repos/set-admin-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Adding admin enforcement requires admin or owner permissions to the repository and branch protection
+	// to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+	ReposSetAdminBranchProtection(ctx context.Context, params ReposSetAdminBranchProtectionParams) (*ProtectedBranchAdminEnforced, error)
+	// ReposSetAppAccessRestrictions implements repos/set-app-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Replaces the list of apps that have push access to this branch. This removes all apps that
+	// previously had push access and grants push access to the new list of apps. Only GitHub Apps that are
+	// installed on the repository and that have been granted write access to the repository contents can
+	// be added as authorized actors on a protected branch.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+	ReposSetAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetAppAccessRestrictionsParams) (ReposSetAppAccessRestrictionsRes, error)
+	// ReposSetStatusCheckContexts implements repos/set-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposSetStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposSetStatusCheckContextsParams) (ReposSetStatusCheckContextsRes, error)
+	// ReposSetTeamAccessRestrictions implements repos/set-team-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Replaces the list of teams that have push access to this branch. This removes all teams that
+	// previously had push access and grants push access to the new list of teams. Team restrictions
+	// include child teams.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+	ReposSetTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetTeamAccessRestrictionsParams) (ReposSetTeamAccessRestrictionsRes, error)
+	// ReposSetUserAccessRestrictions implements repos/set-user-access-restrictions operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Replaces the list of people that have push access to this branch. This removes all people that
+	// previously had push access and grants push access to the new list of people.
+	//
+	// 	Type    | Description
+	// 	--------+--------------------------------------------------------------------------------------------------------------------------
+	// 	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+	ReposSetUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetUserAccessRestrictionsParams) (ReposSetUserAccessRestrictionsRes, error)
 	// ReposUpdate implements repos/update operation.
 	//
 	// Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.
@@ -3367,12 +3838,59 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}
 	ReposUpdate(ctx context.Context, req OptReposUpdateReq, params ReposUpdateParams) (ReposUpdateRes, error)
+	// ReposUpdateBranchProtection implements repos/update-branch-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Protecting a branch requires admin or owner permissions to the repository.
+	//
+	// 	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+	//
+	// 	[!NOTE] The list of users, apps, and teams in total is limited to 100 items.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection
+	ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (ReposUpdateBranchProtectionRes, error)
 	// ReposUpdateInvitation implements repos/update-invitation operation.
 	//
 	// Update a repository invitation.
 	//
 	// PATCH /repos/{owner}/{repo}/invitations/{invitation_id}
 	ReposUpdateInvitation(ctx context.Context, req OptReposUpdateInvitationReq, params ReposUpdateInvitationParams) (*RepositoryInvitation, error)
+	// ReposUpdatePullRequestReviewProtection implements repos/update-pull-request-review-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Updating pull request review enforcement requires admin or owner permissions to the repository and
+	// branch protection to be enabled.
+	//
+	// 	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+	ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (ReposUpdatePullRequestReviewProtectionRes, error)
+	// ReposUpdateStatusCheckProtection implements repos/update-status-check-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Updating required status checks requires admin or owner permissions to the repository and branch
+	// protection to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposUpdateStatusCheckProtection(ctx context.Context, req OptReposUpdateStatusCheckProtectionReq, params ReposUpdateStatusCheckProtectionParams) (ReposUpdateStatusCheckProtectionRes, error)
 	// SearchCommits implements search/commits operation.
 	//
 	// Find commits via various criteria on the default branch (usually `main`). This method returns up to

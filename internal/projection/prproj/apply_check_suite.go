@@ -184,21 +184,7 @@ func runPushSuites(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre pushP
 		ev.Seq, pre.repo, pre.branch, null(pre.before), after); err != nil {
 		return err
 	}
-	type granted struct {
-		app      int64
-		off, has bool
-	}
-	apps, err := queryAll(ctx, tx, func(r *sql.Rows) (granted, error) {
-		var g granted
-		return g, scanErr(r.Scan(&g.app, &g.off, &g.has))
-	}, `SELECT i.app_id,
-			EXISTS (SELECT 1 FROM check_suite_preferences sp WHERE sp.repo_id = r.id AND sp.app_id = i.app_id AND sp.setting = 0),
-			EXISTS (SELECT 1 FROM check_suites s WHERE s.repo_id = r.id AND s.app_id = i.app_id AND s.head_sha = ?)
-		FROM repos r
-		JOIN installations i ON i.org_id = r.owner_id
-		JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'checks' AND ip.level IN ('write', 'admin')
-		WHERE r.id = ? AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id))
-		ORDER BY i.app_id`, after, pre.repo)
+	apps, err := checkWriters(ctx, tx, pre.repo, after)
 	if err != nil {
 		return err
 	}
@@ -211,4 +197,27 @@ func runPushSuites(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre pushP
 		}
 	}
 	return nil
+}
+
+// checkWriter is an App a push to a repository may make a suite for: whether
+// its auto-trigger preference is off, and whether it has one for the commit.
+type checkWriter struct {
+	app      int64
+	off, has bool
+}
+
+// checkWriters are the Apps installed on the repository with checks at write or
+// admin, by App ID, as they stand for a commit.
+func checkWriters(ctx context.Context, q projection.Querier, repo int64, sha string) ([]checkWriter, error) {
+	return queryAll(ctx, q, func(r *sql.Rows) (checkWriter, error) {
+		var g checkWriter
+		return g, scanErr(r.Scan(&g.app, &g.off, &g.has))
+	}, `SELECT i.app_id,
+			EXISTS (SELECT 1 FROM check_suite_preferences sp WHERE sp.repo_id = r.id AND sp.app_id = i.app_id AND sp.setting = 0),
+			EXISTS (SELECT 1 FROM check_suites s WHERE s.repo_id = r.id AND s.app_id = i.app_id AND s.head_sha = ?)
+		FROM repos r
+		JOIN installations i ON i.org_id = r.owner_id
+		JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'checks' AND ip.level IN ('write', 'admin')
+		WHERE r.id = ? AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id))
+		ORDER BY i.app_id`, sha, repo)
 }

@@ -297,3 +297,37 @@ func TestReadNowFollowsEveryRead(t *testing.T) {
 		}
 	}
 }
+
+// TestPinnedReadsReleaseNothing: inside Pinned a read is made at the given
+// moment, before Bind too, and never asks what makes the projection current.
+func TestPinnedReadsReleaseNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	p := newProjection(t, userModule{name: "a"})
+	now := func() string {
+		t.Helper()
+		var got string
+		if err := readDB(t, p).QueryRowContext(ctx, `SELECT `+projection.ReadNow).Scan(&got); err != nil { //nolint:contextcheck // readDB makes its own, as in every test here
+			t.Fatal(err)
+		}
+		return got
+	}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p.Bind(func() (time.Time, error) { return at.Add(time.Hour), nil })
+	if err := p.Pinned(at, func() error {
+		p.Bind(func() (time.Time, error) { return time.Time{}, errBoom })
+		if got := now(); got != projection.FormatTime(at) {
+			t.Errorf("pinned: %s", got)
+		}
+		if err := p.Pinned(at, func() error { return nil }); !errors.Is(err, projection.ErrPinned) {
+			t.Errorf("nested: %v, want ErrPinned", err)
+		}
+		return errBoom
+	}); !errors.Is(err, errBoom) {
+		t.Errorf("pinned: %v, want fn's error", err)
+	}
+	p.Bind(func() (time.Time, error) { return at.Add(time.Hour), nil })
+	if got := now(); got != projection.FormatTime(at.Add(time.Hour)) {
+		t.Errorf("after: %s, want the clock's again", got)
+	}
+}

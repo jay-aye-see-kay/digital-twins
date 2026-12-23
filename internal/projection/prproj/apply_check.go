@@ -19,7 +19,7 @@ import (
 // holds its state as its events left it (the effective status, the times
 // filled in when not given); whether it reads stale is decided at read time
 // (read_check.go), from stale_at and the read clock. Images and requested
-// actions stay in the events: nothing reads them.
+// actions stay in the events: no API reads them back.
 
 func checkTables() []string {
 	return []string{
@@ -248,6 +248,12 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
 }
 
+// applyCheckRunActionRequested changes nothing: a button pressed is told to the
+// run's App, by its webhook, and to nobody else.
+func applyCheckRunActionRequested(context.Context, *sql.Tx, eventlog.Event, prdomain.CheckRunActionRequested) error {
+	return nil
+}
+
 // checkFeature is card 140's: check runs, their suites' rows and their
 // annotations.
 func checkFeature() feature {
@@ -255,8 +261,9 @@ func checkFeature() feature {
 		Name:   "check runs",
 		Tables: slices.Concat(checkTables(), checkAnnotationTables()),
 		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeCheckRunCreated: handle(applyCheckRunCreated),
-			prdomain.TypeCheckRunUpdated: handle(applyCheckRunUpdated),
+			prdomain.TypeCheckRunCreated:         handle(applyCheckRunCreated),
+			prdomain.TypeCheckRunUpdated:         handle(applyCheckRunUpdated),
+			prdomain.TypeCheckRunActionRequested: handle(applyCheckRunActionRequested),
 		},
 		Bumps: checkBumpRules(),
 	}
@@ -267,7 +274,8 @@ func checkFeature() feature {
 func checkBumpRules() map[eventlog.Type]rule {
 	why := "domain-checks.md updatedAt: a check run is the commit's (C9)"
 	return map[eventlog.Type]rule{
-		prdomain.TypeCheckRunCreated: none(projection.Believed, why),
-		prdomain.TypeCheckRunUpdated: none(projection.Believed, why),
+		prdomain.TypeCheckRunCreated:         none(projection.Believed, why),
+		prdomain.TypeCheckRunUpdated:         none(projection.Believed, why),
+		prdomain.TypeCheckRunActionRequested: none(projection.Believed, "a button pressed changes no check, and moves nothing"),
 	}
 }

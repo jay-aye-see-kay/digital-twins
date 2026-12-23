@@ -388,14 +388,15 @@ const (
 {"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"engineering"}}`
 	// Words of the refusals App reviews have of their own.
 	needsContents = "without contents:write on both the token and its installation"
-	underRule     = "on a base branch with a review rule"
+	notLet        = "GitHub's answer to dismissing a review without being one of those the rule lets"
 	noApproval    = "an approval by an App's installation token without contents:write"
 	noObjection   = "a request for changes by an App's installation token without contents:write"
 	narrowedToken = "whose contents permission is narrowed below its installation's"
 )
 
+// reviewRule gives a branch of acme/shop, which has no rule, one of reviews.
 func reviewRule(branch string, approvals int, stale bool) string {
-	return fmt.Sprintf(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/shop","branch":%q,"required_approving_review_count":%d,"dismiss_stale_reviews":%t}}`, branch, approvals, stale)
+	return fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":%q,"rule":{"reviews":{"approvals":%d,"dismiss_stale":%t}}}}`, branch, approvals, stale)
 }
 
 // dismissals are acme/shop#1's dismissals over REST, as "actor: message",
@@ -802,6 +803,7 @@ func TestAppVerdictRefusals(t *testing.T) {
 	narrowed := apptest.Ask{Permissions: map[string]string{"pull_requests": "write", "contents": "read"}}
 	away := apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}
 	one, none := reviewRule("main", 1, false), reviewRule("main", 0, true)
+	bobs := strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"users":["bob"]}`, 1)
 	for _, c := range []struct {
 		name, app string
 		ask       apptest.Ask
@@ -818,8 +820,10 @@ func TestAppVerdictRefusals(t *testing.T) {
 		{"contents:read narrowed away, approvals required", world.Gate, away, one, narrowedToken, narrowedToken, needsContents},
 		{"contents:read with administration:write", steward, apptest.Ask{}, stewardApp(), noApproval, noObjection, needsContents},
 		{"… approvals required", steward, apptest.Ask{}, stewardApp() + "\n" + one, noApproval, noObjection, needsContents},
-		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", underRule},
-		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", underRule},
+		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", ""},
+		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", ""},
+		{"contents:write, a rule that lets bob dismiss", world.Mender, apptest.Ask{}, bobs, "", "", notLet},
+		{"contents:read, the same", world.Gate, apptest.Ask{}, bobs, "", noObjection, needsContents},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -832,7 +836,7 @@ func TestAppVerdictRefusals(t *testing.T) {
 				refused := func(words string, write func() (reviewed, answer)) {
 					t.Helper()
 					if words == "" {
-						return // TestAppVerdictCounts has what is accepted
+						return // TestAppVerdictCounts and TestAppDismissalUnderARule have what is accepted
 					}
 					wantRefusal(t, f, api, kindUnsupported, words, func() answer { _, a := write(); return a })
 				}
@@ -855,6 +859,34 @@ func TestAppVerdictRefusals(t *testing.T) {
 				}
 				if after := readReviews(t, f, world.Token(world.Owner)).Decision; after != before {
 					t.Errorf("the comment turned %q into %q", before, after)
+				}
+			})
+		})
+	}
+}
+
+// TestAppDismissalUnderARule: an App with contents:write dismisses an approval
+// where the rule doesn't say who may, or names it; the approval stops counting.
+func TestAppDismissalUnderARule(t *testing.T) {
+	t.Parallel()
+	one := reviewRule("main", 1, false)
+	for name, rule := range map[string]string{
+		"nobody named": one,
+		"named":        strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"apps":["mender"]}`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
+				tell(t, f, rule)
+				owen := world.Token(world.Owner)
+				owens := told(t, f, world.Owner, owen, "review_submitted", `,"state":"approved"`)
+				if got := readReviews(t, f, owen).Decision; got != stateApproved {
+					t.Fatalf("approved by owen: %q", got)
+				}
+				got, _ := accepted(t, f, world.Mender, apps.Token(world.Mender, world.Org, apptest.Ask{}).Token,
+					func(token string) (reviewed, answer) { return api.dismiss(t, f, token, owens, "Out of date") })
+				if got.State != stateDismissed || readReviews(t, f, owen).Decision != "REVIEW_REQUIRED" {
+					t.Errorf("mender dismisses it: %+v", got)
 				}
 			})
 		})
@@ -907,8 +939,8 @@ func TestAppReviewRefusals(t *testing.T) {
 		})
 		id := reviewID(t, f, mender, draft.NodeID)
 		tell(t, f, askTeam)
-		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", func() answer { _, a := api.submit(t, f, mender, id, justComment, "x"); return a })
-		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", review(gate, world.RepoShop, 1, justComment))
+		// A member of the team, but not an App (TestReviewsWhileATeamIsAsked).
+		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", review(world.Token(world.Bob), world.RepoShop, 1, justComment))
 
 		tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", review(gate, world.RepoShop, 1, justComment))

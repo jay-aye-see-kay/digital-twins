@@ -3,18 +3,7 @@
 #
 # status  viewers  operationId  METHOD /path  [# reason]
 
-## Milestone 1: Organisations and users (139 in, 72 out, 150 later)
-
-### activity/events
-later  read   activity/list-public-events  GET /events  # the events feed, with webhooks
-later  read   activity/list-public-events-for-repo-network  GET /networks/{owner}/{repo}/events  # the events feed, with webhooks
-later  read   activity/list-public-org-events  GET /orgs/{org}/events  # the events feed, with webhooks
-later  read   activity/list-repo-events  GET /repos/{owner}/{repo}/events  # the events feed, with webhooks
-later  read   activity/list-events-for-authenticated-user  GET /users/{username}/events  # the events feed, with webhooks
-later  read   activity/list-org-events-for-authenticated-user  GET /users/{username}/events/orgs/{org}  # the events feed, with webhooks
-later  read   activity/list-public-events-for-user  GET /users/{username}/events/public  # the events feed, with webhooks
-later  read   activity/list-received-events-for-user  GET /users/{username}/received_events  # the events feed, with webhooks
-later  read   activity/list-received-public-events-for-user  GET /users/{username}/received_events/public  # the events feed, with webhooks
+## Milestone 1: Organisations and users (139 in, 72 out, 93 later)
 
 ### activity/feeds
 out    read   activity/get-feeds  GET /feeds  # not a consumer surface
@@ -88,13 +77,6 @@ out    app    apps/delete-authorization  DELETE /applications/{client_id}/grant 
 out    app    apps/delete-token  DELETE /applications/{client_id}/token  # needs an OAuth App's client secret
 out    app    apps/reset-token  PATCH /applications/{client_id}/token  # needs an OAuth App's client secret
 out    app    apps/check-token  POST /applications/{client_id}/token  # needs an OAuth App's client secret
-
-### apps/webhooks
-later  app    apps/get-webhook-config-for-app  GET /app/hook/config  # webhooks milestone
-later  app    apps/update-webhook-config-for-app  PATCH /app/hook/config  # webhooks milestone
-later  app    apps/list-webhook-deliveries  GET /app/hook/deliveries  # webhooks milestone
-later  app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}  # webhooks milestone
-later  app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts  # webhooks milestone
 
 ### collaborators/collaborators
 in     read   repos/list-collaborators  GET /repos/{owner}/{repo}/collaborators
@@ -244,36 +226,10 @@ later  write  orgs/update-pat-accesses  POST /orgs/{org}/personal-access-tokens 
 later  write  orgs/update-pat-access  POST /orgs/{org}/personal-access-tokens/{pat_id}  # fine-grained token approval (backlog: fine-grained-tokens)
 later  read   orgs/list-pat-grant-repositories  GET /orgs/{org}/personal-access-tokens/{pat_id}/repositories  # fine-grained token approval (backlog: fine-grained-tokens)
 
-### orgs/rule-suites
-later  read   repos/get-org-rule-suites  GET /orgs/{org}/rulesets/rule-suites  # rulesets, with branch protection
-later  read   repos/get-org-rule-suite  GET /orgs/{org}/rulesets/rule-suites/{rule_suite_id}  # rulesets, with branch protection
-
-### orgs/rules
-later  read   repos/get-org-rulesets  GET /orgs/{org}/rulesets  # rulesets, with branch protection
-later  write  repos/create-org-ruleset  POST /orgs/{org}/rulesets  # rulesets, with branch protection
-later  write  repos/delete-org-ruleset  DELETE /orgs/{org}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  read   repos/get-org-ruleset  GET /orgs/{org}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  write  repos/update-org-ruleset  PUT /orgs/{org}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  read   orgs/get-org-ruleset-history  GET /orgs/{org}/rulesets/{ruleset_id}/history  # rulesets, with branch protection
-later  read   orgs/get-org-ruleset-version  GET /orgs/{org}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, with branch protection
-
 ### orgs/security-managers
 out    read   orgs/list-security-manager-teams  GET /orgs/{org}/security-managers  # deprecated, and security-manager teams need paid security products
 out    write  orgs/remove-security-manager-team  DELETE /orgs/{org}/security-managers/teams/{team_slug}  # deprecated, and security-manager teams need paid security products
 out    write  orgs/add-security-manager-team  PUT /orgs/{org}/security-managers/teams/{team_slug}  # deprecated, and security-manager teams need paid security products
-
-### orgs/webhooks
-later  read   orgs/list-webhooks  GET /orgs/{org}/hooks  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/create-webhook  POST /orgs/{org}/hooks  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # webhooks and writes-to-the-outside-world milestone
 
 ### rate-limit/rate-limit
 in     read   rate-limit/get  GET /rate_limit
@@ -308,7 +264,6 @@ later  read   repos/list-activities  GET /repos/{owner}/{repo}/activity  # the a
 later  write  repos/disable-automated-security-fixes  DELETE /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
 later  read   repos/check-automated-security-fixes  GET /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
 later  write  repos/enable-automated-security-fixes  PUT /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
-later  read   repos/codeowners-errors  GET /repos/{owner}/{repo}/codeowners/errors  # branch protection and review rules
 later  write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches  # Actions
 later  write  repos/disable-immutable-releases  DELETE /repos/{owner}/{repo}/immutable-releases  # releases domain
 later  read   repos/check-immutable-releases  GET /repos/{owner}/{repo}/immutable-releases  # releases domain
@@ -328,34 +283,6 @@ out    read   repos/list-public  GET /repositories  # pages through every public
 in     self   repos/list-for-authenticated-user  GET /user/repos
 in     self   repos/create-for-authenticated-user  POST /user/repos
 in     read   repos/list-for-user  GET /users/{username}/repos
-
-### repos/rule-suites
-later  read   repos/get-repo-rule-suites  GET /repos/{owner}/{repo}/rulesets/rule-suites  # rulesets, with branch protection
-later  read   repos/get-repo-rule-suite  GET /repos/{owner}/{repo}/rulesets/rule-suites/{rule_suite_id}  # rulesets, with branch protection
-
-### repos/rules
-later  read   repos/get-branch-rules  GET /repos/{owner}/{repo}/rules/branches/{branch}  # rulesets, with branch protection
-later  read   repos/get-repo-rulesets  GET /repos/{owner}/{repo}/rulesets  # rulesets, with branch protection
-later  write  repos/create-repo-ruleset  POST /repos/{owner}/{repo}/rulesets  # rulesets, with branch protection
-later  write  repos/delete-repo-ruleset  DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  read   repos/get-repo-ruleset  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, with branch protection
-later  read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history  # rulesets, with branch protection
-later  read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, with branch protection
-
-### repos/webhooks
-later  read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks  # webhooks milestone
-later  write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks  # webhooks milestone
-later  write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config  # webhooks milestone
-later  write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config  # webhooks milestone
-later  read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries  # webhooks milestone
-later  read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}  # webhooks milestone
-later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # webhooks milestone
-later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # webhooks milestone
-later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # webhooks milestone
 
 ### search/search
 out    read   search/code  GET /search/code  # code search is an index with its own lag and ranking
@@ -587,35 +514,7 @@ out    self   users/create-issue-type-for-authenticated-user  POST /user/issue-t
 out    self   users/delete-issue-type-for-authenticated-user  DELETE /user/issue-types/{issue_type_id}  # as the create
 out    self   users/update-issue-type-for-authenticated-user  PUT /user/issue-types/{issue_type_id}  # as the create
 
-## Milestone 3: Git database (35 in, 0 out, 32 later)
-
-### branches/branch-protection
-later  write  repos/delete-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection  # its own milestone: rules that gate merges
-later  read   repos/get-branch-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection  # its own milestone: rules that gate merges
-later  write  repos/update-branch-protection  PUT /repos/{owner}/{repo}/branches/{branch}/protection  # its own milestone: rules that gate merges
-later  write  repos/delete-admin-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins  # its own milestone: rules that gate merges
-later  read   repos/get-admin-branch-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins  # its own milestone: rules that gate merges
-later  write  repos/set-admin-branch-protection  POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins  # its own milestone: rules that gate merges
-later  write  repos/delete-pull-request-review-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews  # its own milestone: rules that gate merges
-later  read   repos/get-pull-request-review-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews  # its own milestone: rules that gate merges
-later  write  repos/update-pull-request-review-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews  # its own milestone: rules that gate merges
-later  write  repos/delete-commit-signature-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
-later  read   repos/get-commit-signature-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
-later  write  repos/create-commit-signature-protection  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures  # its own milestone: rules that gate merges
-later  write  repos/delete-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions  # its own milestone: rules that gate merges
-later  read   repos/get-access-restrictions  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions  # its own milestone: rules that gate merges
-later  write  repos/remove-app-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps  # its own milestone: rules that gate merges
-later  read   repos/get-apps-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps  # its own milestone: rules that gate merges
-later  write  repos/add-app-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps  # its own milestone: rules that gate merges
-later  write  repos/set-app-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps  # its own milestone: rules that gate merges
-later  write  repos/remove-team-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams  # its own milestone: rules that gate merges
-later  read   repos/get-teams-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams  # its own milestone: rules that gate merges
-later  write  repos/add-team-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams  # its own milestone: rules that gate merges
-later  write  repos/set-team-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams  # its own milestone: rules that gate merges
-later  write  repos/remove-user-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users  # its own milestone: rules that gate merges
-later  read   repos/get-users-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users  # its own milestone: rules that gate merges
-later  write  repos/add-user-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users  # its own milestone: rules that gate merges
-later  write  repos/set-user-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users  # its own milestone: rules that gate merges
+## Milestone 3: Git database (35 in, 0 out, 6 later)
 
 ### branches/branches
 in     read   repos/list-branches  GET /repos/{owner}/{repo}/branches
@@ -745,7 +644,7 @@ in     read   reactions/list-for-pull-request-review-comment  GET /repos/{owner}
 in     write  reactions/create-for-pull-request-review-comment  POST /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions
 in     write  reactions/delete-for-pull-request-comment  DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions/{reaction_id}
 
-## Milestone 5: Checks and statuses (15 in, 0 out, 37 later)
+## Milestone 5: Checks and statuses (15 in, 0 out, 30 later)
 
 ### actions/workflow-jobs
 later  read   actions/get-job-for-workflow-run  GET /repos/{owner}/{repo}/actions/jobs/{job_id}  # the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
@@ -783,15 +682,6 @@ later  write  actions/create-workflow-dispatch  POST /repos/{owner}/{repo}/actio
 later  write  actions/enable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
 later  read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
 
-### branches/branch-protection
-later  write  repos/remove-status-check-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  read   repos/get-status-checks-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  write  repos/update-status-check-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  write  repos/remove-status-check-contexts  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  read   repos/get-all-status-check-contexts  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  write  repos/add-status-check-contexts  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-later  write  repos/set-status-check-contexts  PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts  # milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
-
 ### checks/runs
 in     write  checks/create  POST /repos/{owner}/{repo}/check-runs
 in     read   checks/get  GET /repos/{owner}/{repo}/check-runs/{check_run_id}
@@ -812,6 +702,120 @@ in     read   checks/list-suites-for-ref  GET /repos/{owner}/{repo}/commits/{ref
 in     read   repos/get-combined-status-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/status
 in     read   repos/list-commit-statuses-for-ref  GET /repos/{owner}/{repo}/commits/{ref}/statuses
 in     write  repos/create-commit-status  POST /repos/{owner}/{repo}/statuses/{sha}
+
+## Milestone 6: Branch protection (34 in, 0 out, 19 later)
+
+### branches/branch-protection
+in     write  repos/delete-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection
+in     read   repos/get-branch-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection
+in     write  repos/update-branch-protection  PUT /repos/{owner}/{repo}/branches/{branch}/protection
+in     write  repos/delete-admin-branch-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+in     read   repos/get-admin-branch-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+in     write  repos/set-admin-branch-protection  POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+in     write  repos/delete-pull-request-review-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+in     read   repos/get-pull-request-review-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+in     write  repos/update-pull-request-review-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+in     write  repos/delete-commit-signature-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+in     read   repos/get-commit-signature-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+in     write  repos/create-commit-signature-protection  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+in     write  repos/remove-status-check-protection  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+in     read   repos/get-status-checks-protection  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+in     write  repos/update-status-check-protection  PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+in     write  repos/remove-status-check-contexts  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+in     read   repos/get-all-status-check-contexts  GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+in     write  repos/add-status-check-contexts  POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+in     write  repos/set-status-check-contexts  PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+in     write  repos/delete-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+in     read   repos/get-access-restrictions  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+in     write  repos/remove-app-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+in     read   repos/get-apps-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+in     write  repos/add-app-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+in     write  repos/set-app-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+in     write  repos/remove-team-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+in     read   repos/get-teams-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+in     write  repos/add-team-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+in     write  repos/set-team-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+in     write  repos/remove-user-access-restrictions  DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+in     read   repos/get-users-with-access-to-protected-branch  GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+in     write  repos/add-user-access-restrictions  POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+in     write  repos/set-user-access-restrictions  PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+
+### orgs/rule-suites
+later  read   repos/get-org-rule-suites  GET /orgs/{org}/rulesets/rule-suites  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-org-rule-suite  GET /orgs/{org}/rulesets/rule-suites/{rule_suite_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+
+### orgs/rules
+later  read   repos/get-org-rulesets  GET /orgs/{org}/rulesets  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  write  repos/create-org-ruleset  POST /orgs/{org}/rulesets  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  write  repos/delete-org-ruleset  DELETE /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-org-ruleset  GET /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  write  repos/update-org-ruleset  PUT /orgs/{org}/rulesets/{ruleset_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   orgs/get-org-ruleset-history  GET /orgs/{org}/rulesets/{ruleset_id}/history  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+later  read   orgs/get-org-ruleset-version  GET /orgs/{org}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+
+### repos/repos
+in     read   repos/codeowners-errors  GET /repos/{owner}/{repo}/codeowners/errors
+
+### repos/rule-suites
+later  read   repos/get-repo-rule-suites  GET /repos/{owner}/{repo}/rulesets/rule-suites  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-rule-suite  GET /repos/{owner}/{repo}/rulesets/rule-suites/{rule_suite_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### repos/rules
+later  read   repos/get-branch-rules  GET /repos/{owner}/{repo}/rules/branches/{branch}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-rulesets  GET /repos/{owner}/{repo}/rulesets  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  write  repos/create-repo-ruleset  POST /repos/{owner}/{repo}/rulesets  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  write  repos/delete-repo-ruleset  DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-ruleset  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+## Milestone 7: Webhooks (5 in, 0 out, 32 later)
+
+### activity/events
+later  read   activity/list-public-events  GET /events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-events-for-repo-network  GET /networks/{owner}/{repo}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-org-events  GET /orgs/{org}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-repo-events  GET /repos/{owner}/{repo}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-events-for-authenticated-user  GET /users/{username}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-org-events-for-authenticated-user  GET /users/{username}/events/orgs/{org}  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-events-for-user  GET /users/{username}/events/public  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-received-events-for-user  GET /users/{username}/received_events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-received-public-events-for-user  GET /users/{username}/received_events/public  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+
+### apps/webhooks
+in     app    apps/get-webhook-config-for-app  GET /app/hook/config
+in     app    apps/update-webhook-config-for-app  PATCH /app/hook/config
+in     app    apps/list-webhook-deliveries  GET /app/hook/deliveries
+in     app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}
+in     app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts
+
+### orgs/webhooks
+later  read   orgs/list-webhooks  GET /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/create-webhook  POST /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+
+### repos/webhooks
+later  read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
 
 ## In no milestone yet (675 operations, later), by category
 

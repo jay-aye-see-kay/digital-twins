@@ -100,6 +100,10 @@ func appendValue(b []byte, v any) ([]byte, bool) {
 		if v != nil {
 			return v.appendJSON(b)
 		}
+	case json.RawMessage: // JSON already, and json.Marshal would escape its HTML
+		if v != nil {
+			return append(b, v...), true
+		}
 	case []*obj:
 		if v != nil {
 			b = append(b, '[')

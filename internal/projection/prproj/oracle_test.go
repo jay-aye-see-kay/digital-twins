@@ -190,13 +190,59 @@ func (w *twin) checkRepo(step int, ev eventlog.Event, repo string) {
 	if want := g.Commits(); !sameStrings(gotCommits, want) {
 		w.t.Fatalf("step %d (%s): %s commits: projection %v, domain %v", step, ev.Type(), repo, gotCommits, want)
 	}
+	bases := slices.Clone(branches)
 	for _, n := range w.pr.PullNumbers(repo) {
 		w.checkPull(step, ev, repo, n)
+		if p, ok := w.pr.Pull(repo, n); ok {
+			bases = append(bases, p.Base)
+		}
 	}
+	w.checkRules(step, ev, repo, bases)
 	w.checkSuites(step, ev, repo)
 	// Both agree there are as many pull requests.
 	if got := w.strings(`SELECT count(*) FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ?`, repo); got[0] != strconv.Itoa(len(w.pr.PullNumbers(repo))) {
 		w.t.Fatalf("step %d (%s): %s has %s pull requests in the projection, %d in the domain", step, ev.Type(), repo, got[0], len(w.pr.PullNumbers(repo)))
+	}
+}
+
+// checkRules compares a repository's protection rules, and which one each of
+// the branches gets.
+func (w *twin) checkRules(step int, ev eventlog.Event, repo string, branches []string) {
+	w.t.Helper()
+	rules := w.pr.Rules(repo)
+	want := make([]string, 0, len(rules))
+	for _, r := range rules {
+		reviews, checks := prdomain.ReviewRule{}, prdomain.ChecksRule{}
+		if r.Rule.Reviews != nil {
+			reviews = *r.Rule.Reviews
+		}
+		if r.Rule.Checks != nil {
+			checks = *r.Rule.Checks
+		}
+		contexts := make([]string, 0, len(checks.Required))
+		for _, c := range checks.Required {
+			contexts = append(contexts, c.Context)
+		}
+		bit := map[bool]int{true: 1}
+		want = append(want, fmt.Sprint(r.ID, r.Pattern, "/", bit[r.Rule.Reviews != nil], reviews.Approvals, bit[reviews.DismissStale],
+			bit[r.Rule.Checks != nil], bit[checks.Strict], "/", strings.Join(contexts, ",")))
+	}
+	got := w.strings(`SELECT b.id || pattern || '/' || reviews || ' ' || approvals || ' ' || dismiss_stale || ' ' || checks || ' ' || strict || '/' ||
+		COALESCE((SELECT group_concat(context, ',') FROM (SELECT context FROM required_checks WHERE rule_id = b.id ORDER BY position)), '')
+		FROM branch_rules b JOIN repos r ON r.id = b.repo_id WHERE r.full_name_key = ? ORDER BY b.id`, repo)
+	if !sameStrings(got, want) {
+		w.t.Fatalf("step %d (%s): %s rules: projection %q, domain %q", step, ev.Type(), repo, got, want)
+	}
+	slices.Sort(branches)
+	effective := []string{}
+	for _, b := range slices.Compact(branches) {
+		if r, ok := w.pr.EffectiveRule(repo, b); ok {
+			effective = append(effective, fmt.Sprintf("%s=%d", b, r.ID))
+		}
+	}
+	got = w.strings(`SELECT branch || '=' || rule_id FROM effective_rules e JOIN repos r ON r.id = e.repo_id WHERE r.full_name_key = ? ORDER BY branch`, repo)
+	if !sameStrings(got, effective) {
+		w.t.Fatalf("step %d (%s): %s effective rules: projection %v, domain %v", step, ev.Type(), repo, got, effective)
 	}
 }
 
@@ -206,9 +252,8 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 	if !ok {
 		w.t.Fatalf("step %d: domain has no %s#%d", step, repo, number)
 	}
-	const where = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`
 	value := func(col string) string {
-		got := w.strings(`SELECT `+col+where, repo, number)
+		got := w.strings(`SELECT `+col+wherePull, repo, number)
 		if len(got) != 1 {
 			w.t.Fatalf("step %d: %s#%d is not in the projection", step, repo, number)
 		}
@@ -237,14 +282,20 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		{"labels", issueList(`issue_labels x JOIN labels l ON l.id = x.label_id`, `l.name_key`, `l.name_key`), strings.Join(want.Labels, ",")},
 		{"assignees", issueList(`issue_assignees x JOIN actors a ON a.id = x.user_id`, `lower(a.login)`, `lower(a.login)`), strings.Join(want.Assignees, ",")},
 		{"review requests", list(`pull_review_requests x JOIN actors a ON a.id = x.user_id`, `lower(a.login)`, `lower(a.login)`), strings.Join(want.Requested, ",")},
+		{"team review requests", list(`pull_team_review_requests x JOIN teams t ON t.id = x.team_id`, `'@' || t.slug`, `t.slug`), strings.Join(want.RequestedTeams, ",")},
+		{"code owners asked", list(ownersAsked, `x.name`, `x.team, x.name`), strings.Join(want.CodeOwners, ",")},
 		{"commits", list(`pull_commits x`, `x.sha`, `x.pos`), strings.Join(want.Commits, ",")},
 		{"files", list(`pull_files x`, `x.path`, `x.path`), strings.Join(want.Files, ",")},
 		// The merge gate's reading of the reviews is the reviews system's.
-		{"review decision", value(`COALESCE(p.review_decision, '')`), want.Decision},
+		{"review decision", value(`COALESCE(p.review_decision, '') || ' ' || p.review_asked || ' ' || p.review_unknown`), fmt.Sprint(want.Decision.Value, " ", flag(want.Decision.Asked), " ", want.Decision.Unknown)},
 	} {
 		if f.got != f.want {
 			w.t.Fatalf("step %d (%s): %s#%d %s: projection %q, domain %q", step, ev.Type(), repo, number, f.what, f.got, f.want)
 		}
+	}
+	// The conversations, the lock and the signatures (cards 170, 174) likewise.
+	if got, verdicts := value(`p.conversations_open || p.base_locked || p.signatures`), flag(want.ConversationsOpen)+flag(want.BaseLocked)+string(want.Signatures); want.State == prdomain.Open && got != verdicts {
+		w.t.Fatalf("step %d (%s): %s#%d conversations open, base locked, signatures: projection %s, domain %s", step, ev.Type(), repo, number, got, verdicts)
 	}
 	// The merge gate's conflict check is the mergeable system's test merge,
 	// while the pull request is open (a closed one keeps its last).
@@ -266,6 +317,13 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		}
 	}
 }
+
+// wherePull is one pull request, by its repository and number.
+const wherePull = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`
+
+// ownersAsked are the requests made of code owners, as x.
+const ownersAsked = `(SELECT q.pull_id, 0 AS team, lower(a.login) AS name FROM pull_review_requests q JOIN actors a ON a.id = q.user_id WHERE q.as_code_owner
+	UNION ALL SELECT q.pull_id, 1, '@' || t.slug FROM pull_team_review_requests q JOIN teams t ON t.id = q.team_id WHERE q.as_code_owner) x`
 
 // sameStrings compares two lists, treating nil as empty.
 func sameStrings(a, b []string) bool { return slices.Equal(nonNil(a), nonNil(b)) }

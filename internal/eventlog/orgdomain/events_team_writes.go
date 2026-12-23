@@ -32,7 +32,8 @@ func (a TeamReviewAlgorithm) valid() bool {
 // input's default (UpdateTeamReviewAssignmentInput: round robin, one member,
 // and every flag on). Excluded are members of the team or of its child
 // teams who are never assigned. The settings are stored and read back; who
-// is assigned a review is milestone 4's, so nothing else reads them yet.
+// is assigned a review isn't modelled, so a code owner whose team has it on is
+// refused by name (prdomain.CodeOwners).
 type TeamReviewAssignmentChanged struct {
 	Org                          string              `json:"org"`
 	Team                         string              `json:"team"`
@@ -100,8 +101,13 @@ func (p TeamReviewAssignmentChanged) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-// The domain keeps nothing of the settings: no later check reads them.
-func (TeamReviewAssignmentChanged) apply(*Domain, eventlog.Event) {}
+// The domain keeps only whether it is on, which a code owner's check reads
+// (OwnerTeam).
+func (p TeamReviewAssignmentChanged) apply(d *Domain, _ eventlog.Event) {
+	if t, err := d.team(p.Org, p.Team); err == nil {
+		t.assigns = p.Enabled
+	}
+}
 
 // inTeamOrChildren reports whether login is in t or a team under it.
 func (d *Domain) inTeamOrChildren(orgLogin string, t *team, login string) bool {

@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -119,6 +120,79 @@ func TestMergeStateFromChecks(t *testing.T) {
 	})
 }
 
+// TestMergeStateFromConversations: #1 is BLOCKED while a review thread is
+// unresolved under a rule that asks for them resolved, whatever changes that:
+// the rule, a review that starts a thread, a resolution, an unresolution, a
+// deletion, a pending review submitted, and the base. A push that outdates a
+// thread doesn't. A closed pull request keeps its last state.
+func TestMergeStateFromConversations(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	alice, bob := api.PR(1).By("alice"), api.PR(1).By("bob")
+	asks := prdomain.ProtectionRule{Conversations: true}
+	line, file := story.Inline("a.txt", 1, "Why a?"), story.FileComment("a.txt", "All of it?")
+	var first, second int64
+	var draft *story.Review
+	release, main := "release", "main"
+	checkGateSteps(t, w, []gateStep{
+		{"a thread, no rule", func(*story.World) { first = alice.ReviewComment("", line).Comment(0) }, prproj.MergeStateClean},
+		{"a rule that doesn't ask", func(*story.World) { api.By("alice").Protect("main", prdomain.ProtectionRule{}) }, prproj.MergeStateClean},
+		{"the rule asks", func(*story.World) { api.By("alice").Protect("main", asks) }, prproj.MergeStateBlocked},
+		{"answered", func(*story.World) { bob.Reply(first, "Because.") }, prproj.MergeStateBlocked},
+		{"resolved", func(*story.World) { bob.Resolve(first) }, prproj.MergeStateClean},
+		{"unresolved", func(*story.World) { bob.Unresolve(first) }, prproj.MergeStateBlocked},
+		{"a push outdates it", func(*story.World) {
+			api.By("bob").Branch("feature").Push(story.Commit("Reword").File("a.txt", "b\n"))
+		}, prproj.MergeStateBlocked},
+		{"resolved, outdated", func(*story.World) { bob.Resolve(first) }, prproj.MergeStateClean},
+		{"a thread on a file", func(*story.World) { second = alice.ReviewComment("", file).Comment(0) }, prproj.MergeStateBlocked},
+		{"deleted", func(*story.World) { alice.DeleteReviewComment(second) }, prproj.MergeStateClean},
+		{"a pending review", func(*story.World) { draft = alice.StartReview("", file) }, prproj.MergeStateClean},
+		{"submitted", func(*story.World) { second = draft.Submit(prdomain.Commented, "").Comment(0) }, prproj.MergeStateBlocked},
+		{"a new base without the rule", func(*story.World) {
+			api.By("alice").Branch(release).From("main").Push(story.Commit("Release").File("release.txt", "r\n"))
+			bob.Edit(nil, nil, &release)
+		}, prproj.MergeStateClean},
+		{"a wildcard asks for it", func(*story.World) { api.By("alice").Protect("rel*", asks) }, prproj.MergeStateBlocked},
+		{"the wildcard gone", func(*story.World) { api.By("alice").Unprotect("rel*") }, prproj.MergeStateClean},
+		{"back on main", func(*story.World) { bob.Edit(nil, nil, &main) }, prproj.MergeStateBlocked},
+		{"closed", func(*story.World) { bob.Close() }, prproj.MergeStateBlocked},
+		{"resolved while closed", func(*story.World) { bob.Resolve(second) }, prproj.MergeStateBlocked},
+		{"reopened", func(*story.World) { bob.Reopen() }, prproj.MergeStateClean},
+		{"unresolved once more", func(*story.World) { bob.Unresolve(second) }, prproj.MergeStateBlocked},
+		{"the rule gone", func(*story.World) { api.By("alice").Unprotect("main") }, prproj.MergeStateClean},
+	})
+}
+
+// A thread resolved while a push is on its way to #1 unblocks the state a read
+// still sees, from before the push, as well as the one after it.
+func TestMergeStateConversationsUnderLag(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	api.By("alice").Protect("main", prdomain.ProtectionRule{Conversations: true})
+	thread := api.PR(1).By("alice").ReviewComment("", story.FileComment("a.txt", "Why?")).Comment(0)
+	w.Delays(consistdomain.Settings{PushVisibilityDelay: 60})
+	before, pushed := api.RefSHA("feature"), w.Now()
+	api.By("bob").Branch("feature").Push(story.Commit("More").File("a.txt", "aa\n"))
+	after, held := api.RefSHA("feature"), w.Now()
+	api.PR(1).By("bob").Resolve(thread)
+	tl := newTimeline(t, w)
+	for _, c := range []struct {
+		at         time.Time
+		head, want string
+	}{
+		{held.Add(-time.Second), before, prproj.MergeStateBlocked},
+		{held.Add(time.Second), before, prproj.MergeStateClean},
+		{pushed.Add(90 * time.Second), after, prproj.MergeStateClean},
+	} {
+		if p := tl.first(c.at); p.HeadSHA != c.head || p.MergeState() != c.want {
+			t.Errorf("%s: %s %s, want %s %s", c.at, p.HeadSHA, p.MergeState(), c.head, c.want)
+		}
+	}
+}
+
 // TestMergeStateGateOrder: a conflict is DIRTY whatever the checks; the
 // review rule and a blocking check are both BLOCKED; BLOCKED wins over
 // BEHIND, and BEHIND over UNSTABLE; an admin's rule change applies at once.
@@ -143,6 +217,56 @@ func TestMergeStateGateOrder(t *testing.T) {
 		{"a conflict: dirty", func(*story.World) {
 			api.By("alice").Branch("main").Push(story.Commit("Clash").File("a.txt", "clash\n"))
 		}, prproj.MergeStateDirty},
+	})
+}
+
+// TestMergeStateLockSignaturesLinear: a locked base and an unsigned commit
+// under a rule that asks for signatures are BLOCKED, whoever reads; a linear
+// history required changes nothing (card 174). GitHub's own commits aren't
+// unsigned, and a signature the twin can't check is UNKNOWN.
+func TestMergeStateLockSignaturesLinear(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	rule := func(r prdomain.ProtectionRule) func(*story.World) {
+		return func(*story.World) { api.By("alice").Protect("main", r) }
+	}
+	edit := func(r prdomain.ProtectionRule) func(*story.World) {
+		return func(w *story.World) {
+			w.Do("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: r})
+		}
+	}
+	const feature = "refs/heads/feature"
+	base := func(to string) func(*story.World) {
+		return func(w *story.World) {
+			w.Do("bob", prdomain.PREdited{Repo: "acme/api", Number: 1, Base: &to})
+		}
+	}
+	checkGateSteps(t, w, []gateStep{
+		{"no rule", func(*story.World) {}, prproj.MergeStateClean},
+		{"a linear history", rule(prdomain.ProtectionRule{LinearHistory: true}), prproj.MergeStateClean},
+		{"a lock", edit(prdomain.ProtectionRule{Lock: true}), prproj.MergeStateBlocked},
+		{"off", edit(prdomain.ProtectionRule{}), prproj.MergeStateClean},
+		{"signatures", edit(prdomain.ProtectionRule{Signatures: true}), prproj.MergeStateBlocked},
+		{"signatures, for a base that isn't protected", func(w *story.World) {
+			api.By("bob").CreateRef("refs/heads/other", "main")
+			base("other")(w)
+		}, prproj.MergeStateClean},
+		{"back again", base("main"), prproj.MergeStateBlocked},
+		{"a head of GitHub's own", func(w *story.World) {
+			w.Do("bob", prdomain.BranchCommitted{Repo: "acme/api", Branch: "other", ExpectedHeadID: api.RefSHA("other"), Headline: "Commit", Additions: []prdomain.File{{Path: "g.txt", ContentBase64: "aGkK"}}})
+			w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: feature, SHA: api.RefSHA("other"), Force: true})
+		}, prproj.MergeStateClean},
+		{"a signed head", func(w *story.World) {
+			tree := gitmodel.NewObject("tree", nil)
+			by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
+			c := gitmodel.NewObject("commit", gitmodel.CommitObject{
+				Tree: tree.SHA, Parents: []string{api.RefSHA("main")}, Author: by, Committer: by, Message: "Signed\n",
+				Extra: []gitmodel.Header{{Key: "gpgsig", Value: "-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----"}},
+			}.Encode())
+			w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: feature, SHA: c.SHA, Force: true, Objects: []prdomain.PushedObject{prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}})
+		}, prproj.MergeStateUnknown},
+		{"signed, and locked", edit(prdomain.ProtectionRule{Signatures: true, Lock: true}), prproj.MergeStateBlocked},
 	})
 }
 

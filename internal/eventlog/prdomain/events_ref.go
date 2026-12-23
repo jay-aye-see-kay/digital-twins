@@ -54,6 +54,8 @@ type RefCreated struct {
 	SHA  string `json:"sha"`
 	// Objects are what a git push brought with it (events_push.go).
 	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
 }
 
 // RefUpdated is someone moving a ref to another object. Without Force the
@@ -65,12 +67,16 @@ type RefUpdated struct {
 	Force bool   `json:"force,omitempty"`
 	// Objects are what a git push brought with it (events_push.go).
 	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
 }
 
 // RefDeleted is someone deleting a ref; what it pointed at stays.
 type RefDeleted struct {
 	Repo string `json:"repo"`
 	Ref  string `json:"ref"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -111,6 +117,90 @@ func MovedBranchOf(p any) (repo, branch string, ok bool) {
 	}
 	repo, branch = m.MovedBranch()
 	return repo, branch, branch != ""
+}
+
+// MovesRefs reports whether an event of the payload's type can make, move or
+// delete a branch or another ref, a new repository's first ones included. What
+// it moved is in the refs before it and after. A repository deleted takes its
+// refs with it, and moves none.
+func MovesRefs(p eventlog.Payload) bool {
+	switch p.(type) {
+	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged,
+		orgdomain.RepoCreated, orgdomain.RepoForked, orgdomain.RepoGenerated:
+		return true
+	}
+	return false
+}
+
+// RefsTogether is how many branches and tags one write moved, made or deleted,
+// this one included: what the client sent together, recorded on each event of a
+// write of several refs and absent for a ref written alone. GitHub's webhooks
+// depend on it (docs/webhooks.md).
+type RefsTogether struct {
+	Branches int `json:"branches,omitempty"`
+	Tags     int `json:"tags,omitempty"`
+	// API is GraphQL's updateRefs, false for a git push.
+	API bool `json:"api,omitempty"`
+}
+
+// WriteTogether records on the events of one write of refs, each a
+// CommitsPushed, RefCreated, RefUpdated or RefDeleted, how many it had. One
+// alone is left as it is.
+func WriteTogether(ps []eventlog.Payload, api bool) {
+	if len(ps) < 2 {
+		return
+	}
+	t := &RefsTogether{API: api}
+	for i, p := range ps {
+		var ref string
+		switch p := p.(type) {
+		case CommitsPushed:
+			ref, p.Together = gitmodel.HeadsPrefix+p.Branch, t
+			ps[i] = p
+		case RefCreated:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		case RefUpdated:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		case RefDeleted:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		}
+		switch {
+		case strings.HasPrefix(ref, gitmodel.HeadsPrefix):
+			t.Branches++
+		case strings.HasPrefix(ref, gitmodel.TagsPrefix):
+			t.Tags++
+		}
+	}
+}
+
+// WrittenTogether is the write of several refs an event came in, nil for one
+// that came alone.
+func WrittenTogether(p eventlog.Payload) *RefsTogether {
+	switch p := p.(type) {
+	case CommitsPushed:
+		return p.Together
+	case RefCreated:
+		return p.Together
+	case RefUpdated:
+		return p.Together
+	case RefDeleted:
+		return p.Together
+	}
+	return nil
+}
+
+func (t *RefsTogether) check(ref string) error {
+	if t == nil {
+		return nil
+	}
+	if t.Branches < 0 || t.Tags < 0 ||
+		strings.HasPrefix(ref, gitmodel.HeadsPrefix) && t.Branches == 0 || strings.HasPrefix(ref, gitmodel.TagsPrefix) && t.Tags == 0 {
+		return fmt.Errorf("%w: %s isn't among the %d branches and %d tags written together", eventlog.ErrInvalid, ref, t.Branches, t.Tags)
+	}
+	return nil
 }
 
 // checkRefName is GitHub's rule for a ref's name: under refs/, and valid to
@@ -155,6 +245,9 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := checkRefName(p.Ref); err != nil {
 		return err
 	}
+	if err := p.Together.check(p.Ref); err != nil {
+		return err
+	}
 	store, err := withPushed(d.git(a.rs), p.Objects)
 	if err != nil {
 		return err
@@ -169,15 +262,23 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.Ref, other)
 	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		// Before what making it would do to a pull request, as for a deletion.
+		if err := d.checkCreation(ev, a, b); err != nil {
+			return err
+		}
 		return d.unmodelledBranch(a, b)
 	}
 	return nil
 }
 
-func (p RefCreated) apply(d *Domain, _ eventlog.Event) {
-	store := d.git(d.state(p.Repo))
+func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
+	rs := d.state(p.Repo)
+	store := d.git(rs)
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetRef(p.Ref, p.SHA)
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		rs.movedBy(ev, b)
+	}
 }
 
 func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -193,6 +294,9 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 	if !ok {
 		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
+	if err := p.Together.check(p.Ref); err != nil {
+		return err
+	}
 	if err := refTarget(store, p.Ref, p.SHA, ErrNotCommit); err != nil {
 		return err
 	}
@@ -206,15 +310,18 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %w: %s from %s to %s", eventlog.ErrNotAllowed, ErrNotFastForward, p.Ref, old, p.SHA)
 		}
 	}
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		return d.checkMove(ev, a, store, b, p.SHA)
+	}
 	return nil
 }
 
-func (p RefUpdated) apply(d *Domain, _ eventlog.Event) {
+func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
 	store := d.git(d.state(p.Repo))
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetRef(p.Ref, p.SHA)
 	if repo, b, ok := MovedBranchOf(p); ok {
-		d.moveHead(repo, b)
+		d.moveHead(ev, repo, b)
 	}
 }
 
@@ -226,9 +333,17 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Ref(p.Ref); !ok {
 		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
+	if err := p.Together.check(p.Ref); err != nil {
+		return err
+	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		if b == a.info.DefaultBranch {
 			return fmt.Errorf("%w: %w: deleting the default branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, b)
+		}
+		// Before what a deletion would do to a pull request: a branch that
+		// can't be deleted does nothing to one.
+		if err := d.checkDeletion(ev, a, b); err != nil {
+			return err
 		}
 		return d.unmodelledBranch(a, b)
 	}
@@ -236,7 +351,11 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {
-	d.git(d.state(p.Repo)).DeleteRef(p.Ref)
+	rs := d.state(p.Repo)
+	d.git(rs).DeleteRef(p.Ref)
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		delete(rs.movers, b)
+	}
 }
 
 // unmodelledBranch refuses a branch made or deleted directly that a pull

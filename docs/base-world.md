@@ -1,6 +1,6 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries and [App writers](#app-writers).
+> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries and [App writers](#app-writers) and [an App reviewer](#app-reviewer).
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
@@ -104,7 +104,7 @@ The pull request domain adds handles the same way, told with `w.Repo("acme/api")
 
 Twenty pull requests, told in [`pulls.go`](../internal/world/pulls.go) from 2025-04-16 to 2025-06-03, after the tokens (the pull requests are the last events, so the default clock starts at 2025-06-03 09:30). The files are small Go and Markdown ([`pulls_files.go`](../internal/world/pulls_files.go)), so patches and review comments read like a project. A comment is placed on a line by its text, so editing a file doesn't leave it on the wrong line. The story only changes in one pull request files that nothing else merged in parallel changes, because the twin merges without finding conflicts. Their mergeability is the twin's own test merge.
 
-Every repository has GitHub's ten default labels (`bug` among them); `acme/api` adds its own (`feature`, `docs`, `wip`, `release`), milestones `v1.0` (closed on 05-20) and `v1.1`, and a review rule on `main` (one approval, stale approvals dismissed). Main starts with a scaffold pushed straight to it by alice, so pull requests modify files. Authors are alice and bob (write), dave (write on billing as an outside collaborator) and frank (his own repositories). Others act as reviewers and commenters: dana (base read, so her approval doesn't count towards a rule), erin (a non-member, on public repositories), owen, and the App's bot (read).
+Every repository has GitHub's ten default labels (`bug` among them); `acme/api` adds its own (`feature`, `docs`, `wip`, `release`), milestones `v1.0` (closed on 05-20) and `v1.1`, and a review rule on `main` (one approval, stale approvals dismissed). Main starts with a scaffold of alice's that owen pushes straight to it, as an admin the rule doesn't hold, so pull requests modify files. Authors are alice and bob (write), dave (write on billing as an outside collaborator) and frank (his own repositories). Others act as reviewers and commenters: dana (base read, so her approval doesn't count towards a rule), erin (a non-member, on public repositories), owen, and the App's bot (read).
 
 | Pull request | Author | State | What it is for |
 | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ All belong to `acme` and are installed there on **selected** repositories, `acme
 | `acme/vault`    | private    | Not selected: hidden                                             |
 | `globex/portal` | private    | Only `gate`'s other installation reaches it                      |
 
-The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it.
+The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it. The story's last event puts `acme` on the Team plan, as a private repository has [branch protection](domain-branch-protection.md#causes) only on a paid one.
 
 **Tokens.** The seed has none for these Apps. [`apptest`](../internal/github/apptest/apptest.go) makes them as a consumer does, by exchanging the App's JWT:
 
@@ -203,6 +203,19 @@ f.send(http.MethodPost, "token:"+full.Token, path, body) // REST; GraphQL: f.ask
 ```
 
 Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs; `TestAppMarkerLifecycle` and its neighbours do so with [marker comments](app-writers.md#marker-comments), `TestAppReviewSubmission` and its neighbours with [reviews](app-writers.md#reviews), and `TestAppThreadLifecycle` and its neighbours with [inline comments and threads](app-writers.md#inline-comments-and-threads).
+
+## App reviewer
+
+`app-reviewer` ([`appreviewer.go`](../internal/world/appreviewer.go)) is for an App driven by its [webhook](webhooks.md). Its seed is `internal/world/stories/app-reviewer.jsonl`.
+
+- **The App**, `reviewer` (`world.Reviewer`), is private to `acme` and installed there on `acme/ledger` alone, with checks, contents and pull requests write, issues and metadata read. It subscribes to every event those let it have.
+- **Its webhook** is active and sends JSON, signed with `world.ReviewerHookSecret`, to `http://127.0.0.1:8181/webhook` in the seed. `world.AppReviewer(url)` tells the same story with another URL, such as a test's own listener's.
+- **`acme/ledger`** is private. alice and bob have write. #1 is alice's open pull request, changing `balance.go`; nobody is asked to review it or has.
+- **acme is on the Team plan**, told last, as a private repository's branch protection needs it. The story protects nothing: its owner does, over the API.
+
+The seed has no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
+
+[`examples/reviewer`](webhooks.md#a-worked-example) is an App to run against it.
 
 ## Decisions
 

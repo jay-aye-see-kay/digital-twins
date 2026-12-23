@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -88,4 +92,77 @@ func agreesAs(t *testing.T, en *env, e entity, subject string, v world.Viewer) {
 		vr = e.variants[0]
 	}
 	e.compareOne(t, cl, readCast(en), v, subject, vr, &rep)
+}
+
+// TestAppWebhookReadsBack: an App changes its webhook's configuration with
+// its JWT (card 181). GraphQL has no App webhooks, so it is read back over
+// REST alone.
+func TestAppWebhookReadsBack(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	cl := en.client(t, "", 100)
+	const slug = "acme-hooked"
+	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Hooked","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
+		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug))))
+	jwt := hookedJWT(t, slug)
+	const path = "/app/hook/config"
+	wrote := cl.send(http.MethodPatch, path, jwt, "", `{"url":"http://localhost:8182/hook","secret":"fake-secret"}`)
+	read := cl.send(http.MethodGet, path, jwt, "", "")
+	if wrote.status != http.StatusOK || read.status != http.StatusOK || wrote.raw != read.raw {
+		t.Fatalf("PATCH %d %s\nGET %d %s", wrote.status, wrote.raw, read.status, read.raw)
+	}
+	var config map[string]string
+	if err := json.Unmarshal([]byte(read.raw), &config); err != nil || config["url"] != "http://localhost:8182/hook" || config["secret"] != "********" {
+		t.Errorf("configuration %s (%v)", read.raw, err)
+	}
+}
+
+// hookedJWT is a JWT of an App registered with the slug's key and client ID.
+func hookedJWT(t *testing.T, slug string) string {
+	t.Helper()
+	jwt, err := auth.SignJWT(appkey.For(slug), world.WriterClientID(slug), epoch().Add(-time.Minute), epoch().Add(9*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return jwt
+}
+
+// TestAppRedeliveryReadsBack: an App asks for a delivery that failed again, with
+// its JWT (card 189), and once it is sent lists it beside the first. GraphQL has
+// no App webhooks, so it is read back over REST alone.
+func TestAppRedeliveryReadsBack(t *testing.T) {
+	t.Parallel()
+	en := newEnvFor(t, t, webhooktest.Checked(t, rest.NewPayloads("http://twin.test")))
+	cl := en.client(t, "", 100)
+	const slug = "acme-down"
+	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Down","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://127.0.0.1:1/hook","content_type":"json"}}}`,
+		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug))))
+	jwt := hookedJWT(t, slug)
+	type item struct {
+		ID         int64  `json:"id"`
+		GUID       string `json:"guid"`
+		Redelivery bool   `json:"redelivery"`
+		Event      string `json:"event"`
+	}
+	list := func() []item {
+		t.Helper()
+		if _, err := en.tw.Deliver(t.Context(), twin.DeliverOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		var out []item
+		if r := cl.send(http.MethodGet, "/app/hook/deliveries", jwt, "", ""); r.status != http.StatusOK || json.Unmarshal([]byte(r.raw), &out) != nil {
+			t.Fatalf("GET %d %s", r.status, r.raw)
+		}
+		return out
+	}
+	first := list()
+	if len(first) != 1 || first[0].Event != "ping" {
+		t.Fatalf("missed: %+v", first)
+	}
+	if r := cl.send(http.MethodPost, fmt.Sprintf("/app/hook/deliveries/%d/attempts", first[0].ID), jwt, "", ""); r.status != http.StatusAccepted {
+		t.Fatalf("POST %d %s", r.status, r.raw)
+	}
+	if got := list(); len(got) != 2 || got[1] != first[0] || got[0].GUID != first[0].GUID || !got[0].Redelivery || got[0].ID <= first[0].ID {
+		t.Errorf("after: %+v, was %+v", got, first)
+	}
 }

@@ -2,9 +2,11 @@
 // the rules in force, from faultdomain's events, so the server reads them
 // like any other state, only once the clock has reached them.
 //
-// How often each rule has fired is not here: it depends on the requests the
-// twin receives, not on events, so the twin counts it in memory
-// (internal/twin). See docs/faults.md.
+// How often each rule has fired is not in the projection. An API rule's counts
+// depend on the requests the twin receives, not on events, so the twin keeps
+// them in memory (internal/twin); a webhook rule's follow from the log, and are
+// kept with the deliveries (internal/webhook). Both count alike: Counts. See
+// docs/faults.md.
 package faultproj
 
 import (
@@ -82,6 +84,38 @@ type Rule struct {
 	ID int64
 	At time.Time
 	faultdomain.Rule
+}
+
+// Hits is what a rule has done since it came into force.
+type Hits struct {
+	// Matched is how many calls or deliveries the rule matched, faulted or not.
+	Matched int64
+	// Fired is how many of them it faulted.
+	Fired int64
+}
+
+// Counts are the rules' hits, by ID.
+type Counts map[int64]Hits
+
+// Count counts one call or delivery against the rules, oldest first, and returns
+// the one that faults it, or nil. Every rule that matches counts it, whether or
+// not it faults it, so that a rule's window doesn't depend on the other rules. Of
+// the rules whose window holds it, the oldest (lowest ID) fires.
+func (c Counts) Count(rules []Rule, matches func(Rule) bool) (fired *Rule) {
+	for i := range rules {
+		r := &rules[i]
+		if !matches(*r) {
+			continue
+		}
+		h := c[r.ID]
+		h.Matched++
+		if fired == nil && r.InWindow(h.Matched) {
+			h.Fired++
+			fired = r
+		}
+		c[r.ID] = h
+	}
+	return fired
 }
 
 // Reader reads the rules.

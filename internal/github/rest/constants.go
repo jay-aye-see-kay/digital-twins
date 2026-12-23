@@ -79,6 +79,8 @@ func orgSafe() []string {
 		"user_email_visibility_set", "user_status_changed",
 		// Card 090: an organisation's issue types are rows of their own.
 		"issue_type_created", "issue_type_updated", "issue_type_deleted",
+		// Card 181: an App's webhook is rows of its own, which events reads.
+		"app_webhook_configured", "app_webhook_changed",
 	}
 }
 
@@ -109,13 +111,17 @@ func repoSafe() []string { return slices.Concat(orgSafe(), teamSafe(), prSafe(),
 
 // faultSafe are the harness's event types that change how the twin answers
 // but nothing GitHub stores: the fault domain's rules (card 021) and the
-// consistency settings (card 023), which delay only pull request fields.
-func faultSafe() []string { return []string{"fault_scripted", "faults_cleared", "consistency_set"} }
+// consistency settings (card 023), which delay only pull request fields; and
+// those of webhook deliveries, an App's answer to one (card 183) and its asking
+// for one again (card 189), which change no field.
+func faultSafe() []string {
+	return []string{"fault_scripted", "faults_cleared", "consistency_set", "webhook_delivery_attempted", "webhook_redelivery_requested"}
+}
 
 // prSafe are the pull request domain's event types, reviewed for both groups.
 func prSafe() []string {
 	return []string{
-		"label_created", "label_changed", "label_deleted", "milestone_created", "milestone_changed", "review_rule_set", "commits_pushed",
+		"label_created", "label_changed", "label_deleted", "milestone_created", "milestone_changed", "commits_pushed",
 		"issue_opened", "issue_edited", "issue_closed", "issue_reopened",
 		"pr_opened", "pr_edited", "pr_closed", "pr_reopened", "pr_merged", "pr_ready_for_review", "pr_converted_to_draft",
 		"issue_labeled", "issue_unlabeled", "issue_milestoned", "issue_demilestoned", "issue_assigned", "issue_unassigned",
@@ -131,10 +137,13 @@ func prSafe() []string {
 		// Card 140: checks change run and suite rows, not account or
 		// repository constants.
 		"check_run_created", "check_run_updated",
+		// Card 186: a check run's button pressed changes nothing.
+		"check_run_action_requested",
 		// Card 141: suite commands change suites and preference rows.
 		"check_suite_created", "check_suite_rerequested", "check_run_rerequested", "check_suite_preferences_set",
-		// Card 144: a branch's required checks are a rule row.
-		"branch_checks_rule_set",
+		// Card 166: a branch protection rule is rows of its own; which
+		// branches it protects reads the projection.
+		"branch_protection_rule_created", "branch_protection_rule_edited", "branch_protection_rule_deleted",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

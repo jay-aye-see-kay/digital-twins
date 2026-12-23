@@ -132,8 +132,8 @@ func TestMergeDeletesHeadBranch(t *testing.T) {
 }
 
 // TestMergeKeepsHeadBranch: under delete_branch_on_merge, a head branch
-// with a review rule (protected) is kept and the merge goes ahead alone
-// (believed).
+// protected from deletion refuses the merge by name, as no document says what
+// GitHub does (B11), and one whose rule allows deletions goes.
 func TestMergeKeepsHeadBranch(t *testing.T) {
 	t.Parallel()
 	t.Run("protected", func(t *testing.T) {
@@ -142,11 +142,18 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
 		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 		branch := str(t, head, "ref")
-		f.append(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"` + branch + `","required_approving_review_count":0}}`)
+		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0}}}}`)
+		twintest.WantNothingAppended(t, f.tw, func() {
+			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusNotImplemented, "")
+		})
+		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
+		f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0},"deletions":true}}}`)
 		twintest.WantAppended(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusOK, "")
-		}, twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}})
-		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
+		},
+			twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
+			twintest.Want{Actor: world.Owner, Payload: prdomain.HeadRefDeleted{Repo: "acme/api", Number: 7}})
+		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusNotFound, "")
 	})
 }
 

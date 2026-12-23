@@ -1,0 +1,161 @@
+package orgdomain
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// What branch protection asks of this domain (card 166,
+// docs/domain-branch-protection.md#causes): which plan gives it to private
+// repositories, and who the actors a rule lists are. The rules themselves are
+// the pull request domain's.
+
+// PlanFree is the name GitHub gives an organisation's Free plan.
+const PlanFree = "free"
+
+// PlanProtectsPrivate says whether an organisation on the plan has protected
+// branches in its private repositories (GitHub's docs, "GitHub's plans": Team
+// and Enterprise). business and business_plus are the schema's names for them
+// (OrgCreateAuditEntryBillingPlan). Any other name, one never set included,
+// isn't known to.
+func PlanProtectsPrivate(plan string) bool {
+	switch plan {
+	case "team", "enterprise", "business", "business_plus":
+		return true
+	}
+	return false
+}
+
+// ErrRulesStranded is a change that would leave a private repository with
+// protection rules on a plan that doesn't have them there: what GitHub does
+// with the rules isn't known (B5). It is wrapped with eventlog.ErrInvalid, and
+// is the twin's refusal, not GitHub's.
+var ErrRulesStranded = errors.New("branch protection on a private repository whose plan doesn't have it isn't modelled")
+
+// ErrLinearHistoryStranded is a change that would leave a repository whose
+// protection rules ask for a linear history with no merge method that keeps
+// one: neither squash nor rebase. What GitHub does isn't known (B3). It is
+// wrapped with eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
+var ErrLinearHistoryStranded = errors.New("a linear history required with neither squash nor rebase merges allowed isn't modelled")
+
+// KnowRules registers has, which says whether a repository has protection
+// rules, and linear, whether one of them asks for a linear history, so a change
+// of plan, visibility or merge methods can refuse to strand them. The
+// rules are the pull request domain's (prdomain.New registers it); without
+// it no repository has any.
+func (d *Domain) KnowRules(has, linear func(repo string) bool) { d.hasRules, d.linear = has, linear }
+
+// checkMethodsKeepRules refuses settings under which nothing could be merged
+// into a branch whose rule asks for a linear history.
+func (d *Domain) checkMethodsKeepRules(r *repo, s RepoSettings) error {
+	if s.AllowSquashMerge || s.AllowRebaseMerge || d.linear == nil || !d.linear(r.fullName()) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrLinearHistoryStranded, r.fullName())
+}
+
+// checkVisibilityKeepsRules refuses making a repository private over rules
+// its plan wouldn't have.
+func (d *Domain) checkVisibilityKeepsRules(r *repo, vis Visibility) error {
+	plan := ""
+	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
+		plan = o.plan
+	}
+	if vis != Private || d.hasRules == nil || PlanProtectsPrivate(plan) || !d.hasRules(r.fullName()) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), plan)
+}
+
+// checkPlanKeepsRules refuses a plan that a private repository's rules
+// couldn't stay on.
+func (d *Domain) checkPlanKeepsRules(p OrgPlanSet) error {
+	if d.hasRules == nil || PlanProtectsPrivate(p.Name) {
+		return nil
+	}
+	for _, k := range slices.Sorted(maps.Keys(d.repos)) {
+		r := d.repos[k]
+		if r.ownerIsOrg && fold(r.owner) == fold(p.Org) && r.visibility == Private && d.hasRules(r.fullName()) {
+			return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), p.Name)
+		}
+	}
+	return nil
+}
+
+// UserID is the ID of the user with the login: not an organisation's or a
+// bot's.
+func (d *Domain) UserID(login string) (int64, bool) {
+	u := d.users[fold(login)]
+	if u == nil {
+		return 0, false
+	}
+	return u.id, true
+}
+
+// UserLogin is the login of the user with the ID.
+func (d *Domain) UserLogin(id int64) (string, bool) {
+	for _, u := range d.users {
+		if u.id == id {
+			return u.login, true
+		}
+	}
+	return "", false
+}
+
+// AppID is the ID of the App with the slug.
+func (d *Domain) AppID(slug string) (int64, bool) {
+	a := d.apps[fold(slug)]
+	if a == nil {
+		return 0, false
+	}
+	return a.id, true
+}
+
+// TeamsOf are the slugs of an organisation's teams that login is a member of,
+// in order. A team's members include its child teams' (teams/list-members-in-org
+// in GitHub's description), so a team they are in counts with every team above
+// it.
+func (d *Domain) TeamsOf(orgLogin, login string) []string {
+	in := map[string]bool{}
+	for _, t := range d.orgTeams(orgLogin) {
+		if _, member := t.members[fold(login)]; !member {
+			continue
+		}
+		for a := t; a != nil; a = a.parent {
+			in[a.slug] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(in))
+}
+
+// TeamPermission is what an organisation's team gives its members on a
+// repository: its own grant or the highest of the teams' above it, None for no
+// such team. It isn't what a member has: the organisation's base permission is
+// theirs, not the team's.
+func (d *Domain) TeamPermission(fullName, slug string) Permission {
+	r, ok := d.repos[fold(fullName)]
+	if !ok || !r.ownerIsOrg {
+		return None
+	}
+	best := None
+	for a := d.teams[teamKey(r.owner, slug)]; a != nil; a = a.parent {
+		if p, ok := a.repos[r.id]; ok && p.Rank() > best.Rank() {
+			best = p
+		}
+	}
+	return best
+}
+
+// TeamSlug is the slug of the team with the ID, as it is now.
+func (d *Domain) TeamSlug(id int64) (string, bool) {
+	for _, t := range d.teams {
+		if t.id == id {
+			return t.slug, true
+		}
+	}
+	return "", false
+}

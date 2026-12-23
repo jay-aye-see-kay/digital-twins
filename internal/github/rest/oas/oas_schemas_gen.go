@@ -4,6 +4,7 @@ package oas
 
 import (
 	"io"
+	"net/url"
 	"time"
 
 	"github.com/go-faster/errors"
@@ -383,6 +384,10 @@ func (s *APIOverviewSSHKeyFingerprints) SetSHA256ECDSA(val OptString) {
 func (s *APIOverviewSSHKeyFingerprints) SetSHA256ED25519(val OptString) {
 	s.SHA256ED25519 = val
 }
+
+type Accepted struct{}
+
+func (*Accepted) appsRedeliverWebhookDeliveryRes() {}
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
 
@@ -7134,8 +7139,59 @@ type AppsListReposAccessibleToInstallationUnauthorized BasicError
 func (*AppsListReposAccessibleToInstallationUnauthorized) appsListReposAccessibleToInstallationRes() {
 }
 
+type AppsListWebhookDeliveriesOKApplicationJSON []HookDeliveryItem
+
+func (*AppsListWebhookDeliveriesOKApplicationJSON) appsListWebhookDeliveriesRes() {}
+
 // AppsRevokeInstallationAccessTokenNoContent is response for AppsRevokeInstallationAccessToken operation.
 type AppsRevokeInstallationAccessTokenNoContent struct{}
+
+type AppsUpdateWebhookConfigForAppReq struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *AppsUpdateWebhookConfigForAppReq) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *AppsUpdateWebhookConfigForAppReq) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *AppsUpdateWebhookConfigForAppReq) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *AppsUpdateWebhookConfigForAppReq) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *AppsUpdateWebhookConfigForAppReq) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *AppsUpdateWebhookConfigForAppReq) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *AppsUpdateWebhookConfigForAppReq) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *AppsUpdateWebhookConfigForAppReq) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
 
 // How the author is associated with the repository.
 // Ref: #/components/schemas/author-association
@@ -7375,6 +7431,9 @@ func (s *BasicError) SetStatus(val OptString) {
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) appsGetInstallationRes()                         {}
+func (*BasicError) appsGetWebhookDeliveryRes()                      {}
+func (*BasicError) appsListWebhookDeliveriesRes()                   {}
+func (*BasicError) appsRedeliverWebhookDeliveryRes()                {}
 func (*BasicError) gitCreateRefRes()                                {}
 func (*BasicError) gitCreateTagRes()                                {}
 func (*BasicError) gitDeleteRefRes()                                {}
@@ -7434,12 +7493,25 @@ func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
+func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
+func (*BasicError) reposDeleteBranchProtectionRes()                 {}
+func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
+func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposGetAccessRestrictionsRes()                  {}
+func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
+func (*BasicError) reposGetAppsWithAccessToProtectedBranchRes()     {}
+func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
+func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
+func (*BasicError) reposGetStatusChecksProtectionRes()              {}
+func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
+func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()    {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
@@ -7450,7 +7522,10 @@ func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
 func (*BasicError) reposListTeamsRes()                              {}
 func (*BasicError) reposMergeRes()                                  {}
 func (*BasicError) reposRemoveCollaboratorRes()                     {}
+func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
+func (*BasicError) reposSetStatusCheckContextsRes()                 {}
+func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
 func (*BasicError) teamsCreateRes()                                 {}
 func (*BasicError) teamsGetByNameRes()                              {}
 func (*BasicError) teamsListRes()                                   {}
@@ -10135,6 +10210,113 @@ func (s *ChecksUpdateReqStatus) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// A list of errors found in a repo's CODEOWNERS file.
+// Ref: #/components/schemas/codeowners-errors
+type CodeownersErrors struct {
+	Errors []CodeownersErrorsErrorsItem `json:"errors"`
+}
+
+// GetErrors returns the value of Errors.
+func (s *CodeownersErrors) GetErrors() []CodeownersErrorsErrorsItem {
+	return s.Errors
+}
+
+// SetErrors sets the value of Errors.
+func (s *CodeownersErrors) SetErrors(val []CodeownersErrorsErrorsItem) {
+	s.Errors = val
+}
+
+func (*CodeownersErrors) reposCodeownersErrorsRes() {}
+
+type CodeownersErrorsErrorsItem struct {
+	// The line number where this errors occurs.
+	Line int `json:"line"`
+	// The column number where this errors occurs.
+	Column int `json:"column"`
+	// The contents of the line where the error occurs.
+	Source OptString `json:"source"`
+	// The type of error.
+	Kind string `json:"kind"`
+	// Suggested action to fix the error. This will usually be `null`, but is provided for some common
+	// errors.
+	Suggestion OptNilString `json:"suggestion"`
+	// A human-readable description of the error, combining information from multiple fields, laid out for
+	// display in a monospaced typeface (for example, a command-line setting).
+	Message string `json:"message"`
+	// The path of the file where the error occured.
+	Path string `json:"path"`
+}
+
+// GetLine returns the value of Line.
+func (s *CodeownersErrorsErrorsItem) GetLine() int {
+	return s.Line
+}
+
+// GetColumn returns the value of Column.
+func (s *CodeownersErrorsErrorsItem) GetColumn() int {
+	return s.Column
+}
+
+// GetSource returns the value of Source.
+func (s *CodeownersErrorsErrorsItem) GetSource() OptString {
+	return s.Source
+}
+
+// GetKind returns the value of Kind.
+func (s *CodeownersErrorsErrorsItem) GetKind() string {
+	return s.Kind
+}
+
+// GetSuggestion returns the value of Suggestion.
+func (s *CodeownersErrorsErrorsItem) GetSuggestion() OptNilString {
+	return s.Suggestion
+}
+
+// GetMessage returns the value of Message.
+func (s *CodeownersErrorsErrorsItem) GetMessage() string {
+	return s.Message
+}
+
+// GetPath returns the value of Path.
+func (s *CodeownersErrorsErrorsItem) GetPath() string {
+	return s.Path
+}
+
+// SetLine sets the value of Line.
+func (s *CodeownersErrorsErrorsItem) SetLine(val int) {
+	s.Line = val
+}
+
+// SetColumn sets the value of Column.
+func (s *CodeownersErrorsErrorsItem) SetColumn(val int) {
+	s.Column = val
+}
+
+// SetSource sets the value of Source.
+func (s *CodeownersErrorsErrorsItem) SetSource(val OptString) {
+	s.Source = val
+}
+
+// SetKind sets the value of Kind.
+func (s *CodeownersErrorsErrorsItem) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetSuggestion sets the value of Suggestion.
+func (s *CodeownersErrorsErrorsItem) SetSuggestion(val OptNilString) {
+	s.Suggestion = val
+}
+
+// SetMessage sets the value of Message.
+func (s *CodeownersErrorsErrorsItem) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetPath sets the value of Path.
+func (s *CodeownersErrorsErrorsItem) SetPath(val string) {
+	s.Path = val
 }
 
 // Collaborator.
@@ -15717,6 +15899,432 @@ func (s *GitUpdateRefReq) SetSha(val string) {
 // SetForce sets the value of Force.
 func (s *GitUpdateRefReq) SetForce(val OptBool) {
 	s.Force = val
+}
+
+// Delivery made by a webhook.
+// Ref: #/components/schemas/hook-delivery
+type HookDelivery struct {
+	// Unique identifier of the delivery.
+	ID int `json:"id"`
+	// Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this
+	// event).
+	GUID string `json:"guid"`
+	// Time when the delivery was delivered.
+	DeliveredAt time.Time `json:"delivered_at"`
+	// Whether the delivery is a redelivery.
+	Redelivery bool `json:"redelivery"`
+	// Time spent delivering.
+	Duration float64 `json:"duration"`
+	// Description of the status of the attempted delivery.
+	Status string `json:"status"`
+	// Status code received when delivery was made.
+	StatusCode int `json:"status_code"`
+	// The event that triggered the delivery.
+	Event string `json:"event"`
+	// The type of activity for the event that triggered the delivery.
+	Action NilString `json:"action"`
+	// The id of the GitHub App installation associated with this event.
+	InstallationID NilInt `json:"installation_id"`
+	// The id of the repository associated with this event.
+	RepositoryID NilInt `json:"repository_id"`
+	// Time when the webhook delivery was throttled.
+	ThrottledAt OptNilDateTime `json:"throttled_at"`
+	// The URL target of the delivery.
+	URL      OptString            `json:"url"`
+	Request  HookDeliveryRequest  `json:"request"`
+	Response HookDeliveryResponse `json:"response"`
+}
+
+// GetID returns the value of ID.
+func (s *HookDelivery) GetID() int {
+	return s.ID
+}
+
+// GetGUID returns the value of GUID.
+func (s *HookDelivery) GetGUID() string {
+	return s.GUID
+}
+
+// GetDeliveredAt returns the value of DeliveredAt.
+func (s *HookDelivery) GetDeliveredAt() time.Time {
+	return s.DeliveredAt
+}
+
+// GetRedelivery returns the value of Redelivery.
+func (s *HookDelivery) GetRedelivery() bool {
+	return s.Redelivery
+}
+
+// GetDuration returns the value of Duration.
+func (s *HookDelivery) GetDuration() float64 {
+	return s.Duration
+}
+
+// GetStatus returns the value of Status.
+func (s *HookDelivery) GetStatus() string {
+	return s.Status
+}
+
+// GetStatusCode returns the value of StatusCode.
+func (s *HookDelivery) GetStatusCode() int {
+	return s.StatusCode
+}
+
+// GetEvent returns the value of Event.
+func (s *HookDelivery) GetEvent() string {
+	return s.Event
+}
+
+// GetAction returns the value of Action.
+func (s *HookDelivery) GetAction() NilString {
+	return s.Action
+}
+
+// GetInstallationID returns the value of InstallationID.
+func (s *HookDelivery) GetInstallationID() NilInt {
+	return s.InstallationID
+}
+
+// GetRepositoryID returns the value of RepositoryID.
+func (s *HookDelivery) GetRepositoryID() NilInt {
+	return s.RepositoryID
+}
+
+// GetThrottledAt returns the value of ThrottledAt.
+func (s *HookDelivery) GetThrottledAt() OptNilDateTime {
+	return s.ThrottledAt
+}
+
+// GetURL returns the value of URL.
+func (s *HookDelivery) GetURL() OptString {
+	return s.URL
+}
+
+// GetRequest returns the value of Request.
+func (s *HookDelivery) GetRequest() HookDeliveryRequest {
+	return s.Request
+}
+
+// GetResponse returns the value of Response.
+func (s *HookDelivery) GetResponse() HookDeliveryResponse {
+	return s.Response
+}
+
+// SetID sets the value of ID.
+func (s *HookDelivery) SetID(val int) {
+	s.ID = val
+}
+
+// SetGUID sets the value of GUID.
+func (s *HookDelivery) SetGUID(val string) {
+	s.GUID = val
+}
+
+// SetDeliveredAt sets the value of DeliveredAt.
+func (s *HookDelivery) SetDeliveredAt(val time.Time) {
+	s.DeliveredAt = val
+}
+
+// SetRedelivery sets the value of Redelivery.
+func (s *HookDelivery) SetRedelivery(val bool) {
+	s.Redelivery = val
+}
+
+// SetDuration sets the value of Duration.
+func (s *HookDelivery) SetDuration(val float64) {
+	s.Duration = val
+}
+
+// SetStatus sets the value of Status.
+func (s *HookDelivery) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetStatusCode sets the value of StatusCode.
+func (s *HookDelivery) SetStatusCode(val int) {
+	s.StatusCode = val
+}
+
+// SetEvent sets the value of Event.
+func (s *HookDelivery) SetEvent(val string) {
+	s.Event = val
+}
+
+// SetAction sets the value of Action.
+func (s *HookDelivery) SetAction(val NilString) {
+	s.Action = val
+}
+
+// SetInstallationID sets the value of InstallationID.
+func (s *HookDelivery) SetInstallationID(val NilInt) {
+	s.InstallationID = val
+}
+
+// SetRepositoryID sets the value of RepositoryID.
+func (s *HookDelivery) SetRepositoryID(val NilInt) {
+	s.RepositoryID = val
+}
+
+// SetThrottledAt sets the value of ThrottledAt.
+func (s *HookDelivery) SetThrottledAt(val OptNilDateTime) {
+	s.ThrottledAt = val
+}
+
+// SetURL sets the value of URL.
+func (s *HookDelivery) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetRequest sets the value of Request.
+func (s *HookDelivery) SetRequest(val HookDeliveryRequest) {
+	s.Request = val
+}
+
+// SetResponse sets the value of Response.
+func (s *HookDelivery) SetResponse(val HookDeliveryResponse) {
+	s.Response = val
+}
+
+func (*HookDelivery) appsGetWebhookDeliveryRes() {}
+
+// Delivery made by a webhook, without request and response information.
+// Ref: #/components/schemas/hook-delivery-item
+type HookDeliveryItem struct {
+	// Unique identifier of the webhook delivery.
+	ID int64 `json:"id"`
+	// Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this
+	// event).
+	GUID string `json:"guid"`
+	// Time when the webhook delivery occurred.
+	DeliveredAt time.Time `json:"delivered_at"`
+	// Whether the webhook delivery is a redelivery.
+	Redelivery bool `json:"redelivery"`
+	// Time spent delivering.
+	Duration float64 `json:"duration"`
+	// Describes the response returned after attempting the delivery.
+	Status string `json:"status"`
+	// Status code received when delivery was made.
+	StatusCode int `json:"status_code"`
+	// The event that triggered the delivery.
+	Event string `json:"event"`
+	// The type of activity for the event that triggered the delivery.
+	Action NilString `json:"action"`
+	// The id of the GitHub App installation associated with this event.
+	InstallationID NilInt64 `json:"installation_id"`
+	// The id of the repository associated with this event.
+	RepositoryID NilInt64 `json:"repository_id"`
+	// Time when the webhook delivery was throttled.
+	ThrottledAt OptNilDateTime `json:"throttled_at"`
+}
+
+// GetID returns the value of ID.
+func (s *HookDeliveryItem) GetID() int64 {
+	return s.ID
+}
+
+// GetGUID returns the value of GUID.
+func (s *HookDeliveryItem) GetGUID() string {
+	return s.GUID
+}
+
+// GetDeliveredAt returns the value of DeliveredAt.
+func (s *HookDeliveryItem) GetDeliveredAt() time.Time {
+	return s.DeliveredAt
+}
+
+// GetRedelivery returns the value of Redelivery.
+func (s *HookDeliveryItem) GetRedelivery() bool {
+	return s.Redelivery
+}
+
+// GetDuration returns the value of Duration.
+func (s *HookDeliveryItem) GetDuration() float64 {
+	return s.Duration
+}
+
+// GetStatus returns the value of Status.
+func (s *HookDeliveryItem) GetStatus() string {
+	return s.Status
+}
+
+// GetStatusCode returns the value of StatusCode.
+func (s *HookDeliveryItem) GetStatusCode() int {
+	return s.StatusCode
+}
+
+// GetEvent returns the value of Event.
+func (s *HookDeliveryItem) GetEvent() string {
+	return s.Event
+}
+
+// GetAction returns the value of Action.
+func (s *HookDeliveryItem) GetAction() NilString {
+	return s.Action
+}
+
+// GetInstallationID returns the value of InstallationID.
+func (s *HookDeliveryItem) GetInstallationID() NilInt64 {
+	return s.InstallationID
+}
+
+// GetRepositoryID returns the value of RepositoryID.
+func (s *HookDeliveryItem) GetRepositoryID() NilInt64 {
+	return s.RepositoryID
+}
+
+// GetThrottledAt returns the value of ThrottledAt.
+func (s *HookDeliveryItem) GetThrottledAt() OptNilDateTime {
+	return s.ThrottledAt
+}
+
+// SetID sets the value of ID.
+func (s *HookDeliveryItem) SetID(val int64) {
+	s.ID = val
+}
+
+// SetGUID sets the value of GUID.
+func (s *HookDeliveryItem) SetGUID(val string) {
+	s.GUID = val
+}
+
+// SetDeliveredAt sets the value of DeliveredAt.
+func (s *HookDeliveryItem) SetDeliveredAt(val time.Time) {
+	s.DeliveredAt = val
+}
+
+// SetRedelivery sets the value of Redelivery.
+func (s *HookDeliveryItem) SetRedelivery(val bool) {
+	s.Redelivery = val
+}
+
+// SetDuration sets the value of Duration.
+func (s *HookDeliveryItem) SetDuration(val float64) {
+	s.Duration = val
+}
+
+// SetStatus sets the value of Status.
+func (s *HookDeliveryItem) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetStatusCode sets the value of StatusCode.
+func (s *HookDeliveryItem) SetStatusCode(val int) {
+	s.StatusCode = val
+}
+
+// SetEvent sets the value of Event.
+func (s *HookDeliveryItem) SetEvent(val string) {
+	s.Event = val
+}
+
+// SetAction sets the value of Action.
+func (s *HookDeliveryItem) SetAction(val NilString) {
+	s.Action = val
+}
+
+// SetInstallationID sets the value of InstallationID.
+func (s *HookDeliveryItem) SetInstallationID(val NilInt64) {
+	s.InstallationID = val
+}
+
+// SetRepositoryID sets the value of RepositoryID.
+func (s *HookDeliveryItem) SetRepositoryID(val NilInt64) {
+	s.RepositoryID = val
+}
+
+// SetThrottledAt sets the value of ThrottledAt.
+func (s *HookDeliveryItem) SetThrottledAt(val OptNilDateTime) {
+	s.ThrottledAt = val
+}
+
+type HookDeliveryRequest struct {
+	// The request headers sent with the webhook delivery.
+	Headers NilHookDeliveryRequestHeaders `json:"headers"`
+	// The webhook payload.
+	Payload NilHookDeliveryRequestPayload `json:"payload"`
+}
+
+// GetHeaders returns the value of Headers.
+func (s *HookDeliveryRequest) GetHeaders() NilHookDeliveryRequestHeaders {
+	return s.Headers
+}
+
+// GetPayload returns the value of Payload.
+func (s *HookDeliveryRequest) GetPayload() NilHookDeliveryRequestPayload {
+	return s.Payload
+}
+
+// SetHeaders sets the value of Headers.
+func (s *HookDeliveryRequest) SetHeaders(val NilHookDeliveryRequestHeaders) {
+	s.Headers = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *HookDeliveryRequest) SetPayload(val NilHookDeliveryRequestPayload) {
+	s.Payload = val
+}
+
+// The request headers sent with the webhook delivery.
+type HookDeliveryRequestHeaders map[string]jx.Raw
+
+func (s *HookDeliveryRequestHeaders) init() HookDeliveryRequestHeaders {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// The webhook payload.
+type HookDeliveryRequestPayload map[string]jx.Raw
+
+func (s *HookDeliveryRequestPayload) init() HookDeliveryRequestPayload {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type HookDeliveryResponse struct {
+	// The response headers received when the delivery was made.
+	Headers NilHookDeliveryResponseHeaders `json:"headers"`
+	// The response payload received.
+	Payload NilString `json:"payload"`
+}
+
+// GetHeaders returns the value of Headers.
+func (s *HookDeliveryResponse) GetHeaders() NilHookDeliveryResponseHeaders {
+	return s.Headers
+}
+
+// GetPayload returns the value of Payload.
+func (s *HookDeliveryResponse) GetPayload() NilString {
+	return s.Payload
+}
+
+// SetHeaders sets the value of Headers.
+func (s *HookDeliveryResponse) SetHeaders(val NilHookDeliveryResponseHeaders) {
+	s.Headers = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *HookDeliveryResponse) SetPayload(val NilString) {
+	s.Payload = val
+}
+
+// The response headers received when the delivery was made.
+type HookDeliveryResponseHeaders map[string]jx.Raw
+
+func (s *HookDeliveryResponseHeaders) init() HookDeliveryResponseHeaders {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // Hovercard.
@@ -25732,6 +26340,141 @@ func (o NilFileCommitContent) Or(d FileCommitContent) FileCommitContent {
 	return d
 }
 
+// NewNilHookDeliveryRequestHeaders returns new NilHookDeliveryRequestHeaders with value set to v.
+func NewNilHookDeliveryRequestHeaders(v HookDeliveryRequestHeaders) NilHookDeliveryRequestHeaders {
+	return NilHookDeliveryRequestHeaders{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryRequestHeaders is nullable HookDeliveryRequestHeaders.
+type NilHookDeliveryRequestHeaders struct {
+	Value HookDeliveryRequestHeaders
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryRequestHeaders) SetTo(v HookDeliveryRequestHeaders) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryRequestHeaders) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryRequestHeaders) SetToNull() {
+	o.Null = true
+	var v HookDeliveryRequestHeaders
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryRequestHeaders) Get() (v HookDeliveryRequestHeaders, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryRequestHeaders) Or(d HookDeliveryRequestHeaders) HookDeliveryRequestHeaders {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilHookDeliveryRequestPayload returns new NilHookDeliveryRequestPayload with value set to v.
+func NewNilHookDeliveryRequestPayload(v HookDeliveryRequestPayload) NilHookDeliveryRequestPayload {
+	return NilHookDeliveryRequestPayload{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryRequestPayload is nullable HookDeliveryRequestPayload.
+type NilHookDeliveryRequestPayload struct {
+	Value HookDeliveryRequestPayload
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryRequestPayload) SetTo(v HookDeliveryRequestPayload) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryRequestPayload) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryRequestPayload) SetToNull() {
+	o.Null = true
+	var v HookDeliveryRequestPayload
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryRequestPayload) Get() (v HookDeliveryRequestPayload, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryRequestPayload) Or(d HookDeliveryRequestPayload) HookDeliveryRequestPayload {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilHookDeliveryResponseHeaders returns new NilHookDeliveryResponseHeaders with value set to v.
+func NewNilHookDeliveryResponseHeaders(v HookDeliveryResponseHeaders) NilHookDeliveryResponseHeaders {
+	return NilHookDeliveryResponseHeaders{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryResponseHeaders is nullable HookDeliveryResponseHeaders.
+type NilHookDeliveryResponseHeaders struct {
+	Value HookDeliveryResponseHeaders
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryResponseHeaders) SetTo(v HookDeliveryResponseHeaders) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryResponseHeaders) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryResponseHeaders) SetToNull() {
+	o.Null = true
+	var v HookDeliveryResponseHeaders
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryResponseHeaders) Get() (v HookDeliveryResponseHeaders, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryResponseHeaders) Or(d HookDeliveryResponseHeaders) HookDeliveryResponseHeaders {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilInt returns new NilInt with value set to v.
 func NewNilInt(v int) NilInt {
 	return NilInt{
@@ -26271,6 +27014,141 @@ func (o NilNullableTeamSimple) Get() (v NullableTeamSimple, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilNullableTeamSimple) Or(d NullableTeamSimple) NullableTeamSimple {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilReposUpdateBranchProtectionReqRequiredPullRequestReviews returns new NilReposUpdateBranchProtectionReqRequiredPullRequestReviews with value set to v.
+func NewNilReposUpdateBranchProtectionReqRequiredPullRequestReviews(v ReposUpdateBranchProtectionReqRequiredPullRequestReviews) NilReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	return NilReposUpdateBranchProtectionReqRequiredPullRequestReviews{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRequiredPullRequestReviews is nullable ReposUpdateBranchProtectionReqRequiredPullRequestReviews.
+type NilReposUpdateBranchProtectionReqRequiredPullRequestReviews struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviews
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviews) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviews
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviews, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviews) ReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilReposUpdateBranchProtectionReqRequiredStatusChecks returns new NilReposUpdateBranchProtectionReqRequiredStatusChecks with value set to v.
+func NewNilReposUpdateBranchProtectionReqRequiredStatusChecks(v ReposUpdateBranchProtectionReqRequiredStatusChecks) NilReposUpdateBranchProtectionReqRequiredStatusChecks {
+	return NilReposUpdateBranchProtectionReqRequiredStatusChecks{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRequiredStatusChecks is nullable ReposUpdateBranchProtectionReqRequiredStatusChecks.
+type NilReposUpdateBranchProtectionReqRequiredStatusChecks struct {
+	Value ReposUpdateBranchProtectionReqRequiredStatusChecks
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRequiredStatusChecks) SetTo(v ReposUpdateBranchProtectionReqRequiredStatusChecks) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRequiredStatusChecks) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRequiredStatusChecks
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) Get() (v ReposUpdateBranchProtectionReqRequiredStatusChecks, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRequiredStatusChecks) Or(d ReposUpdateBranchProtectionReqRequiredStatusChecks) ReposUpdateBranchProtectionReqRequiredStatusChecks {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilReposUpdateBranchProtectionReqRestrictions returns new NilReposUpdateBranchProtectionReqRestrictions with value set to v.
+func NewNilReposUpdateBranchProtectionReqRestrictions(v ReposUpdateBranchProtectionReqRestrictions) NilReposUpdateBranchProtectionReqRestrictions {
+	return NilReposUpdateBranchProtectionReqRestrictions{
+		Value: v,
+	}
+}
+
+// NilReposUpdateBranchProtectionReqRestrictions is nullable ReposUpdateBranchProtectionReqRestrictions.
+type NilReposUpdateBranchProtectionReqRestrictions struct {
+	Value ReposUpdateBranchProtectionReqRestrictions
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilReposUpdateBranchProtectionReqRestrictions) SetTo(v ReposUpdateBranchProtectionReqRestrictions) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilReposUpdateBranchProtectionReqRestrictions) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilReposUpdateBranchProtectionReqRestrictions) SetToNull() {
+	o.Null = true
+	var v ReposUpdateBranchProtectionReqRestrictions
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilReposUpdateBranchProtectionReqRestrictions) Get() (v ReposUpdateBranchProtectionReqRestrictions, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilReposUpdateBranchProtectionReqRestrictions) Or(d ReposUpdateBranchProtectionReqRestrictions) ReposUpdateBranchProtectionReqRestrictions {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -40641,6 +41519,102 @@ func (o OptReposDeleteFileReqCommitter) Or(d ReposDeleteFileReqCommitter) ReposD
 	return d
 }
 
+// NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances returns new OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances with value set to v.
+func NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	return OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances is optional ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances.
+type OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Reset() {
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions returns new OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions with value set to v.
+func NewOptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	return OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions is optional ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions.
+type OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions struct {
+	Value ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Reset() {
+	var v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetTo(v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Get() (v ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) Or(d ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposUpdateInvitationReq returns new OptReposUpdateInvitationReq with value set to v.
 func NewOptReposUpdateInvitationReq(v ReposUpdateInvitationReq) OptReposUpdateInvitationReq {
 	return OptReposUpdateInvitationReq{
@@ -40727,6 +41701,146 @@ func (o OptReposUpdateInvitationReqPermissions) Get() (v ReposUpdateInvitationRe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposUpdateInvitationReqPermissions) Or(d ReposUpdateInvitationReqPermissions) ReposUpdateInvitationReqPermissions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReq returns new OptReposUpdatePullRequestReviewProtectionReq with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReq(v ReposUpdatePullRequestReviewProtectionReq) OptReposUpdatePullRequestReviewProtectionReq {
+	return OptReposUpdatePullRequestReviewProtectionReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReq is optional ReposUpdatePullRequestReviewProtectionReq.
+type OptReposUpdatePullRequestReviewProtectionReq struct {
+	Value ReposUpdatePullRequestReviewProtectionReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReq was set.
+func (o OptReposUpdatePullRequestReviewProtectionReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReq) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReq) SetTo(v ReposUpdatePullRequestReviewProtectionReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReq) Get() (v ReposUpdatePullRequestReviewProtectionReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReq) Or(d ReposUpdatePullRequestReviewProtectionReq) ReposUpdatePullRequestReviewProtectionReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances returns new OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances(v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	return OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances is optional ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances.
+type OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances struct {
+	Value ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) IsSet() bool {
+	return o.Set
+}
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetTo(v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Get() (v ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) Or(d ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions returns new OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions with value set to v.
+func NewOptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions(v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
+	return OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions is optional ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions.
+type OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions struct {
+	Value ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Reset() {
+	var v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTo(v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Get() (v ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Or(d ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -41517,6 +42631,52 @@ func (o OptReposUpdateReqVisibility) Get() (v ReposUpdateReqVisibility, ok bool)
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposUpdateReqVisibility) Or(d ReposUpdateReqVisibility) ReposUpdateReqVisibility {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateStatusCheckProtectionReq returns new OptReposUpdateStatusCheckProtectionReq with value set to v.
+func NewOptReposUpdateStatusCheckProtectionReq(v ReposUpdateStatusCheckProtectionReq) OptReposUpdateStatusCheckProtectionReq {
+	return OptReposUpdateStatusCheckProtectionReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateStatusCheckProtectionReq is optional ReposUpdateStatusCheckProtectionReq.
+type OptReposUpdateStatusCheckProtectionReq struct {
+	Value ReposUpdateStatusCheckProtectionReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateStatusCheckProtectionReq was set.
+func (o OptReposUpdateStatusCheckProtectionReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateStatusCheckProtectionReq) Reset() {
+	var v ReposUpdateStatusCheckProtectionReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateStatusCheckProtectionReq) SetTo(v ReposUpdateStatusCheckProtectionReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateStatusCheckProtectionReq) Get() (v ReposUpdateStatusCheckProtectionReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateStatusCheckProtectionReq) Or(d ReposUpdateStatusCheckProtectionReq) ReposUpdateStatusCheckProtectionReq {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -43035,6 +44195,190 @@ func (o OptVerification) Get() (v Verification, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptVerification) Or(d Verification) Verification {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigContentType returns new OptWebhookConfigContentType with value set to v.
+func NewOptWebhookConfigContentType(v WebhookConfigContentType) OptWebhookConfigContentType {
+	return OptWebhookConfigContentType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigContentType is optional WebhookConfigContentType.
+type OptWebhookConfigContentType struct {
+	Value WebhookConfigContentType
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigContentType was set.
+func (o OptWebhookConfigContentType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigContentType) Reset() {
+	var v WebhookConfigContentType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigContentType) SetTo(v WebhookConfigContentType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigContentType) Get() (v WebhookConfigContentType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigContentType) Or(d WebhookConfigContentType) WebhookConfigContentType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigInsecureSsl returns new OptWebhookConfigInsecureSsl with value set to v.
+func NewOptWebhookConfigInsecureSsl(v WebhookConfigInsecureSsl) OptWebhookConfigInsecureSsl {
+	return OptWebhookConfigInsecureSsl{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigInsecureSsl is optional WebhookConfigInsecureSsl.
+type OptWebhookConfigInsecureSsl struct {
+	Value WebhookConfigInsecureSsl
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigInsecureSsl was set.
+func (o OptWebhookConfigInsecureSsl) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigInsecureSsl) Reset() {
+	var v WebhookConfigInsecureSsl
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigInsecureSsl) SetTo(v WebhookConfigInsecureSsl) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigInsecureSsl) Get() (v WebhookConfigInsecureSsl, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigInsecureSsl) Or(d WebhookConfigInsecureSsl) WebhookConfigInsecureSsl {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigSecret returns new OptWebhookConfigSecret with value set to v.
+func NewOptWebhookConfigSecret(v WebhookConfigSecret) OptWebhookConfigSecret {
+	return OptWebhookConfigSecret{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigSecret is optional WebhookConfigSecret.
+type OptWebhookConfigSecret struct {
+	Value WebhookConfigSecret
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigSecret was set.
+func (o OptWebhookConfigSecret) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigSecret) Reset() {
+	var v WebhookConfigSecret
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigSecret) SetTo(v WebhookConfigSecret) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigSecret) Get() (v WebhookConfigSecret, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigSecret) Or(d WebhookConfigSecret) WebhookConfigSecret {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigURL returns new OptWebhookConfigURL with value set to v.
+func NewOptWebhookConfigURL(v WebhookConfigURL) OptWebhookConfigURL {
+	return OptWebhookConfigURL{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigURL is optional WebhookConfigURL.
+type OptWebhookConfigURL struct {
+	Value WebhookConfigURL
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigURL was set.
+func (o OptWebhookConfigURL) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigURL) Reset() {
+	var v WebhookConfigURL
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigURL) SetTo(v WebhookConfigURL) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigURL) Get() (v WebhookConfigURL, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigURL) Or(d WebhookConfigURL) WebhookConfigURL {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -46527,6 +47871,36 @@ func (s *PrivateUserPlan) SetSpace(val int) {
 func (s *PrivateUserPlan) SetPrivateRepos(val int) {
 	s.PrivateRepos = val
 }
+
+// Protected Branch Admin Enforced.
+// Ref: #/components/schemas/protected-branch-admin-enforced
+type ProtectedBranchAdminEnforced struct {
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+// GetURL returns the value of URL.
+func (s *ProtectedBranchAdminEnforced) GetURL() string {
+	return s.URL
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ProtectedBranchAdminEnforced) GetEnabled() bool {
+	return s.Enabled
+}
+
+// SetURL sets the value of URL.
+func (s *ProtectedBranchAdminEnforced) SetURL(val string) {
+	s.URL = val
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ProtectedBranchAdminEnforced) SetEnabled(val bool) {
+	s.Enabled = val
+}
+
+func (*ProtectedBranchAdminEnforced) reposCreateCommitSignatureProtectionRes() {}
+func (*ProtectedBranchAdminEnforced) reposGetCommitSignatureProtectionRes()    {}
 
 // Protected Branch Required Status Check.
 // Ref: #/components/schemas/protected-branch-required-status-check
@@ -53506,6 +54880,10 @@ type ReposAcceptInvitationForAuthenticatedUserNotFound BasicError
 func (*ReposAcceptInvitationForAuthenticatedUserNotFound) reposAcceptInvitationForAuthenticatedUserRes() {
 }
 
+type ReposAddAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddAppAccessRestrictionsOKApplicationJSON) reposAddAppAccessRestrictionsRes() {}
+
 // ReposAddCollaboratorNoContent is response for ReposAddCollaborator operation.
 type ReposAddCollaboratorNoContent struct{}
 
@@ -53528,6 +54906,26 @@ func (s *ReposAddCollaboratorReq) SetPermission(val OptString) {
 	s.Permission = val
 }
 
+type ReposAddStatusCheckContextsForbidden BasicError
+
+func (*ReposAddStatusCheckContextsForbidden) reposAddStatusCheckContextsRes() {}
+
+type ReposAddStatusCheckContextsNotFound BasicError
+
+func (*ReposAddStatusCheckContextsNotFound) reposAddStatusCheckContextsRes() {}
+
+type ReposAddStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposAddStatusCheckContextsOKApplicationJSON) reposAddStatusCheckContextsRes() {}
+
+type ReposAddTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddTeamAccessRestrictionsOKApplicationJSON) reposAddTeamAccessRestrictionsRes() {}
+
+type ReposAddUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddUserAccessRestrictionsOKApplicationJSON) reposAddUserAccessRestrictionsRes() {}
+
 // ReposCheckCollaboratorNoContent is response for ReposCheckCollaborator operation.
 type ReposCheckCollaboratorNoContent struct{}
 
@@ -53537,6 +54935,11 @@ func (*ReposCheckCollaboratorNoContent) reposCheckCollaboratorRes() {}
 type ReposCheckCollaboratorNotFound struct{}
 
 func (*ReposCheckCollaboratorNotFound) reposCheckCollaboratorRes() {}
+
+// ReposCodeownersErrorsNotFound is response for ReposCodeownersErrors operation.
+type ReposCodeownersErrorsNotFound struct{}
+
+func (*ReposCodeownersErrorsNotFound) reposCodeownersErrorsRes() {}
 
 type ReposCompareCommitsInternalServerError BasicError
 
@@ -55145,6 +56548,24 @@ type ReposDeclineInvitationForAuthenticatedUserNotFound BasicError
 func (*ReposDeclineInvitationForAuthenticatedUserNotFound) reposDeclineInvitationForAuthenticatedUserRes() {
 }
 
+// ReposDeleteAccessRestrictionsNoContent is response for ReposDeleteAccessRestrictions operation.
+type ReposDeleteAccessRestrictionsNoContent struct{}
+
+// ReposDeleteAdminBranchProtectionNoContent is response for ReposDeleteAdminBranchProtection operation.
+type ReposDeleteAdminBranchProtectionNoContent struct{}
+
+func (*ReposDeleteAdminBranchProtectionNoContent) reposDeleteAdminBranchProtectionRes() {}
+
+// ReposDeleteBranchProtectionNoContent is response for ReposDeleteBranchProtection operation.
+type ReposDeleteBranchProtectionNoContent struct{}
+
+func (*ReposDeleteBranchProtectionNoContent) reposDeleteBranchProtectionRes() {}
+
+// ReposDeleteCommitSignatureProtectionNoContent is response for ReposDeleteCommitSignatureProtection operation.
+type ReposDeleteCommitSignatureProtectionNoContent struct{}
+
+func (*ReposDeleteCommitSignatureProtectionNoContent) reposDeleteCommitSignatureProtectionRes() {}
+
 type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
@@ -55315,6 +56736,11 @@ type ReposDeleteNotFound BasicError
 
 func (*ReposDeleteNotFound) reposDeleteRes() {}
 
+// ReposDeletePullRequestReviewProtectionNoContent is response for ReposDeletePullRequestReviewProtection operation.
+type ReposDeletePullRequestReviewProtectionNoContent struct{}
+
+func (*ReposDeletePullRequestReviewProtectionNoContent) reposDeletePullRequestReviewProtectionRes() {}
+
 type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
@@ -55349,6 +56775,19 @@ func (s *ReposDownloadZipballArchiveFound) SetLocation(val OptString) {
 	s.Location = val
 }
 
+type ReposGetAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposGetAccessRestrictionsOKApplicationJSON) reposGetAccessRestrictionsRes() {}
+
+type ReposGetAllStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposGetAllStatusCheckContextsOKApplicationJSON) reposGetAllStatusCheckContextsRes() {}
+
+type ReposGetAppsWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetAppsWithAccessToProtectedBranchOKApplicationJSON) reposGetAppsWithAccessToProtectedBranchRes() {
+}
+
 type ReposGetBranchMovedPermanently BasicError
 
 func (*ReposGetBranchMovedPermanently) reposGetBranchRes() {}
@@ -55356,6 +56795,10 @@ func (*ReposGetBranchMovedPermanently) reposGetBranchRes() {}
 type ReposGetBranchNotFound BasicError
 
 func (*ReposGetBranchNotFound) reposGetBranchRes() {}
+
+type ReposGetBranchProtectionOKApplicationJSON jx.Raw
+
+func (*ReposGetBranchProtectionOKApplicationJSON) reposGetBranchProtectionRes() {}
 
 type ReposGetCommitConflict BasicError
 
@@ -55468,6 +56911,20 @@ func (*ReposGetMovedPermanently) reposGetRes() {}
 type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
+
+type ReposGetStatusChecksProtectionOKApplicationJSON jx.Raw
+
+func (*ReposGetStatusChecksProtectionOKApplicationJSON) reposGetStatusChecksProtectionRes() {}
+
+type ReposGetTeamsWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetTeamsWithAccessToProtectedBranchOKApplicationJSON) reposGetTeamsWithAccessToProtectedBranchRes() {
+}
+
+type ReposGetUsersWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetUsersWithAccessToProtectedBranchOKApplicationJSON) reposGetUsersWithAccessToProtectedBranchRes() {
+}
 
 type ReposListBranchesForHeadCommitOKApplicationJSON []BranchShort
 
@@ -55973,10 +57430,29 @@ func (s *ReposMergeReq) SetCommitMessage(val OptString) {
 	s.CommitMessage = val
 }
 
+type ReposRemoveAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveAppAccessRestrictionsOKApplicationJSON) reposRemoveAppAccessRestrictionsRes() {}
+
 // ReposRemoveCollaboratorNoContent is response for ReposRemoveCollaborator operation.
 type ReposRemoveCollaboratorNoContent struct{}
 
 func (*ReposRemoveCollaboratorNoContent) reposRemoveCollaboratorRes() {}
+
+type ReposRemoveStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposRemoveStatusCheckContextsOKApplicationJSON) reposRemoveStatusCheckContextsRes() {}
+
+// ReposRemoveStatusCheckProtectionNoContent is response for ReposRemoveStatusCheckProtection operation.
+type ReposRemoveStatusCheckProtectionNoContent struct{}
+
+type ReposRemoveTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveTeamAccessRestrictionsOKApplicationJSON) reposRemoveTeamAccessRestrictionsRes() {}
+
+type ReposRemoveUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveUserAccessRestrictionsOKApplicationJSON) reposRemoveUserAccessRestrictionsRes() {}
 
 type ReposRenameBranchForbidden BasicError
 
@@ -56016,6 +57492,471 @@ func (s *ReposReplaceAllTopicsReq) GetNames() []string {
 // SetNames sets the value of Names.
 func (s *ReposReplaceAllTopicsReq) SetNames(val []string) {
 	s.Names = val
+}
+
+type ReposSetAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetAppAccessRestrictionsOKApplicationJSON) reposSetAppAccessRestrictionsRes() {}
+
+type ReposSetStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposSetStatusCheckContextsOKApplicationJSON) reposSetStatusCheckContextsRes() {}
+
+type ReposSetTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetTeamAccessRestrictionsOKApplicationJSON) reposSetTeamAccessRestrictionsRes() {}
+
+type ReposSetUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetUserAccessRestrictionsOKApplicationJSON) reposSetUserAccessRestrictionsRes() {}
+
+type ReposUpdateBranchProtectionForbidden BasicError
+
+func (*ReposUpdateBranchProtectionForbidden) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionNotFound BasicError
+
+func (*ReposUpdateBranchProtectionNotFound) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdateBranchProtectionOKApplicationJSON) reposUpdateBranchProtectionRes() {}
+
+type ReposUpdateBranchProtectionReq struct {
+	// Require status checks to pass before merging. Set to `null` to disable.
+	RequiredStatusChecks NilReposUpdateBranchProtectionReqRequiredStatusChecks `json:"required_status_checks"`
+	// Enforce all configured restrictions for administrators. Set to `true` to enforce required status
+	// checks for repository administrators. Set to `null` to disable.
+	EnforceAdmins NilBool `json:"enforce_admins"`
+	// Require at least one approving review on a pull request, before merging. Set to `null` to disable.
+	RequiredPullRequestReviews NilReposUpdateBranchProtectionReqRequiredPullRequestReviews `json:"required_pull_request_reviews"`
+	// Restrict who can push to the protected branch. User, app, and team `restrictions` are only available
+	// for organization-owned repositories. Set to `null` to disable.
+	Restrictions NilReposUpdateBranchProtectionReqRestrictions `json:"restrictions"`
+	// Enforces a linear commit Git history, which prevents anyone from pushing merge commits to a branch.
+	// Set to `true` to enforce a linear commit history. Set to `false` to disable a linear commit Git
+	// history. Your repository must allow squash merging or rebase merging before you can enable a linear
+	// commit history. Default: `false`. For more information, see "[Requiring a linear commit history]" in
+	// the GitHub Help documentation.
+	//
+	// [Requiring a linear commit history]: https://docs.github.com/github/administering-a-repository/requiring-a-linear-commit-history
+	RequiredLinearHistory OptNilBool `json:"required_linear_history"`
+	// Permits force pushes to the protected branch by anyone with write access to the repository. Set to
+	// `true` to allow force pushes. Set to `false` or `null` to block force pushes. Default: `false`. For
+	// more information, see "[Enabling force pushes to a protected branch]" in the GitHub Help
+	// documentation.".
+	//
+	// [Enabling force pushes to a protected branch]: https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch
+	AllowForcePushes OptNilBool `json:"allow_force_pushes"`
+	// Allows deletion of the protected branch by anyone with write access to the repository. Set to
+	// `false` to prevent deletion of the protected branch. Default: `false`. For more information, see
+	// "[Enabling force pushes to a protected branch]" in the GitHub Help documentation.
+	//
+	// [Enabling force pushes to a protected branch]: https://docs.github.com/github/administering-a-repository/enabling-force-pushes-to-a-protected-branch
+	AllowDeletions OptNilBool `json:"allow_deletions"`
+	// If set to `true`, the `restrictions` branch protection settings which limits who can push will also
+	// block pushes which create new branches, unless the push is initiated by a user, team, or app which
+	// has the ability to push. Set to `true` to restrict new branch creation. Default: `false`.
+	BlockCreations OptNilBool `json:"block_creations"`
+	// Requires all conversations on code to be resolved before a pull request can be merged into a branch
+	// that matches this rule. Set to `false` to disable. Default: `false`.
+	RequiredConversationResolution OptNilBool `json:"required_conversation_resolution"`
+	// Whether to set the branch as read-only. If this is true, users will not be able to push to the
+	// branch. Default: `false`.
+	LockBranch OptNilBool `json:"lock_branch"`
+	// Whether users can pull changes from upstream when the branch is locked. Set to `true` to allow fork
+	// syncing. Set to `false` to prevent fork syncing. Default: `false`.
+	AllowForkSyncing OptNilBool `json:"allow_fork_syncing"`
+}
+
+// GetRequiredStatusChecks returns the value of RequiredStatusChecks.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredStatusChecks() NilReposUpdateBranchProtectionReqRequiredStatusChecks {
+	return s.RequiredStatusChecks
+}
+
+// GetEnforceAdmins returns the value of EnforceAdmins.
+func (s *ReposUpdateBranchProtectionReq) GetEnforceAdmins() NilBool {
+	return s.EnforceAdmins
+}
+
+// GetRequiredPullRequestReviews returns the value of RequiredPullRequestReviews.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredPullRequestReviews() NilReposUpdateBranchProtectionReqRequiredPullRequestReviews {
+	return s.RequiredPullRequestReviews
+}
+
+// GetRestrictions returns the value of Restrictions.
+func (s *ReposUpdateBranchProtectionReq) GetRestrictions() NilReposUpdateBranchProtectionReqRestrictions {
+	return s.Restrictions
+}
+
+// GetRequiredLinearHistory returns the value of RequiredLinearHistory.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredLinearHistory() OptNilBool {
+	return s.RequiredLinearHistory
+}
+
+// GetAllowForcePushes returns the value of AllowForcePushes.
+func (s *ReposUpdateBranchProtectionReq) GetAllowForcePushes() OptNilBool {
+	return s.AllowForcePushes
+}
+
+// GetAllowDeletions returns the value of AllowDeletions.
+func (s *ReposUpdateBranchProtectionReq) GetAllowDeletions() OptNilBool {
+	return s.AllowDeletions
+}
+
+// GetBlockCreations returns the value of BlockCreations.
+func (s *ReposUpdateBranchProtectionReq) GetBlockCreations() OptNilBool {
+	return s.BlockCreations
+}
+
+// GetRequiredConversationResolution returns the value of RequiredConversationResolution.
+func (s *ReposUpdateBranchProtectionReq) GetRequiredConversationResolution() OptNilBool {
+	return s.RequiredConversationResolution
+}
+
+// GetLockBranch returns the value of LockBranch.
+func (s *ReposUpdateBranchProtectionReq) GetLockBranch() OptNilBool {
+	return s.LockBranch
+}
+
+// GetAllowForkSyncing returns the value of AllowForkSyncing.
+func (s *ReposUpdateBranchProtectionReq) GetAllowForkSyncing() OptNilBool {
+	return s.AllowForkSyncing
+}
+
+// SetRequiredStatusChecks sets the value of RequiredStatusChecks.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredStatusChecks(val NilReposUpdateBranchProtectionReqRequiredStatusChecks) {
+	s.RequiredStatusChecks = val
+}
+
+// SetEnforceAdmins sets the value of EnforceAdmins.
+func (s *ReposUpdateBranchProtectionReq) SetEnforceAdmins(val NilBool) {
+	s.EnforceAdmins = val
+}
+
+// SetRequiredPullRequestReviews sets the value of RequiredPullRequestReviews.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredPullRequestReviews(val NilReposUpdateBranchProtectionReqRequiredPullRequestReviews) {
+	s.RequiredPullRequestReviews = val
+}
+
+// SetRestrictions sets the value of Restrictions.
+func (s *ReposUpdateBranchProtectionReq) SetRestrictions(val NilReposUpdateBranchProtectionReqRestrictions) {
+	s.Restrictions = val
+}
+
+// SetRequiredLinearHistory sets the value of RequiredLinearHistory.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredLinearHistory(val OptNilBool) {
+	s.RequiredLinearHistory = val
+}
+
+// SetAllowForcePushes sets the value of AllowForcePushes.
+func (s *ReposUpdateBranchProtectionReq) SetAllowForcePushes(val OptNilBool) {
+	s.AllowForcePushes = val
+}
+
+// SetAllowDeletions sets the value of AllowDeletions.
+func (s *ReposUpdateBranchProtectionReq) SetAllowDeletions(val OptNilBool) {
+	s.AllowDeletions = val
+}
+
+// SetBlockCreations sets the value of BlockCreations.
+func (s *ReposUpdateBranchProtectionReq) SetBlockCreations(val OptNilBool) {
+	s.BlockCreations = val
+}
+
+// SetRequiredConversationResolution sets the value of RequiredConversationResolution.
+func (s *ReposUpdateBranchProtectionReq) SetRequiredConversationResolution(val OptNilBool) {
+	s.RequiredConversationResolution = val
+}
+
+// SetLockBranch sets the value of LockBranch.
+func (s *ReposUpdateBranchProtectionReq) SetLockBranch(val OptNilBool) {
+	s.LockBranch = val
+}
+
+// SetAllowForkSyncing sets the value of AllowForkSyncing.
+func (s *ReposUpdateBranchProtectionReq) SetAllowForkSyncing(val OptNilBool) {
+	s.AllowForkSyncing = val
+}
+
+// Require at least one approving review on a pull request, before merging. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviews struct {
+	// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+	// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+	// available for organization-owned repositories. Omit this parameter for personal repositories.
+	DismissalRestrictions OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions `json:"dismissal_restrictions"`
+	// Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new
+	// commit.
+	DismissStaleReviews OptNilBool `json:"dismiss_stale_reviews"`
+	// Blocks merging pull requests until [code owners] review them.
+	//
+	// [code owners]: https://docs.github.com/articles/about-code-owners/
+	RequireCodeOwnerReviews OptNilBool `json:"require_code_owner_reviews"`
+	// Specify the number of reviewers required to approve pull requests. Use a number between 1 and 6 or 0
+	// to not require reviewers.
+	RequiredApprovingReviewCount OptInt `json:"required_approving_review_count"`
+	// Whether the most recent push must be approved by someone other than the person who pushed it.
+	// Default: `false`.
+	RequireLastPushApproval OptNilBool `json:"require_last_push_approval"`
+	// Allow specific users, teams, or apps to bypass pull request requirements.
+	BypassPullRequestAllowances OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances `json:"bypass_pull_request_allowances"`
+}
+
+// GetDismissalRestrictions returns the value of DismissalRestrictions.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetDismissalRestrictions() OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions {
+	return s.DismissalRestrictions
+}
+
+// GetDismissStaleReviews returns the value of DismissStaleReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetDismissStaleReviews() OptNilBool {
+	return s.DismissStaleReviews
+}
+
+// GetRequireCodeOwnerReviews returns the value of RequireCodeOwnerReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequireCodeOwnerReviews() OptNilBool {
+	return s.RequireCodeOwnerReviews
+}
+
+// GetRequiredApprovingReviewCount returns the value of RequiredApprovingReviewCount.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequiredApprovingReviewCount() OptInt {
+	return s.RequiredApprovingReviewCount
+}
+
+// GetRequireLastPushApproval returns the value of RequireLastPushApproval.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetRequireLastPushApproval() OptNilBool {
+	return s.RequireLastPushApproval
+}
+
+// GetBypassPullRequestAllowances returns the value of BypassPullRequestAllowances.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) GetBypassPullRequestAllowances() OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances {
+	return s.BypassPullRequestAllowances
+}
+
+// SetDismissalRestrictions sets the value of DismissalRestrictions.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetDismissalRestrictions(val OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) {
+	s.DismissalRestrictions = val
+}
+
+// SetDismissStaleReviews sets the value of DismissStaleReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetDismissStaleReviews(val OptNilBool) {
+	s.DismissStaleReviews = val
+}
+
+// SetRequireCodeOwnerReviews sets the value of RequireCodeOwnerReviews.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequireCodeOwnerReviews(val OptNilBool) {
+	s.RequireCodeOwnerReviews = val
+}
+
+// SetRequiredApprovingReviewCount sets the value of RequiredApprovingReviewCount.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequiredApprovingReviewCount(val OptInt) {
+	s.RequiredApprovingReviewCount = val
+}
+
+// SetRequireLastPushApproval sets the value of RequireLastPushApproval.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetRequireLastPushApproval(val OptNilBool) {
+	s.RequireLastPushApproval = val
+}
+
+// SetBypassPullRequestAllowances sets the value of BypassPullRequestAllowances.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviews) SetBypassPullRequestAllowances(val OptReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) {
+	s.BypassPullRequestAllowances = val
+}
+
+// Allow specific users, teams, or apps to bypass pull request requirements.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances struct {
+	// The list of user `login`s allowed to bypass pull request requirements.
+	Users []string `json:"users"`
+	// The list of team `slug`s allowed to bypass pull request requirements.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s allowed to bypass pull request requirements.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsBypassPullRequestAllowances) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+// available for organization-owned repositories. Omit this parameter for personal repositories.
+type ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions struct {
+	// The list of user `login`s with dismissal access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with dismissal access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with dismissal access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRequiredPullRequestReviewsDismissalRestrictions) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Require status checks to pass before merging. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRequiredStatusChecks struct {
+	// Require branches to be up to date before merging.
+	Strict bool `json:"strict"`
+	// Closing down notice: The list of status checks to require in order to merge into this branch. If any
+	// of these checks have recently been set by a particular GitHub App, they will be required to come
+	// from that app in future for the branch to merge. Use `checks` instead of `contexts` for more
+	// fine-grained control.
+	//
+	// Deprecated: schema marks this property as deprecated.
+	Contexts []string `json:"contexts"`
+	// The list of status checks to require in order to merge into this branch.
+	Checks []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem `json:"checks"`
+}
+
+// GetStrict returns the value of Strict.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetStrict() bool {
+	return s.Strict
+}
+
+// GetContexts returns the value of Contexts.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetContexts() []string {
+	return s.Contexts
+}
+
+// GetChecks returns the value of Checks.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) GetChecks() []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem {
+	return s.Checks
+}
+
+// SetStrict sets the value of Strict.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetStrict(val bool) {
+	s.Strict = val
+}
+
+// SetContexts sets the value of Contexts.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetContexts(val []string) {
+	s.Contexts = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecks) SetChecks(val []ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) {
+	s.Checks = val
+}
+
+type ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem struct {
+	// The name of the required check.
+	Context string `json:"context"`
+	// The ID of the GitHub App that must provide this check. Omit this field to automatically select the
+	// GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass
+	// -1 to explicitly allow any app to set the status.
+	AppID OptInt `json:"app_id"`
+}
+
+// GetContext returns the value of Context.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) GetContext() string {
+	return s.Context
+}
+
+// GetAppID returns the value of AppID.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) GetAppID() OptInt {
+	return s.AppID
+}
+
+// SetContext sets the value of Context.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) SetContext(val string) {
+	s.Context = val
+}
+
+// SetAppID sets the value of AppID.
+func (s *ReposUpdateBranchProtectionReqRequiredStatusChecksChecksItem) SetAppID(val OptInt) {
+	s.AppID = val
+}
+
+// Restrict who can push to the protected branch. User, app, and team `restrictions` are only available
+// for organization-owned repositories. Set to `null` to disable.
+type ReposUpdateBranchProtectionReqRestrictions struct {
+	// The list of user `login`s with push access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with push access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with push access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdateBranchProtectionReqRestrictions) SetApps(val []string) {
+	s.Apps = val
 }
 
 type ReposUpdateForbidden BasicError
@@ -56112,6 +58053,175 @@ func (s *ReposUpdateInvitationReqPermissions) UnmarshalText(data []byte) error {
 type ReposUpdateNotFound BasicError
 
 func (*ReposUpdateNotFound) reposUpdateRes() {}
+
+type ReposUpdatePullRequestReviewProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdatePullRequestReviewProtectionOKApplicationJSON) reposUpdatePullRequestReviewProtectionRes() {
+}
+
+type ReposUpdatePullRequestReviewProtectionReq struct {
+	// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+	// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+	// available for organization-owned repositories. Omit this parameter for personal repositories.
+	DismissalRestrictions OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions `json:"dismissal_restrictions"`
+	// Set to `true` if you want to automatically dismiss approving reviews when someone pushes a new
+	// commit.
+	DismissStaleReviews OptBool `json:"dismiss_stale_reviews"`
+	// Blocks merging pull requests until [code owners] have reviewed.
+	//
+	// [code owners]: https://docs.github.com/articles/about-code-owners/
+	RequireCodeOwnerReviews OptBool `json:"require_code_owner_reviews"`
+	// Specifies the number of reviewers required to approve pull requests. Use a number between 1 and 6 or
+	// 0 to not require reviewers.
+	RequiredApprovingReviewCount OptInt `json:"required_approving_review_count"`
+	// Whether the most recent push must be approved by someone other than the person who pushed it.
+	// Default: `false`.
+	RequireLastPushApproval OptBool `json:"require_last_push_approval"`
+	// Allow specific users, teams, or apps to bypass pull request requirements.
+	BypassPullRequestAllowances OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances `json:"bypass_pull_request_allowances"`
+}
+
+// GetDismissalRestrictions returns the value of DismissalRestrictions.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetDismissalRestrictions() OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
+	return s.DismissalRestrictions
+}
+
+// GetDismissStaleReviews returns the value of DismissStaleReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetDismissStaleReviews() OptBool {
+	return s.DismissStaleReviews
+}
+
+// GetRequireCodeOwnerReviews returns the value of RequireCodeOwnerReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequireCodeOwnerReviews() OptBool {
+	return s.RequireCodeOwnerReviews
+}
+
+// GetRequiredApprovingReviewCount returns the value of RequiredApprovingReviewCount.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequiredApprovingReviewCount() OptInt {
+	return s.RequiredApprovingReviewCount
+}
+
+// GetRequireLastPushApproval returns the value of RequireLastPushApproval.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetRequireLastPushApproval() OptBool {
+	return s.RequireLastPushApproval
+}
+
+// GetBypassPullRequestAllowances returns the value of BypassPullRequestAllowances.
+func (s *ReposUpdatePullRequestReviewProtectionReq) GetBypassPullRequestAllowances() OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances {
+	return s.BypassPullRequestAllowances
+}
+
+// SetDismissalRestrictions sets the value of DismissalRestrictions.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetDismissalRestrictions(val OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) {
+	s.DismissalRestrictions = val
+}
+
+// SetDismissStaleReviews sets the value of DismissStaleReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetDismissStaleReviews(val OptBool) {
+	s.DismissStaleReviews = val
+}
+
+// SetRequireCodeOwnerReviews sets the value of RequireCodeOwnerReviews.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequireCodeOwnerReviews(val OptBool) {
+	s.RequireCodeOwnerReviews = val
+}
+
+// SetRequiredApprovingReviewCount sets the value of RequiredApprovingReviewCount.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequiredApprovingReviewCount(val OptInt) {
+	s.RequiredApprovingReviewCount = val
+}
+
+// SetRequireLastPushApproval sets the value of RequireLastPushApproval.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetRequireLastPushApproval(val OptBool) {
+	s.RequireLastPushApproval = val
+}
+
+// SetBypassPullRequestAllowances sets the value of BypassPullRequestAllowances.
+func (s *ReposUpdatePullRequestReviewProtectionReq) SetBypassPullRequestAllowances(val OptReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) {
+	s.BypassPullRequestAllowances = val
+}
+
+// Allow specific users, teams, or apps to bypass pull request requirements.
+type ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances struct {
+	// The list of user `login`s allowed to bypass pull request requirements.
+	Users []string `json:"users"`
+	// The list of team `slug`s allowed to bypass pull request requirements.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s allowed to bypass pull request requirements.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqBypassPullRequestAllowances) SetApps(val []string) {
+	s.Apps = val
+}
+
+// Specify which users, teams, and apps can dismiss pull request reviews. Pass an empty
+// `dismissal_restrictions` object to disable. User and team `dismissal_restrictions` are only
+// available for organization-owned repositories. Omit this parameter for personal repositories.
+type ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions struct {
+	// The list of user `login`s with dismissal access.
+	Users []string `json:"users"`
+	// The list of team `slug`s with dismissal access.
+	Teams []string `json:"teams"`
+	// The list of app `slug`s with dismissal access.
+	Apps []string `json:"apps"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetUsers() []string {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetTeams() []string {
+	return s.Teams
+}
+
+// GetApps returns the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) GetApps() []string {
+	return s.Apps
+}
+
+// SetUsers sets the value of Users.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetUsers(val []string) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTeams(val []string) {
+	s.Teams = val
+}
+
+// SetApps sets the value of Apps.
+func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetApps(val []string) {
+	s.Apps = val
+}
 
 type ReposUpdateReq struct {
 	// The name of the repository.
@@ -57205,6 +59315,83 @@ func (s *ReposUpdateReqVisibility) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type ReposUpdateStatusCheckProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdateStatusCheckProtectionOKApplicationJSON) reposUpdateStatusCheckProtectionRes() {}
+
+type ReposUpdateStatusCheckProtectionReq struct {
+	// Require branches to be up to date before merging.
+	Strict OptBool `json:"strict"`
+	// Closing down notice: The list of status checks to require in order to merge into this branch. If any
+	// of these checks have recently been set by a particular GitHub App, they will be required to come
+	// from that app in future for the branch to merge. Use `checks` instead of `contexts` for more
+	// fine-grained control.
+	//
+	// Deprecated: schema marks this property as deprecated.
+	Contexts []string `json:"contexts"`
+	// The list of status checks to require in order to merge into this branch.
+	Checks []ReposUpdateStatusCheckProtectionReqChecksItem `json:"checks"`
+}
+
+// GetStrict returns the value of Strict.
+func (s *ReposUpdateStatusCheckProtectionReq) GetStrict() OptBool {
+	return s.Strict
+}
+
+// GetContexts returns the value of Contexts.
+func (s *ReposUpdateStatusCheckProtectionReq) GetContexts() []string {
+	return s.Contexts
+}
+
+// GetChecks returns the value of Checks.
+func (s *ReposUpdateStatusCheckProtectionReq) GetChecks() []ReposUpdateStatusCheckProtectionReqChecksItem {
+	return s.Checks
+}
+
+// SetStrict sets the value of Strict.
+func (s *ReposUpdateStatusCheckProtectionReq) SetStrict(val OptBool) {
+	s.Strict = val
+}
+
+// SetContexts sets the value of Contexts.
+func (s *ReposUpdateStatusCheckProtectionReq) SetContexts(val []string) {
+	s.Contexts = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *ReposUpdateStatusCheckProtectionReq) SetChecks(val []ReposUpdateStatusCheckProtectionReqChecksItem) {
+	s.Checks = val
+}
+
+type ReposUpdateStatusCheckProtectionReqChecksItem struct {
+	// The name of the required check.
+	Context string `json:"context"`
+	// The ID of the GitHub App that must provide this check. Omit this field to automatically select the
+	// GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass
+	// -1 to explicitly allow any app to set the status.
+	AppID OptInt `json:"app_id"`
+}
+
+// GetContext returns the value of Context.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) GetContext() string {
+	return s.Context
+}
+
+// GetAppID returns the value of AppID.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) GetAppID() OptInt {
+	return s.AppID
+}
+
+// SetContext sets the value of Context.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) SetContext(val string) {
+	s.Context = val
+}
+
+// SetAppID sets the value of AppID.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) SetAppID(val OptInt) {
+	s.AppID = val
 }
 
 type ReposUpdateTemporaryRedirect BasicError
@@ -59532,6 +61719,9 @@ func (s *ScimError) SetSchemas(val []string) {
 	s.Schemas = val
 }
 
+func (*ScimError) appsGetWebhookDeliveryRes()          {}
+func (*ScimError) appsListWebhookDeliveriesRes()       {}
+func (*ScimError) appsRedeliverWebhookDeliveryRes()    {}
 func (*ScimError) issuesCreateRes()                    {}
 func (*ScimError) issuesListEventsForTimelineRes()     {}
 func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
@@ -65287,6 +67477,9 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
+func (*ValidationError) appsGetWebhookDeliveryRes()                             {}
+func (*ValidationError) appsListWebhookDeliveriesRes()                          {}
+func (*ValidationError) appsRedeliverWebhookDeliveryRes()                       {}
 func (*ValidationError) gitCreateBlobRes()                                      {}
 func (*ValidationError) gitCreateCommitRes()                                    {}
 func (*ValidationError) gitCreateRefRes()                                       {}
@@ -65334,7 +67527,11 @@ func (*ValidationError) pullsUpdateRes()                                        
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
+func (*ValidationError) reposAddAppAccessRestrictionsRes()                      {}
 func (*ValidationError) reposAddCollaboratorRes()                               {}
+func (*ValidationError) reposAddStatusCheckContextsRes()                        {}
+func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
+func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
@@ -65348,9 +67545,19 @@ func (*ValidationError) reposListBranchesForHeadCommitRes()                     
 func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
 func (*ValidationError) reposMergeRes()                                         {}
+func (*ValidationError) reposRemoveAppAccessRestrictionsRes()                   {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
+func (*ValidationError) reposRemoveStatusCheckContextsRes()                     {}
+func (*ValidationError) reposRemoveTeamAccessRestrictionsRes()                  {}
+func (*ValidationError) reposRemoveUserAccessRestrictionsRes()                  {}
 func (*ValidationError) reposRenameBranchRes()                                  {}
+func (*ValidationError) reposSetAppAccessRestrictionsRes()                      {}
+func (*ValidationError) reposSetStatusCheckContextsRes()                        {}
+func (*ValidationError) reposSetTeamAccessRestrictionsRes()                     {}
+func (*ValidationError) reposSetUserAccessRestrictionsRes()                     {}
+func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
 func (*ValidationError) reposUpdateRes()                                        {}
+func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
 func (*ValidationError) searchLabelsRes()                                       {}
 func (*ValidationError) searchReposRes()                                        {}
@@ -65610,6 +67817,7 @@ func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) pullsUpdateReviewRes()                     {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
+func (*ValidationErrorSimple) reposUpdateBranchProtectionRes()           {}
 
 // Ref: #/components/schemas/verification
 type Verification struct {
@@ -65669,3 +67877,124 @@ func (s *Verification) SetSignature(val NilString) {
 func (s *Verification) SetVerifiedAt(val NilString) {
 	s.VerifiedAt = val
 }
+
+// Configuration object of the webhook.
+// Ref: #/components/schemas/webhook-config
+type WebhookConfig struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *WebhookConfig) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *WebhookConfig) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *WebhookConfig) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *WebhookConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *WebhookConfig) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *WebhookConfig) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *WebhookConfig) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *WebhookConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
+type WebhookConfigContentType string
+
+// Ref: #/components/schemas/webhook-config-insecure-ssl
+// WebhookConfigInsecureSsl represents sum type.
+type WebhookConfigInsecureSsl struct {
+	// Type selects the active sum variant, switch on this field.
+	Type    WebhookConfigInsecureSslType
+	String  string
+	Float64 float64
+}
+
+// WebhookConfigInsecureSslType is oneOf type of WebhookConfigInsecureSsl.
+type WebhookConfigInsecureSslType string
+
+// Possible values for WebhookConfigInsecureSslType.
+const (
+	StringWebhookConfigInsecureSsl  WebhookConfigInsecureSslType = "string"
+	Float64WebhookConfigInsecureSsl WebhookConfigInsecureSslType = "float64"
+)
+
+// IsString reports whether WebhookConfigInsecureSsl is string.
+func (s WebhookConfigInsecureSsl) IsString() bool { return s.Type == StringWebhookConfigInsecureSsl }
+
+// IsFloat64 reports whether WebhookConfigInsecureSsl is float64.
+func (s WebhookConfigInsecureSsl) IsFloat64() bool { return s.Type == Float64WebhookConfigInsecureSsl }
+
+// SetString sets WebhookConfigInsecureSsl to string.
+func (s *WebhookConfigInsecureSsl) SetString(v string) {
+	s.Type = StringWebhookConfigInsecureSsl
+	s.String = v
+}
+
+// GetString returns string and true boolean if WebhookConfigInsecureSsl is string.
+func (s WebhookConfigInsecureSsl) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringWebhookConfigInsecureSsl returns new WebhookConfigInsecureSsl from string.
+func NewStringWebhookConfigInsecureSsl(v string) WebhookConfigInsecureSsl {
+	var s WebhookConfigInsecureSsl
+	s.SetString(v)
+	return s
+}
+
+// SetFloat64 sets WebhookConfigInsecureSsl to float64.
+func (s *WebhookConfigInsecureSsl) SetFloat64(v float64) {
+	s.Type = Float64WebhookConfigInsecureSsl
+	s.Float64 = v
+}
+
+// GetFloat64 returns float64 and true boolean if WebhookConfigInsecureSsl is float64.
+func (s WebhookConfigInsecureSsl) GetFloat64() (v float64, ok bool) {
+	if !s.IsFloat64() {
+		return v, false
+	}
+	return s.Float64, true
+}
+
+// NewFloat64WebhookConfigInsecureSsl returns new WebhookConfigInsecureSsl from float64.
+func NewFloat64WebhookConfigInsecureSsl(v float64) WebhookConfigInsecureSsl {
+	var s WebhookConfigInsecureSsl
+	s.SetFloat64(v)
+	return s
+}
+
+type WebhookConfigSecret string
+
+type WebhookConfigURL url.URL

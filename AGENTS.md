@@ -12,7 +12,7 @@ The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain 
 
 - Within a domain, v1 models the **core fields**. Every other field, operation and endpoint returns an explicit "not implemented" error. Never a plausible-looking `null`, empty list or default: a silent default is how a twin turns into a fake.
 - Writes are in scope, milestone by milestone ([scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together, organisations first, including what each kind of viewer can see.
-- Later: Copilot data, webhooks, and a Buildkite twin on the same engine.
+- Later: Copilot data, the rest of webhooks, and a Buildkite twin on the same engine.
 
 Keep the door open: no decision should block a read-write twin (e.g. an agent posting PR comments for another team) or an open-source release.
 
@@ -165,6 +165,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
+- [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [app-writers](docs/app-writers.md): what an App's token may write
 
 **APIs**: fields, operations, quirks, refusals
@@ -182,6 +183,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane
+- [webhooks](docs/webhooks.md): deliveries to an App
 - [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
 - [base-world](docs/base-world.md): the world and stories
 - [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field

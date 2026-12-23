@@ -47,7 +47,7 @@ type WriterApp struct {
 // registered. Each is installed on acme for RepoShop and RepoAPI only.
 func WriterApps() []WriterApp {
 	grants := func(checks, contents, pulls string) map[string]string {
-		return map[string]string{"checks": checks, "contents": contents, metadata: read, "pull_requests": pulls}
+		return map[string]string{checksGrant: checks, contentsGrant: contents, metadata: read, pullsGrant: pulls}
 	}
 	return []WriterApp{
 		{Slug: Gate, Permissions: grants(write, read, write), Public: true},
@@ -87,7 +87,7 @@ func TestTenItemsAreDiscounted(t *testing.T) {
 // review and hasn't, dana (base read) leaves a comment-only review with a
 // thread, and dave (an outside collaborator with read) comments. No verdict
 // is given and no branch has a rule, so a test starts from an undecided pull
-// request. acme/shop#2 is a plain issue. RepoSite, RepoVault and RepoPortal
+// request; acme is on Team, so that it can give acme/shop one. acme/shop#2 is a plain issue. RepoSite, RepoVault and RepoPortal
 // have an open pull request each, so a write out of an App's reach has a real
 // subject.
 func tellAppWriters(w *story.World) {
@@ -122,6 +122,10 @@ func tellAppWriters(w *story.World) {
 	pr.By(Dana).ReviewComment("One question.", story.Inline("price.go", lineOf(price, "9 / 10"), "Does this round down?"))
 	pr.By(Dave).Comment("Billing will want to know about this.")
 	shop.OpenIssue(Dana, "Say what currency prices are in").Number()
+
+	// A private repository has branch protection on a paid plan only. Last, so
+	// that no other event's sequence moves.
+	w.Do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: Org, Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})
 }
 
 // tellWriterApp registers a writer App and installs it on acme for RepoShop

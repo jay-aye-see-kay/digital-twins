@@ -2007,6 +2007,165 @@ func (s *Server) handleAppsGetUserInstallationRequest(args [1]string, argsEscape
 	}
 }
 
+// handleAppsGetWebhookConfigForAppRequest handles apps/get-webhook-config-for-app operation.
+//
+// Returns the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// GET /app/hook/config
+func (s *Server) handleAppsGetWebhookConfigForAppRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err error
+	)
+
+	var rawBody []byte
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsGetWebhookConfigForAppOperation,
+			OperationSummary: "Get a webhook configuration for an app",
+			OperationID:      "apps/get-webhook-config-for-app",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params:           middleware.Parameters{},
+			Raw:              r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = struct{}
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			nil,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsGetWebhookConfigForApp(ctx)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsGetWebhookConfigForApp(ctx)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsGetWebhookConfigForAppResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAppsGetWebhookDeliveryRequest handles apps/get-webhook-delivery operation.
+//
+// Returns a delivery for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// GET /app/hook/deliveries/{delivery_id}
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (s *Server) handleAppsGetWebhookDeliveryRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsGetWebhookDeliveryOperation,
+			ID:   "apps/get-webhook-delivery",
+		}
+	)
+	params, err := decodeAppsGetWebhookDeliveryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response AppsGetWebhookDeliveryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsGetWebhookDeliveryOperation,
+			OperationSummary: "Get a delivery for an app webhook",
+			OperationID:      "apps/get-webhook-delivery",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "delivery_id",
+					In:   "path",
+				}: params.DeliveryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AppsGetWebhookDeliveryParams
+			Response = AppsGetWebhookDeliveryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAppsGetWebhookDeliveryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsGetWebhookDelivery(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsGetWebhookDelivery(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsGetWebhookDeliveryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAppsListInstallationsRequest handles apps/list-installations operation.
 //
 // The permissions the installation has are included under the `permissions` key.
@@ -2195,6 +2354,190 @@ func (s *Server) handleAppsListReposAccessibleToInstallationRequest(args [0]stri
 	}
 }
 
+// handleAppsListWebhookDeliveriesRequest handles apps/list-webhook-deliveries operation.
+//
+// Returns a list of webhook deliveries for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// GET /app/hook/deliveries
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (s *Server) handleAppsListWebhookDeliveriesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsListWebhookDeliveriesOperation,
+			ID:   "apps/list-webhook-deliveries",
+		}
+	)
+	params, err := decodeAppsListWebhookDeliveriesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response AppsListWebhookDeliveriesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsListWebhookDeliveriesOperation,
+			OperationSummary: "List deliveries for an app webhook",
+			OperationID:      "apps/list-webhook-deliveries",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "cursor",
+					In:   "query",
+				}: params.Cursor,
+				{
+					Name: "status",
+					In:   "query",
+				}: params.Status,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AppsListWebhookDeliveriesParams
+			Response = AppsListWebhookDeliveriesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAppsListWebhookDeliveriesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsListWebhookDeliveries(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsListWebhookDeliveries(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsListWebhookDeliveriesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAppsRedeliverWebhookDeliveryRequest handles apps/redeliver-webhook-delivery operation.
+//
+// Redeliver a delivery for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// POST /app/hook/deliveries/{delivery_id}/attempts
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (s *Server) handleAppsRedeliverWebhookDeliveryRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsRedeliverWebhookDeliveryOperation,
+			ID:   "apps/redeliver-webhook-delivery",
+		}
+	)
+	params, err := decodeAppsRedeliverWebhookDeliveryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response AppsRedeliverWebhookDeliveryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsRedeliverWebhookDeliveryOperation,
+			OperationSummary: "Redeliver a delivery for an app webhook",
+			OperationID:      "apps/redeliver-webhook-delivery",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "delivery_id",
+					In:   "path",
+				}: params.DeliveryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AppsRedeliverWebhookDeliveryParams
+			Response = AppsRedeliverWebhookDeliveryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAppsRedeliverWebhookDeliveryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsRedeliverWebhookDelivery(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsRedeliverWebhookDelivery(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsRedeliverWebhookDeliveryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAppsRevokeInstallationAccessTokenRequest handles apps/revoke-installation-access-token operation.
 //
 // Revokes the installation token you're using to authenticate as an installation and access this
@@ -2259,6 +2602,96 @@ func (s *Server) handleAppsRevokeInstallationAccessTokenRequest(args [0]string, 
 	}
 
 	if err := encodeAppsRevokeInstallationAccessTokenResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAppsUpdateWebhookConfigForAppRequest handles apps/update-webhook-config-for-app operation.
+//
+// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// PATCH /app/hook/config
+func (s *Server) handleAppsUpdateWebhookConfigForAppRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsUpdateWebhookConfigForAppOperation,
+			ID:   "apps/update-webhook-config-for-app",
+		}
+	)
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeAppsUpdateWebhookConfigForAppRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsUpdateWebhookConfigForAppOperation,
+			OperationSummary: "Update a webhook configuration for an app",
+			OperationID:      "apps/update-webhook-config-for-app",
+			Body:             request,
+			RawBody:          rawBody,
+			Params:           middleware.Parameters{},
+			Raw:              r,
+		}
+
+		type (
+			Request  = *AppsUpdateWebhookConfigForAppReq
+			Params   = struct{}
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			nil,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsUpdateWebhookConfigForApp(ctx, request)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsUpdateWebhookConfigForApp(ctx, request)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsUpdateWebhookConfigForAppResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -19276,6 +19709,122 @@ func (s *Server) handleReposAcceptInvitationForAuthenticatedUserRequest(args [1]
 	}
 }
 
+// handleReposAddAppAccessRestrictionsRequest handles repos/add-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified apps push access for this branch. Only GitHub Apps that are installed on the
+// repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposAddAppAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposAddAppAccessRestrictionsOperation,
+			ID:   "repos/add-app-access-restrictions",
+		}
+	)
+	params, err := decodeReposAddAppAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposAddAppAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposAddAppAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposAddAppAccessRestrictionsOperation,
+			OperationSummary: "Add app access restrictions",
+			OperationID:      "repos/add-app-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposAddAppAccessRestrictionsParams
+			Response = ReposAddAppAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposAddAppAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposAddAppAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposAddAppAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposAddAppAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposAddCollaboratorRequest handles repos/add-collaborator operation.
 //
 // Add a user to a repository with a specified level of access. If the repository is owned by an
@@ -19432,6 +19981,351 @@ func (s *Server) handleReposAddCollaboratorRequest(args [3]string, argsEscaped b
 	}
 }
 
+// handleReposAddStatusCheckContextsRequest handles repos/add-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposAddStatusCheckContextsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposAddStatusCheckContextsOperation,
+			ID:   "repos/add-status-check-contexts",
+		}
+	)
+	params, err := decodeReposAddStatusCheckContextsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposAddStatusCheckContextsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposAddStatusCheckContextsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposAddStatusCheckContextsOperation,
+			OperationSummary: "Add status check contexts",
+			OperationID:      "repos/add-status-check-contexts",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposAddStatusCheckContextsParams
+			Response = ReposAddStatusCheckContextsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposAddStatusCheckContextsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposAddStatusCheckContexts(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposAddStatusCheckContexts(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposAddStatusCheckContextsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposAddTeamAccessRestrictionsRequest handles repos/add-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified teams push access for this branch. You can also give push access to child
+// teams.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposAddTeamAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposAddTeamAccessRestrictionsOperation,
+			ID:   "repos/add-team-access-restrictions",
+		}
+	)
+	params, err := decodeReposAddTeamAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposAddTeamAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposAddTeamAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposAddTeamAccessRestrictionsOperation,
+			OperationSummary: "Add team access restrictions",
+			OperationID:      "repos/add-team-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposAddTeamAccessRestrictionsParams
+			Response = ReposAddTeamAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposAddTeamAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposAddTeamAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposAddTeamAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposAddTeamAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposAddUserAccessRestrictionsRequest handles repos/add-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified people push access for this branch.
+//
+//	Type    | Description
+//	--------+--------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposAddUserAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposAddUserAccessRestrictionsOperation,
+			ID:   "repos/add-user-access-restrictions",
+		}
+	)
+	params, err := decodeReposAddUserAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposAddUserAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposAddUserAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposAddUserAccessRestrictionsOperation,
+			OperationSummary: "Add user access restrictions",
+			OperationID:      "repos/add-user-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposAddUserAccessRestrictionsParams
+			Response = ReposAddUserAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposAddUserAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposAddUserAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposAddUserAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposAddUserAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCheckCollaboratorRequest handles repos/check-collaborator operation.
 //
 // For organization-owned repositories, the list of collaborators includes outside collaborators,
@@ -19526,6 +20420,102 @@ func (s *Server) handleReposCheckCollaboratorRequest(args [3]string, argsEscaped
 	}
 
 	if err := encodeReposCheckCollaboratorResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposCodeownersErrorsRequest handles repos/codeowners-errors operation.
+//
+// List any syntax errors that are detected in the CODEOWNERS file.
+//
+// For more information about the correct CODEOWNERS syntax, see "[About code owners].".
+//
+// GET /repos/{owner}/{repo}/codeowners/errors
+//
+// [About code owners]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+func (s *Server) handleReposCodeownersErrorsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCodeownersErrorsOperation,
+			ID:   "repos/codeowners-errors",
+		}
+	)
+	params, err := decodeReposCodeownersErrorsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposCodeownersErrorsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCodeownersErrorsOperation,
+			OperationSummary: "List CODEOWNERS errors",
+			OperationID:      "repos/codeowners-errors",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "query",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposCodeownersErrorsParams
+			Response = ReposCodeownersErrorsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCodeownersErrorsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCodeownersErrors(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCodeownersErrors(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCodeownersErrorsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -19695,6 +20685,106 @@ func (s *Server) handleReposCompareCommitsRequest(args [3]string, argsEscaped bo
 	}
 
 	if err := encodeReposCompareCommitsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposCreateCommitSignatureProtectionRequest handles repos/create-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// require signed commits on a branch. You must enable branch protection to require signed commits.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposCreateCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateCommitSignatureProtectionOperation,
+			ID:   "repos/create-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposCreateCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposCreateCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateCommitSignatureProtectionOperation,
+			OperationSummary: "Create commit signature protection",
+			OperationID:      "repos/create-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposCreateCommitSignatureProtectionParams
+			Response = ReposCreateCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateCommitSignatureProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -20521,6 +21611,403 @@ func (s *Server) handleReposDeleteRequest(args [2]string, argsEscaped bool, w ht
 	}
 }
 
+// handleReposDeleteAccessRestrictionsRequest handles repos/delete-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Disables the ability to restrict who can push to this branch.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeleteAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteAccessRestrictionsOperation,
+			ID:   "repos/delete-access-restrictions",
+		}
+	)
+	params, err := decodeReposDeleteAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposDeleteAccessRestrictionsNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteAccessRestrictionsOperation,
+			OperationSummary: "Delete access restrictions",
+			OperationID:      "repos/delete-access-restrictions",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteAccessRestrictionsParams
+			Response = *ReposDeleteAccessRestrictionsNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReposDeleteAccessRestrictions(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReposDeleteAccessRestrictions(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteAdminBranchProtectionRequest handles repos/delete-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removing admin enforcement requires admin or owner permissions to the repository and branch
+// protection to be enabled.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeleteAdminBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteAdminBranchProtectionOperation,
+			ID:   "repos/delete-admin-branch-protection",
+		}
+	)
+	params, err := decodeReposDeleteAdminBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteAdminBranchProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteAdminBranchProtectionOperation,
+			OperationSummary: "Delete admin branch protection",
+			OperationID:      "repos/delete-admin-branch-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteAdminBranchProtectionParams
+			Response = ReposDeleteAdminBranchProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteAdminBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteAdminBranchProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteAdminBranchProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteAdminBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteBranchProtectionRequest handles repos/delete-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeleteBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteBranchProtectionOperation,
+			ID:   "repos/delete-branch-protection",
+		}
+	)
+	params, err := decodeReposDeleteBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteBranchProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteBranchProtectionOperation,
+			OperationSummary: "Delete branch protection",
+			OperationID:      "repos/delete-branch-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteBranchProtectionParams
+			Response = ReposDeleteBranchProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteBranchProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteBranchProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteCommitSignatureProtectionRequest handles repos/delete-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// disable required signed commits on a branch. You must enable branch protection to require signed
+// commits.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeleteCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteCommitSignatureProtectionOperation,
+			ID:   "repos/delete-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposDeleteCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteCommitSignatureProtectionOperation,
+			OperationSummary: "Delete commit signature protection",
+			OperationID:      "repos/delete-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteCommitSignatureProtectionParams
+			Response = ReposDeleteCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteCommitSignatureProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposDeleteFileRequest handles repos/delete-file operation.
 //
 // Deletes a file in a repository.
@@ -20728,6 +22215,103 @@ func (s *Server) handleReposDeleteInvitationRequest(args [3]string, argsEscaped 
 	}
 
 	if err := encodeReposDeleteInvitationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeletePullRequestReviewProtectionRequest handles repos/delete-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeletePullRequestReviewProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeletePullRequestReviewProtectionOperation,
+			ID:   "repos/delete-pull-request-review-protection",
+		}
+	)
+	params, err := decodeReposDeletePullRequestReviewProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeletePullRequestReviewProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeletePullRequestReviewProtectionOperation,
+			OperationSummary: "Delete pull request review protection",
+			OperationID:      "repos/delete-pull-request-review-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeletePullRequestReviewProtectionParams
+			Response = ReposDeletePullRequestReviewProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeletePullRequestReviewProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeletePullRequestReviewProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeletePullRequestReviewProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeletePullRequestReviewProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -21034,6 +22618,302 @@ func (s *Server) handleReposGetRequest(args [2]string, argsEscaped bool, w http.
 	}
 }
 
+// handleReposGetAccessRestrictionsRequest handles repos/get-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists who has access to this protected branch.
+//
+//	[!NOTE] Users, apps, and teams `restrictions` are only available for organization-owned
+//	repositories.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetAccessRestrictionsOperation,
+			ID:   "repos/get-access-restrictions",
+		}
+	)
+	params, err := decodeReposGetAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetAccessRestrictionsOperation,
+			OperationSummary: "Get access restrictions",
+			OperationID:      "repos/get-access-restrictions",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetAccessRestrictionsParams
+			Response = ReposGetAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetAccessRestrictions(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetAccessRestrictions(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetAdminBranchProtectionRequest handles repos/get-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetAdminBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetAdminBranchProtectionOperation,
+			ID:   "repos/get-admin-branch-protection",
+		}
+	)
+	params, err := decodeReposGetAdminBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ProtectedBranchAdminEnforced
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetAdminBranchProtectionOperation,
+			OperationSummary: "Get admin branch protection",
+			OperationID:      "repos/get-admin-branch-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetAdminBranchProtectionParams
+			Response = *ProtectedBranchAdminEnforced
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetAdminBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetAdminBranchProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetAdminBranchProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetAdminBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetAllStatusCheckContextsRequest handles repos/get-all-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetAllStatusCheckContextsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetAllStatusCheckContextsOperation,
+			ID:   "repos/get-all-status-check-contexts",
+		}
+	)
+	params, err := decodeReposGetAllStatusCheckContextsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetAllStatusCheckContextsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetAllStatusCheckContextsOperation,
+			OperationSummary: "Get all status check contexts",
+			OperationID:      "repos/get-all-status-check-contexts",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetAllStatusCheckContextsParams
+			Response = ReposGetAllStatusCheckContextsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetAllStatusCheckContextsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetAllStatusCheckContexts(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetAllStatusCheckContexts(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetAllStatusCheckContextsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetAllTopicsRequest handles repos/get-all-topics operation.
 //
 // Get all repository topics.
@@ -21130,6 +23010,107 @@ func (s *Server) handleReposGetAllTopicsRequest(args [2]string, argsEscaped bool
 	}
 }
 
+// handleReposGetAppsWithAccessToProtectedBranchRequest handles repos/get-apps-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the GitHub Apps that have push access to this branch. Only GitHub Apps that are installed on
+// the repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetAppsWithAccessToProtectedBranchRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetAppsWithAccessToProtectedBranchOperation,
+			ID:   "repos/get-apps-with-access-to-protected-branch",
+		}
+	)
+	params, err := decodeReposGetAppsWithAccessToProtectedBranchParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetAppsWithAccessToProtectedBranchRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetAppsWithAccessToProtectedBranchOperation,
+			OperationSummary: "Get apps with access to the protected branch",
+			OperationID:      "repos/get-apps-with-access-to-protected-branch",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetAppsWithAccessToProtectedBranchParams
+			Response = ReposGetAppsWithAccessToProtectedBranchRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetAppsWithAccessToProtectedBranchParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetAppsWithAccessToProtectedBranch(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetAppsWithAccessToProtectedBranch(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetAppsWithAccessToProtectedBranchResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetBranchRequest handles repos/get-branch operation.
 //
 // Get a branch.
@@ -21214,6 +23195,103 @@ func (s *Server) handleReposGetBranchRequest(args [3]string, argsEscaped bool, w
 	}
 
 	if err := encodeReposGetBranchResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetBranchProtectionRequest handles repos/get-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetBranchProtectionOperation,
+			ID:   "repos/get-branch-protection",
+		}
+	)
+	params, err := decodeReposGetBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetBranchProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetBranchProtectionOperation,
+			OperationSummary: "Get branch protection",
+			OperationID:      "repos/get-branch-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetBranchProtectionParams
+			Response = ReposGetBranchProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetBranchProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetBranchProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetBranchProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -21582,6 +23660,110 @@ func (s *Server) handleReposGetCommitRequest(args [3]string, argsEscaped bool, w
 	}
 }
 
+// handleReposGetCommitSignatureProtectionRequest handles repos/get-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// check whether a branch requires signed commits. An enabled status of `true` indicates you must sign
+// commits on this branch. For more information, see [Signing commits with GPG] in GitHub Help.
+//
+//	[!NOTE] You must enable branch protection to require signed commits.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+// [Signing commits with GPG]: https://docs.github.com/articles/signing-commits-with-gpg
+func (s *Server) handleReposGetCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetCommitSignatureProtectionOperation,
+			ID:   "repos/get-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposGetCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetCommitSignatureProtectionOperation,
+			OperationSummary: "Get commit signature protection",
+			OperationID:      "repos/get-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetCommitSignatureProtectionParams
+			Response = ReposGetCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetCommitSignatureProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetContentRequest handles repos/get-content operation.
 //
 // Gets the contents of a file or directory in a repository. Specify the file path or directory with
@@ -21821,6 +24003,103 @@ func (s *Server) handleReposGetHashAlgorithmRequest(args [2]string, argsEscaped 
 	}
 }
 
+// handleReposGetPullRequestReviewProtectionRequest handles repos/get-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetPullRequestReviewProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetPullRequestReviewProtectionOperation,
+			ID:   "repos/get-pull-request-review-protection",
+		}
+	)
+	params, err := decodeReposGetPullRequestReviewProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response jx.Raw
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetPullRequestReviewProtectionOperation,
+			OperationSummary: "Get pull request review protection",
+			OperationID:      "repos/get-pull-request-review-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetPullRequestReviewProtectionParams
+			Response = jx.Raw
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetPullRequestReviewProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetPullRequestReviewProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetPullRequestReviewProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetPullRequestReviewProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetReadmeRequest handles repos/get-readme operation.
 //
 // Gets the preferred README for a repository.
@@ -22021,6 +24300,301 @@ func (s *Server) handleReposGetReadmeInDirectoryRequest(args [3]string, argsEsca
 	}
 
 	if err := encodeReposGetReadmeInDirectoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetStatusChecksProtectionRequest handles repos/get-status-checks-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetStatusChecksProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetStatusChecksProtectionOperation,
+			ID:   "repos/get-status-checks-protection",
+		}
+	)
+	params, err := decodeReposGetStatusChecksProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetStatusChecksProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetStatusChecksProtectionOperation,
+			OperationSummary: "Get status checks protection",
+			OperationID:      "repos/get-status-checks-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetStatusChecksProtectionParams
+			Response = ReposGetStatusChecksProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetStatusChecksProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetStatusChecksProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetStatusChecksProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetStatusChecksProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetTeamsWithAccessToProtectedBranchRequest handles repos/get-teams-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the teams who have push access to this branch. The list includes child teams.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetTeamsWithAccessToProtectedBranchRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetTeamsWithAccessToProtectedBranchOperation,
+			ID:   "repos/get-teams-with-access-to-protected-branch",
+		}
+	)
+	params, err := decodeReposGetTeamsWithAccessToProtectedBranchParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetTeamsWithAccessToProtectedBranchRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetTeamsWithAccessToProtectedBranchOperation,
+			OperationSummary: "Get teams with access to the protected branch",
+			OperationID:      "repos/get-teams-with-access-to-protected-branch",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetTeamsWithAccessToProtectedBranchParams
+			Response = ReposGetTeamsWithAccessToProtectedBranchRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetTeamsWithAccessToProtectedBranchParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetTeamsWithAccessToProtectedBranch(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetTeamsWithAccessToProtectedBranch(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetTeamsWithAccessToProtectedBranchResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetUsersWithAccessToProtectedBranchRequest handles repos/get-users-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the people who have push access to this branch.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposGetUsersWithAccessToProtectedBranchRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetUsersWithAccessToProtectedBranchOperation,
+			ID:   "repos/get-users-with-access-to-protected-branch",
+		}
+	)
+	params, err := decodeReposGetUsersWithAccessToProtectedBranchParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetUsersWithAccessToProtectedBranchRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetUsersWithAccessToProtectedBranchOperation,
+			OperationSummary: "Get users with access to the protected branch",
+			OperationID:      "repos/get-users-with-access-to-protected-branch",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetUsersWithAccessToProtectedBranchParams
+			Response = ReposGetUsersWithAccessToProtectedBranchRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetUsersWithAccessToProtectedBranchParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetUsersWithAccessToProtectedBranch(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetUsersWithAccessToProtectedBranch(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetUsersWithAccessToProtectedBranchResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -23823,6 +26397,122 @@ func (s *Server) handleReposMergeRequest(args [2]string, argsEscaped bool, w htt
 	}
 }
 
+// handleReposRemoveAppAccessRestrictionsRequest handles repos/remove-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of an app to push to this branch. Only GitHub Apps that are installed on the
+// repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposRemoveAppAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposRemoveAppAccessRestrictionsOperation,
+			ID:   "repos/remove-app-access-restrictions",
+		}
+	)
+	params, err := decodeReposRemoveAppAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposRemoveAppAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposRemoveAppAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposRemoveAppAccessRestrictionsOperation,
+			OperationSummary: "Remove app access restrictions",
+			OperationID:      "repos/remove-app-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposRemoveAppAccessRestrictionsParams
+			Response = ReposRemoveAppAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposRemoveAppAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposRemoveAppAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposRemoveAppAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposRemoveAppAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposRemoveCollaboratorRequest handles repos/remove-collaborator operation.
 //
 // Removes a collaborator from a repository.
@@ -23939,6 +26629,448 @@ func (s *Server) handleReposRemoveCollaboratorRequest(args [3]string, argsEscape
 	}
 
 	if err := encodeReposRemoveCollaboratorResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposRemoveStatusCheckContextsRequest handles repos/remove-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposRemoveStatusCheckContextsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposRemoveStatusCheckContextsOperation,
+			ID:   "repos/remove-status-check-contexts",
+		}
+	)
+	params, err := decodeReposRemoveStatusCheckContextsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposRemoveStatusCheckContextsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposRemoveStatusCheckContextsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposRemoveStatusCheckContextsOperation,
+			OperationSummary: "Remove status check contexts",
+			OperationID:      "repos/remove-status-check-contexts",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposRemoveStatusCheckContextsParams
+			Response = ReposRemoveStatusCheckContextsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposRemoveStatusCheckContextsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposRemoveStatusCheckContexts(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposRemoveStatusCheckContexts(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposRemoveStatusCheckContextsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposRemoveStatusCheckProtectionRequest handles repos/remove-status-check-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposRemoveStatusCheckProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposRemoveStatusCheckProtectionOperation,
+			ID:   "repos/remove-status-check-protection",
+		}
+	)
+	params, err := decodeReposRemoveStatusCheckProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposRemoveStatusCheckProtectionNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposRemoveStatusCheckProtectionOperation,
+			OperationSummary: "Remove status check protection",
+			OperationID:      "repos/remove-status-check-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposRemoveStatusCheckProtectionParams
+			Response = *ReposRemoveStatusCheckProtectionNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposRemoveStatusCheckProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReposRemoveStatusCheckProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReposRemoveStatusCheckProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposRemoveStatusCheckProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposRemoveTeamAccessRestrictionsRequest handles repos/remove-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of a team to push to this branch. You can also remove push access for child
+// teams.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposRemoveTeamAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposRemoveTeamAccessRestrictionsOperation,
+			ID:   "repos/remove-team-access-restrictions",
+		}
+	)
+	params, err := decodeReposRemoveTeamAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposRemoveTeamAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposRemoveTeamAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposRemoveTeamAccessRestrictionsOperation,
+			OperationSummary: "Remove team access restrictions",
+			OperationID:      "repos/remove-team-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposRemoveTeamAccessRestrictionsParams
+			Response = ReposRemoveTeamAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposRemoveTeamAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposRemoveTeamAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposRemoveTeamAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposRemoveTeamAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposRemoveUserAccessRestrictionsRequest handles repos/remove-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of a user to push to this branch.
+//
+//	Type    | Description
+//	--------+------------------------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames of the people who should no longer have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposRemoveUserAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposRemoveUserAccessRestrictionsOperation,
+			ID:   "repos/remove-user-access-restrictions",
+		}
+	)
+	params, err := decodeReposRemoveUserAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposRemoveUserAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposRemoveUserAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposRemoveUserAccessRestrictionsOperation,
+			OperationSummary: "Remove user access restrictions",
+			OperationID:      "repos/remove-user-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposRemoveUserAccessRestrictionsParams
+			Response = ReposRemoveUserAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposRemoveUserAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposRemoveUserAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposRemoveUserAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposRemoveUserAccessRestrictionsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -24169,6 +27301,570 @@ func (s *Server) handleReposReplaceAllTopicsRequest(args [2]string, argsEscaped 
 	}
 }
 
+// handleReposSetAdminBranchProtectionRequest handles repos/set-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Adding admin enforcement requires admin or owner permissions to the repository and branch protection
+// to be enabled.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposSetAdminBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposSetAdminBranchProtectionOperation,
+			ID:   "repos/set-admin-branch-protection",
+		}
+	)
+	params, err := decodeReposSetAdminBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ProtectedBranchAdminEnforced
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposSetAdminBranchProtectionOperation,
+			OperationSummary: "Set admin branch protection",
+			OperationID:      "repos/set-admin-branch-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposSetAdminBranchProtectionParams
+			Response = *ProtectedBranchAdminEnforced
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposSetAdminBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposSetAdminBranchProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposSetAdminBranchProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposSetAdminBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposSetAppAccessRestrictionsRequest handles repos/set-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of apps that have push access to this branch. This removes all apps that
+// previously had push access and grants push access to the new list of apps. Only GitHub Apps that are
+// installed on the repository and that have been granted write access to the repository contents can
+// be added as authorized actors on a protected branch.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposSetAppAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposSetAppAccessRestrictionsOperation,
+			ID:   "repos/set-app-access-restrictions",
+		}
+	)
+	params, err := decodeReposSetAppAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposSetAppAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposSetAppAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposSetAppAccessRestrictionsOperation,
+			OperationSummary: "Set app access restrictions",
+			OperationID:      "repos/set-app-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposSetAppAccessRestrictionsParams
+			Response = ReposSetAppAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposSetAppAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposSetAppAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposSetAppAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposSetAppAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposSetStatusCheckContextsRequest handles repos/set-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposSetStatusCheckContextsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposSetStatusCheckContextsOperation,
+			ID:   "repos/set-status-check-contexts",
+		}
+	)
+	params, err := decodeReposSetStatusCheckContextsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposSetStatusCheckContextsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposSetStatusCheckContextsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposSetStatusCheckContextsOperation,
+			OperationSummary: "Set status check contexts",
+			OperationID:      "repos/set-status-check-contexts",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposSetStatusCheckContextsParams
+			Response = ReposSetStatusCheckContextsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposSetStatusCheckContextsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposSetStatusCheckContexts(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposSetStatusCheckContexts(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposSetStatusCheckContextsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposSetTeamAccessRestrictionsRequest handles repos/set-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of teams that have push access to this branch. This removes all teams that
+// previously had push access and grants push access to the new list of teams. Team restrictions
+// include child teams.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposSetTeamAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposSetTeamAccessRestrictionsOperation,
+			ID:   "repos/set-team-access-restrictions",
+		}
+	)
+	params, err := decodeReposSetTeamAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposSetTeamAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposSetTeamAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposSetTeamAccessRestrictionsOperation,
+			OperationSummary: "Set team access restrictions",
+			OperationID:      "repos/set-team-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposSetTeamAccessRestrictionsParams
+			Response = ReposSetTeamAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposSetTeamAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposSetTeamAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposSetTeamAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposSetTeamAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposSetUserAccessRestrictionsRequest handles repos/set-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of people that have push access to this branch. This removes all people that
+// previously had push access and grants push access to the new list of people.
+//
+//	Type    | Description
+//	--------+--------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposSetUserAccessRestrictionsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposSetUserAccessRestrictionsOperation,
+			ID:   "repos/set-user-access-restrictions",
+		}
+	)
+	params, err := decodeReposSetUserAccessRestrictionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposSetUserAccessRestrictionsRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposSetUserAccessRestrictionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposSetUserAccessRestrictionsOperation,
+			OperationSummary: "Set user access restrictions",
+			OperationID:      "repos/set-user-access-restrictions",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposSetUserAccessRestrictionsParams
+			Response = ReposSetUserAccessRestrictionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposSetUserAccessRestrictionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposSetUserAccessRestrictions(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposSetUserAccessRestrictions(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposSetUserAccessRestrictionsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposUpdateRequest handles repos/update operation.
 //
 // Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.
@@ -24266,6 +27962,124 @@ func (s *Server) handleReposUpdateRequest(args [2]string, argsEscaped bool, w ht
 	}
 
 	if err := encodeReposUpdateResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUpdateBranchProtectionRequest handles repos/update-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Protecting a branch requires admin or owner permissions to the repository.
+//
+//	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+//
+//	[!NOTE] The list of users, apps, and teams in total is limited to 100 items.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposUpdateBranchProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdateBranchProtectionOperation,
+			ID:   "repos/update-branch-protection",
+		}
+	)
+	params, err := decodeReposUpdateBranchProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdateBranchProtectionRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposUpdateBranchProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdateBranchProtectionOperation,
+			OperationSummary: "Update branch protection",
+			OperationID:      "repos/update-branch-protection",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposUpdateBranchProtectionReq
+			Params   = ReposUpdateBranchProtectionParams
+			Response = ReposUpdateBranchProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdateBranchProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdateBranchProtection(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdateBranchProtection(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdateBranchProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -24373,6 +28187,238 @@ func (s *Server) handleReposUpdateInvitationRequest(args [3]string, argsEscaped 
 	}
 
 	if err := encodeReposUpdateInvitationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUpdatePullRequestReviewProtectionRequest handles repos/update-pull-request-review-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Updating pull request review enforcement requires admin or owner permissions to the repository and
+// branch protection to be enabled.
+//
+//	[!NOTE] Passing new arrays of `users` and `teams` replaces their previous values.
+//
+// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposUpdatePullRequestReviewProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdatePullRequestReviewProtectionOperation,
+			ID:   "repos/update-pull-request-review-protection",
+		}
+	)
+	params, err := decodeReposUpdatePullRequestReviewProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdatePullRequestReviewProtectionRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposUpdatePullRequestReviewProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdatePullRequestReviewProtectionOperation,
+			OperationSummary: "Update pull request review protection",
+			OperationID:      "repos/update-pull-request-review-protection",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptReposUpdatePullRequestReviewProtectionReq
+			Params   = ReposUpdatePullRequestReviewProtectionParams
+			Response = ReposUpdatePullRequestReviewProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdatePullRequestReviewProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdatePullRequestReviewProtection(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdatePullRequestReviewProtection(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdatePullRequestReviewProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUpdateStatusCheckProtectionRequest handles repos/update-status-check-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Updating required status checks requires admin or owner permissions to the repository and branch
+// protection to be enabled.
+//
+// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposUpdateStatusCheckProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdateStatusCheckProtectionOperation,
+			ID:   "repos/update-status-check-protection",
+		}
+	)
+	params, err := decodeReposUpdateStatusCheckProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdateStatusCheckProtectionRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposUpdateStatusCheckProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdateStatusCheckProtectionOperation,
+			OperationSummary: "Update status check protection",
+			OperationID:      "repos/update-status-check-protection",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptReposUpdateStatusCheckProtectionReq
+			Params   = ReposUpdateStatusCheckProtectionParams
+			Response = ReposUpdateStatusCheckProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdateStatusCheckProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdateStatusCheckProtection(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdateStatusCheckProtection(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdateStatusCheckProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

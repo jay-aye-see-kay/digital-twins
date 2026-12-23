@@ -39,9 +39,32 @@ func TestMatches(t *testing.T) {
 		{faultdomain.Rule{Operation: "Q"}, faultdomain.Request{Method: http.MethodPost, Path: "/graphql"}, false},
 		{faultdomain.Rule{Operation: "Q"}, faultdomain.Request{Method: http.MethodGet, Path: "/graphql", Operation: "Q"}, false},
 		{faultdomain.Rule{Operation: "Q"}, faultdomain.Request{Method: http.MethodPost, Path: "/user", Operation: "Q"}, false},
+		{faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{}}, get("/"), false},
 	} {
 		if got := tc.rule.Matches(tc.req); got != tc.want {
 			t.Errorf("%+v matches %+v: %v, want %v", tc.rule, tc.req, got, tc.want)
+		}
+	}
+}
+
+func TestMatchesDelivery(t *testing.T) {
+	t.Parallel()
+	opened := faultdomain.Delivery{Event: "pull_request", Action: "opened", App: "reviewer"}
+	for _, tc := range []struct {
+		match *faultdomain.WebhookMatch
+		d     faultdomain.Delivery
+		want  bool
+	}{
+		{nil, opened, false},
+		{&faultdomain.WebhookMatch{}, opened, true},
+		{&faultdomain.WebhookMatch{Event: "pull_request", Action: "opened", App: "Reviewer"}, opened, true},
+		{&faultdomain.WebhookMatch{Event: "pull_request_review"}, opened, false},
+		{&faultdomain.WebhookMatch{Action: "closed"}, opened, false},
+		{&faultdomain.WebhookMatch{App: "other"}, opened, false},
+		{&faultdomain.WebhookMatch{Action: "opened"}, faultdomain.Delivery{Event: "push", App: "reviewer"}, false},
+	} {
+		if got := (faultdomain.Rule{Webhook: tc.match}).MatchesDelivery(tc.d); got != tc.want {
+			t.Errorf("%+v matches %+v: %v, want %v", tc.match, tc.d, got, tc.want)
 		}
 	}
 }
@@ -73,11 +96,12 @@ func TestInWindow(t *testing.T) {
 	}
 }
 
+func ev(actor string, p eventlog.Payload) eventlog.Event {
+	return eventlog.Event{Seq: 1, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Actor: actor, Payload: p}
+}
+
 func TestCheck(t *testing.T) {
 	t.Parallel()
-	ev := func(actor string, p eventlog.Payload) eventlog.Event {
-		return eventlog.Event{Seq: 1, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Actor: actor, Payload: p}
-	}
 	d := faultdomain.New()
 	ok := faultdomain.FaultScripted{Path: "/user", Effect: faultdomain.Timeout}
 	if err := d.Check(ev("twin", ok)); err != nil {
@@ -108,6 +132,46 @@ func TestCheck(t *testing.T) {
 		"negative retry":      {Path: "/user", RetryAfter: &neg, Effect: faultdomain.SecondaryRateLimit},
 		"reset on secondary":  {Path: "/user", ResetAfter: &zero, Effect: faultdomain.SecondaryRateLimit},
 		"** not last":         {Path: "/**/user", Effect: faultdomain.Timeout},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestCheckWebhookRules: each rule of deliveries, and that neither kind of rule
+// takes what is the other's.
+func TestCheckWebhookRules(t *testing.T) {
+	t.Parallel()
+	d, zero := faultdomain.New(), 0
+	every, pulls := &faultdomain.WebhookMatch{}, &faultdomain.WebhookMatch{Event: "pull_request", Action: "opened", App: "reviewer"}
+	for _, r := range []faultdomain.Rule{
+		{Webhook: every, Effect: faultdomain.Drop},
+		{Webhook: pulls, Effect: faultdomain.Delay, Seconds: faultdomain.MaxDeliveryDelay},
+		{Webhook: pulls, Effect: faultdomain.Reorder, After: 1},
+		{Webhook: every, Effect: faultdomain.Duplicate},
+		{Webhook: every, Effect: faultdomain.DeliveryTimeout},
+		{Webhook: every, Effect: faultdomain.ConnectionFailed},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+			t.Errorf("%s: %v", r.Effect, err)
+		}
+	}
+	for name, r := range map[string]faultdomain.Rule{
+		"webhook and path":           {Webhook: every, Path: "/user", Effect: faultdomain.Drop},
+		"webhook and operation":      {Webhook: every, Operation: "Q", Effect: faultdomain.Drop},
+		"a call's effect on webhook": {Webhook: every, Effect: faultdomain.Timeout},
+		"a webhook's effect on path": {Path: "/user", Effect: faultdomain.Drop},
+		"no effect on webhook":       {Webhook: every},
+		"an event there isn't":       {Webhook: &faultdomain.WebhookMatch{Event: "pull_requests"}, Effect: faultdomain.Drop},
+		"webhook with a method":      {Webhook: every, Method: http.MethodPost, Effect: faultdomain.Drop},
+		"webhook with a status":      {Webhook: every, Status: 504, Effect: faultdomain.DeliveryTimeout},
+		"webhook negative after":     {Webhook: every, After: -1, Effect: faultdomain.Drop},
+		"webhook zero times":         {Webhook: every, Times: &zero, Effect: faultdomain.Drop},
+		"delay without seconds":      {Webhook: every, Effect: faultdomain.Delay},
+		"delay too long":             {Webhook: every, Effect: faultdomain.Delay, Seconds: faultdomain.MaxDeliveryDelay + 1},
+		"seconds of a drop":          {Webhook: every, Effect: faultdomain.Drop, Seconds: 1},
+		"seconds of a call's":        {Path: "/user", Effect: faultdomain.Timeout, Seconds: 1},
 	} {
 		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)

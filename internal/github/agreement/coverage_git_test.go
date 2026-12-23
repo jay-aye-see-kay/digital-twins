@@ -15,6 +15,22 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/download-zipball-archive", "as repos/download-tarball-archive, a zip; tested by TestContentsReads in internal/github/rest"},
 	// card 109
 	{"repos/list-branches-for-head-commit", "the branches whose tip is a commit: GraphQL has no such list (Commit.associatedPullRequests is pull requests); tested by TestCommitReads and TestBranchReads in internal/github/rest"},
+	// card 167
+	{"repos/get-branch-protection", "an admin's read of the branch's rule, whose settings no branch list shows; TestProtectionRESTWritesReadBackAcrossAPIs compares it with Ref.branchProtectionRule and Ref.refUpdateRule"},
+	{"repos/get-pull-request-review-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	{"repos/get-status-checks-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	{"repos/get-all-status-check-contexts", "a part of repos/get-status-checks-protection; the same test compares the two"},
+	// card 169
+	{"repos/get-admin-branch-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	// card 178
+	{"repos/codeowners-errors", "the CODEOWNERS file's errors: GraphQL's Repository.codeowners isn't served; tested by TestConsumerRoutesReviewsToOwners in internal/server"},
+	// card 174
+	{"repos/get-commit-signature-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	// card 175
+	{"repos/get-access-restrictions", "a part of repos/get-branch-protection; the same test compares the two"},
+	{"repos/get-users-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
+	{"repos/get-teams-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
+	{"repos/get-apps-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 }
 
 // gitGQLUnmatched are the git domain's lines of gqlUnmatched

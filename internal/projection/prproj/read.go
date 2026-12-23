@@ -157,14 +157,24 @@ type Pull struct {
 	// rebaseable is the test rebase's answer, nil while mergeable is
 	// hidden (mergeable.go testRebase).
 	rebaseable *bool
-	// RequiresReview says the base branch has a review rule requiring at
-	// least one approval.
+	// DecisionTurnsOn is what a Decision that isn't known turns on, else "".
+	DecisionTurnsOn prdomain.Unknown
+	// RequiresReview says the base branch's rule asks for an approval: a
+	// number of them, a code owner's or one of the last push
+	// (prdomain.Decision.Asked).
 	RequiresReview bool
 	// checksGate is the checks gate's kind on the head (gate.go: "blocked",
 	// "unstable" or ""), and behind says the base branch's checks rule is
 	// strict and the head doesn't have the base's tip (card 145).
 	checksGate string
 	behind     bool
+	// conversationsOpen says the base branch's rule holds a merge for a
+	// review thread left unresolved (card 170).
+	conversationsOpen bool
+	// baseLocked says the base branch's rule locks it, and signatures what the
+	// commits are to one that asks for verified signatures (card 174).
+	baseLocked bool
+	signatures prdomain.Signatures
 }
 
 // Mergeable says what GitHub's mergeable reads: known is false for UNKNOWN,
@@ -211,6 +221,14 @@ const (
 // twin's own answer, not GitHub's, as REST has no way to refuse one field.
 // The merge itself is refused by name (docs/app-writers.md).
 //
+// Card 170 (believed): BLOCKED too while a review thread is unresolved under a
+// rule that asks for them resolved (prdomain.ConversationsOpen).
+//
+// Card 174 (believed): BLOCKED too while the base is locked, and while a commit
+// is unsigned under a rule that asks for signatures; UNKNOWN, as for a decision,
+// where that turns on a signature the twin can't verify. A linear history
+// required changes nothing: a squash still works.
+//
 // Card 145 (believed, docs/domain-checks.md C7): BLOCKED too while a context
 // the base's checks rule requires hasn't passed on the head (missing,
 // pending or failing); then BEHIND under a strict rule while the head
@@ -226,12 +244,11 @@ func (p Pull) MergeState() string {
 		return MergeStateUnknown
 	case !ok:
 		return MergeStateDirty
-	case p.checksGate == "blocked":
+	case p.baseLocked, p.checksGate == "blocked", p.conversationsOpen, p.signatures == prdomain.SignaturesUnsigned,
+		p.RequiresReview && p.Decision != DecisionApproved && p.Decision != DecisionUnmodelled:
 		return MergeStateBlocked
-	case p.RequiresReview && p.Decision == DecisionUnmodelled:
+	case p.RequiresReview && p.Decision == DecisionUnmodelled, p.signatures == prdomain.SignaturesUnverifiable:
 		return MergeStateUnknown
-	case p.RequiresReview && p.Decision != DecisionApproved:
-		return MergeStateBlocked
 	case p.behind:
 		return MergeStateBehind
 	case p.checksGate == "unstable":
@@ -338,10 +355,11 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	i.total_comment_count, i.closed_by_id, i.last_edited_at, COALESCE(p.review_decision, ''),
 	` + shownConflicting + `,
 	` + shownMergeSHA + `, ` + shownRebaseable + `,
-	EXISTS (SELECT 1 FROM review_rules rr WHERE rr.repo_id = p.repo_id AND rr.branch = p.base_branch AND rr.required_approvals > 0),
+	p.review_asked, p.review_unknown,
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
-	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind
+	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen + `,
+	` + shownBaseLocked + `, ` + shownSignatures
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -387,9 +405,9 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.draft, &x.locked, &x.lockReason, &x.BaseBranch, &x.HeadBranch, &x.headSHA, &x.baseSHA,
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
-		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require,
+		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
-		&x.checksGate, &x.behind); err != nil {
+		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0

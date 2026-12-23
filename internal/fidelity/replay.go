@@ -58,6 +58,9 @@ type World struct {
 	// implemented" for one of them fails the replay: the table of
 	// implemented writes and the server disagree.
 	Implements func(op string) bool
+	// Refused are the steps where an implemented write answers "not
+	// implemented" for what the request asks, and why (RefusedWrites).
+	Refused map[int]string
 }
 
 // StepResult is one replayed step: how many of GitHub's values were compared
@@ -146,6 +149,7 @@ type replayer struct {
 	now        time.Time  // the twin's clock, as this replayer last set it
 	later      []feedLine // lab lines held back, in order (World.Feed)
 	implements func(op string) bool
+	refused    map[int]string // World.Refused
 }
 
 // A feedLine is one seed line held back until the clock reaches its time.
@@ -203,7 +207,7 @@ func newReplayer(world World, start time.Time) (*replayer, error) {
 	}
 	return &replayer{
 		tw: tw, srv: srv, client: client, tokens: world.Tokens, jwts: world.JWTs, minted: world.Minted,
-		now: start, later: later, implements: world.Implements,
+		now: start, later: later, implements: world.Implements, refused: world.Refused,
 	}, nil
 }
 
@@ -619,8 +623,15 @@ func (r *replayer) noDrops(ctx context.Context) error {
 }
 
 // checkImplemented fails if the twin answered "not implemented" for a write
-// operation the world says it implements.
+// operation the world says it implements, but at the steps where the world
+// says it refuses the request (World.Refused), where it fails if it didn't.
 func (r *replayer) checkImplemented(res StepResult) error {
+	if why, ok := r.refused[res.Step.N]; ok {
+		if !res.Unsupported {
+			return fmt.Errorf("%w: the twin answered a write RefusedWrites says it refuses (%s): take the step out", ErrReplay, why)
+		}
+		return nil
+	}
 	if r.implements == nil {
 		return nil
 	}

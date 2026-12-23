@@ -1,0 +1,186 @@
+package rest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+)
+
+// Webhook payloads (docs/webhooks.md#payloads): the objects REST serves, made
+// by the same code, as the App's installation reads them in 2022-11-28 (open
+// question W2), in the envelope of a webhook.
+
+// payloadBuilder makes one webhook event's own members, in GitHub's order: a
+// check_run event's is check_run. The frame around it (service.payload) adds
+// action and sender, and to an event about a repository the repository,
+// organization and installation members.
+//
+// x is a request nobody made: its viewer and credential are p.Credential's,
+// so s's representations answer as a GET with that installation's token would.
+// What the twin can't render is x.notImplemented, which withholds the
+// delivery with the reason; any other error breaks the twin.
+type payloadBuilder func(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error)
+
+// payloadBuilders are the events whose payloads are built, each in its own
+// payload_<event>.go. The comments keep the lines apart, so that two cards
+// adding theirs don't conflict.
+func payloadBuilders() map[string]payloadBuilder {
+	return map[string]payloadBuilder{
+		// installation: about the App, so without a repository.
+		"installation": installationPayload,
+		// installation_repositories: likewise.
+		"installation_repositories": installationRepositoriesPayload,
+		// ping: about the hook itself, read as the App.
+		"ping": pingPayload,
+		// pull_request: the pull request as its own GET has it.
+		"pull_request": pullRequestPayload,
+		// pull_request_review: the review, and the pull request as a list has it.
+		"pull_request_review": pullRequestReviewPayload,
+		// pull_request_review_comment: likewise.
+		"pull_request_review_comment": pullRequestReviewCommentPayload,
+		// pull_request_review_thread: likewise, with the thread's comments.
+		"pull_request_review_thread": pullRequestReviewThreadPayload,
+		// issue_comment: the comment, and its issue as the issue's GET has it.
+		"issue_comment": issueCommentPayload,
+		// check_run: the run as its own GET has it, with its suite.
+		"check_run": checkRunPayload,
+		// check_suite: the suite, without the repository it is beside.
+		"check_suite": checkSuitePayload,
+		// push: a ref, and the commits it moved over, in a shape of its own.
+		"push": pushPayload,
+		// status: the status, with its commit and the branches that have it.
+		"status": commitStatusPayload,
+		// branch_protection_rule: the rule in a shape of its own, and what an edit changed.
+		"branch_protection_rule": branchProtectionRulePayload,
+	}
+}
+
+// Payloads renders webhook payloads: the webhook.Renderer a twin is given.
+type Payloads struct{ api string }
+
+var _ webhook.Renderer = (*Payloads)(nil)
+
+// NewPayloads returns the renderer. origin is where the payloads' API URLs
+// are rooted, such as http://127.0.0.1:8080: where the consumer reaches the
+// twin, since a payload has no request to take it from.
+func NewPayloads(origin string) *Payloads {
+	return &Payloads{api: strings.TrimSuffix(origin, "/")}
+}
+
+// Render implements webhook.Renderer.
+func (r *Payloads) Render(ctx context.Context, w webhook.World, p webhook.Payload) (json.RawMessage, string, error) {
+	build, ok := payloadBuilders()[p.Event]
+	if !ok {
+		return nil, "", fmt.Errorf("%w: no payload builder for %s", ErrRepresentation, p.Event)
+	}
+	x := &exchange{
+		op: operation{id: "webhook " + p.Event}, version: Version20221128, api: r.api,
+		viewer: p.Credential.Viewer, cred: p.Credential,
+	}
+	ctx = context.WithValue(auth.WithCredential(ctx, p.Credential), exchangeKey{}, x)
+	// No writer and no random source: a payload that reached for one would be
+	// a bug, and fails as one.
+	s := &service{reader: w.Orgs, pulls: w.Pulls, clock: momentClock{p.At}}
+	o, err := s.payload(ctx, x, p, build)
+	if errors.Is(err, ErrProblem) && x.problem.status == http.StatusNotImplemented {
+		return nil, strings.TrimPrefix(x.problem.message, "not implemented: "), nil
+	}
+	if errors.Is(err, ErrProblem) {
+		return nil, "", fmt.Errorf("%w: answered %d %s", ErrRepresentation, x.problem.status, x.problem.message)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	body, err := json.Marshal(o)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %w", ErrRepresentation, err)
+	}
+	return body, "", nil
+}
+
+// payload puts an event's members in the envelope, in the order of GitHub's
+// published payloads (believed; nothing should depend on it).
+func (s *service) payload(ctx context.Context, x *exchange, p webhook.Payload, build payloadBuilder) (*obj, error) {
+	sender, err := s.payloadSender(ctx, x, p.Sender)
+	if err != nil {
+		return nil, err
+	}
+	own, err := build(ctx, s, x, p)
+	if err != nil {
+		return nil, err
+	}
+	o := newObj().setIf(p.Action != "", "action", p.Action)
+	for _, k := range own.keys {
+		o.set(k, own.vals[k])
+	}
+	if p.Repo == 0 {
+		return o.set("sender", sender), nil
+	}
+	if err := s.payloadRepo(ctx, x, p, o); err != nil {
+		return nil, err
+	}
+	o.set("sender", sender)
+	return o.set("installation", newObj().set("id", p.Installation.ID).set("node_id", ids.InstallationNode(p.Installation.ID))), nil
+}
+
+// payloadRepo sets a payload's repository, and its organisation if it is one's.
+// The repository is REST's as a list shows it, without the viewer's
+// permissions, as a payload has no viewer; a push has its own variant.
+func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payload, o *obj) error {
+	r, err := s.reader.RepoByID(ctx, x.viewer, p.Repo)
+	if err != nil {
+		return fmt.Errorf("payload repository: %w", err)
+	}
+	repo, err := s.repoObj(ctx, x, x.viewer, r)
+	if err != nil {
+		return err
+	}
+	repo.without("permissions")
+	if _, push := p.About.(webhook.AboutPush); push {
+		x.pushRepository(repo, r)
+	}
+	o.set("repository", repo)
+	if r.Owner.Kind != orgproj.KindOrganization {
+		return nil
+	}
+	repo.set("custom_properties", customProperties(r))
+	org, err := s.reader.Owner(ctx, r.Owner.Login)
+	if err != nil {
+		return fmt.Errorf("payload organization: %w", err)
+	}
+	o.set("organization", x.orgSimple(org))
+	return nil
+}
+
+// payloadSender is who caused the event. The harness causes some, and is
+// nobody on GitHub.
+func (s *service) payloadSender(ctx context.Context, x *exchange, login string) (*obj, error) {
+	read := s.reader.User
+	if strings.HasSuffix(login, orgdomain.BotSuffix) {
+		read = s.reader.Bot
+	}
+	a, err := read(ctx, login)
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return nil, x.notImplemented("a webhook whose sender is " + login + ", who has no account")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("payload sender: %w", err)
+	}
+	return x.simpleUser(a.Actor), nil
+}
+
+// momentClock is stopped at the moment of a payload's cause.
+type momentClock struct{ at time.Time }
+
+func (c momentClock) Now() time.Time          { return c.at }
+func (c momentClock) Before(t time.Time) bool { return c.at.Before(t) }

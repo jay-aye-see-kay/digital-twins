@@ -1,16 +1,18 @@
-// Package faultdomain is the event-log domain of scripted faults (card 021):
-// the harness's rules for when the twin answers a request with one of
-// GitHub's failures instead of the real answer. Its events are the twin's own,
-// not GitHub's, so only the harness ("twin") causes them.
+// Package faultdomain is the event-log domain of scripted faults (cards 021
+// and 190): the harness's rules for when the twin answers a request with one of
+// GitHub's failures instead of the real answer, and for when a webhook delivery
+// goes wrong. Its events are the twin's own, not GitHub's, so only the harness
+// ("twin") causes them.
 //
 // A rule is an event so that it goes through the one append function: a seed
 // can carry faults, GET /_twin/events saves them, and a future-dated rule
 // starts when the clock reaches it. What a rule did (how many calls it
 // matched and faulted) depends on the requests the twin receives, so it is
-// not in the log: see docs/faults.md for what replay means then.
+// not in the log: see docs/faults.md for what replay means then. A webhook
+// rule's counts follow from the log, as the deliveries it matches do.
 //
-// The rule's matching lives here too (Rule.Matches), so the shape the log
-// validates and the shape the server matches are one type.
+// The rule's matching lives here too (Rule.Matches, Rule.MatchesDelivery), so
+// the shape the log validates and the shape the twin matches are one type.
 package faultdomain
 
 import (
@@ -29,10 +31,12 @@ const (
 	TypeFaultsCleared eventlog.Type = "faults_cleared"
 )
 
-// Effect is what a fault answers instead of the real response.
+// Effect is what a fault answers instead of the real response, or what it does
+// to a webhook delivery.
 type Effect string
 
-// Effects. Each one's shape, and the source of it, is in docs/faults.md.
+// Effects on an API call. Each one's shape, and the source of it, is in
+// docs/faults.md.
 const (
 	// PrimaryRateLimit is the hourly budget run out: 403 (or 429) with
 	// X-RateLimit-Remaining 0 on REST, and on GraphQL a 200 with a
@@ -57,8 +61,39 @@ const (
 	ServiceUnavailable Effect = "service_unavailable"
 )
 
+// Effects on a webhook delivery: a webhook rule's, and no other's. They are the
+// harness's own (docs/webhooks.md#faults-and-disorder).
+const (
+	// Drop loses the delivery: it is never sent, and GitHub shows no sign of it.
+	Drop Effect = "drop"
+	// Delay makes it due Rule.Seconds later.
+	Delay Effect = "delay"
+	// Reorder has it sent just after the next delivery to the same App that the
+	// rule matches.
+	Reorder Effect = "reorder"
+	// Duplicate makes a second delivery of it, right after.
+	Duplicate Effect = "duplicate"
+	// DeliveryTimeout sends it, and records it as timed out whatever the App
+	// answers.
+	DeliveryTimeout Effect = "delivery_timeout"
+	// ConnectionFailed records it as refused by the App's machine, unsent.
+	ConnectionFailed Effect = "connection_failed"
+)
+
+func apiEffects() []Effect {
+	return []Effect{PrimaryRateLimit, SecondaryRateLimit, ContentCreationLimit, RepositoryCreationLimit, Timeout, BadGateway, ServiceUnavailable}
+}
+
+func webhookEffects() []Effect {
+	return []Effect{Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed}
+}
+
+// MaxDeliveryDelay is the longest Delay, in seconds: a week, well past the 3
+// days in which a delivery can be redelivered, so that a typo fails loudly.
+const MaxDeliveryDelay = 7 * 24 * 60 * 60
+
 // statuses lists the effect's allowed statuses, the default first, or nil
-// for an unknown effect.
+// for an unknown effect or a webhook's.
 func (e Effect) statuses() []int {
 	switch e {
 	case PrimaryRateLimit, SecondaryRateLimit:
@@ -73,6 +108,7 @@ func (e Effect) statuses() []int {
 		return []int{http.StatusBadGateway}
 	case ServiceUnavailable:
 		return []int{http.StatusServiceUnavailable}
+	case Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed:
 	}
 	return nil
 }
@@ -91,11 +127,12 @@ const (
 // Rule says which calls a fault answers, and with what.
 //
 // It matches a call by Path (with an optional Method) or by Operation, a
-// GraphQL operation name. Of the calls it matches, counted from when the rule
-// became visible, the first After pass through, and the next Times are
-// faulted (every one after, if Times is unset). So the nth call is
-// {after: n-1, times: 1}, the next N calls {times: N}, and every call from
-// the kth on {after: k-1}.
+// GraphQL operation name, or it matches webhook deliveries, by Webhook. Of the
+// calls it matches, counted from when the rule became visible, the first After
+// pass through, and the next Times are faulted (every one after, if Times is
+// unset). So the nth call is {after: n-1, times: 1}, the next N calls
+// {times: N}, and every call from the kth on {after: k-1}. Deliveries are
+// counted the same, as they are derived.
 type Rule struct {
 	// Method is an HTTP method, or empty for any.
 	Method string `json:"method,omitempty"`
@@ -107,9 +144,11 @@ type Rule struct {
 	// Operation is a GraphQL operation name (POST /graphql only), matched
 	// exactly, as GraphQL names are case-sensitive.
 	Operation string `json:"operation,omitempty"`
-	After     int    `json:"after,omitempty"`
-	Times     *int   `json:"times,omitempty"`
-	Effect    Effect `json:"effect"`
+	// Webhook matches webhook deliveries, and no call.
+	Webhook *WebhookMatch `json:"webhook,omitempty"`
+	After   int           `json:"after,omitempty"`
+	Times   *int          `json:"times,omitempty"`
+	Effect  Effect        `json:"effect"`
 	// Status overrides the effect's default status, among the ones it allows
 	// (403 or 429 for a rate limit on REST, 504 for a timeout). It is
 	// REST's: a GraphQL primary limit for a token is a 200.
@@ -120,6 +159,19 @@ type Rule struct {
 	// ResetAfter is how many seconds after now a primary limit's
 	// X-RateLimit-Reset is (DefaultResetAfter if unset).
 	ResetAfter *int `json:"reset_after,omitempty"`
+	// Seconds is how much later a delayed delivery is due.
+	Seconds int `json:"seconds,omitempty"`
+}
+
+// WebhookMatch is which webhook deliveries a rule matches: every one, but for
+// what it names.
+type WebhookMatch struct {
+	// Event is the webhook event's name, one of orgdomain.WebhookEvents.
+	Event string `json:"event,omitempty"`
+	// Action is its action.
+	Action string `json:"action,omitempty"`
+	// App is the slug of the App it goes to.
+	App string `json:"app,omitempty"`
 }
 
 // FaultScripted adds a rule. Its sequence number is the rule's ID.
@@ -184,14 +236,56 @@ func (r Rule) Validate() error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("%w: fault rule: %s", eventlog.ErrInvalid, fmt.Sprintf(format, args...))
 	}
+	given := 0
+	for _, is := range []bool{r.Path != "", r.Operation != "", r.Webhook != nil} {
+		if is {
+			given++
+		}
+	}
+	effects, of := apiEffects(), "an API call"
+	if r.Webhook != nil {
+		effects, of = webhookEffects(), "a webhook delivery"
+	}
+	switch {
+	case given != 1:
+		return bad("give exactly one of path, operation and webhook")
+	case !slices.Contains(effects, r.Effect):
+		return bad("effect %q is not one of those on %s: %v", r.Effect, of, effects)
+	case r.After < 0:
+		return bad("after must be 0 or more")
+	case r.Times != nil && *r.Times < 1:
+		return bad("times must be 1 or more, or left out for every one")
+	case r.Effect == Delay && (r.Seconds < 1 || r.Seconds > MaxDeliveryDelay):
+		return bad("a delay needs seconds, from 1 to %d", MaxDeliveryDelay)
+	case r.Effect != Delay && r.Seconds != 0:
+		return bad("seconds is a delay's")
+	case r.Webhook != nil:
+		return r.validateWebhook(bad)
+	}
+	return r.validateCall(bad)
+}
+
+// validateWebhook checks what is a webhook rule's alone. An action, or an App,
+// that there is none of isn't refused: the rule then matches nothing, which its
+// count shows.
+func (r Rule) validateWebhook(bad func(format string, args ...any) error) error {
+	event := r.Webhook.Event
+	known := slices.ContainsFunc(orgdomain.WebhookEvents(), func(e orgdomain.WebhookEvent) bool { return e.Name == event })
+	switch {
+	case event != "" && !known:
+		return bad("%q isn't a webhook event the twin sends", event)
+	case r.Method != "" || r.Status != 0 || r.RetryAfter != nil || r.ResetAfter != nil:
+		return bad("method, status, retry_after and reset_after are for API calls, not webhook deliveries")
+	}
+	return nil
+}
+
+// validateCall checks what is the rule of an API call's alone.
+func (r Rule) validateCall(bad func(format string, args ...any) error) error {
 	statuses := r.Effect.statuses()
 	switch {
-	case statuses == nil:
-		return bad("effect %q is not one of primary_rate_limit, secondary_rate_limit, content_creation_limit, repository_creation_limit, timeout, bad_gateway, service_unavailable", r.Effect)
 	case r.Effect == RepositoryCreationLimit && r.Operation == "" && r.Path != GraphQLPath:
 		return bad("repository_creation_limit is GraphQL's: give an operation, or the path %s", GraphQLPath)
-	case (r.Path == "") == (r.Operation == ""):
-		return bad("give exactly one of path and operation")
 	case r.Method != "" && !slices.Contains(methods(), r.Method):
 		return bad("method %q is not an upper-case HTTP method", r.Method)
 	case r.Operation != "" && r.Method != "" && r.Method != http.MethodPost:
@@ -200,10 +294,6 @@ func (r Rule) Validate() error {
 		return bad("path %q must start with /", r.Path)
 	case strings.ContainsAny(r.Path, "?#"):
 		return bad("path %q is matched without its query string", r.Path)
-	case r.After < 0:
-		return bad("after must be 0 or more")
-	case r.Times != nil && *r.Times < 1:
-		return bad("times must be 1 or more, or left out for every call")
 	case r.Status != 0 && !slices.Contains(statuses, r.Status):
 		return bad("%s answers %v, not %d", r.Effect, statuses, r.Status)
 	case r.RetryAfter != nil && (r.Effect != SecondaryRateLimit || *r.RetryAfter < 0):
@@ -258,6 +348,9 @@ const GraphQLPath = "/graphql"
 
 // Matches reports whether the rule matches the call.
 func (r Rule) Matches(q Request) bool {
+	if r.Webhook != nil {
+		return false
+	}
 	if r.Method != "" && r.Method != q.Method {
 		return false
 	}
@@ -265,6 +358,22 @@ func (r Rule) Matches(q Request) bool {
 		return q.Method == http.MethodPost && strings.TrimSuffix(q.Path, "/") == GraphQLPath && q.Operation == r.Operation
 	}
 	return matchPath(segments(r.Path), segments(q.Path))
+}
+
+// Delivery is what a rule matches a webhook delivery by.
+type Delivery struct {
+	// Event and Action name it; Action is empty for an event without one. App is
+	// the slug of the App it goes to.
+	Event, Action, App string
+}
+
+// MatchesDelivery reports whether the rule matches the webhook delivery.
+func (r Rule) MatchesDelivery(d Delivery) bool {
+	w := r.Webhook
+	return w != nil &&
+		(w.Event == "" || w.Event == d.Event) &&
+		(w.Action == "" || w.Action == d.Action) &&
+		(w.App == "" || strings.EqualFold(w.App, d.App))
 }
 
 // InWindow reports whether the nth call the rule matched (from 1) is one it

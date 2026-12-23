@@ -60,8 +60,9 @@ func (p ReviewStarted) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p ReviewStarted) apply(d *Domain, ev eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	pr.reviews[ev.Seq] = &review{author: ev.Actor, body: p.Body, pending: true}
+	rs := d.state(p.Repo)
+	pr := rs.prs[p.Number]
+	pr.reviews[ev.Seq] = &review{author: ev.Actor, body: p.Body, pending: true, commit: d.reviewCommit(rs, pr, p.Commit)}
 	pr.addComments(ev, ev.Seq, p.Comments)
 }
 

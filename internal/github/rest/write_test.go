@@ -161,7 +161,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 				r = f.send(op.method, "token:"+tok, params.Replace(op.path), body)
 				wantStatus(t, r, http.StatusNoContent, "")
 				return
-			case accessTokenOp:
+			case accessTokenOp, updateWebhookConfigOp, redeliverOp:
 				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
 				wantStatus(t, r, http.StatusUnauthorized, "A JSON web token could not be decoded")
 				return
@@ -192,6 +192,7 @@ func gateBodies() map[string]string {
 		"pulls/update-review-comment":           `{"body":"x"}`,                                                     // card 126
 		"pulls/update-review":                   `{"body":"x"}`,                                                     // card 126
 		"checks/create":                         `{"name":"x","head_sha":"x"}`,                                      // card 140: only the decoder must accept it
+		"repos/update-branch-protection":        noProtection,                                                       // card 167
 	}
 }
 

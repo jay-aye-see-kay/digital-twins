@@ -55,6 +55,10 @@ type AppRegistered struct {
 	// that asks for none.
 	Permissions map[string]string `json:"permissions,omitzero"`
 	Public      bool              `json:"public,omitempty"`
+	// Webhook is the App's webhook, nil for none, and Events the webhook events
+	// it subscribes to (WebhookEvents), which need one.
+	Webhook *AppWebhook `json:"webhook,omitempty"`
+	Events  []string    `json:"events,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -101,11 +105,11 @@ func (p AppRegistered) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	return nil
+	return p.checkWebhook()
 }
 
 func (p AppRegistered) apply(d *Domain, ev eventlog.Event) {
-	a := &app{slug: p.Slug, owner: p.Owner, id: ev.Seq, clientID: p.ClientID, public: p.Public}
+	a := &app{slug: p.Slug, owner: p.Owner, id: ev.Seq, clientID: p.ClientID, public: p.Public, hasWebhook: p.Webhook != nil, subscribed: slices.Clone(p.Events)}
 	if p.Permissions != nil {
 		a.permissions = maps.Clone(p.Permissions)
 	}
@@ -113,7 +117,8 @@ func (p AppRegistered) apply(d *Domain, ev eventlog.Event) {
 }
 
 // AppPermissionsChanged is the App's owner replacing the permissions it
-// asks for, from its settings. Its installations keep what they hold until an
+// asks for, from its settings, and losing the webhook events that need one
+// it no longer asks for (KeptSubscriptions). Its installations keep what they hold until an
 // owner of each accepts the new ones (AppInstallationChanged): captured, the
 // lab App changed at 12:25:48 on 2026-11-28 (org-apps 002's updated_at) and
 // its installation at 12:27:16 (org-users 023).
@@ -126,22 +131,8 @@ type AppPermissionsChanged struct {
 func (AppPermissionsChanged) EventType() eventlog.Type { return TypeAppPermissionsChanged }
 
 func (p AppPermissionsChanged) check(d *Domain, ev eventlog.Event) error {
-	a := d.apps[fold(p.App)]
-	if a == nil {
-		return fmt.Errorf("%w: App %q", eventlog.ErrReference, p.App)
-	}
-	if err := d.refuseBuiltin(p.App); err != nil {
+	if _, err := d.ownedApp(p.App, ev); err != nil {
 		return err
-	}
-	if err := d.requireUserActor(ev); err != nil {
-		return err
-	}
-	if o := d.orgs[fold(a.owner)]; o != nil {
-		if !o.isOwner(ev.Actor) {
-			return fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-		}
-	} else if fold(a.owner) != fold(ev.Actor) {
-		return fmt.Errorf("%w: %q can't change %s, %s's App", eventlog.ErrNotAllowed, ev.Actor, a.slug, a.owner)
 	}
 	if p.Permissions == nil {
 		return fmt.Errorf("%w: the App's permissions are given, an empty map for none", eventlog.ErrInvalid)
@@ -150,7 +141,43 @@ func (p AppPermissionsChanged) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p AppPermissionsChanged) apply(d *Domain, _ eventlog.Event) {
-	d.apps[fold(p.App)].permissions = maps.Clone(p.Permissions)
+	a := d.apps[fold(p.App)]
+	a.permissions = maps.Clone(p.Permissions)
+	a.subscribed = KeptSubscriptions(a.subscribed, a.permissions)
+}
+
+// registeredApp is the App with the slug, which a world registered: not one of
+// GitHub's own.
+func (d *Domain) registeredApp(slug string) (*app, error) {
+	a := d.apps[fold(slug)]
+	if a == nil {
+		return nil, fmt.Errorf("%w: App %q", eventlog.ErrReference, slug)
+	}
+	if err := d.refuseBuiltin(slug); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// ownedApp is the registered App with the slug, when the event's actor may
+// change its settings: the user who owns it, or an owner of the organisation
+// that does.
+func (d *Domain) ownedApp(slug string, ev eventlog.Event) (*app, error) {
+	a, err := d.registeredApp(slug)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.requireUserActor(ev); err != nil {
+		return nil, err
+	}
+	if o := d.orgs[fold(a.owner)]; o != nil {
+		if !o.isOwner(ev.Actor) {
+			return nil, fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
+		}
+	} else if fold(a.owner) != fold(ev.Actor) {
+		return nil, fmt.Errorf("%w: %q can't change %s, %s's App", eventlog.ErrNotAllowed, ev.Actor, a.slug, a.owner)
+	}
+	return a, nil
 }
 
 // appByClientID is the App with the client ID, or nil.

@@ -46,7 +46,9 @@ func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r or
 
 // branchProtection summarizes the branch's rule on the branch endpoints.
 // Without a checks rule the level is off (git-rest 253 and 298). With
-// checks it is non_admins, reflecting the model's admin bypass (believed).
+// checks it is non_admins, or everyone when the rule includes admins
+// (believed, from GitHub's earlier docs of the field: off, non_admins,
+// everyone).
 // This summary schema has no strict field.
 func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.Branches, name string) (*obj, error) {
 	protected := b.Protected[name]
@@ -61,6 +63,9 @@ func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.
 	level := "off"
 	if rule.Checks {
 		level = "non_admins"
+		if rule.EnforceAdmins {
+			level = "everyone"
+		}
 	}
 	checks := make([]*obj, 0, len(rule.Required))
 	for _, c := range rule.Required {
@@ -204,9 +209,9 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 // ReposRenameBranch is POST /repos/{owner}/{repo}/branches/{branch}/rename:
 // 201 with the branch under its new name. Captured: without push a 403, a
 // branch that isn't there a 404. A taken or invalid new name has no capture.
-// The default branch, review rules and the open pull requests based on or
-// from the branch move with it (card 135, believed); the default branch
-// renamed without admin has no capture of GitHub's answer.
+// The default branch, the branch's exact-name protection rule and the open pull requests based on or
+// from the branch move with it (card 135, believed); the default or a
+// protected branch renamed without admin has no capture of GitHub's answer.
 func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -217,9 +222,11 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
-		cases: []refusalCase{{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
+		cases: append(x.protectedMerge("renaming a branch to a name"), refusalCase{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
-		}}},
+		}}, refusalCase{err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
+			return x.notImplemented("GitHub's answer to renaming a protected branch without admin")
+		}}),
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
 		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
 		exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },
@@ -239,7 +246,7 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 // commit and its Location. Captured: a head already in the base is a 204
 // with nothing made, a head that isn't there a 404, without write a 403
 // that asks for admin, and a conflict a 409. A missing base's message is
-// believed.
+// believed. A merge the base's rule refuses is refused by name.
 func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -252,13 +259,12 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 	failed := func(err error, status int, msg string) refusalCase {
 		return refusalCase{err: err, answer: func() error { return x.fail(status, msg) }}
 	}
-	cases := []refusalCase{
-		{err: prdomain.ErrRefUnmodelled, answer: func() error { return x.notImplemented("a merge into a protected branch") }},
-		{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
+	cases := append(x.protectedMerge("a merge into a branch"),
+		refusalCase{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
 		failed(prdomain.ErrBaseMissing, http.StatusNotFound, msgBaseMissing),
 		failed(prdomain.ErrHeadMissing, http.StatusNotFound, msgHeadMissing),
 		failed(prdomain.ErrBranchConflict, http.StatusConflict, msgMergeConflict),
-	}
+	)
 	err = s.command(x, v, prdomain.BranchesMerged{Repo: r.FullName(), Base: req.Base, Head: req.Head, CommitMessage: req.CommitMessage.Value}, refusals{
 		cases:      cases,
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },

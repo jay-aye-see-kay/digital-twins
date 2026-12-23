@@ -24,6 +24,11 @@ const (
 	getBySlugOp             = "apps/get-by-slug"
 	revokeTokenOp           = "apps/revoke-installation-access-token" //nolint:gosec // G101: an operation ID, not a credential
 	listInstallationReposOp = "apps/list-repos-accessible-to-installation"
+	getWebhookConfigOp      = "apps/get-webhook-config-for-app"
+	updateWebhookConfigOp   = "apps/update-webhook-config-for-app"
+	listDeliveriesOp        = "apps/list-webhook-deliveries"
+	getDeliveryOp           = "apps/get-webhook-delivery"
+	redeliverOp             = "apps/redeliver-webhook-delivery"
 )
 
 // jwtOp reports whether an operation takes only an App's JWT ("You must use
@@ -31,7 +36,8 @@ const (
 // installation lookups: org-users).
 func jwtOp(id string) bool {
 	switch id {
-	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp:
+	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp,
+		getWebhookConfigOp, updateWebhookConfigOp, listDeliveriesOp, getDeliveryOp, redeliverOp:
 		return true
 	}
 	return false
@@ -78,7 +84,7 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 // repository it doesn't reach (another account's than its installation's,
 // or outside the repositories it was narrowed to: orgproj.Grant.Reaches) is
 // a 404, as one it can't see, and a write to a public one the 403. A
-// conversation write (conversationWrite) also needs the repository to be one
+// conversation write (conversationWrite) or a merge (mergeWrite) also needs the repository to be one
 // a selected installation covers (orgproj.Reader.GrantCovers), and an App
 // REST can serve: commandEvent refuses one it can't, once the operation's own
 // checks have passed. It reports whether it answered.
@@ -103,7 +109,7 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	// reach is not found, which the operation answers as its own 404.
 	repo, err := h.reader.Repo(r.Context(), x.viewer, owner+"/"+name)
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
-	if reaches && conversationWrite(x.op.id) {
+	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id)) {
 		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
 			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
 			return true
@@ -153,6 +159,17 @@ func conversationWrite(op string) bool {
 	case opIssuesCreateComment, opIssuesUpdateComment, opIssuesDeleteComment,
 		opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview, opPullsDismissReview, opPullsDeletePendingReview,
 		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment:
+		return true
+	}
+	return false
+}
+
+// mergeWrite says an operation merges a pull request or updates its branch
+// (docs/app-writers.md#merges), which an App may do only where it is
+// installed, as a conversationWrite.
+func mergeWrite(op string) bool {
+	switch op {
+	case opPullsMerge, opPullsMergeAsync, opPullsUpdateBranch:
 		return true
 	}
 	return false

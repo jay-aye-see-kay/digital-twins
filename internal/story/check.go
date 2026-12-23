@@ -77,7 +77,7 @@ func (c *CheckRunRef) update(p prdomain.CheckRunUpdated) {
 		return
 	}
 	if c.id == 0 {
-		c.repo.w.failf("CheckRun.Reports: the run %q isn't created yet", c.created.Name)
+		c.repo.w.failf("CheckRun update: the run %q isn't created yet", c.created.Name)
 		return
 	}
 	p.Repo, p.Run = c.repo.name, c.id
@@ -117,6 +117,13 @@ func (c *CheckRunRef) Completes(conclusion prdomain.CheckConclusion, output *prd
 // App adds more than 50.
 func (c *CheckRunRef) Reports(output prdomain.CheckOutput) *CheckRunRef {
 	c.update(prdomain.CheckRunUpdated{Output: &output})
+	return c
+}
+
+// Offers gives the run a button, in place of any it had: RequestAction presses
+// it by its identifier.
+func (c *CheckRunRef) Offers(label, description, identifier string) *CheckRunRef {
+	c.update(prdomain.CheckRunUpdated{Actions: []prdomain.CheckAction{{Label: label, Description: description, Identifier: identifier}}})
 	return c
 }
 
@@ -163,6 +170,14 @@ func (r *RepoRef) RerequestSuite(id int64) *RepoRef {
 func (r *RepoRef) RerequestRun(id int64) *RepoRef {
 	r.w.settle()
 	r.w.emit(r.actor, prdomain.CheckRunRerequested{Repo: r.name, Run: id})
+	return r
+}
+
+// RequestAction has the repository reference's actor, a user with write, press
+// the button of a completed check run that has the identifier.
+func (r *RepoRef) RequestAction(run int64, identifier string) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.CheckRunActionRequested{Repo: r.name, Run: run, Identifier: identifier})
 	return r
 }
 

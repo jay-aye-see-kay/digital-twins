@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -34,6 +35,16 @@ func (pr pullRequestResolver) mergeBranches(ctx context.Context, k pullStanding)
 		return prproj.Branches{}, fmt.Errorf("twin: the repository's branches: %w", err)
 	}
 	return br, nil
+}
+
+// mayMerge is whether the viewer gets as far as the merge mutation's own rules:
+// for a person, signed in; for an App, past its gate and guards. The error is
+// theirs where the write isn't modelled.
+func (pr pullRequestResolver) mayMerge(ctx context.Context, k pullStanding, mutation string) (bool, error) {
+	if isBot(k.v) {
+		return pr.r.appMayWrite(ctx, mutation, k.p, false)
+	}
+	return k.SignedIn, k.gate(ctx)
 }
 
 // headGone says the pull request's head branch was deleted or isn't there.
@@ -73,7 +84,8 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	if err != nil {
 		return "", "", err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opMergePullRequest)
+	if err != nil {
 		return "", "", err
 	}
 	p := k.p
@@ -81,7 +93,7 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	switch {
 	case method == gitmodel.Rebase:
 		return "", "", viewerNI(ctx, "for REBASE")
-	case !k.SignedIn || !k.write():
+	case !may || !k.write():
 		return "", "", viewerNI(ctx, "for a viewer who can't merge it")
 	case p.State != prdomain.Open:
 		return "", "", viewerNI(ctx, "on a pull request that isn't open")
@@ -109,20 +121,26 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 // without a login, in an archived repository, without write (no push to
 // the head), on a pull request that isn't open, when the head branch is
 // gone and when the head already has the base's tip (prdomain.ErrNothingToMerge);
-// true when PlanBranchMerge makes the merge. Not implemented where the
+// true when PlanBranchMerge makes the merge. An App also needs the mutation's
+// grants (pullwrite.AppPushesHead). Not implemented where the
 // mutation is: a head in a fork, a base branch that is gone, a merge that
-// conflicts, and a head branch under a review rule.
+// conflicts, and a head branch whose rule refuses the update.
 func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
 		return false, err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opUpdatePullRequestBranch)
+	if err != nil {
 		return false, err
 	}
 	p := k.p
+	pushes, err := pullwrite.AppPushesHead(ctx, pr.r.reader, auth.CredentialFrom(ctx).Installation, p)
+	if err != nil {
+		return false, fmt.Errorf("twin: %w", err)
+	}
 	switch {
-	case !k.writable() || !k.write() || p.State != prdomain.Open:
+	case !may || !pushes || k.Archived || !k.write() || p.State != prdomain.Open:
 		return false, nil
 	case p.IsCrossRepository:
 		return false, viewerNI(ctx, "for a head branch in a fork")
@@ -137,7 +155,7 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	// Only the refusal is read: the commit's identity and date don't decide
 	// whether the merge can be made.
 	merger := gitmodel.Identity{Name: string(k.v), Email: string(k.v)}
-	_, err = prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, eventlog.Event{})
+	merged, err := prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, eventlog.Event{})
 	switch {
 	case errors.Is(err, prdomain.ErrNothingToMerge):
 		return false, nil
@@ -147,31 +165,66 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 		return false, viewerNI(ctx, "on a pull request whose base branch is gone")
 	case err != nil:
 		return false, fmt.Errorf("twin: planning the update of %s: %w", p.HeadBranch, err)
-	case br.Protected[p.HeadBranch]:
-		return false, viewerNI(ctx, "for a head branch under a review rule")
+	}
+	// Where the head branch's rule refuses it the mutation's answer isn't
+	// known (B15).
+	store := br.Store.Clone()
+	store.Add(merged)
+	switch may, err := pr.headRuleLets(ctx, k, func(r prdomain.ProtectionRule) prdomain.BranchChange {
+		return prdomain.NewCommit(r).Brings(store, p.HeadSHA, merged.SHA)
+	}); {
+	case err != nil:
+		return false, err
+	case !may:
+		return false, viewerNI(ctx, "for a head branch whose rule refuses the update")
 	}
 	return true, nil
 }
 
+// maySetHead is whether the head branch's rule lets the viewer put a commit
+// made now on it.
+func (pr pullRequestResolver) maySetHead(ctx context.Context, k pullStanding) (bool, error) {
+	return pr.headRuleLets(ctx, k, prdomain.NewCommit)
+}
+
+// headRuleLets is whether the head branch's rule lets the viewer make a
+// change to it (prdomain.Violations). Not implemented where whether they get
+// past the rule isn't known.
+func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, change func(prdomain.ProtectionRule) prdomain.BranchChange) (bool, error) {
+	by, rule, on, err := pr.r.pulls.RuleFor(ctx, k.v, k.p.Repository, k.p.HeadBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", k.p.HeadBranch, err)
+	}
+	if !on {
+		return true, nil
+	}
+	held, err := prdomain.Violations(by, rule, change(rule))
+	if err != nil {
+		return false, viewerNI(ctx, "for a head branch: "+prdomain.ProtectionCase(err))
+	}
+	return len(held) == 0, nil
+}
+
 // ViewerCanMergeAsAdmin is whether mergePullRequest would bypass the base
-// branch's rule (its review part, and its checks part since card 145) for
-// the viewer: an admin (enforce_admins off, the
-// only setting the twin models, prdomain.PRMerged), outside an archived
-// repository, on an open pull request that isn't a draft, whose head branch
-// is there and doesn't conflict with its base (no one bypasses a
-// conflict). False for everyone else, and in each of those cases. Not
+// branch's rule for the viewer as an admin: one whom the rule doesn't include
+// (prdomain.WhoPasses, by a block that only admins get past, so someone on
+// the bypass list alone is not one), outside an archived repository, on an
+// open pull request that isn't a draft, whose head branch is there and doesn't
+// conflict with its base (no one bypasses a conflict). False for everyone else, and in each of those cases. Not
 // implemented on a base branch without a rule: there is nothing to bypass,
-// and whether GitHub then answers true isn't known.
+// and whether GitHub then answers true isn't known; nor, where an admin would
+// get true, for an App with administration:write, whose merge isn't either.
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
 		return false, err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opMergePullRequest)
+	if err != nil {
 		return false, err
 	}
 	p := k.p
-	if !k.writable() || !k.Perm.AtLeast(orgdomain.Admin) || p.State != prdomain.Open || p.IsDraft {
+	if !may || k.Archived || !k.Perm.AtLeast(orgdomain.Admin) || p.State != prdomain.Open || p.IsDraft {
 		return false, nil
 	}
 	br, err := pr.mergeBranches(ctx, k)
@@ -185,21 +238,33 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if !br.Protected[p.BaseBranch] {
 		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
 	}
+	by, rule, _, err := pr.r.pulls.RuleFor(ctx, k.v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
+	}
+	passes := prdomain.WhoPasses(by, rule, prdomain.BlockChecks)
+	if passes != prdomain.Skipped && passes != prdomain.AdminApp {
+		return false, nil
+	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
+	}
+	if len(conflicts) == 0 && passes == prdomain.AdminApp {
+		return false, viewerNI(ctx, "for an App with administration:write (whether it gets past a rule as an admin isn't known)")
 	}
 	return len(conflicts) == 0, nil
 }
 
 // ViewerCanEditFiles is whether the viewer may push to the head branch, as
 // createCommitOnBranch on it would take a commit (prdomain.BranchCommitted):
-// write, outside an archived repository, while the head branch is there.
+// write, outside an archived repository, while the head branch is there and
+// its rule doesn't refuse the viewer's commit (prdomain.Violations).
 // Not implemented: a head in a fork (a maintainer's push to it, which
 // maintainerCanModify allows, isn't modelled), a pull request that isn't
 // open (a commit on its branch is taken, but whether GitHub offers the edit
-// isn't known), and a head branch under a review rule for a viewer below
-// admin (the mutation isn't).
+// isn't known), and a head branch whose rule the viewer may or may not get
+// past.
 func (pr pullRequestResolver) ViewerCanEditFiles(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	return pr.canPushHead(ctx, obj)
 }
@@ -237,17 +302,15 @@ func (pr pullRequestResolver) canPushHead(ctx context.Context, obj *model.PullRe
 		return false, nil
 	case p.State != prdomain.Open:
 		return false, viewerNI(ctx, "on a pull request that isn't open")
-	case br.Protected[p.HeadBranch] && !k.Perm.AtLeast(orgdomain.Admin):
-		return false, viewerNI(ctx, "for a head branch under a review rule")
 	}
-	return true, nil
+	return pr.maySetHead(ctx, k)
 }
 
 // ViewerCanDeleteHeadRef is what deleteRef on the head branch would do:
 // false without a login, in an archived repository, without write, when the
-// branch is gone and when it is the default branch; true when it is the
-// closed or merged pull request's head_ref_deleted (RefDeletion). Not
-// implemented: a head in a fork, an open pull request's head (deleting it,
+// branch is gone, when it is the default branch and when its rule doesn't
+// allow deletions, whoever asks; true when it is the closed or merged pull
+// request's head_ref_deleted (RefDeletion). Not implemented: a head in a fork, an open pull request's head (deleting it,
 // which closes the pull request, isn't modelled), a branch another open
 // pull request heads, and a closed (not merged) pull request's head an open
 // one has as its base (the domain refuses each as unmodelled). A merged
@@ -278,7 +341,14 @@ func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *m
 	switch {
 	case headGone(br, p), p.HeadBranch == p.Repository.DefaultBranch:
 		return false, nil
-	case p.State == prdomain.Open:
+	}
+	remove := func(prdomain.ProtectionRule) prdomain.BranchChange {
+		return prdomain.BranchChange{Kind: prdomain.BranchDeletion}
+	}
+	if may, err := pr.headRuleLets(ctx, k, remove); err != nil || !may {
+		return false, err
+	}
+	if p.State == prdomain.Open {
 		return false, viewerNI(ctx, "on an open pull request (deleting its head isn't modelled)")
 	}
 	del, err := pr.r.pulls.RefDeletion(ctx, k.v, p.Repo, gitmodel.HeadsPrefix+p.HeadBranch)

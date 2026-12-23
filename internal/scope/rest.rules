@@ -2,7 +2,7 @@
 # One rule per line: MILESTONE STATUS SELECTOR [viewers=PROFILE] | REASON
 #
 #   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests,
-#              5 checks and statuses
+#              5 checks and statuses, 6 branch protection, 7 webhooks
 #   STATUS     in    covered: recorded in both API versions, implemented, scored
 #              out   not covered and not planned (plan, enterprise, not a consumer surface)
 #              later covered by a named later milestone or domain
@@ -35,13 +35,10 @@
 1 out   orgs/organization-roles         | assigning and revoking roles needs custom roles (paid plan)
 1 in    op:orgs/list-org-roles          | plan probe: custom organization roles need a paid plan; record what Free answers
 1 in    op:orgs/get-org-role            | plan probe, as list-org-roles
-1 later orgs/webhooks                   | webhooks and writes-to-the-outside-world milestone
 1 later orgs/custom-properties          | not a consumer surface until a consumer reads them; modelled with repository properties later
 1 later orgs/artifact-metadata          | packages and supply chain
 1 later orgs/attestations               | supply chain; public repositories only on Free
 1 later orgs/personal-access-tokens     | fine-grained token approval (backlog: fine-grained-tokens)
-1 later orgs/rules                      | rulesets, with branch protection
-1 later orgs/rule-suites                | rulesets, with branch protection
 1 out   orgs/api-insights               | Enterprise Cloud
 1 out   orgs/network-configurations     | Enterprise Cloud (Actions hosted compute)
 1 out   orgs/security-managers          | deprecated, and security-manager teams need paid security products
@@ -82,7 +79,6 @@
 1 out   op:apps/remove-repo-from-installation-for-authenticated-user     | needs a GitHub App user access token
 1 out   apps/marketplace                | not a consumer surface
 1 out   apps/oauth-applications         | needs an OAuth App's client secret
-1 later apps/webhooks                   | webhooks milestone
 
 # Repositories as the organisation domain's container: lifecycle, settings, the
 # list endpoints, collaborators and invitations. Their content (git data,
@@ -95,14 +91,10 @@
 1 later op:repos/*vulnerability-alerts  | security features (Dependabot)
 1 later op:repos/*private-vulnerability-reporting | security features
 1 later op:repos/*immutable-releases    | releases domain
-1 later op:repos/codeowners-errors      | branch protection and review rules
 1 later op:repos/create-dispatch-event  | Actions
 1 later op:repos/list-languages         | needs GitHub's linguist classification
 1 in    collaborators/collaborators
 1 in    collaborators/invitations
-1 later repos/webhooks                  | webhooks milestone
-1 later repos/rules                     | rulesets, with branch protection
-1 later repos/rule-suites               | rulesets, with branch protection
 1 later repos/autolinks                 | rendering of references in issue text
 1 later repos/attestations              | supply chain
 1 later repos/custom-properties         | with organisation custom properties
@@ -111,7 +103,6 @@
 
 1 in    activity/starring
 1 in    activity/watching
-1 later activity/events                 | the events feed, with webhooks
 1 later activity/notifications          | per-user inbox; needs a consumer first
 1 out   activity/feeds                  | not a consumer surface
 
@@ -177,7 +168,6 @@
 3 in    op:repos/create-using-template
 3 in    op:search/commits
 3 later op:repos/list-pull-requests-associated-with-commit | milestone 4
-3 later branches/branch-protection      | its own milestone: rules that gate merges
 3 later commits/comments                | commit comments
 
 # ---------------------------------------------------------------- milestone 4
@@ -199,13 +189,35 @@
 # ---------------------------------------------------------------- milestone 5
 # Checks and statuses (card 138, docs/domain-checks.md): commit statuses and the
 # combined status, check runs, suites and annotations. Branch protection's
-# required checks are read from the branch's rule (seeded, like review_rule_set);
+# required checks are read from the branch's rule (seeded: branch_protection_rule_created);
 # writing the rule over the API is milestone 6's.
 
 5 in    commits/statuses
 5 in    checks/runs
 5 in    checks/suites
-5 later op:repos/*status-check*         | milestone 6, branch protection: milestone 5 reads a branch rule's required checks, seeded; the API that writes them comes with the rest of protection
 5 later actions/workflows               | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
 5 later actions/workflow-runs           | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
 5 later actions/workflow-jobs           | the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
+
+# ---------------------------------------------------------------- milestone 6
+# Branch protection (card 164, docs/domain-branch-protection.md): a branch's rule
+# and each of its settings, and the CODEOWNERS file's errors. Rulesets belong to
+# the same milestone but aren't carded: this tool has no "in, carded later", so
+# they are later here until the card that scopes them moves them to in.
+
+6 in    branches/branch-protection
+6 in    op:repos/codeowners-errors
+6 later repos/rules                     | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+6 later repos/rule-suites               | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+6 later orgs/rules                      | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+6 later orgs/rule-suites                | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+
+# ---------------------------------------------------------------- milestone 7
+# Webhooks (card 180, docs/webhooks.md): an App's one webhook, and what it was
+# sent. A delivery isn't an operation, so nothing here lists the events: their
+# table is orgdomain.WebhookEvents. GraphQL has nothing for an App's webhook.
+
+7 in    apps/webhooks viewers=app
+7 later repos/webhooks                  | a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+7 later orgs/webhooks                   | an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+7 later activity/events                 | the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)

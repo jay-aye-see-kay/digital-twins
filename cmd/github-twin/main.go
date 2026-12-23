@@ -22,9 +22,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 func main() {
@@ -67,13 +69,15 @@ type options struct {
 	randomSeed uint64
 	apiURL     string
 	gitDir     string
-	version    bool
+	// hookAllow is -webhook-allow, checked by parseOptions.
+	hookAllow string
+	version   bool
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
 // (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
 // GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
-// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR)
+// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_WEBHOOK_ALLOW)
 // when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := func(name, fallback string) string {
@@ -89,8 +93,9 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.seedFile, "seed-file", env("SEED_FILE", ""), "JSONL events to load at startup (env GITHUB_TWIN_SEED_FILE)")
 	fs.StringVar(&o.clockMode, "clock", env("CLOCK", defaultClock), "clock mode: step, manual or wall (env GITHUB_TWIN_CLOCK)")
 	fs.StringVar(&o.clockStart, "clock-start", env("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, so a seed is fully visible, or "+defaultClockStart+" with no seed; start earlier to schedule the seed's later events (env GITHUB_TWIN_CLOCK_START)")
-	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached (env GITHUB_TWIN_API_URL)")
+	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
 	fs.StringVar(&o.gitDir, "git-dir", env("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
+	fs.StringVar(&o.hookAllow, "webhook-allow", env("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	step := fs.String("clock-step", env("CLOCK_STEP", defaultClockStep.String()), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties (env GITHUB_TWIN_CLOCK_STEP)")
 	seed := fs.String("random-seed", env("RANDOM_SEED", strconv.Itoa(defaultRandomSeed)), "seed of the random source, printed at startup so a run can be replayed (env GITHUB_TWIN_RANDOM_SEED)")
@@ -106,6 +111,9 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	if o.randomSeed, err = strconv.ParseUint(*seed, 10, 64); err != nil {
 		return options{}, fmt.Errorf("%w: -random-seed: %w", ErrUsage, err)
+	}
+	if _, err := webhook.ParseTargets(o.hookAllow); err != nil {
+		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
 	return o, nil
 }
@@ -182,9 +190,14 @@ func seedEnd(path string) (time.Time, error) {
 }
 
 // newTwin builds the twin from the options: the clock, the random source and
-// the seed file, if any.
-func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr)}
+// the seed file, if any. Webhook payloads have the origin of the twin, which is
+// listening on addr.
+func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
+	allow, err := webhook.ParseTargets(o.hookAllow)
+	if err != nil {
+		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+	}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), WebhookAllow: allow}
 	start := defaultStart()
 	if o.seedFile != "" {
 		var err error
@@ -198,7 +211,6 @@ func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
 		defer f.Close() //nolint:errcheck // a read-only file, closed after New has read it
 		cfg.Seed = f
 	}
-	var err error
 	if cfg.Clock, err = o.newClock(start); err != nil {
 		return nil, err
 	}
@@ -207,6 +219,22 @@ func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
 		return nil, fmt.Errorf("start the twin: %w", err)
 	}
 	return t, nil
+}
+
+// origin is where a consumer reaches the twin with no request to tell: -api-url,
+// or the address it listens on, over loopback when that is every address.
+func (o options) origin(addr net.Addr) string {
+	if o.apiURL != "" {
+		return o.apiURL
+	}
+	host, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return "http://" + addr.String()
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 // repositories is the directory git clones are written to: -git-dir, made if
@@ -235,6 +263,15 @@ func logStartup(ctx context.Context, stderr io.Writer, addr net.Addr, t *twin.Tw
 		addr, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
 }
 
+func (o options) listen(ctx context.Context) (net.Listener, error) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", o.addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen: %w", err)
+	}
+	return ln, nil
+}
+
 // run starts the twin and serves until ctx is cancelled. If ready is not nil
 // it is called with the address once the server is listening (tests use it
 // with port 0).
@@ -247,7 +284,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
 		return nil
 	}
-	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	// Listen before the twin is built: the payloads it renders as it loads its
+	// seed have the address in their URLs. Nothing is accepted until it serves.
+	ln, err := o.listen(ctx)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()                       //nolint:errcheck // for a return before Serve, which closes it itself
+	t, err := o.newTwin(stderr, ln.Addr()) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}
@@ -262,27 +306,51 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("build the server: %w", err)
 	}
 
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", o.addr)
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
 	logStartup(ctx, stderr, ln.Addr(), t)
+	errc := make(chan error, 2) // the server's and the sender's
+	stopWebhooks := keepDelivering(ctx, t, errc)
+	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ln.Addr().String())
 	}
+	return serve(ctx, ln, handler, stderr, errc)
+}
 
+// keepDelivering has a twin on a wall clock call Apps' webhooks by itself, as
+// GitHub does, until ctx ends or stop is called, which waits for the end. On
+// another clock the harness asks for each round, and nothing is started. A twin
+// that breaks ends it and is still served, to say so.
+func keepDelivering(ctx context.Context, t *twin.Twin, errc chan<- error) (stop func()) {
+	if t.ReadClock().Mode != clock.Wall {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := t.KeepDelivering(ctx); err != nil && !errors.Is(err, twin.ErrBroken) {
+			errc <- fmt.Errorf("send webhooks: %w", err)
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// serve serves on ln until ctx is cancelled, which ends every request's context
+// too, or something fails.
+func serve(ctx context.Context, ln net.Listener, handler http.Handler, stderr io.Writer, errc chan error) error {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	go func() { errc <- fmt.Errorf("serve: %w", srv.Serve(ln)) }()
 	select {
 	case err := <-errc:
-		return fmt.Errorf("serve: %w", err)
+		return err
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	err = srv.Shutdown(shutdown)
+	err := srv.Shutdown(shutdown)
 	if errors.Is(err, context.DeadlineExceeded) {
 		// net/http counts a connection that hasn't sent a request yet as busy
 		// until it is 5 s old, so a client that opened one and went away (gh

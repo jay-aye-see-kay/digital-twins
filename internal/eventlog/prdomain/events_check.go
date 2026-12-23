@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,10 +27,13 @@ const (
 	// TypeCheckRunUpdated is the App that made a run updating it
 	// (PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}).
 	TypeCheckRunUpdated eventlog.Type = "check_run_updated"
+	// TypeCheckRunActionRequested is someone pressing a button a completed run
+	// offers (CheckAction), on github.com: no API does it.
+	TypeCheckRunActionRequested eventlog.Type = "check_run_action_requested"
 )
 
 func checkPayloads() []eventlog.Payload {
-	return []eventlog.Payload{CheckRunCreated{}, CheckRunUpdated{}}
+	return []eventlog.Payload{CheckRunCreated{}, CheckRunUpdated{}, CheckRunActionRequested{}}
 }
 
 // CheckStatus is a check run's status.
@@ -133,6 +137,10 @@ var (
 	// ErrCheckTooManyAnnotations is more than MaxAnnotationsPerRequest in
 	// one event. It wraps eventlog.ErrInvalid.
 	ErrCheckTooManyAnnotations = fmt.Errorf("%w: more than %d annotations in one request", eventlog.ErrInvalid, MaxAnnotationsPerRequest)
+	// ErrCheckNoAction is a button pressed that isn't there: the run has no
+	// action with the identifier, or hasn't completed ("The button appears after
+	// the check run completes"). It wraps eventlog.ErrInvalid.
+	ErrCheckNoAction = fmt.Errorf("%w: the check run shows no such action", eventlog.ErrInvalid)
 	// ErrCheckUnmodelled is a check run write whose answer no capture or
 	// document settles, refused by name rather than guessed: an Actions-only
 	// status, a suite's 1001st run of a name, reopening a completed run,
@@ -176,8 +184,8 @@ type CheckOutput struct {
 	Images      []CheckImage      `json:"images,omitempty"`
 }
 
-// CheckAction is a requested action: a button the App offers. Kept for the
-// webhooks milestone; nothing reads it.
+// CheckAction is a requested action: a button the App offers, on github.com
+// alone. No API reads a run's actions back; CheckRunActionRequested presses one.
 type CheckAction struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
@@ -237,6 +245,19 @@ type CheckRunUpdated struct {
 // EventType implements eventlog.Payload.
 func (CheckRunUpdated) EventType() eventlog.Type { return TypeCheckRunUpdated }
 
+// CheckRunActionRequested is a user with write pressing a button of a completed
+// check run, by the identifier its App gave it. It changes nothing: the App is
+// told by its webhook (docs/webhooks.md#events), and what it does then is its
+// own.
+type CheckRunActionRequested struct {
+	Repo       string `json:"repo"`
+	Run        int64  `json:"run"`
+	Identifier string `json:"identifier"`
+}
+
+// EventType implements eventlog.Payload.
+func (CheckRunActionRequested) EventType() eventlog.Type { return TypeCheckRunActionRequested }
+
 // checkRun is what the domain knows of a check run, for its rules.
 type checkRun struct {
 	app        string // the App's slug, case-folded
@@ -245,6 +266,7 @@ type checkRun struct {
 	status     CheckStatus
 	conclusion CheckConclusion
 	created    time.Time
+	actions    []CheckAction
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -496,7 +518,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 	cs.runs[ev.Seq] = &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
-		conclusion: p.Conclusion, created: ev.At,
+		conclusion: p.Conclusion, created: ev.At, actions: p.Actions,
 	}
 	cs.names[nameKey{suite, p.Name}]++
 	s := cs.suite[suite]
@@ -556,8 +578,36 @@ func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 	} else if p.Status != "" {
 		run.status = p.Status
 	}
+	if len(p.Actions) > 0 {
+		run.actions = p.Actions
+	}
 	cs.suite[run.suite].rerequested = false
 }
+
+func (p CheckRunActionRequested) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	if d.org.IsBot(ev.Actor) {
+		return fmt.Errorf("%w: %q is an App, and a person presses a check run's button", eventlog.ErrNotAllowed, ev.Actor)
+	}
+	run := a.rs.checks().runs[p.Run]
+	if run == nil {
+		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	}
+	// A run gone stale never completed by its App's word: whether GitHub then
+	// shows its buttons isn't documented, so it is refused with the rest.
+	if run.status != CheckCompleted {
+		return fmt.Errorf("%w: run %d is %s", ErrCheckNoAction, p.Run, run.status)
+	}
+	if !slices.ContainsFunc(run.actions, func(a CheckAction) bool { return a.Identifier == p.Identifier }) {
+		return fmt.Errorf("%w: %q on run %d", ErrCheckNoAction, p.Identifier, p.Run)
+	}
+	return nil
+}
+
+func (CheckRunActionRequested) apply(*Domain, eventlog.Event) {}
 
 // CheckRunInfo is what the index says of a check run, for tests that
 // compare it with the projection. It is not served.

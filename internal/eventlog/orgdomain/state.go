@@ -24,7 +24,10 @@ type Domain struct {
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
+	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
 	hasBranch     func(repo, branch string) bool        // KnowBranches
+	hasRules      func(repo string) bool                // KnowRules
+	linear        func(repo string) bool                // KnowRules
 
 	// blocks is each blocker's blocked users, lowercase (card 078).
 	blocks        map[string]map[string]bool
@@ -60,6 +63,8 @@ type org struct {
 	// emailInvites are the invitations to email addresses, by lowercase
 	// address (card 076).
 	emailInvites map[string]*orgInvitation
+	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
+	plan string
 
 	Settings
 }
@@ -196,6 +201,8 @@ type app struct {
 	permissions map[string]string // nil if not told
 	public      bool
 	builtin     bool // GitHub Actions (builtinApps): in every world, never registered
+	hasWebhook  bool
+	subscribed  []string // webhook events (AppWebhookChanged)
 }
 
 // Origin is what the initial commit of an auto-initialised repository is made
@@ -248,6 +255,7 @@ func New() *Domain {
 		subscriptions: map[starKey]Subscription{},
 		revoked:       map[string]bool{},
 		primaries:     map[string]string{},
+		verified:      map[string]map[string]bool{},
 		issueTypes:    map[int64]*issueType{},
 	}
 }
@@ -272,6 +280,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		topicsPayloads(),
 		invitationPayloads(),
 		appPayloads(),
+		appWebhookPayloads(),
 		tokenPayloads(),
 		teamPayloads(),
 		blockPayloads(),
@@ -351,6 +360,11 @@ type RepoInfo struct {
 	// OwnerIsOrg is true for an organisation's repository, false for a
 	// user's.
 	OwnerIsOrg bool
+	// Private is true for a private repository.
+	Private bool
+	// Plan is the name of the owning organisation's plan (OrgPlanSet), "" for
+	// one never set and for a user's repository.
+	Plan string
 	// Fork is true for a fork.
 	Fork bool
 	// DefaultBranch is the repository's current default branch.
@@ -375,7 +389,11 @@ func (d *Domain) Repo(fullName string) (RepoInfo, bool) {
 	if !ok {
 		return RepoInfo{}, false
 	}
-	return RepoInfo{ID: r.id, FullName: r.fullName(), OwnerIsOrg: r.ownerIsOrg, Fork: r.parent != "", DefaultBranch: r.defaultBranch, Archived: r.archived, Origin: r.origin, SetUpAt: r.setUpAt, Settings: r.settings}, true
+	plan := ""
+	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
+		plan = o.plan
+	}
+	return RepoInfo{ID: r.id, FullName: r.fullName(), OwnerIsOrg: r.ownerIsOrg, Private: r.visibility == Private, Plan: plan, Fork: r.parent != "", DefaultBranch: r.defaultBranch, Archived: r.archived, Origin: r.origin, SetUpAt: r.setUpAt, Settings: r.settings}, true
 }
 
 // ActorExists reports whether login is something that can act: a user, an

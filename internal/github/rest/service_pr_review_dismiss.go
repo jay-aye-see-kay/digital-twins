@@ -30,16 +30,14 @@ import (
 // GET, believed here); an ID that is no review of the pull request the
 // plain 404.
 //
-// Believed: the description's note that a protected branch needs an
-// administrator, or someone on its dismissal list, describes GitHub's
-// "Restrict who can dismiss pull request reviews" setting, which the twin
-// doesn't model (no event sets one); without it anyone with write may
-// dismiss (GitHub's protected branch docs), the domain's rule.
+// Believed: under a rule that says who may dismiss, an administrator or
+// someone it names may (the description's note; prdomain.MayDismiss), and
+// without one anyone with write (GitHub's protected branch docs).
 //
 // Not implemented, as no capture shows GitHub's answer: every refusal (a
 // caller without write, the viewer's own pending review, a comment-only
-// review, a review already dismissed, by hand or as stale, and an empty or
-// blank message).
+// review, someone the base branch's rule doesn't let (B24), a review already
+// dismissed, by hand or as stale, and an empty or blank message).
 
 // PullsDismissReview is PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals:
@@ -63,13 +61,14 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 	if err := x.appWrite("", p.Locked); err != nil {
 		return nil, err
 	}
-	if err := s.appDismissal(ctx, x, v, p); err != nil {
+	if err := x.appDismissal(); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Dismissal(p, r, req.Message); u != nil {
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewDismissed{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, Message: req.Message}, refusals{
+		cases:      []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection}},
 		notAllowed: x.unrecorded("dismissing a review the domain refuses (without write, or a comment-only review)"),
 		invalid:    x.unrecorded("a dismissal the domain refuses (already dismissed, or no message)"),
 		reference:  x.unrecorded("dismissing a review that isn't there"),

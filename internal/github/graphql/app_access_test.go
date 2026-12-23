@@ -281,10 +281,6 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 
 	whole := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 	for _, c := range calls[:conversationMutations] {
-		if c.field == "dismissPullRequestReview" { // reached: main's review rule is what refuses it
-			wantRefused(t, f, "token:"+whole, c.field, c.input, typeNotImplemented, "not implemented: Mutation."+c.field+" with a dismissal by an App's installation token on a base branch with a review rule")
-			continue
-		}
 		wantAccepted(t, f, acceptedWrite{c.field, whole, c.field, c.input, world.Mender, "clientMutationId", ""})
 	}
 }

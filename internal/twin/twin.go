@@ -13,7 +13,16 @@
 //     Save, Dropped) takes it itself;
 //   - an API request runs inside Exclusive, so a handler may use Reader,
 //     Clock and Rand freely and sees one consistent state for the whole
-//     request: no event or clock move can land between two reads of it.
+//     request: no event or clock move can land between two reads of it;
+//   - Deliver and KeepDelivering, which call an App's webhook, take it before
+//     and after each call and never hold it during one (deliver.go): the App may
+//     use the twin before it answers, and would wait for ever otherwise;
+//   - Wait takes it to look, and not while it waits (wait.go).
+//
+// The twin starts no goroutine. On a wall clock its caller runs one,
+// KeepDelivering, which calls the Apps by itself and is a writer like any other:
+// it takes the mutex. It is woken by what it might send (wake), not by a
+// ticker, so an idle twin does nothing.
 //
 // A single goroutine that owns the twin and takes requests over a channel
 // would be the other way to do this. A mutex is chosen because handlers are
@@ -51,11 +60,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // ErrBroken means the twin can no longer follow its log (see the package
@@ -64,6 +75,10 @@ var ErrBroken = errors.New("the twin is broken")
 
 // ErrConfig means a Config is missing something.
 var ErrConfig = errors.New("invalid twin config")
+
+// ErrNoWebhooks means the twin was made without a payload renderer
+// (Config.Webhooks), so it derives no deliveries.
+var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")
 
 // Config is what a twin is made from. The clock and the random source are
 // passed in: nothing in the twin reads the wall clock or a global generator.
@@ -81,6 +96,17 @@ type Config struct {
 	// RateLimits replaces GitHub's rate limits for some callers and
 	// resources (docs/rate-limits.md). Nil keeps GitHub's.
 	RateLimits []ratelimit.Override
+	// Webhooks renders the payloads Apps' webhooks are owed (rest.NewPayloads;
+	// docs/webhooks.md). Nil derives no deliveries, and Webhooks then refuses:
+	// for a test that needs none. The command always gives one.
+	Webhooks webhook.Renderer
+	// WebhookAllow are the targets deliveries may be sent to besides loopback
+	// (docs/webhooks.md#outbound-access).
+	WebhookAllow []webhook.Target
+	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
+	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
+	// is the machine's (clock.RealTimers); a test gives its own.
+	Timers clock.Timers
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -101,10 +127,21 @@ type Twin struct {
 	// consistency reads the consistency settings (card 023).
 	consistency *consistproj.Reader
 	logger      *slog.Logger
+	// outbox holds the webhook deliveries, nil without a renderer.
+	outbox *webhook.Outbox
+	// sender posts them, and is used without the lock. delivering is whether
+	// Deliver or KeepDelivering is running: it is the one that sends.
+	sender     *webhook.Sender
+	delivering bool
+	timers     clock.Timers
+	// changed is closed at the next change, for who waits for one (wait.go). Nil
+	// while nobody does.
+	changed chan struct{}
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
-	hits map[int64]*FaultHits
+	// The outbox counts a webhook rule's.
+	hits faultproj.Counts
 	// limits are the rate-limit budgets, which requests spend; like hits,
 	// they aren't in the log (internal/ratelimit).
 	limits *ratelimit.Limiter
@@ -140,20 +177,21 @@ func New(cfg Config) (*Twin, error) {
 		return nil, fmt.Errorf("event log: %w", err)
 	}
 
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New())
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	if err := p.Rebuild(l.Events()); err != nil {
-		return nil, errors.Join(fmt.Errorf("projection of the seed: %w", err), p.Close())
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
+	if t.timers == nil {
+		t.timers = clock.RealTimers
 	}
-	l.Subscribe(p)
-
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...)}
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
+	if err := t.follow(cfg.Webhooks); err != nil {
+		return nil, errors.Join(err, p.Close())
+	}
 	// Every read goes through Projection.Read, which releases what the clock
 	// has reached first, so a read can't see a projection that is behind a
 	// wall clock. There is no way around it.
@@ -164,6 +202,50 @@ func New(cfg Config) (*Twin, error) {
 		return t.clock.Now(), nil
 	})
 	return t, nil
+}
+
+// follow feeds the log's events so far to what follows it, one by one, and
+// subscribes the same observers to the later ones, in the same order: the
+// outbox reads the world on each side of the projection's tick
+// (internal/webhook).
+func (t *Twin) follow(webhooks webhook.Renderer) error {
+	observers := []eventlog.Observer{t.proj}
+	if webhooks != nil {
+		var err error
+		if t.outbox, err = webhook.New(t.proj, webhook.World{Orgs: t.reader, Pulls: t.pulls}, webhooks); err != nil {
+			return fmt.Errorf("webhooks: %w", err)
+		}
+		observers = []eventlog.Observer{t.outbox.Before(), t.proj, t.outbox.After()}
+	}
+	for _, ev := range t.log.Events() {
+		for _, o := range observers {
+			if err := o.Observe(ev); err != nil {
+				return fmt.Errorf("projection of the seed: %w", err)
+			}
+		}
+	}
+	for _, o := range observers {
+		t.log.Subscribe(o)
+	}
+	t.log.Subscribe(waker{t})
+	if t.outbox != nil {
+		t.outbox.Loaded()
+	}
+	return nil
+}
+
+// Webhooks lists the deliveries the log has caused, oldest first
+// (internal/webhook), or ErrNoWebhooks if the twin was made without a renderer.
+func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.outbox == nil {
+		return nil, ErrNoWebhooks
+	}
+	if err := t.healthy(); err != nil {
+		return nil, err
+	}
+	return t.outbox.Deliveries(), nil
 }
 
 // Close releases the projection's database.
@@ -223,6 +305,7 @@ func (t *Twin) release() error {
 	dropped, err := t.log.Release()
 	t.reportDropped(dropped)
 	if err != nil {
+		t.wake()
 		return fmt.Errorf("release: %w", err)
 	}
 	return nil
@@ -240,6 +323,7 @@ func (t *Twin) reportDropped(dropped []eventlog.Dropped) {
 
 // broken wraps a log failure as ErrBroken and says so, once, in the log.
 func (t *Twin) broken(err error) error {
+	t.wake()
 	if !t.reportedBroken {
 		t.reportedBroken = true
 		t.logger.Error("the twin is broken and will refuse requests until restarted", slog.String("cause", err.Error()))
@@ -330,8 +414,11 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 		}
 		if len(bytes.TrimSpace(raw)) > 0 {
 			draft, derr := t.log.DecodeDraft(raw)
+			if derr == nil {
+				derr = recordedOnly(draft)
+			}
 			if derr != nil {
-				return nil, line, derr //nolint:wrapcheck // the error already says what is wrong with the line
+				return nil, line, derr
 			}
 			drafts = append(drafts, draft)
 			lines = append(lines, line)
@@ -340,6 +427,9 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 			break
 		}
 	}
+	if i, err := t.redeliverable(drafts...); err != nil {
+		return nil, lines[i], err
+	}
 	appended, idx, err := t.log.AppendBatch(drafts)
 	if err != nil {
 		if idx >= 0 {
@@ -347,6 +437,7 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 		}
 		return appended, failedLine, t.failure(err)
 	}
+	t.wake() // for what was scheduled: a sleeping sender has a new time to wake at
 	return appended, 0, nil
 }
 

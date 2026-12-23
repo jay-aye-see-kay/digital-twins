@@ -66,7 +66,7 @@ func TestBranchRequiredStatusChecks(t *testing.T) {
 			if !ok {
 				t.Fatalf("no App ID: %s", app.Raw)
 			}
-			f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"fix-typo","strict":true,"checks":[{"context":"ci/lint"},{"context":"ci/build","app_id":%.0f}]}}`, appID))
+			f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-typo","rule":{"checks":{"strict":true,"required":[{"context":"ci/lint"},{"context":"ci/build","app_id":%.0f}]}}}}`, appID))
 
 			checks := map[string]any{
 				"enforcement_level": "non_admins",
@@ -98,6 +98,9 @@ func TestBranchRequiredStatusChecks(t *testing.T) {
 			renamed := f.send(http.MethodPost, world.Owner, path+"/fix-typo/rename", `{"new_name":"checked"}`, h...)
 			wantStatus(t, renamed, http.StatusCreated, "")
 			assertProtection(renamed.object(t), "checked", checks)
+			wantStatus(t, f.send(http.MethodPost, world.Owner, protectionPath("acme/api", "checked")+enforcePart, "", h...), http.StatusOK, "")
+			checks["enforcement_level"] = "everyone"
+			assertProtection(f.get(world.Dana, path+"/checked", h...).object(t), "checked", checks)
 		})
 	}
 }
@@ -145,6 +148,26 @@ func TestBranchWrites(t *testing.T) {
 		http.StatusNotFound, "Base does not exist")
 	wantStatus(t, f.refused(t, http.MethodPost, world.Dana, merges, `{"base":"side-two","head":"main"}`, http.StatusForbidden),
 		http.StatusForbidden, "Must have admin rights to Repository.")
+}
+
+// TestProtectionHoldsTheRepository: what a protection rule, a wildcard here,
+// stops being changed around it: a writer renaming a branch it applies to
+// (GitHub's answer isn't captured) and its repository going private on the
+// Free plan (B5).
+func TestProtectionHoldsTheRepository(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	const rename = "/repos/acme/api/branches/fix-typo/rename"
+	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-*","rule":{"reviews":{"approvals":1}}}}`)
+	wantStatus(t, f.refused(t, http.MethodPost, world.Bob, rename, `{"new_name":"typo"}`, http.StatusNotImplemented),
+		http.StatusNotImplemented, "not implemented: GitHub's answer to renaming a protected branch without admin")
+	wantStatus(t, f.refused(t, http.MethodPatch, world.Owner, "/repos/acme/api", `{"private":true}`, http.StatusNotImplemented),
+		http.StatusNotImplemented, "not implemented: making a repository private whose protection rules its plan doesn't have there")
+	renamed := f.send(http.MethodPost, world.Owner, rename, `{"new_name":"typo"}`)
+	wantStatus(t, renamed, http.StatusCreated, "")
+	if renamed.object(t)["protected"] != false {
+		t.Errorf("typo, which the wildcard doesn't match: %s", renamed.Raw)
+	}
 }
 
 // TestBranchRenameRetargets: a rename moves what names the branch (card 135,

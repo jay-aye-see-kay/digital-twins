@@ -184,6 +184,8 @@ models:
       compare: { resolver: true }
       # Card 144: the branch's rule.
       branchProtectionRule: { resolver: true }
+      # Card 176: the same rule, for anyone who sees the branch.
+      refUpdateRule: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:
@@ -518,11 +520,41 @@ models:
       avatarUrl: { resolver: true }
       # Card 144: whether the pull request's base branch rule requires it.
       isRequired: { resolver: true }
-  # Card 144: a branch's rule (review_rule_set and branch_checks_rule_set).
+  # Card 144: a branch's rule (branch_protection_rule_created).
   BranchProtectionRule:
     fields:
       matchingRefs: { resolver: true }
       repository: { resolver: true }
+      # Card 176: the rules it overlaps, and who its lists name.
+      branchProtectionRuleConflicts: { resolver: true }
+      bypassForcePushAllowances: { resolver: true }
+      bypassPullRequestAllowances: { resolver: true }
+      pushAllowances: { resolver: true }
+      reviewDismissalAllowances: { resolver: true }
+  # Card 176: a listed team the viewer can't see fails this field alone.
+  BypassForcePushAllowance:
+    fields:
+      actor: { resolver: true }
+  BypassPullRequestAllowance:
+    fields:
+      actor: { resolver: true }
+  PushAllowance:
+    fields:
+      actor: { resolver: true }
+  ReviewDismissalAllowance:
+    fields:
+      actor: { resolver: true }
+  # Card 176: what the rule lets this viewer do. The type has no ID, so the
+  # model carries the ref's.
+  RefUpdateRule:
+    extraFields:
+      RefID:
+        type: string
+        description: The node ID of the ref it is the rule of.
+        overrideTags: 'json:"-"'
+    fields:
+      viewerAllowedToDismissReviews: { resolver: true }
+      viewerCanPush: { resolver: true }
   RequiredStatusCheckDescription:
     fields:
       app: { resolver: true }

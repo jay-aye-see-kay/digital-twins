@@ -111,7 +111,6 @@ const (
 	onPendingThread   = "a thread of a pending review"
 	onReplied         = "deleting a thread's first comment while it has replies"
 	onUnresolved      = "that isn't resolved"
-	onTeamAsked       = "while a team is asked to review"
 	onEarlierHead     = "an earlier commit than the head"
 	lockShop          = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`
 	archiveShop       = `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`
@@ -151,7 +150,7 @@ func TestAppThreadViewerCan(t *testing.T) {
 		{name: "its own, pending", app: world.Mender, author: "mender[bot]", typ: "review_started", update: onPendingComment, remove: onPendingComment, reply: onPendingComment, resolve: onPendingThread, unresolve: onPendingThread},
 		{name: "locked", app: world.Mender, author: "mender[bot]", then: lockShop, update: onLocked, remove: onLocked, reply: onLocked, resolve: onLocked, unresolve: onLocked},
 		{name: "archived", app: world.Mender, author: "mender[bot]", then: archiveShop, update: no, remove: no, reply: no, resolve: no, unresolve: no},
-		{name: "a team asked", app: world.Mender, author: "mender[bot]", then: askTeamOnShop, update: yes, remove: yes, reply: onTeamAsked, resolve: yes, unresolve: onUnresolved},
+		{name: "a team asked", app: world.Mender, author: "mender[bot]", then: askTeamOnShop, update: yes, remove: yes, reply: yes, resolve: yes, unresolve: onUnresolved},
 		{name: "a pending review of an earlier head", app: world.Mender, author: "mender[bot]", then: startThenPush, update: yes, remove: yes, reply: onEarlierHead, resolve: yes, unresolve: onUnresolved},
 	} {
 		t.Run(c.name, func(t *testing.T) {

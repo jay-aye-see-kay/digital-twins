@@ -341,7 +341,7 @@ func pullCases() []bumpCase {
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("review %d", b.ids["stale approval"])}
 		}},
-		{name: "a push to the base", typ: "commits_pushed", event: fixed(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Base moves","files":[{"path":"base.txt","content":"base\n"}]}]}}`), want: nothing},
+		{name: "a push to the base", typ: "commits_pushed", event: fixed(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Base moves","files":[{"path":"base.txt","content":"base\n"}]}]}}`), want: nothing},
 
 		// Opening sets updatedAt to createdAt; a merge bumps the pull request
 		// and, as a push to its base, the open pull requests headed there.
@@ -585,6 +585,12 @@ func checkBumpCases() []bumpCase {
 		{name: "a check reports after the suite rerequest", typ: "check_run_updated", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"failure"}}`, b.ids["check run"])
 		}, want: suiteOnly},
+		{name: "a check offers a button", typ: "check_run_updated", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"actions":[{"label":"Fix","description":"Fix it","identifier":"fix"}]}}`, b.ids["check run"])
+		}, want: suiteOnly},
+		{name: "its button pressed", typ: "check_run_action_requested", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"check_run_action_requested","payload":{"repo":"acme/api","run":%d,"identifier":"fix"}}`, b.ids["check run"])
+		}, want: nothing},
 		{name: "a check run rerequested", typ: "check_run_rerequested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_rerequested","payload":{"repo":"acme/api","run":%d}}`, b.ids["check run"])
 		}, want: suiteOnly},
@@ -715,9 +721,12 @@ func repoCases() []bumpCase {
 		// Deleting a milestone bumps what was in it (believed: GitHub gives each a
 		// demilestoned event); pull request 3 was put in milestone 2 above.
 		{name: "milestone deleted", typ: "milestone_deleted", event: fixed(`{"actor":"alice","type":"milestone_deleted","payload":{"repo":"acme/api","number":2}}`), want: pr3},
-		{name: "review rule set", typ: "review_rule_set", event: fixed(`{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"main","required_approving_review_count":2,"dismiss_stale_reviews":true}}`), want: nothing},
-		// Card 144: required checks are a rule change too (believed).
-		{name: "branch checks rule set", typ: "branch_checks_rule_set", event: fixed(`{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"}]}}`), want: nothing},
+		{name: "branch protection rule's reviews edited", typ: "branch_protection_rule_edited", event: fixed(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2,"dismiss_stale":true}}}}`), want: nothing},
+		// Required checks are a rule change too, and so are a rule made and one
+		// deleted (believed).
+		{name: "branch protection rule's checks edited", typ: "branch_protection_rule_edited", event: fixed(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}`), want: nothing},
+		{name: "branch protection rule created", typ: "branch_protection_rule_created", event: fixed(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"release/*","rule":{"reviews":{"approvals":1}}}}`), want: nothing},
+		{name: "branch protection rule deleted", typ: "branch_protection_rule_deleted", event: fixed(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"release/*"}}`), want: nothing},
 	}
 }
 
@@ -807,6 +816,10 @@ func appCases() []bumpCase {
 		{name: "App installation changed", typ: "app_installation_changed", event: fixed(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-writer","org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"metadata":"read"}}}`), want: nothing},
 		{name: "App permissions changed", typ: "app_permissions_changed", event: fixed(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"acme-writer","permissions":{"metadata":"read","contents":"read"}}}`), want: nothing},
 		{name: "App uninstalled", typ: "app_uninstalled", event: fixed(`{"actor":"owen","type":"app_uninstalled","payload":{"app":"acme-writer","org":"acme"}}`), want: nothing},
+		{name: "App webhook configured", typ: "app_webhook_configured",
+			setup: `{"actor":"owen","type":"app_registered","payload":{"slug":"acme-hooked","name":"Acme Hooked","owner":"acme","webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
+			event: fixed(`{"actor":"acme-hooked[bot]","type":"app_webhook_configured","payload":{"app":"acme-hooked","secret":"fake-secret"}}`), want: nothing},
+		{name: "App webhook changed", typ: "app_webhook_changed", event: fixed(`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"acme-hooked","active":false}}`), want: nothing},
 	}
 }
 

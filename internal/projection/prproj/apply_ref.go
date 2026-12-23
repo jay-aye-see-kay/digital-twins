@@ -93,7 +93,7 @@ func setRef(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, ref, sha s
 		return err
 	}
 	if b, ok := strings.CutPrefix(ref, gitmodel.HeadsPrefix); ok {
-		if err := setBranch(ctx, tx, repoID, b, sha); err != nil {
+		if err := moveBranch(ctx, tx, ev, repoID, b, sha); err != nil {
 			return err
 		}
 		if err := fetchForkHeads(ctx, tx, repoID, b); err != nil {

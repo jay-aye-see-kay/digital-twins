@@ -23,11 +23,11 @@ import (
 // with main, and main wants two approvals and a check. acme/api deletes head
 // branches on merge and allows no rebase; #16 shares #15's head, and #17 is
 // based on it and can't move onto main, where #18 already joins its head.
-const laddered = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
+const laddered = `{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"elsewhere","from":"main","commits":[{"message":"Elsewhere","files":[{"path":"e.txt","content":"e\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"ladder","from":"main","commits":[{"message":"Shout two","files":[{"path":"words.txt","content":"one\nTWO\nthree\n"},{"path":"l.txt","content":"l\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"stacked","from":"ladder","commits":[{"message":"On top","files":[{"path":"s.txt","content":"s\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
+{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Ladder","base":"main","head":"ladder"}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Sibling","base":"elsewhere","head":"ladder"}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stacked","base":"ladder","head":"stacked"}}
@@ -35,8 +35,8 @@ const laddered = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"ac
 {"actor":"alice","type":"pr_converted_to_draft","payload":{"repo":"acme/api","number":15}}
 {"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":15}}
 {"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_rebase_merge":false,"delete_branch_on_merge":true}}
-{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"main","required_approving_review_count":2}}
-{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","strict":true,"checks":[{"context":"ci/build"}]}}
+{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2}}}}
+{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}
 {"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`
 
 // mergeAnswers are one rung: what is mended first, and what each way then
@@ -128,15 +128,15 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`405 Head branch is not up to date with the base branch` + aboutProtected,
 		`UNPROCESSABLE Head branch is not up to date with the base branch`,
 		wouldFail},
-	{"a stacked pull request that can't move", `{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/build"}]}}`, world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"a stacked pull request that can't move", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"required":[{"context":"ci/build"}]}}}}`, world.Alice, mergeAsk{method: "merge", atHead: true},
 		"501 not implemented: " + stackedStays,
 		"NOT_IMPLEMENTED not implemented: Mutation.mergePullRequest with " + stackedStays,
 		"501 not implemented: " + stackedStays},
-	{"an admin past the check", `{"actor":"owen","type":"branch_checks_rule_set","payload":{"repo":"acme/api","branch":"main","checks":[{"context":"ci/other"}]}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
+	{"an admin past the check", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"required":[{"context":"ci/other"}]}}}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
 		notAsked,
 		notAsked,
 		unrecorded + `an admin's asynchronous merge past an unmet checks rule without bypass_rules`},
-	{"an admin past the reviews", `{"actor":"owen","type":"review_rule_set","payload":{"repo":"acme/api","branch":"main","required_approving_review_count":3}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
+	{"an admin past the reviews", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":3},"checks":{"required":[{"context":"ci/other"}]}}}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
 		notAsked,
 		notAsked,
 		unrecorded + `an admin's asynchronous merge past an unmet review rule without bypass_rules`},

@@ -14,7 +14,7 @@ import (
 // A merge moves its base as a push does (BranchMove); a rename moves no
 // commit. A rename moves what names the branch with it (card 135, from
 // GitHub's docs "Renaming a branch", all believed): the default branch, the
-// protection rules, the base of each open pull request (retarget.go) and
+// exact-name protection rule, the base of each open pull request (retarget.go) and
 // the head of each open pull request from it; a closed or merged pull
 // request keeps the old name.
 
@@ -44,6 +44,9 @@ var (
 	// with write but not admin: GitHub's docs say it needs admin, and no
 	// capture shows its answer.
 	ErrDefaultBranchNeedsAdmin = errors.New("renaming the default branch needs admin")
+	// ErrProtectedBranchNeedsAdmin is the same for a branch with a
+	// protection rule, as the same docs say.
+	ErrProtectedBranchNeedsAdmin = errors.New("renaming a protected branch needs admin")
 )
 
 // BranchRenamed is someone with write renaming a branch (GitHub's
@@ -55,8 +58,8 @@ type BranchRenamed struct {
 	NewName string `json:"new_name"`
 }
 
-// BranchesMerged is someone with write merging a branch or a commit into a
-// branch (GitHub's merges endpoint): a merge commit with parents the base's
+// BranchesMerged is someone with write (an App with contents:write) merging a
+// branch or a commit into a branch (GitHub's merges endpoint): a merge commit with parents the base's
 // tip and the head, authored by the merger and committed by GitHub, whose
 // message is CommitMessage or "Merge <head> into <base>" (captured git-rest
 // 337 and 660). GitHub makes a merge commit even when the base could fast
@@ -95,15 +98,27 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if p.Branch == a.info.DefaultBranch && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrDefaultBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}
+	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
+		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrProtectedBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
+	}
+	if r := a.rs.effectiveRule(p.Branch); r != nil && r.set.Lock {
+		// It moves no commit, but what a lock does to it isn't documented.
+		if err := d.held(ev, a, p.Branch, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
+			return err
+		}
+	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)
 	}
-	// Rules can outlive a ref. Renaming onto a name with a rule would
-	// inherit, replace or combine rules; the twin models none of these.
-	if a.rs.protected(p.NewName) {
+	// A rule can be for a branch that isn't there. Renaming onto a name with
+	// its own would inherit or replace it, which the twin doesn't model. A
+	// wildcard that matches the new name just applies to it.
+	if a.rs.ruleFor(p.NewName) != nil {
 		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, ErrRefUnmodelled, p.NewName)
 	}
-	return nil
+	// Someone who isn't an admin renames only a branch without a rule, so none
+	// moves with it: the new name's is a wildcard.
+	return d.checkCreation(ev, a, p.NewName)
 }
 
 // apply moves the branch and what names it. The commit stays, so a pull
@@ -115,14 +130,11 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 	tip, _ := g.Tip(p.Branch)
 	g.DeleteBranch(p.Branch)
 	g.SetBranch(p.NewName, tip.SHA)
+	rs.movers[p.NewName] = rs.movers[p.Branch]
+	delete(rs.movers, p.Branch)
 	d.org.BranchRenamed(p.Repo, p.Branch, p.NewName)
-	if rule, ok := rs.rules[p.Branch]; ok {
-		delete(rs.rules, p.Branch)
-		rs.rules[p.NewName] = rule
-	}
-	if rule, ok := rs.checksRules[p.Branch]; ok {
-		delete(rs.checksRules, p.Branch)
-		rs.checksRules[p.NewName] = rule
+	if rule := rs.ruleFor(p.Branch); rule != nil {
+		rule.pattern = p.NewName // the one that names it: no branch is called a wildcard
 	}
 	rs.retarget(p.Branch, p.NewName)
 	var heads []*pull
@@ -135,17 +147,15 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 }
 
 func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
+	a, err := d.pushAccess(ev, p.Repo)
 	if err != nil {
 		return err
 	}
-	if _, err := d.planBranchMerge(a.rs, p, ev); err != nil {
+	c, err := d.planBranchMerge(a.rs, p, ev)
+	if err != nil {
 		return err
 	}
-	if a.rs.protected(p.Base) {
-		return fmt.Errorf("%w: %w: merging into the protected branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, p.Base)
-	}
-	return nil
+	return d.checkMove(ev, a, d.git(a.rs), p.Base, c.SHA, c)
 }
 
 func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {
@@ -157,7 +167,7 @@ func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {
 	g := d.git(rs)
 	g.Add(c)
 	g.SetBranch(p.Base, c.SHA)
-	d.moveHead(p.Repo, p.Base)
+	d.moveHead(ev, p.Repo, p.Base)
 }
 
 // planBranchMerge is the merge commit a merge makes, for check and apply.

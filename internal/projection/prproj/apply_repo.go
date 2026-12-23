@@ -14,10 +14,10 @@ import (
 )
 
 // repoFeature is what a repository defines for its issues and pull requests:
-// labels, milestones and what a branch requires of reviews.
+// labels and milestones.
 func repoFeature() feature {
 	return feature{
-		Name:   "labels, milestones and review rules",
+		Name:   "labels and milestones",
 		Tables: slices.Concat(repoTables(), goneMilestoneTables()),
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeLabelCreated:     handle(applyLabelCreated),
@@ -26,14 +26,12 @@ func repoFeature() feature {
 			prdomain.TypeMilestoneCreated: handle(applyMilestoneCreated),
 			prdomain.TypeMilestoneDeleted: handle(applyMilestoneDeleted),
 			prdomain.TypeMilestoneChanged: handle(applyMilestoneChanged),
-			prdomain.TypeReviewRuleSet:    handle(applyReviewRuleSet),
 		},
 		Bumps: repoBumpRules(),
 	}
 }
 
-// repoBumpRules are the rules for the repository's labels, milestones and review
-// rules.
+// repoBumpRules are the rules for the repository's labels and milestones.
 func repoBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
 		prdomain.TypeLabelCreated: none(projection.Believed, "creation sets it"),
@@ -83,7 +81,6 @@ func repoBumpRules() map[eventlog.Type]rule {
 				return []bump{{query: bumpMilestone, args: []any{p.Number, key(p.Repo)}}}
 			}),
 		},
-		prdomain.TypeReviewRuleSet: none(projection.Captured, "domain-pull-requests.md updatedAt: a branch protection change"),
 	}
 }
 
@@ -231,17 +228,4 @@ func applyMilestoneDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE milestones SET deleted = 1 WHERE repo_id = ? AND number = ?`, repoID, p.Number)
-}
-
-func applyReviewRuleSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewRuleSet) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := noteRule(ctx, tx, ev, repoID, p.Branch); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO review_rules (repo_id, branch, required_approvals, dismiss_stale) VALUES (?, ?, ?, ?)
-		ON CONFLICT (repo_id, branch) DO UPDATE SET required_approvals = excluded.required_approvals, dismiss_stale = excluded.dismiss_stale`,
-		repoID, p.Branch, p.RequiredApprovals, b2i(p.DismissStale))
 }

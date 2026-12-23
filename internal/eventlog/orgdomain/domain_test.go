@@ -95,6 +95,12 @@ func appSteps() []step {
 		{"alice", orgdomain.AppPermissionsChanged{App: "builder", Permissions: map[string]string{"metadata": "read", "contents": "read"}}},
 		{"alice", orgdomain.AppInstallationChanged{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}},
 		{"alice", orgdomain.AppUninstalled{App: "builder", Org: "acme"}},
+		{"alice", orgdomain.AppRegistered{
+			Slug: "hooked", Name: "Hooked", Owner: "acme", Permissions: map[string]string{"contents": "read", "pull_requests": "read"},
+			Webhook: &orgdomain.AppWebhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookForm}, Events: []string{"pull_request", "push"},
+		}},
+		{"hooked[bot]", orgdomain.AppWebhookConfigured{App: "hooked", ContentType: new(orgdomain.HookJSON), Secret: new("s3cret"), InsecureSSL: new(true)}},
+		{"alice", orgdomain.AppWebhookChanged{App: "hooked", Active: new(false), Events: []string{"push"}}},
 	}
 }
 

@@ -66,7 +66,7 @@ type (
 		direct    map[pair]orgdomain.Permission  // (repo, user)
 		installed map[pair]*install              // (org, app)
 		byID      map[int64]*install             // installations by ID
-		tokens    []tokenGrant                   // live installation tokens, by ID
+		tokens    []tokenGrant                   // installations of Apps with a webhook, then live installation tokens, by ID
 		team      map[pair]orgdomain.Permission  // (repo, user): the best team grant (system_team.go)
 	}
 )
@@ -130,7 +130,8 @@ func insertPermissions(ctx context.Context, tx *sql.Tx, g *grants, repos []repoR
 				return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 			}
 		}
-		// An installation token's own rows, under minus its ID (viewer_ids).
+		// An installation token's own rows, and a hooked App's installation's,
+		// under minus its ID (viewer_ids).
 		for _, t := range g.tokens {
 			p := g.tokenAccess(r, t)
 			if !p.AtLeast(orgdomain.Read) {
@@ -226,11 +227,12 @@ func loadInstallations(ctx context.Context, tx *sql.Tx, g *grants) error {
 	type instRow struct {
 		id, app, org int64
 		selection    string
+		hooked       bool
 	}
 	insts, err := queryAll(ctx, tx, func(r *sql.Rows) (instRow, error) {
 		var x instRow
-		return x, scanErr(r.Scan(&x.id, &x.app, &x.org, &x.selection))
-	}, `SELECT id, app_id, org_id, selection FROM installations`)
+		return x, scanErr(r.Scan(&x.id, &x.app, &x.org, &x.selection, &x.hooked))
+	}, `SELECT id, app_id, org_id, selection, app_id IN (SELECT app_id FROM app_webhooks) FROM installations ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -239,6 +241,11 @@ func loadInstallations(ctx context.Context, tx *sql.Tx, g *grants) error {
 		in := &install{org: i.org, perms: map[string]string{}, repoSet: map[int64]bool{}, all: orgdomain.Selection(i.selection) == orgdomain.SelectionAll}
 		byID[i.id] = in
 		g.installed[pair{i.org, i.app}] = in // a bot has its App's ID
+		if i.hooked {
+			// What its webhook's payloads are read as (InstallationCredential):
+			// a token that isn't narrowed.
+			g.tokens = append(g.tokens, tokenGrant{id: i.id, inst: i.id})
+		}
 	}
 	type permRow struct {
 		inst        int64

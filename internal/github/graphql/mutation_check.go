@@ -69,17 +69,23 @@ func (r *Resolver) checkMutationRepo(ctx context.Context, mutation, repositoryID
 	if err != nil {
 		return orgproj.Repo{}, err
 	}
-	if g != nil {
-		if err := r.checkRepoReach(ctx, g, repo, repositoryID); err != nil {
-			return orgproj.Repo{}, err
+	return repo, r.mayWriteRepo(ctx, mutation, repo, repositoryID, userRole)
+}
+
+// mayWriteRepo is checkMutationRepo once the repository is found, by id: its
+// own, or that of something in it.
+func (r *Resolver) mayWriteRepo(ctx context.Context, mutation string, repo orgproj.Repo, id string, userRole orgdomain.Permission) error {
+	if g := auth.CredentialFrom(ctx).Installation; g != nil {
+		if err := r.checkRepoReach(ctx, g, repo, id); err != nil {
+			return err
 		}
 	} else if !repo.Permission.AtLeast(userRole) {
-		return orgproj.Repo{}, noPermission(viewerOf(ctx), mutation)
+		return noPermission(viewerOf(ctx), mutation)
 	}
 	if repo.Archived {
-		return orgproj.Repo{}, notImplementedArg("Mutation." + lowerFirst(mutation) + " in an archived repository")
+		return notImplementedArg("Mutation." + lowerFirst(mutation) + " in an archived repository")
 	}
-	return repo, nil
+	return nil
 }
 
 // checkRepoReach distinguishes public read access from permission to write.

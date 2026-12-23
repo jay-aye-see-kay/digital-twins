@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
@@ -19,8 +20,9 @@ import (
 // The pull request domain asks the organisation domain who may do what, so it
 // is built on the same instance the log feeds. The fault domain (card 021) is
 // the harness's scripted faults, and the consistency domain (card 023) its
-// consistency settings; both depend on nothing.
+// consistency settings; both depend on nothing. The hook domain (card 183) is
+// what Apps answered to their webhook deliveries.
 func All() []eventlog.Domain {
 	org := orgdomain.New()
-	return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New()}
+	return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(), hookdomain.New()}
 }

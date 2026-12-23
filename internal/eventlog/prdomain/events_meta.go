@@ -31,11 +31,19 @@ func (p PRReadyForReview) check(d *Domain, ev eventlog.Event) error {
 	if !pr.draft {
 		return fmt.Errorf("%w: #%d is not a draft", eventlog.ErrInvalid, p.Number)
 	}
-	return nil
+	owners, err := d.readyOwners(a.rs, pr)
+	if err == nil && len(owners) > 0 && pr.state != Open {
+		return unmodelledOwners("#%d marked ready for review while %s", p.Number, pr.state)
+	}
+	return err
 }
 
 func (p PRReadyForReview) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].draft = false
+	rs := d.state(p.Repo)
+	pr := rs.prs[p.Number]
+	pr.draft = false
+	owners, _ := d.readyOwners(rs, pr) // Check passed, so they are known
+	pr.ask(owners)
 }
 
 // PRConvertedToDraft is the author, or someone with write, converting a pull
@@ -136,9 +144,12 @@ func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
 	if p.Team != "" {
 		id, _ := d.teamOf(p.Repo, p.Team)
 		pr.requestedTeams[id] = true
+		pr.askedBySomeone(ownerKey{id, true})
 		return
 	}
 	pr.requested[fold(p.Reviewer)] = true
+	id, _ := d.org.UserID(p.Reviewer)
+	pr.askedBySomeone(ownerKey{id, false})
 }
 
 // oneReviewer refuses a review request, or its removal, naming both a user
@@ -220,7 +231,7 @@ type HeadRefDeleted struct {
 func (HeadRefDeleted) EventType() eventlog.Type { return TypeHeadRefDeleted }
 
 func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
+	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -232,6 +243,9 @@ func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
 	}
 	if pr.head == a.info.DefaultBranch {
 		return fmt.Errorf("%w: %q is the default branch", eventlog.ErrNotAllowed, pr.head)
+	}
+	if err := d.checkDeletion(ev, a, pr.head); err != nil {
+		return err
 	}
 	// The head branch of a merged pull request deleted moves every open
 	// pull request based on it onto the merged one's base (card 133c,
@@ -269,6 +283,7 @@ func (p HeadRefDeleted) apply(d *Domain, _ eventlog.Event) {
 		rs.retarget(pr.head, pr.base)
 	}
 	d.git(rs).DeleteBranch(pr.head)
+	delete(rs.movers, pr.head)
 }
 
 // freezeHead pins an open pull request's head commit, leaving its merge base to

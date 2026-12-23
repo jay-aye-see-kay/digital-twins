@@ -3,6 +3,8 @@ package prproj
 import (
 	"context"
 	"database/sql"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // HeadBranchUse is what else, besides a pull request, uses its head branch:
@@ -12,9 +14,10 @@ type HeadBranchUse struct {
 	// is the same branch of the same repository: here, or upstream when the
 	// repository is a fork.
 	OtherHeads int
-	// Protected says the branch has a review rule (GitHub's protected, as
-	// the branches API reads it).
-	Protected bool
+	// Undeletable says the branch's rule refuses the viewer its deletion, or
+	// may (prdomain.Violations): one that doesn't allow deletions, for anyone,
+	// or a lock they don't get past.
+	Undeletable bool
 }
 
 // HeadBranchUse reads what else uses the head branch of p, a pull request
@@ -40,10 +43,15 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 		p.RepoID, p.HeadBranch, p.ID); err != nil {
 		return HeadBranchUse{}, err
 	}
-	rules, err := count(`SELECT COUNT(*) FROM (SELECT ? AS repo_id, ? AS branch) b WHERE `+ruleExists("b.repo_id", "b.branch"), p.RepoID, p.HeadBranch)
-	if err != nil {
-		return HeadBranchUse{}, err
+	by, rule, on, err := r.RuleFor(ctx, v, p.Repository, p.HeadBranch)
+	if err != nil || !on {
+		return u, err
 	}
-	u.Protected = rules > 0
+	held, err := prdomain.Violations(by, rule, prdomain.BranchChange{Kind: prdomain.BranchDeletion})
+	if err != nil {
+		u.Undeletable = true
+		return u, nil //nolint:nilerr // whether they get past the rule isn't modelled: it may refuse them
+	}
+	u.Undeletable = len(held) > 0
 	return u, nil
 }

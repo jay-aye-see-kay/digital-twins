@@ -30,21 +30,24 @@ type App struct {
 	// Public is true for a public App: anyone sees it, and any
 	// organisation may install it.
 	Public bool
-	// Events are the webhook events a built-in App subscribes to
-	// (builtin_app.go); nil for an App a world registers, which the twin
-	// subscribes to none, as it has no webhooks.
+	// Events are the webhook events it gets, subscribed and automatic
+	// (app_webhook.go), or a built-in App's published ones (builtin_app.go).
+	// Never nil.
 	Events               []string
 	CreatedAt, UpdatedAt time.Time
 }
 
 // Installation is an App's installation on an organisation.
 type Installation struct {
-	ID                   int64
-	AppID                int64
-	AppSlug, ClientID    string
-	Account              Account
-	Selection            string
-	Permissions          map[string]string
+	ID                int64
+	AppID             int64
+	AppSlug, ClientID string
+	Account           Account
+	Selection         string
+	Permissions       map[string]string
+	// Events are the webhook events the App gets here: App.Events, by the
+	// permissions this installation holds. Never nil.
+	Events               []string
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -94,6 +97,11 @@ func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, err
 	for i, x := range rows {
 		if x.told {
 			if x.a.Permissions, err = levels(ctx, db, `SELECT name, level FROM app_permissions WHERE app_id = ? ORDER BY name`, x.a.ID); err != nil {
+				return nil, err
+			}
+		}
+		if x.a.Events == nil {
+			if x.a.Events, err = webhookEvents(ctx, db, x.a.ID, x.a.Permissions); err != nil {
 				return nil, err
 			}
 		}
@@ -174,6 +182,9 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 	for i := range rows {
 		if rows[i].Permissions, err = levels(ctx, db,
 			`SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, rows[i].ID); err != nil {
+			return nil, err
+		}
+		if rows[i].Events, err = webhookEvents(ctx, db, rows[i].AppID, rows[i].Permissions); err != nil {
 			return nil, err
 		}
 	}

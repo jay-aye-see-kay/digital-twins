@@ -19,7 +19,8 @@
 // now. A wall clock moves unannounced, so reads go through Read, which first
 // runs the function given to Bind (the server binds Log.Release): a read can't
 // see a projection that is behind the clock, and fails if it can't be made
-// current.
+// current. An observer of the log, which runs while an event is admitted, reads
+// inside Pinned instead.
 //
 // Like the log, a Projection is not safe for concurrent use.
 package projection
@@ -53,6 +54,8 @@ var (
 	// ErrUnbound means a read was attempted before Bind gave the projection
 	// its freshness function.
 	ErrUnbound = errors.New("projection is not bound to a log")
+	// ErrPinned means Pinned was called from inside Pinned.
+	ErrPinned = errors.New("projection is already pinned")
 	// ErrStale means the freshness function failed, so the read was refused
 	// rather than served from state that might not be current.
 	ErrStale = errors.New("projection could not be made current")
@@ -95,6 +98,8 @@ type Projection struct {
 	slot    *traceSlot // the trace of the request being read, if any (trace.go)
 	applied int64
 	fresh   func() (time.Time, error)
+	// pin is the moment reads are made at inside Pinned, nil outside it.
+	pin *time.Time
 	// readAt is the read clock as the last Read set it (ReadState), and
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
@@ -272,13 +277,10 @@ func (p *Projection) Read(ctx context.Context) (ReadDB, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("read: %w", err)
 	}
-	if p.fresh == nil {
-		return nil, ErrUnbound
-	}
 	applied := p.applied
-	now, err := p.fresh()
+	now, err := p.moment()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrStale, err)
+		return nil, err
 	}
 	if t := p.slot.current(); t != nil && p.applied != applied {
 		// The read wrote: a traced request's rows aren't all of one state.
@@ -294,6 +296,39 @@ func (p *Projection) Read(ctx context.Context) (ReadDB, error) {
 	}
 	p.readAt = now
 	return p.reads, nil
+}
+
+// moment is when a read is made: the pinned time, or after making the
+// projection current, the clock's now.
+func (p *Projection) moment() (time.Time, error) {
+	if p.pin != nil {
+		return *p.pin, nil
+	}
+	if p.fresh == nil {
+		return time.Time{}, ErrUnbound
+	}
+	now, err := p.fresh()
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: %w", ErrStale, err)
+	}
+	return now, nil
+}
+
+// Pinned runs fn with every Read, on this projection and so by every reader
+// over it, made at the given moment and releasing nothing: the state is the
+// last event applied, and ReadNow is at. It is how an observer of the log
+// reads (docs/projection.md#pinned-reads), before the projection's own tick
+// for an event or after it: an ordinary Read there would release the log's
+// due events while the log is admitting one. It works before Bind, while a
+// log is loaded, and can't be nested. at is an event's time, not the clock's
+// now, so what fn reads is a function of the log.
+func (p *Projection) Pinned(at time.Time, fn func() error) error {
+	if p.pin != nil {
+		return ErrPinned
+	}
+	p.pin = &at
+	defer func() { p.pin = nil }()
+	return fn()
 }
 
 // ReadState says what the last Read read: the last event applied and the

@@ -1,8 +1,8 @@
 // Package consistproj is the projection module of the consistency settings
 // (card 023): one row, the settings in force, from consistdomain's events.
 // Other modules' systems read it in the tick of the event a setting delays
-// (prproj's updated_at and mergeable systems), so a delay is fixed when the
-// event happens.
+// (prproj's updated_at and mergeable systems), and so does the webhook outbox, so
+// a delay is fixed when the event happens.
 package consistproj
 
 import (
@@ -50,9 +50,11 @@ func (Module) Schema() []string {
 			-- 1 leaves pull requests out of REST's issue lists (card 093)
 			issue_lists_exclude_pulls INTEGER NOT NULL,
 			-- seconds the shared cache answers an anonymous read again
-			anonymous_cache INTEGER NOT NULL
+			anonymous_cache INTEGER NOT NULL,
+			-- seconds after its cause a webhook delivery is due (card 190)
+			webhook_delay INTEGER NOT NULL
 		) STRICT`,
-		`INSERT INTO consistency (id, updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache) VALUES (1, 0, 0, 0, 0, 0, 0, 0)`,
+		`INSERT INTO consistency (id, updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay) VALUES (1, 0, 0, 0, 0, 0, 0, 0, 0)`,
 	}
 }
 
@@ -67,8 +69,8 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		return err
 	}
 	s = p.Apply(s)
-	if _, err := tx.ExecContext(ctx, `UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ? WHERE id = 1`,
-		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ?, webhook_delay = ? WHERE id = 1`,
+		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache, s.WebhookDelay); err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return nil
@@ -86,8 +88,8 @@ type rowQuerier interface {
 // Without this module in the projection it fails.
 func Load(ctx context.Context, q rowQuerier) (consistdomain.Settings, error) {
 	var s consistdomain.Settings
-	err := q.QueryRowContext(ctx, `SELECT updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache FROM consistency WHERE id = 1`).
-		Scan(&s.UpdatedAtDelay, &s.MergeableDelay, &s.MergeablePushDelay, &s.PushVisibilityDelay, &s.SearchDelay, &s.IssueListsExcludePulls, &s.AnonymousCache)
+	err := q.QueryRowContext(ctx, `SELECT updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay FROM consistency WHERE id = 1`).
+		Scan(&s.UpdatedAtDelay, &s.MergeableDelay, &s.MergeablePushDelay, &s.PushVisibilityDelay, &s.SearchDelay, &s.IssueListsExcludePulls, &s.AnonymousCache, &s.WebhookDelay)
 	if err != nil {
 		return s, fmt.Errorf("%w: consistency settings: %w", projection.ErrDatabase, err)
 	}

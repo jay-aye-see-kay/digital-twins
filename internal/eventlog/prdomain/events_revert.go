@@ -69,8 +69,10 @@ func (p CommitReverted) check(d *Domain, ev eventlog.Event) error {
 	if err := d.unmodelledBranch(a, p.Branch); err != nil {
 		return err
 	}
-	_, err = d.planRevert(a.rs, p, ev)
-	return err
+	if _, err := d.planRevert(a.rs, p, ev); err != nil {
+		return err
+	}
+	return d.checkCreation(ev, a, p.Branch)
 }
 
 func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {
@@ -82,6 +84,7 @@ func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {
 	g := d.git(rs)
 	g.Add(c)
 	g.SetBranch(p.Branch, c.SHA)
+	rs.movedBy(ev, p.Branch)
 }
 
 // planRevert is the commit a revert makes, for check and apply.

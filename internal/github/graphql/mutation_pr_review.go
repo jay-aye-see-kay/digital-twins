@@ -87,9 +87,8 @@ func (r *Resolver) appVerdict(ctx context.Context, field string, p prproj.Pull, 
 	return refusedArg(field, u, err)
 }
 
-func (r *Resolver) appDismissal(ctx context.Context, field string, p prproj.Pull) error {
-	u, err := reviewwrite.AppDismissal(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p)
-	return refusedArg(field, u, err)
+func appDismissal(ctx context.Context, field string) error {
+	return refusedArg(field, reviewwrite.AppDismissal(auth.CredentialFrom(ctx).Installation), nil)
 }
 
 // refusedArg is the answer to a check of reviewwrite's that reads the
@@ -139,11 +138,17 @@ func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
 // write: an App's on a locked conversation (reviewwrite.AppWrite), an App REST
 // can't serve, an archived repository's, and a viewer the owner blocked.
 func (r *Resolver) reviewPull(ctx context.Context, field string, p prproj.Pull) error {
+	return r.writablePull(ctx, field, p, p.Locked)
+}
+
+// writablePull is reviewPull for any write to a pull request. locked says it is
+// to a conversation that is locked: a merge is to none.
+func (r *Resolver) writablePull(ctx context.Context, field string, p prproj.Pull, locked bool) error {
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		if err := r.checkRepoReach(ctx, g, p.Repository, p.NodeID()); err != nil {
 			return err
 		}
-		if err := appWrite(ctx, field, "", p.Locked); err != nil {
+		if err := appWrite(ctx, field, "", locked); err != nil {
 			return err
 		}
 		if err := r.checkCallerWritable(ctx, field, g); err != nil {
@@ -241,13 +246,14 @@ func (r *Resolver) pendingOf(ctx context.Context, p prproj.Pull) (prproj.Review,
 	return got.Items[0], true, nil
 }
 
-// teamAsked refuses what, a submission, while a team is asked to review p.
+// teamAsked refuses what, a submission by the viewer, a member of a team asked
+// to review p (reviewwrite.TeamAsked).
 func (r *Resolver) teamAsked(ctx context.Context, field string, p prproj.Pull, what string) error {
-	team, err := r.pulls.TeamReviewRequested(ctx, viewerOf(ctx), p.ID)
+	member, err := r.pulls.InTeamAsked(ctx, viewerOf(ctx), p.ID)
 	if err != nil {
-		return fmt.Errorf("twin: team review requests: %w", err)
+		return fmt.Errorf("twin: teams asked to review: %w", err)
 	}
-	if u := reviewwrite.TeamAsked(team, what); u != nil {
+	if u := reviewwrite.TeamAsked(member, what); u != nil {
 		return unsupportedArg(field, u)
 	}
 	return nil
@@ -542,14 +548,18 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.appDismissal(ctx, field, p); err != nil {
+	if err := appDismissal(ctx, field); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Dismissal(p, rv, input.Message); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
 	ev := prdomain.ReviewDismissed{Repo: p.Repo, Number: p.Number, Review: rv.ID, Message: input.Message}
-	if err := m.r.command(ctx, "Mutation."+field, ev, reviewRefusals(field, "")); err != nil {
+	rf := reviewRefusals(field, "")
+	rf.cases = []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
+	}}}
+	if err := m.r.command(ctx, "Mutation."+field, ev, rf); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)

@@ -122,10 +122,11 @@ func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p
 		return nil, x.unsupported(out.Unsupported)
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable:
 		return nil, refused(x.op.docs)
-	case pullwrite.MergeReviewRequired, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+	case pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
+		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		return nil, refused(docsProtectedBranches)
 	case pullwrite.MergeReviewUnmodelled:
-		return nil, x.notImplemented("a merge " + reviewwrite.UnknownDecision)
+		return nil, x.notImplemented("a merge " + reviewwrite.WhyUnknown(out.Unknown))
 	case pullwrite.MergeHeadGone:
 		return nil, x.unrecorded("merging a pull request whose head branch is gone")()
 	case pullwrite.MergeInvalid:

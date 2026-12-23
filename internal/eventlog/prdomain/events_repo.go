@@ -14,7 +14,7 @@ import (
 )
 
 // Event types for what a repository holds that pull requests use: labels,
-// milestones, review rules and the commits pushed to its branches.
+// milestones and the commits pushed to its branches.
 const (
 	TypeLabelCreated     eventlog.Type = "label_created"
 	TypeLabelChanged     eventlog.Type = "label_changed"
@@ -22,13 +22,12 @@ const (
 	TypeMilestoneCreated eventlog.Type = "milestone_created"
 	TypeMilestoneChanged eventlog.Type = "milestone_changed"
 	TypeMilestoneDeleted eventlog.Type = "milestone_deleted"
-	TypeReviewRuleSet    eventlog.Type = "review_rule_set"
 	TypeCommitsPushed    eventlog.Type = "commits_pushed"
 )
 
 func repoPayloads() []eventlog.Payload {
 	return []eventlog.Payload{
-		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{}, ReviewRuleSet{},
+		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{},
 		CommitsPushed{},
 	}
 }
@@ -302,45 +301,6 @@ func (p MilestoneDeleted) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
-// ReviewRuleSet is a repository admin setting what a branch requires of
-// reviews. The twin models the count only, and whether a push dismisses
-// approvals (docs/domain-pull-requests.md "Review decision"); the
-// projection's reviews system reads it. A count of 0 keeps the rule for
-// dismissing stale approvals but requires no review (believed).
-type ReviewRuleSet struct {
-	Repo              string `json:"repo"`
-	Branch            string `json:"branch"`
-	RequiredApprovals int    `json:"required_approving_review_count"`
-	DismissStale      bool   `json:"dismiss_stale_reviews,omitempty"`
-}
-
-// EventType implements eventlog.Payload.
-func (ReviewRuleSet) EventType() eventlog.Type { return TypeReviewRuleSet }
-
-// maxRequiredApprovals is GitHub's cap on required approving reviews.
-const maxRequiredApprovals = 6
-
-func (p ReviewRuleSet) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Admin)
-	if err != nil {
-		return err
-	}
-	if err := validBranch(p.Branch); err != nil {
-		return err
-	}
-	if p.RequiredApprovals < 0 || p.RequiredApprovals > maxRequiredApprovals {
-		return fmt.Errorf("%w: required approving reviews %d (want 0 to %d)", eventlog.ErrInvalid, p.RequiredApprovals, maxRequiredApprovals)
-	}
-	if _, ok := d.git(a.rs).Tip(p.Branch); !ok {
-		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
-	}
-	return nil
-}
-
-func (p ReviewRuleSet) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).rules[p.Branch] = ReviewRule{RequiredApprovals: p.RequiredApprovals, DismissStale: p.DismissStale}
-}
-
 // Person is the name, email and date of a commit's author or committer. A
 // field left out is the default: the pushing actor's login and noreply
 // address, and the event's time (for a committer, the author's).
@@ -432,6 +392,8 @@ type CommitsPushed struct {
 	// the branch moves to SHA, made from the objects the client sent.
 	SHA     string         `json:"sha,omitempty"`
 	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -482,8 +444,11 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if err := validBranch(p.Branch); err != nil {
 		return err
 	}
+	if err := p.Together.check(gitmodel.HeadsPrefix + p.Branch); err != nil {
+		return err
+	}
 	if p.SHA != "" {
-		if err := p.checkPushed(d, a); err != nil {
+		if err := p.checkPushed(d, ev, a); err != nil {
 			return err
 		}
 		return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
@@ -503,10 +468,21 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if err := checkCommits(p.Commits); err != nil {
 		return err
 	}
-	if _, err := d.git(a.rs).PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At)); err != nil {
-		return planError(err)
+	if err := d.checkPush(ev, a, p, id); err != nil {
+		return err
 	}
 	return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+}
+
+// checkPush checks that a push of commits, by the account with the ID, can be
+// made on its branch, then that the branch's rule lets it.
+func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int64) error {
+	store := d.git(a.rs)
+	commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At))
+	if err != nil {
+		return planError(err)
+	}
+	return d.checkMove(ev, a, store, p.Branch, commits[len(commits)-1].SHA, commits...)
 }
 
 // checkPushTime is what any push to a repository must meet: not before GitHub
@@ -551,7 +527,7 @@ func checkCommits(commits []PushedCommit) error {
 
 func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
 	if p.SHA != "" {
-		p.applyPushed(d)
+		p.applyPushed(d, ev)
 		return
 	}
 	rs := d.state(p.Repo)
@@ -565,20 +541,22 @@ func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
 		store.Add(c)
 	}
 	store.SetBranch(p.Branch, commits[len(commits)-1].SHA)
-	d.moveHead(p.Repo, p.Branch)
+	d.moveHead(ev, p.Repo, p.Branch)
 }
 
 // moveHead is what a move of a repository's branch (a push to it, or a merge
-// into it) does to the open pull requests whose head it is: a fork's head is
+// into it) by the event's actor does: it is the branch's last, and of the open
+// pull requests whose head it is, a fork's head is
 // fetched into the base again, and the approvals the move makes stale are
 // dismissed, as the projection's reviews system dismisses them, so a
 // review_dismissed of one is refused.
-func (d *Domain) moveHead(repo, branch string) {
+func (d *Domain) moveHead(ev eventlog.Event, repo, branch string) {
+	d.state(repo).movedBy(ev, branch)
 	for base, pr := range d.headPulls(repo, branch) {
 		if pr.cross() {
 			d.fetchHead(base, pr)
 		}
-		if !base.rules[pr.base].DismissStale {
+		if !base.reviewRule(pr.base).DismissStale {
 			continue
 		}
 		for _, r := range pr.reviews {

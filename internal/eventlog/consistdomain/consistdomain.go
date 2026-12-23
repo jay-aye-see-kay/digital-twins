@@ -78,6 +78,10 @@ type Settings struct {
 	// spends the caller's budget and gets its own request ID. 0, the
 	// default, answers every read from the projection.
 	AnonymousCache int `json:"anonymous_cache"`
+	// WebhookDelay is how many seconds after its cause every webhook delivery
+	// is due (card 190, docs/webhooks.md#faults-and-disorder). Fixed in the tick
+	// that derives the delivery, like the other delays. 0 is due at once.
+	WebhookDelay int `json:"webhook_delay"`
 }
 
 // ConsistencySet changes the settings. A field left out keeps its value.
@@ -92,6 +96,8 @@ type ConsistencySet struct {
 	IssueListsExcludePulls *bool `json:"issue_lists_exclude_pulls,omitempty"`
 	// AnonymousCache is Settings'.
 	AnonymousCache *int `json:"anonymous_cache,omitempty"`
+	// WebhookDelay is Settings'.
+	WebhookDelay *int `json:"webhook_delay,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -119,6 +125,7 @@ func (c ConsistencySet) fields(s *Settings) []struct {
 		{"push_visibility_delay", c.PushVisibilityDelay, &s.PushVisibilityDelay},
 		{"search_delay", c.SearchDelay, &s.SearchDelay},
 		{"anonymous_cache", c.AnonymousCache, &s.AnonymousCache},
+		{"webhook_delay", c.WebhookDelay, &s.WebhookDelay},
 	}
 }
 
@@ -149,7 +156,7 @@ func (c ConsistencySet) Validate() error {
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache and issue_lists_exclude_pulls", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitrepo"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -39,6 +41,10 @@ import (
 //     again with a hook that accepts, or that prints the twin's refusal and
 //     declines, and that answer is the client's.
 //
+// A refusal of a branch's protection rule is GitHub's (card 174,
+// protectedAnswer): GH006 and its reason for the ref, which only a
+// proc-receive hook can give.
+//
 // So refs move in the bare repository only for events the log took, and the
 // next request writes the repository from the projection anyway. A push
 // that receive-pack refuses before its hook (a bad pack, a stale old value)
@@ -50,7 +56,8 @@ type Appender interface {
 	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events []eventlog.Event, failed int, err error)
 }
 
-// hook is the pre-receive hook, chosen by TWIN_PUSH_MODE.
+// hook is the pre-receive hook, chosen by TWIN_PUSH_MODE. In "protected" it
+// prints the refusal and leaves the refs to procHook.
 const hook = `#!/bin/sh
 # The twin's pre-receive hook (internal/github/gitserve/push.go).
 case "$TWIN_PUSH_MODE" in
@@ -63,10 +70,25 @@ record)
 	exit 1 ;;
 accept)
 	exit 0 ;;
+protected)
+	cat "$TWIN_PUSH_DIR/message" >&2
+	exit 0 ;;
 *)
 	cat "$TWIN_PUSH_DIR/message" >&2
 	exit 1 ;;
 esac
+`
+
+// procHook is the proc-receive hook (git 2.29), which git asks in place of
+// moving a ref. It answers what the twin wrote (procReport) without looking at
+// the question, which is the commands pre-receive was given; it drains that
+// meanwhile, so that neither side waits on a full pipe.
+const procHook = `#!/bin/sh
+# The twin's proc-receive hook (internal/github/gitserve/push.go).
+exec 3<&0
+cat <&3 > /dev/null &
+cat "$TWIN_PUSH_DIR/report" || exit 1
+wait
 `
 
 // zeroSHA is git's "no object": a ref created or deleted.
@@ -136,31 +158,41 @@ func newEnough(version string) bool {
 // (http-backend refuses it without a REMOTE_USER otherwise) and with the
 // twin's hook.
 func (h *Handler) receiveEnv(mode string) []string {
-	return []string{
-		"GIT_CONFIG_COUNT=2",
-		"GIT_CONFIG_KEY_0=http.receivepack", "GIT_CONFIG_VALUE_0=true",
-		"GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=" + filepath.Join(h.dir, "hooks"),
-		"TWIN_PUSH_DIR=" + h.pushDir(), "TWIN_PUSH_MODE=" + mode,
+	config := [][2]string{{"http.receivepack", "true"}, {"core.hooksPath", filepath.Join(h.dir, "hooks")}}
+	if mode == modeProtected {
+		config = append(config, [2]string{"receive.procReceiveRefs", "refs"}) // every ref
 	}
+	env := append(make([]string, 0, 3+2*len(config)), "TWIN_PUSH_DIR="+h.pushDir(), "TWIN_PUSH_MODE="+mode, "GIT_CONFIG_COUNT="+strconv.Itoa(len(config)))
+	for i, kv := range config {
+		n := strconv.Itoa(i)
+		env = append(env, "GIT_CONFIG_KEY_"+n+"="+kv[0], "GIT_CONFIG_VALUE_"+n+"="+kv[1])
+	}
+	return env
 }
+
+// modeProtected is the hooks' mode for a refusal of a protection rule.
+const modeProtected = "protected"
 
 func (h *Handler) pushDir() string { return filepath.Join(h.dir, "push") }
 
-// writeHook puts the hook where core.hooksPath names.
+// writeHook puts the hooks where core.hooksPath names.
 func (h *Handler) writeHook() error {
 	dir := filepath.Join(h.dir, "hooks")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pre-receive"), []byte(hook), 0o755); err != nil { //nolint:gosec // G306: git runs the hook, so it must be executable
-		return fmt.Errorf("%w: %w", ErrServe, err)
+	for name, script := range map[string]string{"pre-receive": hook, "proc-receive": procHook} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil { //nolint:gosec // G306: git runs the hook, so it must be executable
+			return fmt.Errorf("%w: %w", ErrServe, err)
+		}
 	}
 	return nil
 }
 
 // push serves a POST to git-receive-pack (the advertisement goes straight
 // to the backend).
-func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.Credential, snap prproj.GitSnapshot, repoDir string, body []byte) error {
+func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.Credential, snap prproj.GitSnapshot, name string, body []byte) error {
+	repoDir := filepath.Join(h.dir, name)
 	if err := os.RemoveAll(h.pushDir()); err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
@@ -168,8 +200,8 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
 	recorded := newBuffer()
-	h.backend(recorded, r, snap.Repo.ID, receivePack, body, h.receiveEnv("record"))
-	cmds, err := os.ReadFile(filepath.Join(h.pushDir(), "commands"))
+	h.backend(recorded, r, name, receivePack, body, h.receiveEnv("record"))
+	lines, err := os.ReadFile(filepath.Join(h.pushDir(), "commands"))
 	if errors.Is(err, fs.ErrNotExist) {
 		recorded.copyTo(w) // refused before the hook, or nothing to do
 		return nil
@@ -177,23 +209,142 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
-	payloads, err := h.pushEvents(ctx, snap, repoDir, cmds)
+	cmds, err := parseCommands(lines)
 	if err != nil {
 		return err
 	}
-	mode := "accept"
-	if _, _, err := h.writer.AppendAll(c, payloads...); err != nil {
-		if !refusal(err) {
-			return fmt.Errorf("%w: %w", ErrServe, err)
+	objs, err := h.pushedObjects(ctx, snap, repoDir)
+	if err != nil {
+		return err
+	}
+	refused, err := h.record(c, cmds, func(cmds []command) []eventlog.Payload {
+		return h.pushEvents(ctx, snap.Repo.FullName(), repoDir, cmds, objs)
+	})
+	switch {
+	case err != nil:
+		return err
+	case len(refused) == 0:
+		h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
+		return nil
+	}
+	if err := h.tell("message", refusedMessage(refused)); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(refused, refusedRef.protected) {
+		h.backend(w, r, name, receivePack, body, h.receiveEnv("refuse"))
+		return nil
+	}
+	return h.protectedAnswer(w, r, name, body, cmds, refused)
+}
+
+// refusedRef is a ref the log refused to move, and why.
+type refusedRef struct {
+	ref string
+	err error
+}
+
+// protected says a branch's protection rule refused it.
+func (r refusedRef) protected() bool { return errors.Is(r.err, prdomain.ErrBranchProtected) }
+
+// record appends the events of a push, all or nothing, or finds every ref the
+// log refuses, in the client's order: a refusal names one event, so the push is
+// tried again without it, beside an event that can't be taken, which keeps the
+// rest from being.
+func (h *Handler) record(c auth.Credential, cmds []command, events func([]command) []eventlog.Payload) ([]refusedRef, error) {
+	var refused []refusedRef
+	for len(cmds) > 0 {
+		ps := events(cmds)
+		if len(refused) > 0 {
+			ps = append(ps, prdomain.RefDeleted{}) // of no repository
 		}
-		mode = "refuse"
-		msg := "error: " + err.Error() + "\n"
-		if err := os.WriteFile(filepath.Join(h.pushDir(), "message"), []byte(msg), 0o600); err != nil { //nolint:gosec // G703: the twin's own directory and a fixed name; the client's input is only the file's content
-			return fmt.Errorf("%w: %w", ErrServe, err)
+		_, failed, err := h.writer.AppendAll(c, ps...)
+		switch {
+		case err == nil:
+			return nil, nil
+		case failed < 0 || !refusal(err):
+			return nil, fmt.Errorf("%w: %w", ErrServe, err)
+		case failed >= len(cmds):
+			return refused, nil
+		}
+		refused = append(refused, refusedRef{cmds[failed].ref, err})
+		cmds = slices.Delete(slices.Clone(cmds), failed, failed+1)
+	}
+	return refused, nil
+}
+
+// refusedMessage is what the client reads after "remote: ": for a branch its
+// rule protects, GitHub's GH006 and a line per violation (GitHub's docs,
+// "Troubleshooting required status checks"), and the twin's own words for any
+// other refusal.
+func refusedMessage(refused []refusedRef) string {
+	var b strings.Builder
+	for _, r := range refused {
+		if !r.protected() {
+			b.WriteString("error: " + r.err.Error() + "\n")
+			continue
+		}
+		b.WriteString("error: GH006: Protected branch update failed for " + r.ref + ".\n")
+		for _, v := range prdomain.ProtectionViolations(r.err) {
+			b.WriteString("error: " + v.Words + "\n")
 		}
 	}
-	h.backend(w, r, snap.Repo.ID, receivePack, body, h.receiveEnv(mode))
+	return b.String()
+}
+
+// tell writes a file the hooks read.
+func (h *Handler) tell(name, text string) error {
+	if err := os.WriteFile(filepath.Join(h.pushDir(), name), []byte(text), 0o600); err != nil {
+		return fmt.Errorf("%w: %w", ErrServe, err)
+	}
 	return nil
+}
+
+// The reasons git reports beside a ref it didn't move: GitHub's for a
+// protected branch (believed), and git's own when pre-receive declines, for
+// the rest of the push, which is all or nothing.
+const (
+	reasonProtected = "protected branch hook declined"
+	reasonDeclined  = "pre-receive hook declined"
+)
+
+// protectedAnswer runs receive-pack so that it refuses the push with GitHub's
+// reason for each protected ref. Every ref goes to the proc-receive hook, so
+// git moves none; but once pre-receive passes, git keeps the pushed objects,
+// and a later push of them would come without them. So it runs on a copy of the
+// repository that goes away with the push's directory.
+func (h *Handler) protectedAnswer(w *buffer, r *http.Request, name string, body []byte, cmds []command, refused []refusedRef) error {
+	reasons := map[string]string{}
+	for _, x := range refused {
+		if x.protected() {
+			reasons[x.ref] = reasonProtected
+		}
+	}
+	if err := h.tell("report", procReport(cmds, reasons)); err != nil {
+		return err
+	}
+	if err := gitrepo.Borrow(filepath.Join(h.pushDir(), name), filepath.Join(h.dir, name)); err != nil {
+		return fmt.Errorf("%w: %w", ErrServe, err)
+	}
+	h.backend(w, r, filepath.Base(h.pushDir())+"/"+name, receivePack, body, h.receiveEnv(modeProtected))
+	return nil
+}
+
+// procReport is all a proc-receive hook says (git's githooks(5)): its version,
+// then each ref refused with its reason.
+func procReport(cmds []command, reasons map[string]string) string {
+	const flush = "0000"
+	line := func(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
+	var b strings.Builder
+	b.WriteString(line("version=1") + flush)
+	for _, c := range cmds {
+		reason, ok := reasons[c.ref]
+		if !ok {
+			reason = reasonDeclined
+		}
+		b.WriteString(line("ng " + c.ref + " " + reason))
+	}
+	b.WriteString(flush)
+	return b.String()
 }
 
 // refusal reports whether the log refused an event, which the client is
@@ -224,17 +375,8 @@ func parseCommands(data []byte) ([]command, error) {
 
 // pushEvents are a push's events: one per ref, in the client's order, the
 // objects the twin doesn't have yet riding on the first that isn't a
-// deletion.
-func (h *Handler) pushEvents(ctx context.Context, snap prproj.GitSnapshot, repoDir string, data []byte) ([]eventlog.Payload, error) {
-	cmds, err := parseCommands(data)
-	if err != nil {
-		return nil, err
-	}
-	objs, err := h.pushedObjects(ctx, snap, repoDir)
-	if err != nil {
-		return nil, err
-	}
-	repo := snap.Repo.FullName()
+// deletion, and each saying how many came together.
+func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []command, objs []prdomain.PushedObject) []eventlog.Payload {
 	out := make([]eventlog.Payload, 0, len(cmds))
 	for _, c := range cmds {
 		if c.new == zeroSHA {
@@ -253,7 +395,8 @@ func (h *Handler) pushEvents(ctx context.Context, snap prproj.GitSnapshot, repoD
 			out = append(out, prdomain.RefUpdated{Repo: repo, Ref: c.ref, SHA: c.new, Force: force, Objects: carried})
 		}
 	}
-	return out, nil
+	prdomain.WriteTogether(out, false)
+	return out
 }
 
 // pushedObjects reads the objects the recording run kept, leaving out those

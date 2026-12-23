@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,6 +64,21 @@ func (i Identity) Valid() error {
 // private: "<id>+<login>@users.noreply.github.com" (docs/test-org.md).
 func NoReplyEmail(accountID int64, login string) string {
 	return strconv.FormatInt(accountID, 10) + "+" + login + "@users.noreply.github.com"
+}
+
+var noReply = regexp.MustCompile(`^(\d+)\+(.+)@users\.noreply\.github\.com$`)
+
+// ParseNoReplyEmail reads the account's ID and login back from a NoReplyEmail.
+func ParseNoReplyEmail(email string) (accountID int64, login string, ok bool) {
+	m := noReply.FindStringSubmatch(email)
+	if m == nil {
+		return 0, "", false
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, m[2], true
 }
 
 // Signature is an identity at a moment. When keeps its zone, which is part
@@ -109,6 +125,17 @@ type Commit struct {
 // FromObject reports whether the commit was made from a commit object's
 // bytes (Store.CommitFromObject), which its fields don't capture exactly.
 func (c *Commit) FromObject() bool { return c.raw != nil }
+
+// HasSignature reports whether the commit's bytes carry a signature (a gpgsig
+// header, or gpgsig-sha256): whose, and whether it is any good, the model
+// can't say. A commit built from a spec carries none.
+func (c *Commit) HasSignature() bool {
+	if c.raw == nil {
+		return false
+	}
+	o, err := ParseCommit(c.raw)
+	return err == nil && slices.ContainsFunc(o.Extra, func(h Header) bool { return h.Key == "gpgsig" || h.Key == "gpgsig-sha256" })
+}
 
 // Raw is a commit made from an object: its bytes, and the trees and blobs
 // its tree names as they were stored (children before their tree); nil for a

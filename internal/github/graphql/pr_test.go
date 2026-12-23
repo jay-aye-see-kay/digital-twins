@@ -1031,7 +1031,7 @@ func TestHeadlines(t *testing.T) {
 func TestPullFilesRenamedAndBinary(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"}]}]}}
+	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"move-notes","from":"main","commits":[{"message":"Move the notes","files":[{"path":"notes.txt","delete":true},{"path":"docs/notes.txt","content":"one\ntwo\nthree\nfour\n"},{"path":"logo.png","content_base64":"iVBORw0KGgoAAAAA"}]}]}}
 {"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Move the notes","base":"main","head":"move-notes"}}`)
 	f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 15) { changedFiles files(first: 10) { totalCount nodes { path changeType additions deletions } } } } }`).

@@ -220,8 +220,8 @@ Mutation.unmarkFileAsViewed             | pr_file_unviewed
 # Scopes: captured: every 200 (pr-bumps 388, merge-ok 021, 034, 046 and 064)
 # and every refusal (merge-gate's 405s, 409 and 422s) send "". No 404 was
 # captured.
-# Permissions: Believed: GitHub's "Permissions required for GitHub Apps" lists
-# merging a pull request under contents, as for repos/merge.
+# Permissions: documented: GitHub's "Permissions required for GitHub Apps" lists
+# merging a pull request under contents, as repos/merge (read 2026-12-23).
 # Events: A pull request merged: every lab pr_merged act in a recording that
 # sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388); merge-gate's
 # merges are all refused, and merge-ok 034's second merge appends nothing. The
@@ -229,21 +229,24 @@ Mutation.unmarkFileAsViewed             | pr_file_unviewed
 # the twin's merge commits have the SHAs later lab acts name. Under
 # delete_branch_on_merge, the head branch's head_ref_deleted after it (card
 # 133b); no lab repository turns it on.
-pulls/merge | "" | - | contents=write | unmodelled | pr_merged, head_ref_deleted
+pulls/merge | "" | - | contents=write | allowed | pr_merged, head_ref_deleted
 
 # A pull request's branch updated with its base (a merge commit on the head),
 # and the asynchronous merge and its result (docs/rest-pull-requests.md#writes)
 # Scopes: believed, not captured (backlog update-branch-merge-async-captures):
 # "", as pulls/merge sends.
-# Permissions: Believed, as for pulls/merge: GitHub's "Permissions required for
-# GitHub Apps" lists updating a pull request's branch and the asynchronous
-# merge under contents, and their result under pull requests. update-branch's
-# description says it doesn't work with GitHub Apps at all.
+# Permissions: documented, as pulls/merge's: the same page lists updating a pull
+# request's branch under pull requests, and the asynchronous merge and its result
+# under contents, write for both. The update needs contents:write on the head's
+# repository too, which its description says and the handler checks
+# (pullwrite.AppPushesHead); the header doesn't say so (believed). Its
+# description marks it enabledForGitHubApps false, which the page and that note
+# contradict, and they win.
 # Events: A pull request's branch updated with its base, and the asynchronous
 # merge (card 121): no recording sends either.
-pulls/update-branch          | "" | - | contents=write | unmodelled | branches_merged
-pulls/merge-async            | "" | - | contents=write | unmodelled | pr_merged, head_ref_deleted
-pulls/get-merge-async-result | "" | - | pull_requests=read
+pulls/update-branch          | "" | - | pull_requests=write | allowed | branches_merged
+pulls/merge-async            | "" | - | contents=write | allowed | pr_merged, head_ref_deleted
+pulls/get-merge-async-result | "" | - | contents=write
 
 # Card 124: the merge mutations, on the events REST's pulls/merge and
 # pulls/update-branch append, and a revert's commit_reverted with the pull
@@ -253,3 +256,81 @@ pulls/get-merge-async-result | "" | - | pull_requests=read
 Mutation.mergePullRequest        | pr_merged, head_ref_deleted
 Mutation.updatePullRequestBranch | branches_merged
 Mutation.revertPullRequest       | commit_reverted, pr_opened
+
+# Branch protection (docs/domain-branch-protection.md#reading-and-writing-rules):
+# the whole rule and its review part (card 167)
+# Scopes: captured: "" on every PUT's and PATCH's 200 and every DELETE's 204
+# (merge-gate, merge-ok, review-decision and git-rest). Believed for the two
+# reads and for deleting the review part, which no recording has. No 404 was
+# captured.
+# Permissions: documented: GitHub's "Permissions required for GitHub Apps"
+# lists all of branch protection under administration.
+# App: an installation with administration:write is an admin of what it covers.
+# Events: the rule as it stands after. A PUT makes or changes a branch's own
+# rule. The lab's admin told each of these as the recordings' PUT, PATCH and
+# DELETE sent them; git-rest's were never told.
+repos/get-branch-protection                   | "" | - | administration=read
+repos/update-branch-protection                | "" | - | administration=write | allowed | branch_protection_rule_created, branch_protection_rule_edited
+repos/delete-branch-protection                | "" | - | administration=write | allowed | branch_protection_rule_deleted
+repos/get-pull-request-review-protection      | "" | - | administration=read
+repos/update-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Branch protection's required status checks, and the contexts among them
+# (card 168)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after, with the App each check is pinned to.
+repos/get-status-checks-protection            | "" | - | administration=read
+repos/update-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-all-status-check-contexts           | "" | - | administration=read
+repos/add-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-status-check-contexts            | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Whether a branch's protection includes admins (card 169)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after.
+repos/get-admin-branch-protection             | "" | - | administration=read
+repos/set-admin-branch-protection             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-admin-branch-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Whether a branch's protection asks for signed commits (card 174)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after.
+repos/get-commit-signature-protection         | "" | - | administration=read
+repos/create-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Card 177: the branch protection mutations, on the events REST's protection
+# writes append. No recording sends one.
+Mutation.createBranchProtectionRule | branch_protection_rule_created
+Mutation.updateBranchProtectionRule | branch_protection_rule_edited
+Mutation.deleteBranchProtectionRule | branch_protection_rule_deleted
+
+# Who may push to a protected branch (card 175)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above. One that puts itself on the list gets nothing it hasn't: a
+# push still needs contents:write.
+# Events: the rule as it stands after.
+repos/get-access-restrictions                     | "" | - | administration=read
+repos/delete-access-restrictions                  | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-users-with-access-to-protected-branch   | "" | - | administration=read
+repos/add-user-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-user-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-user-access-restrictions             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-teams-with-access-to-protected-branch   | "" | - | administration=read
+repos/add-team-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-team-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-team-access-restrictions             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-apps-with-access-to-protected-branch    | "" | - | administration=read
+repos/add-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-app-access-restrictions              | "" | - | administration=write | allowed | branch_protection_rule_edited

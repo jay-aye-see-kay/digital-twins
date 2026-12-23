@@ -21862,6 +21862,8 @@ type RefUpdateRule struct {
 	ViewerAllowedToDismissReviews bool `json:"viewerAllowedToDismissReviews"`
 	// Can the viewer push to the branch
 	ViewerCanPush bool `json:"viewerCanPush"`
+	// The node ID of the ref it is the rule of.
+	RefID string `json:"-"`
 }
 
 // Represents a 'referenced' event on a given `ReferencedSubject`.

@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -36,7 +37,11 @@ import (
 // Not implemented, as no capture shows GitHub's answer: a caller without
 // write, a pull request that isn't open, a head in a fork, a head already
 // up to date with the base, a conflict, a head or base branch that is gone,
-// and a head branch under a review rule.
+// and an update the head branch's own rule refuses.
+//
+// An App needs contents:write on the head's repository besides the row's
+// pull_requests:write (docs/app-writers.md#merges), so a head in a fork is
+// refused to it as a missing grant.
 
 // GitHub's words for update-branch (believed: the description's example,
 // and the 422 as GitHub's clients quote it).
@@ -44,6 +49,9 @@ const (
 	msgUpdatingBranch = "Updating pull request branch."
 	msgHeadSHAChanged = "expected head sha didn't match current head ref."
 )
+
+// opPullsUpdateBranch is PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch.
+const opPullsUpdateBranch = "pulls/update-branch"
 
 // PullsUpdateBranch is PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch:
 // the base merged into the head, 202.
@@ -59,6 +67,12 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
+	switch may, err := pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p); {
+	case err != nil:
+		return nil, fmt.Errorf("update branch: %w", err)
+	case !may:
+		return nil, x.bot()
+	}
 	if u := pullwrite.UpdateBranch(p); u != nil {
 		return nil, x.unsupported(u)
 	}
@@ -68,11 +82,10 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	}
 	merge := pullwrite.UpdateBranchMerge(p)
 	if err := s.command(x, v, merge, refusals{
-		cases: []refusalCase{
-			{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
-			{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
-			{err: prdomain.ErrRefUnmodelled, answer: x.unrecorded("updating a head branch under a review rule")},
-		},
+		cases: append(x.protectedMerge("updating a head branch"),
+			refusalCase{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
+			refusalCase{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
+		),
 		notAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
 		invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
 		reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),

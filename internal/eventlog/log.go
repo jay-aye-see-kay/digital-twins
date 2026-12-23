@@ -117,6 +117,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 		}
 	}
 	if hasClock && at.After(now) {
+		if err := checkSchedulable(ev, now); err != nil {
+			return Event{}, err
+		}
 		candidate := l.withScheduled(ev)
 		if i, err := l.dryRun(candidate); err != nil {
 			return Event{}, fmt.Errorf("%w: scheduled event %d (%s at %s) would be refused when due: %w",
@@ -332,6 +335,15 @@ func (l *Log) precheck(ev Event) error {
 		return fmt.Errorf("%w: payload is %T, which is not the registered type for %s", ErrInvalid, ev.Payload, ev.Type())
 	}
 	return checkTimestamp(ev.At)
+}
+
+// checkSchedulable refuses an event dated after now that can't wait for the
+// clock (Unscheduled).
+func checkSchedulable(ev Event, now time.Time) error {
+	if _, no := ev.Payload.(Unscheduled); no {
+		return fmt.Errorf("%w: %s can't be scheduled: it is dated %s, and the clock is at %s", ErrInvalid, ev.Type(), formatTime(ev.At), formatTime(now))
+	}
+	return nil
 }
 
 // admit is the single validation and recording path, shared by Append, Release

@@ -85,29 +85,18 @@ func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v p
 }
 
 // AppDismissal refuses an App's installation token (g, nil for a person's) a
-// dismissal on p where who may dismiss isn't known
-// (docs/app-writers.md#who-a-verdict-counts-for; inferred): it may with
-// contents:write on the token and its installation, onto a base branch with no
-// review rule, even one that requires no approval. The domain knows neither
-// what the token was narrowed to nor that the answer is a guess, so each API
-// asks before it appends. A grant's permissions are already capped at the
+// dismissal without contents:write on the token and its installation
+// (docs/app-writers.md#who-a-verdict-counts-for; inferred, as a person needs
+// write). The domain doesn't know what the token was narrowed to, so each API
+// asks before it appends; who the base branch's rule lets is the domain's
+// (prdomain.MayDismiss). A grant's permissions are already capped at the
 // installation's, so they speak for both; the role won't do, as
 // administration raises it without contents.
-func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull) (*Unsupported, error) {
-	if g == nil {
-		return nil, nil //nolint:nilnil // a person: nothing to refuse
+func AppDismissal(g *orgproj.Grant) *Unsupported {
+	if g == nil || orgdomain.LevelRank(g.Permissions[permContents]) >= orgdomain.LevelRank("write") {
+		return nil
 	}
-	if orgdomain.LevelRank(g.Permissions[permContents]) < orgdomain.LevelRank("write") {
-		return notModelled("a dismissal by an App's installation token without contents:write on both the token and its installation"), nil
-	}
-	rule, _, err := pulls.PullBaseRule(ctx, v, p)
-	if err != nil {
-		return nil, fmt.Errorf("the base branch's rule: %w", err)
-	}
-	if rule.Reviews {
-		return notModelled("a dismissal by an App's installation token on a base branch with a review rule"), nil
-	}
-	return nil, nil //nolint:nilnil // nothing to refuse
+	return notModelled("a dismissal by an App's installation token without contents:write on both the token and its installation")
 }
 
 // permContents is the App permission that lets it push, and so be a reviewer
@@ -115,10 +104,23 @@ func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v
 const permContents = "contents"
 
 // UnknownDecision is why neither reviewDecision nor a merge under the review
-// rule is served: they turn on an App's verdict, accepted before its
+// rule is served where they turn on an App's verdict, accepted before its
 // installation or the base branch's rule changed, whose effect now isn't
-// known (prdomain.DecisionUnmodelled).
+// known (prdomain.UnknownVerdict).
 const UnknownDecision = "while it depends on what an App's review without contents:write counts for (dismiss that review, or review again)"
+
+// WhyUnknown is UnknownDecision for whatever they turn on
+// (prdomain.DecisionUnmodelled).
+func WhyUnknown(on prdomain.Unknown) string {
+	switch on {
+	case prdomain.UnknownOwners:
+		return "while it depends on a code owner who isn't modelled (an App's bot in the base branch's CODEOWNERS, a file that isn't a regular one, or a plan that isn't set)"
+	case prdomain.UnknownPush:
+		return "while it depends on which push is the most recent reviewable one, or on whether an approval is of it (approve the head commit again, as someone who hasn't pushed since the diff last changed)"
+	case prdomain.UnknownVerdict:
+	}
+	return UnknownDecision
+}
 
 // AppResolution refuses an App's installation token resolving or unresolving a
 // thread another actor started, whose first comment is root: whether GitHub
@@ -195,13 +197,14 @@ func ChangesWithoutBody(state prdomain.ReviewState, body string) *Unsupported {
 	return nil
 }
 
-// TeamAsked refuses what, a review submitted, while a team is asked to
-// review: whether it ends the team's request isn't modelled (a user's own
-// request ends, believed from the description of
-// pulls/list-requested-reviewers).
-func TeamAsked(team bool, what string) *Unsupported {
-	if team {
-		return notModelled(what + " while a team is asked to review (whether it ends the team's request isn't modelled)")
+// TeamAsked refuses what, a review submitted, by a member of a team asked to
+// review (prproj.Reader.InTeamAsked): whether it ends the team's request isn't
+// modelled (a user's own request ends, believed from the description of
+// pulls/list-requested-reviewers). Anyone else's leaves the team asked
+// (believed, docs/domain-pull-requests.md#a-teams-request).
+func TeamAsked(member bool, what string) *Unsupported {
+	if member {
+		return notModelled(what + " while a team is asked to review, by a member of the team (whether a member's review ends the team's request isn't modelled)")
 	}
 	return nil
 }

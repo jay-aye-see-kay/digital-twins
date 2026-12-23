@@ -135,6 +135,9 @@ func (l *Log) admitOrSchedule(ev Event, now time.Time, hasClock bool) (bool, err
 	if err := l.precheck(ev); err != nil {
 		return false, err
 	}
+	if err := checkSchedulable(ev, now); err != nil {
+		return false, err
+	}
 	l.scheduled = append(l.scheduled, ev)
 	return true, nil
 }

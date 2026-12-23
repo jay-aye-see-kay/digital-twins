@@ -1,0 +1,115 @@
+package orgdomain
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// WebhookEvent is a webhook event the twin serves to Apps
+// (docs/webhooks.md#who-gets-a-delivery) and what an App needs to get it.
+type WebhookEvent struct {
+	Name string
+	// Permission is the App permission it needs, at read or above; "" for none.
+	Permission string
+	// Automatic is true for an event an App whose Permission is write gets
+	// without subscribing.
+	Automatic bool
+	// Unsubscribable is true for an event GitHub sends every App, or for the
+	// hook itself, and that can't be subscribed to.
+	Unsubscribable bool
+}
+
+// WebhookEvents is the one table of the webhook events the twin serves, by
+// name. Believed, each row: GitHub's "Webhook events and payloads" (read
+// 2026-12-23), which gives each event's least permission. An event not here
+// can't be subscribed to, so no App waits for one the twin never sends.
+func WebhookEvents() []WebhookEvent {
+	const checks, pulls = "checks", "pull_requests"
+	return []WebhookEvent{
+		{Name: "branch_protection_rule", Permission: "administration"},
+		{Name: "check_run", Permission: checks, Automatic: true},
+		{Name: "check_suite", Permission: checks, Automatic: true},
+		{Name: "installation", Unsubscribable: true},
+		{Name: "installation_repositories", Unsubscribable: true},
+		{Name: "issue_comment", Permission: "issues"}, // on a pull request too
+		{Name: "ping", Unsubscribable: true},
+		{Name: "pull_request", Permission: pulls},
+		{Name: "pull_request_review", Permission: pulls},
+		{Name: "pull_request_review_comment", Permission: pulls},
+		{Name: "pull_request_review_thread", Permission: pulls},
+		{Name: "push", Permission: "contents"},
+		{Name: "status", Permission: "statuses"},
+	}
+}
+
+// readableWith reports whether an App with the permissions may subscribe to
+// the event.
+func (e WebhookEvent) readableWith(permissions map[string]string) bool {
+	return !e.Unsubscribable && LevelRank(permissions[e.Permission]) >= LevelRank("read")
+}
+
+// SubscribableEvents are the names of the events an App with the permissions
+// may subscribe to, sorted.
+func SubscribableEvents(permissions map[string]string) []string {
+	out := []string{}
+	for _, e := range WebhookEvents() {
+		if e.readableWith(permissions) {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
+// AppEvents are the events an App, or one of its installations, gets with the
+// permissions it holds, sorted: those subscribed to whose permission is held,
+// and the automatic ones. It is `events` in the API's bodies. Those every App
+// gets (installation) aren't in it, as in the recorded Apps' (org-apps).
+func AppEvents(subscribed []string, permissions map[string]string) []string {
+	out := []string{}
+	for _, e := range WebhookEvents() {
+		automatic := e.Automatic && LevelRank(permissions[e.Permission]) >= LevelRank("write")
+		if automatic || slices.Contains(subscribed, e.Name) && e.readableWith(permissions) {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
+// KeptSubscriptions are the subscriptions that survive an App's permissions
+// becoming these, in their order.
+//
+// Inferred, not documented word for word: "Changing the permissions of an app
+// may also change the webhooks that your app can subscribe to" and "If you
+// remove permissions or webhooks from your GitHub App, the changes will take
+// effect immediately" (GitHub's "Modifying a GitHub App registration", read
+// 2026-12-23).
+func KeptSubscriptions(subscribed []string, permissions map[string]string) []string {
+	allowed := SubscribableEvents(permissions)
+	return slices.DeleteFunc(slices.Clone(subscribed), func(name string) bool { return !slices.Contains(allowed, name) })
+}
+
+// checkSubscriptions refuses, by name, an event an App asking for the
+// permissions can't subscribe to.
+func checkSubscriptions(events []string, permissions map[string]string) error {
+	table, seen := WebhookEvents(), map[string]bool{}
+	for _, name := range events {
+		if seen[name] {
+			return fmt.Errorf("%w: webhook event %q listed twice", eventlog.ErrInvalid, name)
+		}
+		seen[name] = true
+		i := slices.IndexFunc(table, func(e WebhookEvent) bool { return e.Name == name })
+		switch {
+		case i < 0:
+			return fmt.Errorf("%w: the twin doesn't send the webhook event %q", eventlog.ErrInvalid, name)
+		case table[i].Unsubscribable:
+			return fmt.Errorf("%w: an App can't subscribe to the webhook event %q", eventlog.ErrInvalid, name)
+		case permissions == nil:
+			return fmt.Errorf("%w: the webhook event %q needs %s: read, and the App doesn't say what permissions it asks for", eventlog.ErrInvalid, name, table[i].Permission)
+		case !table[i].readableWith(permissions):
+			return fmt.Errorf("%w: the webhook event %q needs %s: read, which the App doesn't ask for", eventlog.ErrInvalid, name, table[i].Permission)
+		}
+	}
+	return nil
+}

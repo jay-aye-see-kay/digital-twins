@@ -37,6 +37,10 @@ The projection holds exactly what the log has admitted. The log keeps future-dat
 
 A value a tick computes but GitHub shows late ([consistency settings](consistency.md)) is the one exception, and it is still not a filter on events: the tick writes down when the value becomes readable, and `Read` sets the temporary table `read_clock` to the clock's now (the time `Bind`'s function returns), which SQL reads as `projection.ReadNow`. Only reads use it; a system uses the event's time. `Read` writes it only when it moves, and `ReadState` says which state the last read read (the last event applied and the read clock): `prproj.Memo` keys what one GraphQL request has read on it, so a review comment that each of its fields reads again is read once per request and state.
 
+### Pinned reads
+
+An observer of the log runs while an event is being admitted, where `Read` would release the log's due events and re-enter it. It reads inside `Projection.Pinned(at, fn)` instead: until `fn` returns, every `Read`, so every reader over the projection, is made at the given moment and releases nothing. An observer subscribed before the projection reads the old state there, and one after it the new. `at` is the event's time, so what is read is a function of the log. The [webhook outbox](webhooks.md#the-decision) is its one user.
+
 ## Read traces
 
 For the agreement tests ([read traces](api-agreement.md#read-traces)) a read can record what it read, so a test can later ask whether it would read the same. `Projection.Trace(t)` sets a `readtrace.Trace` that every statement records itself in until `Trace(nil)`; the twin sets it around one request, holding its lock (`Twin.Traced`), so nothing else runs meanwhile. The hooks are in the connection (`conn.go`, `trace.go`), below `database/sql`:
@@ -61,11 +65,15 @@ The pull request module (`prproj`, [pull request events](pull-request-events.md)
 
 ## Consistency
 
-The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay.
+The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay, and the [webhook outbox](webhooks.md) just after it.
 
 ## Faults
 
-The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `fault_rules`, one row per `fault_scripted` event, which a `faults_cleared` deletes; the rule is kept as its JSON. It has no systems. How often each rule has fired depends on requests, not events, so the twin counts it in memory, not here.
+The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `fault_rules`, one row per `fault_scripted` event, which a `faults_cleared` deletes; the rule is kept as its JSON. It has no systems. How often each rule has fired depends on requests, not events, so the twin counts it in memory, not here; the webhook outbox counts a rule on deliveries.
+
+## Webhook deliveries
+
+The hook module (`hookproj`) keeps nothing: [webhook deliveries](webhooks.md), with each attempt and what an App asks for again, are held by the outbox, which watches the log beside the projection. The module is there because every event type must have one.
 
 ## Organisation schema
 
@@ -96,6 +104,7 @@ Both APIs read these rows; REST's `snake_case` and GraphQL's `camelCase` fields 
 | `viewer_ids`, `viewer_installations` (views) | Who a read binds (`AccessKey`): a login, or `token <t>` for a read with an installation token; and the installations, organisations and permissions each acts through | A bot's login reaches every installation of its App; a token only its own, with its permissions capped at the installation's (`orgdomain.Capped`) |
 | `apps`, `installations`, `installation_repos`, `installation_permissions` | Apps and their installations |  |
 | `app_details`, `app_permissions` | An App's client ID, homepage, JWT public key and the permissions it asks for (`schema_app.go`) | No `public_key`: the App can't authenticate |
+| `app_webhooks`, `app_webhook_events` | An App's webhook, with an ID of its own, and the events it subscribes to (`app_webhook.go`) | No row: no webhook. The automatic events aren't stored: `orgdomain.AppEvents` adds them at read time, to `App.Events` and `Installation.Events` ([webhooks](webhooks.md#configuration)) |
 | `installation_tokens`, `installation_token_permissions`, `installation_token_repos` | A bot's token's installation, expiry and narrowing | A token not narrowed has the installation's permissions as they are now. A token whose installation is gone finds none and is no credential |
 | `revoked_tokens` | `token_revoked` | A revoked token is never a credential again |
 | `blocks` | The blocks in force, by an organisation or a user | `seq` orders the lists. Applying `user_blocked` also deletes the grants and invitations the block takes ([domain](domain.md#blocks)) |

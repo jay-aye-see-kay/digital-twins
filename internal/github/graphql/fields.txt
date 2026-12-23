@@ -2103,9 +2103,9 @@ ProjectV2ItemConnection.nodes
 ProjectV2ItemConnection.pageInfo
 ProjectV2ItemConnection.totalCount
 
-# Card 144: a branch's rule (review_rule_set and branch_checks_rule_set,
+# Card 144: a branch's rule (branch_protection_rule_created and _edited,
 # seeded) and isRequired (docs/checks.md "Required checks"). The rest of
-# BranchProtectionRule is milestone 6's.
+# BranchProtectionRule is card 176's, at the end.
 StatusContext.isRequired
 CheckRun.isRequired
 Ref.branchProtectionRule
@@ -2178,3 +2178,96 @@ WorkflowRun.runNumber
 WorkflowRun.updatedAt
 WorkflowRun.url
 WorkflowRun.workflow
+
+# Card 176: the rest of a branch protection rule, the rules it overlaps, who
+# its lists name, and what anyone who sees a branch may read of its rule
+# (docs/domain-branch-protection.md). A setting the domain refuses reads false:
+# no rule can have it. requiredDeploymentEnvironments stays not implemented.
+BranchProtectionRule.allowsDeletions
+BranchProtectionRule.allowsForcePushes
+BranchProtectionRule.blocksCreations
+BranchProtectionRule.branchProtectionRuleConflicts
+BranchProtectionRule.bypassForcePushAllowances
+BranchProtectionRule.bypassPullRequestAllowances
+BranchProtectionRule.creator
+BranchProtectionRule.isAdminEnforced
+BranchProtectionRule.lockAllowsFetchAndMerge
+BranchProtectionRule.lockBranch
+BranchProtectionRule.pushAllowances
+BranchProtectionRule.requireLastPushApproval
+BranchProtectionRule.requiresCodeOwnerReviews
+BranchProtectionRule.requiresCommitSignatures
+BranchProtectionRule.requiresConversationResolution
+BranchProtectionRule.requiresDeployments
+BranchProtectionRule.requiresLinearHistory
+BranchProtectionRule.restrictsPushes
+BranchProtectionRule.restrictsReviewDismissals
+BranchProtectionRule.reviewDismissalAllowances
+BranchProtectionRuleConflict.branchProtectionRule
+BranchProtectionRuleConflict.conflictingBranchProtectionRule
+BranchProtectionRuleConflict.ref
+BranchProtectionRuleConflictConnection.edges
+BranchProtectionRuleConflictConnection.nodes
+BranchProtectionRuleConflictConnection.pageInfo
+BranchProtectionRuleConflictConnection.totalCount
+BranchProtectionRuleConflictEdge.cursor
+BranchProtectionRuleConflictEdge.node
+BypassForcePushAllowance.actor
+BypassForcePushAllowance.branchProtectionRule
+BypassForcePushAllowance.id
+BypassForcePushAllowanceConnection.edges
+BypassForcePushAllowanceConnection.nodes
+BypassForcePushAllowanceConnection.pageInfo
+BypassForcePushAllowanceConnection.totalCount
+BypassForcePushAllowanceEdge.cursor
+BypassForcePushAllowanceEdge.node
+BypassPullRequestAllowance.actor
+BypassPullRequestAllowance.branchProtectionRule
+BypassPullRequestAllowance.id
+BypassPullRequestAllowanceConnection.edges
+BypassPullRequestAllowanceConnection.nodes
+BypassPullRequestAllowanceConnection.pageInfo
+BypassPullRequestAllowanceConnection.totalCount
+BypassPullRequestAllowanceEdge.cursor
+BypassPullRequestAllowanceEdge.node
+PushAllowance.actor
+PushAllowance.branchProtectionRule
+PushAllowance.id
+PushAllowanceConnection.edges
+PushAllowanceConnection.nodes
+PushAllowanceConnection.pageInfo
+PushAllowanceConnection.totalCount
+PushAllowanceEdge.cursor
+PushAllowanceEdge.node
+Ref.refUpdateRule
+RefUpdateRule.allowsDeletions
+RefUpdateRule.allowsForcePushes
+RefUpdateRule.blocksCreations
+RefUpdateRule.pattern
+RefUpdateRule.requiredApprovingReviewCount
+RefUpdateRule.requiredStatusCheckContexts
+RefUpdateRule.requiresCodeOwnerReviews
+RefUpdateRule.requiresConversationResolution
+RefUpdateRule.requiresLinearHistory
+RefUpdateRule.requiresSignatures
+RefUpdateRule.viewerAllowedToDismissReviews
+RefUpdateRule.viewerCanPush
+ReviewDismissalAllowance.actor
+ReviewDismissalAllowance.branchProtectionRule
+ReviewDismissalAllowance.id
+ReviewDismissalAllowanceConnection.edges
+ReviewDismissalAllowanceConnection.nodes
+ReviewDismissalAllowanceConnection.pageInfo
+ReviewDismissalAllowanceConnection.totalCount
+ReviewDismissalAllowanceEdge.cursor
+ReviewDismissalAllowanceEdge.node
+
+# Card 177: the branch protection mutations.
+Mutation.createBranchProtectionRule
+CreateBranchProtectionRulePayload.branchProtectionRule
+CreateBranchProtectionRulePayload.clientMutationId
+Mutation.updateBranchProtectionRule
+UpdateBranchProtectionRulePayload.branchProtectionRule
+UpdateBranchProtectionRulePayload.clientMutationId
+Mutation.deleteBranchProtectionRule
+DeleteBranchProtectionRulePayload.clientMutationId

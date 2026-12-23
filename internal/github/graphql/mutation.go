@@ -317,9 +317,11 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"addPullRequestReviewThreadReply": {auth.BotAllowed, pullsWrite},
 	"addPullRequestReviewComment":     {auth.BotAllowed, pullsWrite},
 	// Card 124: the merge mutations, as REST's pulls/merge and
-	// pulls/update-branch (a revert opens a pull request too).
-	"mergePullRequest":           {auth.BotUnmodelled, pullsWrite},
-	"updatePullRequestBranch":    {auth.BotUnmodelled, pullsWrite},
+	// pulls/update-branch (a revert opens a pull request too), which an App may
+	// make (card 171). An update needs contents=write on the head's repository
+	// besides (pullwrite.AppPushesHead).
+	"mergePullRequest":           {auth.BotAllowed, contentsWrite},
+	"updatePullRequestBranch":    {auth.BotAllowed, pullsWrite},
 	"revertPullRequest":          {auth.BotUnmodelled, pullsWrite},
 	"enablePullRequestAutoMerge": {auth.BotUnmodelled, pullsWrite},
 	// Card 123: the lifecycle and review request mutations, pull_requests=
@@ -356,6 +358,10 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"createCheckSuite":            {auth.BotAllowed, checksWrite},
 	"rerequestCheckSuite":         {auth.BotAllowed, checksWrite},
 	"updateCheckSuitePreferences": {auth.BotAllowed, adminWrite},
+	// Card 177: a repository's branch protection rules, as REST's rows.
+	"createBranchProtectionRule": {auth.BotAllowed, adminWrite},
+	"updateBranchProtectionRule": {auth.BotAllowed, adminWrite},
+	"deleteBranchProtectionRule": {auth.BotAllowed, adminWrite},
 }
 
 var (
@@ -397,6 +403,9 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	}
 	if errors.Is(err, prdomain.ErrAppPermission) {
 		return eventlog.Event{}, integrationForbidden() // whatever the mutation says of a person
+	}
+	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
+		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {

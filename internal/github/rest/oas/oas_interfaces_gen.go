@@ -53,8 +53,20 @@ type AppsGetRepoInstallationRes interface {
 	appsGetRepoInstallationRes()
 }
 
+type AppsGetWebhookDeliveryRes interface {
+	appsGetWebhookDeliveryRes()
+}
+
 type AppsListReposAccessibleToInstallationRes interface {
 	appsListReposAccessibleToInstallationRes()
+}
+
+type AppsListWebhookDeliveriesRes interface {
+	appsListWebhookDeliveriesRes()
+}
+
+type AppsRedeliverWebhookDeliveryRes interface {
+	appsRedeliverWebhookDeliveryRes()
 }
 
 type ChecksCreateSuiteRes interface {
@@ -549,16 +561,40 @@ type ReposAcceptInvitationForAuthenticatedUserRes interface {
 	reposAcceptInvitationForAuthenticatedUserRes()
 }
 
+type ReposAddAppAccessRestrictionsRes interface {
+	reposAddAppAccessRestrictionsRes()
+}
+
 type ReposAddCollaboratorRes interface {
 	reposAddCollaboratorRes()
+}
+
+type ReposAddStatusCheckContextsRes interface {
+	reposAddStatusCheckContextsRes()
+}
+
+type ReposAddTeamAccessRestrictionsRes interface {
+	reposAddTeamAccessRestrictionsRes()
+}
+
+type ReposAddUserAccessRestrictionsRes interface {
+	reposAddUserAccessRestrictionsRes()
 }
 
 type ReposCheckCollaboratorRes interface {
 	reposCheckCollaboratorRes()
 }
 
+type ReposCodeownersErrorsRes interface {
+	reposCodeownersErrorsRes()
+}
+
 type ReposCompareCommitsRes interface {
 	reposCompareCommitsRes()
+}
+
+type ReposCreateCommitSignatureProtectionRes interface {
+	reposCreateCommitSignatureProtectionRes()
 }
 
 type ReposCreateForAuthenticatedUserRes interface {
@@ -581,16 +617,48 @@ type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
 }
 
+type ReposDeleteAdminBranchProtectionRes interface {
+	reposDeleteAdminBranchProtectionRes()
+}
+
+type ReposDeleteBranchProtectionRes interface {
+	reposDeleteBranchProtectionRes()
+}
+
+type ReposDeleteCommitSignatureProtectionRes interface {
+	reposDeleteCommitSignatureProtectionRes()
+}
+
 type ReposDeleteFileRes interface {
 	reposDeleteFileRes()
+}
+
+type ReposDeletePullRequestReviewProtectionRes interface {
+	reposDeletePullRequestReviewProtectionRes()
 }
 
 type ReposDeleteRes interface {
 	reposDeleteRes()
 }
 
+type ReposGetAccessRestrictionsRes interface {
+	reposGetAccessRestrictionsRes()
+}
+
+type ReposGetAllStatusCheckContextsRes interface {
+	reposGetAllStatusCheckContextsRes()
+}
+
 type ReposGetAllTopicsRes interface {
 	reposGetAllTopicsRes()
+}
+
+type ReposGetAppsWithAccessToProtectedBranchRes interface {
+	reposGetAppsWithAccessToProtectedBranchRes()
+}
+
+type ReposGetBranchProtectionRes interface {
+	reposGetBranchProtectionRes()
 }
 
 type ReposGetBranchRes interface {
@@ -607,6 +675,10 @@ type ReposGetCombinedStatusForRefRes interface {
 
 type ReposGetCommitRes interface {
 	reposGetCommitRes()
+}
+
+type ReposGetCommitSignatureProtectionRes interface {
+	reposGetCommitSignatureProtectionRes()
 }
 
 type ReposGetContentRes interface {
@@ -627,6 +699,18 @@ type ReposGetReadmeRes interface {
 
 type ReposGetRes interface {
 	reposGetRes()
+}
+
+type ReposGetStatusChecksProtectionRes interface {
+	reposGetStatusChecksProtectionRes()
+}
+
+type ReposGetTeamsWithAccessToProtectedBranchRes interface {
+	reposGetTeamsWithAccessToProtectedBranchRes()
+}
+
+type ReposGetUsersWithAccessToProtectedBranchRes interface {
+	reposGetUsersWithAccessToProtectedBranchRes()
 }
 
 type ReposListBranchesForHeadCommitRes interface {
@@ -681,8 +765,24 @@ type ReposMergeRes interface {
 	reposMergeRes()
 }
 
+type ReposRemoveAppAccessRestrictionsRes interface {
+	reposRemoveAppAccessRestrictionsRes()
+}
+
 type ReposRemoveCollaboratorRes interface {
 	reposRemoveCollaboratorRes()
+}
+
+type ReposRemoveStatusCheckContextsRes interface {
+	reposRemoveStatusCheckContextsRes()
+}
+
+type ReposRemoveTeamAccessRestrictionsRes interface {
+	reposRemoveTeamAccessRestrictionsRes()
+}
+
+type ReposRemoveUserAccessRestrictionsRes interface {
+	reposRemoveUserAccessRestrictionsRes()
 }
 
 type ReposRenameBranchRes interface {
@@ -693,8 +793,36 @@ type ReposReplaceAllTopicsRes interface {
 	reposReplaceAllTopicsRes()
 }
 
+type ReposSetAppAccessRestrictionsRes interface {
+	reposSetAppAccessRestrictionsRes()
+}
+
+type ReposSetStatusCheckContextsRes interface {
+	reposSetStatusCheckContextsRes()
+}
+
+type ReposSetTeamAccessRestrictionsRes interface {
+	reposSetTeamAccessRestrictionsRes()
+}
+
+type ReposSetUserAccessRestrictionsRes interface {
+	reposSetUserAccessRestrictionsRes()
+}
+
+type ReposUpdateBranchProtectionRes interface {
+	reposUpdateBranchProtectionRes()
+}
+
+type ReposUpdatePullRequestReviewProtectionRes interface {
+	reposUpdatePullRequestReviewProtectionRes()
+}
+
 type ReposUpdateRes interface {
 	reposUpdateRes()
+}
+
+type ReposUpdateStatusCheckProtectionRes interface {
+	reposUpdateStatusCheckProtectionRes()
 }
 
 type SearchCommitsRes interface {

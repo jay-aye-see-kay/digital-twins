@@ -103,7 +103,7 @@ func TestCommunityFiles(t *testing.T) {
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { isSecurityPolicyEnabled securityPolicyUrl } }`).
 		want(t, `{"repository":{"isSecurityPolicyEnabled":false,"securityPolicyUrl":null}}`)
 
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Community","files":[` +
+	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Community","files":[` +
 		`{"path":".github/ISSUE_TEMPLATE/config.yml","content":"blank_issues_enabled: false\n"},{"path":".github/FUNDING.yml","content":"github: acme\n"}]}]}}`)
 	for field, msg := range map[string]string{
 		"contactLinks { name }": "Repository.contactLinks of a repository with an issue template config",

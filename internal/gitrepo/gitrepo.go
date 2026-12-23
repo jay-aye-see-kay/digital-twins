@@ -113,6 +113,29 @@ func Write(dir string, snap Snapshot) error {
 	return writeFile(dir, "HEAD", []byte("ref: refs/heads/"+snap.Head+"\n"))
 }
 
+// Borrow makes dir, which must not be there, a bare repository with the refs of
+// the one at from, reading that one's objects and never writing to it: git may
+// be let loose on it and it thrown away.
+func Borrow(dir, from string) error {
+	from, err := filepath.Abs(from)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrWrite, err)
+	}
+	if err := initRepo(dir); err != nil {
+		return err
+	}
+	for _, name := range []string{"HEAD", "packed-refs"} {
+		data, err := os.ReadFile(filepath.Join(from, name)) //nolint:gosec // G304: a repository this package wrote
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrWrite, err)
+		}
+		if err := writeFile(dir, name, data); err != nil {
+			return err
+		}
+	}
+	return writeFile(dir, "objects/info/alternates", []byte(filepath.Join(from, "objects")+"\n"))
+}
+
 func validate(snap Snapshot) error {
 	if !validRef("refs/heads/" + snap.Head) {
 		return fmt.Errorf("%w: HEAD branch %q", ErrSnapshot, snap.Head)

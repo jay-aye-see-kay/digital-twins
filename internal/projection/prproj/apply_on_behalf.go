@@ -19,7 +19,7 @@ import (
 //
 // believed: the schema's "A list of teams that this review was made on
 // behalf of" and the review request rules; no capture submits a review while
-// a team is asked. The twin's API writes refuse a review while a team is
+// a team is asked. The twin's API writes refuse a review by a member of a team
 // asked (reviewwrite.TeamAsked: whether it ends the team's request isn't
 // modelled), so only a seeded review has teams here.
 
@@ -39,18 +39,24 @@ func onBehalfTables() []string {
 	}
 }
 
+// memberOfAsked is whether user, an SQL expression of an actor's ID, is a
+// member of the team that tr, a row of pull_team_review_requests, asks, or of
+// one of its descendants. Only users are in teams: an App's bot never is.
+func memberOfAsked(user string) string {
+	return `EXISTS (
+			WITH RECURSIVE sub (id) AS (SELECT tr.team_id UNION ALL SELECT c.id FROM teams c JOIN sub ON c.parent_id = sub.id)
+			SELECT 1 FROM team_members tm WHERE tm.team_id IN (SELECT id FROM sub) AND tm.user_id = ` + user + `)`
+}
+
 // runOnBehalf is the on_behalf_of system: a review_submitted records the
 // asked teams the reviewer is in.
 func runOnBehalf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if _, ok := ev.Payload.(prdomain.ReviewSubmitted); !ok {
 		return nil
 	}
-	// A team, or one of its descendants, has the reviewer as a member.
 	return exec(ctx, tx, `INSERT OR IGNORE INTO review_teams (review_id, team_id)
 		SELECT rv.id, tr.team_id FROM reviews rv JOIN pull_team_review_requests tr ON tr.pull_id = rv.pull_id
-		WHERE rv.submitted_seq = ? AND EXISTS (
-			WITH RECURSIVE sub (id) AS (SELECT tr.team_id UNION ALL SELECT c.id FROM teams c JOIN sub ON c.parent_id = sub.id)
-			SELECT 1 FROM team_members tm WHERE tm.team_id IN (SELECT id FROM sub) AND tm.user_id = rv.author_id)`, ev.Seq)
+		WHERE rv.submitted_seq = ? AND `+memberOfAsked("rv.author_id"), ev.Seq)
 }
 
 // ReviewTeams lists the teams a review was made on behalf of that the viewer
