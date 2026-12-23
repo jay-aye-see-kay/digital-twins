@@ -12,36 +12,14 @@ import (
 // App authentication over REST (card 081, docs/server.md "Apps"): which
 // operations take an App's JWT, and what an installation token may call.
 
-// Operations whose behaviour is the App's own.
-const (
-	appOp                   = "apps/get-authenticated"
-	listInstallationsOp     = "apps/list-installations"
-	getInstallationOp       = "apps/get-installation"
-	accessTokenOp           = "apps/create-installation-access-token" //nolint:gosec // G101: an operation ID, not a credential
-	orgInstallationOp       = "apps/get-org-installation"
-	repoInstallationOp      = "apps/get-repo-installation"
-	userInstallationOp      = "apps/get-user-installation"
-	getBySlugOp             = "apps/get-by-slug"
-	revokeTokenOp           = "apps/revoke-installation-access-token" //nolint:gosec // G101: an operation ID, not a credential
-	listInstallationReposOp = "apps/list-repos-accessible-to-installation"
-	getWebhookConfigOp      = "apps/get-webhook-config-for-app"
-	updateWebhookConfigOp   = "apps/update-webhook-config-for-app"
-	listDeliveriesOp        = "apps/list-webhook-deliveries"
-	getDeliveryOp           = "apps/get-webhook-delivery"
-	redeliverOp             = "apps/redeliver-webhook-delivery"
-)
-
-// jwtOp reports whether an operation takes only an App's JWT ("You must use
-// a JWT to access this endpoint", GitHub's docs; captured for the three
+// Operations whose behaviour is the App's own. Which operations take only an
+// App's JWT is the operations table's to say (optable's jwt: "You must use a
+// JWT to access this endpoint", GitHub's docs; captured for the three
 // installation lookups: org-users).
-func jwtOp(id string) bool {
-	switch id {
-	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp,
-		getWebhookConfigOp, updateWebhookConfigOp, listDeliveriesOp, getDeliveryOp, redeliverOp:
-		return true
-	}
-	return false
-}
+const (
+	getBySlugOp   = "apps/get-by-slug"
+	revokeTokenOp = "apps/revoke-installation-access-token" //nolint:gosec // G101: an operation ID, not a credential
+)
 
 // strayJWT reports whether a request's credential is a Bearer JWT.
 func strayJWT(r *http.Request) bool {
@@ -55,7 +33,7 @@ func strayJWT(r *http.Request) bool {
 // API meters it as an anonymous caller and answers "Bad credentials", with
 // no version selected (captured: org-apps 006 and 044).
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, op operation) (auth.Credential, bool) {
-	if jwtOp(op.id) {
+	if h.table[op.id].Permissions.JWT {
 		return h.authn.AuthenticateApp(w, r)
 	}
 	if op.id == getBySlugOp && strayJWT(r) {

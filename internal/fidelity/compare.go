@@ -11,9 +11,10 @@ import (
 	"strings"
 )
 
-// twinOnlyHeaders are headers the twin may send that GitHub's recordings
-// don't hold, and aren't divergences: the framing net/http chooses (the
-// recording drops content-length too), and the twin's own diagnostics.
+// twinOnlyHeader says whether name is a header the twin may send that
+// GitHub's recordings don't hold, and so isn't a divergence: the framing
+// net/http chooses (the recording drops content-length too), and the twin's
+// own diagnostics.
 func twinOnlyHeader(name string) bool {
 	return name == "content-length" || name == "transfer-encoding" || strings.HasPrefix(name, "x-twin-")
 }

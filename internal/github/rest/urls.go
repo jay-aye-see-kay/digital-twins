@@ -59,7 +59,7 @@ func repoTemplates() []template {
 	}
 }
 
-// accountURLs are the templates every user and organisation carries when it
+// accountTemplates are the templates every user and organisation carries when it
 // appears as a user (observed 2026-11-29).
 func accountTemplates() []template {
 	return []template{

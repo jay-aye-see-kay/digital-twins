@@ -7,3 +7,5 @@ A small generator (run by `mise run gen`, writing only what changed) could colle
 Order matters: the first matching declaration explains a divergence. So the generator would need a stable order (file name, then declaration order), and a test would say where order still has to be chosen by hand. Measure first how many conflicts are in this list rather than in shared code.
 
 The other lists this idea named are done without a generator: the projection's features (card 160) and the agreement suite's entities and shards (card 161).
+
+Measured by card 240: none of the 150 commits before it touched `declarations.go`. Not a hotspot now; leave it until captures bring declarations back.

@@ -19,4 +19,4 @@ Milestone 8 (decided 2026-12-21: after webhooks). GitHub Packages: the REST `pac
 
 Next: [the design](../../docs/packages.md).
 
-The design's cards 1 to 21 are `ready/` cards 200 to 220 (its number plus 199).
+The design's cards 1 to 21 are cards 200 to 220 (its number plus 199), most of them done: [milestones](../milestones.md) has what is left.

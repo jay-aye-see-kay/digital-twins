@@ -28,10 +28,11 @@ const msgUserIssueTypes = "Must have admin rights to Repository."
 // admin:org, the writes admin:org.
 var issueTypeReadScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", "write:org"} //nolint:gochecknoglobals // a constant list
 
-// issueTypeBodyOps are the operations whose body GitHub checks against its
-// schema with the wording "Invalid input: object is missing required key:
-// is_enabled." (captured for create, both versions; believed for update,
-// which takes the same body), not the "wasn't supplied" of older writes.
+// issueTypeBodyOp says whether op is one of the operations whose body GitHub
+// checks against its schema with the wording "Invalid input: object is
+// missing required key: is_enabled." (captured for create, both versions;
+// believed for update, which takes the same body), not the "wasn't supplied"
+// of older writes.
 func issueTypeBodyOp(op string) bool {
 	return op == "orgs/create-issue-type" || op == "orgs/update-issue-type" //nolint:goconst // operation IDs, as the generated tables spell them
 }

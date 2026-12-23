@@ -157,12 +157,12 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 			tok := fmt.Sprintf("gate-%d", i)
 			f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"` + tok + `","login":"` + world.AppBot + `"}}`)
 			var r reply
-			switch op.id {
-			case revokeTokenOp:
+			switch {
+			case op.id == revokeTokenOp:
 				r = f.send(op.method, "token:"+tok, params.Replace(op.path), body)
 				wantStatus(t, r, http.StatusNoContent, "")
 				return
-			case accessTokenOp, updateWebhookConfigOp, redeliverOp:
+			case f.h.table[op.id].Permissions.JWT:
 				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
 				wantStatus(t, r, http.StatusUnauthorized, "A JSON web token could not be decoded")
 				return
