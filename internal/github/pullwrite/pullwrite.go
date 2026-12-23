@@ -104,8 +104,8 @@ func Rerequest(login string, reviewed, asked bool) *reviewwrite.Unsupported {
 }
 
 // RerequestTeam refuses rerequesting a team's review: whether a member's
-// review ends a team's request isn't modelled (as pulls/create-review
-// refuses while a team is asked), so there is no team review to ask again.
+// review ends a team's request isn't modelled (pulls/create-review refuses
+// theirs), so there is no team review to ask again.
 func RerequestTeam() *reviewwrite.Unsupported {
 	return &reviewwrite.Unsupported{What: "rerequesting a team's review (a team's review isn't modelled)"}
 }

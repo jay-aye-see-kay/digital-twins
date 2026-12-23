@@ -202,13 +202,14 @@ func ChangesWithoutBody(state prdomain.ReviewState, body string) *Unsupported {
 	return nil
 }
 
-// TeamAsked refuses what, a review submitted, while a team is asked to
-// review: whether it ends the team's request isn't modelled (a user's own
-// request ends, believed from the description of
-// pulls/list-requested-reviewers).
-func TeamAsked(team bool, what string) *Unsupported {
-	if team {
-		return notModelled(what + " while a team is asked to review (whether it ends the team's request isn't modelled)")
+// TeamAsked refuses what, a review submitted, by a member of a team asked to
+// review (prproj.Reader.InTeamAsked): whether it ends the team's request isn't
+// modelled (a user's own request ends, believed from the description of
+// pulls/list-requested-reviewers). Anyone else's leaves the team asked
+// (believed, docs/domain-pull-requests.md#a-teams-request).
+func TeamAsked(member bool, what string) *Unsupported {
+	if member {
+		return notModelled(what + " while a team is asked to review, by a member of the team (whether a member's review ends the team's request isn't modelled)")
 	}
 	return nil
 }

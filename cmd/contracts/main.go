@@ -313,6 +313,7 @@ func codeOwners() []contract {
 	return []contract{
 		{"Reviews routed by CODEOWNERS", "TestConsumerRoutesReviewsToOwners", "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners", "An owner mends the file by its codeowners/errors; a pull request asks a user and a team of the files it changes, over both APIs, and a draft none until it is ready. Believed, no capture: the words of an unknown owner's error are from answers people have quoted. A push that brings in a new owner is refused by name (B19)."},
 		{"App told of the code owners asked", "TestCodeOwnerWebhooks", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request", "One review_requested for each owner, after opened or ready_for_review; a team the App can't see is withheld. Believed, no capture (W70)."},
+		{"Reviewer App: reviews a team's files", "TestReviewerAppReviewsATeamsFiles", "https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request", "CODEOWNERS asks a team; an App's review with an inline comment, its reply and its approval over REST are served, and the team is still asked over both APIs. Believed, no capture. A review by one of the team is refused by name (P24)."},
 	}
 }
 

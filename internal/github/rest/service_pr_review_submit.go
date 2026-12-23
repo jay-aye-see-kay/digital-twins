@@ -39,7 +39,8 @@ import (
 //     clears the body or keeps it isn't captured; no body keeps it);
 //   - a request for changes with no body sent or pending (create-review's
 //     description requires one; GitHub's answer here isn't captured);
-//   - a submission while a team is asked to review (as for create-review);
+//   - a submission by a member of a team asked to review (as for
+//     create-review);
 //   - every refusal: a review already submitted, the author's verdict on
 //     their own pull request, a locked pull request without write, and a
 //     COMMENT with nothing in it (no body sent or pending, no comments).

@@ -188,7 +188,6 @@ An App's unsupported cases, each named in its refusal (those both APIs share are
 | Writing to a **locked** conversation. The domain asks for write, which for a bot means `contents:write`; whether GitHub does is U. Discarding or editing its own review there is refused too | `AppWrite` |
 | A verdict or dismissal outside [the supported cases](#who-a-verdict-counts-for) | `AppVerdict`, `AppDismissal` |
 | `reviewDecision`, and a merge by anyone, while they turn on an App's verdict whose effect [became unknown](#who-a-verdict-counts-for) | `UnknownDecision` |
-| Submitting a review or a standalone comment or reply while a **team** is asked to review (also a person's refusal). Whether a bot's review ends a team's request is U | `TeamAsked` |
 | Resolving or unresolving a thread **another actor** started, one the App replied in included | `AppResolution` |
 | Any field of a thread's `resolvedBy` that a `Bot` hasn't, when a bot resolved it (not of a bot in `participants`) | `botAsUser` |
 | Editing or deleting **another actor's** review comment | `AppWrite` |
@@ -220,10 +219,10 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 
 | REST | GraphQL | Expected | Refused | Reads back |
 | --- | --- | --- | --- | --- |
-| `pulls/create-review` with `event: COMMENT` | `addPullRequestReview` | 200, `COMMENTED` | no-grant, no-reach, locked, team asked, a pending review already | State, author, commit, `submittedAt`; no change to `reviewDecision` |
+| `pulls/create-review` with `event: COMMENT` | `addPullRequestReview` | 200, `COMMENTED` | no-grant, no-reach, locked, a pending review already | State, author, commit, `submittedAt`; no change to `reviewDecision` |
 | … `APPROVE`, `REQUEST_CHANGES` | same | 200, the state | also: its own pull request (422, R for people); [unsupported verdicts](#who-a-verdict-counts-for) | Also `latestReviews` and `reviewDecision` |
 | … no `event` | same, no `event` | 200, `PENDING`, no `submitted_at` | a second pending review | Seen by any token of the same App; hidden from everyone else, other Apps included |
-| `pulls/submit-review` | `submitPullRequestReview` | 200, same ID | another actor's: hidden; team asked; head moved since; verdict cases | As a direct submission |
+| `pulls/submit-review` | `submitPullRequestReview` | 200, same ID | another actor's: hidden; head moved since; verdict cases | As a direct submission |
 | `pulls/delete-pending-review` | `deletePullRequestReview` | 200, the review as it was | submitted already; another actor's: hidden | Gone, with its comments |
 | `pulls/update-review` | `updatePullRequestReview` | 200, own submitted review | another actor's; pending; blank | New body, same state |
 | `pulls/dismiss-review` | `dismissPullRequestReview` | 200, `DISMISSED` | see below; no message; a comment-only review | State on both; a `review_dismissed` event with the bot as actor; `reviewDecision` |
@@ -285,10 +284,10 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 
 | REST | GraphQL | Expected | Refused | Reads back |
 | --- | --- | --- | --- | --- |
-| `pulls/create-review-comment` | none that publishes at once: `addPullRequestReview` with `threads` and `event: COMMENT` | 201 with `Location`; a one-comment `COMMENTED` review | no-grant, no-reach, locked, team asked, place not in the diff | Comment, its review, and a GraphQL thread with the same path, line and side |
+| `pulls/create-review-comment` | none that publishes at once: `addPullRequestReview` with `threads` and `event: COMMENT` | 201 with `Location`; a one-comment `COMMENTED` review | no-grant, no-reach, locked, place not in the diff | Comment, its review, and a GraphQL thread with the same path, line and side |
 | `pulls/create-review` with `comments` | `addPullRequestReview` with `threads` | As the review | as the review | As above, under one review |
 | none | `addPullRequestReviewThread` | A thread in the bot's pending review, starting one if needed | another actor's pending review: hidden | Pending until submitted |
-| `pulls/create-reply-for-review-comment`, or `in_reply_to` | `addPullRequestReviewThreadReply` | 201; the comment. Any published thread, human or bot | a reply to a reply; team asked | Same thread, `in_reply_to_id`, its own review |
+| `pulls/create-reply-for-review-comment`, or `in_reply_to` | `addPullRequestReviewThreadReply` | 201; the comment. Any published thread, human or bot | a reply to a reply | Same thread, `in_reply_to_id`, its own review |
 | `pulls/update-review-comment` | `updatePullRequestReviewComment` | 200, own | another actor's; pending | New body, `isResolved` unchanged |
 | `pulls/delete-review-comment` | `deletePullRequestReviewComment` | 204, own | another actor's; a first comment with replies | Gone; its review too if left empty |
 | **none** | `resolveReviewThread`, `unresolveReviewThread` | The bot's own thread, with `contents:write` | `contents:read`: no-grant; another actor's thread: unsupported | `isResolved`, `isCollapsed`, `resolvedBy`; REST shows nothing |
@@ -399,6 +398,6 @@ What only GitHub can answer. Each keeps its refusal, or its inferred rule, until
 | P21: a bot's login, type, association and `performed_via_github_app` | O and D above; served as I | the rest |
 | P22: which routes and errors an App without Pull requests gets | no-grant | the rest |
 | May an App moderate others' comments, or write to a locked conversation? | Refused | the rest |
-| Does an App's review end a team's request? | Refused | the rest |
+| [P24](domain-pull-requests.md#open-questions): does an App's review end a team's request? | It doesn't | the rest |
 | Who sees a private App in `performed_via_github_app`? | Everyone who can read the comment | the rest |
 | Does a change of base dismiss a stale approval, a person's or an App's? | Refused under a rule that dismisses them | [base changes](../tasks/backlog/capture-graphql-pull-lifecycle.md) |

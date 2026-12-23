@@ -192,7 +192,7 @@ func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 		}
 	}
 
-	// A team asked to review.
+	// A member of a team asked to review.
 	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"team_reviewers":["engineering"]}`), http.StatusCreated, "")
 	r := f.refused(t, http.MethodPost, world.Bob, events, comment, http.StatusNotImplemented)
 	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "team is asked") {

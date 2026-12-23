@@ -47,7 +47,7 @@ import (
 //     RIGHT side's, a removed line the LEFT's; believed, not captured);
 //   - a file-level comment that also names a line, a range or a side
 //     (whether GitHub ignores them isn't captured);
-//   - a comment while a team is asked to review (as for create-review);
+//   - a comment by a member of a team asked to review (as for create-review);
 //   - a reply to a reply, or to a comment of a pending review (see
 //     replySent);
 //   - every refusal: a locked pull request without write, a blank body, a

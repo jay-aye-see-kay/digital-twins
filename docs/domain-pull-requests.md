@@ -266,7 +266,7 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 
 | Event | Actor needs | Effect |
 | --- | --- | --- |
-| `review_submitted` (PR, state `approved`, `changes_requested` or `commented`, body, commit, comments each with path, line, side, optional start line, body, optional `reply_to`) | Read on the repo. **Not the PR's author, for approve and request changes** (captured for an approval: `pr-bumps` 319's 422; believed for a request for changes). A review on a closed PR is allowed (believed) | Creates the review and its comments, each starting a thread or joining the one `reply_to` names, and ends the reviewer's own review request (believed, from REST's description of `requested_reviewers`; a team's request stays) |
+| `review_submitted` (PR, state `approved`, `changes_requested` or `commented`, body, commit, comments each with path, line, side, optional start line, body, optional `reply_to`) | Read on the repo. **Not the PR's author, for approve and request changes** (captured for an approval: `pr-bumps` 319's 422; believed for a request for changes). A review on a closed PR is allowed (believed) | Creates the review and its comments, each starting a thread or joining the one `reply_to` names, and ends the reviewer's own review request (believed, from REST's description of `requested_reviewers`; [a team's request](#a-teams-request) stays) |
 | `review_dismissed` (review, message) | Write | State becomes `DISMISSED`, and a dismissal message is kept |
 | `review_edited` (review, body) | The review's author | The body changes; `lastEditedAt` and the review's `updatedAt` become the edit's time at once (captured) |
 | `review_started` (PR, body, comments) | Read on the repo | A `PENDING` review only its author sees ([below](#pending-reviews-file-level-comments-and-dismissals)) |
@@ -306,6 +306,19 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 Not implemented: `isCopilotCodeReview`, Copilot effort fields. GitHub has no REST route for a review's reactions; GraphQL has the field.
 
 **Endpoints**: GraphQL `PullRequest.reviews(first, after, states, author)`, `latestReviews`, `latestOpinionatedReviews(writersOnly)`, `viewerLatestReview`; REST `GET .../pulls/{n}/reviews`, `GET .../pulls/{n}/reviews/{id}`, `GET .../pulls/{n}/reviews/{id}/comments`.
+
+### A team's request
+
+What a review does to the request of a team asked to review, by hand or as a [code owner](domain-branch-protection.md#codeowners). Each write that publishes a review counts: a review submitted, a review comment on its own, a reply.
+
+| Reviewer | Effect |
+| --- | --- |
+| In no team asked: an outsider, a member of the team above the one asked, any App's bot | Recorded as with no team asked, and every team stays asked (**believed**) |
+| A member of a team asked, or of a team under it | **Not implemented**, by name (`reviewwrite.TeamAsked`): whether it ends the team's request isn't modelled ([P24](#open-questions)) |
+
+Why the first is believed: GitHub documents that a requested reviewer who submits a review is no longer requested (REST's `pulls/list-requested-reviewers`), and only a member reviews for a team (`onBehalfOf`). So someone else's review has no request of the team's to end. Only users are in teams, so a bot never is. No capture has a review of a pull request while a team is asked.
+
+A seeded `review_submitted` by a member is taken, and leaves the team asked.
 
 ### Review decision
 
@@ -676,3 +689,7 @@ Settled by captures, so not listed: P2 (reactions), P16 (changed files), and the
 **Faults and scale**
 
 - P23. A nested sync query (25 PRs with reviews, threads, comments and commits) at 100 and 101: the node limit and timeout shape, and whether `first: 100` on every level is accepted (node limit 500,000 is believed, not recorded).
+
+**A team asked to review**
+
+- P24. Does a member's review end [the team's request](#a-teams-request)? For each verdict, a review comment alone and a reply; a member of a child team; two teams asked that share a member; a team with review assignment on; and whether a `review_request_removed` event shows it. Does a review by someone in none of the teams, or by an App, leave the team asked, as the twin has it?

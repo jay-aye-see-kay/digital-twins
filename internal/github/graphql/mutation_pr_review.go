@@ -247,13 +247,14 @@ func (r *Resolver) pendingOf(ctx context.Context, p prproj.Pull) (prproj.Review,
 	return got.Items[0], true, nil
 }
 
-// teamAsked refuses what, a submission, while a team is asked to review p.
+// teamAsked refuses what, a submission by the viewer, a member of a team asked
+// to review p (reviewwrite.TeamAsked).
 func (r *Resolver) teamAsked(ctx context.Context, field string, p prproj.Pull, what string) error {
-	team, err := r.pulls.TeamReviewRequested(ctx, viewerOf(ctx), p.ID)
+	member, err := r.pulls.InTeamAsked(ctx, viewerOf(ctx), p.ID)
 	if err != nil {
-		return fmt.Errorf("twin: team review requests: %w", err)
+		return fmt.Errorf("twin: teams asked to review: %w", err)
 	}
-	if u := reviewwrite.TeamAsked(team, what); u != nil {
+	if u := reviewwrite.TeamAsked(member, what); u != nil {
 		return unsupportedArg(field, u)
 	}
 	return nil

@@ -8,4 +8,4 @@ Needs test org: yes, with an installed App that writes.
 - **A missing grant.** An App without Pull requests: each read and write of a pull request on both APIs, with the status, message and GraphQL error type.
 - **Other people's comments.** With `contents:read` and then `contents:write`, edit and delete a person's conversation comment and review comment.
 - **A locked conversation.** With `contents:read` and then `contents:write`, comment, review, reply, resolve, and edit its own comment there.
-- **A team's request.** A team is asked to review, and the App submits a comment and an approval. Is the team still asked?
+- **A team's request** ([P24](../../docs/domain-pull-requests.md#open-questions)). A team is asked to review, and the App submits a comment and an approval. Is the team still asked? The twin says it is.

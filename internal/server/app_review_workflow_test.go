@@ -908,8 +908,8 @@ func TestAppReviewRefusals(t *testing.T) {
 		})
 		id := reviewID(t, f, mender, draft.NodeID)
 		tell(t, f, askTeam)
-		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", func() answer { _, a := api.submit(t, f, mender, id, justComment, "x"); return a })
-		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", review(gate, world.RepoShop, 1, justComment))
+		// A member of the team, but not an App (TestReviewsWhileATeamIsAsked).
+		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", review(world.Token(world.Bob), world.RepoShop, 1, justComment))
 
 		tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", review(gate, world.RepoShop, 1, justComment))

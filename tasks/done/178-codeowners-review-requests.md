@@ -67,7 +67,7 @@ No story, lab repository or capture has a CODEOWNERS file, or `asCodeOwner` in a
 
 **Found, not fixed**
 
-- **A team asked to review blocks reviews through the API.** `reviewwrite.TeamAsked` answers 501 to any review, review comment or reply while a team is asked, and a CODEOWNERS file now asks teams by itself. A reviewer App meets it on any pull request a team owns files of: [review-while-team-asked](../backlog/review-while-team-asked.md).
+- **A team asked to review blocks reviews through the API.** `reviewwrite.TeamAsked` answers 501 to any review, review comment or reply while a team is asked, and a CODEOWNERS file now asks teams by itself. A reviewer App meets it on any pull request a team owns files of: [193](193-reviews-outside-the-team-asked.md).
 - `teams-domain` in the backlog is out of date: teams are requested reviewers since milestone 4.
 
 **For [179](../ready/179-strict-review-rules.md)**

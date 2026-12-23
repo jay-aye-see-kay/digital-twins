@@ -282,9 +282,8 @@ const reviewRequestsFrom = `FROM (SELECT pull_id, id, user_id, NULL AS team_id, 
 
 // TeamReviewRequested says whether any team is asked to review the pull
 // request, whether or not the viewer may see the team: for a write that
-// must know before it changes anything (pulls/create-review refuses while a
-// team is asked, as whether a member's review ends the team's request isn't
-// modelled). The pull request itself must be visible.
+// must know before it changes anything (requestReviews refuses to replace the
+// requests then). The pull request itself must be visible.
 func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64) (bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -298,6 +297,25 @@ func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64
 		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return n > 0, nil
+}
+
+// InTeamAsked says whether the viewer is a member of a team asked to review
+// the pull request, or of a team under one: whose review might end the team's
+// request (reviewwrite.TeamAsked). The pull request itself must be visible.
+func (r *Reader) InTeamAsked(ctx context.Context, v Viewer, pullID int64) (bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return false, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return false, err
+	}
+	var in bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pull_team_review_requests tr WHERE tr.pull_id = ? AND `+
+		memberOfAsked(`(SELECT id FROM actors WHERE login_key = ?)`)+`)`, pullID, key(string(v))).Scan(&in); err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return in, nil
 }
 
 // ReviewRequests lists the open requests for review on a pull request, users
