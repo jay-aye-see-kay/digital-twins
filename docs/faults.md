@@ -125,5 +125,5 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 - GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/backlog/graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
-- Git clone faults ([git-clone-serving](../tasks/backlog/git-clone-faults.md)), the API's connections cut off mid-body, and real waits.
+- Git clone faults ([git-clone-serving](../tasks/ready/241-git-clone-faults.md)), the API's connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.

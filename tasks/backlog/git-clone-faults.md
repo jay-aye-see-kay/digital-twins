@@ -1,3 +1,0 @@
-# Git clone faults
-
-Card 022 serves clones, but `/_twin/faults` rules don't apply to git requests ([git](../../docs/git.md#decisions)). AGENTS.md's fault list includes "git clones failing or cut off". Add effects for git's endpoints: a 5xx on `info/refs` or `git-upload-pack` in GitHub's shape (record one first, or mark it believed), a pack cut off part way (the response truncated after N bytes, so the client sees an early EOF), and a slow-but-instant timeout. Matching would reuse the path patterns (`/{owner}/{repo}.git/git-upload-pack`); decide whether git requests count against path rules written for the API, and say so in docs/faults.md.

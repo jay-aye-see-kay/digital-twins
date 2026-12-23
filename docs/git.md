@@ -95,11 +95,11 @@ sequenceDiagram
 - **Written when asked, inside the lock.** Each git request writes the snapshot and runs the backend holding the twin, so refs can't move while git reads them and the repository is never behind the clock. Writing after every tick instead would cost every event a file write, for the few repositories anyone clones. The body is read before the lock and the response buffered, as for the APIs, so a slow client can't hold the twin. At test scale a clone takes milliseconds.
 - **GitHub's URLs stay in bodies.** Rooting `clone_url` at the twin, as API URLs are, would diverge from every recording and from `html_url + ".git"`, and wouldn't help a consumer that builds its own URL. git's `insteadOf` points both kinds at the twin.
 - **Merges are made by `gitmodel`, not by git.** A merge, a squash, a rebase and the test merge are three-way merges in the model (`gitmodel.MergeTrees`: whole-file rules, then xdiff's line merge), so the commits stay ones the twin hashes itself. The line merge is checked against `git merge-file` on 600 random cases (`TestLineMergeMatchesGit`); the tree rules (delete/modify, add/add, binary, a file against a directory) only by hand-written cases. **believed: the merge base.** Where two commits have several best common ancestors (a criss-cross merge), `Store.MergeBase` takes the newest by committer date, then the smallest SHA, while git's ort merges them into a virtual base first, so such a merge may differ from git's ([merge oracle against git](../tasks/backlog/merge-oracle-against-git.md)).
-- **No faults on git yet.** Git requests aren't counted against `/_twin/faults` rules and carry none of the API's headers ([backlog](../tasks/backlog/git-clone-faults.md)).
+- **No faults on git yet.** Git requests aren't counted against `/_twin/faults` rules and carry none of the API's headers ([backlog](../tasks/ready/241-git-clone-faults.md)).
 
 ## Not yet
 
 - As recorded: GitHub's wording for a refused push, a protected branch's among them, and what the API shows after a push (`pushed_at`, the commits): `git-push` (card 051 part 2).
 - SSH.
-- Git clone faults: failing or cut-off clones ([backlog](../tasks/backlog/git-clone-faults.md)).
+- Git clone faults: failing or cut-off clones ([backlog](../tasks/ready/241-git-clone-faults.md)).
 - Recordings of the authenticated answers and of a private repository.
