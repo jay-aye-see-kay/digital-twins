@@ -211,8 +211,11 @@ Each call is a new token, good for an hour on the simulated clock. `apps.Token(w
 - **The App**, `reviewer` (`world.Reviewer`), is private to `acme` and installed there on `acme/ledger` alone, with checks, contents and pull requests write, issues and metadata read. It subscribes to every event those let it have.
 - **Its webhook** is active and sends JSON, signed with `world.ReviewerHookSecret`, to `http://127.0.0.1:8181/webhook` in the seed. `world.AppReviewer(url)` tells the same story with another URL, such as a test's own listener's.
 - **`acme/ledger`** is private. alice and bob have write. #1 is alice's open pull request, changing `balance.go`; nobody is asked to review it or has.
+- **acme is on the Team plan**, told last, as a private repository's branch protection needs it. The story protects nothing: its owner does, over the API.
 
 The seed has no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
+
+[`examples/reviewer`](webhooks.md#a-worked-example) is an App to run against it.
 
 ## Decisions
 

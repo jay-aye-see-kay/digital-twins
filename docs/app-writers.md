@@ -10,6 +10,8 @@ What people answer, and what the App itself writes, reach it as [webhooks](webho
 
 Not supported, and refused: an App opening, editing or reverting a pull request, asking for reviewers, writing to plain issues, reacting, pinning, minimizing, marking files viewed, or using auto-merge; and user-to-server tokens. An App's own administration is out of scope here ([server](server.md#apps) has what there is).
 
+To start an App of your own, copy [`examples/reviewer`](webhooks.md#a-worked-example), which decides by itself, from its webhook. The gate below is the same work told what to do by a test, with each write and refusal spelled out.
+
 ## A review gate
 
 `TestAppReviewGate` ([app_review_gate_workflow_test.go](../internal/server/app_review_gate_workflow_test.go)) is a whole consumer, to read top to bottom: an automated review gate on alice's pull request in a private repository. The owner protects `main` through GitHub's own API, and from then on that rule holds the merge. It uses HTTP and `git push` alone.

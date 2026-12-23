@@ -77,6 +77,15 @@ linters:
             - pkg: crypto/rand
               desc: use the seeded random source passed in (internal/rng); runs must replay from their seed
 
+        # An example is copied out of this repository, and proves that the
+        # public HTTP surface is enough.
+        examples:
+          files:
+            - "**/examples/**"
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins/internal
+              desc: an example uses GitHub's public HTTP surface alone, as whoever copies it will
+
     nolintlint:
       require-explanation: true # every //nolint says why
       require-specific: true # and names the linter
@@ -89,6 +98,12 @@ linters:
       # internal/clock owns the wall clock; it's the one place allowed to read it.
       - path: internal/clock/
         linters: [forbidigo]
+      # An example is a consumer beside the twin, not part of it: a real App signs
+      # its JWTs with the real time, and looks for what it missed by a real timer.
+      # Its package takes the time as a parameter; only its command reads it.
+      - path: ^examples/[^/]+/main\.go$
+        linters: [forbidigo]
+        text: use the simulated clock|no wall-clock waits
       # The read-trace rule is for the API's handlers (non-test code under
       # internal/github and internal/server); tests build handlers without a
       # twin, and the twin owns the clock and budgets it wraps.

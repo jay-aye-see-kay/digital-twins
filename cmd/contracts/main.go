@@ -90,7 +90,7 @@ func registry() []contract { //nolint:funlen // a list, one line each
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes())...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -255,6 +255,40 @@ func selection(cases []contract) string {
 	}
 	sort.Strings(names)
 	return "^(" + strings.Join(names, "|") + ")$"
+}
+
+// reviewerApp is examples/reviewer, a whole App driven by its webhook
+// (docs/webhooks.md#a-worked-example). Its steps share a world.
+func reviewerApp() []contract {
+	const (
+		best     = "https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks"
+		trouble  = "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks"
+		payloads = "https://docs.github.com/en/webhooks/webhook-events-and-payloads"
+		rules    = "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches"
+		believed = " Believed, no capture: no recording has a delivery or an installation token writing. On a step clock, through the control plane's deliver."
+	)
+	return []contract{
+		{"Reviewer App: finds what is open as it starts", "TestReviewerApp/finds-what-is-open", best, "An owner's PUT of a check pinned to the App, an approval, resolved conversations and admins included; a pull request opened before the App ran is reviewed without a delivery." + believed},
+		{"Reviewer App: blocks a pull request", "TestReviewerApp/opens-and-is-blocked", payloads + "#pull_request", "A thread on the diff, a failed check and one comment hold a person's merge and the App's own, which a comment asks for. The rule's words are captured for a missing approval alone." + believed},
+		{"Reviewer App: lets a fix through", "TestReviewerApp/a-fix-unblocks", payloads + "#pull_request", "A git push is a new head and a new run; the App resolves its thread and approves. What a push that dismisses an approval sends is withheld (W5), here and in each later push." + believed},
+		{"Reviewer App: runs again when asked", "TestReviewerApp/runs-again", payloads + "#check_run", "The check rerequested, its button pressed (through /_twin/events, as GitHub has no API for it) and the suite rerequested: a run each, and one approval." + believed},
+		{"Reviewer App: a person settles its thread", "TestReviewerApp/a-person-settles-a-thread", payloads + "#pull_request_review_thread", "The pull request's author answers and resolves the App's thread, and the App passes the same head." + believed},
+		{"Reviewer App: ignores an old head", "TestReviewerApp/ignores-an-old-head", trouble, "A synchronize a minute late, after the next push's: nothing on the old head, and nothing twice on the new." + believed},
+		{"Reviewer App: takes a duplicate once", "TestReviewerApp/takes-a-duplicate-once", best, "A synchronize and a rerequest, each delivered twice with one GUID. That GitHub repeats one unasked isn't documented (W41)." + believed},
+		{"Reviewer App: takes a pair reversed", "TestReviewerApp/takes-a-pair-reversed", trouble, "Two pushes told of in the wrong order: the last head alone is reviewed, and the thread that it brings back is reopened." + believed},
+		{"Reviewer App: refuses a forgery", "TestReviewerApp/refuses-a-forgery", "https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries", "A delivery's body signed with another secret is a 401 and does nothing. Sent by the test, not the twin."},
+		{"Reviewer App: catches up after it was down", "TestReviewerApp/was-down-for-a-push", "https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook", "Refused connections while a fix is pushed and another pull request's check rerequested; the merge stays held. A new App with no memory reviews the head and has the failures redelivered. Not an App that timed out or hung up, whose list the twin refuses by name (W3, W20)." + believed},
+		{"Reviewer App: nobody gets past the rule", "TestReviewerApp/nobody-gets-past", rules, "With the check alone missing, an owner's merge under enforce_admins is a 405, and an owner's and a writer's git push to main are refused with GH006. Not a push of the pull request's own head, refused by name (B14)." + believed},
+		{"Reviewer App: merges, and hears of it", "TestReviewerApp/merges", payloads + "#push", "Asked by a comment of someone with write, and not of someone who can only read; its bot is the sender of the push and of closed, with merged." + believed},
+		{"Reviewer App: read back over both APIs", "TestReviewerApp/reads-the-same-everywhere", "https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request", "The pull request, its comments, reviews and check runs on every head, in both REST versions and GraphQL. Their agreement isn't independent evidence."},
+		{"Reviewer App: its run replays", "TestReviewerApp/replays-silently", "https://docs.github.com/en/rest/apps/webhooks", "A twin guarantee: the saved log has the same world, deliveries and faults, and calls nobody."},
+		{"Reviewer App: run twice, one log", "TestReviewerApp/the-same-again", "https://docs.github.com/en/rest/apps/webhooks", "A twin guarantee, on a step clock, for an App that works before it answers."},
+		{"Reviewer App: needs each of its checks", "TestReviewerAppNeedsItsChecks", best, "Without its signature check, its memory of GUIDs or its look at the head there is, the step about it fails, and none before."},
+		{"Reviewer App: finishes what failed", "TestReviewerFinishesWhatFailed", "https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries", "GitHub's API answers 502 in the middle of a review: the App answers 500, the unfinished check holds the merge, and the redelivery finds the same run finished." + believed},
+		{"Reviewer App: looks again at a new base", "TestReviewerLooksAgainAtANewBase", payloads + "#pull_request", "The same head passes against main and is blocked against a branch without its TODO. No rule: a base change that might dismiss an approval is refused by name." + believed},
+		{"Reviewer App: a push while it reads", "TestReviewerHeadMoves", best, "The head moves between the App's look at it and its reading of the diff: no verdict on the old head, and the new one is reviewed." + believed},
+		{"Reviewer App: beside the twin on a wall clock", "cmd/github-twin:TestReviewerAppOnAWallClock", best + "#respond-within-10-seconds", "The example built and run as a process of its own, answering 202 and working afterwards: blocked, fixed and merged, waited for with the control plane's wait. Believed, no capture. The main path alone."},
+	}
 }
 
 // packages lists the package arguments to go test, once each, in registry order.
