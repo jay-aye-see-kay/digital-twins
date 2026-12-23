@@ -53,6 +53,11 @@ var protectionCols = []column{
 	{name: pushUsers, rest: "restrictions.users.login", restMap: noneIfAbsent},
 	{name: pushTeams, rest: "restrictions.teams.slug", restMap: noneIfAbsent},
 	{name: pushApps, rest: "restrictions.apps.slug", restMap: noneIfAbsent},
+	// Card 179, sorted the same way.
+	{name: "dismissals restricted", rest: "required_pull_request_reviews.dismissal_restrictions.url", gql: "branchProtectionRule.restrictsReviewDismissals", restMap: func(_ any, present bool) (any, bool) { return present, true }},
+	{name: dismissUsers, rest: "required_pull_request_reviews.dismissal_restrictions.users.login", restMap: noneIfAbsent},
+	{name: dismissTeams, rest: "required_pull_request_reviews.dismissal_restrictions.teams.slug", restMap: noneIfAbsent},
+	{name: dismissApps, rest: "required_pull_request_reviews.dismissal_restrictions.apps.slug", restMap: noneIfAbsent},
 }
 
 const (
@@ -62,20 +67,25 @@ const (
 	pushUsers   = "push users"
 	pushTeams   = "push teams"
 	pushApps    = "push apps"
+
+	dismissUsers = "dismiss users"
+	dismissTeams = "dismiss teams"
+	dismissApps  = "dismiss apps"
 )
 
-// allowedOf adds who may skip a branch's pull request, and who may push to it,
+// allowedOf adds who may skip a branch's pull request, push to it and dismiss its reviews,
 // to a GraphQL row, by kind as REST has them.
 func allowedOf(c *client, v world.Viewer, repo, ref string, row fact) {
 	c.t.Helper()
 	const actors = `(first: 100) { nodes { actor { __typename ... on User { login } ... on Team { slug } ... on App { slug } } } }`
 	r := c.graphql(v, "{ "+gqlRepoRoot(repo)+" { ref(qualifiedName: "+strconv.Quote("refs/heads/"+ref)+`) { branchProtectionRule {
-		bypassPullRequestAllowances`+actors+` pushAllowances`+actors+` } } } }`)
+		bypassPullRequestAllowances`+actors+` pushAllowances`+actors+` reviewDismissalAllowances`+actors+` } } } }`)
 	if out := gqlOutcome(c.t, r); out != answered {
 		c.t.Fatalf("the lists of %s@%s: %s %s", repo, ref, out, r.raw)
 	}
 	for list, columns := range map[string][3]string{
 		"bypassPullRequestAllowances": {bypassUsers, bypassTeams, bypassApps}, "pushAllowances": {pushUsers, pushTeams, pushApps},
+		"reviewDismissalAllowances": {dismissUsers, dismissTeams, dismissApps},
 	} {
 		found, _ := lookup(r.data, "repository.ref.branchProtectionRule."+list+".nodes.actor", plainKey)
 		who, _ := found.([]any)
@@ -113,7 +123,7 @@ func protectionEntity() entity {
 	return entity{
 		name: "branch protection rule", ops: []string{"repos/get-branch-protection"}, nodeType: "Ref", columns: protectionCols,
 		restOnly: []reasoned{
-			{"url", "an API URL"}, {"*.url", "an API URL"}, {"*.contexts_url", "an API URL"},
+			{"url", "an API URL"}, {"*.url", "an API URL"}, {"*.contexts_url", "an API URL"}, {"*.users_url", "an API URL"}, {"*.teams_url", "an API URL"},
 		},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			repo, ref, _ := strings.Cut(s, "@")
@@ -133,7 +143,7 @@ func protectionEntity() entity {
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169 and 174 to 176): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169, 174 to 176 and 179): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
 func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
@@ -205,6 +215,10 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 		w.want("DELETE "+part, part, map[string]any{"enabled": false})
 	}
 	send("PATCH the bypass list", http.MethodPatch, reviews, `{"bypass_pull_request_allowances":{"users":["bob"],"teams":["platform"],"apps":["`+world.CIApp+`"]}}`, http.StatusOK, true)
+	// Card 179.
+	send("PATCH the strict settings", http.MethodPatch, reviews, `{"require_code_owner_reviews":true,"require_last_push_approval":true,"dismissal_restrictions":{"users":["bob"],"teams":["platform"]}}`, http.StatusOK, true)
+	w.want("PATCH the strict settings", reviews, map[string]any{"require_code_owner_reviews": true, "require_last_push_approval": true})
+	send("PATCH dismissals off", http.MethodPatch, reviews, `{"dismissal_restrictions":{}}`, http.StatusOK, true)
 	for _, at := range []string{checked, reviews, path} { // the parts, then the rule
 		send("DELETE "+at, http.MethodDelete, at, "", http.StatusNoContent, at != path)
 	}
@@ -268,6 +282,8 @@ func TestProtectionMutationsReadBackAcrossAPIs(t *testing.T) {
 	}
 	update("parts", `requiredApprovingReviewCount: 0, bypassPullRequestActorIds: [], requiresStatusChecks: false`, "rework-config", "rework-routes")
 	w.want("parts", rework+"/required_pull_request_reviews", map[string]any{"required_approving_review_count": 0, "dismiss_stale_reviews": true})
+	update("strict reviews", `requiresCodeOwnerReviews: true, requireLastPushApproval: true, restrictsReviewDismissals: true, reviewDismissalActorIds: ["`+bob+`", "`+team+`"]`, "rework-config", "rework-routes") // card 179
+	w.want("strict reviews", rework+"/required_pull_request_reviews", map[string]any{"require_code_owner_reviews": true, "require_last_push_approval": true})
 	update("switches", `requiresApprovingReviews: false, requiresCommitSignatures: false, isAdminEnforced: true, lockBranch: true, lockAllowsFetchAndMerge: true,
 		requiresConversationResolution: true, requiresLinearHistory: true, allowsForcePushes: true, allowsDeletions: true`, "rework-config", "rework-routes")
 	w.want("switches", rework, map[string]any{"required_pull_request_reviews": nil, "lock_branch": map[string]any{"enabled": true}})

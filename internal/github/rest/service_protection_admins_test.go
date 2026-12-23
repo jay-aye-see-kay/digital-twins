@@ -70,11 +70,16 @@ func TestProtectionEnforceAdmins(t *testing.T) {
 // request, in order.
 func bypassers(t *testing.T, r reply) string {
 	t.Helper()
+	return whoListed(t, r, "bypass_pull_request_allowances")
+}
+
+func whoListed(t *testing.T, r reply, key string) string {
+	t.Helper()
 	o := r.object(t)
 	if review, ok := o["required_pull_request_reviews"]; ok {
 		o, _ = review.(map[string]any)
 	}
-	list, ok := o["bypass_pull_request_allowances"].(map[string]any)
+	list, ok := o[key].(map[string]any)
 	if !ok {
 		return "none"
 	}
@@ -198,4 +203,48 @@ func TestProtectionSecretBypassers(t *testing.T) {
 	wantStatus(t, f.get(world.Alice, main+enforcePart), http.StatusOK, "")
 	// Its switch is a write that doesn't show the list.
 	wantStatus(t, f.send(http.MethodPost, world.Alice, main+enforcePart, ""), http.StatusOK, "")
+}
+
+// TestProtectionDismissers: who may dismiss a review, written by PUT and PATCH
+// and shown with the description's URLs, beside the review part's other two
+// strict settings (card 179).
+func TestProtectionDismissers(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	main := protectionPath("acme/api", "main")
+	put := func(review string) reply { return f.putReviews(main, review) }
+	patch := func(body string) reply { return f.send(http.MethodPatch, world.Owner, main+reviewsPart, body) }
+	const strict = `"require_code_owner_reviews":true,"require_last_push_approval":true,"required_approving_review_count":0`
+	want := func(when string, r reply, who string) {
+		t.Helper()
+		wantStatus(t, r, http.StatusOK, "")
+		for _, got := range []reply{r, f.get(world.Owner, main), f.get(world.Owner, main+reviewsPart)} {
+			if whoListed(t, got, "dismissal_restrictions") != who || !strings.Contains(got.Raw, strict) {
+				t.Errorf("%s: want %s and %s in %s", when, who, strict, got.Raw)
+			}
+		}
+	}
+	want("PUT", put(`{`+strict+`,"dismissal_restrictions":{"users":["Bob"],"teams":["engineering"]}}`), "teams engineering, users bob")
+	const url = "http://twin.test/repos/acme/api/branches/main/protection/dismissal_restrictions"
+	if part := f.get(world.Owner, main+reviewsPart); !strings.Contains(part.Raw,
+		`/required_pull_request_reviews","dismissal_restrictions":{"url":"`+url+`","users_url":"`+url+`/users","teams_url":"`+url+`/teams","users":[{"login":"bob",`) {
+		t.Errorf("the key's place and its URLs: %s", part.Raw)
+	}
+	want("a PATCH of something else", patch(`{"dismiss_stale_reviews":true}`), "teams engineering, users bob")
+	want("a PATCH of the list", patch(`{"dismissal_restrictions":{"users":["alice"]}}`), "users alice")
+	// Without the key (B21), or naming someone who can't write (B52).
+	for body, names := range map[string]string{`{}`: prdomain.ListDismissers, `{"dismissal_restrictions":{"users":["dana"]}}`: `naming user \"dana\", who can't write to acme/api`} {
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() { r = put(body) })
+		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, names) {
+			t.Errorf("a PUT of %s: %d %s", body, r.Status, r.Raw)
+		}
+	}
+	nobody := patch(`{"dismissal_restrictions":{"users":[],"teams":[]}}`)
+	want("empty lists let only admins", nobody, "")
+	if !strings.Contains(nobody.Raw, `/teams","users":[],"teams":[],"apps":[]}`) {
+		t.Errorf("empty lists: %s", nobody.Raw)
+	}
+	want("an empty object turns it off", patch(`{"dismissal_restrictions":{}}`), "none")
+	want("a PUT without the key, with no list", put(`{`+strict+`}`), "none")
 }

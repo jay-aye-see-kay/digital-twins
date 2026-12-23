@@ -70,7 +70,7 @@ No story, lab repository or capture has a CODEOWNERS file, or `asCodeOwner` in a
 - **A team asked to review blocks reviews through the API.** `reviewwrite.TeamAsked` answers 501 to any review, review comment or reply while a team is asked, and a CODEOWNERS file now asks teams by itself. A reviewer App meets it on any pull request a team owns files of: [193](193-reviews-outside-the-team-asked.md).
 - `teams-domain` in the backlog is out of date: teams are requested reviewers since milestone 4.
 
-**For [179](../ready/179-strict-review-rules.md)**
+**For [179](179-strict-review-rules.md)**
 
 - `LoadCodeOwners(info, tip, dir)` reads the file at the base's tip, then `(*CodeOwners).Of(path)` gives the owners of that path who count. A nil `*CodeOwners` owns nothing. In the domain call `d.codeOwners(rs, store, branch)`; in prproj, `codeOwnersOf(ctx, q, repo, branch)`.
 - `Of` leaves the author in, and says nothing of review assignment: those are `ToAsk`'s. A `CodeOwner` with `Team` set is a team: whether an approver is a member is still to be asked.

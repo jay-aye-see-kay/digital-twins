@@ -240,10 +240,11 @@ func TestRuleSettingsNoRuleHasYet(t *testing.T) {
 		id := str(obj(arr(obj(lists[field])["nodes"])[0])["id"])
 		f.ask("owen", fmt.Sprintf(`{ node(id: %q) { __typename id } }`, id)).want(t, fmt.Sprintf(`{"node":{"__typename":%q,"id":%q}}`, typ, id))
 	}
-	// Whether the viewer may dismiss is card 179's to answer.
-	f.ask("alice", `{ `+mainRef+`refUpdateRule { viewerAllowedToDismissReviews } } } }`).wantError(t, "NOT_IMPLEMENTED",
-		`["repository","ref","refUpdateRule","viewerAllowedToDismissReviews"]`,
-		"not implemented: RefUpdateRule.viewerAllowedToDismissReviews under a rule that restricts who may dismiss reviews")
+	// Who may dismiss: those it lists, by name or team, and an admin.
+	for viewer, want := range map[string]bool{"alice": false, "bob": true, "owen": true} {
+		f.ask(viewer, `{ `+mainRef+`refUpdateRule { viewerAllowedToDismissReviews } } } }`).
+			want(t, fmt.Sprintf(`{"repository":{"ref":{"refUpdateRule":{"viewerAllowedToDismissReviews":%v}}}}`, want))
+	}
 }
 
 // TestBranchProtectionRuleConflicts: a rule for a name and three wildcards that
@@ -379,10 +380,9 @@ func TestRefUpdateRuleViewer(t *testing.T) {
 		dismiss(viewer).want(t, fmt.Sprintf(may, want)) // no pull request required
 	}
 	f.protect(`{` + reviews + `}`)
-	dismiss("alice").want(t, fmt.Sprintf(may, true))
-	// Its dismissal isn't known here either (docs/app-writers.md).
-	dismiss(writer).wantError(t, "NOT_IMPLEMENTED", `["repository","ref","refUpdateRule","viewerAllowedToDismissReviews"]`,
-		"not implemented: RefUpdateRule.viewerAllowedToDismissReviews for a dismissal by an App's installation token on a base branch with a review rule")
+	for _, viewer := range []string{"alice", writer} {
+		dismiss(viewer).want(t, fmt.Sprintf(may, true)) // a rule that names no dismissers
+	}
 
 	// Nobody writes an archived repository.
 	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)

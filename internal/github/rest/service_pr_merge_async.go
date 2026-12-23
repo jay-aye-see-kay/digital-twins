@@ -159,7 +159,7 @@ func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out 
 	case pullwrite.MergeMethodOff:
 		return x.unrecorded("an asynchronous merge by a method the repository doesn't allow")()
 	case pullwrite.MergeReviewUnmodelled:
-		return x.notImplemented("an asynchronous merge " + reviewwrite.UnknownDecision)
+		return x.notImplemented("an asynchronous merge " + reviewwrite.WhyUnknown(out.Unknown))
 	case pullwrite.MergeHeadGone:
 		return x.unrecorded("an asynchronous merge of a pull request whose head branch is gone")()
 	case pullwrite.MergeConversationsOpen:

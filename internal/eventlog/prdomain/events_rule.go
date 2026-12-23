@@ -28,9 +28,8 @@ func rulePayloads() []eventlog.Payload {
 }
 
 var (
-	// ErrProtectionUnmodelled is a rule the twin doesn't model: a setting
-	// whose effect isn't built (ProtectionRule.unbuilt), or a case no
-	// document settles. It is wrapped with eventlog.ErrInvalid, and is the
+	// ErrProtectionUnmodelled is a rule, or something done under one, that the
+	// twin doesn't model: a case no document settles. It is wrapped with eventlog.ErrInvalid, and is the
 	// twin's refusal, not GitHub's.
 	ErrProtectionUnmodelled = errors.New("branch protection not modelled")
 	// ErrProtectionPlan is a rule on a private repository whose organisation

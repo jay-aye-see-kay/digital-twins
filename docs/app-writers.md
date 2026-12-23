@@ -37,11 +37,11 @@ To start an App of your own, copy [`examples/reviewer`](webhooks.md#a-worked-exa
 - **GitHub's rule decides what blocks**, not the consumer: one approval that a push dismisses, the check `gate` from that App alone (pinned by `app_id`), and [conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge). The consumer decides only what to say, and when its own thread is settled. The rule doesn't include admins, so owen [could get past it](domain-branch-protection.md#who-gets-past).
 - **Every open thread blocks**, whoever started it. An App can resolve only its own, and only with `contents:write`, so a person has to resolve dana's and the one `gate`'s comment on the diff starts.
 - **The merge is the App's**, `mender`'s. Until everything the rule asks for is there, it is refused in the same words as bob's, a person with write. The refusal names one thing at a time: the approval, then the threads, then the check (the order and the threads' words are guesses).
-- **A person dismisses `mender`'s approval** in step 7, as [an App can't](#who-a-verdict-counts-for) under a review rule. It has to go before step 8: a change of base under an approval that might be dismissed is refused.
+- **`mender`'s approval is dismissed** in step 7, by a person here; an App with `contents:write` [could too](#who-a-verdict-counts-for). It has to go before step 8: a change of base under an approval that might be dismissed is refused.
 - **`/_twin` is used once**, to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
 
-`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, another App's check run, and reading or changing the branch's rule without `administration`.
+`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a rule that names who may and not the App, resolving without `contents:write` or in another's thread, another App's check run, and reading or changing the branch's rule without `administration`.
 
 **By hand**, or from a consumer in another language, run the same world and sign the App's JWT with its fixture key (`API` is any free port):
 
@@ -121,7 +121,7 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | `renderable` (REST: noted by `installationGate`, refused by `commandEvent` and `commandAll`), `checkCallerWritable` (GraphQL: from the same three) | Can REST serve the App, with a homepage and permissions? If not, unsupported, before anything is appended | The token's App |
 | `plainIssueComment` (REST), `appMayComment` (GraphQL) | Is it a plain issue? Without `issues:write`, no-grant; with it, unsupported | The token |
 | `reviewwrite.AppWrite` ([reviewwrite.go](../internal/github/reviewwrite/reviewwrite.go)), from both APIs once the subject is found | Is it another actor's comment or review comment, or a locked conversation? Then unsupported, for every App and token | The object |
-| `reviewwrite.AppVerdict`, `AppDismissal`, from both APIs before a review write appends | Is it a verdict whose effect isn't known, with threads or without, or a dismissal without `contents:write` or on a base with a review rule? Then unsupported | The token, as narrowed, its installation (`Grant.Installed`), and the base branch |
+| `reviewwrite.AppVerdict`, `AppDismissal`, from both APIs before a review write appends | Is it a verdict whose effect isn't known, with threads or without, or a dismissal without `contents:write`? Then unsupported | The token, as narrowed, its installation (`Grant.Installed`), and for a verdict the base branch |
 | `reviewwrite.AppResolution` (GraphQL alone: REST resolves nothing) | Did another actor start the thread, by its first comment's author? Then unsupported | The object |
 | `pullwrite.AppPushesHead` ([pullwrite.go](../internal/github/pullwrite/pullwrite.go)), from both APIs before a branch is updated | Does the token hold `contents:write`, and cover the head's repository? If not, no-grant | The token, as narrowed |
 | `commentAccess`, `reviewAccess`, `threadAccess`, `pushAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
@@ -137,7 +137,7 @@ Rules that still turn on the bot's role, and who checks the token for each:
 | Rule | The domain's check, and the token's |
 | --- | --- |
 | Whether a verdict counts | `Voter.Counts`: the installation's `contents` now. `AppVerdict` asks the same of the installation, and refuses a token narrowed below it, before a verdict is appended |
-| Dismissing a review | `ReviewDismissed` needs write. `AppDismissal` asks the token's `contents` first, not its role, which `administration` raises too |
+| Dismissing a review | `ReviewDismissed` needs write, and [to be let](domain-branch-protection.md#what-a-rule-does-to-a-merge) by a rule that names who may. `AppDismissal` asks the token's `contents` first, not its role, which `administration` raises too |
 | Resolving another actor's thread | `authorOrWrite` allows write. The token's `contents:write` is checked (`mutationWrites`), then whose thread it is (`AppResolution`) |
 | Merging, and updating a branch | `pushAccess` asks the installation's `contents`, not the role. The token's is asked by the write gate for a merge, and by `AppPushesHead` for an update |
 | Getting past a branch's rule | `WhoPasses`: the bypass list, and `administration:write` on the installation, refused by name (B13) even to a token narrowed off it |
@@ -156,7 +156,7 @@ Not closed: a repository's settings answer as to a reader, not no-grant, on a pu
 | Pull request conversation comment, REST | `pull_requests:write` **or** `issues:write` | D: "at least one of" ([issue comments](https://docs.github.com/en/rest/issues/comments)) |
 | The same on a **plain issue** | `issues:write`; `pull_requests:write` alone doesn't do | I: the docs give both permissions for one endpoint and don't split them by subject |
 | Reviews and review comments, REST | `pull_requests:write` | D ([permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), [reviews](https://docs.github.com/en/rest/pulls/reviews), [review comments](https://docs.github.com/en/rest/pulls/comments)) |
-| Dismissing a review | `pull_requests:write`; on a protected branch also an administrator or someone listed as able to dismiss | D for both. How an App meets the second is U |
+| Dismissing a review | `pull_requests:write`; on a protected branch also an administrator or someone listed as able to dismiss | D for both: `dismissal_restrictions` lists `apps`. That the second is asked only under a rule that has the list is I, from _about protected branches_ |
 | The same writes, GraphQL | As REST's | I: GitHub publishes no permissions per mutation, and [says to test](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#choosing-permissions-for-graphql-api-access) |
 | Resolving and unresolving a thread | `pull_requests:write` **and** `contents:write` | I, from public reports ([threads](#inline-comments-and-threads)) |
 | Merging, now or asynchronously, and reading the asynchronous result, REST | `contents:write` alone | D ([permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), read 2026-12-23) |
@@ -276,9 +276,9 @@ A bot with `administration:write` and no `contents:write` is a writer to `latest
 
 GitHub Actions' bot, which only a seed can make review, is unknown throughout: whether it may approve is a setting of its own.
 
-**Dismissal.** By hand: supported with `contents:write` on both token and installation, on a base with no review rule, for its own review or another's (I: "anyone with write permissions" can dismiss). Refused with `contents:read` (U: the endpoint's grant is only `pull_requests:write`, but the domain asks for write) and on a base with a review rule, even one that requires no approval (U: the docs name administrators and people listed as able to dismiss, and don't say who the policy admits of Apps). A person dismisses a bot's verdict there by the rules for anyone's. Stale dismissal is not an App's write: a push does it to a bot's approval, counted or not, as to a person's (R for people, I). GitHub documents it as happening when the **diff** changes; the twin dismisses on any move of the head.
+**A code owner's approval, and one of the last push.** An App's counted approval is one of the last push, if the App didn't push it and approved after it, and never a code owner's: a CODEOWNERS file can't name an App in a way the twin models ([B18](domain-branch-protection.md#open-questions)). An approval that isn't counted is neither. So under "require review from code owners" a person who owns the files must approve beside the App, and under "require approval of the most recent push" the App can approve a fix that a person pushed, not its own ([the rules](domain-branch-protection.md#what-a-rule-does-to-a-merge)). `TestConsumerNeedsAnOwner` plays it.
 
-**Not modelled at all**, so no case to refuse: code owner reviews, "approval of the most recent reviewable push" and dismissal restrictions ([build state](domain-branch-protection.md#build-state)).
+**Dismissal.** By hand: supported with `contents:write` on both token and installation, for its own review or another's (I: "anyone with write permissions" can dismiss). Refused with `contents:read` (U: the endpoint's grant is only `pull_requests:write`, but the domain asks for write). Under a rule that names who may dismiss, the App must be one of them (D: the list has `apps`); one that isn't is refused by name ([B24](domain-branch-protection.md#open-questions), or B13 with `administration:write`). A person dismisses a bot's verdict by the rules for anyone's. Stale dismissal is not an App's write: a push does it to a bot's approval, counted or not, as to a person's (R for people, I). GitHub documents it as happening when the **diff** changes; the twin dismisses on any move of the head.
 
 ### Inline comments and threads
 
@@ -388,7 +388,7 @@ What only GitHub can answer. Each keeps its refusal, or its inferred rule, until
 | [P21](domain-pull-requests.md#open-questions): does a bot's approval count toward a rule, and is `contents:write` what decides it? | Served as I, by the verdict table | verdicts 1 |
 | Does a `contents:read` App's change request block? Does its approval show without a rule? | Refused; where a later change leads there, `reviewDecision` and the merge are | verdicts 1 |
 | Is eligibility judged by the token, the installation then, or the installation now? | Narrowed `contents` refused; else the installation now (I) | verdicts 3, 4 |
-| May an App dismiss its own approval, and on a protected branch? | Refused under a review rule | verdicts 6, live evidence |
+| May an App dismiss its own approval, and on a protected branch? | Yes, unless the rule names who may and not the App | verdicts 6, live evidence |
 | Does a push dismiss a bot's stale approval as it does a person's? | It does, on any move of the head | live evidence |
 | Does `contents:write` unlock resolution, and for another's thread? | Own thread only | threads, live evidence |
 | Can an installation token really use the replies endpoint? | Served | threads |

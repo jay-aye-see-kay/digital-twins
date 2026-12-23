@@ -63,7 +63,7 @@ No seed, fixture, recording, declaration or event type changed.
 
 **Agreement suite.** The four new reads are in `gitRESTUnmatched`, as the other parts of the rule are: `TestProtectionRESTWritesReadBackAcrossAPIs` compares them, with 12 more writes. The protection entity, which only the writes tests compare, has four more columns: restricted or not, and the users, teams and Apps who may push. `TestProtectionMutationsReadBackAcrossAPIs` has two more steps. What the suite samples or skips didn't change.
 
-**For [179](../ready/179-strict-review-rules.md)**
+**For [179](179-strict-review-rules.md)**
 
 - Taking a line off `unbuilt` serves the setting over GraphQL and lets it be written over REST. `protectionObj` refuses to show dismissers through `unshown`, which then goes.
 - A list to show: `actorsObj`, with `showable` asking about it before a write. `hiddenActor` is the refusal for someone the viewer can't see.

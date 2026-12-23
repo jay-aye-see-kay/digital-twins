@@ -77,6 +77,9 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 }
 
 func writePullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
+	if err := recordMoves(ctx, tx, ev, id, store, mergeBase, head); err != nil {
+		return err
+	}
 	commits := store.Between(mergeBase, head)
 	files := store.DiffRange(mergeBase, head)
 	var additions, deletions int

@@ -230,13 +230,18 @@ func linkedSwitch(protection, part string, on bool) *obj {
 
 // reviewsObj is a rule's review part, as its own operations answer it and
 // inside the whole (captured: merge-gate 002, review-decision 072). No capture
-// has a list of who may bypass: it is where the description has it.
+// has a list of who may dismiss or bypass: each is where the description has
+// it.
 func (s *service) reviewsObj(ctx context.Context, x *exchange, v auth.Viewer, p protected) (*obj, error) {
 	r := *p.rule.Rule.Reviews
-	if r.Dismissers != nil {
-		return nil, x.unshown(prdomain.ListDismissers)
-	}
 	o := newObj().set("url", x.protectionURL(p)+"/required_pull_request_reviews")
+	if r.Dismissers != nil {
+		who, err := s.dismissalObj(ctx, x, v, p, *r.Dismissers)
+		if err != nil {
+			return nil, err
+		}
+		o.set("dismissal_restrictions", who)
+	}
 	if r.Bypassers != nil {
 		who, err := s.actorsObj(ctx, x, v, p.repo, *r.Bypassers)
 		if err != nil {
@@ -249,6 +254,22 @@ func (s *service) reviewsObj(ctx context.Context, x *exchange, v auth.Viewer, p 
 		set("require_code_owner_reviews", r.CodeOwners).
 		set("require_last_push_approval", r.LastPush).
 		set("required_approving_review_count", r.Approvals), nil
+}
+
+// dismissalObj is the review part's list of who may dismiss a review: its
+// URLs, one for users and one for teams (D: the description's example, which
+// has none for Apps, and its schema), then the lists.
+func (s *service) dismissalObj(ctx context.Context, x *exchange, v auth.Viewer, p protected, l prdomain.ActorList) (*obj, error) {
+	who, err := s.actorsObj(ctx, x, v, p.repo, l)
+	if err != nil {
+		return nil, err
+	}
+	url := x.protectionURL(p) + "/dismissal_restrictions"
+	o := newObj().set("url", url).set("users_url", url+"/users").set("teams_url", url+"/teams")
+	for _, kind := range who.keys {
+		o.set(kind, who.vals[kind])
+	}
+	return o, nil
 }
 
 // actorsObj is one of a rule's actor lists, each kind in the order it was
@@ -283,13 +304,6 @@ func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, rep
 		}
 	}
 	return newObj().set("users", users).set("teams", teams).set("apps", apps), nil
-}
-
-// unshown is a rule with an actor list REST shows and the twin doesn't yet.
-// No rule has one while the domain refuses them, so the card that lets one in
-// has to show it.
-func (x *exchange) unshown(list string) error {
-	return x.notImplemented("showing branch protection's " + list)
 }
 
 // requiredChecksObj is a rule's status checks part: the contexts by name, and

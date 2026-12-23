@@ -87,9 +87,8 @@ func (r *Resolver) appVerdict(ctx context.Context, field string, p prproj.Pull, 
 	return refusedArg(field, u, err)
 }
 
-func (r *Resolver) appDismissal(ctx context.Context, field string, p prproj.Pull) error {
-	u, err := reviewwrite.AppDismissal(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p)
-	return refusedArg(field, u, err)
+func appDismissal(ctx context.Context, field string) error {
+	return refusedArg(field, reviewwrite.AppDismissal(auth.CredentialFrom(ctx).Installation), nil)
 }
 
 // refusedArg is the answer to a check of reviewwrite's that reads the
@@ -549,14 +548,18 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.appDismissal(ctx, field, p); err != nil {
+	if err := appDismissal(ctx, field); err != nil {
 		return nil, err
 	}
 	if u := reviewwrite.Dismissal(p, rv, input.Message); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
 	ev := prdomain.ReviewDismissed{Repo: p.Repo, Number: p.Number, Review: rv.ID, Message: input.Message}
-	if err := m.r.command(ctx, "Mutation."+field, ev, reviewRefusals(field, "")); err != nil {
+	rf := reviewRefusals(field, "")
+	rf.cases = []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
+	}}}
+	if err := m.r.command(ctx, "Mutation."+field, ev, rf); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)

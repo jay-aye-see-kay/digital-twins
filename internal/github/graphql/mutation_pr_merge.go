@@ -114,7 +114,7 @@ func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
 		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
 	case pullwrite.MergeReviewUnmodelled:
-		return notImplementedArg("Mutation." + field + " " + reviewwrite.UnknownDecision)
+		return notImplementedArg("Mutation." + field + " " + reviewwrite.WhyUnknown(out.Unknown))
 	case pullwrite.MergeHeadGone:
 		return ni("merging a pull request whose head branch is gone")
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeInvalid:

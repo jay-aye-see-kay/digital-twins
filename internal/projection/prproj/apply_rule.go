@@ -341,8 +341,7 @@ type RequiredCheck struct {
 
 // BranchRule is a protection rule as GraphQL's BranchProtectionRule shows it.
 // Who its lists name is RuleAllowances', but for
-// Pushers. A setting the domain still refuses
-// (prdomain's unbuilt) is off in every rule there is.
+// Pushers.
 type BranchRule struct {
 	ID, RepoID int64
 	// Pattern is what it protects: a branch's name, or a wildcard.

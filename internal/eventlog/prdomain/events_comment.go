@@ -420,7 +420,8 @@ func (c InlineComment) checkFile(pr *pull, files []gitmodel.FileDiff) error {
 }
 
 func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
+	rs := d.state(p.Repo)
+	pr := rs.prs[p.Number]
 	// A requested reviewer who submits a review is no longer requested (the
 	// description of GET .../requested_reviewers: "Once a requested reviewer
 	// submits a review, they are no longer considered a requested
@@ -428,14 +429,23 @@ func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
 	delete(pr.requested, fold(ev.Actor))
 	if p.Review != 0 {
 		r := pr.reviews[p.Review]
-		r.pending, r.state = false, p.State
+		r.pending, r.state, r.submitted = false, p.State, ev.Seq
 		if p.Body != "" {
 			r.body = p.Body
 		}
 		return
 	}
-	pr.reviews[ev.Seq] = &review{author: ev.Actor, state: p.State, body: p.Body}
+	pr.reviews[ev.Seq] = &review{author: ev.Actor, state: p.State, body: p.Body, submitted: ev.Seq, commit: d.reviewCommit(rs, pr, p.Commit)}
 	pr.addComments(ev, ev.Seq, p.Comments)
+}
+
+// reviewCommit is the commit a review is of: the one it names, else the head.
+func (d *Domain) reviewCommit(rs *repoState, pr *pull, named string) string {
+	if named != "" {
+		return named
+	}
+	head, _, _ := d.span(rs, pr)
+	return head
 }
 
 // addComments makes the event's comments in review: each starts a thread or
@@ -455,9 +465,10 @@ func (pr *pull) addComments(ev eventlog.Event, review int64, comments []InlineCo
 }
 
 // ReviewDismissed is someone with write dismissing an approval or a request
-// for changes, with a message. A comment-only review can't be dismissed (as on
-// GitHub). Approvals made stale by a push are dismissed without an event, when
-// the review rule says so (CommitsPushed.apply marks them here, and the
+// for changes, with a message, if the base branch's rule lets them
+// (MayDismiss). A comment-only review can't be dismissed (as on GitHub).
+// Approvals made stale by a push are dismissed without an event, when the
+// review rule says so (CommitsPushed.apply marks them here, and the
 // projection's reviews system there), so dismissing one again is refused.
 type ReviewDismissed struct {
 	Repo    string `json:"repo"`
@@ -470,7 +481,7 @@ type ReviewDismissed struct {
 func (ReviewDismissed) EventType() eventlog.Type { return TypeReviewDismissed }
 
 func (p ReviewDismissed) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Write)
+	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Write)
 	if err != nil {
 		return err
 	}
@@ -485,7 +496,7 @@ func (p ReviewDismissed) check(d *Domain, ev eventlog.Event) error {
 	case p.Message == "":
 		return fmt.Errorf("%w: a dismissal needs a message", eventlog.ErrInvalid)
 	}
-	return nil
+	return d.checkDismissal(ev, a, pr)
 }
 
 func (p ReviewDismissed) apply(d *Domain, _ eventlog.Event) {

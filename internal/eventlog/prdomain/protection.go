@@ -138,28 +138,6 @@ func (r ProtectionRule) reviews() ReviewRule {
 	return *r.Reviews
 }
 
-// unbuilt are the settings in the rule whose effect the twin doesn't have
-// yet, by name. This is the one list of them: a rule with one is refused
-// whole, from every source, because storing it without its effect would lie.
-// The card that builds a setting's effect takes its line out.
-func (r ProtectionRule) unbuilt() []string {
-	rv := r.reviews()
-	var on []string
-	for _, s := range []struct {
-		name string
-		on   bool
-	}{
-		{"reviews.code_owners", rv.CodeOwners},
-		{"reviews.last_push", rv.LastPush},
-		{ListDismissers, rv.Dismissers != nil},
-	} {
-		if s.on {
-			on = append(on, s.name)
-		}
-	}
-	return on
-}
-
 const (
 	// MaxRequiredApprovals is GitHub's cap on required approving reviews.
 	MaxRequiredApprovals = 6
@@ -172,8 +150,8 @@ const (
 )
 
 // checkRule checks a rule's settings for a repository: what it names exists,
-// then that the twin builds all of it, so a mistake in a setting that isn't
-// built is still called one. was is the rule it changes, nil for a new one.
+// and may be named. The twin builds every setting (card 179 built the last), so
+// none is refused for itself. was is the rule it changes, nil for a new one.
 func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule, was *protection) error {
 	if n := r.reviews().Approvals; n < 0 || n > MaxRequiredApprovals {
 		return fmt.Errorf("%w: required approving reviews %d (want 0 to %d)", eventlog.ErrInvalid, n, MaxRequiredApprovals)
@@ -194,22 +172,19 @@ func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule, was *prote
 		if err != nil {
 			return fmt.Errorf("%s: %w", l.Name, err)
 		}
-		if l.Name != ListPushers {
+		if l.Name != ListPushers && l.Name != ListDismissers {
 			continue
 		}
 		var had actorIDs
 		if was != nil {
-			had = was.listed[ListPushers]
+			had = was.listed[l.Name]
 		}
-		if err := d.checkPushers(info, *l.Who, ids, had); err != nil {
+		if err := d.checkWriters(info, l.Name, *l.Who, ids, had); err != nil {
 			return err
 		}
 	}
 	if r.LinearHistory && !allowsLinear(info.Settings) {
 		return unmodelledRule("linear_history where %s allows neither squash nor rebase merges", info.FullName) // B3
-	}
-	if on := r.unbuilt(); len(on) > 0 {
-		return unmodelledRule("%s", strings.Join(on, ", "))
 	}
 	return nil
 }

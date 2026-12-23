@@ -88,7 +88,7 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	if err := insertCommit(ctx, tx, repoID, c); err != nil {
 		return err
 	}
-	if err := setBranch(ctx, tx, repoID, p.Base, c.SHA); err != nil {
+	if err := moveBranch(ctx, tx, ev, repoID, p.Base, c.SHA); err != nil {
 		return err
 	}
 	if err := fetchForkHeads(ctx, tx, repoID, p.Base); err != nil {
@@ -120,7 +120,7 @@ func applyCommitReverted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	if err := insertCommit(ctx, tx, repoID, c); err != nil {
 		return err
 	}
-	if err := setBranch(ctx, tx, repoID, p.Branch, c.SHA); err != nil {
+	if err := moveBranch(ctx, tx, ev, repoID, p.Branch, c.SHA); err != nil {
 		return err
 	}
 	return recordPush(ctx, tx, repoID, ev)
