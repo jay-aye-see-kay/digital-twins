@@ -71,6 +71,7 @@ func features() []feature {
 		checkFeature(),
 		checkSuiteFeature(),
 		ruleFeature(),
+		rulesetFeature(),
 		actionsFeature(),
 		issueLinkFeature(),
 		issueEventFeature(),

@@ -104,6 +104,7 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
+	tellRulesets(api)
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
 	scratch.Delete()
 	return w

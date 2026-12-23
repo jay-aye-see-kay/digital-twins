@@ -4,6 +4,8 @@
 
 It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
 
+**Built so far**: [the model](#the-model) (the events, conditions, limits, the plan, the refused list and the projection's tables). It takes a ruleset without rules, and refuses one with any by name until their effects are built. The rest of this doc is the design.
+
 ## The ruleset
 
 ```mermaid
@@ -28,11 +30,18 @@ A ruleset belongs to a repository and has (D spec):
 | `rules` | a list, each a type with parameters | [below](#rules) |
 | `bypass_actors` | actor and mode | [below](#who-gets-past) |
 
-Up to 75 a repository (D _about_).
+Up to 75 a repository (D _about_). Two names that differ only in case are refused by name (R21).
 
-**Which branches.** One `include` must match and no `exclude` may (D spec), against the full ref, `refs/heads/main`. `~DEFAULT_BRANCH` is whatever is the default branch now (I). The branch needn't exist (D spec, `rules/branches`). Patterns are fnmatch with `FNM_PATHNAME` (D _creating_), so `prdomain.MatchesBranch` is the matcher. GitHub lists `\` escapes and `[^a]` sets as unsupported; a pattern with either is refused by name, as is one that doesn't start with `refs/heads/` or `~` (R1). An empty `include` matches nothing (I, from "one of these must match").
+**Which branches.** One `include` must match and no `exclude` may (D spec), against the full ref, `refs/heads/main`. `~DEFAULT_BRANCH` is whatever is the default branch now (I). The branch needn't exist (D spec, `rules/branches`). Patterns are fnmatch with `FNM_PATHNAME` (D _creating_), so `prdomain.MatchesBranch` is the matcher, asked by `prdomain.RulesetMatches`. GitHub lists `\` escapes and `[^a]` sets as unsupported; a pattern with either is refused by name, as is one that doesn't start with `refs/heads/` and isn't one of the two `~` names (R1). An empty `include` matches nothing (I, from "one of these must match").
 
 A fork doesn't get its parent's rulesets (D _organisation_).
+
+### The model
+
+- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch.
+- **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches, on both sides.
+- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off. "Bypass actors on a ruleset with rules" is a line of its own, so a rule built before bypass can't hold someone it should let past.
+- **A ruleset without rules** asks nothing of a branch, whoever it lets past, so none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).
 
 ## Rules
 
@@ -52,7 +61,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
-**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed, `/_twin/events` and both APIs. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
+**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed and `/_twin/events`, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
 
 **What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
 
@@ -209,7 +218,7 @@ How several violations are parted over the APIs isn't settled: the reports elide
 | `repository_ruleset_edited{repo, id, ruleset}` | Changed: `ruleset` is all of it as it stands after |
 | `repository_ruleset_deleted{repo, id}` | Removed |
 
-They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` event's sequence, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID.
+They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` event's sequence, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID: one renamed stays, a deleted team leaves, and one who has since lost what listing them takes (an App uninstalled, a team made secret) stays through an edit, as [on protection's lists](domain-branch-protection.md#who-gets-past) (I).
 
 ```json
 {
@@ -238,11 +247,11 @@ They are the webhook's three actions. Each carries the whole ruleset, for [the r
 }
 ```
 
-A rule left out isn't there. Rules are keyed by type, so a type given twice can't be written; an API request with one is refused by name (R12). The order in which the API shows them is fixed (I, R12).
+A bypass actor is one of `role`, `org_admins`, `team`, `app`, `user` and `deploy_keys`. `target` is left out for `branch`. A rule left out isn't there, and a parameter GitHub's request may leave out (`methods`, `extra_approval`, `not_on_create`, `fetch_and_merge`) is left out where it was (R16). A rule with no model has GitHub's own key (`"merge_queue": {…}`), and is refused by it. Rules are keyed by type, so a type given twice can't be written; an API request with one is refused by name (R12). The order in which the API shows them is fixed (I, R12).
 
-The actor needs admin, or an App's installation `administration:write` (D _permissions_). The story builder gets `Ruleset(name, …)` and `DeleteRuleset(name)`. A ruleset changes no `updatedAt` but its own (I).
+The actor needs admin, or an App's installation `administration:write` (D _permissions_). The story builder has `Ruleset(name, …)`, which makes one or edits it, and `DeleteRuleset(name)`. A ruleset changes no `updatedAt` but its own (I).
 
-**The plan**: public repositories on every plan, private ones on Pro, Team and Enterprise Cloud (D _about_). So [protection's rule](domain-branch-protection.md#causes) holds here, refusals included: `ErrProtectionPlan` for a private repository of a Free organisation (the message W), by name for a user's.
+**The plan**: public repositories on every plan, private ones on Pro, Team and Enterprise Cloud (D _about_). So [protection's rule](domain-branch-protection.md#causes) holds here, refusals included: `ErrProtectionPlan` for a private repository of a Free organisation (the message W), by name for a user's. A change of plan or visibility that would strand a ruleset, a disabled one too, is refused as it is for a protection rule (`orgdomain.ErrRulesStranded`).
 
 ## Reading and writing
 
@@ -301,11 +310,11 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R2 | One context required by two rulesets, one pinned to an App: one check or two in "n of n"? Does one ruleset's `strict` cover another's checks? | two; no |
 | R3 | The same violation from two rulesets: named once or twice? What parts several in an API's message? | once; a blank line |
 | R4 | Does a listed role cover the roles above it? | refused by name where it decides |
-| R5 | The words for a role that doesn't exist, a secret team, an actor of another organisation, a check or pattern that isn't valid | refused by name |
+| R5 | The words for a role that doesn't exist, a secret team, an actor of another organisation, a user who has been given nothing on the repository, owners or dismissers on a user's repository, a check or pattern that isn't valid, no merge method, and an actor or a method given twice | refused by name |
 | R6 | Does a bypassed ruleset's approval count still hold a merge that another ruleset with a lower count also gates? | no |
 | R7 | Does a bypass lift `allowed_merge_methods` over the API? | refused by name |
 | R8 | Does `pull_request`, `update` or a linear history hold the making of a branch? | no |
-| R9 | Renaming a branch a ruleset matches, by an admin who isn't a bypass actor | refused by name |
+| R9 | Renaming a branch a ruleset matches, by an admin who isn't a bypass actor; and whether a condition that names the branch follows | refused by name; it stays as written |
 | R10 | How a refusal reads when protection and a ruleset are both violated, and in what order | the ruleset's shape, protection's first |
 | R11 | The bypass notice when protection's rule is what was bypassed | none is printed |
 | R12 | Two rules of one type in one ruleset; the order rules and rulesets are listed in | refused by name; by ID, then the order of [the event](#causes) |
@@ -316,6 +325,8 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R17 | `viewerCanMergeAsAdmin` for an `always` bypass, and for an admin past protection but held by a ruleset | refused by name |
 | R18 | `protected` on a branch, and `refUpdateRule`, where only a ruleset matches | refused by name |
 | R19 | The webhook of an edit that changes only the bypass actors | withheld |
+| R20 | A linear history required where the repository allows neither squash nor rebase merges, or stops allowing them under it, as [protection's B3](domain-branch-protection.md#open-questions) | refused by name |
+| R21 | Whether two rulesets' names may differ only in case | refused by name |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

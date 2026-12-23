@@ -157,6 +157,9 @@ func prSafe() []string {
 		// Card 166: a branch protection rule is rows of its own; which
 		// branches it protects reads the projection.
 		"branch_protection_rule_created", "branch_protection_rule_edited", "branch_protection_rule_deleted",
+		// Card 224: a ruleset is rows of its own, which no repository or
+		// account body reads.
+		"repository_ruleset_created", "repository_ruleset_edited", "repository_ruleset_deleted",
 		// Card 091: a closed issue's reason and an issue's type are the issue's.
 		"issue_reason_changed", "issue_type_changed",
 		// Card 092: an issue deleted or transferred is the issues' rows;

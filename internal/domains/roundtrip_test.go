@@ -50,6 +50,10 @@ func emptyIsAbsent() []string {
 		"prdomain.RefUpdated.Objects",
 		"prdomain.ReviewStarted.Comments",
 		"prdomain.ReviewSubmitted.Comments",
+		"prdomain.Ruleset.Bypass",
+		"prdomain.Ruleset.Exclude",
+		"prdomain.RulesetChecks.Required",
+		"prdomain.RulesetRules.Unmodelled",
 	}
 }
 

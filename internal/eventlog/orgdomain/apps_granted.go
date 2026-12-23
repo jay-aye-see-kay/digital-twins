@@ -47,3 +47,9 @@ func (d *Domain) AppSlug(id int64) (string, bool) {
 	}
 	return "", false
 }
+
+// AppInstalledOn says whether an organisation has the App with the slug
+// installed, on whichever repositories. Nobody else can (docs/domain.md).
+func (d *Domain) AppInstalledOn(orgLogin, slug string) bool {
+	return d.installations[installKey(orgLogin, slug)] != nil
+}
