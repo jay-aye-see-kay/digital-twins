@@ -125,8 +125,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  2. pull_git: for every open pull request, the commits it spans, its changed
 //     files, and the counts that come from them, and the pushes that moved it
 //     (head_moves.go, card 179). code_owners: the owners of
-//     those files asked to review one just opened or marked ready
-//     (apply_code_owners.go, card 178).
+//     those files asked to review one just opened or marked ready, or that a
+//     push, a new base or a reopening brings in (apply_code_owners.go, cards
+//     178 and 194).
 //  3. threads: whether each open pull request's review threads are outdated,
 //     and the lines they sit on now.
 //  4. counts: comment and review counts.

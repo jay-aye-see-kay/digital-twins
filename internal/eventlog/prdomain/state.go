@@ -146,12 +146,14 @@ type pull struct {
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
 	requestedTeams map[int64]bool
-	// everAsked are the users and teams ever asked, and asOwner those whose
-	// last request was made because they own a file (codeowners.go).
-	everAsked, asOwner map[ownerKey]bool
-	reviews            map[int64]*review
-	reviewCmts         map[int64]*reviewComment
-	threads            map[int64]*thread
+	// ownerAsked are the users and teams ever asked because they own a file,
+	// asOwner those whose last request was, and withdrawn those whose last
+	// request someone withdrew (codeowners.go).
+	ownerAsked, asOwner, withdrawn map[ownerKey]bool
+
+	reviews    map[int64]*review
+	reviewCmts map[int64]*reviewComment
+	threads    map[int64]*thread
 }
 
 type issueComment struct {
@@ -334,6 +336,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
 		d.trackHeads(ev)
+		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 	}
 }

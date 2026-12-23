@@ -28,7 +28,11 @@ func (d *Domain) checkRetarget(a access, from, to string) error {
 			continue
 		}
 		edit := PREdited{Repo: a.rs.fullName, Number: n, Base: &to}
-		if err := d.checkNewBase(a, pr, edit); err != nil {
+		err := d.checkNewBase(a, pr, edit)
+		if err == nil && !pr.draft {
+			err = d.checkRetargetOwners(a.rs, pr, to)
+		}
+		if err != nil {
 			// The base change's own refusal says why; GitHub's answer
 			// (automatic_base_change_failed) isn't modelled.
 			return fmt.Errorf("%w: %w: #%d can't be retargeted from %q to %q (%s)", eventlog.ErrInvalid, ErrRefUnmodelled, n, from, to, err.Error())
@@ -44,4 +48,22 @@ func (rs *repoState) retarget(from, to string) {
 			pr.base = to
 		}
 	}
+}
+
+// checkRetargetOwners refuses a retarget that would bring in a code owner the
+// pull request never asked: whether GitHub asks them, and who does, isn't known
+// (B19).
+func (d *Domain) checkRetargetOwners(rs *repoState, pr *pull, to string) error {
+	head, _, ok := d.span(rs, pr)
+	if !ok {
+		return nil
+	}
+	owners, err := d.broughtOwners(rs, d.git(rs), pr, to, head)
+	if err != nil {
+		return err
+	}
+	if len(owners) > 0 {
+		return unmodelledOwners("a retarget that brings in %q, a code owner #%d of %s didn't ask", owners[0].Name, pr.number, rs.fullName)
+	}
+	return nil
 }

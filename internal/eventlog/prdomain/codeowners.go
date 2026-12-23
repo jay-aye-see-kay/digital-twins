@@ -276,25 +276,98 @@ func (d *Domain) openingOwners(ev eventlog.Event, rs *repoState, store *gitmodel
 	return c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(CodeOwner) bool { return false })
 }
 
-// readyOwners are the owners marking a draft ready asks: those not asked now.
-// Someone asked before, or who reviewed the draft, may or may not be asked
+// broughtOwners are the owners a change asks of an open pull request that isn't
+// a draft: a move of its head, a new base, or its being opened again. Those its
+// files have after it, by the whole diff, less who is asked now and who was once
+// asked as an owner, whether they reviewed it or the request was withdrawn.
+// Whether GitHub asks someone who reviewed before they owned a file isn't known
+// (B19). store has the commits, and base and head are where they are after the
+// change.
+func (d *Domain) broughtOwners(rs *repoState, store *gitmodel.Store, pr *pull, base, head string) ([]CodeOwner, error) {
+	c, err := d.codeOwners(rs, store, base)
+	if c == nil || err != nil {
+		return nil, err
+	}
+	tip, _ := store.Tip(base)
+	mb, _ := store.MergeBase(tip.SHA, head)
+	author, _ := d.org.AccountID(pr.author)
+	out, err := c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool { return d.asked(pr, o) || pr.ownerAsked[o.key()] })
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range out {
+		if !o.Team && pr.reviewedBy(o.Name) {
+			return nil, unmodelledOwners("a change that makes %q a code owner of #%d of %s, which they reviewed before", o.Name, pr.number, rs.fullName)
+		}
+	}
+	return out, nil
+}
+
+// readyOwners are the owners marking a draft ready asks: broughtOwners. Whether
+// it asks an owner whose request was withdrawn, as a push doesn't, isn't known
 // (B40).
 func (d *Domain) readyOwners(rs *repoState, pr *pull) ([]CodeOwner, error) {
 	c, err := d.codeOwners(rs, d.git(rs), pr.base)
 	if c == nil || err != nil {
 		return nil, err
 	}
-	author, _ := d.org.AccountID(pr.author)
-	out, err := c.ToAsk(filePaths(d.diff(rs, pr)), author, func(o CodeOwner) bool { return d.asked(pr, o) })
-	if err != nil {
-		return nil, err
-	}
-	for _, o := range out {
-		if pr.everAsked[o.key()] || !o.Team && pr.reviewedBy(o.Name) {
-			return nil, unmodelledOwners("#%d marked ready for review, whose code owner %q was asked or reviewed it before", pr.number, o.Name)
+	for _, p := range filePaths(d.diff(rs, pr)) {
+		owners, err := c.Of(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range owners {
+			if pr.ownerAsked[o.key()] && pr.withdrawn[o.key()] && (o.Team || !pr.reviewedBy(o.Name)) {
+				return nil, unmodelledOwners("#%d of %s marked ready for review, whose request of the code owner %q was withdrawn", pr.number, rs.fullName, o.Name)
+			}
 		}
 	}
-	return out, nil
+	return d.ownersNow(rs, pr)
+}
+
+// ownersNow are broughtOwners of the pull request as it is.
+func (d *Domain) ownersNow(rs *repoState, pr *pull) ([]CodeOwner, error) {
+	head, _, ok := d.span(rs, pr)
+	if _, there := d.git(rs).Tip(pr.base); !ok || !there {
+		return nil, nil
+	}
+	return d.broughtOwners(rs, d.git(rs), pr, pr.base, head)
+}
+
+// askMovedOwners asks the owners an event brings in by moving a pull request's
+// head, changing its base or opening it again. The event's check has refused what isn't known.
+func (d *Domain) askMovedOwners(ev eventlog.Event) {
+	var repo, branch string
+	switch p := ev.Payload.(type) {
+	case PREdited:
+		if rs := d.state(p.Repo); p.Base != nil {
+			d.askNow(rs, rs.prs[p.Number])
+		}
+		return
+	case PRReopened:
+		rs := d.state(p.Repo)
+		d.askNow(rs, rs.prs[p.Number])
+		return
+	case PRMerged:
+		repo, branch = p.Repo, d.state(p.Repo).prs[p.Number].base
+	default:
+		var ok bool
+		if repo, branch, ok = MovedBranchOf(p); !ok {
+			return
+		}
+	}
+	for rs, pr := range d.headPulls(repo, branch) {
+		if !pr.headDeleted {
+			d.askNow(rs, pr)
+		}
+	}
+}
+
+func (d *Domain) askNow(rs *repoState, pr *pull) {
+	if pr.state == Open && !pr.draft {
+		owners, _ := d.ownersNow(rs, pr)
+		pr.ask(owners)
+	}
 }
 
 // reviewedBy says the user has submitted a review.
@@ -315,50 +388,30 @@ func (pr *pull) ask(owners []CodeOwner) {
 		} else {
 			pr.requested[fold(o.Name)] = true
 		}
-		pr.everAsked[o.key()], pr.asOwner[o.key()] = true, true
+		pr.ownerAsked[o.key()], pr.asOwner[o.key()] = true, true
+		delete(pr.withdrawn, o.key())
 	}
 }
 
 // askedBySomeone records a request someone made.
 func (pr *pull) askedBySomeone(k ownerKey) {
-	pr.everAsked[k] = true
 	delete(pr.asOwner, k)
+	delete(pr.withdrawn, k)
 }
 
-// checkNoNewOwners refuses a change after which a pull request, open and not a
-// draft, changes files of an owner it never asked: GitHub may ask them or not
-// (B19). store has the commits, and base and head are where they are after it.
-func (d *Domain) checkNoNewOwners(rs *repoState, store *gitmodel.Store, pr *pull, base, head string) error {
-	c, err := d.codeOwners(rs, store, base)
-	if c == nil || err != nil {
-		return err
-	}
-	tip, _ := store.Tip(base)
-	mb, _ := store.MergeBase(tip.SHA, head)
-	author, _ := d.org.AccountID(pr.author)
-	out, err := c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool { return d.asked(pr, o) || pr.everAsked[o.key()] })
-	if err != nil {
-		return err
-	}
-	if len(out) > 0 {
-		return unmodelledOwners("a change that brings in %q, a code owner #%d of %s didn't ask", out[0].Name, pr.number, rs.fullName)
-	}
-	return nil
-}
-
-// checkReopenOwners is checkNoNewOwners for a pull request opened again at the
-// commit its head branch is at now.
+// checkReopenOwners refuses opening a pull request again where whom it asks
+// isn't known (broughtOwners). head is the commit its head branch is at now.
 func (d *Domain) checkReopenOwners(rs *repoState, pr *pull, head string) error {
 	store := d.git(rs)
 	if h, ok := d.headState(pr); ok {
 		store = store.Clone()
 		store.Fetch(d.git(h), head)
 	}
-	return d.checkNoNewOwners(rs, store, pr, pr.base, head)
+	_, err := d.broughtOwners(rs, store, pr, pr.base, head)
+	return err
 }
 
-// checkMove is checkUpdate, and then checkNoNewOwners for every pull request
-// the branch is the head of.
+// checkMove is checkUpdate, and then checkHeadOwners.
 func (d *Domain) checkMove(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
 	if err := d.checkUpdate(ev, a, store, branch, tip, planned...); err != nil {
 		return err
@@ -366,6 +419,8 @@ func (d *Domain) checkMove(ev eventlog.Event, a access, store *gitmodel.Store, b
 	return d.checkHeadOwners(a, store, branch, tip, planned...)
 }
 
+// checkHeadOwners refuses a move of a branch that is the head of a pull request
+// where whom it asks isn't known (broughtOwners).
 func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
 	type head struct {
 		rs *repoState
@@ -373,7 +428,7 @@ func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip st
 	}
 	var heads []head
 	for rs, pr := range d.headPulls(a.rs.fullName, branch) {
-		if base, ok := d.git(rs).Tip(pr.base); ok && !pr.draft {
+		if base, ok := d.git(rs).Tip(pr.base); ok && !pr.draft && !pr.headDeleted {
 			if _, _, owned := FindCodeOwners(base); owned {
 				heads = append(heads, head{rs, pr})
 			}
@@ -398,7 +453,7 @@ func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip st
 			in = d.git(h.rs).Clone()
 			in.Fetch(store, tip)
 		}
-		if err := d.checkNoNewOwners(h.rs, in, h.pr, h.pr.base, tip); err != nil {
+		if _, err := d.broughtOwners(h.rs, in, h.pr, h.pr.base, tip); err != nil {
 			return err
 		}
 	}

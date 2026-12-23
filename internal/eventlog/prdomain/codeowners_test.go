@@ -156,6 +156,120 @@ func TestOwnersAsked(t *testing.T) {
 	}
 }
 
+// unownedBase is a pull request of bob's that adds a.go to a branch without the
+// file, old.
+func unownedBase(w *story.World) *story.PR {
+	api := w.Repo("acme/api")
+	api.Branch("old").From("main").By("alice").Push(story.Commit("No owners").Delete(".github/CODEOWNERS"))
+	api.Branch("feature").From("old").By("bob").Push(story.Commit("Go").File("a.go", "x\n"))
+	p := api.OpenPR("bob", "Go").Head("feature").Base("old")
+	p.Number()
+	return p
+}
+
+// TestOwnersAskedLater is who a pull request asks after what comes later: owners
+// it never asked as owners, and nobody twice.
+func TestOwnersAskedLater(t *testing.T) { //nolint:funlen // one table
+	t.Parallel()
+	const api = "acme/api"
+	push := func(w *story.World, files ...string) {
+		c := story.Commit("More")
+		for _, f := range files {
+			c.File(f, f+" again\n")
+		}
+		w.Repo(api).Branch("feature").By("bob").Push(c)
+	}
+	for _, c := range []struct {
+		name         string
+		tell         func(*story.World)
+		all, asOwner string
+	}{
+		{"a push", func(w *story.World) { opened(w, api, false, "a.txt"); push(w, "a.go", "b.md") }, "carol @core", "carol @core"},
+		{"a push to a draft", func(w *story.World) { opened(w, api, true, "a.txt"); push(w, "a.go") }, "", ""},
+		{"a draft pushed to and made ready", func(w *story.World) {
+			p := opened(w, api, true, "a.txt")
+			push(w, "a.go")
+			p.Ready()
+		}, "carol", "carol"},
+		{"a push that takes the owner's file back", func(w *story.World) {
+			opened(w, api, false, "a.go", "a.txt")
+			w.Repo(api).Branch("feature").By("bob").Push(story.Commit("Back").Delete("a.go"))
+		}, "carol", "carol"},
+		{"a push to a closed one", func(w *story.World) { opened(w, api, false, "a.txt").Close(); push(w, "a.go") }, "", ""},
+		{"opened again", func(w *story.World) {
+			p := opened(w, api, false, "a.txt").Close()
+			push(w, "a.go")
+			p.Reopen()
+		}, "carol", "carol"},
+		{"opened again after the file changed", func(w *story.World) {
+			p := opened(w, api, false, "a.txt").Close()
+			w.Repo(api).Branch("main").By("alice").Push(story.Commit("Owners").File(".github/CODEOWNERS", "* @alice\n"))
+			p.Reopen()
+		}, "alice", "alice"},
+		{"a contents write", func(w *story.World) {
+			opened(w, api, false, "a.txt")
+			w.Repo(api).Branch("feature").By("bob").CommitFile("a.go", "x\n", "More")
+		}, "carol", "carol"},
+		{"a branch merged into the head", func(w *story.World) {
+			opened(w, api, false, "a.txt")
+			w.Repo(api).Branch("other").From("main").By("bob").Push(story.Commit("Other").File("a.go", "x\n"))
+			w.Repo(api).By("bob").MergeBranch("feature", "other", "")
+		}, "carol", "carol"},
+		{"a pull request merged into the head", func(w *story.World) {
+			opened(w, api, false, "a.txt")
+			w.Repo(api).Branch("stacked").From("feature").By("carol").Push(story.Commit("Stacked").File("a.go", "x\n"))
+			p := w.Repo(api).OpenPR("carol", "Stacked").Head("stacked").Base("feature")
+			p.Number()
+			p.By("carol").Merge(gitmodel.Squash)
+		}, "carol", "carol"},
+		{"a new base", func(w *story.World) { unownedBase(w).Edit(nil, nil, new("main")) }, "carol", "carol"},
+		{"a push after the owner's review", func(w *story.World) {
+			opened(w, api, false, "a.go").By("carol").ReviewComment("Hm.")
+			push(w, "a.go", "b.md")
+		}, "@core", "@core"},
+		{"ready again after the owner's review", func(w *story.World) {
+			p := opened(w, api, false, "a.go")
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").ConvertToDraft().Ready()
+		}, "", ""},
+		{"a push after a withdrawal", func(w *story.World) {
+			opened(w, api, false, "a.go").By("bob").WithdrawReviewRequest("carol")
+			push(w, "a.go", "b.md")
+		}, "@core", "@core"},
+		{"a push to someone asked by hand", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("bob").RequestReview("carol")
+			push(w, "a.go")
+		}, "carol", ""},
+		{"a push after a request by hand was withdrawn", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("bob").RequestReview("carol").WithdrawReviewRequest("carol")
+			push(w, "a.go")
+		}, "carol", "carol"},
+	} {
+		w := owned("*.go @carol\n*.md @acme/core\n")
+		c.tell(w)
+		if all, owners := askedOf(t, w, api); all != c.all || owners != c.asOwner {
+			t.Errorf("%s: asks %q, as owners %q, want %q and %q", c.name, all, owners, c.all, c.asOwner)
+		}
+	}
+}
+
+// TestRetargetToOwners is a base deleted under a pull request whose files have
+// an owner on the new one, refused by name with the deletion.
+func TestRetargetToOwners(t *testing.T) {
+	t.Parallel()
+	w := owned("*.go @carol\n")
+	unownedBase(w)
+	api := w.Repo("acme/api")
+	under := api.OpenPR("alice", "Old").Head("old")
+	under.Number()
+	under.By("alice").Merge(gitmodel.Squash)
+	api.Branch("main").By("alice").Push(story.Commit("Owners").File(".github/CODEOWNERS", "*.go @carol\n"))
+	under.DeleteHeadBranch()
+	if err := w.Err(); !errors.Is(err, prdomain.ErrRefUnmodelled) || !strings.Contains(err.Error(), `a retarget that brings in "carol"`) {
+		t.Errorf("got %v", err)
+	}
+}
+
 // TestOwnersPlan is a private repository, by its organisation's plan.
 func TestOwnersPlan(t *testing.T) {
 	t.Parallel()
@@ -175,7 +289,7 @@ func TestOwnersPlan(t *testing.T) {
 }
 
 // TestOwnersUnmodelled is each case refused by name, and its words.
-func TestOwnersUnmodelled(t *testing.T) { //nolint:funlen // one table
+func TestOwnersUnmodelled(t *testing.T) {
 	t.Parallel()
 	const api = "acme/api"
 	push := func(w *story.World, branch, file string) {
@@ -191,40 +305,35 @@ func TestOwnersUnmodelled(t *testing.T) { //nolint:funlen // one table
 			w.Do("alice", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "core", Enabled: true})
 			opened(w, api, false, "a.md")
 		}, `team "core" owns a.md and has review assignment on`},
-		{"a push", func(w *story.World) { opened(w, api, false, "a.txt"); push(w, "feature", "a.go") }, `brings in "carol", a code owner #1 of acme/api didn't ask`},
-		{"a contents write", func(w *story.World) {
-			opened(w, api, false, "a.txt")
-			w.Repo(api).Branch("feature").By("bob").CommitFile("a.go", "x\n", "More")
-		}, `brings in "carol"`},
-		{"a branch merged into the head", func(w *story.World) {
-			opened(w, api, false, "a.txt")
-			w.Repo(api).Branch("other").From("main").By("bob").Push(story.Commit("Other").File("a.go", "x\n"))
-			w.Repo(api).By("bob").MergeBranch("feature", "other", "")
-		}, `brings in "carol"`},
-		{"a pull request merged into the head", func(w *story.World) {
-			opened(w, api, false, "a.txt")
-			w.Repo(api).Branch("stacked").From("feature").By("carol").Push(story.Commit("Stacked").File("a.go", "x\n"))
-			p := w.Repo(api).OpenPR("carol", "Stacked").Head("stacked").Base("feature")
-			p.Number()
-			p.By("carol").Merge(gitmodel.Squash)
-		}, `brings in "carol"`},
-		{"a new base", func(w *story.World) {
-			w.Repo(api).Branch("old").From("main").By("alice").Push(story.Commit("No owners").Delete(".github/CODEOWNERS"))
-			w.Repo(api).Branch("feature").From("old").By("bob").Push(story.Commit("Go").File("a.go", "x\n"))
-			p := w.Repo(api).OpenPR("bob", "Go").Head("feature").Base("old")
-			p.Number()
-			p.Edit(nil, nil, new("main"))
-		}, `brings in "carol"`},
-		{"opened again", func(w *story.World) {
-			p := opened(w, api, false, "a.txt").Close()
+		{"a push after a review nobody asked an owner for", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
 			push(w, "feature", "a.go")
-			p.Reopen()
-		}, `brings in "carol"`},
-		{"ready again after a review", func(w *story.World) {
-			p := opened(w, api, false, "a.go")
+		}, `makes "carol" a code owner of #1 of acme/api, which they reviewed before`},
+		{"a commit over the contents API after one", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
+			w.Repo(api).Branch("feature").By("bob").CommitFile("a.go", "x\n", "More")
+		}, `makes "carol" a code owner`},
+		{"opened again after one", func(w *story.World) {
+			p := opened(w, api, false, "a.txt")
 			p.By("carol").ReviewComment("Hm.")
-			p.By("bob").ConvertToDraft().Ready()
-		}, `code owner "carol" was asked or reviewed it before`},
+			p.By("bob").Close()
+			push(w, "feature", "a.go")
+			p.By("bob").Reopen()
+		}, `makes "carol" a code owner`},
+		{"a new base after one", func(w *story.World) {
+			p := unownedBase(w)
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").Edit(nil, nil, new("main"))
+		}, `makes "carol" a code owner`},
+		{"a draft ready after one", func(w *story.World) {
+			p := opened(w, api, true, "a.go")
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").Ready()
+		}, `makes "carol" a code owner`},
+		{"ready again after a withdrawal", func(w *story.World) {
+			opened(w, api, false, "a.go").By("bob").WithdrawReviewRequest("carol").ConvertToDraft().Ready()
+		}, `whose request of the code owner "carol" was withdrawn`},
+		{"a push that brings in an App's bot", func(w *story.World) { opened(w, api, false, "a.txt"); push(w, "feature", "a.bot") }, "an App's bot"},
 		{"ready while closed", func(w *story.World) { opened(w, api, true, "a.go").Close().Ready() }, "while closed"},
 		{"a link", func(w *story.World) {
 			w.Repo(api).Branch("main").By("alice").Push(story.Commit("Link").Delete(".github/CODEOWNERS"), story.Commit("Link").Symlink(".github/CODEOWNERS", "x"))

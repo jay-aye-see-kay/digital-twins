@@ -16,36 +16,95 @@ import (
 
 // Card 178: the reviews a pull request asks of the owners of the files it
 // changes (docs/domain-branch-protection.md#codeowners), an effect of opening
-// it, or of marking a draft ready.
+// it, of marking a draft ready, and of what moves its head, changes its base or
+// opens it again (card 194).
 
 // runCodeOwners is the code_owners system.
 func runCodeOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	var pull int64
-	switch p := ev.Payload.(type) {
-	case prdomain.PROpened:
-		if p.Draft {
-			return nil
-		}
-		pull = ev.Seq
-	case prdomain.PRReadyForReview:
-		var err error
-		if pull, err = pullIDOf(ctx, tx, p.Repo, p.Number); err != nil {
-			return err
-		}
-	default:
-		return nil
-	}
-	owners, issue, err := ownersToAsk(ctx, tx, pull)
-	if err != nil || len(owners) == 0 {
-		return err
-	}
-	// Their events follow those the cause wrote itself.
-	n, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, ev.Seq)
+	pulls, err := pullsAskingOwners(ctx, tx, ev)
 	if err != nil {
 		return err
 	}
-	w := &eventWriter{ctx: ctx, tx: tx, ev: ev, n: n}
-	for i, o := range owners {
+	asker := ownerAsker{ctx: ctx, tx: tx, ev: ev}
+	for _, pull := range pulls {
+		if err := asker.ask(pull); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pullsAskingOwners are the pull requests, by their numbers, whose owners the
+// event may ask: open ones that aren't drafts, opened, marked ready, given a new
+// base, opened again, or whose head the event moved.
+func pullsAskingOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]int64, error) {
+	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
+	named := func(repo string, number int) ([]int64, error) {
+		id := ev.Seq // a new pull request's
+		if number != 0 {
+			var err error
+			if id, err = pullIDOf(ctx, tx, repo, number); err != nil {
+				return nil, err
+			}
+		}
+		return queryAll(ctx, tx, scanOne[int64], open+`id = ?`, id)
+	}
+	var repo, branch string
+	switch p := ev.Payload.(type) {
+	case prdomain.PROpened:
+		return named(p.Repo, 0)
+	case prdomain.PRReadyForReview:
+		return named(p.Repo, p.Number)
+	case prdomain.PRReopened:
+		return named(p.Repo, p.Number)
+	case prdomain.PREdited:
+		if p.Base == nil {
+			return nil, nil
+		}
+		return named(p.Repo, p.Number)
+	case prdomain.PRMerged: // its base may be another's head
+		var err error
+		repo = p.Repo
+		if branch, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo)); err != nil {
+			return nil, err
+		}
+	default:
+		var ok bool
+		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
+			return nil, nil
+		}
+	}
+	id, err := repoIDOf(ctx, tx, repo)
+	if err != nil {
+		return nil, err
+	}
+	return queryAll(ctx, tx, scanOne[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
+}
+
+// ownerAsker asks the owners one event brings in, of every pull request it
+// does. requests is how many it has made: they are the event's children, in
+// order.
+type ownerAsker struct {
+	ctx      context.Context //nolint:containedctx // lives for one tick
+	tx       *sql.Tx
+	ev       eventlog.Event
+	requests int
+	w        *eventWriter
+}
+
+func (a *ownerAsker) ask(pull int64) error {
+	owners, issue, err := ownersToAsk(a.ctx, a.tx, pull)
+	if err != nil || len(owners) == 0 {
+		return err
+	}
+	if a.w == nil { // their events follow those the cause wrote itself
+		n, err := one[int](a.ctx, a.tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, a.ev.Seq)
+		if err != nil {
+			return err
+		}
+		a.w = &eventWriter{ctx: a.ctx, tx: a.tx, ev: a.ev, n: n}
+	}
+	for _, o := range owners {
 		row := issueEventRow{issueID: issue, kind: evReviewRequested}
 		insert := `INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 1)`
 		if o.Team {
@@ -53,22 +112,28 @@ func runCodeOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 			insert = `INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 1)`
 		} else {
 			row.user = o.ID
-			if err := subscribeIssue(ctx, tx, issue, o.ID, ev); err != nil {
+			if err := subscribeIssue(a.ctx, a.tx, issue, o.ID, a.ev); err != nil {
 				return err
 			}
 		}
-		if err := execOne(ctx, tx, insert, pull, o.ID, ids.Child(ev.Seq, i+1)); err != nil {
+		a.requests++
+		if err := execOne(a.ctx, a.tx, insert, pull, o.ID, ids.Child(a.ev.Seq, a.requests)); err != nil {
 			return err
 		}
-		if err := w.add(row); err != nil {
+		if err := exec(a.ctx, a.tx, `INSERT INTO pull_owners_asked (pull_id, owner_id, team) VALUES (?, ?, ?)`, pull, o.ID, b2i(o.Team)); err != nil {
+			return err
+		}
+		if err := a.w.add(row); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// ownersToAsk are the owners of the pull request's files who aren't asked, by
-// the file at its base branch's tip, and the pull request's issue.
+// ownersToAsk are the owners of the pull request's files who aren't asked and
+// never were as owners, by the file at its base branch's tip, and the pull
+// request's issue. The domain has refused whatever of this isn't known
+// (prdomain's broughtOwners).
 func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
 	var (
 		repo, author int64
@@ -94,7 +159,9 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (asked, error) {
 		var a asked
 		return a, scanErr(r.Scan(&a.id, &a.team))
-	}, `SELECT user_id, 0 FROM pull_review_requests WHERE pull_id = ?1 UNION ALL SELECT team_id, 1 FROM pull_team_review_requests WHERE pull_id = ?1`, pull)
+	}, `SELECT owner_id, team FROM pull_owners_asked WHERE pull_id = ?1
+		UNION SELECT user_id, 0 FROM pull_review_requests WHERE pull_id = ?1
+		UNION SELECT team_id, 1 FROM pull_team_review_requests WHERE pull_id = ?1`, pull)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -218,24 +285,33 @@ func first[T any](rows []T, err error) (T, bool, error) {
 	return rows[0], true, nil
 }
 
-// CodeOwnersAsked are the owners the event with the sequence made the pull
-// request ask, in the order it asked them (runCodeOwners).
-func (r *Reader) CodeOwnersAsked(ctx context.Context, pull, seq int64) ([]prdomain.CodeOwner, error) {
+// OwnersAsked are the owners an event made pull requests ask, by the pull
+// request's ID, each's in the order it asked them (runCodeOwners).
+func (r *Reader) OwnersAsked(ctx context.Context, seq int64) (map[int64][]prdomain.CodeOwner, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("code owners asked: %w", err)
 	}
-	return queryAll(ctx, db, func(r *sql.Rows) (prdomain.CodeOwner, error) {
-		var (
-			o       prdomain.CodeOwner
-			request int64
-		)
-		return o, scanErr(r.Scan(&o.ID, &o.Name, &o.Team, &request))
-	}, `SELECT a.id, a.login, 0, rr.id AS request FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
-			WHERE rr.pull_id = ?1 AND rr.as_code_owner AND rr.id BETWEEN ?2 AND ?3
-		UNION ALL SELECT t.id, t.slug, 1, rr.id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id
-			WHERE rr.pull_id = ?1 AND rr.as_code_owner AND rr.id BETWEEN ?2 AND ?3
-		ORDER BY request`, pull, ids.Child(seq, 1), ids.Child(seq, ids.ChildrenPerSequence-1))
+	type request struct {
+		pull, id int64
+		owner    prdomain.CodeOwner
+	}
+	rows, err := queryAll(ctx, db, func(r *sql.Rows) (request, error) {
+		var q request
+		return q, scanErr(r.Scan(&q.pull, &q.owner.ID, &q.owner.Name, &q.owner.Team, &q.id))
+	}, `SELECT rr.pull_id, a.id, a.login, 0, rr.id AS request FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
+			WHERE rr.as_code_owner AND rr.id BETWEEN ?1 AND ?2
+		UNION ALL SELECT rr.pull_id, t.id, t.slug, 1, rr.id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id
+			WHERE rr.as_code_owner AND rr.id BETWEEN ?1 AND ?2
+		ORDER BY request`, ids.Child(seq, 1), ids.Child(seq, ids.ChildrenPerSequence-1))
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64][]prdomain.CodeOwner{}
+	for _, q := range rows {
+		out[q.pull] = append(out[q.pull], q.owner)
+	}
+	return out, nil
 }
 
 // CodeOwners reads the CODEOWNERS file of a commit of the repository against

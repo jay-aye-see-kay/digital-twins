@@ -198,9 +198,12 @@ func (p PRReviewRequestRemoved) apply(d *Domain, _ eventlog.Event) {
 	if p.Team != "" {
 		id, _ := d.teamOf(p.Repo, p.Team)
 		delete(pr.requestedTeams, id)
+		pr.withdrawn[ownerKey{id, true}] = true
 		return
 	}
 	delete(pr.requested, fold(p.Reviewer))
+	id, _ := d.org.UserID(p.Reviewer)
+	pr.withdrawn[ownerKey{id, false}] = true
 }
 
 // teamOf is the ID of the team with the slug in the organisation that owns

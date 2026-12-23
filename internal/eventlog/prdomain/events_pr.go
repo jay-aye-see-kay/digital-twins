@@ -163,7 +163,7 @@ func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	pr := &pull{
 		issue: newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body), draft: p.Draft, base: p.Base, head: p.Head,
 		requested: map[string]bool{}, requestedTeams: map[int64]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
-		threads: map[int64]*thread{}, everAsked: map[ownerKey]bool{}, asOwner: map[ownerKey]bool{},
+		threads: map[int64]*thread{}, ownerAsked: map[ownerKey]bool{}, withdrawn: map[ownerKey]bool{}, asOwner: map[ownerKey]bool{},
 	}
 	pr.pull = pr
 	if p.Cross() {
@@ -256,7 +256,8 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if err := a.rs.checkNoOpenPull(*p.Base, pr.head, pr.headRepoID, p.Number); err != nil || pr.draft {
 		return err
 	}
-	return d.checkNoNewOwners(a.rs, g, pr, *p.Base, head)
+	_, err := d.broughtOwners(a.rs, g, pr, *p.Base, head)
+	return err
 }
 
 // ErrBaseChangeUnmodelled is a change of base branch whose effects the twin
