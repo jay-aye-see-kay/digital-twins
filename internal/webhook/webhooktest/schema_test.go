@@ -78,6 +78,22 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	}
 }
 
+// TestEmailFormat: a bot's noreply address is one, brackets and all.
+func TestEmailFormat(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"alice@example.com": true,
+		"49699333+dependabot[bot]@users.noreply.github.com": true,
+		"dependabot[bot]@example.com":                       false,
+		"[bot]@users.noreply.github.com":                    false,
+		"alice":                                             false,
+	} {
+		if got := isFormat("email", text); got != want {
+			t.Errorf("%q is an email: %v, want %v", text, got, want)
+		}
+	}
+}
+
 // TestOmittedListIsChecked: every line has a reason and names a field there is,
 // or for an extra one there isn't.
 func TestOmittedListIsChecked(t *testing.T) {

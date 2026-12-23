@@ -469,7 +469,9 @@ func isFormat(format, text string) bool {
 		u, err := url.Parse(text)
 		return err == nil && u.Scheme != "" && !strings.ContainsAny(text, "{} ")
 	case "email":
-		_, err := mail.ParseAddress(text)
+		// GitHub's own address for a bot has brackets that RFC 5322 doesn't allow
+		// there, as in 49699333+dependabot[bot]@users.noreply.github.com.
+		_, err := mail.ParseAddress(strings.Replace(text, "[bot]@users.noreply.github.com", "@users.noreply.github.com", 1))
 		return err == nil
 	case "", "int64":
 		return true

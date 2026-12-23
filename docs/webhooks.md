@@ -117,7 +117,29 @@ curl http://127.0.0.1:8080/_twin/webhooks/wait -d '{"settled":true,"timeout":60}
 curl http://127.0.0.1:8080/_twin/webhooks    # every delivery, and what the App answered
 ```
 
-An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`-webhook-allow`](#outbound-access).
+[`examples/reviewer`](#a-worked-example) is such an App, whole. An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`-webhook-allow`](#outbound-access).
+
+### A worked example
+
+[`examples/reviewer`](../examples/reviewer/main.go) is a pull request reviewer to copy: a small Go program that knows only its webhook's URL and secret, its client ID, its key and the API's address, and imports nothing of the twin's. Its rule is that an added `TODO` blocks, where yours has a model. It holds a merge with a review thread and a failed check, lets it go when the thread is settled, and merges when someone who can write comments `/merge`. **How to run it by hand, against the twin or GitHub, is the comment at the top of `main.go`.**
+
+What it does that such an App is easily written without ([`app`](../examples/reviewer/app/app.go)):
+
+| It | Because |
+| --- | --- |
+| Answers 202 and works afterwards, one delivery at a time | GitHub hangs up after 10 seconds, and two at once would each make the comment |
+| Checks the signature before it reads the body | Anyone can call the URL |
+| Remembers a GUID when it has finished with it, not before | A redelivery of one that failed has the same GUID, and must work |
+| Reads the head, its runs, threads, reviews and comments from the API each time | A payload is the past, and the App's memory may be gone |
+| Looks at the head once more after reading the diff | The diff is of whatever the head is by then, and a verdict on a commit it didn't read could be gone back to |
+| Ignores what its own bot did | It is told of that too, and would never stop |
+| Acts on `pull_request` `synchronize` alone of the three deliveries a push makes | `push` names no pull request, and `check_suite` `requested` may come before there is one |
+| Creates its check run in progress and completes it once; to change its mind, or when asked again, it makes another | The merge is held while it works and if it dies. A run completed twice is [W35](#open-questions) |
+| Looks at every open pull request as it starts and then every 10 minutes, and asks again for what failed | GitHub never retries, and shows no sign of a delivery it lost |
+
+`TestReviewerApp` ([example_reviewer_workflow_test.go](../internal/server/example_reviewer_workflow_test.go)) plays the people around it on a step clock: a merge refused, a fix, reruns, a late, a repeated and a reversed `synchronize`, a forgery, the App down during a push, a bypass by an admin, and the merge. `TestReviewerAppNeedsItsChecks` takes away its signature check, its GUIDs and its look at the head, and the step about each fails. `TestReviewerAppOnAWallClock` ([cmd/github-twin](../cmd/github-twin/example_reviewer_test.go)) runs it as a process of its own.
+
+One delivery it might get on GitHub is `withheld` all along: `pull_request_review` `dismissed`, for an approval that a push dismisses ([W5](#open-questions)). It doesn't need it, as it looks for its own approval of a head before it makes one.
 
 ## Time and failure
 

@@ -87,4 +87,8 @@ func tellAppReviewerTo(w *story.World, hookURL string) {
 	voided := strings.Replace(ledgerBalanceGo, "\t\ttotal += e\n", "\t\tif e == 0 {\n\t\t\tcontinue\n\t\t}\n\t\ttotal += e\n", 1)
 	ledger.By(Alice).Branch("skip-voided").From("main").Push(story.Commit("Skip voided entries").File("balance.go", voided))
 	ledger.OpenPR(Alice, "Skip voided entries").Head("skip-voided").Body("A voided entry is zero.").Number()
+
+	// A private repository has branch protection on a paid plan only. Last, so
+	// that no other event's sequence moves.
+	w.Do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: Org, Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})
 }
