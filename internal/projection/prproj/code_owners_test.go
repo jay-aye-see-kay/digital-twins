@@ -144,6 +144,18 @@ func askedLaterStory() *story.World { //nolint:funlen // one story
 	team.By("bob").ConvertToDraft()
 	push("acme/api", "team", "bob", "h.md")
 	team.Ready()
+	// 9 renames a file, whose old name has an owner and new one none; 10 has a
+	// review by carol before it touches a file of hers, and alice's own push.
+	api.Branch("main").By("alice").Push(story.Commit("Old").File("old.js", "one\ntwo\nthree\n"))
+	api.Branch("rename").From("main").By("bob").Push(story.Commit("Rename").Delete("old.js").File("new.txt", "one\ntwo\nthree\n"))
+	open("rename", "main")
+	api.Branch("before").From("main").By("bob").Push(story.Commit("Before").File("before.txt", "b\n"))
+	open("before", "main").By("carol").ReviewComment("Hm.")
+	push("acme/api", "before", "alice", "before.go", "before.js")
+	// 11 is under a file whose last line names an App's bot, and is skipped.
+	api.Branch("main").By("alice").Push(story.Commit("Bot").File("CODEOWNERS", "* @carol\n*.go @alice @helper[bot]\n"))
+	api.Branch("bot").From("main").By("bob").Push(story.Commit("Bot").File("bot.go", "b\n"))
+	open("bot", "main")
 	return w
 }
 
@@ -180,6 +192,9 @@ func TestOwnersAskedByLaterCauses(t *testing.T) {
 		"pr_merged by carol: #6 alice",
 		"pr_opened by bob: #8 @core",
 		"commits_pushed by bob: #8 alice",
+		"pr_opened by bob: #9 alice",
+		"commits_pushed by alice: #10 alice",
+		"pr_opened by bob: #11 carol",
 	}
 	var got []string
 	w := newTwin(t)

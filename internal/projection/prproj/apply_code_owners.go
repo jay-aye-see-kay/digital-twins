@@ -130,9 +130,9 @@ func (a *ownerAsker) ask(pull int64) error {
 	return nil
 }
 
-// ownersToAsk are the owners of the pull request's files who aren't asked and
-// never were as owners, by the file at its base branch's tip, and the pull
-// request's issue. The domain has refused whatever of this isn't known
+// ownersToAsk are the owners of the pull request's files who aren't asked, never
+// were as owners and haven't reviewed it, by the file at its base branch's tip,
+// and the pull request's issue. The domain has refused whatever of this isn't known
 // (prdomain's broughtOwners).
 func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
 	var (
@@ -147,7 +147,7 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 	if err != nil || owners == nil {
 		return nil, 0, err
 	}
-	paths, err := queryAll(ctx, tx, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?`, pull)
+	paths, err := changedPaths(ctx, tx, pull)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -161,6 +161,7 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 		return a, scanErr(r.Scan(&a.id, &a.team))
 	}, `SELECT owner_id, team FROM pull_owners_asked WHERE pull_id = ?1
 		UNION SELECT user_id, 0 FROM pull_review_requests WHERE pull_id = ?1
+		UNION SELECT author_id, 0 FROM reviews WHERE pull_id = ?1 AND submitted_seq IS NOT NULL
 		UNION SELECT team_id, 1 FROM pull_team_review_requests WHERE pull_id = ?1`, pull)
 	if err != nil {
 		return nil, 0, err
@@ -173,6 +174,13 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 		return nil, 0, fmt.Errorf("%w: %w", projection.ErrSystem, err)
 	}
 	return ask, issue, nil
+}
+
+// changedPaths are the paths whose owners a pull request's files have, a renamed
+// file's old one among them, as the domain's filePaths.
+func changedPaths(ctx context.Context, tx *sql.Tx, pull int64) ([]string, error) {
+	return queryAll(ctx, tx, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
+		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)
 }
 
 func scanOne[T any](r *sql.Rows) (T, error) {

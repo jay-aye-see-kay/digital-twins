@@ -104,18 +104,30 @@ func TestExampleFile(t *testing.T) {
 
 func TestOwners(t *testing.T) {
 	t.Parallel()
-	f := codeowners.Parse("a\t@alice  @acme/core-team me@example.com @helper[bot]\r\n")
+	f := codeowners.Parse("a\t@alice  @acme/core-team me@example.com\r\n")
 	want := []codeowners.Owner{
 		{Kind: codeowners.User, Text: "@alice", Column: 3, Name: "alice"},
 		{Kind: codeowners.Team, Text: "@acme/core-team", Column: 11, Org: "acme", Name: "core-team"},
 		{Kind: codeowners.Email, Text: "me@example.com", Column: 27, Name: "me@example.com"},
-		{Kind: codeowners.Bot, Text: "@helper[bot]", Column: 42, Name: "helper[bot]"},
 	}
 	if len(f.Rules()) != 1 || !slices.Equal(f.Rules()[0].Owners, want) {
 		t.Fatalf("rules %+v, errors %+v", f.Rules(), f.Errors())
 	}
 	if f := codeowners.Parse("\n  # x\n#a @b\n"); len(f.Rules())+len(f.Errors()) != 0 {
 		t.Errorf("comments: %+v", f)
+	}
+}
+
+// TestBotOwner: an App's bot is no owner, and takes its whole line with it, so
+// an earlier line has the file.
+func TestBotOwner(t *testing.T) {
+	t.Parallel()
+	f := codeowners.Parse("* @alice\n*.go @carol @helper[bot]\n")
+	if r, ok := f.Match("a.go"); !ok || len(r.Owners) != 1 || r.Owners[0].Name != "alice" {
+		t.Errorf("a.go is %+v's", r)
+	}
+	if e := f.Errors(); len(e) != 1 || e[0].Kind != codeowners.KindOwner || e[0].Line != 2 || e[0].Column != 13 {
+		t.Errorf("errors %+v", e)
 	}
 }
 

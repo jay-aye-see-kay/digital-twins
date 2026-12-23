@@ -125,6 +125,10 @@ func (p PRReviewRequested) check(d *Domain, ev eventlog.Event) error {
 		if pr.requestedTeams[id] {
 			return fmt.Errorf("%w: team %q is already asked to review #%d", eventlog.ErrExists, p.Team, p.Number)
 		}
+		// GitHub asks members in the team's place, and which isn't modelled (P24).
+		if org, _, _ := strings.Cut(p.Repo, "/"); d.org.AssignsReviews(org, p.Team) {
+			return fmt.Errorf("%w: team %q has review assignment on", eventlog.ErrInvalid, p.Team)
+		}
 		return nil
 	}
 	if err := d.checkPerson(p.Reviewer, p.Repo); err != nil {

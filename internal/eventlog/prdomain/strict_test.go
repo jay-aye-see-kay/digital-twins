@@ -98,7 +98,7 @@ func TestMergeUnknown(t *testing.T) {
 	t.Parallel()
 	for on, setup := range map[prdomain.Unknown]func(*story.World, *story.PR){
 		prdomain.UnknownOwners: func(w *story.World, pr *story.PR) {
-			w.Repo(shipRepo).Branch("main").By("alice").Push(story.Commit("Owners").File("CODEOWNERS", "* @helper[bot]\n"))
+			w.Repo(shipRepo).Branch("main").By("alice").Push(story.Commit("None").Delete("CODEOWNERS"), story.Commit("A link").Symlink("CODEOWNERS", "x"))
 			pr.By("carol").Approve("")
 		},
 		prdomain.UnknownPush: func(w *story.World, pr *story.PR) {

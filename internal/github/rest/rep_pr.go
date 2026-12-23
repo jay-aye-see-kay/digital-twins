@@ -160,6 +160,9 @@ func (s *service) reviewRequests(ctx context.Context, x *exchange, v auth.Viewer
 	}
 	users, teams = []*obj{}, []*obj{}
 	for _, r := range requests.Items {
+		if r.Hidden {
+			continue // of a team the App can't see: not listed (believed)
+		}
 		if r.Team == nil {
 			users = append(users, x.simpleUser(r.Reviewer.Actor))
 			continue

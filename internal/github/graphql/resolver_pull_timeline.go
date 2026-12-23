@@ -276,8 +276,9 @@ func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, ur
 }
 
 // requested is who a review request or its removal names: the user, the
-// bot or the team. A team the viewer can't see, or one deleted since, is
-// not implemented, as REST's (what GitHub shows isn't known).
+// bot or the team, and nil for a team that an App's installation can't see
+// (reviewerSeen). One that anyone else can't see, or one deleted since, is not
+// implemented, as REST's (what GitHub shows isn't known).
 func (c *timelineConverter) requested(ev prproj.IssueEvent) (model.RequestedReviewer, error) {
 	if ev.User != nil {
 		if ev.User.Kind == orgproj.KindBot {
@@ -287,6 +288,13 @@ func (c *timelineConverter) requested(ev prproj.IssueEvent) (model.RequestedRevi
 	}
 	t, err := c.r.reader.TeamByID(c.ctx, viewerOf(c.ctx), ev.RefID)
 	if errors.Is(err, orgproj.ErrNotFound) {
+		there, err := c.r.reader.TeamIDExists(c.ctx, ev.RefID)
+		if err != nil {
+			return nil, fmt.Errorf("twin: the requested team: %w", err)
+		}
+		if there && orgproj.CredentialFrom(c.ctx).Installation != nil {
+			return nil, nil //nolint:nilnil // reviewerSeen answers it
+		}
 		return nil, notImplementedArg("PullRequest.timelineItems of a team's review request, for a team the viewer can't see or one deleted")
 	}
 	if err != nil {

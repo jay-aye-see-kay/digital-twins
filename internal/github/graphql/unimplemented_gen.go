@@ -269,6 +269,28 @@ func (Unimplemented) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
 // UnimplementedReviewDismissedEvent answers "not implemented" for every field of ReviewDismissedEvent.
 type UnimplementedReviewDismissedEvent struct{}
 
+// ReviewRequest returns exec.ReviewRequestResolver implementation.
+func (Unimplemented) ReviewRequest() exec.ReviewRequestResolver { return UnimplementedReviewRequest{} }
+
+// UnimplementedReviewRequest answers "not implemented" for every field of ReviewRequest.
+type UnimplementedReviewRequest struct{}
+
+// ReviewRequestRemovedEvent returns exec.ReviewRequestRemovedEventResolver implementation.
+func (Unimplemented) ReviewRequestRemovedEvent() exec.ReviewRequestRemovedEventResolver {
+	return UnimplementedReviewRequestRemovedEvent{}
+}
+
+// UnimplementedReviewRequestRemovedEvent answers "not implemented" for every field of ReviewRequestRemovedEvent.
+type UnimplementedReviewRequestRemovedEvent struct{}
+
+// ReviewRequestedEvent returns exec.ReviewRequestedEventResolver implementation.
+func (Unimplemented) ReviewRequestedEvent() exec.ReviewRequestedEventResolver {
+	return UnimplementedReviewRequestedEvent{}
+}
+
+// UnimplementedReviewRequestedEvent answers "not implemented" for every field of ReviewRequestedEvent.
+type UnimplementedReviewRequestedEvent struct{}
+
 // Status returns exec.StatusResolver implementation.
 func (Unimplemented) Status() exec.StatusResolver { return UnimplementedStatus{} }
 
@@ -2771,6 +2793,18 @@ func (UnimplementedReviewDismissalAllowance) Actor(ctx context.Context, obj *mod
 }
 func (UnimplementedReviewDismissedEvent) DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
 	var zero *string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReviewRequest) RequestedReviewer(ctx context.Context, obj *model.ReviewRequest) (model.RequestedReviewer, error) {
+	var zero model.RequestedReviewer
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReviewRequestRemovedEvent) RequestedReviewer(ctx context.Context, obj *model.ReviewRequestRemovedEvent) (model.RequestedReviewer, error) {
+	var zero model.RequestedReviewer
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReviewRequestedEvent) RequestedReviewer(ctx context.Context, obj *model.ReviewRequestedEvent) (model.RequestedReviewer, error) {
+	var zero model.RequestedReviewer
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedStatus) CombinedContexts(ctx context.Context, obj *model.Status, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error) {

@@ -151,8 +151,6 @@ func (c *CodeOwners) resolve(o codeowners.Owner) (CodeOwner, bool, error) {
 		err error
 	)
 	switch o.Kind {
-	case codeowners.Bot:
-		return CodeOwner{}, false, unmodelledOwners("%s, an App's bot, as an owner", o.Text) // B18
 	case codeowners.Team:
 		t, ok, err := c.dir.OwnerTeam(o.Org, o.Name)
 		if err != nil || !ok || t.Privacy != orgdomain.TeamClosed || !t.Permission.AtLeast(orgdomain.Write) {
@@ -278,11 +276,10 @@ func (d *Domain) openingOwners(ev eventlog.Event, rs *repoState, store *gitmodel
 
 // broughtOwners are the owners a change asks of an open pull request that isn't
 // a draft: a move of its head, a new base, or its being opened again. Those its
-// files have after it, by the whole diff, less who is asked now and who was once
-// asked as an owner, whether they reviewed it or the request was withdrawn.
-// Whether GitHub asks someone who reviewed before they owned a file isn't known
-// (B19). store has the commits, and base and head are where they are after the
-// change.
+// files have after it, by the whole diff, less who is asked now, who was once
+// asked as an owner, whether or not the request was withdrawn, and who has
+// reviewed it, before they owned a file too (B19). store has the commits, and
+// base and head are where they are after the change.
 func (d *Domain) broughtOwners(rs *repoState, store *gitmodel.Store, pr *pull, base, head string) ([]CodeOwner, error) {
 	c, err := d.codeOwners(rs, store, base)
 	if c == nil || err != nil {
@@ -291,16 +288,9 @@ func (d *Domain) broughtOwners(rs *repoState, store *gitmodel.Store, pr *pull, b
 	tip, _ := store.Tip(base)
 	mb, _ := store.MergeBase(tip.SHA, head)
 	author, _ := d.org.AccountID(pr.author)
-	out, err := c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool { return d.asked(pr, o) || pr.ownerAsked[o.key()] })
-	if err != nil {
-		return nil, err
-	}
-	for _, o := range out {
-		if !o.Team && pr.reviewedBy(o.Name) {
-			return nil, unmodelledOwners("a change that makes %q a code owner of #%d of %s, which they reviewed before", o.Name, pr.number, rs.fullName)
-		}
-	}
-	return out, nil
+	return c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool {
+		return d.asked(pr, o) || pr.ownerAsked[o.key()] || !o.Team && pr.reviewedBy(o.Name)
+	})
 }
 
 // readyOwners are the owners marking a draft ready asks: broughtOwners. Whether
@@ -460,10 +450,15 @@ func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip st
 	return nil
 }
 
+// filePaths are the paths a diff changes, whose owners CODEOWNERS asks: each
+// file's, and a renamed one's old path too, as if it were deleted there (B17).
 func filePaths(files []gitmodel.FileDiff) []string {
-	out := make([]string, len(files))
-	for i, f := range files {
-		out[i] = f.Path
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		out = append(out, f.Path)
+		if f.PreviousPath != "" {
+			out = append(out, f.PreviousPath)
+		}
 	}
 	return out
 }

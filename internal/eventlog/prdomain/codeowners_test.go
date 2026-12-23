@@ -146,7 +146,16 @@ func TestOwnersAsked(t *testing.T) {
 			w.Repo("acme/api").Branch("main").By("alice").Push(story.Commit("A").File("a.go", "one\ntwo\nthree\n"))
 			w.Repo("acme/api").Branch("feature").From("main").By("bob").Push(story.Commit("Move").Delete("a.go").File("a.md", "one\ntwo\nthree\n"))
 			w.Repo("acme/api").OpenPR("bob", "Move").Head("feature").Number()
-		}, "@core", "@core"},
+		}, "carol @core", "carol @core"},
+		{"a file renamed to where nobody owns it", func(w *story.World) {
+			w.Repo("acme/api").Branch("main").By("alice").Push(story.Commit("A").File("a.go", "one\ntwo\nthree\n"))
+			w.Repo("acme/api").Branch("feature").From("main").By("bob").Push(story.Commit("Move").Delete("a.go").File("a.txt", "one\ntwo\nthree\n"))
+			w.Repo("acme/api").OpenPR("bob", "Move").Head("feature").Number()
+		}, "carol", "carol"},
+		{"an App's bot on the last line", func(w *story.World) {
+			w.Repo("acme/api").Branch("main").By("alice").Push(story.Commit("Bot").File(".github/CODEOWNERS", "* @carol\n*.go @alice @helper[bot]\n"))
+			opened(w, "acme/api", false, "a.go")
+		}, "carol", "carol"},
 	} {
 		w := owned(file)
 		c.tell(w)
@@ -244,6 +253,40 @@ func TestOwnersAskedLater(t *testing.T) { //nolint:funlen // one table
 			opened(w, api, false, "a.txt").By("bob").RequestReview("carol").WithdrawReviewRequest("carol")
 			push(w, "a.go")
 		}, "carol", "carol"},
+		// carol reviewed before she owned a file of it.
+		{"a push after a review nobody asked for", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
+			push(w, "a.go", "b.md")
+		}, "@core", "@core"},
+		{"a contents write after one", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
+			w.Repo(api).Branch("feature").By("bob").CommitFile("a.go", "x\n", "More")
+		}, "", ""},
+		{"opened again after one", func(w *story.World) {
+			p := opened(w, api, false, "a.txt")
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").Close()
+			push(w, "a.go")
+			p.By("bob").Reopen()
+		}, "", ""},
+		{"a new base after one", func(w *story.World) {
+			p := unownedBase(w)
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").Edit(nil, nil, new("main"))
+		}, "", ""},
+		{"a draft ready after one", func(w *story.World) {
+			p := opened(w, api, true, "a.go", "b.md")
+			p.By("carol").ReviewComment("Hm.")
+			p.By("bob").Ready()
+		}, "@core", "@core"},
+		{"a push after a review not submitted yet", func(w *story.World) {
+			opened(w, api, false, "a.txt").By("carol").StartReview("Hm.")
+			push(w, "a.go")
+		}, "carol", "carol"},
+		{"an owner's own push", func(w *story.World) {
+			opened(w, api, false, "a.txt")
+			w.Repo(api).Branch("feature").By("carol").Push(story.Commit("Mine").File("a.go", "x\n"))
+		}, "carol", "carol"},
 	} {
 		w := owned("*.go @carol\n*.md @acme/core\n")
 		c.tell(w)
@@ -292,60 +335,48 @@ func TestOwnersPlan(t *testing.T) {
 func TestOwnersUnmodelled(t *testing.T) {
 	t.Parallel()
 	const api = "acme/api"
-	push := func(w *story.World, branch, file string) {
-		w.Repo(api).Branch(branch).By("bob").Push(story.Commit("More").File(file, "x\n"))
-	}
 	for _, c := range []struct {
 		name string
 		tell func(*story.World)
 		want string
 	}{
-		{"an App's bot", func(w *story.World) { opened(w, api, false, "a.bot") }, "@helper[bot], an App's bot, as an owner"},
 		{"review assignment", func(w *story.World) {
 			w.Do("alice", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "core", Enabled: true})
 			opened(w, api, false, "a.md")
 		}, `team "core" owns a.md and has review assignment on`},
-		{"a push after a review nobody asked an owner for", func(w *story.World) {
-			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
-			push(w, "feature", "a.go")
-		}, `makes "carol" a code owner of #1 of acme/api, which they reviewed before`},
-		{"a commit over the contents API after one", func(w *story.World) {
-			opened(w, api, false, "a.txt").By("carol").ReviewComment("Hm.")
-			w.Repo(api).Branch("feature").By("bob").CommitFile("a.go", "x\n", "More")
-		}, `makes "carol" a code owner`},
-		{"opened again after one", func(w *story.World) {
-			p := opened(w, api, false, "a.txt")
-			p.By("carol").ReviewComment("Hm.")
-			p.By("bob").Close()
-			push(w, "feature", "a.go")
-			p.By("bob").Reopen()
-		}, `makes "carol" a code owner`},
-		{"a new base after one", func(w *story.World) {
-			p := unownedBase(w)
-			p.By("carol").ReviewComment("Hm.")
-			p.By("bob").Edit(nil, nil, new("main"))
-		}, `makes "carol" a code owner`},
-		{"a draft ready after one", func(w *story.World) {
-			p := opened(w, api, true, "a.go")
-			p.By("carol").ReviewComment("Hm.")
-			p.By("bob").Ready()
-		}, `makes "carol" a code owner`},
 		{"ready again after a withdrawal", func(w *story.World) {
 			opened(w, api, false, "a.go").By("bob").WithdrawReviewRequest("carol").ConvertToDraft().Ready()
 		}, `whose request of the code owner "carol" was withdrawn`},
-		{"a push that brings in an App's bot", func(w *story.World) { opened(w, api, false, "a.txt"); push(w, "feature", "a.bot") }, "an App's bot"},
+		{"a push that brings in review assignment", func(w *story.World) {
+			w.Do("alice", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "core", Enabled: true})
+			opened(w, api, false, "a.txt")
+			w.Repo(api).Branch("feature").By("bob").Push(story.Commit("More").File("a.md", "x\n"))
+		}, "review assignment on"},
 		{"ready while closed", func(w *story.World) { opened(w, api, true, "a.go").Close().Ready() }, "while closed"},
 		{"a link", func(w *story.World) {
 			w.Repo(api).Branch("main").By("alice").Push(story.Commit("Link").Delete(".github/CODEOWNERS"), story.Commit("Link").Symlink(".github/CODEOWNERS", "x"))
 			opened(w, api, false, "a.go")
 		}, ".github/CODEOWNERS isn't a regular file"},
 	} {
-		w := owned("*.go @carol\n*.md @acme/core\n*.bot @helper[bot]\n")
+		w := owned("*.go @carol\n*.md @acme/core\n")
 		c.tell(w)
 		err := w.Err()
 		if !errors.Is(err, prdomain.ErrOwnersUnmodelled) || !errors.Is(err, eventlog.ErrInvalid) || !strings.Contains(prdomain.OwnersCase(err), c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
+	}
+}
+
+// TestAskAnAssigningTeam is a team with review assignment on, asked by hand:
+// GitHub asks members in its place, so no event asks it.
+func TestAskAnAssigningTeam(t *testing.T) {
+	t.Parallel()
+	w := owned("")
+	opened(w, "acme/api", false, "a.go")
+	w.Do("alice", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "core", Enabled: true})
+	w.Do("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 1, Team: "core"})
+	if err := w.Err(); !errors.Is(err, eventlog.ErrInvalid) || !strings.Contains(err.Error(), `team "core" has review assignment on`) {
+		t.Errorf("got %v", err)
 	}
 }
 

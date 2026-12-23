@@ -49,8 +49,9 @@ import (
 // lists, isn't captured); and every refusal: a login that is no user, or a
 // bot, a user who can't see the repository, the pull request's author, a
 // slug that is no team the caller can see, a team without access to the
-// repository, a user or team already asked (GitHub may treat it as nothing
-// to do; not captured), and a caller without write.
+// repository, or with review assignment on (P24), a user or team already asked
+// (GitHub may treat it as nothing to do; not captured), and a caller without
+// write.
 func (s *service) PullsRequestReviewers(ctx context.Context, req oas.OptPullsRequestReviewersReq, params oas.PullsRequestReviewersParams) (oas.PullsRequestReviewersRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	p, err := s.reviewRequestTarget(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
@@ -74,6 +75,7 @@ func (s *service) PullsRequestReviewers(ctx context.Context, req oas.OptPullsReq
 	}
 	team := refusals{
 		notAllowed: x.unrecorded("a review request by someone without write, or of a team without access to the repository"),
+		invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
 		reference:  x.unrecorded("asking a team the caller can't see"),
 		exists:     x.unrecorded("asking a team already asked to review"),
 	}

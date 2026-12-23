@@ -295,6 +295,16 @@ models:
   RerequestReviewsPayload:
     fields:
       requestedReviewersEdge: { resolver: true }
+  # Card 197: the reviewer asked, FORBIDDEN where an App can't see the team.
+  ReviewRequest:
+    fields:
+      requestedReviewer: { resolver: true }
+  ReviewRequestedEvent:
+    fields:
+      requestedReviewer: { resolver: true }
+  ReviewRequestRemovedEvent:
+    fields:
+      requestedReviewer: { resolver: true }
   # Card 096: the people behind a reaction group, paged.
   ReactionGroup:
     fields:

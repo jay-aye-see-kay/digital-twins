@@ -66,6 +66,9 @@ type ResolverRoot interface {
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissalAllowance() ReviewDismissalAllowanceResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
+	ReviewRequest() ReviewRequestResolver
+	ReviewRequestRemovedEvent() ReviewRequestRemovedEventResolver
+	ReviewRequestedEvent() ReviewRequestedEventResolver
 	Status() StatusResolver
 	StatusCheckRollup() StatusCheckRollupResolver
 	StatusContext() StatusContextResolver
@@ -10723,6 +10726,15 @@ type ReviewDismissalAllowanceResolver interface {
 }
 type ReviewDismissedEventResolver interface {
 	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
+}
+type ReviewRequestResolver interface {
+	RequestedReviewer(ctx context.Context, obj *model.ReviewRequest) (model.RequestedReviewer, error)
+}
+type ReviewRequestRemovedEventResolver interface {
+	RequestedReviewer(ctx context.Context, obj *model.ReviewRequestRemovedEvent) (model.RequestedReviewer, error)
+}
+type ReviewRequestedEventResolver interface {
+	RequestedReviewer(ctx context.Context, obj *model.ReviewRequestedEvent) (model.RequestedReviewer, error)
 }
 type StatusResolver interface {
 	CombinedContexts(ctx context.Context, obj *model.Status, after *string, before *string, first *int, last *int) (*model.StatusCheckRollupContextConnection, error)
@@ -329273,7 +329285,7 @@ func (ec *executionContext) _ReviewRequest_requestedReviewer(ctx context.Context
 			return ec.fieldContext_ReviewRequest_requestedReviewer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewer, nil
+			return ec.Resolvers.ReviewRequest().RequestedReviewer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.RequestedReviewer) graphql.Marshaler {
@@ -329284,7 +329296,7 @@ func (ec *executionContext) _ReviewRequest_requestedReviewer(ctx context.Context
 	)
 }
 func (ec *executionContext) fieldContext_ReviewRequest_requestedReviewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ReviewRequest", field, false, false, "RequestedReviewer")
+	return graphql.NewScalarFieldContext("ReviewRequest", field, true, true, "RequestedReviewer")
 }
 
 func (ec *executionContext) _ReviewRequestConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.ReviewRequestConnection) (ret graphql.Marshaler) {
@@ -329580,7 +329592,7 @@ func (ec *executionContext) _ReviewRequestRemovedEvent_requestedReviewer(ctx con
 			return ec.fieldContext_ReviewRequestRemovedEvent_requestedReviewer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewer, nil
+			return ec.Resolvers.ReviewRequestRemovedEvent().RequestedReviewer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.RequestedReviewer) graphql.Marshaler {
@@ -329591,7 +329603,7 @@ func (ec *executionContext) _ReviewRequestRemovedEvent_requestedReviewer(ctx con
 	)
 }
 func (ec *executionContext) fieldContext_ReviewRequestRemovedEvent_requestedReviewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ReviewRequestRemovedEvent", field, false, false, "RequestedReviewer")
+	return graphql.NewScalarFieldContext("ReviewRequestRemovedEvent", field, true, true, "RequestedReviewer")
 }
 
 func (ec *executionContext) _ReviewRequestedEvent_actor(ctx context.Context, field graphql.CollectedField, obj *model.ReviewRequestedEvent) (ret graphql.Marshaler) {
@@ -329713,7 +329725,7 @@ func (ec *executionContext) _ReviewRequestedEvent_requestedReviewer(ctx context.
 			return ec.fieldContext_ReviewRequestedEvent_requestedReviewer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequestedReviewer, nil
+			return ec.Resolvers.ReviewRequestedEvent().RequestedReviewer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.RequestedReviewer) graphql.Marshaler {
@@ -329724,7 +329736,7 @@ func (ec *executionContext) _ReviewRequestedEvent_requestedReviewer(ctx context.
 	)
 }
 func (ec *executionContext) fieldContext_ReviewRequestedEvent_requestedReviewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ReviewRequestedEvent", field, false, false, "RequestedReviewer")
+	return graphql.NewScalarFieldContext("ReviewRequestedEvent", field, true, true, "RequestedReviewer")
 }
 
 func (ec *executionContext) _ReviewStatusHovercardContext_message(ctx context.Context, field graphql.CollectedField, obj *model.ReviewStatusHovercardContext) (ret graphql.Marshaler) {
@@ -459117,28 +459129,29 @@ func (ec *executionContext) _ReviewRequest(ctx context.Context, sel ast.Selectio
 		case "asCodeOwner":
 			out.Values[i] = ec._ReviewRequest_asCodeOwner(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._ReviewRequest_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._ReviewRequest_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._ReviewRequest_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewer":
-			out.Values[i] = ec._ReviewRequest_requestedReviewer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReviewRequest_requestedReviewer(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -459256,28 +459269,29 @@ func (ec *executionContext) _ReviewRequestRemovedEvent(ctx context.Context, sel 
 		case "actor":
 			out.Values[i] = ec._ReviewRequestRemovedEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._ReviewRequestRemovedEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._ReviewRequestRemovedEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._ReviewRequestRemovedEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewer":
-			out.Values[i] = ec._ReviewRequestRemovedEvent_requestedReviewer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReviewRequestRemovedEvent_requestedReviewer(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -459309,28 +459323,29 @@ func (ec *executionContext) _ReviewRequestedEvent(ctx context.Context, sel ast.S
 		case "actor":
 			out.Values[i] = ec._ReviewRequestedEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._ReviewRequestedEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._ReviewRequestedEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
 			out.Values[i] = ec._ReviewRequestedEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requestedReviewer":
-			out.Values[i] = ec._ReviewRequestedEvent_requestedReviewer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReviewRequestedEvent_requestedReviewer(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

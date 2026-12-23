@@ -147,7 +147,7 @@ func (f ownersFiles) of(ctx context.Context, tx *sql.Tx, b ownedBranch) ownersFi
 func (p askedPull) asks(ctx context.Context, tx *sql.Tx, files ownersFiles) (prdomain.ReviewAsks, error) {
 	out := prdomain.ReviewAsks{Approvals: p.approvals, LastPush: p.lastPush}
 	if p.codeOwners {
-		paths, err := queryAll(ctx, tx, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?`, p.id)
+		paths, err := changedPaths(ctx, tx, p.id)
 		if err != nil {
 			return out, err
 		}

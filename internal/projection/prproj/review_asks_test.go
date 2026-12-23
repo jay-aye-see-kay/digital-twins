@@ -220,13 +220,30 @@ func TestOwnersAsked(t *testing.T) {
 	owners("* @bob\n")
 	s.want("only the author", no)
 	owners("* @robo[bot]\n")
-	s.want("an App's bot", unknown)
+	s.want("an App's bot, no owner", yes)
 	owners("* @alice\n")
 	s.want("alice, for all of it", yes)
 	pr.By("alice").RequestChanges("No.")
 	s.want("who changes her mind", prdomain.DecisionChangesRequested)
 	owners("/docs/ @alice\n")
 	s.want("and owns none of it", prdomain.DecisionChangesRequested)
+	s.agrees("acme/api")
+}
+
+// TestRenameNeedsBothOwners: a renamed file needs an owner of its old name and
+// one of its new.
+func TestRenameNeedsBothOwners(t *testing.T) {
+	t.Parallel()
+	w, api, pr := askedWorld(asking(0, true, false, false))
+	s := newStepper(t, w)
+	api.Branch("main").By("alice").Push(story.Commit("Owners").File("CODEOWNERS", "/old/ @carol\n/new/ @erin\n").File("old/x.txt", "one\ntwo\nthree\n"))
+	w.Repo("acme/api").By("bob").MergeBranch("feature", "main", "")
+	api.Branch("feature").By("bob").Push(story.Commit("Move").Delete("old/x.txt").File("new/x.txt", "one\ntwo\nthree\n"))
+	s.want("nobody yet", no)
+	pr.By("erin").Approve("")
+	s.want("the new name's owner alone", no)
+	pr.By("carol").Approve("")
+	s.want("and the old one's", yes)
 	s.agrees("acme/api")
 }
 
