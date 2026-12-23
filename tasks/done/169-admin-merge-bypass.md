@@ -60,7 +60,7 @@ Direct updates of the branch (173), push restrictions (175), GraphQL (177).
 - `causeEnforceAdmins` is gone, with 253, 254, 580 and 581. `causeBranchProtection` (card 173) keeps its steps, 255 to 263 and 582 to 590, with a new reason: the rule is there now, but the refs API doesn't ask about it, so the deletion at 258 succeeds and what follows finds no branch.
 - No recording changed.
 
-**Agreement suite.** `TestProtectionRESTWritesReadBackAcrossAPIs` makes three more writes and compares `enforce_admins` with the whole after each. One more line in `gitRESTUnmatched`, for that read, and one more `restOnly` field on the protection entity, the bypass list, until [176](../ready/176-graphql-protection-reads.md). No sample or skip changed.
+**Agreement suite.** `TestProtectionRESTWritesReadBackAcrossAPIs` makes three more writes and compares `enforce_admins` with the whole after each. One more line in `gitRESTUnmatched`, for that read, and one more `restOnly` field on the protection entity, the bypass list, until [176](176-graphql-protection-reads.md). No sample or skip changed.
 
 **For later cards:**
 
