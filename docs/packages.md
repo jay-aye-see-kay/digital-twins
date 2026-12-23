@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store is built. The rest is a design (card 198), which cards 201 to 220 in `tasks/` build.
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store and the two origins are built, though each origin answers every request but npm's `/-/ping` with "not implemented". The rest is a design (card 198), which cards 201 to 220 in `tasks/` build.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -140,17 +140,30 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 
 ## Origins
 
-Each registry is an origin of its own: a listener and a mux in the one binary, sharing the twin and its lock.
+Each registry is an origin of its own: a listener and a handler in the one binary (`cmd/github-twin/serve.go`), sharing the twin and its lock. What the two have in common is `internal/github/registry`; the routes and words of each are its own package below it, `container` and `npm`.
 
 | Flag | Environment | Default |
 | --- | --- | --- |
 | `-container-addr`, `-npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served, and the startup log says so. A second twin on a machine then never fails on a port it didn't ask for |
 | `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached, as [`-api-url`](server.md#running-it). What a client follows is rooted there: the token realm, `Location`, tarball URLs |
-| `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `…_KEY` | none: plain HTTP. One PEM pair for both registries |
+| `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `…_KEY` | none: plain HTTP. One PEM pair for both registries: one flag without the other, or a pair that can't be loaded, fails startup |
 
 Bodies that name the registry without asking a client to follow it (a webhook's `package_url`) keep GitHub's names, as [`clone_url`](git.md#decisions) does. Neither origin has the API's rate-limit headers or version header (observed).
 
+**Constant headers** are the [observed](#observed) ones, set before a request is routed, so a handler deletes those its answer doesn't have. `X-GitHub-Request-Id` counts each origin's requests, its first group 1 for containers and 2 for npm (twin). `Strict-Transport-Security`'s value wasn't noted, so it is the API's (believed). `X-GitHub-Edge-Region`'s wasn't either, and it isn't sent. ghcr's JSON errors are `application/json` (believed), and npm's are all `text/plain`, as its 404 is.
+
 **No lock over the network.** The API's wrapper buffers a whole response under the lock, which 10 GB can't be. A registry request takes the lock to find the caller, check access and choose an answer, lets go, and then streams. An upload takes it again at its end. An open file outlives a delete, so a pull that has begun finishes.
+
+In code, a handler calls `Origin.Run(w, r, decide)`:
+
+| Step | Holds the twin | May |
+| --- | --- | --- |
+| `Decide(r) (Answer, error)` | yes | Read and write the twin, open a blob. It has no `ResponseWriter`, and reading the body is an error, so it can't wait for the client. An error is the twin's own, a 500: a refusal is an `Answer` |
+| `Answer(w, r)` | no | Read the body and write the response, for as long as the client takes, and call `Run` again: an upload's end |
+
+`registry.Blob(store, digest, header)`, called in a `Decide`, opens a blob and is the `Answer` that streams it, `Range` included. A small body that the decision needs, such as a manifest, is read before `Run`. `Origin.URL(r)` is the root of what a client follows. `Origin.Front` meets each request first: it takes the lock to count it, which is where a [fault rule](#faults-and-the-clock) will be matched, and a broken twin's 500 comes from there.
+
+**Stopping** cuts a registry's transfers at once: they can take minutes, so any grace would only delay the stop. A client sees a body short of its length, and what was uploaded is removed. The twin is closed when the last handler has returned.
 
 ### Reaching it
 

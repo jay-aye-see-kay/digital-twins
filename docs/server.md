@@ -19,6 +19,9 @@
 | `-webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
 | `-git-dir` | `GITHUB_TWIN_GIT_DIR` | a temporary directory, removed on exit | Where the bare repositories that [git clones](git.md) are served from are written; made if need be and kept when given |
 | `-blob-dir` | `GITHUB_TWIN_BLOB_DIR` | a temporary directory, removed on exit | Where the [blobs](packages.md#the-blob-store) that are too large for the event log are; made if need be and kept when given. Twins can share one |
+| `-container-addr`, `-npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served | Listen addresses of the [package registries](packages.md#origins), each an origin of its own, such as `127.0.0.1:8082` and `127.0.0.1:8083` |
+| `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`. Nothing follows one yet |
+| `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `GITHUB_TWIN_REGISTRY_TLS_KEY` | none: plain HTTP | PEM files of the certificate and key both registries serve HTTPS with. Both or neither. The twin [never makes one](packages.md#reaching-it) |
 
 A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
 
@@ -84,6 +87,8 @@ flowchart TD
     git --> tw
     gq --> tw
     rt --> tw
+    pkg["container, npm: requests on<br/>origins of their own"] -->|"registry: decide holding the lock"| tw
+    pkg <-->|"then stream, no lock"| bl
     tw["twin.Twin: one mutex<br/>Log + Clock + Projection + Rand"]
 ```
 
@@ -91,8 +96,9 @@ flowchart TD
 - `internal/blob` is the bytes the log names by digest, in files beside it ([packages](packages.md#the-blob-store)).
 - `internal/server` is the HTTP surface: routing, the `exclusive` wrapper, the control plane.
 - `internal/github/gitserve` serves git's smart HTTP endpoints ([git](git.md)).
+- `internal/github/registry` is the [package registries' origins](packages.md#origins).
 - `internal/github/auth` turns credentials into a viewer for both APIs.
-- `cmd/github-twin` is flags, seed file and graceful shutdown.
+- `cmd/github-twin` is flags, seed file, the listeners and graceful shutdown (`serve.go`): the API's requests in progress have 5 s to finish, a registry's none, and the twin is closed once no handler is running.
 
 ## Concurrency
 
@@ -104,6 +110,7 @@ flowchart TD
 - **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Twin.changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
 - **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `changes` between looks. It doesn't poll.
 - **Blobs are streamed without it.** `GET` and `PUT /_twin/blobs/{digest}` use the [blob store](packages.md#the-blob-store), which is files and no state of the twin's, and never take the mutex: a blob can be 10 GB.
+- **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way without the mutex, so a client half way through a 10 GB layer holds nothing up. A long upload takes the mutex again at its end. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
 - The response is buffered while the lock is held and written to the client after it is released, so a slow client can't hold the twin.
 
 The alternative, one goroutine owning the twin and serving requests over a channel, would make the rule structural, but handlers would have to be written as messages. A mutex lets a handler read the twin directly, and running requests one at a time is what a deterministic simulation wants anyway at test scale. The cost is that a slow handler delays everyone; if that matters, the answer is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` run many goroutines against the twin and fail under `go test -race` if any part is touched outside the lock.

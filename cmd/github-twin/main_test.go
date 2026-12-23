@@ -44,12 +44,15 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 		"GITHUB_TWIN_ADDR": ":9999", "GITHUB_TWIN_SEED_FILE": "/env/seed.jsonl", "GITHUB_TWIN_CLOCK": "manual",
 		"GITHUB_TWIN_CLOCK_START": "2030-01-01T00:00:00Z", "GITHUB_TWIN_CLOCK_STEP": "0s", "GITHUB_TWIN_RANDOM_SEED": "42",
 		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_BLOB_DIR": "/env/blobs", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
+		"GITHUB_TWIN_CONTAINER_ADDR": ":82", "GITHUB_TWIN_CONTAINER_URL": "https://ghcr.io", "GITHUB_TWIN_NPM_ADDR": ":83", "GITHUB_TWIN_NPM_URL": "http://npm.test",
+		"GITHUB_TWIN_REGISTRY_TLS_CERT": "/env/cert.pem", "GITHUB_TWIN_REGISTRY_TLS_KEY": "/env/key.pem",
 	})
 	o, err := parseOptions([]string{"-addr", ":1234", "-random-seed", "7"}, e, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000"}
+	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000",
+		containerAddr: ":82", containerURL: "https://ghcr.io", npmAddr: ":83", npmURL: "http://npm.test", registryCert: "/env/cert.pem", registryKey: "/env/key.pem"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
 	}
@@ -60,7 +63,7 @@ func TestBadOptions(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"-clock-step", "soon"}, {"-random-seed", "-1"}, {"-random-seed", "x"}, {"-nope"}, {"extra"},
-		{"-webhook-allow", "http://app:3000"},
+		{"-webhook-allow", "http://app:3000"}, {"-registry-tls-cert", "cert.pem"}, {"-registry-tls-key", "key.pem"},
 	} {
 		if _, err := parseOptions(args, env(nil), io.Discard); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: error = %v, want ErrUsage", args, err)
@@ -132,20 +135,27 @@ func TestSeedEnd(t *testing.T) {
 // and a function that stops it and returns run's error.
 func runInBackground(t *testing.T, args ...string) (addr string, stderr *bytes.Buffer, stop func() error) {
 	t.Helper()
+	at, stderr, stop := runOrigins(t, args...)
+	return at.api, stderr, stop
+}
+
+// runOrigins is runInBackground for a test of more than the API's origin.
+func runOrigins(t *testing.T, args ...string) (at addresses, stderr *bytes.Buffer, stop func() error) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	stderr = &bytes.Buffer{}
-	ready := make(chan string, 1)
+	ready := make(chan addresses, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), env(nil), stderr, func(a string) { ready <- a })
+		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), env(nil), stderr, func(a addresses) { ready <- a })
 	}()
 	select {
-	case addr = <-ready:
+	case at = <-ready:
 	case err := <-done:
 		cancel()
 		t.Fatalf("run failed to start: %v\n%s", err, stderr)
 	}
-	return addr, stderr, func() error { cancel(); return <-done }
+	return at, stderr, func() error { cancel(); return <-done }
 }
 
 func get(t *testing.T, url string) (int, string) {
