@@ -298,6 +298,21 @@ func (UnimplementedHandler) AppsGetUserInstallation(ctx context.Context, params 
 	return r, ht.ErrNotImplemented
 }
 
+// AppsGetWebhookConfigForApp implements apps/get-webhook-config-for-app operation.
+//
+// Returns the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// GET /app/hook/config
+func (UnimplementedHandler) AppsGetWebhookConfigForApp(ctx context.Context) (r *WebhookConfig, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // AppsListInstallations implements apps/list-installations operation.
 //
 // The permissions the installation has are included under the `permissions` key.
@@ -334,6 +349,21 @@ func (UnimplementedHandler) AppsListReposAccessibleToInstallation(ctx context.Co
 // [Create an installation access token for an app]: https://docs.github.com/rest/apps/apps#create-an-installation-access-token-for-an-app
 func (UnimplementedHandler) AppsRevokeInstallationAccessToken(ctx context.Context) error {
 	return ht.ErrNotImplemented
+}
+
+// AppsUpdateWebhookConfigForApp implements apps/update-webhook-config-for-app operation.
+//
+// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// PATCH /app/hook/config
+func (UnimplementedHandler) AppsUpdateWebhookConfigForApp(ctx context.Context, req *AppsUpdateWebhookConfigForAppReq) (r *WebhookConfig, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ChecksCreate implements checks/create operation.

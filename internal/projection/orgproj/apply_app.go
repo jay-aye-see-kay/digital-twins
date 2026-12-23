@@ -93,10 +93,11 @@ func applyAppRegistered(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p or
 			return err
 		}
 	}
-	return nil
+	return insertAppWebhook(ctx, tx, ev, p)
 }
 
-// applyAppPermissionsChanged replaces what the App asks for; its
+// applyAppPermissionsChanged replaces what the App asks for, and drops the
+// webhook subscriptions that needed what it no longer does; its
 // updated_at is its bump rule's.
 func applyAppPermissionsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppPermissionsChanged) error {
 	const app = `(SELECT id FROM apps WHERE slug_key = ?)`
@@ -111,7 +112,7 @@ func applyAppPermissionsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Even
 			return err
 		}
 	}
-	return nil
+	return dropSubscriptions(ctx, tx, p)
 }
 
 const installationID = `(SELECT id FROM installations

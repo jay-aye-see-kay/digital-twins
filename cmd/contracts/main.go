@@ -82,6 +82,7 @@ func registry() []contract {
 		{"Pull request sync", "TestConsumerPullRequestSync", pagination, "Seeded 100/101 page boundary and selected nested review fields only."},
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
+		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200. Nothing is delivered yet."},
 	}, reviewGate()...)
 }
 

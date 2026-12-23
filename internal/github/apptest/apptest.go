@@ -2,7 +2,7 @@
 // consumer does (card 151): the App's JWT, signed with its key, finds the
 // installation and is exchanged for a token over REST. No test issues one as
 // the harness, so what a token may do is what the twin's own issuance gave it.
-// The Apps are the app-writers story's (internal/world).
+// The Apps are the app-writers and app-reviewer stories' (internal/world).
 //
 // It reaches the twin through a function, not a handler, so the REST and
 // GraphQL packages' own tests can use it without an import cycle.
@@ -58,16 +58,24 @@ func New(tb testing.TB, tw *twin.Twin, call Call) Issuer {
 	return Issuer{tb: tb, tw: tw, call: call}
 }
 
-// Token makes a new token for a writer App's installation on an organisation.
-// Each call is a new token, so a second is how a test plays a later run of the
-// same App.
-func (i Issuer) Token(slug, org string, ask Ask) Token {
+// JWT is a story App's JWT, as a consumer signs one: issued a minute ago and
+// good for nine more.
+func (i Issuer) JWT(slug string) string {
 	i.tb.Helper()
 	now := i.tw.ReadClock().Now
 	jwt, err := auth.SignJWT(appkey.For(slug), world.WriterClientID(slug), now.Add(-time.Minute), now.Add(9*time.Minute))
 	if err != nil {
 		i.tb.Fatal(err)
 	}
+	return jwt
+}
+
+// Token makes a new token for a writer App's installation on an organisation.
+// Each call is a new token, so a second is how a test plays a later run of the
+// same App.
+func (i Issuer) Token(slug, org string, ask Ask) Token {
+	i.tb.Helper()
+	jwt := i.JWT(slug)
 	var installed struct {
 		ID int64 `json:"id"`
 	}

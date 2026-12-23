@@ -4,6 +4,7 @@ package oas
 
 import (
 	"io"
+	"net/url"
 	"time"
 
 	"github.com/go-faster/errors"
@@ -7136,6 +7137,53 @@ func (*AppsListReposAccessibleToInstallationUnauthorized) appsListReposAccessibl
 
 // AppsRevokeInstallationAccessTokenNoContent is response for AppsRevokeInstallationAccessToken operation.
 type AppsRevokeInstallationAccessTokenNoContent struct{}
+
+type AppsUpdateWebhookConfigForAppReq struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *AppsUpdateWebhookConfigForAppReq) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *AppsUpdateWebhookConfigForAppReq) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *AppsUpdateWebhookConfigForAppReq) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *AppsUpdateWebhookConfigForAppReq) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *AppsUpdateWebhookConfigForAppReq) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *AppsUpdateWebhookConfigForAppReq) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *AppsUpdateWebhookConfigForAppReq) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *AppsUpdateWebhookConfigForAppReq) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
 
 // How the author is associated with the repository.
 // Ref: #/components/schemas/author-association
@@ -43041,6 +43089,190 @@ func (o OptVerification) Or(d Verification) Verification {
 	return d
 }
 
+// NewOptWebhookConfigContentType returns new OptWebhookConfigContentType with value set to v.
+func NewOptWebhookConfigContentType(v WebhookConfigContentType) OptWebhookConfigContentType {
+	return OptWebhookConfigContentType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigContentType is optional WebhookConfigContentType.
+type OptWebhookConfigContentType struct {
+	Value WebhookConfigContentType
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigContentType was set.
+func (o OptWebhookConfigContentType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigContentType) Reset() {
+	var v WebhookConfigContentType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigContentType) SetTo(v WebhookConfigContentType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigContentType) Get() (v WebhookConfigContentType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigContentType) Or(d WebhookConfigContentType) WebhookConfigContentType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigInsecureSsl returns new OptWebhookConfigInsecureSsl with value set to v.
+func NewOptWebhookConfigInsecureSsl(v WebhookConfigInsecureSsl) OptWebhookConfigInsecureSsl {
+	return OptWebhookConfigInsecureSsl{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigInsecureSsl is optional WebhookConfigInsecureSsl.
+type OptWebhookConfigInsecureSsl struct {
+	Value WebhookConfigInsecureSsl
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigInsecureSsl was set.
+func (o OptWebhookConfigInsecureSsl) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigInsecureSsl) Reset() {
+	var v WebhookConfigInsecureSsl
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigInsecureSsl) SetTo(v WebhookConfigInsecureSsl) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigInsecureSsl) Get() (v WebhookConfigInsecureSsl, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigInsecureSsl) Or(d WebhookConfigInsecureSsl) WebhookConfigInsecureSsl {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigSecret returns new OptWebhookConfigSecret with value set to v.
+func NewOptWebhookConfigSecret(v WebhookConfigSecret) OptWebhookConfigSecret {
+	return OptWebhookConfigSecret{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigSecret is optional WebhookConfigSecret.
+type OptWebhookConfigSecret struct {
+	Value WebhookConfigSecret
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigSecret was set.
+func (o OptWebhookConfigSecret) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigSecret) Reset() {
+	var v WebhookConfigSecret
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigSecret) SetTo(v WebhookConfigSecret) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigSecret) Get() (v WebhookConfigSecret, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigSecret) Or(d WebhookConfigSecret) WebhookConfigSecret {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfigURL returns new OptWebhookConfigURL with value set to v.
+func NewOptWebhookConfigURL(v WebhookConfigURL) OptWebhookConfigURL {
+	return OptWebhookConfigURL{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfigURL is optional WebhookConfigURL.
+type OptWebhookConfigURL struct {
+	Value WebhookConfigURL
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfigURL was set.
+func (o OptWebhookConfigURL) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfigURL) Reset() {
+	var v WebhookConfigURL
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfigURL) SetTo(v WebhookConfigURL) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfigURL) Get() (v WebhookConfigURL, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfigURL) Or(d WebhookConfigURL) WebhookConfigURL {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // Org Membership.
 // Ref: #/components/schemas/org-membership
 type OrgMembership struct {
@@ -65669,3 +65901,124 @@ func (s *Verification) SetSignature(val NilString) {
 func (s *Verification) SetVerifiedAt(val NilString) {
 	s.VerifiedAt = val
 }
+
+// Configuration object of the webhook.
+// Ref: #/components/schemas/webhook-config
+type WebhookConfig struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *WebhookConfig) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *WebhookConfig) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *WebhookConfig) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *WebhookConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *WebhookConfig) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *WebhookConfig) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *WebhookConfig) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *WebhookConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
+type WebhookConfigContentType string
+
+// Ref: #/components/schemas/webhook-config-insecure-ssl
+// WebhookConfigInsecureSsl represents sum type.
+type WebhookConfigInsecureSsl struct {
+	// Type selects the active sum variant, switch on this field.
+	Type    WebhookConfigInsecureSslType
+	String  string
+	Float64 float64
+}
+
+// WebhookConfigInsecureSslType is oneOf type of WebhookConfigInsecureSsl.
+type WebhookConfigInsecureSslType string
+
+// Possible values for WebhookConfigInsecureSslType.
+const (
+	StringWebhookConfigInsecureSsl  WebhookConfigInsecureSslType = "string"
+	Float64WebhookConfigInsecureSsl WebhookConfigInsecureSslType = "float64"
+)
+
+// IsString reports whether WebhookConfigInsecureSsl is string.
+func (s WebhookConfigInsecureSsl) IsString() bool { return s.Type == StringWebhookConfigInsecureSsl }
+
+// IsFloat64 reports whether WebhookConfigInsecureSsl is float64.
+func (s WebhookConfigInsecureSsl) IsFloat64() bool { return s.Type == Float64WebhookConfigInsecureSsl }
+
+// SetString sets WebhookConfigInsecureSsl to string.
+func (s *WebhookConfigInsecureSsl) SetString(v string) {
+	s.Type = StringWebhookConfigInsecureSsl
+	s.String = v
+}
+
+// GetString returns string and true boolean if WebhookConfigInsecureSsl is string.
+func (s WebhookConfigInsecureSsl) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringWebhookConfigInsecureSsl returns new WebhookConfigInsecureSsl from string.
+func NewStringWebhookConfigInsecureSsl(v string) WebhookConfigInsecureSsl {
+	var s WebhookConfigInsecureSsl
+	s.SetString(v)
+	return s
+}
+
+// SetFloat64 sets WebhookConfigInsecureSsl to float64.
+func (s *WebhookConfigInsecureSsl) SetFloat64(v float64) {
+	s.Type = Float64WebhookConfigInsecureSsl
+	s.Float64 = v
+}
+
+// GetFloat64 returns float64 and true boolean if WebhookConfigInsecureSsl is float64.
+func (s WebhookConfigInsecureSsl) GetFloat64() (v float64, ok bool) {
+	if !s.IsFloat64() {
+		return v, false
+	}
+	return s.Float64, true
+}
+
+// NewFloat64WebhookConfigInsecureSsl returns new WebhookConfigInsecureSsl from float64.
+func NewFloat64WebhookConfigInsecureSsl(v float64) WebhookConfigInsecureSsl {
+	var s WebhookConfigInsecureSsl
+	s.SetFloat64(v)
+	return s
+}
+
+type WebhookConfigSecret string
+
+type WebhookConfigURL url.URL

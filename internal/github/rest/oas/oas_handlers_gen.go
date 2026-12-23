@@ -2007,6 +2007,77 @@ func (s *Server) handleAppsGetUserInstallationRequest(args [1]string, argsEscape
 	}
 }
 
+// handleAppsGetWebhookConfigForAppRequest handles apps/get-webhook-config-for-app operation.
+//
+// Returns the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// GET /app/hook/config
+func (s *Server) handleAppsGetWebhookConfigForAppRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err error
+	)
+
+	var rawBody []byte
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsGetWebhookConfigForAppOperation,
+			OperationSummary: "Get a webhook configuration for an app",
+			OperationID:      "apps/get-webhook-config-for-app",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params:           middleware.Parameters{},
+			Raw:              r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = struct{}
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			nil,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsGetWebhookConfigForApp(ctx)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsGetWebhookConfigForApp(ctx)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsGetWebhookConfigForAppResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAppsListInstallationsRequest handles apps/list-installations operation.
 //
 // The permissions the installation has are included under the `permissions` key.
@@ -2259,6 +2330,96 @@ func (s *Server) handleAppsRevokeInstallationAccessTokenRequest(args [0]string, 
 	}
 
 	if err := encodeAppsRevokeInstallationAccessTokenResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAppsUpdateWebhookConfigForAppRequest handles apps/update-webhook-config-for-app operation.
+//
+// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook
+// for your app, see "[Creating a GitHub App]."
+//
+// You must use a [JWT] to access this endpoint.
+//
+// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+//
+// PATCH /app/hook/config
+func (s *Server) handleAppsUpdateWebhookConfigForAppRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsUpdateWebhookConfigForAppOperation,
+			ID:   "apps/update-webhook-config-for-app",
+		}
+	)
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeAppsUpdateWebhookConfigForAppRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsUpdateWebhookConfigForAppOperation,
+			OperationSummary: "Update a webhook configuration for an app",
+			OperationID:      "apps/update-webhook-config-for-app",
+			Body:             request,
+			RawBody:          rawBody,
+			Params:           middleware.Parameters{},
+			Raw:              r,
+		}
+
+		type (
+			Request  = *AppsUpdateWebhookConfigForAppReq
+			Params   = struct{}
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			nil,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsUpdateWebhookConfigForApp(ctx, request)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsUpdateWebhookConfigForApp(ctx, request)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsUpdateWebhookConfigForAppResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

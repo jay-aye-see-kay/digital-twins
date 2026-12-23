@@ -807,6 +807,10 @@ func appCases() []bumpCase {
 		{name: "App installation changed", typ: "app_installation_changed", event: fixed(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-writer","org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"metadata":"read"}}}`), want: nothing},
 		{name: "App permissions changed", typ: "app_permissions_changed", event: fixed(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"acme-writer","permissions":{"metadata":"read","contents":"read"}}}`), want: nothing},
 		{name: "App uninstalled", typ: "app_uninstalled", event: fixed(`{"actor":"owen","type":"app_uninstalled","payload":{"app":"acme-writer","org":"acme"}}`), want: nothing},
+		{name: "App webhook configured", typ: "app_webhook_configured",
+			setup: `{"actor":"owen","type":"app_registered","payload":{"slug":"acme-hooked","name":"Acme Hooked","owner":"acme","webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
+			event: fixed(`{"actor":"acme-hooked[bot]","type":"app_webhook_configured","payload":{"app":"acme-hooked","secret":"fake-secret"}}`), want: nothing},
+		{name: "App webhook changed", typ: "app_webhook_changed", event: fixed(`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"acme-hooked","active":false}}`), want: nothing},
 	}
 }
 

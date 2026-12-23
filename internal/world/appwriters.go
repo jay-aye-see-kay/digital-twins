@@ -47,7 +47,7 @@ type WriterApp struct {
 // registered. Each is installed on acme for RepoShop and RepoAPI only.
 func WriterApps() []WriterApp {
 	grants := func(checks, contents, pulls string) map[string]string {
-		return map[string]string{"checks": checks, "contents": contents, metadata: read, "pull_requests": pulls}
+		return map[string]string{checksGrant: checks, contentsGrant: contents, metadata: read, pullsGrant: pulls}
 	}
 	return []WriterApp{
 		{Slug: Gate, Permissions: grants(write, read, write), Public: true},

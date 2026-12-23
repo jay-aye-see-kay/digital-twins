@@ -196,6 +196,8 @@ type app struct {
 	permissions map[string]string // nil if not told
 	public      bool
 	builtin     bool // GitHub Actions (builtinApps): in every world, never registered
+	hasWebhook  bool
+	subscribed  []string // webhook events (AppWebhookChanged)
 }
 
 // Origin is what the initial commit of an auto-initialised repository is made
@@ -272,6 +274,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		topicsPayloads(),
 		invitationPayloads(),
 		appPayloads(),
+		appWebhookPayloads(),
 		tokenPayloads(),
 		teamPayloads(),
 		blockPayloads(),

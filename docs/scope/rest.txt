@@ -3,7 +3,7 @@
 #
 # status  viewers  operationId  METHOD /path  [# reason]
 
-## Milestone 1: Organisations and users (139 in, 72 out, 130 later)
+## Milestone 1: Organisations and users (141 in, 72 out, 128 later)
 
 ### activity/events
 later  read   activity/list-public-events  GET /events  # the events feed, with webhooks
@@ -90,8 +90,8 @@ out    app    apps/reset-token  PATCH /applications/{client_id}/token  # needs a
 out    app    apps/check-token  POST /applications/{client_id}/token  # needs an OAuth App's client secret
 
 ### apps/webhooks
-later  app    apps/get-webhook-config-for-app  GET /app/hook/config  # webhooks milestone
-later  app    apps/update-webhook-config-for-app  PATCH /app/hook/config  # webhooks milestone
+in     app    apps/get-webhook-config-for-app  GET /app/hook/config
+in     app    apps/update-webhook-config-for-app  PATCH /app/hook/config
 later  app    apps/list-webhook-deliveries  GET /app/hook/deliveries  # webhooks milestone
 later  app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}  # webhooks milestone
 later  app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts  # webhooks milestone

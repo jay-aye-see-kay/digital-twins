@@ -51,6 +51,13 @@ const (
 // metadata is the App permission every installation has.
 const metadata = "metadata"
 
+// More App permissions' names.
+const (
+	checksGrant   = "checks"
+	contentsGrant = "contents"
+	pullsGrant    = "pull_requests"
+)
+
 // Token is the bearer token the base world issues to a user. All tokens are
 // obviously fake fixtures: they are accepted by the twin and by nothing else.
 func Token(login string) string { return tokenPrefix + login }
@@ -187,7 +194,7 @@ func Base() *story.World {
 
 // readerPerms are the reader App's permissions, with pull_requests at a level.
 func readerPerms(pulls string) map[string]string {
-	return map[string]string{"contents": read, "issues": read, "members": read, metadata: read, "pull_requests": pulls}
+	return map[string]string{contentsGrant: read, "issues": read, "members": read, metadata: read, pullsGrant: pulls}
 }
 
 // tellReader installs the reader App on all of acme's repositories. It may
@@ -258,7 +265,7 @@ func tellStatuses(w *story.World) {
 // tellCIApp appends the installation after the existing seed events so their
 // IDs stay put. CI workflows use its token to report on acme's commits.
 func tellCIApp(acme *story.Org) {
-	perms := map[string]string{"checks": write, "statuses": write, metadata: read}
+	perms := map[string]string{checksGrant: write, "statuses": write, metadata: read}
 	acme.App(CIApp, "Acme CI").Describe("Reports CI results in acme").
 		Homepage("https://acme.test/ci").Key(appkey.PublicPEM(CIAppKey())).Asks(perms).
 		Install(perms).Token(CIAppToken)

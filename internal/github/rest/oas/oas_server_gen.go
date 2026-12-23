@@ -230,6 +230,18 @@ type Handler interface {
 	//
 	// GET /users/{username}/installation
 	AppsGetUserInstallation(ctx context.Context, params AppsGetUserInstallationParams) (*Installation, error)
+	// AppsGetWebhookConfigForApp implements apps/get-webhook-config-for-app operation.
+	//
+	// Returns the webhook configuration for a GitHub App. For more information about configuring a webhook
+	// for your app, see "[Creating a GitHub App]."
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/config
+	AppsGetWebhookConfigForApp(ctx context.Context) (*WebhookConfig, error)
 	// AppsListInstallations implements apps/list-installations operation.
 	//
 	// The permissions the installation has are included under the `permissions` key.
@@ -259,6 +271,18 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// AppsUpdateWebhookConfigForApp implements apps/update-webhook-config-for-app operation.
+	//
+	// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook
+	// for your app, see "[Creating a GitHub App]."
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [Creating a GitHub App]: /developers/apps/creating-a-github-app
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// PATCH /app/hook/config
+	AppsUpdateWebhookConfigForApp(ctx context.Context, req *AppsUpdateWebhookConfigForAppReq) (*WebhookConfig, error)
 	// ChecksCreate implements checks/create operation.
 	//
 	// Creates a new check run for a specific commit in a repository.

@@ -79,6 +79,8 @@ func orgSafe() []string {
 		"user_email_visibility_set", "user_status_changed",
 		// Card 090: an organisation's issue types are rows of their own.
 		"issue_type_created", "issue_type_updated", "issue_type_deleted",
+		// Card 181: an App's webhook is rows of its own, which events reads.
+		"app_webhook_configured", "app_webhook_changed",
 	}
 }
 
