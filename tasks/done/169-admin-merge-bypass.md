@@ -38,7 +38,7 @@ Direct updates of the branch (173), push restrictions (175), GraphQL (177).
 - **The function**: `prdomain.WhoPasses(actor, rule, block)` in [bypass.go](../../internal/eventlog/prdomain/bypass.go). It covers every block in the doc's table, the unbuilt ones too, and answers `Applies`, `Skipped`, or one of two cases that aren't known: `AdminApp` (B13) and `EnforcedBypasser` (B12). `Domain.held` turns that into nil, the refusal or `ErrProtectionUnmodelled`, and `prproj.Reader.RuleFor` gives an API the same actor and rule. The review and checks blocks, the contents writes, `merge-async`, `viewerCanMergeAsAdmin` and `viewerCanEditFiles` ask it.
 - **REST**: the three `enforce_admins` operations, and `bypass_pull_request_allowances` written and shown. The 501 for a `PUT` that leaves a list out now names the list.
 - **Tests**: `TestWhoPasses` (15 actors, both settings, 12 blocks); `TestMergePastProtection` (7 actors, both settings, 3 blocks); `TestWhoMergesPastARule` (people, through REST, GraphQL and `merge-async`); `TestContentsWritesPastProtection` and `TestCommitsPastARule`; `TestProtectionEnforceAdmins`, `TestProtectionBypassList`, `TestProtectionUnknownBypassers`, `TestProtectionSecretBypassers`; `TestConsumerCannotBypassWithAdminsIncluded`, registered as a contract.
-- **Apps are tested at the domain only**, since neither API lets one merge until [171](../ready/171-app-pull-merges.md).
+- **Apps are tested at the domain only**, since neither API lets one merge until [171](171-app-pull-merges.md).
 
 **Decisions**, in [who gets past](../../docs/domain-branch-protection.md#who-gets-past) and [reading and writing rules](../../docs/domain-branch-protection.md#reading-and-writing-rules), all believed:
 
@@ -65,7 +65,7 @@ Direct updates of the branch (173), push restrictions (175), GraphQL (177).
 **For later cards:**
 
 - [170](170-conversation-resolution-gate.md): in `PRMerged.check`, when threads are open, return `d.held(ev, a, pr.base, BlockConversations, refusal)`. `asyncBypass` needs the block too.
-- [171](../ready/171-app-pull-merges.md): `ErrProtectionUnmodelled` from a merge is already the named 501 and `NOT_IMPLEMENTED`. `BotLevel` makes an App with `administration:write` an admin, so the domain lets it merge without `contents:write`: the API's grant check has to refuse that. Add the App rows to `TestWhoMergesPastARule`.
+- [171](171-app-pull-merges.md): `ErrProtectionUnmodelled` from a merge is already the named 501 and `NOT_IMPLEMENTED`. `BotLevel` makes an App with `administration:write` an admin, so the domain lets it merge without `contents:write`: the API's grant check has to refuse that. Add the App rows to `TestWhoMergesPastARule`.
 - [173](../ready/173-protected-branch-updates.md): replace `CommitsPast` (used by the contents writes and `canPushHead`) with the update function, over the same `WhoPasses`. `BlockForcePush` and `BlockDeletion` hold admins too; whether the rule allows them to everyone is the caller's to ask first. If the deletion at `git-rest` 258 is refused before contents writes have GitHub's words, 259 and 586 need a `RefusedWrites` entry.
 - [175](../ready/175-push-restriction-lists.md) and [179](../ready/179-strict-review-rules.md): `actorsObj` shows a list, and `showable` must ask about theirs too.
 - [164](164-scope-branch-protection.md) and [167](167-rest-branch-protection.md) link this card in `ready/`.
