@@ -24,7 +24,7 @@ Done 2026-12-18 ([GraphQL merging](../../docs/graphql-pull-requests.md#merging))
 - `updatePullRequestBranch` appends `branches_merged` as `pulls/update-branch` does (`pullwrite.UpdateBranch`, `UpdateBranchMerge`). A stale `expectedHeadOid` is `UNPROCESSABLE`; `REBASE` is not implemented.
 - `revertPullRequest` is a new domain event, `commit_reverted`. It is a real git revert (`gitmodel.PlanRevert`, `RevertMessage`) and matches `git revert [-m 1]` byte for byte (`TestRevertMatchesGit`). It goes on `revert-<n>-<head>`, followed by `pr_opened`, both or neither. The projection now keeps a merged pull request's `MergeMethod`, so a rebase of several commits is refused.
 - `enablePullRequestAutoMerge` only refuses. It is `UNPROCESSABLE` when the repository doesn't allow it or the pull request is clean, and `NOT_IMPLEMENTED` otherwise, because merging later would need a twin-caused event. It is listed in `fidelity.RefusingWrites`.
-- `disablePullRequestAutoMerge` stays outside the gate. Backlog: [auto-merge](../ready/222-auto-merge.md) and [captures](../backlog/capture-graphql-merge-mutations.md).
+- `disablePullRequestAutoMerge` stays outside the gate. Backlog: [auto-merge](222-auto-merge.md) and [captures](../backlog/capture-graphql-merge-mutations.md).
 - Tests:
   - handler tests (`pr_merge_mutation_test.go`)
   - agreement read-back (`writes_pr_merge_graphql_test.go`) and a bump case for `commit_reverted`

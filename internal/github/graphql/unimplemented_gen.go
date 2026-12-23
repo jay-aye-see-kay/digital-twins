@@ -29,6 +29,14 @@ func (Unimplemented) App() exec.AppResolver { return UnimplementedApp{} }
 // UnimplementedApp answers "not implemented" for every field of App.
 type UnimplementedApp struct{}
 
+// AutoMergeDisabledEvent returns exec.AutoMergeDisabledEventResolver implementation.
+func (Unimplemented) AutoMergeDisabledEvent() exec.AutoMergeDisabledEventResolver {
+	return UnimplementedAutoMergeDisabledEvent{}
+}
+
+// UnimplementedAutoMergeDisabledEvent answers "not implemented" for every field of AutoMergeDisabledEvent.
+type UnimplementedAutoMergeDisabledEvent struct{}
+
 // Bot returns exec.BotResolver implementation.
 func (Unimplemented) Bot() exec.BotResolver { return UnimplementedBot{} }
 
@@ -373,6 +381,10 @@ func (UnimplementedApp) ClientID(ctx context.Context, obj *model.App) (*string, 
 }
 func (UnimplementedApp) LogoBackgroundColor(ctx context.Context, obj *model.App) (string, error) {
 	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedAutoMergeDisabledEvent) ReasonCode(ctx context.Context, obj *model.AutoMergeDisabledEvent) (*string, error) {
+	var zero *string
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedBot) AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error) {

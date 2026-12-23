@@ -337,18 +337,3 @@ func (m mutationResolver) ArchivePullRequest(ctx context.Context, input model.Ar
 func (m mutationResolver) UnarchivePullRequest(ctx context.Context, input model.UnarchivePullRequestInput) (*model.UnarchivePullRequestPayload, error) {
 	return nil, m.r.archiveRefusal(ctx, "UnarchivePullRequest", input.PullRequestID)
 }
-
-// DisablePullRequestAutoMerge refuses every case: the twin never enables
-// auto-merge (enablePullRequestAutoMerge refuses, card 124), so there is
-// none to disable, and GitHub's answer to disabling what isn't enabled isn't
-// recorded. A pull request the viewer can't see is NOT_FOUND first.
-func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input model.DisablePullRequestAutoMergeInput) (*model.DisablePullRequestAutoMergePayload, error) {
-	const field = "disablePullRequestAutoMerge"
-	if input.IncludeStack != nil && *input.IncludeStack {
-		return nil, notImplementedArg("Mutation." + field + " with includeStack")
-	}
-	if _, err := m.r.lifecyclePull(ctx, field, input.PullRequestID); err != nil {
-		return nil, err
-	}
-	return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to disabling auto-merge on a pull request without it (the twin never enables it)")
-}

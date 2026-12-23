@@ -16,6 +16,9 @@ import (
 type Domain struct {
 	org   *orgdomain.Domain
 	repos map[string]*repoState // by lowercase "owner/name"
+	// waiting are the open pull requests with auto-merge enabled, in the order
+	// it was (auto_merge.go).
+	waiting []waitingPull
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -142,6 +145,8 @@ type pull struct {
 	headDeleted                 bool
 	// moves are the commits it has spanned while open, oldest first (heads.go).
 	moves []HeadMove
+	// auto is the auto-merge enabled, nil for none.
+	auto *autoMerge
 
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
@@ -197,7 +202,8 @@ type reactionKey struct {
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
 // and tells org which branches exist (orgdomain.KnowBranches) and which
-// repositories have protection rules (orgdomain.KnowRules).
+// repositories have protection rules (orgdomain.KnowRules) and pull requests
+// waiting to be merged (orgdomain.KnowAutoMerges).
 func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
@@ -206,6 +212,7 @@ func New(org *orgdomain.Domain) *Domain {
 	org.KnowRules(func(repo string) bool { return len(d.Rules(repo)) > 0 }, func(repo string) bool {
 		return slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.LinearHistory })
 	})
+	org.KnowAutoMerges(d.strandsAutoMerge)
 	return d
 }
 
@@ -307,6 +314,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueMovePayloads(),
 		issueSubscriptionPayloads(),
 		prPayloads(),
+		autoMergePayloads(),
 		commentPayloads(),
 		issueCommentPayloads(),
 		pendingPayloads(),
@@ -336,6 +344,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
 		d.trackHeads(ev)
+		d.autoMergeEnded(ev)
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 	}
@@ -584,6 +593,8 @@ type PullInfo struct {
 	// Files the paths changed.
 	Commits []string
 	Files   []string
+	// AutoMerge is who enabled auto-merge and the method asked for, "" for none.
+	AutoMerge string
 	// HeadSHA is the head commit the pull request spans, and HeadDeleted
 	// whether its head branch was deleted since it was opened.
 	HeadSHA     string
@@ -620,6 +631,9 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 		Number: pr.number, Author: pr.author, State: pr.state, Draft: pr.draft, Locked: pr.locked,
 		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted, Milestone: pr.milestone,
 		Labels: sortedKeys(pr.labels), Assignees: sortedKeys(pr.assignees), Requested: sortedKeys(pr.requested),
+	}
+	if pr.auto != nil {
+		info.AutoMerge = pr.auto.enabler + " " + string(pr.auto.merge.Method)
 	}
 	if head, mb, ok := d.span(rs, pr); ok {
 		info.HeadSHA = head

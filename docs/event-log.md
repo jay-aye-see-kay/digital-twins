@@ -51,6 +51,30 @@ flowchart LR
 - **Tokens are events.** `token_issued` (holder: a user, or an App's bot) declares a bearer token, so who a request acts as is in the log like everything else ([server](server.md#tokens)). Users issue their own; the harness issues a bot's. It bumps nothing. A bot's token may name its installation, narrow it to repositories and permissions the installation holds, and expire (`expires_at`): `POST /app/installations/{id}/access_tokens` appends one as the App, an hour from the clock. `token_revoked` ends a token: the harness, or the bot revoking its own (`DELETE /installation/token`). `app_registered` carries the App's `client_id`, homepage `url`, `public_key` (PEM) and the `permissions` it asks for, so the twin can verify the App's JWT.
 - **Seeding is direct.** Invitations are accepted and collaborators granted in one event each. A repository invitation can also be told as GitHub has it: `collaborator_invited`, then `collaborator_invitation_accepted` or `collaborator_invitation_declined` by the invitee, or `collaborator_invitation_changed` or `collaborator_invitation_removed` by an admin; `collaborator_added` for a non-member stays as the shortcut.
 
+## An event the twin makes
+
+Some of GitHub's events have no caller: [auto-merge](domain-pull-requests.md#auto-merge) merges a pull request because an approval, a check or a changed rule removed the last thing holding it. The merge is recorded as an ordinary event, a cause like any other. Everything that reads the log (the projection, webhooks, git, a saved file) then needs to know nothing about it.
+
+**The mechanism.** A domain that implements `eventlog.Follower` is asked, after each event is admitted, `Follow(last) (Draft, bool)`: does the state now bring on another event? If so the log admits it at once through the same path (`Log.settle`), and asks again until the answer is no.
+
+- **When.** In the same append, before anything else can happen: after a live append, each event of a batch, each scheduled event released and each line loaded. No timer and no background job.
+- **Time.** The cause's own `at`. The clock isn't read or stepped for it, so it is the same second in every clock mode, and a seeded cause in the past has its follow-up in the past.
+- **Actor.** Whoever the domain says: for auto-merge, who enabled it. Their rights are checked by the event's own `Check`, now, not those of whoever caused the last event.
+- **Number.** The next one. `Append` returns the event asked for; the follow-up is in the log after it.
+- **Refusal.** A domain offers only what its `Check` accepts. One refused anyway is a bug in the twin, and breaks the log (`ErrBroken`).
+
+**Why it is made once.** `Follow` is a pure function of the events admitted so far, so the log can always tell what must come next:
+
+- _A recorded log applied again_ (the projection's rebuild, a rehearsal, a scheduling dry run) admits recorded events without asking.
+- _A saved log loaded_: `Load` asks after each line and compares the answer with the next line. The same event is the one recorded, and isn't made again. So a saved log loads to the same log, byte for byte.
+- _A log appended event by event_, as a harness may: a draft identical to a follow-up just made is answered with that event.
+
+**A seed may leave it out.** A file with the enabling and the approval but no merge gets the merge on load, right after the event that freed it. The events after it are then numbered one higher than their lines, and so are the IDs made from them: a seed that names a later comment or review by ID should be saved from the twin, or include the merge. `seq` in the file still counts the file's lines. A follow-up of a scheduled event is made when that event is released.
+
+**Not in the log**: that an event was made this way, except where GitHub shows it. A `pr_merged` says `"auto": true`, because it is checked differently ([what holds it](domain-pull-requests.md#auto-merge)); no API can set it.
+
+The merge queue can use the same hook for what follows from an event: a group whose checks passed is merged in the tick of the last one. What it can't express is something that happens because time passed (a check timeout), which needs an event at a time nothing else happened.
+
 ## Events from outside
 
 `Log.DecodeDraft(line)` parses one JSONL line into a `Draft` with the same strictness as `Load`, for sources that aren't a seed file: the control plane's `POST /_twin/events`. `at` is optional (left out, the clock stamps the event) and `seq` must be absent, because the log assigns sequence numbers. `Event` marshals as its JSONL line, so an event can be served as it is saved.

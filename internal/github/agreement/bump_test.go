@@ -315,6 +315,10 @@ func pullCases() []bumpCase {
 		{name: "title edited", typ: "pr_edited", event: fixed(`{"actor":"alice","type":"pr_edited","payload":{` + p3 + `,"title":"Rework configuration loading (v2)"}}`), want: pr3},
 		{name: "converted to draft", typ: "pr_converted_to_draft", event: fixed(`{"actor":"alice","type":"pr_converted_to_draft","payload":{` + p3 + `}}`), want: pr3},
 		{name: "ready for review", typ: "pr_ready_for_review", event: fixed(`{"actor":"alice","type":"pr_ready_for_review","payload":{` + p3 + `}}`), want: pr3},
+		// Believed (card 222).
+		{name: "auto-merge enabled", typ: "auto_merge_enabled", setup: `{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_auto_merge":true}}`,
+			event: fixed(`{"actor":"alice","type":"auto_merge_enabled","payload":{` + p3 + `,"method":"squash"}}`), want: pr3},
+		{name: "auto-merge disabled", typ: "auto_merge_disabled", event: fixed(`{"actor":"alice","type":"auto_merge_disabled","payload":{` + p3 + `}}`), want: pr3},
 		{name: "labelled", typ: "issue_labeled", event: fixed(`{"actor":"alice","type":"issue_labeled","payload":{` + p3 + `,"label":"bug"}}`), want: pr3},
 		{name: "unlabelled", typ: "issue_unlabeled", event: fixed(`{"actor":"alice","type":"issue_unlabeled","payload":{` + p3 + `,"label":"bug"}}`), want: pr3},
 		{name: "demilestoned", typ: "issue_demilestoned", event: fixed(`{"actor":"alice","type":"issue_demilestoned","payload":{` + p3 + `}}`), want: pr3},

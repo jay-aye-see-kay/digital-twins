@@ -35,6 +35,12 @@ func (p PRReopened) Issue() (string, int) { return p.Repo, p.Number }
 func (p PRMerged) Issue() (string, int) { return p.Repo, p.Number }
 
 // Issue implements IssueEvent.
+func (p AutoMergeEnabled) Issue() (string, int) { return p.Repo, p.Number }
+
+// Issue implements IssueEvent.
+func (p AutoMergeDisabled) Issue() (string, int) { return p.Repo, p.Number }
+
+// Issue implements IssueEvent.
 func (p PRReadyForReview) Issue() (string, int) { return p.Repo, p.Number }
 
 // Issue implements IssueEvent.
@@ -126,6 +132,8 @@ var (
 	_ IssueEvent = PRClosed{}
 	_ IssueEvent = PRReopened{}
 	_ IssueEvent = PRMerged{}
+	_ IssueEvent = AutoMergeEnabled{}
+	_ IssueEvent = AutoMergeDisabled{}
 	_ IssueEvent = PRReadyForReview{}
 	_ IssueEvent = PRConvertedToDraft{}
 	_ IssueEvent = IssueLabeled{}

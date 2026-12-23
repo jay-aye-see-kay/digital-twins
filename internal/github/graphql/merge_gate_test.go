@@ -90,12 +90,6 @@ func TestMergePullRequestOnChecks(t *testing.T) {
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, id, "")) })
 		r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, c.msg)
 	}
-	// UNSTABLE is mergeable, but auto-merge on it isn't modelled.
-	var autoMerge reply
-	unstable := mergeNodeID(f, 4)
-	twintest.WantNothingAppended(t, f.tw, func() { autoMerge = f.ask(bobTok, fmt.Sprintf(enableMut, unstable, "")) })
-	autoMerge.wantError(t, typeNotImplemented, `["enablePullRequestAutoMerge"]`,
-		"not implemented: Mutation.enablePullRequestAutoMerge on a pull request whose merge state isn't CLEAN (auto-merge scheduling isn't modelled)")
 	for _, c := range []struct {
 		tok    string
 		number int

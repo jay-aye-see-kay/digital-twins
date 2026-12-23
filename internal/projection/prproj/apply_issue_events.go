@@ -711,6 +711,10 @@ func (r *eventRecorder) pullEvents() (bool, error) {
 		row := r.own(evMerged)
 		row.sha = sha
 		return true, r.addAll([]issueEventRow{row, r.closed("")})
+	case prdomain.AutoMergeEnabled:
+		return true, r.add(r.own(autoMergeEnabledKind(p.Method)))
+	case prdomain.AutoMergeDisabled:
+		return true, nil // runAutoMerge
 	case prdomain.PRReadyForReview:
 		return true, r.add(r.own(evReadyForReview))
 	case prdomain.PRConvertedToDraft:

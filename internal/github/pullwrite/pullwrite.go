@@ -165,8 +165,9 @@ func UpdateBranchMerge(p prproj.Pull) prdomain.BranchesMerged {
 // request"), and no capture shows a refusal. A pull request that isn't open
 // (GitHub's web UI offers no base change once it is closed), a base in
 // another repository ("owner:branch", which REST's base and GraphQL's
-// baseRefName don't take: they name a branch of the base repository), and
-// the head branch itself.
+// baseRefName don't take: they name a branch of the base repository), the head
+// branch itself, and, by someone without write, a pull request with auto-merge
+// enabled.
 func BaseChange(p prproj.Pull, base string) *reviewwrite.Unsupported {
 	switch {
 	case p.State != prdomain.Open:
@@ -175,6 +176,9 @@ func BaseChange(p prproj.Pull, base string) *reviewwrite.Unsupported {
 		return &reviewwrite.Unsupported{What: "a base branch in another repository", Unrecorded: true}
 	case base == p.HeadBranch && !p.IsCrossRepository:
 		return &reviewwrite.Unsupported{What: "a base branch that is the head branch", Unrecorded: true}
+	case p.AutoMerge != nil && !p.Repository.Permission.AtLeast(orgdomain.Write):
+		// GitHub's docs say it disables auto-merge, for a reason not known.
+		return &reviewwrite.Unsupported{What: "a change of base branch, by someone without write, of a pull request with auto-merge enabled"}
 	}
 	return nil
 }

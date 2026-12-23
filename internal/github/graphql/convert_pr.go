@@ -134,9 +134,24 @@ func threadSubjectType(t prproj.Thread) model.PullRequestReviewThreadSubjectType
 // for an outdated thread that isn't resolved (observed in 51 threads).
 func isCollapsed(t prproj.Thread) bool { return t.IsResolved }
 
-// autoMergeRequest is null: nothing enables auto-merge, as REST's auto_merge
-// (TestNoAutoMergeCause names the limit).
-func autoMergeRequest(prproj.Pull) *model.AutoMergeRequest { return nil }
+// autoMergeRequest is m's auto-merge as it was asked for, null while it isn't
+// enabled. The headline and body are null unless they were given (observed on
+// public pull requests); authorEmail is null too, as the twin takes none.
+func autoMergeRequest(p prproj.Pull, m *model.PullRequest) (*model.AutoMergeRequest, error) {
+	am := p.AutoMerge
+	if am == nil {
+		return nil, nil //nolint:nilnil // null
+	}
+	for method, is := range mergeMethods {
+		if is == am.Method {
+			return &model.AutoMergeRequest{
+				EnabledAt: new(timestamp(am.EnabledAt)), EnabledBy: actorModel(am.EnabledBy), MergeMethod: method,
+				CommitHeadline: am.Title, CommitBody: am.Message, PullRequest: m,
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: merge method %q", ErrUnexpected, am.Method)
+}
 
 func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error) {
 	state, err := pullState(p.State)
@@ -172,8 +187,7 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		MaintainerCanModify: p.MaintainerCanModify, Mergeable: mergeable(p), CanBeRebased: canBeRebased(p), MergeStateStatus: mergeStateStatus(p),
 		LastEditedAt: optionalTimestamp(p.LastEditedAt), IncludesCreatedEdit: p.LastEditedAt != nil,
 		PublishedAt: new(timestamp(p.CreatedAt)), TotalCommentsCount: intp(int64(p.TotalComments)),
-		AutoMergeRequest: autoMergeRequest(p),
-		Additions:        p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
+		Additions: p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
 		URL: webURL + strings.TrimPrefix(p.WebPath(), "/"), ResourcePath: p.WebPath(), Permalink: webURL + strings.TrimPrefix(p.WebPath(), "/"),
 		// Card 130: the web pages of its checks and of reverting it (the
 		// pull request's page and /checks or /revert, believed: GitHub's web
@@ -182,6 +196,9 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		ChecksURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/checks", ChecksResourcePath: p.WebPath() + "/checks",
 		RevertURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/revert", RevertResourcePath: p.WebPath() + "/revert",
 		IsMergeQueueEnabled: false,
+	}
+	if m.AutoMergeRequest, err = autoMergeRequest(p, m); err != nil {
+		return nil, err
 	}
 	if p.Body != nil {
 		m.Body = *p.Body // GraphQL's body is non-null: empty for none

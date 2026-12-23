@@ -67,7 +67,7 @@ func (l *Log) rehearse(drafts []Draft) (int, error) {
 	}
 	r.clock = clock
 	r.scheduled = slices.Clone(l.scheduled)
-	r.dropped = nil
+	r.dropped, r.made = nil, slices.Clone(l.made)
 	for i, d := range drafts {
 		if _, err := r.Append(d); err != nil {
 			l.rehearsal = nil

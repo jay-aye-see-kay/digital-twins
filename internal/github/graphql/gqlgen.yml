@@ -384,6 +384,10 @@ models:
       # while no cause puts one in a project.
       projectItems: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
+  # Card 222: a code no source shows is not implemented.
+  AutoMergeDisabledEvent:
+    fields:
+      reasonCode: { resolver: true }
   ReviewDismissedEvent:
     fields:
       dismissalMessageHTML: { resolver: true }

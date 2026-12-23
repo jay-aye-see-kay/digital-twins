@@ -22,6 +22,8 @@ type AboutPull struct {
 	// Label is the name of labeled's or unlabeled's label, and Reviewer the
 	// login, or Team the slug, of a review request.
 	Label, Reviewer, Team string
+	// Reason is why auto-merge was disabled.
+	Reason string
 }
 
 // PullChanges are the old values of what an edit changed, nil for what it
@@ -45,6 +47,7 @@ const (
 	pullHeadDeleted  = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
 	pullLosesFacet   = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
 	pullRetargeted   = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
+	pullAutoMergeOff = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
 )
 
 // pullRequest is the pull_request event: what an event does to the pull request
@@ -55,7 +58,7 @@ func pullRequest() Family {
 			return []Notice{pullNotice("opened", AboutPull{Pull: now.ID})}
 		}),
 		prdomain.TypePREdited:           onPull(pullEdited),
-		prdomain.TypePRClosed:           onPull(pullAction[prdomain.PRClosed]("closed")),
+		prdomain.TypePRClosed:           onPull(pullClosed),
 		prdomain.TypePRMerged:           onPull(pullAction[prdomain.PRMerged]("closed")),
 		prdomain.TypePRReopened:         onPull(pullReopened),
 		prdomain.TypePRReadyForReview:   onPull(pullAction[prdomain.PRReadyForReview]("ready_for_review")),
@@ -66,6 +69,8 @@ func pullRequest() Family {
 		prdomain.TypePRReviewRequestRemoved: onPull(func(p prdomain.PRReviewRequestRemoved, _, now prproj.PullState) []Notice {
 			return []Notice{pullNotice("review_request_removed", AboutPull{Pull: now.ID, Reviewer: p.Reviewer, Team: p.Team})}
 		}),
+		prdomain.TypeAutoMergeEnabled:  onPull(pullAction[prdomain.AutoMergeEnabled]("auto_merge_enabled")),
+		prdomain.TypeAutoMergeDisabled: onPull(pullAutoMergeDisabled),
 		prdomain.TypeIssueLabeled: onPull(func(p prdomain.IssueLabeled, _, now prproj.PullState) []Notice {
 			return []Notice{pullNotice("labeled", AboutPull{Pull: now.ID, Label: p.Label})}
 		}),
@@ -138,6 +143,24 @@ func text(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+const autoMergeDisabled = "auto_merge_disabled"
+
+// pullClosed announces the close, and the end it makes of auto-merge.
+func pullClosed(p prdomain.PRClosed, was, now prproj.PullState) []Notice {
+	out := pullAction[prdomain.PRClosed]("closed")(p, was, now)
+	if was.AutoMerge {
+		out = append(out, Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeOff})
+	}
+	return out
+}
+
+// pullAutoMergeDisabled announces auto-merge disabled by someone, with the reason
+// its timeline event has (inferred: open question W71).
+func pullAutoMergeDisabled(p prdomain.AutoMergeDisabled, _, now prproj.PullState) []Notice {
+	end, _ := prdomain.AutoMergeEnds(p)
+	return []Notice{pullNotice(autoMergeDisabled, AboutPull{Pull: now.ID, Reason: end.Reason})}
 }
 
 func pullReopened(_ prdomain.PRReopened, was, now prproj.PullState) []Notice {
@@ -270,7 +293,7 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 }
 
 // moved is what an open pull request's own webhook event says of its branches
-// as the event moved them.
+// as the event moved them, and of the auto-merge it ended.
 func (t *Tick) moved(was, now prproj.PullState) []Notice {
 	var out []Notice
 	if was.HeadSHA != now.HeadSHA {
@@ -287,6 +310,9 @@ func (t *Tick) moved(was, now prproj.PullState) []Notice {
 	}
 	if was.HeadBranch != now.HeadBranch {
 		out = append(out, Notice{Withheld: pullRenamed})
+	}
+	if _, own := t.Event.Payload.(prdomain.AutoMergeDisabled); was.AutoMerge && !now.AutoMerge && !own {
+		out = append(out, Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeOff})
 	}
 	if !was.HeadDeleted && now.HeadDeleted {
 		out = append(out, Notice{Action: "closed", Withheld: pullHeadDeleted})

@@ -534,6 +534,28 @@ func (p *PR) MergeAs(m prdomain.PRMerged) *PR {
 	return p
 }
 
+// EnableAutoMerge asks for the merge by the method once the base's rule allows it.
+// The story gets the merge itself when an event later in it does.
+func (p *PR) EnableAutoMerge(method gitmodel.MergeMethod) *PR {
+	return p.EnableAutoMergeAs(prdomain.AutoMergeEnabled{Method: method})
+}
+
+// EnableAutoMergeAs is EnableAutoMerge with the commit's title and message too, as
+// the event says them.
+func (p *PR) EnableAutoMergeAs(m prdomain.AutoMergeEnabled) *PR {
+	p.w.settle()
+	m.Repo, m.Number = p.repo, p.number
+	p.w.emit(p.actor, m)
+	return p
+}
+
+// DisableAutoMerge withdraws it.
+func (p *PR) DisableAutoMerge() *PR {
+	p.w.settle()
+	p.w.emit(p.actor, prdomain.AutoMergeDisabled{Repo: p.repo, Number: p.number})
+	return p
+}
+
 // Ready marks a draft ready for review.
 func (p *PR) Ready() *PR {
 	p.w.settle()

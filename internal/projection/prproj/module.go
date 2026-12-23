@@ -57,6 +57,7 @@ func features() []feature {
 		lagFeature(),
 		gateFeature(),
 		reviewAskFeature(),
+		autoMergeFeature(),
 		testMergeFeature(),
 		issueFeature(),
 		issueLifecycleFeature(),
@@ -127,7 +128,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     (head_moves.go, card 179). code_owners: the owners of
 //     those files asked to review one just opened or marked ready, or that a
 //     push, a new base or a reopening brings in (apply_code_owners.go, cards
-//     178 and 194).
+//     178 and 194). auto_merge: the auto-merges the event ends
+//     (apply_auto_merge.go, card 222).
 //  3. threads: whether each open pull request's review threads are outdated,
 //     and the lines they sit on now.
 //  4. counts: comment and review counts.
@@ -174,6 +176,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "effective_rules", Run: ifOwn(own, runEffectiveRules)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
 		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
+		{Name: "auto_merge", Run: ifOwn(own, runAutoMerge)},
 		{Name: "threads", Run: ifOwn(own, runThreads)},
 		{Name: "counts", Run: ifOwn(own, runCounts)},
 		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},

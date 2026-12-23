@@ -134,13 +134,11 @@ link: href
 nullable-milestone: url html_url labels_url id node_id number state title description creator open_issues closed_issues created_at updated_at closed_at due_on
 # The milestone operations' body (card 095): the same fields, not nullable.
 milestone: url html_url labels_url id node_id number state title description creator open_issues closed_issues created_at updated_at closed_at due_on
-# Never produced: the twin has no auto-merge, so auto_merge is null. Listed
-# (with what GitHub requires) so the generated types exist.
 auto-merge: enabled_by merge_method commit_title commit_message
 # A team asked to review, in a pull request's requested_teams (milestone 4;
 # captured: graphql-shape 068, the same keys as team in a list).
 team-simple: id node_id url members_url name description permission privacy notification_setting html_url repositories_url slug type organization_id parent
-unserved: nullable-license-simple auto-merge team-repository issue-field-value
+unserved: nullable-license-simple team-repository issue-field-value
 diff-entry: sha filename status additions deletions changes blob_url raw_url contents_url patch previous_filename
 commit: url sha node_id html_url comments_url commit author committer parents stats files
 commit.stats: additions deletions total

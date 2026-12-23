@@ -15,7 +15,7 @@ Required checks gate merging as on GitHub: `mergeStateStatus` and REST's `mergea
 - `mergeStateStatus` and `mergeable_state` from the rollup and the rule, recomputed in the tick of a status, a check run change, a push to either branch, and a rule change; the existing `mergeable` delay applies.
 - REST `pulls/merge` and GraphQL `mergePullRequest` refusals, with an admin's merge past the rule as the review rule allows today.
 - The `status:` search qualifier (`success`, `failure`, `pending`) on issues and pull requests.
-- Not here: auto-merge waiting for checks ([auto-merge](../ready/222-auto-merge.md), milestone 6), the merge queue.
+- Not here: auto-merge waiting for checks ([auto-merge](222-auto-merge.md), milestone 6), the merge queue.
 
 ## Done when
 

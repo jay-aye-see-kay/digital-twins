@@ -57,7 +57,7 @@ func tellRenames(w *story.World) {
 	api.Branch("rn-head-two").Push(story.Commit("After the rename").File("rn-head.txt", "head two\n"))
 }
 
-func tellStory(step time.Duration) *story.World {
+func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, step by step
 	w := story.New(start(), story.WithStep(step))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
@@ -81,6 +81,7 @@ func tellStory(step time.Duration) *story.World {
 	forcePushed(api)
 	mergedOtherWays(api)
 	plainIssues(api)
+	autoMerged(w, acme)
 
 	// A pull request in the private repository, so the viewers differ.
 	ops := w.Repo("acme/ops").By("bob")
@@ -360,4 +361,34 @@ func mergedOtherWays(api *story.RepoRef) {
 	pr5.By("alice").Merge(gitmodel.Squash)
 	// The squash reverted onto main, on a branch of its own (card 124).
 	api.By("bob").Revert("main", "main", "revert-5-hotfix")
+}
+
+// autoMerged is acme/auto, which deletes merged heads: #1 merged by auto-merge as
+// bob asked, once approved and built, and its branch deleted with it; #2 from
+// erin's fork, whose auto-merge her push disables; and #3's disabled by hand, by a
+// draft and by a close.
+func autoMerged(w *story.World, acme *story.Org) {
+	acme.Repo("auto").AutoInit().Collaborator("bob", orgdomain.Write)
+	w.Wait(orgdomain.SetupTime)
+	auto := w.Repo("acme/auto").By("alice")
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/auto", AllowAutoMerge: new(true), DeleteBranchOnMerge: new(true)})
+	auto.RequireReviews("main", 1, false).RequireChecks("main", false, prdomain.RequiredCheck{Context: "ci"})
+	auto.Branch("one").From("main").By("bob").Push(story.Commit("One").File("1.txt", "1\n"), story.Commit("And two").File("2.txt", "2\n"))
+	one := auto.OpenPR("bob", "One").Head("one")
+	one.By("bob").EnableAutoMergeAs(prdomain.AutoMergeEnabled{Method: gitmodel.Squash, CommitTitle: "One, squashed", CommitMessage: new("")})
+	auto.Status(auto.RefSHA("one"), "ci").By("bob").Success()
+	one.By("alice").Approve("") // merges
+
+	w.Do("erin", orgdomain.RepoForked{Source: "acme/auto", Owner: "erin", Name: "auto"})
+	w.Wait(orgdomain.SetupTime)
+	fork := w.Repo("erin/auto")
+	fork.Branch("two").From("main").By("erin").Push(story.Commit("Three").File("3.txt", "3\n"))
+	two := auto.OpenPR("erin", "Three").Head("two").HeadIn("erin/auto")
+	two.By("alice").EnableAutoMerge(gitmodel.MergeCommit)
+	fork.Branch("two").By("erin").Push(story.Commit("Four").File("4.txt", "4\n")) // disables
+
+	auto.Branch("three").From("main").By("bob").Push(story.Commit("Five").File("5.txt", "5\n"))
+	three := auto.OpenPR("bob", "Five").Head("three")
+	three.By("alice").EnableAutoMerge(gitmodel.Rebase)
+	three.By("bob").DisableAutoMerge().EnableAutoMerge(gitmodel.MergeCommit).ConvertToDraft().Ready().EnableAutoMerge(gitmodel.Squash).Close()
 }

@@ -175,6 +175,8 @@ type Pull struct {
 	// commits are to one that asks for verified signatures (card 174).
 	baseLocked bool
 	signatures prdomain.Signatures
+	// AutoMerge is nil unless enabled: a merged one keeps it.
+	AutoMerge *AutoMerge
 }
 
 // Mergeable says what GitHub's mergeable reads: known is false for UNKNOWN,
@@ -359,7 +361,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
 	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen + `,
-	` + shownBaseLocked + `, ` + shownSignatures
+	` + shownBaseLocked + `, ` + shownSignatures + `, ` + autoMergeColumn
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -394,6 +396,7 @@ type pullRow struct {
 	headOwnerID             int64
 	cross, maintainer       int
 	headDeleted             int
+	autoMerge               sql.NullString
 }
 
 func scanPull(scan func(dest ...any) error) (pullRow, error) {
@@ -407,7 +410,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
-		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures); err != nil {
+		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures, &x.autoMerge); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0
@@ -509,7 +512,7 @@ func (x pullRow) times(p *Pull) error {
 
 // pull turns a row into a Pull: the author, merger, milestone, merge commit,
 // repository and authorAssociation it needs.
-func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
+func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) { //nolint:funlen // one step for each thing a row refers to
 	p := x.Pull
 	err := x.times(&p)
 	if err != nil {
@@ -547,6 +550,9 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
 		return Pull{}, err
 	}
 	if p.ClosedBy, err = e.optionalAccount(ctx, x.closedByID); err != nil {
+		return Pull{}, err
+	}
+	if p.AutoMerge, err = e.autoMerge(ctx, p.ID, x.autoMerge); err != nil {
 		return Pull{}, err
 	}
 	if x.milestoneID.Valid {

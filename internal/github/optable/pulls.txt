@@ -334,3 +334,8 @@ repos/get-apps-with-access-to-protected-branch    | "" | - | administration=read
 repos/add-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/set-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/remove-app-access-restrictions              | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Card 222: auto-merge, which no recording sends. The merge it leads to is the
+# twin's own event, not the mutation's.
+Mutation.enablePullRequestAutoMerge  | auto_merge_enabled
+Mutation.disablePullRequestAutoMerge | auto_merge_disabled

@@ -73,6 +73,9 @@ webhook-pull-request-review-requested.enterprise the twin has no enterprises
 webhook-pull-request-review-request-removed.enterprise the twin has no enterprises
 webhook-pull-request-labeled.enterprise the twin has no enterprises
 webhook-pull-request-unlabeled.enterprise the twin has no enterprises
+webhook-pull-request-auto-merge-enabled.enterprise the twin has no enterprises
+webhook-pull-request-auto-merge-disabled.enterprise the twin has no enterprises
+webhook-pull-request-auto-merge-enabled.reason what it would say of an enabling isn't documented (docs/webhooks.md, open question W71)
 ?webhook-pull-request-edited.changes.title only what the edit changed
 ?webhook-pull-request-edited.changes.body only what the edit changed
 ?webhook-pull-request-edited.changes.base only what the edit changed

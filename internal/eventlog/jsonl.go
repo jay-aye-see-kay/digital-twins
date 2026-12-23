@@ -57,12 +57,15 @@ func (l *Log) Save(w io.Writer) error {
 // repeated line; either way the log assigns sequence numbers itself, on
 // admission. A seed therefore doesn't depend on the clock it is loaded under.
 //
+// What an event brings on by itself (Follower) needn't be in the file: if the
+// next line isn't it, the log records it there, and the events after it are
+// numbered one higher than their lines. A saved log has it, so its numbers stay.
+//
 // An event dated after the clock's now (read once, at the start) is scheduled,
 // not admitted; see Log.Release. The file is time ordered, so the events
-// admitted are a prefix of it and get the sequence numbers the file gives
-// them. Once everything is read the schedule is dry-run (see Log.Append), so a
-// seed whose future events can't be admitted fails here, on the line of the
-// first one that can't. Without a clock nothing is scheduled.
+// admitted are a prefix of it. Once everything is read the schedule is dry-run
+// (see Log.Append), so a seed whose future events can't be admitted fails here,
+// on the line of the first one that can't. Without a clock nothing is scheduled.
 //
 // If the refused event names something kept beside the log that isn't there, the
 // error lists all such things of the whole file (Completer).
@@ -78,6 +81,7 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 	}
 	now, hasClock := l.now()
 	var pendingLines []int // the line of each scheduled event
+	var position int64     // the events read
 	br := bufio.NewReader(r)
 	for line := 1; ; line++ {
 		raw, err := br.ReadBytes('\n')
@@ -101,7 +105,8 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		if derr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, derr)
 		}
-		scheduled, aerr := l.admitOrSchedule(ev, now, hasClock)
+		position++
+		scheduled, aerr := l.admitOrSchedule(ev, position, now, hasClock)
 		if aerr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, l.listMissing(aerr, append([]Event{ev}, l.decodeRest(br)...)))
 		}
@@ -111,6 +116,9 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		if atEOF {
 			break // the last line had no newline
 		}
+	}
+	if err := l.settle(first(l.scheduled)); err != nil {
+		return nil, err
 	}
 	if len(l.scheduled) > 0 {
 		if i, err := l.dryRun(l.scheduled); err != nil {
@@ -159,10 +167,9 @@ func (l *Log) listMissing(cause error, events []Event) error {
 	return fmt.Errorf("%w. The whole log lacks %d: %s", cause, len(all), strings.Join(all, ", "))
 }
 
-// admitOrSchedule is Load's path for one decoded event. It reports whether the
-// event was scheduled rather than admitted.
-func (l *Log) admitOrSchedule(ev Event, now time.Time, hasClock bool) (bool, error) {
-	position := int64(len(l.events)+len(l.scheduled)) + 1
+// admitOrSchedule is Load's path for one decoded event, the file's position-th.
+// It reports whether the event was scheduled rather than admitted.
+func (l *Log) admitOrSchedule(ev Event, position int64, now time.Time, hasClock bool) (bool, error) {
 	if ev.Seq != 0 && ev.Seq != position {
 		return false, fmt.Errorf("%w: got %d, want %d", ErrSequence, ev.Seq, position)
 	}
@@ -171,7 +178,10 @@ func (l *Log) admitOrSchedule(ev Event, now time.Time, hasClock bool) (bool, err
 			ErrTimestamp, formatTime(ev.At), formatTime(t))
 	}
 	if !hasClock || !ev.At.After(now) {
-		ev.Seq = int64(len(l.events)) + 1 // equals position: the admitted events are a prefix
+		if err := l.settle(&ev); err != nil {
+			return false, err
+		}
+		ev.Seq = int64(len(l.events)) + 1
 		return false, l.admit(ev)
 	}
 	ev.Seq = 0

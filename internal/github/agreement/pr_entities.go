@@ -74,8 +74,11 @@ var pullCols = []column{
 	{name: "repo", rest: "base.repo.full_name", gql: "repository.nameWithOwner"},
 	{name: "merged_by", rest: "merged_by.login", gql: "mergedBy.login"},
 	{name: "maintainer_can_modify", rest: "maintainer_can_modify", gql: "maintainerCanModify"},
-	// A documented constant on both: nothing enables auto-merge.
-	{name: "auto_merge", rest: "auto_merge", gql: "autoMergeRequest.enabledAt"},
+	// REST has no enabledAt.
+	{name: "auto_merge_by", rest: "auto_merge.enabled_by.login", gql: "autoMergeRequest.enabledBy.login"},
+	{name: "auto_merge_method", rest: "auto_merge.merge_method", gql: "autoMergeRequest.mergeMethod", restMap: upper},
+	{name: "auto_merge_title", rest: "auto_merge.commit_title", gql: "autoMergeRequest.commitHeadline"},
+	{name: "auto_merge_message", rest: "auto_merge.commit_message", gql: "autoMergeRequest.commitBody"},
 	{name: "merge_commit_sha", rest: "merge_commit_sha", gql: "mergeCommit.oid"},
 	// REST says the test merge in merge_commit_sha too: testMergeSHA.
 	{name: "potential_merge_commit", gql: "potentialMergeCommit.oid"},

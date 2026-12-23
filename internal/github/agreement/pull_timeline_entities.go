@@ -28,6 +28,8 @@ var pullTimelineKinds = func() map[string]string {
 		"BaseRefForcePushedEvent": "base_ref_force_pushed", "HeadRefDeletedEvent": "head_ref_deleted",
 		"AutomaticBaseChangeSucceededEvent": "automatic_base_change_succeeded",
 		"PullRequestReviewThread":           "line-commented",
+		"AutoMergeEnabledEvent":             "auto_merge_enabled", "AutoSquashEnabledEvent": "auto_squash_enabled",
+		"AutoRebaseEnabledEvent": "auto_rebase_enabled", "AutoMergeDisabledEvent": "auto_merge_disabled",
 	})
 	return m
 }()

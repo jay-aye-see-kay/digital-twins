@@ -78,3 +78,55 @@ func TestPullTimelineThreadsReadBackAcrossAPIs(t *testing.T) {
 	en.appendEvents(push("two.txt", ""))
 	entityAgrees(t, en, timeline, subject, who...)
 }
+
+// TestAutoMergeReadsBackAcrossAPIs (card 222): auto-merge enabled with each
+// method, disabled by hand, a draft and a close, and left on a pull request it
+// merged: the request and the timeline agree over both APIs, for each kind of
+// viewer.
+func TestAutoMergeReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	who := []string{"owen", "alice", "erin", "dave", ""}
+	ev := func(actor, typ, payload string) string {
+		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
+	}
+	en.appendEvents(ev("owen", "repo_settings_changed", `,"allow_auto_merge":true`) +
+		ev("alice", "commits_pushed", `,"branch":"auto","from":"main","commits":[{"message":"Auto","files":[{"path":"auto.txt","content":"x\n"}]}]`) +
+		ev("alice", "pr_opened", `,"title":"Auto","base":"main","head":"auto"`))
+	c := readCast(en)
+	subject := c.pulls[len(c.pulls)-1]
+	_, number, _ := strings.Cut(subject, "#")
+	pr := func(actor, typ, payload string) string { return ev(actor, typ, `,"number":`+number+payload) }
+	agree := func() {
+		t.Helper()
+		entityAgrees(t, en, prEntities()[0], subject, who...)
+		entityAgrees(t, en, pullTimelineEntities()[0], subject, who...)
+	}
+	cl := en.client(t, "", 100)
+	rest := func() map[string]any { return obj(cl.get(viewerNamed("alice"), pullREST(subject, "")).body) }
+	mutate := func(login, field, input string) {
+		t.Helper()
+		if g := cl.graphql(viewerNamed(login), fmt.Sprintf(`mutation { %s(input: {pullRequestId: %q%s}) { clientMutationId } }`, field, str(rest()["node_id"]), input)); len(g.errors) > 0 {
+			t.Fatalf("%s: %s", field, g.raw)
+		}
+	}
+	mutate("bob", "enablePullRequestAutoMerge", `, mergeMethod: REBASE`)
+	if auto := obj(rest()["auto_merge"]); auto["merge_method"] != "rebase" || login(map[string]any{"user": auto["enabled_by"]}) != "bob" {
+		t.Errorf("REST's auto_merge: %v", auto)
+	}
+	agree()
+	mutate("alice", "disablePullRequestAutoMerge", "")
+	if auto := rest()["auto_merge"]; auto != nil {
+		t.Errorf("REST's auto_merge, disabled: %v", auto)
+	}
+	en.appendEvents(pr("alice", "auto_merge_enabled", `,"method":"merge"`) + pr("alice", "pr_converted_to_draft", "") +
+		pr("alice", "pr_ready_for_review", "") + pr("alice", "auto_merge_enabled", `,"method":"merge"`) + pr("alice", "pr_closed", "") + pr("alice", "pr_reopened", ""))
+	agree()
+	en.appendEvents(pr("alice", "auto_merge_enabled", `,"method":"squash","commit_title":"Auto, squashed","commit_message":"As one."`))
+	agree()
+	en.appendEvents(pr("bob", "review_submitted", `,"state":"approved"`)) // merges
+	if now := rest(); now["merged"] != true {
+		t.Fatalf("not merged: %v", now)
+	}
+	agree()
+}

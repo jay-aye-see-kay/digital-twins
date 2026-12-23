@@ -39,7 +39,7 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.viewerCanReact", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
 	{"PullRequest.viewerCanSubscribe", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
 	{"PullRequest.viewerCanEnableAutoMerge", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},
-	{"PullRequest.viewerCanDisableAutoMerge", "GraphQL only: false, as auto-merge is never enabled (card 129); tested by TestPullViewerFields in internal/github/graphql"},
+	{"PullRequest.viewerCanDisableAutoMerge", "GraphQL only: what the matching write would do for the viewer (cards 129 and 222), REST has no such flag; tested by TestAutoMergeViewerFields in internal/github/graphql"},
 	{"PullRequest.viewerSubscription", "GraphQL only: the viewer's thread subscription (card 129), which REST reads only through notifications (out of scope); tested by TestPullViewerFields in internal/github/graphql"},
 	{"PullRequest.isReadByViewer", "GraphQL only: null, as the twin has no notifications (card 129); tested by TestPullViewerFields in internal/github/graphql"},
 	{"PullRequest.viewerLatestReview", "GraphQL only: the viewer's latest submitted review, a row the reviews entity compares (card 129); tested by TestPullViewerFields in internal/github/graphql"},
