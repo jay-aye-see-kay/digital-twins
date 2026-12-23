@@ -2,7 +2,7 @@
 # One rule per line: MILESTONE STATUS SELECTOR [viewers=PROFILE] | REASON
 #
 #   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests,
-#              5 checks and statuses, 6 branch protection
+#              5 checks and statuses, 6 branch protection, 7 webhooks
 #   STATUS     in    covered: recorded in both API versions, implemented, scored
 #              out   not covered and not planned (plan, enterprise, not a consumer surface)
 #              later covered by a named later milestone or domain
@@ -35,7 +35,6 @@
 1 out   orgs/organization-roles         | assigning and revoking roles needs custom roles (paid plan)
 1 in    op:orgs/list-org-roles          | plan probe: custom organization roles need a paid plan; record what Free answers
 1 in    op:orgs/get-org-role            | plan probe, as list-org-roles
-1 later orgs/webhooks                   | webhooks and writes-to-the-outside-world milestone
 1 later orgs/custom-properties          | not a consumer surface until a consumer reads them; modelled with repository properties later
 1 later orgs/artifact-metadata          | packages and supply chain
 1 later orgs/attestations               | supply chain; public repositories only on Free
@@ -80,13 +79,6 @@
 1 out   op:apps/remove-repo-from-installation-for-authenticated-user     | needs a GitHub App user access token
 1 out   apps/marketplace                | not a consumer surface
 1 out   apps/oauth-applications         | needs an OAuth App's client secret
-1 later apps/webhooks                   | webhooks milestone
-# Served since card 181; card 180 moves apps/webhooks to milestone 7.
-1 in    op:apps/get-webhook-config-for-app viewers=app
-1 in    op:apps/update-webhook-config-for-app viewers=app
-1 in    op:apps/list-webhook-deliveries viewers=app
-1 in    op:apps/get-webhook-delivery viewers=app
-1 in    op:apps/redeliver-webhook-delivery viewers=app
 
 # Repositories as the organisation domain's container: lifecycle, settings, the
 # list endpoints, collaborators and invitations. Their content (git data,
@@ -103,7 +95,6 @@
 1 later op:repos/list-languages         | needs GitHub's linguist classification
 1 in    collaborators/collaborators
 1 in    collaborators/invitations
-1 later repos/webhooks                  | webhooks milestone
 1 later repos/autolinks                 | rendering of references in issue text
 1 later repos/attestations              | supply chain
 1 later repos/custom-properties         | with organisation custom properties
@@ -112,7 +103,6 @@
 
 1 in    activity/starring
 1 in    activity/watching
-1 later activity/events                 | the events feed, with webhooks
 1 later activity/notifications          | per-user inbox; needs a consumer first
 1 out   activity/feeds                  | not a consumer surface
 
@@ -221,3 +211,13 @@
 6 later repos/rule-suites               | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
 6 later orgs/rules                      | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
 6 later orgs/rule-suites                | rulesets, after branch protection; organisation rulesets need a paid plan (tasks/backlog/repository-rulesets.md)
+
+# ---------------------------------------------------------------- milestone 7
+# Webhooks (card 180, docs/webhooks.md): an App's one webhook, and what it was
+# sent. A delivery isn't an operation, so nothing here lists the events: their
+# table is orgdomain.WebhookEvents. GraphQL has nothing for an App's webhook.
+
+7 in    apps/webhooks viewers=app
+7 later repos/webhooks                  | a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+7 later orgs/webhooks                   | an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+7 later activity/events                 | the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)

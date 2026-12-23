@@ -180,7 +180,7 @@ func TestRuleErrors(t *testing.T) {
 	t.Parallel()
 	for name, text := range map[string]string{
 		"a reason is needed":    "1 out orgs/orgs\n",
-		"a milestone is 1 to 6": "7 in orgs/orgs\n",
+		"a milestone is 1 to 7": "8 in orgs/orgs\n",
 		"a status is known":     "1 maybe orgs/orgs | x\n",
 		"too few fields":        "1 in\n",
 		"an unknown option":     "1 in orgs/orgs speed=fast\n",
@@ -192,7 +192,7 @@ func TestRuleErrors(t *testing.T) {
 	for name, text := range map[string]string{
 		"a kind is known":       "thing 1 in X\n",
 		"a reason is needed":    "type 1 later X\n",
-		"a milestone is 1 to 6": "type 9 in X\n",
+		"a milestone is 1 to 7": "type 9 in X\n",
 	} {
 		if _, err := parseGraphQLRules(text); err == nil {
 			t.Errorf("graphql, %s: parsed", name)
