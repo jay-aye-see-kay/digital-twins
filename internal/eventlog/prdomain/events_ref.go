@@ -271,10 +271,14 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p RefCreated) apply(d *Domain, _ eventlog.Event) {
-	store := d.git(d.state(p.Repo))
+func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
+	rs := d.state(p.Repo)
+	store := d.git(rs)
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetRef(p.Ref, p.SHA)
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		rs.movedBy(ev, b)
+	}
 }
 
 func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -312,12 +316,12 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p RefUpdated) apply(d *Domain, _ eventlog.Event) {
+func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
 	store := d.git(d.state(p.Repo))
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetRef(p.Ref, p.SHA)
 	if repo, b, ok := MovedBranchOf(p); ok {
-		d.moveHead(repo, b)
+		d.moveHead(ev, repo, b)
 	}
 }
 
@@ -347,7 +351,11 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {
-	d.git(d.state(p.Repo)).DeleteRef(p.Ref)
+	rs := d.state(p.Repo)
+	d.git(rs).DeleteRef(p.Ref)
+	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		delete(rs.movers, b)
+	}
 }
 
 // unmodelledBranch refuses a branch made or deleted directly that a pull

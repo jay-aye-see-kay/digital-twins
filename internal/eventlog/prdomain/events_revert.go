@@ -84,6 +84,7 @@ func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {
 	g := d.git(rs)
 	g.Add(c)
 	g.SetBranch(p.Branch, c.SHA)
+	rs.movedBy(ev, p.Branch)
 }
 
 // planRevert is the commit a revert makes, for check and apply.

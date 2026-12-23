@@ -3,7 +3,6 @@ package prdomain_test
 import (
 	"errors"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -102,27 +101,22 @@ func numbered(n int) []string {
 	return out
 }
 
-// Every setting whose effect isn't built is refused by its own name, after
-// who it lists is looked for. A card that builds one takes it out of here.
-func TestUnbuiltProtectionSettings(t *testing.T) {
+// Every setting is built, so a rule with all of them is taken, and one that
+// lists someone who isn't there is refused.
+func TestWholeProtectionRule(t *testing.T) {
 	t.Parallel()
-	bob := &prdomain.ActorList{Users: []string{"bob"}}
-	review := func(r prdomain.ReviewRule) prdomain.ProtectionRule { return prdomain.ProtectionRule{Reviews: &r} }
-	for name, rule := range map[string]prdomain.ProtectionRule{
-		"reviews.code_owners": review(prdomain.ReviewRule{CodeOwners: true}),
-		"reviews.last_push":   review(prdomain.ReviewRule{LastPush: true}),
-		"reviews.dismissers":  review(prdomain.ReviewRule{Dismissers: bob}),
-	} {
-		w := base()
-		w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "crew"})
-		if err := w.Err(); err != nil {
-			t.Fatal(err)
-		}
-		w.Do("alice", protect("acme/api", "main", rule))
-		err := w.Err()
-		if !errors.Is(err, prdomain.ErrProtectionUnmodelled) || !errors.Is(err, eventlog.ErrInvalid) || !strings.HasSuffix(err.Error(), ": "+name) {
-			t.Errorf("%s: %v", name, err)
-		}
+	crew := &prdomain.ActorList{Teams: []string{"crew"}}
+	w := base()
+	w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "crew"})
+	w.Do("alice", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/api", Permission: orgdomain.Write})
+	w.Do("alice", protect("acme/api", "main", prdomain.ProtectionRule{
+		Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true, CodeOwners: true, LastPush: true, Dismissers: crew, Bypassers: crew},
+		Checks:  &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci"}}},
+		Pushers: crew, BlockCreations: true, ForcePushers: crew, ForcePushes: true, Deletions: true,
+		Conversations: true, Signatures: true, LinearHistory: true, EnforceAdmins: true, Lock: true, ForkSyncing: true,
+	}))
+	if err := w.Err(); err != nil {
+		t.Error(err)
 	}
 	for name, list := range map[string]prdomain.ActorList{
 		"a user": {Users: []string{"ghost"}}, "an organisation": {Users: []string{"acme"}},

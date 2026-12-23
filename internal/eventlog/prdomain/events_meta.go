@@ -283,6 +283,7 @@ func (p HeadRefDeleted) apply(d *Domain, _ eventlog.Event) {
 		rs.retarget(pr.head, pr.base)
 	}
 	d.git(rs).DeleteBranch(pr.head)
+	delete(rs.movers, pr.head)
 }
 
 // freezeHead pins an open pull request's head commit, leaving its merge base to

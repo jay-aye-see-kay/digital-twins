@@ -70,6 +70,6 @@ No seed, fixture, recording, declaration or event type changed.
 
 - [177](177-graphql-protection-mutations.md): `branchRuleModel` is the payloads' rule, `ruleOf` finds one by node ID, and the five payload fields go in `fields.txt`. A `force_pushers` list, which only a seed can write today, already reads back.
 - [175](175-push-restriction-lists.md): `pushAllowances`, `restrictsPushes` and `blocksCreations` read the rule already. `TestRuleSettingsNoRuleHasYet` builds one straight in the projection, and can use an event then.
-- [179](../ready/179-strict-review-rules.md): the same for its three settings, and `ViewerAllowedToDismissReviews` has a refusal to replace.
+- [179](179-strict-review-rules.md): the same for its three settings, and `ViewerAllowedToDismissReviews` has a refusal to replace.
 - [The capture list](../backlog/capture-branch-protection.md) should add B28 to its first step: a rule and an allowance by node ID as each viewer, and `viewerCanPush` under a required pull request and under checks alone.
 - 164, 169 and 172 link this card in `ready/`.

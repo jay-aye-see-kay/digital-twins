@@ -56,6 +56,7 @@ func features() []feature {
 		pullFeature(),
 		lagFeature(),
 		gateFeature(),
+		reviewAskFeature(),
 		testMergeFeature(),
 		issueFeature(),
 		issueLifecycleFeature(),
@@ -122,7 +123,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     branch gets (apply_rule.go, card 166), which reviews and checks_gate
 //     read.
 //  2. pull_git: for every open pull request, the commits it spans, its changed
-//     files, and the counts that come from them. code_owners: the owners of
+//     files, and the counts that come from them, and the pushes that moved it
+//     (head_moves.go, card 179). code_owners: the owners of
 //     those files asked to review one just opened or marked ready
 //     (apply_code_owners.go, card 178).
 //  3. threads: whether each open pull request's review threads are outdated,
@@ -133,7 +135,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  6. reviews: the approvals a push makes stale, and every pull request's
 //     reviewDecision (decision.go). It runs for every event, because a
 //     reviewer's permission, which the organisation domain changes, decides
-//     whether their review counts.
+//     whether their review counts, as their teams and the base's CODEOWNERS
+//     file decide which files it counts for.
 //  7. updated_at: bumps, by the features' bump rules (bump.go),
 //     delayed when the consistency settings say so.
 //  8. mergeable: the test merge, made again after an open, reopen, base

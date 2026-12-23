@@ -136,9 +136,8 @@ func (s *service) appVerdict(ctx context.Context, x *exchange, v auth.Viewer, p 
 	return x.refused(u, err)
 }
 
-func (s *service) appDismissal(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) error {
-	u, err := reviewwrite.AppDismissal(ctx, s.pulls, x.cred.Installation, v, p)
-	return x.refused(u, err)
+func (x *exchange) appDismissal() error {
+	return x.refused(reviewwrite.AppDismissal(x.cred.Installation), nil)
 }
 
 // refused is the answer to a check of reviewwrite's that reads the

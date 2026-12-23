@@ -19,7 +19,7 @@ The terms are those of [domain.md](domain.md#how-to-read-this). Each rule carrie
 
 **Nothing is captured with an App's token, over GraphQL, or with a pattern.** What is captured is scaffolding of milestone 3's and 4's recordings: one admin protecting `main` of a public repository over REST.
 
-**A setting the twin stores but doesn't enforce would lie.** So a rule with a setting whose effect isn't built is refused whole, by name (`ErrProtectionUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` over GraphQL), from every source: a seed, `/_twin/events` and both APIs. The card that builds the effect takes the setting off that one list. [Build state](#build-state) says which are on it.
+**A setting the twin stores but doesn't enforce would lie.** So a rule with a setting whose effect isn't built is refused whole, by name (`ErrProtectionUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` over GraphQL), from every source: a seed, `/_twin/events` and both APIs. The card that builds the effect takes the setting off that one list. None is on it now; the cases still refused are in [Open questions](#open-questions).
 
 The scope, operation by operation, is [milestone 6](milestones-scope.md#milestone-6-branch-protection).
 
@@ -145,7 +145,7 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 
 **A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_); a writer's is refused by name (`ErrProtectedBranchNeedsAdmin`), as no document gives the answer. So is renaming a locked branch, by anyone the lock holds (B27). A rule for a branch that isn't there doesn't hold the contents write that makes it (I). A rename onto a name that has its own exact rule stays refused.
 
-**In the projection** ([apply_rule.go](../internal/projection/prproj/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says, the settings refused today included. The `effective_rules` system keeps the rule of every branch there is, and of every pull request's base, in the table of that name, before the systems that read it; SQL asks a branch for its rule through the view `branch_protection`.
+**In the projection** ([apply_rule.go](../internal/projection/prproj/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says. The `effective_rules` system keeps the rule of every branch there is, and of every pull request's base, in the table of that name, before the systems that read it; SQL asks a branch for its rule through the view `branch_protection`.
 
 **Nothing else moves.** A rule change bumps no `updatedAt` (C: `review-decision`; [the table](domain-pull-requests.md#updatedat)).
 
@@ -158,8 +158,8 @@ A merge into a protected base has to pass each block below. The same list decide
 | Lock | the base is locked | `BLOCKED` | `Cannot change this locked branch` (T _BloodHound_, for a push) |
 | Push restricted | the **merger** isn't on the list | no change (B6) | `You're not authorized to push to this branch.` (T _Wikimedia_, for a push) |
 | Reviews | `reviewDecision` isn't `APPROVED` ([review decision](domain-pull-requests.md#review-decision)) | `BLOCKED` (C `merge-gate`) | `At least 1 approving review is required by reviewers with write access.` (C `merge-gate` 037) |
-| Code owners | an owned changed file has no owner's approval ([below](#codeowners)) | `BLOCKED` | `Waiting on code owner review from alice.` (W) |
-| Last push | nobody but the last pusher has approved since the last push | `BLOCKED` | `New changes require approval from someone other than the last pusher.` (W) |
+| Code owners | an owned changed file has no owner's approval ([below](#codeowners)) | `BLOCKED` | `Waiting on code owner review from alice, acme/web.` (W): the owners of the first file by path that waits |
+| Last push | nobody but the last pusher has approved the last push | `BLOCKED` | `New changes require approval from someone other than the last pusher.` (W; T _last pusher_, for the page) |
 | Conversations | a review thread is unresolved | `BLOCKED` | `All comments must be resolved.` (W) |
 | Required checks | one is missing, pending or failing ([checks](domain-checks.md#derived-state)) | `BLOCKED` | `Required status check "gate" is expected.` and the rest there |
 | Signatures | a commit the merge brings in isn't verified | `BLOCKED` | `Commits must have verified signatures.` (W) |
@@ -171,7 +171,19 @@ A refused merge is REST's 405 (D spec: "Method Not Allowed if merge cannot be pe
 - **Push restrictions** reach merges because a merge pushes to the base: the docs count it among the pushes a rule limits (D _about_).
 - **Approvals** count from people with write, and Apps by [their own table](app-writers.md#who-a-verdict-counts-for). A pull request required with 0 approvals doesn't hold a merge, and `reviewDecision` is null.
 - **Someone with write who asked for changes** holds the merge until they approve or the review is dismissed (D _about_, _reviews_; C `review-decision`), as `Decide` has it. Another open pull request with the same head and a blocking review also holds it (D _about_): refused by name (B8).
-- **Last push** (D _about_): an approval by someone other than the person who made the most recent push to the head, submitted after it. Earlier approvals still count toward the number; they aren't dismissed. Someone who approved before may approve again. The last pusher is the push's actor, whichever way the head moved. A push that leaves the diff as it was (Update branch) is refused by name in `reviewDecision` and the merge, as an App's unknown verdict is: the docs say "reviewable push" (B9).
+- **Code owners and the last push are asked for with 0 approvals required too** (D _last pusher changelog_ for the push; I for owners, part of the same requirement). Unmet, `reviewDecision` is `REVIEW_REQUIRED` (I). Both turn on approvals that count: one by someone without write, or an App without `contents:write`, is neither an owner's nor one of the last push. [Who gets past](#who-gets-past) the reviews gets past both.
+- **Last push** (D _about_): an approval by someone other than the person who made the most recent push to the head, submitted after it (T _last pusher_: an earlier one doesn't do) for the commit it left. Earlier approvals still count toward the number; they aren't dismissed. Someone who approved before may approve again. One approval may do for the number, the owner and the push. The last pusher is the actor of the head's latest move, whichever way it moved: a git push, an API's commit or ref, an update from the base, another pull request merged into it. A branch's pusher before the pull request opened counts, and so does a push while it was closed, once it is open again.
+
+  Whether these ask for a new approval isn't known, so where the decision turns on one it is refused by name, in `reviewDecision` and the merge, as an App's unknown verdict is (`prdomain.Unknown`):
+
+  | Case | Cleared by |
+  | --- | --- |
+  | A move of the head that leaves the diff as it was, "Update branch" included, or a new merge base under the same head (B9) | an approval after it by someone who made neither push; the next real push |
+  | An approval sent after the push for an older commit, such as a review started before it (B50) | an approval of the head |
+  | A head nobody is known to have pushed: a branch that came with its repository, as a fork's does (B51) | a push |
+
+  "The same diff" is the same files with the same lines taken out and put in, wherever they are (`prdomain.SameDiff`, [heads.go](../internal/eventlog/prdomain/heads.go)).
+
 - **Conversations** (D spec: "all conversations on code"): every review thread the pull request has, on a line or on a file, whoever started it, **outdated ones included** (the literal reading, B10). A thread in a pending review isn't there yet. Conversation comments and a review's own body have nothing to resolve. Resolving unblocks at once, in the tick, and so do deleting the thread's only comment and moving to a base that doesn't ask; answering a thread or outdating it doesn't. Any App with `pull_requests:write` can hold a merge this way, and lets it go by [resolving its own thread](app-writers.md#inline-comments-and-threads). The one function is `prdomain.ConversationsOpen` ([conversations.go](../internal/eventlog/prdomain/conversations.go)). A closed pull request keeps its last state, as for [checks](checks.md#the-merge-gate) (I).
 - **The lock** makes the branch read-only (D _about_): no merge by any method, and `prdomain.Violations` has the rest.
 - **A linear history** holds the `merge` method alone. What the head holds doesn't matter to a squash or a rebase, merges included (I).
@@ -186,7 +198,7 @@ A refused merge is REST's 405 (D spec: "Method Not Allowed if merge cannot be pe
   A rebase of commits that are all verified makes ones GitHub can't sign (D _signatures_): refused by name (B26).
 
 - **Stale approvals** are dismissed when the head moves, as today. GitHub goes by the diff (D _about_), so a push that leaves the diff alone, or a base that brings the change in, would differ (B9).
-- **Dismissing a review** takes write (D _about_). With dismissers named, it takes admin or being on the list, as a user, a team's member or an App (D spec); anyone else is refused by name, as no document gives the status (B24). Whether `enforce_admins` takes the admins' right away is B24 too. An App on an unrestricted base needs `contents:write`, as a person needs write (I).
+- **Dismissing a review** takes write (D _about_). With dismissers named, it takes admin or being on the list, as a user, a team's member or an App (D spec); anyone else is refused by name, as no document gives the status (B24), and so are an admin not named when admins are included (B24) and an App with `administration:write` not named (B13). An App needs `contents:write` too, as a person needs write (I). The one function is `prdomain.MayDismiss` ([dismissers.go](../internal/eventlog/prdomain/dismissers.go)). A push's stale dismissal asks nobody.
 - **Deleting the head branch** with the merge (`delete_branch_on_merge`) when a rule protects the head branch from deletion: the merge is refused by name (B11). A rule that allows deletions lets it go.
 - **`viewerCanMergeAsAdmin`** is false under "admins included".
 
@@ -298,7 +310,7 @@ Refused by name (`ErrOwnersUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` ov
 
 The base branch moving, to a new CODEOWNERS file too, asks nobody (B43).
 
-**"Require review from code owners"** (D _about_): for each changed file that has owners, at least one approval that counts must be from one of them: the user, or a member of the team. Any one owner is enough for a file; one approval may cover many. A file whose only owner is the author can never pass, but for a bypass (the literal reading).
+**"Require review from code owners"** (D _about_): for each changed file that has owners, at least one approval that counts must be from one of them: the user, or a member of the team. Any one owner is enough for a file; one approval may cover many. A file whose only owner is the author can never pass, but for a bypass (the literal reading). It is worked out afresh when the files, the base's CODEOWNERS file, a team or someone's access changes, not from whom the pull request asked. Where a changed file's owner isn't modelled (B18) and the decision turns on it, it is refused by name.
 
 **`GET /codeowners/errors`** (D spec; `contents:read`): `errors[]` of `line`, `column`, `source`, `kind`, `suggestion`, `message`, `path`, for the file at `ref` (default branch if left out), 404 without a file. The spec's examples give two kinds, `Invalid pattern` and `Invalid owner`, with their `message` layout. `Unknown owner`, one who doesn't count, is a third (W: [people](https://github.com/corona-warn-app/cwa-documentation/issues/911) [quote](https://github.com/SO4-Markets/so4-oracle/issues/999) [it](https://github.com/AgroTrades-CO/agrotrades/pull/40)). They are in the order of the lines. A file that has no effect is refused by name (B44). GraphQL's `Repository.codeowners` isn't served.
 
@@ -336,6 +348,7 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - **`DELETE`** is 204 (C `merge-gate` 155), the rule gone. Of the review part it is 204 too, and the rest of the rule stays, so the branch is still protected (I).
 - **Parts.** `PATCH …/required_pull_request_reviews` changes what it is sent and answers the part (C `review-decision` 072); `POST` and `DELETE` on `enforce_admins` and `required_signatures` are switches (200 with the object, 204); a list's `POST` adds, `PUT` replaces and `DELETE` removes, each answering the whole list with 200 (D spec). `contexts` bodies may be `{contexts: […]}` or a bare array, `teams` likewise (D spec), and `users` and `apps` too (T _go-github_, which sends an array for all three).
 - **The bypass list** is `bypass_pull_request_allowances` in the review part, after `url` (D spec's order, no capture), with `users`, `teams` and `apps` as those objects are elsewhere. The key is there only when the list names someone (I); one sent empty turns it off. A list that names a team the viewer can't see (a secret one, to an admin of the repository alone) is refused by name, to read or to write.
+- **Who may dismiss reviews** is `dismissal_restrictions`, before the bypass list: `url`, `users_url` and `teams_url` (D spec's example, which has none for `apps`), then the three lists. An empty object turns it off (D spec); empty lists, as GraphQL's `restrictsReviewDismissals` with nobody named, leave only admins (I). Naming someone new is held to what the push list is (B52).
 - **Who may push** is `restrictions` ([service_protection_pushers.go](../internal/github/rest/service_protection_pushers.go)): `url`, `users_url`, `teams_url`, `apps_url`, then the three lists as those objects are elsewhere (D spec's order, no capture), between `required_status_checks` and the review part. In a `PUT`, `users` and `teams` are required and `apps` may be left out, unless the rule has Apps (B21). Three empty lists leave the restriction on, letting in only admins; null, or `DELETE …/restrictions` (204), turns it off. With it off, all 14 operations are 404 `Push restrictions not enabled` (W). A name there already keeps its place. Refused by name, with nothing written: someone who isn't there, or can't write to the repository, or more than 100 in all (B31); taking off someone who isn't on the list (B32); and the list of teams on its own when one of them has child teams (B33).
 - **`checks` and `contexts`** (D spec). `contexts` is closing down. `contexts` may be left out beside `checks` in a `PUT`, though the spec requires it (T _go-github_); neither is a 422 (W). Both lists sent and naming different contexts: refused by name, unless `contexts` is empty. An answer's `app_id` is null for any source.
 - **The App a check is pinned to.** `app_id` names it, and `-1` is any source. A check without one, and any context, is pinned to "the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App". One function settles it for every write (`prproj.Reader.PinChecks`, [read_protection.go](../internal/projection/prproj/read_protection.go)), and the event records the result, never that it was left out. It reads the repository's check runs of exactly that name, on any commit:
@@ -365,7 +378,7 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - **The four allowance connections** are the rule's actor lists: users, then Apps, then teams, each in the order given (I), and empty where the setting is off. `actor` is a `User`, a `Team` or an `App`. A team the viewer can't see is refused by name in `actor` alone, as REST refuses the list. An allowance is a node, `[0, repository, rule, actor]` under `PA_`, `BFPA_`, `BPRA_` or `RDA_` (B4); gone from the list, it is `NOT_FOUND`.
 - `refUpdateRule` is "viewable by non-admins" (D schema): the effective rule's switches, for whoever sees the branch. Null without a rule. Two fields are about the viewer:
   - `viewerCanPush`: write, outside an archived repository, and no violation by [the update function](#what-a-rule-does-to-a-branch). It is about the viewer, not a commit (I): the update asked about is a fast-forward with its required checks passed, signed, and without a merge commit. So it is false for a writer where a pull request is required, and true where only checks are. An App also needs `contents:write` on its token. Where [who gets past](#who-gets-past) isn't known (B12, B13) it is refused by name.
-  - `viewerAllowedToDismissReviews`: write, outside an archived repository. An App's is refused by name wherever [its dismissal](app-writers.md#who-a-verdict-counts-for) is, and everyone's is under a rule that names dismissers, until [179](../tasks/ready/179-strict-review-rules.md).
+  - `viewerAllowedToDismissReviews`: write, outside an archived repository, and being let by a rule that names dismissers. An App also needs `contents:write` on its token. Where [who may](#what-a-rule-does-to-a-merge) isn't known (B13, B24) it is refused by name.
 - `requiresApprovingReviews` is whether the review part is on, so it is true with a count of 0, as the webhook's level and REST's part are (I, B29).
 
 **The mutations** ([mutation_protection.go](../internal/github/graphql/mutation_protection.go)) write a rule by its pattern, one event each. All of it is believed.
@@ -419,7 +432,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and a branch's own from REST, whole and by its parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and the force push list (`force_pushers`), which REST can't write; push restrictions and blocked creations (`pushers`, `block_creations`), at the merge, an update and a creation; the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and GraphQL, to read and to write ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: of the reviews, `code_owners`, `last_push` and `dismissers`.
+What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and a branch's own from REST, whole and by its parts; pull request reviews (`approvals`, `dismiss_stale`, `code_owners`, `last_push`, and who may dismiss one, `dismissers`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and the force push list (`force_pushers`), which REST can't write; push restrictions and blocked creations (`pushers`, `block_creations`), at the merge, an update and a creation; the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and GraphQL, to read and to write ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). That is every setting of [the rule](#the-rule): none is refused whole any more.
 
 | Card | Builds |
 | --- | --- |
@@ -436,7 +449,7 @@ What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and 
 | [176](../tasks/done/176-graphql-protection-reads.md) | **Built**: GraphQL's reads, `refUpdateRule` included |
 | [177](../tasks/done/177-graphql-protection-mutations.md) | **Built**: GraphQL's mutations |
 | [178](../tasks/done/178-codeowners-review-requests.md) | **Built**: CODEOWNERS, its errors and the reviews it asks for |
-| [179](../tasks/ready/179-strict-review-rules.md) | code owner approval, last push, dismissers |
+| [179](../tasks/done/179-strict-review-rules.md) | **Built**: code owner approval, last push approval, who may dismiss reviews |
 
 ## Open questions
 
@@ -452,7 +465,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B6 | Does a push restriction change `mergeStateStatus`, or only the viewer's merge? | only the merge |
 | B7 | The order of blocks, and whether a merge names one or all; `is failing` or `has failed.` | the first; `has failed.` |
 | B8 | Another open pull request with the same head and a blocking review | refused by name |
-| B9 | What is a "reviewable push": does an update from the base, or a push that leaves the diff alone, need a new approval or dismiss one? | last push: refused by name. Dismissal: any move of the head, as today |
+| B9 | What is a "reviewable push": does an update from the base, or a push that leaves the diff alone, need a new approval or dismiss one? | last push: refused by name where the decision turns on it, until someone else approves again. Dismissal: any move of the head |
 | B10 | Do outdated or minimized threads count toward conversation resolution? | outdated do; a thread whose root is minimized does too, though the twin can't minimize a review comment |
 | B11 | `delete_branch_on_merge` with a protected head branch | refused by name |
 | B12 | Does `enforce_admins` switch off the bypass list? | refused by name when both are set and it matters |
@@ -467,7 +480,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B21 | Which settings a `PUT` leaves alone; a GraphQL rule with reviews on and no count | as above |
 | B22 | How recent is "recently provided", which App when several did, and does an App's commit status count? | refused by name, but for one App's run within 7 days |
 | B23 | REST on a branch whose rule is a wildcard | reads and `PUT` as above; the rest refused by name |
-| B24 | Dismissing a review without being listed: the status and words; may an admin always, under `enforce_admins` too? | refused by name; an admin may, unless `enforce_admins` is on, when it is refused by name |
+| B24 | Dismissing a review without being listed: the status and words; may an admin always, under `enforce_admins` too? | refused by name; an admin may, unless `enforce_admins` is on and the list leaves them out, when it is refused by name |
 | B25 | Removing a required context that isn't there: an error, or the list as it is? | refused by name |
 | B26 | Rebasing verified commits where signatures are required: refused, or merged unsigned? | refused by name |
 | B27 | Renaming a locked branch | refused by name, but for someone past the lock |
@@ -483,8 +496,11 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B43 | Does a CODEOWNERS file that changes on the base ask the owners of open pull requests? | no |
 | B44 | `codeowners/errors` for a file that has no effect: 3 MB or more, or no plan for it | refused by name |
 | B45 | In an error, is `column` counted in characters or bytes, and what does a tab count? Is one owner unknown on two lines two errors? | characters, a tab one; yes |
+| B50 | Last push approval: does an approval sent after the push, for a commit from before it, count? | refused by name where it matters |
+| B51 | Who is the last pusher of a branch that came with its repository (a fork, a template, the first commit)? | refused by name where it matters |
+| B52 | Naming someone who can't write to the repository among those who may dismiss reviews, or more than 100 | refused by name, as for the push list (B31); someone on the list who loses write stays |
 
-**Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
+**Which matter most to an App that reviews and merges**: B9 (its approval after an update from the base), B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 
 ## Sources
 
@@ -504,12 +520,14 @@ GitHub's docs, under `docs.github.com/en/`, read 2026-12-23. The branch pages ar
 | _permissions_ | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) |
 | _plans_ | [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) |
 | spec, schema | [REST branch protection](https://docs.github.com/en/rest/branches/branch-protection) and `specs/github/`: the same operations in both API versions |
+| _last pusher changelog_ | [Last pusher and locked branch](https://github.blog/changelog/2022-10-20-new-branch-protections-last-pusher-and-locked-branch) (GitHub, 2022); its staleness by merge base is in [Security enhancements to required approvals](https://github.blog/changelog/2023-06-06-security-enhancements-to-required-approvals-on-pull-requests/) (GitHub, 2023) |
 | _bypass changelog_ | [Allow bypassing required pull requests](https://github.blog/changelog/2021-11-19-allow-bypassing-required-pull-requests/) (GitHub, 2021) |
 
 Third parties, read the same day. Each is one party's report, not GitHub's word:
 
 - _BloodHound_: [Mitigating controls](https://bloodhound.specterops.io/opengraph/extensions/github/mitigating-controls), a table of tests against live repositories: pushes and creations under reviews, restrictions, lock and `enforce_admins`. It tested people and custom roles, no Apps and no merges.
 - _Wikimedia_: [T282449](https://phabricator.wikimedia.org/T282449), a push refused with GH006 and the restriction's words.
+- _last pusher_: [community discussion 77578](https://github.com/orgs/community/discussions/77578), an approval from before the last push that didn't count, and the pull request page's words.
 - _already protected_: [a public gist](https://gist.github.com/flipdazed/587dd0069f683aee77f01f0b9dfb21f6) quoting `createBranchProtectionRule`'s error.
 - _go-github_: [the client's request types](https://github.com/google/go-github/blob/v75.0.0/github/repos.go), which say of `contexts` and `checks` that only one is sent, and send each list of who may push as an array.
 - [Trunk's failure list](https://docs.trunk.io/merge-queue/reference/github-api-failures) quotes merge refusals for reviews and checks.

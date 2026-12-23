@@ -264,7 +264,7 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 func (s *service) showable(ctx context.Context, x *exchange, v auth.Viewer, p protected, rule prdomain.ProtectionRule) error {
 	lists := []*prdomain.ActorList{rule.Pushers}
 	if rule.Reviews != nil {
-		lists = append(lists, rule.Reviews.Bypassers)
+		lists = append(lists, rule.Reviews.Dismissers, rule.Reviews.Bypassers)
 	}
 	for _, l := range lists {
 		if l == nil {

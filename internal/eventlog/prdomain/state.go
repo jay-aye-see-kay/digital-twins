@@ -47,6 +47,8 @@ type repoState struct {
 	// latestStatus is each commit's latest status of each case-folded
 	// context, by SHA, for the checks merge gate (card 145, gate.go).
 	latestStatus map[string]map[string]statusReport
+	// movers are who last moved each branch (heads.go).
+	movers map[string]mover
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -138,6 +140,8 @@ type pull struct {
 	// once it is closed or its head branch is deleted (gitmodel.PullRange).
 	frozenHead, frozenMergeBase string
 	headDeleted                 bool
+	// moves are the commits it has spanned while open, oldest first (heads.go).
+	moves []HeadMove
 
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
@@ -163,6 +167,10 @@ type review struct {
 	body      string
 	dismissed bool
 	pending   bool
+	// submitted is the sequence of its submission, and commit the commit it is
+	// of.
+	submitted int64
+	commit    string
 }
 
 type reviewComment struct {
@@ -325,6 +333,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
+		d.trackHeads(ev)
 		d.pushSuites(ev)
 	}
 }
@@ -348,7 +357,7 @@ func (d *Domain) state(fullName string) *repoState {
 	if rs == nil || rs.repoID != info.ID {
 		rs = &repoState{
 			fullName: fullName, repoID: info.ID, nextNumber: 1, issues: map[int]*issue{}, prs: map[int]*pull{}, labels: map[string]*label{},
-			milestones: map[int]*milestone{},
+			milestones: map[int]*milestone{}, movers: map[string]mover{},
 		}
 		if !info.Fork {
 			for _, l := range DefaultLabels() {
@@ -580,7 +589,7 @@ type PullInfo struct {
 	// Decision constants, "" for null), and Conflicts the paths its test
 	// merge into the base's tip conflicts on now (merge.go), or
 	// TestMergeErr why that test merge failed.
-	Decision     string
+	Decision     Decision
 	Conflicts    []string
 	TestMergeErr error
 	// ChecksGate is the checks merge gate's verdict on the head (gate.go,

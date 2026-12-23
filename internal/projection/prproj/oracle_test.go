@@ -287,14 +287,13 @@ func (w *twin) checkPull(step int, ev eventlog.Event, repo string, number int) {
 		{"commits", list(`pull_commits x`, `x.sha`, `x.pos`), strings.Join(want.Commits, ",")},
 		{"files", list(`pull_files x`, `x.path`, `x.path`), strings.Join(want.Files, ",")},
 		// The merge gate's reading of the reviews is the reviews system's.
-		{"review decision", value(`COALESCE(p.review_decision, '')`), want.Decision},
+		{"review decision", value(`COALESCE(p.review_decision, '') || ' ' || p.review_asked || ' ' || p.review_unknown`), fmt.Sprint(want.Decision.Value, " ", flag(want.Decision.Asked), " ", want.Decision.Unknown)},
 	} {
 		if f.got != f.want {
 			w.t.Fatalf("step %d (%s): %s#%d %s: projection %q, domain %q", step, ev.Type(), repo, number, f.what, f.got, f.want)
 		}
 	}
-	// The verdicts of the conversations block (card 170), the lock and the
-	// signatures (card 174), likewise.
+	// The conversations, the lock and the signatures (cards 170, 174) likewise.
 	if got, verdicts := value(`p.conversations_open || p.base_locked || p.signatures`), flag(want.ConversationsOpen)+flag(want.BaseLocked)+string(want.Signatures); want.State == prdomain.Open && got != verdicts {
 		w.t.Fatalf("step %d (%s): %s#%d conversations open, base locked, signatures: projection %s, domain %s", step, ev.Type(), repo, number, got, verdicts)
 	}

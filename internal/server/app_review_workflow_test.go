@@ -388,7 +388,7 @@ const (
 {"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"engineering"}}`
 	// Words of the refusals App reviews have of their own.
 	needsContents = "without contents:write on both the token and its installation"
-	underRule     = "on a base branch with a review rule"
+	notLet        = "GitHub's answer to dismissing a review without being one of those the rule lets"
 	noApproval    = "an approval by an App's installation token without contents:write"
 	noObjection   = "a request for changes by an App's installation token without contents:write"
 	narrowedToken = "whose contents permission is narrowed below its installation's"
@@ -803,6 +803,7 @@ func TestAppVerdictRefusals(t *testing.T) {
 	narrowed := apptest.Ask{Permissions: map[string]string{"pull_requests": "write", "contents": "read"}}
 	away := apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}
 	one, none := reviewRule("main", 1, false), reviewRule("main", 0, true)
+	bobs := strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"users":["bob"]}`, 1)
 	for _, c := range []struct {
 		name, app string
 		ask       apptest.Ask
@@ -819,8 +820,10 @@ func TestAppVerdictRefusals(t *testing.T) {
 		{"contents:read narrowed away, approvals required", world.Gate, away, one, narrowedToken, narrowedToken, needsContents},
 		{"contents:read with administration:write", steward, apptest.Ask{}, stewardApp(), noApproval, noObjection, needsContents},
 		{"… approvals required", steward, apptest.Ask{}, stewardApp() + "\n" + one, noApproval, noObjection, needsContents},
-		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", underRule},
-		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", underRule},
+		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", ""},
+		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", ""},
+		{"contents:write, a rule that lets bob dismiss", world.Mender, apptest.Ask{}, bobs, "", "", notLet},
+		{"contents:read, the same", world.Gate, apptest.Ask{}, bobs, "", noObjection, needsContents},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -833,7 +836,7 @@ func TestAppVerdictRefusals(t *testing.T) {
 				refused := func(words string, write func() (reviewed, answer)) {
 					t.Helper()
 					if words == "" {
-						return // TestAppVerdictCounts has what is accepted
+						return // TestAppVerdictCounts and TestAppDismissalUnderARule have what is accepted
 					}
 					wantRefusal(t, f, api, kindUnsupported, words, func() answer { _, a := write(); return a })
 				}
@@ -856,6 +859,34 @@ func TestAppVerdictRefusals(t *testing.T) {
 				}
 				if after := readReviews(t, f, world.Token(world.Owner)).Decision; after != before {
 					t.Errorf("the comment turned %q into %q", before, after)
+				}
+			})
+		})
+	}
+}
+
+// TestAppDismissalUnderARule: an App with contents:write dismisses an approval
+// where the rule doesn't say who may, or names it; the approval stops counting.
+func TestAppDismissalUnderARule(t *testing.T) {
+	t.Parallel()
+	one := reviewRule("main", 1, false)
+	for name, rule := range map[string]string{
+		"nobody named": one,
+		"named":        strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"apps":["mender"]}`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
+				tell(t, f, rule)
+				owen := world.Token(world.Owner)
+				owens := told(t, f, world.Owner, owen, "review_submitted", `,"state":"approved"`)
+				if got := readReviews(t, f, owen).Decision; got != stateApproved {
+					t.Fatalf("approved by owen: %q", got)
+				}
+				got, _ := accepted(t, f, world.Mender, apps.Token(world.Mender, world.Org, apptest.Ask{}).Token,
+					func(token string) (reviewed, answer) { return api.dismiss(t, f, token, owens, "Out of date") })
+				if got.State != stateDismissed || readReviews(t, f, owen).Decision != "REVIEW_REQUIRED" {
+					t.Errorf("mender dismisses it: %+v", got)
 				}
 			})
 		})

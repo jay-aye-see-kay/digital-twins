@@ -114,16 +114,18 @@ func (r *Reader) RuleFor(ctx context.Context, v Viewer, repo orgproj.Repo, branc
 	}
 	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
 	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}
-	// As orgdomain.TeamsOf: the viewer's teams and every team above them.
-	a.Teams, err = queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, scanErr(rows.Scan(&s))
-	}, `WITH RECURSIVE up (id) AS (
+	a.Teams, err = teamsOf(ctx, e.db, repo.Owner.ID, key(string(v)))
+	return a, p.Rule, true, err
+}
+
+// teamsOf is orgdomain.TeamsOf: the slugs of the organisation's teams the login
+// is in, and of every team above them.
+func teamsOf(ctx context.Context, q projection.Querier, org int64, loginKey string) ([]string, error) {
+	return queryAll(ctx, q, scanOne[string], `WITH RECURSIVE up (id) AS (
 			SELECT tm.team_id FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN actors a ON a.id = tm.user_id
 				WHERE t.org_id = ? AND a.login_key = ?
 			UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
-		) SELECT t.slug FROM teams t JOIN up ON up.id = t.id ORDER BY t.slug`, repo.Owner.ID, key(string(v)))
-	return a, p.Rule, true, err
+		) SELECT t.slug FROM teams t JOIN up ON up.id = t.id ORDER BY t.slug`, org, loginKey)
 }
 
 // requiredContexts are a rule's required contexts as its event named them, in

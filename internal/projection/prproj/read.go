@@ -157,8 +157,11 @@ type Pull struct {
 	// rebaseable is the test rebase's answer, nil while mergeable is
 	// hidden (mergeable.go testRebase).
 	rebaseable *bool
-	// RequiresReview says the base branch has a review rule requiring at
-	// least one approval.
+	// DecisionTurnsOn is what a Decision that isn't known turns on, else "".
+	DecisionTurnsOn prdomain.Unknown
+	// RequiresReview says the base branch's rule asks for an approval: a
+	// number of them, a code owner's or one of the last push
+	// (prdomain.Decision.Asked).
 	RequiresReview bool
 	// checksGate is the checks gate's kind on the head (gate.go: "blocked",
 	// "unstable" or ""), and behind says the base branch's checks rule is
@@ -352,7 +355,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	i.total_comment_count, i.closed_by_id, i.last_edited_at, COALESCE(p.review_decision, ''),
 	` + shownConflicting + `,
 	` + shownMergeSHA + `, ` + shownRebaseable + `,
-	EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = p.repo_id AND bp.branch = p.base_branch AND bp.approvals > 0),
+	p.review_asked, p.review_unknown,
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
 	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen + `,
@@ -402,7 +405,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.draft, &x.locked, &x.lockReason, &x.BaseBranch, &x.HeadBranch, &x.headSHA, &x.baseSHA,
 		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
-		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require,
+		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
 		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures); err != nil {
 		return pullRow{}, scanErr(err)

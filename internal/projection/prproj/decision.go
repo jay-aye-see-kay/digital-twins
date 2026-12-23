@@ -27,9 +27,9 @@ const (
 // docs/domain-pull-requests.md "Review decision". A push first dismisses the
 // approvals it makes stale; then every pull request's reviewDecision is worked
 // out again from its reviews, its base branch's rule and its reviewers'
-// permissions. It runs for every event, the organisation domain's too,
-// because a reviewer losing write, or an App's installation changing, changes
-// what their review counts for.
+// permissions and teams. It runs for every event, the organisation domain's too,
+// because a reviewer losing write or leaving a team, or an App's installation
+// changing, changes what their review counts for.
 func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	var repo, branch string
 	switch p := ev.Payload.(type) {
@@ -103,28 +103,28 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 	return nil
 }
 
-// writeDecisions recomputes reviewDecision for every pull request (brute
-// force: the twin runs at test scale) by prdomain.Decide, and writes the ones
-// that changed.
-func writeDecisions(ctx context.Context, tx *sql.Tx) error {
-	type row struct {
-		pull, author int64
-		state        string
-		dismissed    bool
-		login        string
-		bot          bool
-		role         string
-		contents     string
-	}
-	// The submitted approvals and change requests, in ID order, with what
-	// their author may do now, which Decide needs. believed: only a reviewer
-	// with write counts (domain-pull-requests.md rules 2 and 4: the sample's
-	// approvals that left it null, and the change request an approval
-	// outvoted). A bot has its App's ID; one uninstalled has no permission row.
-	reviews, err := queryAll(ctx, tx, func(r *sql.Rows) (row, error) {
-		var x row
-		return x, scanErr(r.Scan(&x.pull, &x.author, &x.state, &x.dismissed, &x.login, &x.bot, &x.role, &x.contents))
-	}, `SELECT r.pull_id, r.author_id, r.state, r.dismissed, a.login, a.kind = 'Bot', coalesce(rp.permission, ?), coalesce(ip.level, '')
+// votesOf are the submitted approvals and change requests of every pull
+// request, in ID order, with what their author may do now, which Decide needs.
+// believed: only a reviewer with write counts (domain-pull-requests.md rules 2
+// and 4: the sample's approvals that left it null, and the change request an
+// approval outvoted). A bot has its App's ID; one uninstalled has no permission
+// row.
+func votesOf(ctx context.Context, tx *sql.Tx) (map[int64][]vote, error) {
+	votes := map[int64][]vote{}
+	_, err := queryAll(ctx, tx, func(r *sql.Rows) (struct{}, error) {
+		var (
+			x                     vote
+			pull                  int64
+			state, role, contents string
+			bot                   bool
+		)
+		err := r.Scan(&pull, &x.ID, &state, &x.Dismissed, &x.Seq, &x.Commit, &x.login, &bot, &role, &contents)
+		x.Reviewer, x.State = reviewerKey(x.ID), prdomain.ReviewState(state)
+		x.By = prdomain.VoterOf(x.login, bot, orgdomain.Permission(role), contents)
+		votes[pull] = append(votes[pull], x)
+		return struct{}{}, scanErr(err)
+	}, `SELECT r.pull_id, r.author_id, r.state, r.dismissed, r.submitted_seq, r.commit_sha,
+			a.login, a.kind = 'Bot', coalesce(rp.permission, ?), coalesce(ip.level, '')
 		FROM reviews r
 		JOIN pulls p ON p.id = r.pull_id
 		JOIN repos rs ON rs.id = p.repo_id
@@ -135,36 +135,58 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 		LEFT JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'contents'
 		WHERE r.state IN ('approved', 'changes_requested')
 		ORDER BY r.pull_id, r.id`, string(orgdomain.None))
+	return votes, err
+}
+
+// vote is a prdomain.Vote and its author's login.
+type vote struct {
+	prdomain.Vote
+
+	login string
+}
+
+// reviewerKey tells reviewers and pushers apart (prdomain.Vote.Reviewer,
+// HeadMove.By).
+func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
+
+// writeDecisions recomputes reviewDecision for every pull request (brute
+// force: the twin runs at test scale) by prdomain.Decide, and writes the ones
+// that changed, with whether its base's rule asks for an approval at all and,
+// where it isn't known, what it turns on.
+func writeDecisions(ctx context.Context, tx *sql.Tx) error {
+	votes, err := votesOf(ctx, tx)
 	if err != nil {
 		return err
 	}
-	votes := map[int64][]prdomain.Vote{}
-	for _, r := range reviews {
-		votes[r.pull] = append(votes[r.pull], prdomain.Vote{
-			Reviewer: strconv.FormatInt(r.author, 10), State: prdomain.ReviewState(r.state), Dismissed: r.dismissed,
-			By: prdomain.VoterOf(r.login, r.bot, orgdomain.Permission(r.role), r.contents),
-		})
-	}
-
-	type pullRule struct {
-		id       int64
-		required int
-	}
-	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (pullRule, error) {
-		var x pullRule
-		return x, scanErr(r.Scan(&x.id, &x.required))
-	}, `SELECT p.id, coalesce(bp.approvals, 0) FROM pulls p
+	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (askedPull, error) {
+		var x askedPull
+		return x, scanErr(r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush))
+	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(bp.approvals, 0), coalesce(bp.code_owners, 0), coalesce(bp.last_push, 0)
+		FROM pulls p JOIN repos r ON r.id = p.repo_id
 		LEFT JOIN branch_protection bp ON bp.repo_id = p.repo_id AND bp.branch = p.base_branch ORDER BY p.id`)
 	if err != nil {
 		return err
 	}
+	files := ownersFiles{}
 	for _, p := range pulls {
-		var decision any // nil is GraphQL's null
-		if d := prdomain.Decide(p.required, votes[p.id]); d != "" {
-			decision = d
+		asks, err := p.asks(ctx, tx, files)
+		if err != nil {
+			return err
 		}
-		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ? WHERE id = ? AND review_decision IS NOT ?`,
-			decision, p.id, decision); err != nil {
+		cast := make([]prdomain.Vote, len(votes[p.id]))
+		for i, v := range votes[p.id] {
+			if len(asks.Owned) > 0 {
+				if v.Teams, err = teamsOf(ctx, tx, p.org, key(v.login)); err != nil {
+					return err
+				}
+			}
+			cast[i] = v.Vote
+		}
+		d := prdomain.Decide(asks, cast)
+		// NULL is GraphQL's null.
+		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ?1, review_asked = ?2, review_unknown = ?3 WHERE id = ?4
+			AND (review_decision IS NOT ?1 OR review_asked <> ?2 OR review_unknown <> ?3)`,
+			null(d.Value), b2i(d.Asked), string(d.Unknown), p.id); err != nil {
 			return err
 		}
 	}

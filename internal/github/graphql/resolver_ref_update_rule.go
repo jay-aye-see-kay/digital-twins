@@ -71,17 +71,14 @@ func (u refUpdateRuleResolver) ViewerCanPush(ctx context.Context, obj *model.Ref
 }
 
 // ViewerAllowedToDismissReviews is whether the viewer could dismiss a review of
-// a pull request into the branch: with write, outside an archived repository, and
-// for an App with a token that may write pull requests there. Not implemented
-// under a rule that says who may (card 179), and for an App where its dismissal
-// isn't (reviewwrite.AppDismissalUnder).
+// a pull request into the branch: with write, outside an archived repository,
+// for an App with a token that may write pull requests there, and if the rule
+// lets them (prdomain.MayDismiss). Not implemented where that isn't known (B13,
+// B24), and for an App where its dismissal isn't (reviewwrite.AppDismissal).
 func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error) {
-	repo, _, b, ok, err := u.r.ruleOfRef(ctx, obj.RefID)
+	repo, branch, _, ok, err := u.r.ruleOfRef(ctx, obj.RefID)
 	if err != nil || !ok {
 		return false, err
-	}
-	if b.RestrictDismissals {
-		return false, viewerNI(ctx, "under a rule that restricts who may dismiss reviews")
 	}
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		covers, err := u.r.reader.GrantCovers(ctx, g, repo)
@@ -91,11 +88,22 @@ func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context
 		if repo.Archived || !covers || !pullsWrite.Permits(g.Permissions) {
 			return false, nil
 		}
-		if no := reviewwrite.AppDismissalUnder(g, b.Reviews); no != nil {
+		if no := reviewwrite.AppDismissal(g); no != nil {
 			return false, viewerNI(ctx, "for "+no.What)
 		}
 	}
-	return u.r.writesContents(ctx, repo)
+	if writes, err := u.r.writesContents(ctx, repo); err != nil || !writes {
+		return false, err
+	}
+	by, rule, _, err := u.r.pulls.RuleFor(ctx, viewerOf(ctx), repo, branch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", branch, err)
+	}
+	may, err := prdomain.MayDismiss(by, rule)
+	if err != nil {
+		return false, viewerNI(ctx, "for "+prdomain.ProtectionCase(err))
+	}
+	return may, nil
 }
 
 // writesContents is whether the viewer may write the repository's contents, a

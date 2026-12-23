@@ -54,10 +54,11 @@ const (
 	MergeBaseLocked
 	// MergeRestricted is a base branch whose rule doesn't let the merger push.
 	MergeRestricted
-	// MergeReviewRequired is the base branch's review rule unmet.
+	// MergeReviewRequired is the base branch's review rule unmet: too few
+	// approvals, or none by a code owner or since the last push.
 	MergeReviewRequired
-	// MergeReviewUnmodelled is a review rule that turns on an App's verdict
-	// whose effect isn't known (reviewwrite.UnknownDecision).
+	// MergeReviewUnmodelled is a review rule that turns on something that
+	// isn't known, MergeOutcome.Unknown (reviewwrite.WhyUnknown).
 	MergeReviewUnmodelled
 	// MergeConversationsOpen is a review thread left unresolved where the
 	// base branch's rule asks for them resolved.
@@ -94,6 +95,8 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrBaseLocked, MergeBaseLocked},
 	{prdomain.ErrMergeRestricted, MergeRestricted},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
+	{prdomain.ErrOwnerReview, MergeReviewRequired},
+	{prdomain.ErrLastPushApproval, MergeReviewRequired},
 	{prdomain.ErrReviewUnmodelled, MergeReviewUnmodelled},
 	{prdomain.ErrConversationsOpen, MergeConversationsOpen},
 	{prdomain.ErrChecksRequired, MergeChecksRequired},
@@ -111,6 +114,8 @@ type MergeOutcome struct {
 	// mergePullRequest share, of MergeWithoutWrite, MergeClosed, MergeDraft
 	// and MergeUnsupported.
 	Unsupported *reviewwrite.Unsupported
+	// Unknown is what a MergeReviewUnmodelled turns on.
+	Unknown prdomain.Unknown
 
 	refusal  error                // the domain's
 	method   gitmodel.MergeMethod // asked for
@@ -152,7 +157,7 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if err != nil {
 		return MergeOutcome{}, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
 	}
-	u, err := asyncBypass(ctx, reader, v, p, ask, required)
+	u, err := asyncBypass(ctx, reader, v, p, ask)
 	if err != nil {
 		return MergeOutcome{}, err
 	}
@@ -180,7 +185,11 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 			return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: prdomain.ProtectionCase(err)}}, nil
 		}
 		if result, ok := mergeRefused(err); ok {
-			return MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}, nil
+			out := MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}
+			if result == MergeReviewUnmodelled {
+				out.Unknown = prdomain.UnknownOf(err)
+			}
+			return out, nil
 		}
 	}
 	return MergeOutcome{}, fmt.Errorf("%w: %w", errMergeUnmapped, err)
@@ -231,7 +240,7 @@ func mergeRefused(err error) (MergeResult, bool) {
 // someone the rule lets past it (prdomain.WhoPasses: an admin, or a bypasser of
 // the reviews): the domain lets them past, as pulls/merge does, but whether
 // GitHub's background run does unasked isn't known. nil for any other merge.
-func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged, required int) (*reviewwrite.Unsupported, error) {
+func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
 	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
@@ -249,13 +258,13 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	if rule.Lock && passes(prdomain.BlockLock) {
 		return past("a locked base branch")
 	}
-	if required > 0 && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews) {
+	if p.RequiresReview && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews) {
 		who := "an admin's"
 		if !p.Repository.Permission.AtLeast(orgdomain.Admin) {
 			who = "a bypasser's"
 		}
 		if p.Decision == prdomain.DecisionUnmodelled {
-			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.UnknownDecision}, nil
+			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.WhyUnknown(p.DecisionTurnsOn)}, nil
 		}
 		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
 	}

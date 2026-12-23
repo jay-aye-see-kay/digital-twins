@@ -278,7 +278,7 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 		}
 	}
 	tip := commits[len(commits)-1].SHA
-	if err := setBranch(ctx, tx, pr.repoID, pr.base, tip); err != nil {
+	if err := moveBranch(ctx, tx, ev, pr.repoID, pr.base, tip); err != nil {
 		return err
 	}
 	if err := fetchForkHeads(ctx, tx, pr.repoID, pr.base); err != nil {

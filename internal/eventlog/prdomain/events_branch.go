@@ -130,6 +130,8 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 	tip, _ := g.Tip(p.Branch)
 	g.DeleteBranch(p.Branch)
 	g.SetBranch(p.NewName, tip.SHA)
+	rs.movers[p.NewName] = rs.movers[p.Branch]
+	delete(rs.movers, p.Branch)
 	d.org.BranchRenamed(p.Repo, p.Branch, p.NewName)
 	if rule := rs.ruleFor(p.Branch); rule != nil {
 		rule.pattern = p.NewName // the one that names it: no branch is called a wildcard
@@ -165,7 +167,7 @@ func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {
 	g := d.git(rs)
 	g.Add(c)
 	g.SetBranch(p.Base, c.SHA)
-	d.moveHead(p.Repo, p.Base)
+	d.moveHead(ev, p.Repo, p.Base)
 }
 
 // planBranchMerge is the merge commit a merge makes, for check and apply.

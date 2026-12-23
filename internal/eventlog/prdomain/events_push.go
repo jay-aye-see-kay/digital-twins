@@ -99,9 +99,9 @@ func (p CommitsPushed) checkPushed(d *Domain, ev eventlog.Event, a access) error
 }
 
 // applyPushed is the verbatim form's apply.
-func (p CommitsPushed) applyPushed(d *Domain) {
+func (p CommitsPushed) applyPushed(d *Domain, ev eventlog.Event) {
 	store := d.git(d.state(p.Repo))
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetBranch(p.Branch, p.SHA)
-	d.moveHead(p.Repo, p.Branch)
+	d.moveHead(ev, p.Repo, p.Branch)
 }

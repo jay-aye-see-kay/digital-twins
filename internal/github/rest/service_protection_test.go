@@ -330,27 +330,11 @@ func TestProtectionEvents(t *testing.T) {
 	}
 }
 
-// TestProtectionUnbuilt: a setting the domain refuses is a 501 that names
-// it, and leaves the rule as it was. Off or null, it is fine.
-func TestProtectionUnbuilt(t *testing.T) {
+// TestProtectionOff: every setting off or null is a rule with nothing on.
+func TestProtectionOff(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main := protectionPath("acme/api", "main")
-	before := f.get(world.Owner, main).Raw
-	for _, c := range []struct{ body, names string }{
-		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"require_code_owner_reviews":true,"require_last_push_approval":true}`, 1), "reviews.code_owners, reviews.last_push"},
-		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"dismissal_restrictions":{"users":["bob"]}}`, 1), prdomain.ListDismissers},
-	} {
-		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, main, c.body) })
-		wantStatus(t, r, http.StatusNotImplemented, unimplemented+"branch protection: "+c.names)
-	}
-	twintest.WantNothingAppended(t, f.tw, func() {
-		wantStatus(t, f.send(http.MethodPatch, world.Owner, main+reviewsPart, `{"require_code_owner_reviews":true}`), http.StatusNotImplemented, unimplemented+"branch protection: reviews.code_owners")
-	})
-	if after := f.get(world.Owner, main).Raw; after != before {
-		t.Errorf("the rule changed: %s, was %s", after, before)
-	}
 	off := putWith(`"required_linear_history":false,"allow_force_pushes":null,"allow_deletions":false,"block_creations":null,"required_conversation_resolution":false,"lock_branch":null,"allow_fork_syncing":false`)
 	wantStatus(t, f.send(http.MethodPut, world.Owner, main, off), http.StatusOK, "")
 }

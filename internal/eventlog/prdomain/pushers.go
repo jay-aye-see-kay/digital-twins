@@ -23,8 +23,9 @@ var ErrMergeRestricted = errors.New("the merger may not push to the base branch"
 // (Wikimedia's T282449).
 const MsgRestricted = "You're not authorized to push to this branch."
 
-// MaxPushers is how many users, teams and Apps in all may be let push (GitHub's
-// description). What it answers to more isn't documented (B31).
+// MaxPushers is how many users, teams and Apps in all may be let push, or
+// dismiss reviews (GitHub's description). What it answers to more isn't
+// documented (B31).
 const MaxPushers = 100
 
 // restricts says the rule says who may push. Who is in listed.
@@ -33,15 +34,17 @@ func (r *protection) restricts() bool {
 	return on
 }
 
-// checkPushers refuses by name a list of who may push that GitHub wouldn't
+// checkWriters refuses by name a list of who may push that GitHub wouldn't
 // take: too long, or naming someone new who can't write to the repository. Only
 // "users, teams, or installed GitHub Apps with write access" can be let push
 // ("About protected branches"), and what GitHub answers to another, or whether
 // it leaves them out, isn't documented (B31). Someone listed who has lost write
-// since stays (inferred), and still can't push. ids are who's, in its order.
-func (d *Domain) checkPushers(info orgdomain.RepoInfo, who ActorList, ids, had actorIDs) error {
+// since stays (inferred), and still can't push. The list of who may dismiss
+// reviews is held to the same, as dismissing one takes write: the description
+// says nothing of someone without it (B52). ids are who's, in its order.
+func (d *Domain) checkWriters(info orgdomain.RepoInfo, list string, who ActorList, ids, had actorIDs) error {
 	if n := len(who.Users) + len(who.Teams) + len(who.Apps); n > MaxPushers {
-		return unmodelledRule("%s naming %d users, teams and Apps (GitHub allows %d)", ListPushers, n, MaxPushers)
+		return unmodelledRule("%s naming %d users, teams and Apps (GitHub allows %d)", list, n, MaxPushers)
 	}
 	for _, l := range []struct {
 		kind     string
@@ -63,7 +66,7 @@ func (d *Domain) checkPushers(info orgdomain.RepoInfo, who ActorList, ids, had a
 	} {
 		for i, name := range l.names {
 			if !slices.Contains(l.had, l.ids[i]) && !l.writes(name) {
-				return unmodelledRule("%s naming %s %q, who can't write to %s", ListPushers, l.kind, name, info.FullName)
+				return unmodelledRule("%s naming %s %q, who can't write to %s", list, l.kind, name, info.FullName)
 			}
 		}
 	}

@@ -3,9 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,9 +21,15 @@ var (
 	ErrMergeConflicts = errors.New("the pull request has merge conflicts")
 	// ErrReviewRequired means the base branch's review rule isn't met.
 	ErrReviewRequired = errors.New("the review rule is not met")
-	// ErrReviewUnmodelled means whether the review rule is met turns on an
-	// App's verdict whose effect isn't known (DecisionUnmodelled): the twin's
-	// refusal, not GitHub's, so MergeRefusal has no answer for it.
+	// ErrOwnerReview means an owned file has no approval from an owner of it,
+	// and ErrLastPushApproval that nobody but the last pusher has approved
+	// since the last push (believed, card 179).
+	ErrOwnerReview      = errors.New("no code owner has approved")
+	ErrLastPushApproval = errors.New("nobody else has approved since the last push")
+	// ErrReviewUnmodelled means whether the review rule is met turns on
+	// something that isn't known (DecisionUnmodelled), an Unknown, which
+	// follows it: the twin's refusal, not GitHub's, so MergeRefusal has no
+	// answer for it.
 	ErrReviewUnmodelled = errors.New("whether the review rule is met isn't modelled")
 	// ErrHeadModified means the head isn't the SHA the merger expected.
 	ErrHeadModified = errors.New("the head branch was modified")
@@ -242,6 +246,10 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
 	case errors.Is(err, ErrReviewRequired):
 		return http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.", true
+	case errors.Is(err, ErrOwnerReview): // believed (card 179), as the next
+		return http.StatusMethodNotAllowed, fmt.Sprintf(msgOwnerReview, caseOf(err, ErrOwnerReview)), true
+	case errors.Is(err, ErrLastPushApproval):
+		return http.StatusMethodNotAllowed, MsgLastPush, true
 	case errors.Is(err, ErrConversationsOpen): // believed
 		return http.StatusMethodNotAllowed, MsgConversationsOpen, true
 	case errors.Is(err, ErrChecksRequired): // believed (card 145, C7)
@@ -254,6 +262,16 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 	}
 	return 0, "", false
 }
+
+const (
+	// msgOwnerReview is what a merge without a code owner's approval is told,
+	// with who the file's owners are (W: no capture and no document).
+	msgOwnerReview = "Waiting on code owner review from %s."
+	// MsgLastPush is what one without an approval of the last push is told: a
+	// third party quotes the pull request's page saying it
+	// (https://github.com/orgs/community/discussions/77578).
+	MsgLastPush = "New changes require approval from someone other than the last pusher."
+)
 
 // MsgNotRebaseable is GitHub's message for a rebase merge it can't make,
 // REST's 405 and GraphQL's error (believed, not captured).
@@ -317,56 +335,20 @@ func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
 }
 
 // reviewGate refuses a merge into a branch whose review rule isn't met: a
-// standing change request, or fewer approvals than it requires, counted as
-// reviewDecision counts them (decision), unless the merger gets past it
-// (held; captured: an admin squash-merged with no approval, enforce_admins
-// false). The author doesn't (captured: refused alike). believed: a standing
-// change request refuses with the same answer as a missing approval. Where the
-// decision turns on an App's verdict whose effect isn't known, so does the
-// merge.
+// standing change request, fewer approvals than it requires, or an approval
+// missing from a code owner or since the last push, counted as reviewDecision
+// counts them (decision), unless the merger gets past it (held; captured: an
+// admin squash-merged with no approval, enforce_admins false). The author
+// doesn't (captured: refused alike). believed: a standing change request
+// refuses with the same answer as a missing approval. Where the decision turns
+// on something that isn't known, so does the merge.
 func (d *Domain) reviewGate(ev eventlog.Event, a access, pr *pull, repo string) error {
-	required := a.rs.reviewRule(pr.base).Approvals
-	if required == 0 {
-		return nil
-	}
 	decision := d.decision(a.rs, pr, repo)
-	refusal := fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, required)
-	switch decision {
-	case DecisionApproved:
+	if !decision.Asked || decision.Value == DecisionApproved {
 		return nil
-	case DecisionUnmodelled:
-		refusal = fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrReviewUnmodelled, pr.number)
 	}
-	return d.held(ev, a, pr.base, BlockReviews, refusal)
-}
-
-// The values of reviewDecision, GraphQL's PullRequestReviewDecision, with ""
-// for its null, and two that are never served: the decision turns on an App's
-// verdict whose effect isn't known (Decide). With DecisionUnmodelled so does
-// whether a review rule is met; with DecisionUnmodelledUnmet it isn't met
-// either way.
-const (
-	DecisionApproved         = "APPROVED"
-	DecisionChangesRequested = "CHANGES_REQUESTED"
-	DecisionReviewRequired   = "REVIEW_REQUIRED"
-	DecisionUnmodelled       = "UNMODELLED"
-	DecisionUnmodelledUnmet  = "UNMODELLED_UNMET"
-)
-
-// decision is the pull request's reviewDecision from the index, by Decide,
-// as the projection's reviews system computes it from its tables. The merge
-// gate reads it here because a command can't read the projection; a test
-// checks the two agree after every event.
-func (d *Domain) decision(rs *repoState, pr *pull, repo string) string {
-	var votes []Vote
-	for _, id := range slices.Sorted(maps.Keys(pr.reviews)) {
-		r := pr.reviews[id]
-		if r.pending {
-			continue
-		}
-		votes = append(votes, Vote{Reviewer: fold(r.author), State: r.state, Dismissed: r.dismissed, By: d.voter(r.author, repo)})
-	}
-	return Decide(rs.reviewRule(pr.base).Approvals, votes)
+	owner, _, _ := orgdomain.SplitRepo(a.rs.fullName)
+	return d.held(ev, a, pr.base, decision.Unmet, fmt.Errorf("%w: %w", eventlog.ErrNotAllowed, decision.refusal(pr, owner)))
 }
 
 // voter is what a reviewer may do on the repository now, by any installation
@@ -376,16 +358,6 @@ func (d *Domain) voter(login, repo string) Voter {
 	perm, _ := d.org.Permission(login, repo)
 	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, permContents)
 	return VoterOf(login, d.org.IsBot(login), perm, contents)
-}
-
-// Vote is a submitted review as reviewDecision counts it: who wrote it (any
-// key that tells reviewers apart) and what they may do now, its state and
-// whether it is dismissed.
-type Vote struct {
-	Reviewer  string
-	State     ReviewState
-	Dismissed bool
-	By        Voter
 }
 
 // Voter is what a reviewer may do on the repository, as far as it decides
@@ -443,88 +415,6 @@ func (v Voter) Counts(state ReviewState, required int) (counts, known bool) {
 	case VoterUnclearBot:
 	}
 	return false, false
-}
-
-// Decide is reviewDecision (docs/domain-pull-requests.md "Review decision"),
-// the one rule the domain's merge gate and the projection's reviews system
-// both use. reviews are the submitted reviews, in ID
-// order, which is submission order (a reviewer has one pending review and
-// can't review beside it, ReviewSubmitted); required is the number of
-// approvals the base branch's rule requires, 0 for no rule.
-//
-// Rule 1: each reviewer's latest approval or change request, dismissed or
-// not, is their vote; a comment never replaces one, and a dismissed one is no
-// vote (rule 3). A standing change request wins (rule 2); under a rule,
-// enough approvals approve and fewer leave it REVIEW_REQUIRED (rules 4 and
-// 5); without one it is "" (GraphQL's null) until someone gives a verdict,
-// then the verdict (rule 4). It is worked out whatever the pull request's
-// state, so it persists after close and merge (rule 8) and a rule change
-// applies at once (rule 9). believed: a rule requiring no approvals behaves
-// as no rule.
-//
-// Whose verdict counts is Voter.Counts. Where that isn't known, the decision
-// is DecisionUnmodelled, or DecisionUnmodelledUnmet, if it depends on it. A
-// change request always wins and approvals only add up, so it is enough to
-// count none of those verdicts, only the approvals, and only the change
-// requests.
-func Decide(required int, reviews []Vote) string {
-	latest := map[string]Vote{}
-	for _, v := range reviews {
-		if v.State == Approved || v.State == ChangesRequested {
-			latest[v.Reviewer] = v
-		}
-	}
-	var sure, unsure tally
-	for _, v := range latest {
-		counts, known := v.By.Counts(v.State, required)
-		switch {
-		case v.Dismissed:
-		case !known:
-			unsure.add(v.State)
-		case counts:
-			sure.add(v.State)
-		}
-	}
-	// The most approvals and the fewest change requests, and the reverse.
-	most := decide(required, sure.approvals+unsure.approvals, sure.changes)
-	least := decide(required, sure.approvals, sure.changes || unsure.changes)
-	none := decide(required, sure.approvals, sure.changes)
-	switch {
-	case most == none && least == none:
-		return none
-	case most == DecisionApproved:
-		return DecisionUnmodelled
-	}
-	return DecisionUnmodelledUnmet
-}
-
-// tally is what some reviewers' votes add up to.
-type tally struct {
-	approvals int
-	changes   bool
-}
-
-func (t *tally) add(state ReviewState) {
-	if state == Approved {
-		t.approvals++
-	} else {
-		t.changes = true
-	}
-}
-
-// decide is Decide once the votes are counted.
-func decide(required, approvals int, changes bool) string {
-	switch {
-	case changes:
-		return DecisionChangesRequested
-	case required > 0 && approvals >= required:
-		return DecisionApproved
-	case required > 0:
-		return DecisionReviewRequired
-	case approvals > 0:
-		return DecisionApproved
-	}
-	return ""
 }
 
 // planMerge plans the commits a merge makes, for check and apply alike.
@@ -799,5 +689,5 @@ func (p PRMerged) apply(d *Domain, ev eventlog.Event) {
 	}
 	g.SetBranch(pr.base, commits[len(commits)-1].SHA)
 	pr.state = Merged
-	d.moveHead(p.Repo, pr.base) // the base may be another pull request's head
+	d.moveHead(ev, p.Repo, pr.base) // the base may be another pull request's head
 }

@@ -213,8 +213,7 @@ func (g *reviewGate) seesAPush() {
 // passes, and main's rule still refuses.
 //
 // Then gate fails its check too, so that whoever looks at the checks sees why,
-// and bob dismisses the approval: under a review rule the twin lets no App do
-// it, as what GitHub allows isn't known.
+// and bob dismisses the approval.
 func (g *reviewGate) blocksTheNewHead() {
 	g.startRun()
 	diff := g.diff()
@@ -756,7 +755,8 @@ func Price(n, each int) int {
 // every API that has it. Nothing is appended. Most are the twin's own "not
 // implemented", as what GitHub does isn't known (docs/app-writers.md#refusals);
 // the rest are GitHub's refusals of a grant the App hasn't. main has the
-// gate's rule, and gate and mender have both approved.
+// gate's rule, with bob let dismiss reviews, and gate and mender have both
+// approved.
 func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was appended
 	t.Parallel()
 	w := newRefusalWorld(t)
@@ -813,6 +813,10 @@ func newRefusalWorld(t *testing.T) *refusalWorld {
 			return w.rest.review(t, f, token, world.RepoShop, 1, approve, "")
 		})
 		return reviewID(t, f, token, review.NodeID)
+	}
+	// bob alone, beside an admin, dismisses reviews.
+	if r := f.do(http.MethodPatch, shopProtection+"/required_pull_request_reviews", world.Token(world.Owner), `{"dismissal_restrictions":{"users":["bob"]}}`); r.status != http.StatusOK {
+		t.Fatalf("restricting dismissals: %d %s", r.status, r.body)
 	}
 	w.gates, w.menders = approves(world.Gate, w.gate), approves(world.Mender, w.mender)
 	w.run = shopCheck(f, w.gate, shopHead(t, f), "gate").ID
@@ -894,7 +898,7 @@ func (w *refusalWorld) reviewRefusals() []refusedCase {
 			return a
 		})},
 		{"a-dismissal-without-contents", kindUnsupported, needsContents, dismiss(w.gate, w.gates)},
-		{"a-dismissal-under-a-review-rule", kindUnsupported, underRule, dismiss(w.mender, w.menders)},
+		{"a-dismissal-the-rule-doesnt-let", kindUnsupported, notLet, dismiss(w.mender, w.menders)},
 	}
 }
 

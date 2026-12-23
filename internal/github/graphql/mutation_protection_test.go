@@ -83,6 +83,14 @@ func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
 			review + `, bypassPullRequestActorIds: ` + idList(f.platform, f.bob, f.ci, f.alice),
 			reviews(prdomain.ReviewRule{Approvals: 2, Bypassers: &everyone}),
 		},
+		// Card 179's.
+		{review + `, requiresCodeOwnerReviews: true`, reviews(prdomain.ReviewRule{Approvals: 2, CodeOwners: true})},
+		{review + `, requireLastPushApproval: true`, reviews(prdomain.ReviewRule{Approvals: 2, LastPush: true})},
+		{review + `, restrictsReviewDismissals: true`, reviews(prdomain.ReviewRule{Approvals: 2, Dismissers: &prdomain.ActorList{}})},
+		{
+			review + `, restrictsReviewDismissals: true, reviewDismissalActorIds: ` + idList(f.bob, f.engineering, f.alice),
+			reviews(prdomain.ReviewRule{Approvals: 2, Dismissers: &prdomain.ActorList{Users: []string{"bob", "alice"}, Teams: []string{"engineering"}}}),
+		},
 		{`bypassForcePushActorIds: ` + idList(f.ci, f.bob, f.alice, f.platform), prdomain.ProtectionRule{ForcePushers: &everyone}},
 		// Who may push (card 175). blocksCreations is what a restriction has: it
 		// goes without one (TestBlocksCreationsReverts).
@@ -264,10 +272,7 @@ func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
 	const reviewed = `requiresApprovingReviews: true, requiredApprovingReviewCount: 1`
 	missing := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'" }
 	for _, tc := range []struct{ input, typ, message string }{
-		// Settings the twin doesn't enforce (card 179), and deployments.
-		{reviewed + `, requiresCodeOwnerReviews: true`, typeNotImplemented, ": branch protection: reviews.code_owners"},
-		{reviewed + `, requireLastPushApproval: true`, typeNotImplemented, ": branch protection: reviews.last_push"},
-		{reviewed + `, restrictsReviewDismissals: true`, typeNotImplemented, ": branch protection: reviews.dismissers"},
+		// Deployments, which aren't modelled.
 		{`requiresDeployments: true`, typeNotImplemented, " with requiresDeployments"},
 		{`requiredDeploymentEnvironments: ["production"]`, typeNotImplemented, " with requiresDeployments"},
 		// Asked of a part that is off.
@@ -297,6 +302,8 @@ func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
 		{`restrictsPushes: true, pushActorIds: ` + idList(security), typeNotImplemented, `: branch protection: pushers naming team "security"`},
 		{`restrictsPushes: true, pushActorIds: ` + idList(f.ci), typeNotImplemented, `: branch protection: pushers naming App "acme-ci"`},
 		{`restrictsPushes: true, pushActorIds: ` + idList(nobody), typeNotFound, missing(nobody)},
+		{reviewed + `, restrictsReviewDismissals: true, reviewDismissalActorIds: ` + idList(security), typeNotImplemented, `: branch protection: reviews.dismissers naming team "security"`},
+		{reviewed + `, restrictsReviewDismissals: true, reviewDismissalActorIds: ` + idList(nobody), typeNotFound, missing(nobody)},
 		{`bypassForcePushActorIds: ` + idList(movers), typeNotImplemented, " naming a team of another organisation"},
 		// Nobody there, or nobody the viewer sees.
 		{`bypassForcePushActorIds: ` + idList(nobody), typeNotFound, missing(nobody)},
