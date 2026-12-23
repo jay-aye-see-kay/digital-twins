@@ -224,3 +224,66 @@ func TestCheckRegistryRules(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckGitRules: each rule of git's requests, what is refused of one, and
+// that neither it nor an API rule matches the other's requests.
+func TestCheckGitRules(t *testing.T) {
+	t.Parallel()
+	d, none := faultdomain.New(), int64(0)
+	every := &faultdomain.GitMatch{}
+	pack := &faultdomain.GitMatch{Repo: "acme/api", Request: faultdomain.GitUploadPack}
+	for _, r := range []faultdomain.Rule{
+		{Git: every, Effect: faultdomain.BadGateway},
+		{Git: pack, Effect: faultdomain.ServiceUnavailable, After: 2},
+		{Git: pack, Effect: faultdomain.Timeout, Status: http.StatusGatewayTimeout},
+		{Git: &faultdomain.GitMatch{Repo: "acme/*"}, Effect: faultdomain.CutOff, Bytes: &none},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+			t.Errorf("%s: %v", r.Effect, err)
+		}
+	}
+	for name, r := range map[string]faultdomain.Rule{
+		"git and path":             {Git: every, Path: "/**", Effect: faultdomain.BadGateway},
+		"git and a registry":       {Git: every, Registry: faultdomain.RegistryNPM, Effect: faultdomain.BadGateway},
+		"git and a webhook":        {Git: every, Webhook: &faultdomain.WebhookMatch{}, Effect: faultdomain.Drop},
+		"a method":                 {Git: every, Method: http.MethodGet, Effect: faultdomain.BadGateway},
+		"an effect of the API's":   {Git: every, Effect: faultdomain.SecondaryRateLimit},
+		"an effect of a registry":  {Git: every, Effect: faultdomain.TooManyRequests},
+		"cut off with no bytes":    {Git: every, Effect: faultdomain.CutOff},
+		"cut off with a status":    {Git: every, Effect: faultdomain.CutOff, Bytes: &none, Status: 502},
+		"a status not its own":     {Git: every, Effect: faultdomain.Timeout, Status: 500},
+		"a repo with no owner":     {Git: &faultdomain.GitMatch{Repo: "api"}, Effect: faultdomain.BadGateway},
+		"a repo with a path":       {Git: &faultdomain.GitMatch{Repo: "acme/api/info"}, Effect: faultdomain.BadGateway},
+		"a repo of **":             {Git: &faultdomain.GitMatch{Repo: "acme/**"}, Effect: faultdomain.BadGateway},
+		"a repo with its .git":     {Git: &faultdomain.GitMatch{Repo: "acme/api.git"}, Effect: faultdomain.BadGateway},
+		"a request there isn't":    {Git: &faultdomain.GitMatch{Request: "HEAD"}, Effect: faultdomain.BadGateway},
+		"the API on info/refs":     {Path: "/acme/api.git/info/refs", Effect: faultdomain.BadGateway},
+		"the API on a pack":        {Path: "/{owner}/{repo}/git-upload-pack", Effect: faultdomain.BadGateway},
+		"the API on a push's pack": {Path: "/acme/api/git-receive-pack", Effect: faultdomain.BadGateway},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	req := func(repo string, request faultdomain.GitRequest) faultdomain.Request {
+		return faultdomain.Request{Path: "/" + repo + ".git/" + string(request), Git: &faultdomain.GitMatch{Repo: repo, Request: request}}
+	}
+	for _, tc := range []struct {
+		rule faultdomain.Rule
+		req  faultdomain.Request
+		want bool
+	}{
+		{faultdomain.Rule{Git: every}, req("acme/api", faultdomain.GitInfoRefs), true},
+		{faultdomain.Rule{Git: pack}, req("Acme/API", faultdomain.GitUploadPack), true},
+		{faultdomain.Rule{Git: pack}, req("acme/api", faultdomain.GitReceivePack), false},
+		{faultdomain.Rule{Git: pack}, req("acme/web", faultdomain.GitUploadPack), false},
+		{faultdomain.Rule{Git: &faultdomain.GitMatch{Repo: "acme/*"}}, req("acme/web", faultdomain.GitUploadPack), true},
+		{faultdomain.Rule{Git: &faultdomain.GitMatch{Repo: "{owner}/web"}}, req("acme/api", faultdomain.GitUploadPack), false},
+		{faultdomain.Rule{Git: every}, faultdomain.Request{Path: "/repos/acme/api"}, false},
+		{faultdomain.Rule{Path: "/**"}, req("acme/api", faultdomain.GitInfoRefs), false},
+	} {
+		if got := tc.rule.Matches(tc.req); got != tc.want {
+			t.Errorf("%+v matches %+v: %v, want %v", tc.rule, tc.req, got, tc.want)
+		}
+	}
+}

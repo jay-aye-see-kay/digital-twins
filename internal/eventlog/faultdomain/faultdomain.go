@@ -1,6 +1,6 @@
 // Package faultdomain is the event-log domain of scripted faults: the harness's
-// rules for when the twin answers a request, the API's or a package registry's,
-// with one of GitHub's failures instead of the real answer, and for when a
+// rules for when the twin answers a request, the API's, git's or a package
+// registry's, with one of GitHub's failures instead of the real answer, and for when a
 // webhook delivery goes wrong. Its events are the twin's own, not GitHub's, so only the harness
 // ("twin") causes them.
 //
@@ -61,13 +61,13 @@ const (
 	ServiceUnavailable Effect = "service_unavailable"
 )
 
-// Effects on a registry's request alone. BadGateway and ServiceUnavailable are a
-// registry's too.
+// Effects on what isn't the API. BadGateway and ServiceUnavailable are a
+// registry's and git's too, and Timeout is git's.
 const (
 	// TooManyRequests is a registry's rate limit: 429 with Retry-After.
 	TooManyRequests Effect = "too_many_requests"
-	// CutOff closes the connection after Rule.Bytes of the request's body, or
-	// of the answer's.
+	// CutOff closes the connection after Rule.Bytes of the answer's body, or, to
+	// a registry, of the request's if it has one.
 	CutOff Effect = "cut_off"
 )
 
@@ -105,6 +105,10 @@ func apiEffects() []Effect {
 
 func registryEffects() []Effect {
 	return []Effect{TooManyRequests, BadGateway, ServiceUnavailable, CutOff}
+}
+
+func gitEffects() []Effect {
+	return []Effect{Timeout, BadGateway, ServiceUnavailable, CutOff}
 }
 
 func webhookEffects() []Effect {
@@ -153,7 +157,8 @@ const (
 // Rule says which calls a fault answers, and with what.
 //
 // It matches a call by Path (with an optional Method) or by Operation, a
-// GraphQL operation name, or it matches webhook deliveries, by Webhook. Of the
+// GraphQL operation name, or it matches git's requests, by Git, or webhook
+// deliveries, by Webhook. Of the
 // calls it matches, counted from when the rule became visible, the first After
 // pass through, and the next Times are faulted (every one after, if Times is
 // unset). So the nth call is {after: n-1, times: 1}, the next N calls
@@ -176,6 +181,9 @@ type Rule struct {
 	// Operation is a GraphQL operation name (POST /graphql only), matched
 	// exactly, as GraphQL names are case-sensitive.
 	Operation string `json:"operation,omitempty"`
+	// Git matches git's requests (clones, fetches and pushes), and none of the
+	// API's.
+	Git *GitMatch `json:"git,omitempty"`
 	// Webhook matches webhook deliveries, and no call.
 	Webhook *WebhookMatch `json:"webhook,omitempty"`
 	After   int           `json:"after,omitempty"`
@@ -196,6 +204,32 @@ type Rule struct {
 	// Bytes is how much of a body passes before a CutOff, which needs it.
 	Bytes *int64 `json:"bytes,omitempty"`
 }
+
+// GitMatch is which of git's requests a rule matches: every one, but for what it
+// names.
+type GitMatch struct {
+	// Repo is "owner/name" as the client's URL spells it, ignoring case and
+	// without ".git". Either half may be "*" or "{name}", for any.
+	Repo string `json:"repo,omitempty"`
+	// Request is which request of git's protocol.
+	Request GitRequest `json:"request,omitempty"`
+}
+
+// GitRequest is a request of git's smart HTTP protocol, named as its path ends.
+type GitRequest string
+
+// Git's requests.
+const (
+	// GitInfoRefs begins every clone, fetch and push.
+	GitInfoRefs GitRequest = "info/refs"
+	// GitUploadPack is a clone's or a fetch's: in protocol v2 one lists the refs,
+	// and the next sends the pack.
+	GitUploadPack GitRequest = "git-upload-pack"
+	// GitReceivePack is a push's.
+	GitReceivePack GitRequest = "git-receive-pack"
+)
+
+func gitRequests() []GitRequest { return []GitRequest{GitInfoRefs, GitUploadPack, GitReceivePack} }
 
 // WebhookMatch is which webhook deliveries a rule matches: every one, but for
 // what it names.
@@ -265,31 +299,38 @@ func methods() []string {
 	}
 }
 
+// effects are those the rule may have, and what they are effects on.
+func (r Rule) effects() (effects []Effect, of string) {
+	switch {
+	case r.Webhook != nil:
+		return webhookEffects(), "a webhook delivery"
+	case r.Registry != "":
+		return registryEffects(), "a registry's request"
+	case r.Git != nil:
+		return gitEffects(), "a git request"
+	}
+	return apiEffects(), "an API call"
+}
+
 // Validate reports what is wrong with the rule, wrapping eventlog.ErrInvalid.
 func (r Rule) Validate() error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("%w: fault rule: %s", eventlog.ErrInvalid, fmt.Sprintf(format, args...))
 	}
 	given := 0
-	for _, is := range []bool{r.Path != "", r.Operation != "", r.Webhook != nil} {
+	for _, is := range []bool{r.Path != "", r.Operation != "", r.Git != nil, r.Webhook != nil} {
 		if is {
 			given++
 		}
 	}
-	effects, of := apiEffects(), "an API call"
-	switch {
-	case r.Webhook != nil:
-		effects, of = webhookEffects(), "a webhook delivery"
-	case r.Registry != "":
-		effects, of = registryEffects(), "a registry's request"
-	}
+	effects, of := r.effects()
 	switch {
 	case r.Registry != "" && r.Registry != RegistryContainer && r.Registry != RegistryNPM:
 		return bad("registry %q is not one of %s and %s", r.Registry, RegistryContainer, RegistryNPM)
 	case r.Registry != "" && (r.Path == "" || given != 1):
 		return bad("a registry's requests are matched by path alone")
 	case given != 1:
-		return bad("give exactly one of path, operation and webhook")
+		return bad("give exactly one of path, operation, git and webhook")
 	case !slices.Contains(effects, r.Effect):
 		return bad("effect %q is not one of those on %s: %v", r.Effect, of, effects)
 	case r.After < 0:
@@ -306,6 +347,12 @@ func (r Rule) Validate() error {
 		return bad("bytes is a cut_off's")
 	case r.Webhook != nil:
 		return r.validateWebhook(bad)
+	case r.Git != nil:
+		if err := r.validateGit(bad); err != nil {
+			return err
+		}
+	case r.Registry == "" && isGitPath(r.Path):
+		return bad("path %q is git's, not the API's: give git, such as {\"repo\": \"acme/api\", \"request\": \"info/refs\"}", r.Path)
 	}
 	return r.validateCall(bad)
 }
@@ -325,7 +372,37 @@ func (r Rule) validateWebhook(bad func(format string, args ...any) error) error 
 	return nil
 }
 
-// validateCall checks what is the rule of an API call's alone.
+// validateGit checks what is a git rule's alone. A repository that there isn't
+// refused: the rule then matches nothing, which its count shows.
+func (r Rule) validateGit(bad func(format string, args ...any) error) error {
+	owner, name, _ := strings.Cut(r.Git.Repo, "/")
+	switch {
+	case r.Git.Repo != "" && (owner == "" || name == "" || strings.Contains(name, "/") || owner == "**" || name == "**"):
+		return bad("git repo %q is not owner/name", r.Git.Repo)
+	case strings.HasSuffix(name, ".git"):
+		return bad("git repo %q is matched without its .git", r.Git.Repo)
+	case r.Git.Request != "" && !slices.Contains(gitRequests(), r.Git.Request):
+		return bad("git request %q is not one of %v", r.Git.Request, gitRequests())
+	case r.Method != "":
+		return bad("method is for API calls and registries: git's request says it")
+	}
+	return nil
+}
+
+// isGitPath reports whether a pattern names one of git's endpoints, which no
+// call to the API reaches (gitserve.Match).
+func isGitPath(path string) bool {
+	segs := segments(path)
+	switch len(segs) {
+	case 3:
+		return segs[2] == string(GitUploadPack) || segs[2] == string(GitReceivePack)
+	case 4:
+		return segs[2]+"/"+segs[3] == string(GitInfoRefs)
+	}
+	return false
+}
+
+// validateCall checks what is the rule of a call's alone, whoever answers it.
 func (r Rule) validateCall(bad func(format string, args ...any) error) error {
 	statuses := r.Effect.statuses()
 	switch {
@@ -396,6 +473,8 @@ type Request struct {
 	// Operation is the GraphQL operation's name, or empty (REST, an
 	// anonymous operation, or a query that doesn't parse).
 	Operation string
+	// Git is set for a git request, which is matched by it alone.
+	Git *GitMatch
 }
 
 // GraphQLPath is where GraphQL is served.
@@ -403,8 +482,12 @@ const GraphQLPath = "/graphql"
 
 // Matches reports whether the rule matches the call.
 func (r Rule) Matches(q Request) bool {
-	if r.Webhook != nil || r.Registry != q.Registry {
+	if r.Webhook != nil || r.Registry != q.Registry || (r.Git == nil) != (q.Git == nil) {
 		return false
+	}
+	if r.Git != nil {
+		return (r.Git.Request == "" || r.Git.Request == q.Git.Request) &&
+			(r.Git.Repo == "" || matchPath(segments(r.Git.Repo), segments(q.Git.Repo)))
 	}
 	if r.Method != "" && r.Method != q.Method {
 		return false

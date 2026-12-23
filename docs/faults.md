@@ -32,6 +32,7 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | `path` | A pattern of the request's path, query string ignored. A segment `*` or `{name}` matches one segment, a final `**` any number (none included); other segments match their own text, ignoring case. A trailing slash is ignored. `/graphql` matches every GraphQL call |
 | `method` | An upper-case HTTP method, or left out for any |
 | `registry` | `container` or `npm`: requests to that [package registry](#registries) instead of the API, by `path`, with effects of their own |
+| `git` | [Git's requests](#git) instead of the API's, by repository, with effects of their own |
 | `webhook` | Webhook deliveries instead of calls, with effects of their own: [webhooks](webhooks.md#faults-and-disorder) |
 | `operation` | A GraphQL operation name instead of `path`: the request's `operationName`, or the name of the document's only operation. Exact (GraphQL names are case-sensitive). Anonymous operations and documents that don't parse have no name |
 | `after` | Matching calls to let through first (default 0) |
@@ -102,6 +103,44 @@ The third blob downloaded stops after 1,000 bytes, and the next try is whole.
 - **`path` is matched decoded**, so npm's `/@acme%2fweb` is two segments, `/@acme/web`. A name with slashes is written out, as `**` is only ever last.
 - The rule is matched holding the twin and before the caller is known, as for the API. What it does then, it does without holding the twin.
 
+## Git
+
+A rule with `git` matches the requests of clones, fetches and pushes, and none of the API's.
+
+```sh
+curl localhost:8080/_twin/faults -d '{
+  "git": {"repo": "acme/api", "request": "git-upload-pack"},
+  "after": 1, "times": 1, "effect": "cut_off", "bytes": 2000
+}'
+```
+
+The next clone of `acme/api` stops after 2,000 bytes of the answer that has its pack, and the one after is whole.
+
+| Field of `git` | Meaning |
+| --- | --- |
+| `repo` | `owner/name` as the client's URL spells it, ignoring case and without `.git`. Either half may be `*` or `{name}`. Left out, any repository. One that doesn't exist isn't refused: the rule's `matched` stays 0 |
+| `request` | `info/refs`, `git-upload-pack` or `git-receive-pack`. Left out, any |
+
+**Decision: a rule has to ask for git.** An API rule never counts git's requests, not even `/**`, so a rule written for the API means the same whether or not the consumer clones. An API rule whose `path` is one of git's endpoints would never fire, so it is refused (422) and told to use `git`. `method` is refused beside `git`, as `request` says it.
+
+**What a command sends**, so which call to fault. Git's protocol v2 is its default since 2.26:
+
+| Command | Requests |
+| --- | --- |
+| `git clone`, `git fetch` | `info/refs`, `git-upload-pack` (lists the refs), `git-upload-pack` (sends the pack; more than one if a fetch has much to negotiate). So `after: 1` on `git-upload-pack` is a clone's pack. In v0 the refs are in `info/refs`, and the first `git-upload-pack` is the pack |
+| `git push` | `info/refs`, `git-receive-pack` |
+| Either, to a repository that asks for credentials | `info/refs` once more, first: git sends no token until a 401 |
+
+| Effect | What the client gets | What git 2.56 prints | Evidence |
+| --- | --- | --- | --- |
+| `bad_gateway`, `service_unavailable`, `timeout` (502, or 504 by `status`) | The status, at once, with no body | On `info/refs`: `fatal: unable to access '<url>/': The requested URL returned error: 502`. On the pack: `error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502`, then `fatal: expected 'packfile'` | Believed: no failure of GitHub's git endpoints is recorded ([capture](../tasks/backlog/capture-git-server-errors.md)) |
+| `cut_off` (`bytes`, required) | The answer's status and headers and that many bytes of its body, then the connection closes | In the pack: `error: RPC failed; curl 18 transfer closed with outstanding read data remaining`, `fatal: early EOF`, `fatal: fetch-pack: invalid index-pack output`. In `info/refs`: `fatal: unable to access '<url>/': transfer closed with outstanding read data remaining` | The harness's own |
+
+- **A body no longer than `bytes` isn't cut**, though the rule has fired, as for a registry.
+- **A push cut off was taken.** What is cut is always the answer, so git says that the push failed and the refs have moved. The other effects answer before git runs, so nothing moves.
+- The rule is matched holding the twin and before the caller is known, as for the API: a fault comes before a 401 or a 404.
+- Dumb HTTP (`info/refs` with no `service`) isn't counted, nor is any git request to a twin with no git directory.
+
 ## Rules are events
 
 **Decision:** a rule is an event (`fault_scripted`, `faults_cleared`) in its own domain, `internal/eventlog/faultdomain`, through the one append function, and projected into a `fault_rules` table (`internal/projection/faultproj`).
@@ -125,5 +164,5 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 - GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/backlog/graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
-- Git clone faults ([git-clone-serving](../tasks/ready/241-git-clone-faults.md)), the API's connections cut off mid-body, and real waits.
+- The API's connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.
