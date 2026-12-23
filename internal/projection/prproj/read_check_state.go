@@ -1,0 +1,137 @@
+package prproj
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+)
+
+// What the webhook rules read of check runs and suites (internal/webhook,
+// docs/webhooks.md): as the projection has them now, for no viewer, as
+// PullStates.
+
+// CheckRunState is a check run: whose it is, and its status as read now.
+type CheckRunState struct {
+	ID, RepoID, SuiteID, AppID int64
+	HeadSHA                    string
+	Status                     prdomain.CheckStatus
+}
+
+// CheckRunState is the check run with the ID, or ErrNotFound.
+func (r *Reader) CheckRunState(ctx context.Context, id int64) (CheckRunState, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return CheckRunState{}, fmt.Errorf("read check run state: %w", err)
+	}
+	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (CheckRunState, error) {
+		var s CheckRunState
+		return s, scanErr(rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status))
+	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END
+		FROM check_runs c WHERE c.id = ?`, id)
+	if err != nil {
+		return CheckRunState{}, err
+	}
+	if len(runs) == 0 {
+		return CheckRunState{}, fmt.Errorf("%w: check run %d", ErrNotFound, id)
+	}
+	return runs[0], nil
+}
+
+// CheckSuiteState is a check suite: whose it is, and its status as read now.
+type CheckSuiteState struct {
+	ID, RepoID, AppID int64
+	Status            prdomain.CheckStatus
+}
+
+// CheckSuiteState is the check suite with the ID, or ErrNotFound.
+func (r *Reader) CheckSuiteState(ctx context.Context, id int64) (CheckSuiteState, error) {
+	return r.oneSuite(ctx, fmt.Sprintf("check suite %d", id), `s.id = ?`, id)
+}
+
+// CheckSuiteStateFor is an App's suite for a commit of a repository, or
+// ErrNotFound: the one its next run there joins.
+func (r *Reader) CheckSuiteStateFor(ctx context.Context, repoID int64, slug, sha string) (CheckSuiteState, error) {
+	return r.oneSuite(ctx, slug+"'s check suite for "+sha,
+		`s.repo_id = ? AND s.head_sha = ? AND s.app_id = (SELECT a.id FROM apps a WHERE a.slug_key = ?)`, repoID, sha, key(slug))
+}
+
+// CheckSuitesMadeBy are the suites the event with the sequence made, by ID.
+func (r *Reader) CheckSuitesMadeBy(ctx context.Context, seq int64) ([]CheckSuiteState, error) {
+	return r.suiteStates(ctx, `s.id > ? AND s.id < ?`, ids.Child(seq, 0), ids.Child(seq+1, 0))
+}
+
+func (r *Reader) oneSuite(ctx context.Context, what, cond string, args ...any) (CheckSuiteState, error) {
+	suites, err := r.suiteStates(ctx, cond, args...)
+	if err != nil {
+		return CheckSuiteState{}, err
+	}
+	if len(suites) != 1 {
+		return CheckSuiteState{}, fmt.Errorf("%w: %s", ErrNotFound, what)
+	}
+	return suites[0], nil
+}
+
+func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]CheckSuiteState, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read check suite states: %w", err)
+	}
+	type row struct {
+		CheckSuiteState
+		rerequested bool
+	}
+	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
+		var x row
+		return x, scanErr(rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested))
+	}, `SELECT s.id, s.repo_id, s.app_id, s.rerequested FROM check_suites s WHERE `+cond+` ORDER BY s.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CheckSuiteState, 0, len(rows))
+	for _, x := range rows {
+		latest, err := queryAll(ctx, db, func(rows *sql.Rows) (prdomain.SuiteRun, error) {
+			var run prdomain.SuiteRun
+			return run, scanErr(rows.Scan(&run.Status))
+		}, `SELECT CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END FROM check_runs c
+			WHERE c.suite_id = ? AND NOT EXISTS (SELECT 1 FROM check_runs l WHERE l.suite_id = c.suite_id AND l.name = c.name AND l.id > c.id)
+			ORDER BY c.id`, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		x.Status, _ = prdomain.SuiteState(latest, x.rerequested)
+		out = append(out, x.CheckSuiteState)
+	}
+	return out, nil
+}
+
+// AppsWithoutSuite are the Apps that a push to the branch would have made a
+// suite for, and that have none for its tip, by ID.
+func (r *Reader) AppsWithoutSuite(ctx context.Context, repoID int64, branch string) ([]int64, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read Apps without a check suite: %w", err)
+	}
+	tips, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
+		var sha string
+		return sha, scanErr(rows.Scan(&sha))
+	}, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, sha := range tips {
+		writers, err := checkWriters(ctx, db, repoID, sha)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range writers {
+			if !w.off && !w.has {
+				out = append(out, w.app)
+			}
+		}
+	}
+	return out, nil
+}

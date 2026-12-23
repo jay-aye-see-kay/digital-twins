@@ -14,7 +14,7 @@ const commentNotServed = "not built: the twin doesn't make this issue_comment ac
 func issueComment() Family {
 	return Family{Event: "issue_comment", Causes: map[eventlog.Type]Rule{
 		prdomain.TypeIssueCommentPosted: after(func(ctx context.Context, t *Tick, p prdomain.IssueCommentPosted) error {
-			return t.oweIn(ctx, p.Repo, Notice{Action: "created", About: AboutSaid{ID: t.Event.Seq}})
+			return t.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutSaid{ID: t.Event.Seq}})
 		}),
 		prdomain.TypeIssueCommentEdited: resaid(prdomain.OnIssueComment, func(p prdomain.IssueCommentEdited) (string, int64, string) {
 			return p.Repo, p.Comment, p.Body

@@ -144,7 +144,7 @@ func tellCheckRuns(acme *story.Org, api, scratch *story.RepoRef) *story.App {
 // completes the suite again. alice turns ci's auto-trigger off, so bob's
 // next push makes none and ci creates its suite by hand, runs a check and
 // rerequests the suite; she turns it back on, and a contents write makes
-// one.
+// one. bob presses a button of the first run.
 func tellCheckSuites(app *story.App, api *story.RepoRef) {
 	ci := api.App("ci")
 	api.Branch("checked").From("main").By("bob").Push(story.Commit("Checked").File("checked.txt", "1\n"))
@@ -160,6 +160,9 @@ func tellCheckSuites(app *story.App, api *story.RepoRef) {
 	ci.RerequestSuite(suite.ID())
 	api.By("alice").AutoTriggerChecks(app.ID(), true)
 	api.Branch("checked").CommitFile("checked.txt", "3\n", "Write through contents")
+	// Card 186: a completed run offers a button, and bob presses it.
+	run.Offers("Fix", "Fix it", "fix")
+	api.By("bob").RequestAction(run.ID(), "fix")
 }
 
 // plainIssues are two issues that are not pull requests, numbered after the

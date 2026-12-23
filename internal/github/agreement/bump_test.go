@@ -585,6 +585,12 @@ func checkBumpCases() []bumpCase {
 		{name: "a check reports after the suite rerequest", typ: "check_run_updated", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"failure"}}`, b.ids["check run"])
 		}, want: suiteOnly},
+		{name: "a check offers a button", typ: "check_run_updated", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"actions":[{"label":"Fix","description":"Fix it","identifier":"fix"}]}}`, b.ids["check run"])
+		}, want: suiteOnly},
+		{name: "its button pressed", typ: "check_run_action_requested", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"check_run_action_requested","payload":{"repo":"acme/api","run":%d,"identifier":"fix"}}`, b.ids["check run"])
+		}, want: nothing},
 		{name: "a check run rerequested", typ: "check_run_rerequested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_rerequested","payload":{"repo":"acme/api","run":%d}}`, b.ids["check run"])
 		}, want: suiteOnly},

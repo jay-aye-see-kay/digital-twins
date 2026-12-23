@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads and `issue_comment`, and [sending](#sending-and-settling) on a manual or step clock. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run` and `check_suite`, and [sending](#sending-and-settling) on a manual or step clock. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -188,6 +188,8 @@ An installation event goes to its App whatever that subscribed to.
 - **Reviews, review comments and threads** have the pull request as REST's list does: no counts, no merge state. A comment is its own `GET`'s object. A **review** is too, except where the published samples and schemas have it otherwise (W29): `state` in lower case (`changes_requested`), a null `body` for none (REST's is an empty string), and `updated_at`, which only GraphQL has besides. A **thread** is its GraphQL node ID and its comments, oldest first; `updated_at` beside it is left out (W32).
 - **`issue_comment`** has the issue as `GET /issues/{n}` answers it, a pull request's included, with `pull_request` in it to tell them apart. An issue that REST can't serve, as one a bot opened, is `withheld`.
 - **A deleted comment's payload is of the moment before**: the comment as it was, and an issue that still counts it, as in the published samples (W30).
+- **A check run** is its own `GET`'s object, but for two members: its `check_suite`, of which REST has only the ID, is the suite without `head_commit`, `latest_check_runs_count` and `check_runs_url`; and an `external_id` its App didn't give is an empty string, where REST's is null (W37). **A check suite** is its `GET`'s without `repository`, which is beside it. A fork's head has no branch and no pull request in the base repository, so a run there has a null `head_branch` and an empty `pull_requests` [S1].
+- **`rerequested` is of the moment before**: the suite is still `completed`, with its conclusion, as in all four published samples (W34).
 - **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random. `deliveries_url` is left out until the deliveries API is served.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -210,13 +212,13 @@ An installation event goes to its App whatever that subscribed to.
 |  | `edited` (`changes`), `deleted` | Its own event. The same text again is [W31](#open-questions). A review that a deletion empties goes without a word: GitHub has no action for it |
 | `pull_request_review_thread` (built) | `resolved`, `unresolved` | Its own event |
 | `issue_comment` (built) | `created`, `edited` (`changes`), `deleted` | Its own event, on issues and pull requests. The same text again is [W31](#open-questions) |
-| `check_run` | `created` |  |
-|  | `completed` | An update that completes it. A run created complete is [W6](#open-questions) |
-|  | `rerequested` | `check_run_rerequested` |
-|  | `requested_action` | A new event, `check_run_action_requested`: a button on github.com, no API |
-| `check_suite` | `requested` | A push that made the App's suite. One the App made itself is [W13](#open-questions) |
-|  | `completed` | The run event after which the derived status becomes `completed` |
-|  | `rerequested` | `check_suite_rerequested` |
+| `check_run` (built) | `created` | `check_run_created`, to every App with Checks: read, whoever's the run is, GitHub Actions' too |
+|  | `completed` | An update that completes it, to the same. A run created complete is [W6](#open-questions), one completed again [W35](#open-questions). An update that only starts a run or reports output sends nothing: GitHub has no action for it |
+|  | `rerequested` | `check_run_rerequested`, to its App |
+|  | `requested_action` (`requested_action.identifier`) | `check_run_action_requested`, to its App: a button on github.com and no API, so a [seed or `/_twin/events`](domain-checks.md#causes) presses it |
+| `check_suite` (built) | `requested` | A push that made the App's suite, to that App. One the App made itself is [W13](#open-questions), a branch the twin makes no suite for [W36](#open-questions) |
+|  | `completed` | The run event after which the derived status becomes `completed`, to every App with Checks: read. One that was so already is [W35](#open-questions) |
+|  | `rerequested` | `check_suite_rerequested`, to its App |
 | `status` | (no action) | `status_posted` |
 | `push` | (no action) | Any event that moves, makes or deletes a branch or tag |
 | `installation` (built) | `created`, `deleted` | `app_installed`, `app_uninstalled`. `repositories` is every one it covers, for a selection of all too |
@@ -240,7 +242,7 @@ To build a webhook event's payloads, a card touches only that event's own files 
 1. **`internal/webhook/family_<event>.go`**: replace `unbuilt` with a rule per event type. `after` runs its function once the event is applied, `before` runs it on the old world and may return a function to run on the new. Either calls `t.Owe` with a `Notice`: the action, to whom (`Repository`, narrowed by `Only` and `Writing`; `Installation`; `Hook`), and `About`, a type of the family's with IDs and old values. What no document settles is a `Notice` with `Withheld`, naming its open question (`withheld` is the rule for a type that only ever is). Rules read through `t.Orgs` and `t.Pulls`, and never the clock: `t.Event.At` is now.
 2. **`internal/github/rest/payload_<event>.go`**: a `payloadBuilder` that returns the event's own members from `About`, with REST's own functions, and its line in `payloadBuilders` (`payloads.go`). The envelope is added around it. `x.notImplemented(what)` withholds the delivery with that reason.
 3. **`internal/webhook/webhooktest/events.txt`**: a line per action; then `mise run gen`, which adds their schemas to `schemas.json`.
-4. **`internal/webhook/webhooktest/omitted.txt`**: run a test that renders one, and it names each field that is missing, unknown or of the wrong type. Render it, or list it with the reason: by its path in the nearest named schema, or `*.user.email` for one at any depth, as the actions with a schema written out in full need. Only a recording of the same object over REST puts a field in `corrected.txt`.
+4. **`internal/webhook/webhooktest/omitted.txt`**: run a test that renders one, and it names each field that is missing, unknown or of the wrong type. Render it, or list it with the reason: by its path in the nearest named schema, or `*.user.email` for one at any depth, as the actions with a schema written out in full need, or `app.permissions.*` for every member of an object. Only a recording of the same object over REST puts a field in `corrected.txt`.
 
 A test that makes a twin gives it `webhooktest.Checked(t, rest.NewPayloads(origin))`, which validates everything it renders; one that uses `NewPayloads` alone fails a test. In `internal/server`, `serveEvents` does so.
 
@@ -285,6 +287,10 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W31 | Is an edit that leaves a comment's or a review's text as it was announced? | `withheld` |
 | W32 | What is `updated_at`, beside `thread`? Neither the docs nor the schema says whose time it is, and no sample has it | Left out |
 | W33 | Does a reply in a thread, or a comment made alone, send `pull_request_review` `submitted` as well as `created`? Both APIs show a review for it, and users report the workflow trigger of the same name [S14]; the docs don't say | Both are sent, `submitted` first |
+| W34 | Which moment is a `rerequested` payload's suite of? GitHub's docs say a rerequest resets the suite to `queued` with no conclusion, and all four published samples [S12] have it `completed`, with one | Just before the reset |
+| W35 | Is `completed` sent again when a completed run is given a conclusion again, or when a run completes in a suite that stays `completed`? | `withheld`, for the run and for the suite |
+| W36 | Does a branch made or moved by the refs API, or by a revert, make a suite for its commit, and send `requested`? The docs speak of code being pushed. The twin makes none | `withheld`, for each App that a push would have made one for |
+| W37 | What is a run's `external_id` when its App gave none? The schema allows no null, and every published sample [S12] has an empty string; REST's is null | An empty string |
 
 ## Sources
 

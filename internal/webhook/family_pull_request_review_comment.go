@@ -19,7 +19,7 @@ func pullRequestReviewComment() Family {
 				return fmt.Errorf("%s: %w", t.event, err)
 			}
 			for _, id := range comments {
-				if err := t.oweIn(ctx, p.Repo, Notice{Action: "created", About: AboutSaid{ID: id}}); err != nil {
+				if err := t.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutSaid{ID: id}}); err != nil {
 					return err
 				}
 			}

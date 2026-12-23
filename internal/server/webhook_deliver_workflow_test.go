@@ -58,6 +58,16 @@ type hookPayload struct {
 			ID int64 `json:"id"`
 		} `json:"comments"`
 	} `json:"thread"`
+	CheckRun struct {
+		ID      int64  `json:"id"`
+		HeadSHA string `json:"head_sha"`
+	} `json:"check_run"`
+	CheckSuite struct {
+		HeadSHA string `json:"head_sha"`
+	} `json:"check_suite"`
+	RequestedAction struct {
+		Identifier string `json:"identifier"`
+	} `json:"requested_action"`
 }
 
 func newHookApp(t *testing.T) *hookApp {

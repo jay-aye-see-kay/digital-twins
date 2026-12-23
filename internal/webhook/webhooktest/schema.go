@@ -50,7 +50,7 @@ type Validator struct {
 
 // omission is a line of omitted.txt: a field of a named schema, by its path
 // there ("hook.config.secret", "[].name" in a list, "*.user.email" at any
-// depth), that the twin leaves out, or for a line that starts "?" sometimes
+// depth, "app.permissions.*" for every member of an object), that the twin leaves out, or for a line that starts "?" sometimes
 // does. A line of corrected.txt names its field the same way.
 type omission struct {
 	schema, path, reason string
@@ -413,7 +413,10 @@ func listed(list []omission, p place) (omission, bool) {
 			continue
 		}
 		anywhere, deep := strings.CutPrefix(o.path, "*.")
-		if o.path == p.path || o.path == "*" && !strings.Contains(p.path, ".") || deep && strings.HasSuffix("."+p.path, "."+anywhere) {
+		// "*" is every field of the schema itself, and "a.b.*" of the object at a.b.
+		parent, every := strings.CutSuffix("."+o.path, ".*")
+		member, inside := strings.CutPrefix("."+p.path, parent+".")
+		if o.path == p.path || deep && strings.HasSuffix("."+p.path, "."+anywhere) || every && inside && !strings.Contains(member, ".") {
 			return o, true
 		}
 	}

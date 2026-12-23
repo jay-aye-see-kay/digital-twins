@@ -1,8 +1,10 @@
 package prdomain_test
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -490,5 +492,49 @@ func TestSuiteState(t *testing.T) {
 	}
 	if got := prdomain.SuiteConclusionPrecedence(); len(got) != 8 || got[0] != prdomain.ConclusionActionRequired || got[7] != prdomain.ConclusionStale {
 		t.Errorf("precedence: %v", got)
+	}
+}
+
+// Who may press a check run's button, and which: a person with write, one the
+// completed run has now. It changes no check.
+func TestCheckRunActionRequested(t *testing.T) {
+	t.Parallel()
+	action := func(id string) []prdomain.CheckAction {
+		return []prdomain.CheckAction{{Label: "Fix", Description: "Fix it", Identifier: id}}
+	}
+	for _, tc := range []struct {
+		name, actor string
+		updates     []prdomain.CheckRunUpdated
+		run         int64 // 0 for the one there is
+		identifier  string
+		err         error
+	}{
+		{"a user with write", "bob", []prdomain.CheckRunUpdated{{Conclusion: "failure"}}, 0, "first", nil},
+		{"a button given later", "bob", []prdomain.CheckRunUpdated{{Conclusion: "failure"}, {Actions: action("second")}}, 0, "second", nil},
+		{"one replaced since", "bob", []prdomain.CheckRunUpdated{{Conclusion: "failure", Actions: action("second")}}, 0, "first", prdomain.ErrCheckNoAction},
+		{"a run in progress", "bob", []prdomain.CheckRunUpdated{{Status: "in_progress"}}, 0, "first", prdomain.ErrCheckNoAction},
+		{"no such button", "bob", []prdomain.CheckRunUpdated{{Conclusion: "failure"}}, 0, "", prdomain.ErrCheckNoAction},
+		{"no such run", "bob", nil, 1, "first", eventlog.ErrReference},
+		{"a user with read", "carol", []prdomain.CheckRunUpdated{{Conclusion: "failure"}}, 0, "first", eventlog.ErrNotAllowed},
+		{"its App", "ci[bot]", []prdomain.CheckRunUpdated{{Conclusion: "failure"}}, 0, "first", eventlog.ErrNotAllowed},
+	} {
+		x := newSuiteWorld()
+		x.w.Do("ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: x.sha, Name: "lint", Actions: action("first")})
+		x.w.Check(t)
+		run := lastSeq(t, x.w, prdomain.TypeCheckRunCreated)
+		for _, p := range tc.updates {
+			p.Repo, p.Run = "acme/api", run
+			x.w.Do("ci[bot]", p)
+		}
+		x.w.Check(t)
+		before := domainOf(t, x.w).CheckSuites("acme/api")
+		x.w.Repo("acme/api").By(tc.actor).RequestAction(cmp.Or(tc.run, run), tc.identifier)
+		wantErr(t, tc.name, x.w.Err(), tc.err)
+		if tc.err != nil {
+			continue
+		}
+		if after := domainOf(t, x.w).CheckSuites("acme/api"); !reflect.DeepEqual(before, after) {
+			t.Errorf("%s: suites %+v, want %+v", tc.name, after, before)
+		}
 	}
 }
