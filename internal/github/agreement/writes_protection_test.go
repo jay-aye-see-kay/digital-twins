@@ -11,7 +11,8 @@ import (
 )
 
 // protectionCols are a branch's rule as both APIs show the same settings.
-// REST leaves a part that is off out, and GraphQL says it is off.
+// REST leaves a part that is off out, and GraphQL says it is off. Those
+// refUpdateRule repeats are compared there too.
 var protectionCols = []column{
 	{name: "approvals", rest: "required_pull_request_reviews.required_approving_review_count", gql: "branchProtectionRule.requiredApprovingReviewCount", absentIsNull: true},
 	{name: "dismiss stale", rest: "required_pull_request_reviews.dismiss_stale_reviews", gql: "branchProtectionRule.dismissesStaleReviews", restMap: offIfAbsent},
@@ -20,6 +21,60 @@ var protectionCols = []column{
 	{name: "contexts", rest: "required_status_checks.contexts", gql: "branchProtectionRule.requiredStatusCheckContexts", restMap: noneIfAbsent},
 	{name: "checks", rest: "required_status_checks.checks.context", gql: "branchProtectionRule.requiredStatusChecks.context", restMap: noneIfAbsent},
 	{name: "apps", rest: "required_status_checks.checks.app_id", gql: "branchProtectionRule.requiredStatusChecks.app.databaseId", restMap: noneIfAbsent},
+	// Card 176.
+	{name: "code owners", rest: "required_pull_request_reviews.require_code_owner_reviews", gql: "branchProtectionRule.requiresCodeOwnerReviews", restMap: offIfAbsent},
+	{name: "last push", rest: "required_pull_request_reviews.require_last_push_approval", gql: "branchProtectionRule.requireLastPushApproval", restMap: offIfAbsent},
+	{name: "admins", rest: "enforce_admins.enabled", gql: "branchProtectionRule.isAdminEnforced"},
+	{name: "signatures", rest: "required_signatures.enabled", gql: "branchProtectionRule.requiresCommitSignatures"},
+	{name: "linear history", rest: "required_linear_history.enabled", gql: "branchProtectionRule.requiresLinearHistory"},
+	{name: "force pushes", rest: "allow_force_pushes.enabled", gql: "branchProtectionRule.allowsForcePushes"},
+	{name: "deletions", rest: "allow_deletions.enabled", gql: "branchProtectionRule.allowsDeletions"},
+	{name: "creations", rest: "block_creations.enabled", gql: "branchProtectionRule.blocksCreations"},
+	{name: "conversations", rest: "required_conversation_resolution.enabled", gql: "branchProtectionRule.requiresConversationResolution"},
+	{name: "lock", rest: "lock_branch.enabled", gql: "branchProtectionRule.lockBranch"},
+	{name: "fork syncing", rest: "allow_fork_syncing.enabled", gql: "branchProtectionRule.lockAllowsFetchAndMerge"},
+	{name: "update: approvals", rest: "required_pull_request_reviews.required_approving_review_count", gql: "refUpdateRule.requiredApprovingReviewCount", absentIsNull: true},
+	{name: "update: code owners", rest: "required_pull_request_reviews.require_code_owner_reviews", gql: "refUpdateRule.requiresCodeOwnerReviews", restMap: offIfAbsent},
+	{name: "update: contexts", rest: "required_status_checks.contexts", gql: "refUpdateRule.requiredStatusCheckContexts", restMap: noneIfAbsent},
+	{name: "update: signatures", rest: "required_signatures.enabled", gql: "refUpdateRule.requiresSignatures"},
+	{name: "update: linear history", rest: "required_linear_history.enabled", gql: "refUpdateRule.requiresLinearHistory"},
+	{name: "update: force pushes", rest: "allow_force_pushes.enabled", gql: "refUpdateRule.allowsForcePushes"},
+	{name: "update: deletions", rest: "allow_deletions.enabled", gql: "refUpdateRule.allowsDeletions"},
+	{name: "update: creations", rest: "block_creations.enabled", gql: "refUpdateRule.blocksCreations"},
+	{name: "update: conversations", rest: "required_conversation_resolution.enabled", gql: "refUpdateRule.requiresConversationResolution"},
+	// GraphQL has one list of all three kinds, which bypassersOf sorts.
+	{name: bypassUsers, rest: "required_pull_request_reviews.bypass_pull_request_allowances.users.login", restMap: noneIfAbsent},
+	{name: bypassTeams, rest: "required_pull_request_reviews.bypass_pull_request_allowances.teams.slug", restMap: noneIfAbsent},
+	{name: bypassApps, rest: "required_pull_request_reviews.bypass_pull_request_allowances.apps.slug", restMap: noneIfAbsent},
+}
+
+const (
+	bypassUsers = "bypass users"
+	bypassTeams = "bypass teams"
+	bypassApps  = "bypass apps"
+)
+
+// bypassersOf adds who may skip a branch's pull request to a GraphQL row, by
+// kind as REST has them.
+func bypassersOf(c *client, v world.Viewer, repo, ref string, row fact) {
+	c.t.Helper()
+	r := c.graphql(v, "{ "+gqlRepoRoot(repo)+" { ref(qualifiedName: "+strconv.Quote("refs/heads/"+ref)+`) { branchProtectionRule {
+		bypassPullRequestAllowances(first: 100) { nodes { actor { __typename ... on User { login } ... on Team { slug } ... on App { slug } } } } } } } }`)
+	if out := gqlOutcome(c.t, r); out != answered {
+		c.t.Fatalf("the bypass list of %s@%s: %s %s", repo, ref, out, r.raw)
+	}
+	actors, _ := lookup(r.data, "repository.ref.branchProtectionRule.bypassPullRequestAllowances.nodes.actor", plainKey)
+	who, _ := actors.([]any)
+	named := map[string][]any{"User": {}, "Team": {}, "App": {}}
+	for _, a := range who {
+		kind, _ := obj(a)["__typename"].(string)
+		name := obj(a)["slug"]
+		if kind == "User" {
+			name = obj(a)["login"]
+		}
+		named[kind] = append(named[kind], name)
+	}
+	row[bypassUsers], row[bypassTeams], row[bypassApps] = named["User"], named["Team"], named["App"]
 }
 
 func offIfAbsent(v any, present bool) (any, bool) {
@@ -44,11 +99,6 @@ func protectionEntity() entity {
 		name: "branch protection rule", ops: []string{"repos/get-branch-protection"}, nodeType: "Ref", columns: protectionCols,
 		restOnly: []reasoned{
 			{"url", "an API URL"}, {"*.url", "an API URL"}, {"*.contexts_url", "an API URL"},
-			{"required_signatures", "not served over GraphQL yet (card 176)"},
-			{"enforce_admins", "not served over GraphQL yet (card 176)"},
-			{"*.enabled", "not served over GraphQL yet (card 176)"},
-			{"required_pull_request_reviews.require_*", "not served over GraphQL yet (card 176)"},
-			{"required_pull_request_reviews.bypass_pull_request_allowances", "not served over GraphQL yet (card 176)"},
 		},
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			repo, ref, _ := strings.Cut(s, "@")
@@ -60,12 +110,15 @@ func protectionEntity() entity {
 			if r.outcome == answered && strings.Contains(r.detail, `"branchProtectionRule":null`) {
 				return result{outcome: notFound, detail: r.detail} // no rule: REST's 404
 			}
+			if r.outcome == answered {
+				bypassersOf(c, v, repo, ref, r.rows[0])
+			}
 			return r
 		},
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169 and 174): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169, 174 and 176): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
 func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
@@ -131,9 +184,11 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 		send("DELETE "+part, http.MethodDelete, part, "", http.StatusNoContent, true)
 		w.want("DELETE "+part, part, map[string]any{"enabled": false})
 	}
-	send("PATCH the bypass list", http.MethodPatch, reviews, `{"bypass_pull_request_allowances":{"users":["bob"],"teams":["platform"]}}`, http.StatusOK, true)
+	send("PATCH the bypass list", http.MethodPatch, reviews, `{"bypass_pull_request_allowances":{"users":["bob"],"teams":["platform"],"apps":["`+world.CIApp+`"]}}`, http.StatusOK, true)
 	for _, at := range []string{checked, reviews, path} { // the parts, then the rule
 		send("DELETE "+at, http.MethodDelete, at, "", http.StatusNoContent, at != path)
 	}
+	send("PUT every switch on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null,
+		"required_linear_history":true,"allow_force_pushes":true,"allow_deletions":true,"required_conversation_resolution":true,"lock_branch":true,"allow_fork_syncing":true}`, http.StatusOK, true)
 	send("PUT nothing on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`, http.StatusOK, true)
 }

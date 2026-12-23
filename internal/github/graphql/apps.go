@@ -113,7 +113,11 @@ func typePermissions(typeName string) auth.Permissions {
 		return needRollup
 	// Card 144: a branch's rule administration=read, as REST's
 	// repos/get-branch-protection (believed).
-	case strings.HasPrefix(typeName, "BranchProtectionRule"), typeName == "RequiredStatusCheckDescription":
+	// Card 176: who its lists name too. RefUpdateRule needs nothing: it is
+	// for whoever sees the branch.
+	case strings.HasPrefix(typeName, "BranchProtectionRule"), typeName == "RequiredStatusCheckDescription",
+		strings.HasPrefix(typeName, "PushAllowance"), strings.HasPrefix(typeName, "BypassForcePushAllowance"),
+		strings.HasPrefix(typeName, "BypassPullRequestAllowance"), strings.HasPrefix(typeName, "ReviewDismissalAllowance"):
 		return needAdministration
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers

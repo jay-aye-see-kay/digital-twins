@@ -133,7 +133,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
 
 1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `New` fails if a listed field isn't in the schema.
 2. If it's a field of `Query` or `Mutation`, override the method on a type that embeds `UnimplementedQuery` (the organisation domain's are in `resolver.go`).
-3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the projection or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above).
+3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the projection or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. A type without an ID has nothing for such a resolver to look up, so give its model what it needs as `extraFields` there (`RefUpdateRule`). Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above).
 
 ## Regenerating
 

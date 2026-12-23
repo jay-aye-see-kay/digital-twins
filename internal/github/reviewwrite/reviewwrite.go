@@ -97,17 +97,24 @@ func AppDismissal(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v
 	if g == nil {
 		return nil, nil //nolint:nilnil // a person: nothing to refuse
 	}
-	if orgdomain.LevelRank(g.Permissions[permContents]) < orgdomain.LevelRank("write") {
-		return notModelled("a dismissal by an App's installation token without contents:write on both the token and its installation"), nil
-	}
 	rule, _, err := pulls.PullBaseRule(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the base branch's rule: %w", err)
 	}
-	if rule.Reviews {
-		return notModelled("a dismissal by an App's installation token on a base branch with a review rule"), nil
+	return AppDismissalUnder(g, rule.Reviews), nil
+}
+
+// AppDismissalUnder is AppDismissal for any pull request into a branch whose
+// rule requires a pull request (reviews), or doesn't: what a branch's
+// refUpdateRule asks.
+func AppDismissalUnder(g *orgproj.Grant, reviews bool) *Unsupported {
+	if orgdomain.LevelRank(g.Permissions[permContents]) < orgdomain.LevelRank("write") {
+		return notModelled("a dismissal by an App's installation token without contents:write on both the token and its installation")
 	}
-	return nil, nil //nolint:nilnil // nothing to refuse
+	if reviews {
+		return notModelled("a dismissal by an App's installation token on a base branch with a review rule")
+	}
+	return nil
 }
 
 // permContents is the App permission that lets it push, and so be a reviewer

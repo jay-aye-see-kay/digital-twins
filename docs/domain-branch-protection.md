@@ -294,8 +294,8 @@ A renamed file is matched by its new name; whether the old one counts too is B17
 | Viewer | REST read | REST write | GraphQL |
 | --- | --- | --- | --- |
 | Admin | 200, or a 404 below | done | `branchProtectionRule(s)` |
-| Sees the repository, isn't admin | 404 `Not Found` (D spec: the only refusal it lists) | 403 `Must have admin rights to Repository.` (I, B20) | the connection is as [checks](checks.md#required-checks) has it today; `Ref.refUpdateRule` instead |
-| App without the grant | 403 `Resource not accessible by integration` (I) | the same | `FORBIDDEN` |
+| Sees the repository, isn't admin | 404 `Not Found` (D spec: the only refusal it lists) | 403 `Must have admin rights to Repository.` (I, B20) | the rule, as an admin reads it (B28); and `Ref.refUpdateRule`, which is for them |
+| App without the grant | 403 `Resource not accessible by integration` (I) | the same | `FORBIDDEN`, but for `refUpdateRule`, which needs no grant (I) |
 | Doesn't see the repository | 404 `Not Found` | 404 `Not Found` | `NOT_FOUND` |
 
 `GET /branches/{b}` keeps showing everyone the summary `protected`, `protection.enabled` and the required contexts (C `git-rest` 253).
@@ -341,11 +341,15 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - **`PUT`** makes an exact-name rule for that branch, which then wins over the wildcard (I, B23);
 - **`DELETE`** and every write to a part are refused by name (B23): GitHub could change the wildcard for every branch, or refuse.
 
-**GraphQL is per rule.** `Repository.branchProtectionRules` lists them in creation order; `Ref.branchProtectionRule` is the effective rule.
+**GraphQL is per rule.** `Repository.branchProtectionRules` lists them in creation order; `Ref.branchProtectionRule` is the effective rule; `node(id:)` finds one by its `BPR_` ID. The reads are in [resolver_rule.go](../internal/github/graphql/resolver_rule.go), [resolver_rule_allowance.go](../internal/github/graphql/resolver_rule_allowance.go) and [resolver_ref_update_rule.go](../internal/github/graphql/resolver_ref_update_rule.go). All of it is believed.
 
-- `matchingRefs` are the "refs that are protected by this rule" (D schema): those whose effective rule it is.
-- `branchProtectionRuleConflicts`: one per existing branch that this rule and another both match: `ref`, `conflictingBranchProtectionRule` the other (I, B4).
-- `refUpdateRule` is "viewable by non-admins" (D schema): the effective rule's switches, `viewerCanPush` (the update function above, for this viewer and a fast-forward) and `viewerAllowedToDismissReviews`. Null without a rule.
+- **The settings** are the fields in [the table](#the-rule), as the rule has them. One the domain refuses reads false, which is true: no rule can have it. `requiredDeploymentEnvironments` is not implemented, as null or an empty list isn't documented. `creator` is who made the rule, an edit notwithstanding.
+- `matchingRefs` are the "refs that are protected by this rule" (D schema): those whose effective rule it is. `query:` is not implemented.
+- `branchProtectionRuleConflicts`: one per existing branch that this rule and another both match, for each such other rule: `ref`, `branchProtectionRule` this one, `conflictingBranchProtectionRule` the other. By branch name, then the other's age. The rule that wins the branch and the one that loses it both list it (I, B4).
+- **The four allowance connections** are the rule's actor lists: users, then Apps, then teams, each in the order given (I), and empty where the setting is off. `actor` is a `User`, a `Team` or an `App`. A team the viewer can't see is refused by name in `actor` alone, as REST refuses the list. An allowance is a node, `[0, repository, rule, actor]` under `PA_`, `BFPA_`, `BPRA_` or `RDA_` (B4); gone from the list, it is `NOT_FOUND`.
+- `refUpdateRule` is "viewable by non-admins" (D schema): the effective rule's switches, for whoever sees the branch. Null without a rule. Two fields are about the viewer:
+  - `viewerCanPush`: write, outside an archived repository, and no violation by [the update function](#what-a-rule-does-to-a-branch). It is about the viewer, not a commit (I): the update asked about is a fast-forward with its required checks passed, signed, and without a merge commit. So it is false for a writer where a pull request is required, and true where only checks are. An App also needs `contents:write` on its token. Where [who gets past](#who-gets-past) isn't known (B12, B13) it is refused by name.
+  - `viewerAllowedToDismissReviews`: write, outside an archived repository. An App's is refused by name wherever [its dismissal](app-writers.md#who-a-verdict-counts-for) is, and everyone's is under a rule that names dismissers, until [179](../tasks/ready/179-strict-review-rules.md).
 - `createBranchProtectionRule` takes a pattern and settings; a pattern in use is `UNPROCESSABLE` `Name already protected: main` (T). `updateBranchProtectionRule` changes the inputs it is given and keeps the rest; `deleteBranchProtectionRule` answers `clientMutationId` alone. Actor IDs are node IDs of users, teams and Apps. A check's `appId` left out is as REST's; `"any"` is any source (D schema).
 - `requiresApprovingReviews: true` with no count is refused by name, unlike REST's documented 1 (B21). `requiresDeployments: true` and `requiredDeploymentEnvironments` are refused by name.
 
@@ -382,7 +386,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: push restrictions (`pushers`, `block_creations`), and of the reviews `code_owners`, `last_push` and `dismissers`.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and the reads over GraphQL ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: push restrictions (`pushers`, `block_creations`), and of the reviews `code_owners`, `last_push` and `dismissers`.
 
 | Card | Builds |
 | --- | --- |
@@ -396,7 +400,8 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [173](../tasks/done/173-protected-branch-updates.md) | **Built**: updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
 | [174](../tasks/done/174-protected-git-pushes.md) | **Built**: `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
-| [176](../tasks/ready/176-graphql-protection-reads.md), [177](../tasks/ready/177-graphql-protection-mutations.md) | GraphQL |
+| [176](../tasks/done/176-graphql-protection-reads.md) | **Built**: GraphQL's reads, `refUpdateRule` included |
+| [177](../tasks/ready/177-graphql-protection-mutations.md) | GraphQL's mutations |
 | [178](../tasks/ready/178-codeowners-review-requests.md), [179](../tasks/ready/179-strict-review-rules.md) | CODEOWNERS; code owner approval, last push, dismissers |
 
 ## Open questions
@@ -408,7 +413,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B1 | The exact words of every refusal marked W | the words above |
 | B2 | Creating a rule for a pattern that has one: the words, the type; are patterns compared ignoring case? | T's words, `UNPROCESSABLE`; case counts |
 | B3 | Requiring linear history when neither squash nor rebase is allowed, and turning both off under such a rule | refused by name |
-| B4 | Node ID prefixes of the allowances; which side of a conflict is which, and whether the losing rule lists it too | as above; both list it |
+| B4 | Node ID prefixes of the allowances, and their order; which side of a conflict is which, and whether the losing rule lists it too | as above; both list it |
 | B5 | A rule on a repository that becomes private on Free, or whose plan lapses | refused by name |
 | B6 | Does a push restriction change `mergeStateStatus`, or only the viewer's merge? | only the merge |
 | B7 | The order of blocks, and whether a merge names one or all; `is failing` or `has failed.` | the first; `has failed.` |
@@ -432,6 +437,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B25 | Removing a required context that isn't there: an error, or the list as it is? | refused by name |
 | B26 | Rebasing verified commits where signatures are required: refused, or merged unsigned? | refused by name |
 | B27 | Renaming a locked branch | refused by name, but for someone past the lock |
+| B28 | What `branchProtectionRules`, `branchProtectionRule` and `node(id:)` show someone who isn't an admin: the rule, null, or an error. That `refUpdateRule` exists for them suggests less than the whole | the whole rule, its lists included |
 
 **Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 

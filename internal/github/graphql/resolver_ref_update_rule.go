@@ -1,0 +1,128 @@
+package graphql
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+)
+
+// Ref.refUpdateRule (card 176,
+// docs/domain-branch-protection.md#reading-and-writing-rules): what a branch's
+// effective rule asks, for anyone who sees the branch ("viewable by
+// non-admins", the schema), and what it lets this viewer do. Believed: no
+// capture has one.
+
+// RefUpdateRule is a branch ref's effective rule in short, null for a branch
+// without one, another kind of ref, or a ref that is gone.
+func (rr refResolver) RefUpdateRule(ctx context.Context, obj *model.Ref) (*model.RefUpdateRule, error) {
+	_, _, b, ok, err := rr.r.ruleOfRef(ctx, obj.ID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	full := branchRuleModel(b)
+	return &model.RefUpdateRule{
+		RefID: obj.ID, Pattern: full.Pattern,
+		AllowsDeletions: full.AllowsDeletions, AllowsForcePushes: full.AllowsForcePushes, BlocksCreations: full.BlocksCreations,
+		RequiredApprovingReviewCount: full.RequiredApprovingReviewCount, RequiredStatusCheckContexts: full.RequiredStatusCheckContexts,
+		RequiresCodeOwnerReviews: full.RequiresCodeOwnerReviews, RequiresConversationResolution: full.RequiresConversationResolution,
+		RequiresLinearHistory: full.RequiresLinearHistory, RequiresSignatures: full.RequiresCommitSignatures,
+	}, nil
+}
+
+// RefUpdateRule implements exec.ResolverRoot.
+func (r *Resolver) RefUpdateRule() exec.RefUpdateRuleResolver { return refUpdateRuleResolver{r: r} }
+
+type refUpdateRuleResolver struct {
+	UnimplementedRefUpdateRule
+	r *Resolver
+}
+
+// ViewerCanPush is whether the rule lets the viewer put commits on the branch
+// themselves (prdomain.Violations). It is about the viewer, not about a commit
+// (inferred): the update asked about is a fast-forward that meets what the rule
+// asks of its commits, with the required checks passed, signed, and no merge
+// among them. False without write, in an archived repository, and for an App's
+// token without contents:write. Not implemented where whether they get past
+// the rule isn't known (B12, B13).
+func (u refUpdateRuleResolver) ViewerCanPush(ctx context.Context, obj *model.RefUpdateRule) (bool, error) {
+	repo, branch, _, ok, err := u.r.ruleOfRef(ctx, obj.RefID)
+	if err != nil || !ok {
+		return false, err
+	}
+	if writes, err := u.r.writesContents(ctx, repo); err != nil || !writes {
+		return false, err
+	}
+	by, rule, _, err := u.r.pulls.RuleFor(ctx, viewerOf(ctx), repo, branch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", branch, err)
+	}
+	held, err := prdomain.Violations(by, rule, prdomain.BranchChange{Kind: prdomain.BranchUpdate, FastForward: true})
+	if err != nil {
+		return false, viewerNI(ctx, "for "+prdomain.ProtectionCase(err))
+	}
+	return len(held) == 0, nil
+}
+
+// ViewerAllowedToDismissReviews is whether the viewer could dismiss a review of
+// a pull request into the branch: with write, outside an archived repository, and
+// for an App with a token that may write pull requests there. Not implemented
+// under a rule that says who may (card 179), and for an App where its dismissal
+// isn't (reviewwrite.AppDismissalUnder).
+func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error) {
+	repo, _, b, ok, err := u.r.ruleOfRef(ctx, obj.RefID)
+	if err != nil || !ok {
+		return false, err
+	}
+	if b.RestrictDismissals {
+		return false, viewerNI(ctx, "under a rule that restricts who may dismiss reviews")
+	}
+	if g := auth.CredentialFrom(ctx).Installation; g != nil {
+		covers, err := u.r.reader.GrantCovers(ctx, g, repo)
+		if err != nil {
+			return false, fmt.Errorf("twin: %w", err)
+		}
+		if repo.Archived || !covers || !pullsWrite.Permits(g.Permissions) {
+			return false, nil
+		}
+		if no := reviewwrite.AppDismissalUnder(g, b.Reviews); no != nil {
+			return false, viewerNI(ctx, "for "+no.What)
+		}
+	}
+	return u.r.writesContents(ctx, repo)
+}
+
+// writesContents is whether the viewer may write the repository's contents, a
+// rule aside: write on it, and for an App a token with contents:write that
+// covers it. Not implemented for someone the owner blocked, as their writes
+// aren't.
+func (r *Resolver) writesContents(ctx context.Context, repo orgproj.Repo) (bool, error) {
+	v := viewerOf(ctx)
+	if repo.Archived || !repo.Permission.AtLeast(orgdomain.Write) {
+		return false, nil
+	}
+	if g := auth.CredentialFrom(ctx).Installation; g != nil {
+		if !contentsWrite.Permits(g.Permissions) {
+			return false, nil
+		}
+		covers, err := r.reader.GrantCovers(ctx, g, repo)
+		if err != nil {
+			return false, fmt.Errorf("twin: %w", err)
+		}
+		return covers, nil
+	}
+	blocked, err := r.reader.IsBlocked(ctx, repo.Owner.ID, string(v))
+	if err != nil {
+		return false, fmt.Errorf("twin: checking repository owner block: %w", err)
+	}
+	if blocked {
+		return false, viewerNI(ctx, "for a viewer the repository's owner blocked")
+	}
+	return true, nil
+}

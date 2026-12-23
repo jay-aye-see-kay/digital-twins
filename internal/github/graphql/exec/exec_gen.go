@@ -33,6 +33,8 @@ type ResolverRoot interface {
 	App() AppResolver
 	Bot() BotResolver
 	BranchProtectionRule() BranchProtectionRuleResolver
+	BypassForcePushAllowance() BypassForcePushAllowanceResolver
+	BypassPullRequestAllowance() BypassPullRequestAllowanceResolver
 	CheckRun() CheckRunResolver
 	CheckSuite() CheckSuiteResolver
 	Commit() CommitResolver
@@ -51,15 +53,18 @@ type ResolverRoot interface {
 	PullRequestReview() PullRequestReviewResolver
 	PullRequestReviewComment() PullRequestReviewCommentResolver
 	PullRequestReviewThread() PullRequestReviewThreadResolver
+	PushAllowance() PushAllowanceResolver
 	Query() QueryResolver
 	ReactionGroup() ReactionGroupResolver
 	Ref() RefResolver
+	RefUpdateRule() RefUpdateRuleResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
 	RequestReviewsByLoginPayload() RequestReviewsByLoginPayloadResolver
 	RequestReviewsPayload() RequestReviewsPayloadResolver
 	RequiredStatusCheckDescription() RequiredStatusCheckDescriptionResolver
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
+	ReviewDismissalAllowance() ReviewDismissalAllowanceResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
 	Status() StatusResolver
 	StatusCheckRollup() StatusCheckRollupResolver
@@ -9939,9 +9944,22 @@ type BotResolver interface {
 	AvatarURL(ctx context.Context, obj *model.Bot, size *int) (string, error)
 }
 type BranchProtectionRuleResolver interface {
+	BranchProtectionRuleConflicts(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BranchProtectionRuleConflictConnection, error)
+	BypassForcePushAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BypassForcePushAllowanceConnection, error)
+	BypassPullRequestAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.BypassPullRequestAllowanceConnection, error)
+
 	MatchingRefs(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int, query *string) (*model.RefConnection, error)
 
+	PushAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.PushAllowanceConnection, error)
 	Repository(ctx context.Context, obj *model.BranchProtectionRule) (*model.Repository, error)
+
+	ReviewDismissalAllowances(ctx context.Context, obj *model.BranchProtectionRule, after *string, before *string, first *int, last *int) (*model.ReviewDismissalAllowanceConnection, error)
+}
+type BypassForcePushAllowanceResolver interface {
+	Actor(ctx context.Context, obj *model.BypassForcePushAllowance) (model.BranchActorAllowanceActor, error)
+}
+type BypassPullRequestAllowanceResolver interface {
+	Actor(ctx context.Context, obj *model.BypassPullRequestAllowance) (model.BranchActorAllowanceActor, error)
 }
 type CheckRunResolver interface {
 	Annotations(ctx context.Context, obj *model.CheckRun, after *string, before *string, first *int, last *int) (*model.CheckAnnotationConnection, error)
@@ -10558,6 +10576,9 @@ type PullRequestReviewThreadResolver interface {
 	ViewerCanResolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
 	ViewerCanUnresolve(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error)
 }
+type PushAllowanceResolver interface {
+	Actor(ctx context.Context, obj *model.PushAllowance) (model.PushAllowanceActor, error)
+}
 type QueryResolver interface {
 	CodeOfConduct(ctx context.Context, key string) (*model.CodeOfConduct, error)
 	CodesOfConduct(ctx context.Context) ([]*model.CodeOfConduct, error)
@@ -10599,9 +10620,14 @@ type RefResolver interface {
 	BranchProtectionRule(ctx context.Context, obj *model.Ref) (*model.BranchProtectionRule, error)
 	Compare(ctx context.Context, obj *model.Ref, headRef string) (*model.Comparison, error)
 
+	RefUpdateRule(ctx context.Context, obj *model.Ref) (*model.RefUpdateRule, error)
 	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
 
 	Target(ctx context.Context, obj *model.Ref) (model.GitObject, error)
+}
+type RefUpdateRuleResolver interface {
+	ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
+	ViewerCanPush(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
 }
 type RepositoryResolver interface {
 	AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
@@ -10691,6 +10717,9 @@ type RequiredStatusCheckDescriptionResolver interface {
 }
 type RerequestReviewsPayloadResolver interface {
 	RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error)
+}
+type ReviewDismissalAllowanceResolver interface {
+	Actor(ctx context.Context, obj *model.ReviewDismissalAllowance) (model.ReviewDismissalAllowanceActor, error)
 }
 type ReviewDismissedEventResolver interface {
 	DismissalMessageHTML(ctx context.Context, obj *model.ReviewDismissedEvent) (*string, error)
@@ -176521,7 +176550,8 @@ func (ec *executionContext) _BranchProtectionRule_branchProtectionRuleConflicts(
 			return ec.fieldContext_BranchProtectionRule_branchProtectionRuleConflicts(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BranchProtectionRuleConflicts, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().BranchProtectionRuleConflicts(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BranchProtectionRuleConflictConnection) graphql.Marshaler {
@@ -176535,8 +176565,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_branchProtectionRu
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BranchProtectionRuleConflictConnection(ctx, field)
 		},
@@ -176564,7 +176594,8 @@ func (ec *executionContext) _BranchProtectionRule_bypassForcePushAllowances(ctx 
 			return ec.fieldContext_BranchProtectionRule_bypassForcePushAllowances(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BypassForcePushAllowances, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().BypassForcePushAllowances(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BypassForcePushAllowanceConnection) graphql.Marshaler {
@@ -176578,8 +176609,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_bypassForcePushAll
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BypassForcePushAllowanceConnection(ctx, field)
 		},
@@ -176607,7 +176638,8 @@ func (ec *executionContext) _BranchProtectionRule_bypassPullRequestAllowances(ct
 			return ec.fieldContext_BranchProtectionRule_bypassPullRequestAllowances(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BypassPullRequestAllowances, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().BypassPullRequestAllowances(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BypassPullRequestAllowanceConnection) graphql.Marshaler {
@@ -176621,8 +176653,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_bypassPullRequestA
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BypassPullRequestAllowanceConnection(ctx, field)
 		},
@@ -176887,7 +176919,8 @@ func (ec *executionContext) _BranchProtectionRule_pushAllowances(ctx context.Con
 			return ec.fieldContext_BranchProtectionRule_pushAllowances(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PushAllowances, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().PushAllowances(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PushAllowanceConnection) graphql.Marshaler {
@@ -176901,8 +176934,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_pushAllowances(ctx
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PushAllowanceConnection(ctx, field)
 		},
@@ -177316,7 +177349,8 @@ func (ec *executionContext) _BranchProtectionRule_reviewDismissalAllowances(ctx 
 			return ec.fieldContext_BranchProtectionRule_reviewDismissalAllowances(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ReviewDismissalAllowances, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.BranchProtectionRule().ReviewDismissalAllowances(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReviewDismissalAllowanceConnection) graphql.Marshaler {
@@ -177330,8 +177364,8 @@ func (ec *executionContext) fieldContext_BranchProtectionRule_reviewDismissalAll
 	fc = &graphql.FieldContext{
 		Object:     "BranchProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReviewDismissalAllowanceConnection(ctx, field)
 		},
@@ -177803,7 +177837,7 @@ func (ec *executionContext) _BypassForcePushAllowance_actor(ctx context.Context,
 			return ec.fieldContext_BypassForcePushAllowance_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.BypassForcePushAllowance().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.BranchActorAllowanceActor) graphql.Marshaler {
@@ -177814,7 +177848,7 @@ func (ec *executionContext) _BypassForcePushAllowance_actor(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_BypassForcePushAllowance_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("BypassForcePushAllowance", field, false, false, "BranchActorAllowanceActor")
+	return graphql.NewScalarFieldContext("BypassForcePushAllowance", field, true, true, "BranchActorAllowanceActor")
 }
 
 func (ec *executionContext) _BypassForcePushAllowance_branchProtectionRule(ctx context.Context, field graphql.CollectedField, obj *model.BypassForcePushAllowance) (ret graphql.Marshaler) {
@@ -178055,7 +178089,7 @@ func (ec *executionContext) _BypassPullRequestAllowance_actor(ctx context.Contex
 			return ec.fieldContext_BypassPullRequestAllowance_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.BypassPullRequestAllowance().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.BranchActorAllowanceActor) graphql.Marshaler {
@@ -178066,7 +178100,7 @@ func (ec *executionContext) _BypassPullRequestAllowance_actor(ctx context.Contex
 	)
 }
 func (ec *executionContext) fieldContext_BypassPullRequestAllowance_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("BypassPullRequestAllowance", field, false, false, "BranchActorAllowanceActor")
+	return graphql.NewScalarFieldContext("BypassPullRequestAllowance", field, true, true, "BranchActorAllowanceActor")
 }
 
 func (ec *executionContext) _BypassPullRequestAllowance_branchProtectionRule(ctx context.Context, field graphql.CollectedField, obj *model.BypassPullRequestAllowance) (ret graphql.Marshaler) {
@@ -297981,7 +298015,7 @@ func (ec *executionContext) _PushAllowance_actor(ctx context.Context, field grap
 			return ec.fieldContext_PushAllowance_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.PushAllowance().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.PushAllowanceActor) graphql.Marshaler {
@@ -297992,7 +298026,7 @@ func (ec *executionContext) _PushAllowance_actor(ctx context.Context, field grap
 	)
 }
 func (ec *executionContext) fieldContext_PushAllowance_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PushAllowance", field, false, false, "PushAllowanceActor")
+	return graphql.NewScalarFieldContext("PushAllowance", field, true, true, "PushAllowanceActor")
 }
 
 func (ec *executionContext) _PushAllowance_branchProtectionRule(ctx context.Context, field graphql.CollectedField, obj *model.PushAllowance) (ret graphql.Marshaler) {
@@ -300989,7 +301023,7 @@ func (ec *executionContext) _Ref_refUpdateRule(ctx context.Context, field graphq
 			return ec.fieldContext_Ref_refUpdateRule(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RefUpdateRule, nil
+			return ec.Resolvers.Ref().RefUpdateRule(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RefUpdateRule) graphql.Marshaler {
@@ -301003,8 +301037,8 @@ func (ec *executionContext) fieldContext_Ref_refUpdateRule(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RefUpdateRule(ctx, field)
 		},
@@ -301578,7 +301612,7 @@ func (ec *executionContext) _RefUpdateRule_viewerAllowedToDismissReviews(ctx con
 			return ec.fieldContext_RefUpdateRule_viewerAllowedToDismissReviews(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerAllowedToDismissReviews, nil
+			return ec.Resolvers.RefUpdateRule().ViewerAllowedToDismissReviews(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -301589,7 +301623,7 @@ func (ec *executionContext) _RefUpdateRule_viewerAllowedToDismissReviews(ctx con
 	)
 }
 func (ec *executionContext) fieldContext_RefUpdateRule_viewerAllowedToDismissReviews(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RefUpdateRule", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("RefUpdateRule", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _RefUpdateRule_viewerCanPush(ctx context.Context, field graphql.CollectedField, obj *model.RefUpdateRule) (ret graphql.Marshaler) {
@@ -301601,7 +301635,7 @@ func (ec *executionContext) _RefUpdateRule_viewerCanPush(ctx context.Context, fi
 			return ec.fieldContext_RefUpdateRule_viewerCanPush(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanPush, nil
+			return ec.Resolvers.RefUpdateRule().ViewerCanPush(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -301612,7 +301646,7 @@ func (ec *executionContext) _RefUpdateRule_viewerCanPush(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_RefUpdateRule_viewerCanPush(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RefUpdateRule", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("RefUpdateRule", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _ReferencedEvent_actor(ctx context.Context, field graphql.CollectedField, obj *model.ReferencedEvent) (ret graphql.Marshaler) {
@@ -328574,7 +328608,7 @@ func (ec *executionContext) _ReviewDismissalAllowance_actor(ctx context.Context,
 			return ec.fieldContext_ReviewDismissalAllowance_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.ReviewDismissalAllowance().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.ReviewDismissalAllowanceActor) graphql.Marshaler {
@@ -328585,7 +328619,7 @@ func (ec *executionContext) _ReviewDismissalAllowance_actor(ctx context.Context,
 	)
 }
 func (ec *executionContext) fieldContext_ReviewDismissalAllowance_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ReviewDismissalAllowance", field, false, false, "ReviewDismissalAllowanceActor")
+	return graphql.NewScalarFieldContext("ReviewDismissalAllowance", field, true, true, "ReviewDismissalAllowanceActor")
 }
 
 func (ec *executionContext) _ReviewDismissalAllowance_branchProtectionRule(ctx context.Context, field graphql.CollectedField, obj *model.ReviewDismissalAllowance) (ret graphql.Marshaler) {
@@ -410655,20 +410689,23 @@ func (ec *executionContext) _BranchProtectionRule(ctx context.Context, sel ast.S
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "branchProtectionRuleConflicts":
-			out.Values[i] = ec._BranchProtectionRule_branchProtectionRuleConflicts(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_branchProtectionRuleConflicts(ctx, field, obj)
+				})
 		case "bypassForcePushAllowances":
-			out.Values[i] = ec._BranchProtectionRule_bypassForcePushAllowances(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_bypassForcePushAllowances(ctx, field, obj)
+				})
 		case "bypassPullRequestAllowances":
-			out.Values[i] = ec._BranchProtectionRule_bypassPullRequestAllowances(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_bypassPullRequestAllowances(ctx, field, obj)
+				})
 		case "creator":
 			out.Values[i] = ec._BranchProtectionRule_creator(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -410716,10 +410753,11 @@ func (ec *executionContext) _BranchProtectionRule(ctx context.Context, sel ast.S
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pushAllowances":
-			out.Values[i] = ec._BranchProtectionRule_pushAllowances(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_pushAllowances(ctx, field, obj)
+				})
 		case "repository":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -410802,10 +410840,11 @@ func (ec *executionContext) _BranchProtectionRule(ctx context.Context, sel ast.S
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reviewDismissalAllowances":
-			out.Values[i] = ec._BranchProtectionRule_reviewDismissalAllowances(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BranchProtectionRule_reviewDismissalAllowances(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -411050,19 +411089,20 @@ func (ec *executionContext) _BypassForcePushAllowance(ctx context.Context, sel a
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("BypassForcePushAllowance")
 		case "actor":
-			out.Values[i] = ec._BypassForcePushAllowance_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BypassForcePushAllowance_actor(ctx, field, obj)
+				})
 		case "branchProtectionRule":
 			out.Values[i] = ec._BypassForcePushAllowance_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._BypassForcePushAllowance_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -411179,19 +411219,20 @@ func (ec *executionContext) _BypassPullRequestAllowance(ctx context.Context, sel
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("BypassPullRequestAllowance")
 		case "actor":
-			out.Values[i] = ec._BypassPullRequestAllowance_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._BypassPullRequestAllowance_actor(ctx, field, obj)
+				})
 		case "branchProtectionRule":
 			out.Values[i] = ec._BypassPullRequestAllowance_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._BypassPullRequestAllowance_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -449263,19 +449304,20 @@ func (ec *executionContext) _PushAllowance(ctx context.Context, sel ast.Selectio
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("PushAllowance")
 		case "actor":
-			out.Values[i] = ec._PushAllowance_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PushAllowance_actor(ctx, field, obj)
+				})
 		case "branchProtectionRule":
 			out.Values[i] = ec._PushAllowance_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._PushAllowance_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -450167,10 +450209,11 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "refUpdateRule":
-			out.Values[i] = ec._Ref_refUpdateRule(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_refUpdateRule(ctx, field, obj)
+				})
 		case "repository":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -450343,63 +450386,65 @@ func (ec *executionContext) _RefUpdateRule(ctx context.Context, sel ast.Selectio
 		case "allowsDeletions":
 			out.Values[i] = ec._RefUpdateRule_allowsDeletions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "allowsForcePushes":
 			out.Values[i] = ec._RefUpdateRule_allowsForcePushes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "blocksCreations":
 			out.Values[i] = ec._RefUpdateRule_blocksCreations(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pattern":
 			out.Values[i] = ec._RefUpdateRule_pattern(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredApprovingReviewCount":
 			out.Values[i] = ec._RefUpdateRule_requiredApprovingReviewCount(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredStatusCheckContexts":
 			out.Values[i] = ec._RefUpdateRule_requiredStatusCheckContexts(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresCodeOwnerReviews":
 			out.Values[i] = ec._RefUpdateRule_requiresCodeOwnerReviews(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresConversationResolution":
 			out.Values[i] = ec._RefUpdateRule_requiresConversationResolution(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresLinearHistory":
 			out.Values[i] = ec._RefUpdateRule_requiresLinearHistory(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiresSignatures":
 			out.Values[i] = ec._RefUpdateRule_requiresSignatures(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerAllowedToDismissReviews":
-			out.Values[i] = ec._RefUpdateRule_viewerAllowedToDismissReviews(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RefUpdateRule_viewerAllowedToDismissReviews(ctx, field, obj)
+				})
 		case "viewerCanPush":
-			out.Values[i] = ec._RefUpdateRule_viewerCanPush(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RefUpdateRule_viewerCanPush(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -458851,19 +458896,20 @@ func (ec *executionContext) _ReviewDismissalAllowance(ctx context.Context, sel a
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("ReviewDismissalAllowance")
 		case "actor":
-			out.Values[i] = ec._ReviewDismissalAllowance_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReviewDismissalAllowance_actor(ctx, field, obj)
+				})
 		case "branchProtectionRule":
 			out.Values[i] = ec._ReviewDismissalAllowance_branchProtectionRule(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._ReviewDismissalAllowance_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
