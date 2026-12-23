@@ -39,6 +39,17 @@
             mise
             oxfmt
           ];
+          # -trimpath keeps a checkout's directory out of Go's cache keys, so a
+          # new git worktree reuses what another has built. nix develop gives
+          # every shell a new TMPDIR, which t.TempDir reads, so Go would never
+          # reuse a test result of a package that calls it: one per checkout
+          # instead (docs/tools-and-shipping.md#how-the-checks-run).
+          shellHook = ''
+            export GOFLAGS="-trimpath''${GOFLAGS:+ $GOFLAGS}"
+            TMPDIR="/tmp/digital-twins-$(pwd -P | cksum | cut -d' ' -f1)"
+            export TMPDIR
+            mkdir -p "$TMPDIR"
+          '';
         };
       });
     };

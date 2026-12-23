@@ -129,10 +129,10 @@ The work goes through the domain [milestones](tasks/milestones.md), toward 100% 
 
     mise run check    # while working, report-only: tests, lint, formatting (docs too)
     mise run verify   # before handing off, may auto-fix: regenerate, format, go mod tidy, lint --fix, all tests
-    mise run fidelity # the replay against real GitHub's recordings
+    mise run fidelity # the replay's report alone (verify prints it too)
     mise run mutants  # the agreement suite's mutation gate: main session only (below)
 
-Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `go test ./...`.
+Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `mise run t -- ./internal/server -run TestName`, which runs `go test` on 2 cores; a bare `go test` uses every core and is no faster ([how the checks run](docs/tools-and-shipping.md#how-the-checks-run)).
 
 `mise run mutants` takes about 65 minutes and most of the machine, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
 

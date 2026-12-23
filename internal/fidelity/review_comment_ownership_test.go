@@ -52,6 +52,7 @@ func TestReviewCommentOwnership(t *testing.T) {
 // fails the replay; telling it in both places doubles the comments, which
 // the reads after 038 show.
 func TestReviewCommentOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
@@ -133,6 +134,7 @@ func TestReviewReplyOwnership(t *testing.T) {
 // doesn't implement. Claiming the reply without serving it fails the
 // replay, and so does telling it in both places.
 func TestReviewReplyOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
@@ -233,6 +235,7 @@ func TestReviewEditOwnership(t *testing.T) {
 // them without serving them fails the replay; telling the deletion in both
 // places leaves the twin's DELETE nothing to delete, which 303 shows.
 func TestReviewEditOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}

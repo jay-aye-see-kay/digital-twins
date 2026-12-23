@@ -2,9 +2,8 @@
 # jq, curl, openssl, shellcheck) comes from the Nix flake's dev shell, so run
 # mise inside `nix develop` or with direnv (flake.nix, docs/tools-and-shipping.md).
 
-# Lint leaves out gqlgen's output (internal/github/graphql/exec and model). Its
-# issues are ignored as generated code anyway, but analysing the 490k-line exec
-# package takes about 4 minutes each time it's regenerated (docs/graphql-codegen.md).
+# Lint leaves out the generated servers (scripts/lint-packages.sh), and tests
+# run on 2 cores each (scripts/test.sh): docs/tools-and-shipping.md#how-the-checks-run.
 
 # Report only: fails on any problem, changes nothing. Use while working.
 # TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) fail,
@@ -12,8 +11,8 @@
 [tasks.check]
 env = { TWIN_GH_REQUIRED = "1" }
 run = [
-  "go test -short ./...", # after each change the agreement tests skip the cells whose read traces hold; verify compares them all and cross-checks (card 060)
-  "golangci-lint run $(go list ./... | grep -v -E '/internal/github/graphql/(exec|model)$' | sed 's|^github.com/jay-aye-see-kay/digital-twins|.|')",
+  "scripts/test.sh -short", # after each change the agreement tests skip the cells whose read traces hold; verify compares them all and cross-checks (card 060)
+  "golangci-lint run $(scripts/lint-packages.sh)",
   "golangci-lint fmt --diff",
   "oxfmt --check --disable-nested-config",
 ]
@@ -149,10 +148,16 @@ run = [
   "mise run gen",
   "golangci-lint fmt",
   "go mod tidy",
-  "golangci-lint run --fix $(go list ./... | grep -v -E '/internal/github/graphql/(exec|model)$' | sed 's|^github.com/jay-aye-see-kay/digital-twins|.|')",
+  "golangci-lint run --fix $(scripts/lint-packages.sh)",
   "oxfmt --disable-nested-config",
-  "go test ./...",
+  "scripts/test.sh",
 ]
+
+# A narrow test run while working, on 2 cores a test binary: the default (every
+# core) takes as long or longer and uses 2 to 4 times the CPU.
+# `mise run t -- ./internal/server -run TestReviewerApp`.
+[tasks.t]
+run = "go test -cpu 2 -p 5"
 
 # The agreement suite's mutation harness and gate (docs/mutation.md): runs the
 # agreement suite's packages over the exhaustive matrix once per mutant (and once

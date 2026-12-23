@@ -156,6 +156,7 @@ func removedReviewTimes(t *testing.T, full, seed []byte) []string {
 // refused approval (319) answers as GitHub did. Telling a submission in
 // both places, or in neither, fails the replay.
 func TestReviewSourceOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
@@ -238,6 +239,7 @@ func TestReviewSubmitOwnership(t *testing.T) {
 // submitted review. Claiming it without serving it fails the replay, and
 // telling it in both places makes the twin refuse the recorded submission.
 func TestReviewSubmitOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}

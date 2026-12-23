@@ -177,6 +177,11 @@ func TestReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The report itself, for `go test -v` (mise run verify shows its totals):
+	// the same text `mise run fidelity` prints, from the one replay.
+	var text strings.Builder
+	rep.WriteText(&text)
+	t.Log("\n" + text.String())
 	baseline, err := os.ReadFile("testdata/unsupported.txt")
 	if err != nil {
 		t.Fatal(err)

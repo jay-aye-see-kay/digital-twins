@@ -19,6 +19,17 @@ The gh CLI is a consumer the twin is checked against (`TestGhCLI`, `TestGhDiffer
 2. Regenerate the queries gh sends: start a twin as `scripts/gh-queries.sh`'s header says, and run it. It talks only to the twin.
 3. Run the tests and update what the new gh changed (as card 104 did for advanced search). A command that now differs from its recording against real GitHub is declared in `declaredGhDiffs` with its cause; the recording is not edited, and is re-recorded when the test org is available ([fidelity](fidelity.md)).
 
+## How the checks run
+
+Measured on 2026-12-23, on a 10-core laptop, after agents' test runs were seen to keep every core busy.
+
+- **Tests run on 2 cores a binary** (`go test -cpu 2`): `mise run t -- <packages and flags>` for a narrow run, and [`scripts/test.sh`](../scripts/test.sh) for `check`, `verify` and the release gate. With every core, the tests contend for locks under the pure-Go SQLite: the same tests of `internal/server` took 19 s and 104 CPU-seconds, against 13 s and 28 on 2. Don't run a bare `go test ./...`.
+- **The recordings are replayed once.** `scripts/test.sh` runs `internal/fidelity` verbosely beside the other packages, on 4 cores since its replays run in parallel, and prints the report that `TestReplay` logs. That test fails on what `mise run fidelity` fails on, so neither `verify` nor the gate runs the command as well.
+- **Lint leaves out the generated servers** ([`scripts/lint-packages.sh`](../scripts/lint-packages.sh)): gqlgen's `exec` and `model`, and ogen's `oas`. Their issues are dropped as generated code anyway, the compiler still checks them, and analysing them takes minutes each time they are regenerated. `verify` lints before it tests, so a lint failure stops it in under a minute.
+- **Checkouts share Go's cache.** The dev shell sets `GOFLAGS=-trimpath`, which keeps a checkout's directory out of the cache's keys, so a new git worktree doesn't compile the module again. A failing test's file names are then relative to the module, not absolute.
+- **One temporary directory per checkout.** `nix develop` gives every shell a new `TMPDIR`, which `t.TempDir` reads, so Go would never reuse a result of a package that calls it. The dev shell sets `/tmp/digital-twins-<a number from the checkout's path>` instead.
+- **The race detector** isn't in `verify`. Use it with `-run` on new concurrent code; whole packages (`internal/server`, `internal/github/rest`) take 15 to 30 minutes under it.
+
 ## How the twin ships
 
 The plan is a **single binary** that people run however they like: in Docker, or with Nix with its dependencies bundled. The container image bundles Git.

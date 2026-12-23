@@ -114,11 +114,15 @@ var dismissalsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews/\
 // telling it in both places: the lab's dismissal, fed after the twin's, is
 // refused as already made.
 func TestReviewDismissOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays pr-bumps, review-decision and review-extras")
 	}
 	for _, c := range dismissalSteps {
-		t.Run(c.scenario, func(t *testing.T) { dismissalReplays(t, c.scenario, c.step) })
+		t.Run(c.scenario, func(t *testing.T) {
+			t.Parallel()
+			dismissalReplays(t, c.scenario, c.step)
+		})
 	}
 	unserved := unservedREST(http.MethodPut, dismissalsPath, "pulls/dismiss-review")
 	if _, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/dismiss-review") {
@@ -190,6 +194,7 @@ var pendingReviewPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/review
 // in both places: the lab's deletion, fed after the twin's, names a review
 // that is gone.
 func TestReviewDeleteOwnershipReplay(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}

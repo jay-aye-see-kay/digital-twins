@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks a release must pass (docs/releasing.md): generated code up to date,
-# lint and format, the whole test suite (not check's -short), and the fidelity
-# replay. Run by `mise run release` before tagging, and by the release workflow
+# lint and format, the whole test suite (not check's -short), the fidelity
+# replay among them. Run by `mise run release` before tagging, and by the release workflow
 # before building. Report only: it changes nothing but generated files, and fails
 # if regenerating changed any.
 set -euo pipefail
@@ -18,9 +18,9 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # shellcheck disable=SC2046 # word splitting of the package list is intended
-golangci-lint run $(go list ./... | grep -v -E '/internal/github/graphql/(exec|model)$' | sed 's|^github.com/jay-aye-see-kay/digital-twins|.|')
+golangci-lint run $(scripts/lint-packages.sh)
 golangci-lint fmt --diff
 oxfmt --check --disable-nested-config
-# The full fidelity package can exceed Go's default 10-minute timeout on CI.
-go test -timeout 30m ./...
-mise run fidelity
+# Every test, with the fidelity replay's report: TestReplay fails on what
+# `mise run fidelity` fails on, so the replay isn't made a second time.
+scripts/test.sh
