@@ -17,6 +17,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -32,6 +33,7 @@ const (
 	saysUnauthorized = `{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}`
 	saysDenied       = `{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}`
 	saysInvalid      = `{"errors":[{"code":"DENIED","message":"invalid token"}]}`
+	saysNoManifest   = `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}`
 )
 
 const (
@@ -48,9 +50,11 @@ func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, tim
 // has a token "<login>-packages" with the packages scopes, and an App with the
 // packages permission two.
 type registryOf struct {
-	t    *testing.T
-	twin *twin.Twin
-	srv  *httptest.Server
+	t     *testing.T
+	twin  *twin.Twin
+	blobs *blob.Store
+	dir   string // the blobs'
+	srv   *httptest.Server
 }
 
 func newRegistry(t *testing.T) *registryOf {
@@ -63,14 +67,19 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	dir := t.TempDir()
+	store, err := blob.New(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &registryOf{t: t, twin: tw, srv: httptest.NewServer(container.New(tw, ""))}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
-		if err := tw.Close(); err != nil {
+		if err := errors.Join(tw.Close(), store.Close()); err != nil {
 			t.Error(err)
 		}
 	})
@@ -289,17 +298,21 @@ func (f *registryOf) verdict(credential, repository, actions string) string {
 	case a.status != http.StatusOK:
 		return a.String()
 	}
-	method := map[string]string{"pull": http.MethodGet, "push,pull": http.MethodPut}[actions]
 	bearer := f.signIn(credential, scope(repository, actions))
-	if a := f.with(bearer, method, manifest(repository)); a.status != http.StatusNotImplemented || !strings.Contains(a.body, method+" /v2/") {
+	if a := f.with(bearer, http.MethodGet, manifest(repository)); !a.read() { // a push looks for what is there first
 		return "signed in, then " + a.String()
 	}
-	if actions != "pull" { // it looks for what is there before it pushes
-		if a := f.with(bearer, http.MethodHead, manifest(repository)); a.status != http.StatusNotImplemented {
-			return "signed in, then for a HEAD " + a.String()
+	if actions != "pull" {
+		if a := f.with(bearer, http.MethodPut, manifest(repository)); a.status != http.StatusNotImplemented || !strings.Contains(a.body, "PUT /v2/") {
+			return "signed in, then for a PUT " + a.String()
 		}
 	}
 	return "ok"
+}
+
+// read is whether a GET of a manifest got past access: it is there, or it isn't.
+func (a answer) read() bool {
+	return a.status == http.StatusOK || a.status == http.StatusNotFound && a.body == saysNoManifest
 }
 
 // What a viewer can't read is, to the byte, what isn't there: at the challenge,
@@ -372,7 +385,7 @@ func TestTokenRequests(t *testing.T) {
 	for _, scopes := range [][]string{{cli, server}, {cli + " " + server}} {
 		bearer := f.signIn("alice-packages", scopes...)
 		for _, p := range []string{world.PackageCLI, world.PackageServer} {
-			if a := f.with(bearer, http.MethodGet, manifest(p)); a.status != http.StatusNotImplemented {
+			if a := f.with(bearer, http.MethodGet, manifest(p)); a.status != http.StatusOK {
 				t.Errorf("%v on %s: %s", scopes, p, a)
 			}
 		}
@@ -381,7 +394,7 @@ func TestTokenRequests(t *testing.T) {
 		}
 	}
 	// An owner's name is any case, and the bearer is for the one package.
-	if a := f.with(f.signIn("", scope("ACME/cli", "pull")), http.MethodGet, manifest(world.PackageCLI)); a.status != http.StatusNotImplemented {
+	if a := f.with(f.signIn("", scope("ACME/cli", "pull")), http.MethodGet, manifest(world.PackageCLI)); a.status != http.StatusOK {
 		t.Errorf("ACME's token on acme: %s", a)
 	}
 }
@@ -438,7 +451,7 @@ func TestSignedInAndStopped(t *testing.T) {
 			t.Parallel()
 			f := newRegistry(t)
 			bearer := f.signIn(c.credential, scope(c.repository, "pull"))
-			if a := f.with(bearer, http.MethodGet, manifest(c.repository)); a.status != http.StatusNotImplemented {
+			if a := f.with(bearer, http.MethodGet, manifest(c.repository)); a.status != http.StatusOK {
 				t.Fatalf("before: %s", a)
 			}
 			c.stop(f)

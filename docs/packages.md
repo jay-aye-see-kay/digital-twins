@@ -214,13 +214,15 @@ In code, a handler calls `Origin.Run(w, r, decide)`:
 
 GitHub answers a blob with a redirect to a signed URL on another host: its docs have runners allow `*.githubusercontent.com` beside `ghcr.io` [runners]. The redirect itself is believed, and its status is [K7](#open-questions).
 
-**The twin redirects too, to its own origin (twin)**: a `307` to `/_blobs/<digest>?ticket=…`, which needs no credential, as GitHub's doesn't. A client that can't follow a redirect, or loses its `Range` on the way, then fails here first. The ticket is an HMAC of the digest under a key from the seeded source, so nothing is stored; it doesn't expire. It can't show one thing: that a client drops its token when the host changes.
+**The twin redirects too, to its own origin (twin)**: a `307` to `/_blobs/<digest>?ticket=…`, which needs no credential, as GitHub's doesn't. A client that can't follow a redirect, or loses its `Range` on the way, then fails here first. It can't show one thing: that a client drops its token when the host changes.
+
+Built for containers, on `registry.Tickets`, which npm's tarballs will share. The ticket is an HMAC of the digest under a key from the seeded source, one key for each registry, so nothing is stored. It is given only to a viewer who may read a package that names the blob, and is good for that blob alone. It doesn't expire, so it outlives their access, as they could have had the bytes then ([K7](#open-questions)). Without a good one the answer is the 403 `DENIED`, whether or not the store has the digest (twin).
 
 ## The container registry
 
 ### Signing in
 
-Built (`container/signin.go`). A request that is signed in and may go on is a 501 until the [operations](#protocol) are.
+Built (`container/signin.go`). A push that is signed in and may go on is a 501 until [its operations](#protocol) are built.
 
 ```mermaid
 sequenceDiagram
@@ -267,7 +269,7 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 
 ### Protocol
 
-Paths are [oci]'s. Answers follow it but where ghcr was observed to differ.
+Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. The reads are [built](#pulling); the writes are still a design.
 
 | Operation |  |  |
 | --- | --- | --- |
@@ -286,6 +288,28 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ.
 - **Errors** are `{"errors":[{"code","message"}]}`, with no `detail` (observed). The four seen have `distribution/distribution`'s words, all but `invalid token`, so what wasn't seen takes that project's text for its code: `BLOB_UNKNOWN` `blob unknown to registry`, `DIGEST_INVALID` `provided digest did not match uploaded content`, and so on (believed).
 - **What the twin declines** is a 501 in the same shape, with the code `UNSUPPORTED` and a message that says it is the twin.
 - **Limits**: a layer over 10 GB and an upload over 10 minutes fail on GitHub [container], in words nobody documents: over 10 GB is refused by name, and the minutes aren't timed ([K12](#open-questions)).
+
+### Pulling
+
+Built (`container/pulls.go`). Each answer is for a viewer [who may pull](#signing-in).
+
+| Request | Answer | Evidence |
+| --- | --- | --- |
+| A manifest that is there | 200, as pushed, with its media type; a `HEAD` has the same headers. `If-None-Match` with its `ETag` is a 304 | the headers observed; the 304 believed |
+| One that isn't, by tag or digest | 404 `MANIFEST_UNKNOWN` `manifest unknown` | observed for a tag |
+| One whose type `Accept` leaves out, by name or by `*` | refused by name. No `Accept` takes any type. `q` isn't weighed, as there is one form of each | [K10](#open-questions) |
+| `GET` a blob | 307, no body, to a [ticket](#where-blobs-come-from)'s URL, which has `Range` and answers one it can't meet with a plain 416 | believed ([K7](#open-questions)) |
+| `HEAD` a blob | 200 with its length, digest and `ETag`, as `application/octet-stream`, which the redirect's bytes are too | believed ([K7](#open-questions)) |
+| A blob no image of this package names, though another's does | 404 `BLOB_UNKNOWN` | believed |
+| A malformed digest | 400 `DIGEST_INVALID`; one that isn't `sha256` is refused by name | believed |
+| `GET …/blobs/`, with no digest | 404 `404 page not found`, `text/plain`, whoever asks | observed; that it asks for no token is believed |
+| The tags | `{"name","tags"}`, all of them if `n` isn't given ([K25](#open-questions)). `last` needn't be a tag. `n=0` is an empty list with no `Link` [oci] | the `Link` observed |
+| `n` below 0 or not a number | 400 `PAGINATION_NUMBER_INVALID` `invalid number of results requested` | believed |
+| Referrers | 404 `MANIFEST_UNKNOWN`, whatever the digest | observed for a manifest that exists |
+| Any of these, on a package the caller may make and that isn't there | The 404 of each; the tags' is `NAME_UNKNOWN` `repository name not known to registry` | believed |
+
+- **What is sent is an open file**, found and opened while holding the twin and streamed without it. So a pull that has begun ends well, though the package is made private or its file is removed meanwhile; a request that comes after is refused.
+- **A pull is no event** and isn't counted ([deleting](#deleting-and-restoring)).
 
 ## The npm registry
 
@@ -335,7 +359,7 @@ Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are 
 | --- | --- | --- |
 | `opencontainers/go-digest` v1.0.0 | **Whole** | Parses and checks digests, and hashes a stream. No dependencies, no clock, no random source |
 | `opencontainers/image-spec` v1.1.1 | **Parts**: `specs-go/v1` | The manifest, index, config and descriptor types, media types and annotation keys. Its one dependency is go-digest. Docker's media types are constants of the twin's own |
-| `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule (`registry-client`) keeps it out of code that isn't a test's. So far it signs in |
+| `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule (`registry-client`) keeps it out of code that isn't a test's. It signs in and pulls. Its `validate` reads a layer only as gzip, so the story's plain tars are checked against their digests and diff IDs instead |
 | its `pkg/registry` | **Not at all** | It is a test double. Uploads are a `map[string][]byte`, held whole in memory; upload names come from the global `math/rand`; manifests and tags are in a map with no interface to replace; it has no auth, and its errors are its own words from an unexported type. Only blobs can be plugged in, and its disk store hashes the whole file for each `HEAD` |
 | `distribution/distribution` v3.1.5 | **Not at all**, but its [error words](#protocol) | It streams, and speaks nearly as ghcr does. But its handlers build 36 modules, itself included, into the binary (Redis's, Prometheus's and OpenTelemetry's among them); it keeps tags, manifests and uploads as files through a storage driver, so every push would be state beside the log, to be turned back into events; it dates and names uploads from the wall clock and random UUIDs; and `NewApp` takes a configuration and panics on it. What would be left to use is its routing |
 
@@ -419,6 +443,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K22 | Making a package a visibility its organisation's members may not publish, by an administrator who isn't an owner | refused by name |
 | K23 | Does deleting an organisation's package take owning the organisation? [spec] says so beside the package's admin, and [delete] asks for the package's alone | the package's admin |
 | K24 | Do a grant and a first publisher's admin come back with somebody who left the organisation and joined again? | yes |
+| K25 | How many tags a list gives with no `n`, and the most `n` may ask for | all of them; no most |
 
 ## Later
 
