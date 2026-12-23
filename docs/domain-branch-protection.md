@@ -292,9 +292,19 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - **`PUT`** replaces the rule: four keys are required, each null to turn it off (`required_status_checks`, `enforce_admins`, `required_pull_request_reviews`, `restrictions`), and a switch left out takes its documented default, false. It says nothing of what it can't express, so `required_signatures` and the force push list stay as they were (I, B21). An actor list left out of a `PUT` over a rule that has one is refused by name (B21); an empty object turns it off (D spec). `required_pull_request_reviews: {}` requires one approval (I, from "require at least one"). A `PUT` or `PATCH` that leaves the rule as it is records nothing (I). The answer (C `merge-gate` 002): `url`, `required_pull_request_reviews`, `required_signatures`, `enforce_admins`, `required_linear_history`, `allow_force_pushes`, `allow_deletions`, `block_creations`, `required_conversation_resolution`, `lock_branch`, `allow_fork_syncing`, each switch as `{enabled}`, the null parts absent. `required_status_checks` (`url`, `strict`, `contexts`, `contexts_url`, `checks`) comes after `url`, as in the spec's example (D); its `enforcement_level`, in `GET`'s schema alone, is left out. `X-Accepted-OAuth-Scopes: ""` (C for the writes but `DELETE` of the review part, I for the rest).
 - **`DELETE`** is 204 (C `merge-gate` 155), the rule gone. Of the review part it is 204 too, and the rest of the rule stays, so the branch is still protected (I).
 - **Parts.** `PATCH …/required_pull_request_reviews` changes what it is sent and answers the part (C `review-decision` 072); `POST` and `DELETE` on `enforce_admins` and `required_signatures` are switches (200 with the object, 204); a list's `POST` adds, `PUT` replaces and `DELETE` removes, each answering the whole list with 200 (D spec). `contexts` bodies may be `{contexts: […]}` or a bare array, `teams` likewise (D spec).
-- **`checks` and `contexts`** (D spec). `contexts` is closing down. A check whose `app_id` is left out, and any context, is pinned to "the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App"; `-1` is any source. The handler settles it from the repository's runs of that name and records the result: no run, any source; every run from one App and the latest within 7 days, that App; otherwise refused by name (B22). `contexts` may be left out beside `checks`, though the spec requires it (T _go-github_); neither is a 422 (W). Both lists sent and naming different contexts: refused by name, unless `contexts` is empty.
+- **`checks` and `contexts`** (D spec). `contexts` is closing down. `contexts` may be left out beside `checks` in a `PUT`, though the spec requires it (T _go-github_); neither is a 422 (W). Both lists sent and naming different contexts: refused by name, unless `contexts` is empty. An answer's `app_id` is null for any source.
+- **The App a check is pinned to.** `app_id` names it, and `-1` is any source. A check without one, and any context, is pinned to "the GitHub App that has recently provided this check, or any app if it was not set by a GitHub App". One function settles it for every write (`prproj.Reader.PinChecks`, [read_protection.go](../internal/projection/prproj/read_protection.go)), and the event records the result, never that it was left out. It reads the repository's check runs of exactly that name, on any commit:
 
-  **Until card 168**, any App's run or status of that name on record, however old, is refused by name.
+  | Reports of the name | Pinned to |
+  | --- | --- |
+  | None, or only a person's commit status | any source |
+  | Runs of one App, the latest created within 7 days | that App. A person's status beside them, or that App's own, changes nothing (I) |
+  | Runs of one App, the latest older; two Apps, however long ago; an App's commit status and no run | refused by name (B22) |
+
+  It is settled once, when the rule is written: a check required before its first run stays any source's, whoever runs it later, until a `PUT` or a `PATCH` names it again without an App.
+
+- **The checks part on its own** (D spec; what it leaves open is I). `PATCH …/required_status_checks` changes `strict` and the list, each if sent; a list sent is the whole list. `POST …/contexts` adds after what is there, and a name there already keeps its place and its App. `PUT …/contexts` is the whole list, each name pinned afresh. `DELETE …/contexts` removes and answers what is left; a name that isn't required is refused by name (B25). A list left empty leaves the part on. `DELETE …/required_status_checks` takes the part off, 204, and the rule stays. With the part off, all seven are 404 `Required status checks not enabled` (W). The contexts writes with no body, or a null in it, are refused by name.
+- **A report from another App** than the one pinned doesn't satisfy the check, and the merge's refusal says `Required status check "gate" is expected.`, as if nothing had reported. GitHub may have words of its own for that case (`Required status check "gate" was not set by the expected GitHub App.`, for which there is no source to cite), and the twin doesn't use them (B1).
 
 **When the branch's rule is a wildcard.** REST can't name a pattern (D spec), so:
 
@@ -341,13 +351,13 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by review part; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks, the up-to-date one and an admin's bypass of them; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks, the up-to-date one and an admin's bypass of them; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. Direct updates of a protected branch by a writer are refused by name in contents and merges, and **not checked at all** over the refs API and `git push`.
 
 | Card | Builds |
 | --- | --- |
 | [166](../tasks/done/166-branch-rule-model.md) | **Built**: the rule, patterns, the effective rule, the plan |
 | [167](../tasks/done/167-rest-branch-protection.md) | **Built**: REST, the whole rule and its review part |
-| [168](../tasks/ready/168-rest-required-checks.md) | REST: the required checks and which App they are pinned to |
+| [168](../tasks/done/168-rest-required-checks.md) | **Built**: REST, the required checks and which App they are pinned to |
 | [169](../tasks/ready/169-admin-merge-bypass.md) | admins included, and the bypass list, at the merge |
 | [170](../tasks/ready/170-conversation-resolution-gate.md) | conversations |
 | [171](../tasks/ready/171-app-pull-merges.md), [172](../tasks/ready/172-app-gate-protection.md) | an App merging; the review gate on GitHub's own API |
@@ -384,9 +394,10 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B19 | Do later pushes and base changes ask new owners? | refused by name when there would be one |
 | B20 | A writer's `PUT`: 403 or 404? | 403 where the repository is visible |
 | B21 | Which settings a `PUT` leaves alone; a GraphQL rule with reviews on and no count | as above |
-| B22 | How recent is "recently provided", and which App when several did | refused by name |
+| B22 | How recent is "recently provided", which App when several did, and does an App's commit status count? | refused by name, but for one App's run within 7 days |
 | B23 | REST on a branch whose rule is a wildcard | reads and `PUT` as above; the rest refused by name |
 | B24 | Dismissing a review without being listed: the status and words; may an admin always, under `enforce_admins` too? | refused by name; an admin may, unless `enforce_admins` is on, when it is refused by name |
+| B25 | Removing a required context that isn't there: an error, or the list as it is? | refused by name |
 
 **Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 

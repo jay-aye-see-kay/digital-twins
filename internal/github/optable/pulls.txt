@@ -272,3 +272,17 @@ repos/delete-branch-protection                | "" | - | administration=write | 
 repos/get-pull-request-review-protection      | "" | - | administration=read
 repos/update-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/delete-pull-request-review-protection   | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Branch protection's required status checks, and the contexts among them
+# (card 168)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after, with the App each check is pinned to.
+repos/get-status-checks-protection            | "" | - | administration=read
+repos/update-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-all-status-check-contexts           | "" | - | administration=read
+repos/add-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-status-check-contexts            | "" | - | administration=write | allowed | branch_protection_rule_edited

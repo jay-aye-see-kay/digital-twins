@@ -3267,6 +3267,20 @@ func (UnimplementedHandler) ReposAddCollaborator(ctx context.Context, req OptRep
 	return r, ht.ErrNotImplemented
 }
 
+// ReposAddStatusCheckContexts implements repos/add-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposAddStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposAddStatusCheckContextsParams) (r ReposAddStatusCheckContextsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCheckCollaborator implements repos/check-collaborator operation.
 //
 // For organization-owned repositories, the list of collaborators includes outside collaborators,
@@ -3594,6 +3608,20 @@ func (UnimplementedHandler) ReposGet(ctx context.Context, params ReposGetParams)
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetAllStatusCheckContexts implements repos/get-all-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetAllStatusCheckContexts(ctx context.Context, params ReposGetAllStatusCheckContextsParams) (r ReposGetAllStatusCheckContextsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetAllTopics implements repos/get-all-topics operation.
 //
 // Get all repository topics.
@@ -3843,6 +3871,20 @@ func (UnimplementedHandler) ReposGetReadme(ctx context.Context, params ReposGetR
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 // [Markup library]: https://github.com/github/markup
 func (UnimplementedHandler) ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (r ReposGetReadmeInDirectoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetStatusChecksProtection implements repos/get-status-checks-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetStatusChecksProtection(ctx context.Context, params ReposGetStatusChecksProtectionParams) (r ReposGetStatusChecksProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4127,6 +4169,34 @@ func (UnimplementedHandler) ReposRemoveCollaborator(ctx context.Context, params 
 	return r, ht.ErrNotImplemented
 }
 
+// ReposRemoveStatusCheckContexts implements repos/remove-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposRemoveStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposRemoveStatusCheckContextsParams) (r ReposRemoveStatusCheckContextsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposRemoveStatusCheckProtection implements repos/remove-status-check-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposRemoveStatusCheckProtection(ctx context.Context, params ReposRemoveStatusCheckProtectionParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ReposRenameBranch implements repos/rename-branch operation.
 //
 // Renames a branch in a repository.
@@ -4154,6 +4224,20 @@ func (UnimplementedHandler) ReposRenameBranch(ctx context.Context, req *ReposRen
 //
 // PUT /repos/{owner}/{repo}/topics
 func (UnimplementedHandler) ReposReplaceAllTopics(ctx context.Context, req *ReposReplaceAllTopicsReq, params ReposReplaceAllTopicsParams) (r ReposReplaceAllTopicsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposSetStatusCheckContexts implements repos/set-status-check-contexts operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposSetStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposSetStatusCheckContextsParams) (r ReposSetStatusCheckContextsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4213,6 +4297,23 @@ func (UnimplementedHandler) ReposUpdateInvitation(ctx context.Context, req OptRe
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (r ReposUpdatePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateStatusCheckProtection implements repos/update-status-check-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Updating required status checks requires admin or owner permissions to the repository and branch
+// protection to be enabled.
+//
+// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposUpdateStatusCheckProtection(ctx context.Context, req OptReposUpdateStatusCheckProtectionReq, params ReposUpdateStatusCheckProtectionParams) (r ReposUpdateStatusCheckProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

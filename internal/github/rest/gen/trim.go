@@ -266,9 +266,11 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// in the 400 and 409 too (asyncMergeResponses).
 	"pulls/merge-async", "pulls/get-merge-async-result",
 	// A branch's protection and its review part (card 167), whose captured
-	// key order isn't the description's.
+	// key order isn't the description's, and its status checks part (card
+	// 168), which the same function writes inside the whole.
 	"repos/get-branch-protection", "repos/update-branch-protection",
 	"repos/get-pull-request-review-protection", "repos/update-pull-request-review-protection",
+	"repos/get-status-checks-protection", "repos/update-status-check-protection",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies
@@ -319,8 +321,11 @@ func anyResponse(op *object) {
 // oneOf of arrays and objects ogen can't tell apart ("discriminator
 // inference"). Their schema is cut to "any JSON", which ogen generates as a
 // raw value, and the handler reads the shapes itself (card 095: issues/add-labels
-// and issues/set-labels).
-var anyBodies = []string{"issues/add-labels", "issues/set-labels"} //nolint:gochecknoglobals // a constant list
+// and issues/set-labels; card 168: the names of required status checks).
+var anyBodies = []string{ //nolint:gochecknoglobals // a constant list
+	"issues/add-labels", "issues/set-labels",
+	"repos/add-status-check-contexts", "repos/set-status-check-contexts", "repos/remove-status-check-contexts",
+}
 
 // anyBody makes the request body of one of anyBodies any JSON.
 func anyBody(op *object) {

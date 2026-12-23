@@ -7485,12 +7485,14 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
+func (*BasicError) reposGetStatusChecksProtectionRes()              {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
@@ -7501,7 +7503,10 @@ func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
 func (*BasicError) reposListTeamsRes()                              {}
 func (*BasicError) reposMergeRes()                                  {}
 func (*BasicError) reposRemoveCollaboratorRes()                     {}
+func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
+func (*BasicError) reposSetStatusCheckContextsRes()                 {}
+func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
 func (*BasicError) teamsCreateRes()                                 {}
 func (*BasicError) teamsGetByNameRes()                              {}
 func (*BasicError) teamsListRes()                                   {}
@@ -41945,6 +41950,52 @@ func (o OptReposUpdateReqVisibility) Or(d ReposUpdateReqVisibility) ReposUpdateR
 	return d
 }
 
+// NewOptReposUpdateStatusCheckProtectionReq returns new OptReposUpdateStatusCheckProtectionReq with value set to v.
+func NewOptReposUpdateStatusCheckProtectionReq(v ReposUpdateStatusCheckProtectionReq) OptReposUpdateStatusCheckProtectionReq {
+	return OptReposUpdateStatusCheckProtectionReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateStatusCheckProtectionReq is optional ReposUpdateStatusCheckProtectionReq.
+type OptReposUpdateStatusCheckProtectionReq struct {
+	Value ReposUpdateStatusCheckProtectionReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateStatusCheckProtectionReq was set.
+func (o OptReposUpdateStatusCheckProtectionReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateStatusCheckProtectionReq) Reset() {
+	var v ReposUpdateStatusCheckProtectionReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateStatusCheckProtectionReq) SetTo(v ReposUpdateStatusCheckProtectionReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateStatusCheckProtectionReq) Get() (v ReposUpdateStatusCheckProtectionReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateStatusCheckProtectionReq) Or(d ReposUpdateStatusCheckProtectionReq) ReposUpdateStatusCheckProtectionReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRepository returns new OptRepository with value set to v.
 func NewOptRepository(v Repository) OptRepository {
 	return OptRepository{
@@ -54134,6 +54185,18 @@ func (s *ReposAddCollaboratorReq) SetPermission(val OptString) {
 	s.Permission = val
 }
 
+type ReposAddStatusCheckContextsForbidden BasicError
+
+func (*ReposAddStatusCheckContextsForbidden) reposAddStatusCheckContextsRes() {}
+
+type ReposAddStatusCheckContextsNotFound BasicError
+
+func (*ReposAddStatusCheckContextsNotFound) reposAddStatusCheckContextsRes() {}
+
+type ReposAddStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposAddStatusCheckContextsOKApplicationJSON) reposAddStatusCheckContextsRes() {}
+
 // ReposCheckCollaboratorNoContent is response for ReposCheckCollaborator operation.
 type ReposCheckCollaboratorNoContent struct{}
 
@@ -55965,6 +56028,10 @@ func (s *ReposDownloadZipballArchiveFound) SetLocation(val OptString) {
 	s.Location = val
 }
 
+type ReposGetAllStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposGetAllStatusCheckContextsOKApplicationJSON) reposGetAllStatusCheckContextsRes() {}
+
 type ReposGetBranchMovedPermanently BasicError
 
 func (*ReposGetBranchMovedPermanently) reposGetBranchRes() {}
@@ -56088,6 +56155,10 @@ func (*ReposGetMovedPermanently) reposGetRes() {}
 type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
+
+type ReposGetStatusChecksProtectionOKApplicationJSON jx.Raw
+
+func (*ReposGetStatusChecksProtectionOKApplicationJSON) reposGetStatusChecksProtectionRes() {}
 
 type ReposListBranchesForHeadCommitOKApplicationJSON []BranchShort
 
@@ -56598,6 +56669,13 @@ type ReposRemoveCollaboratorNoContent struct{}
 
 func (*ReposRemoveCollaboratorNoContent) reposRemoveCollaboratorRes() {}
 
+type ReposRemoveStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposRemoveStatusCheckContextsOKApplicationJSON) reposRemoveStatusCheckContextsRes() {}
+
+// ReposRemoveStatusCheckProtectionNoContent is response for ReposRemoveStatusCheckProtection operation.
+type ReposRemoveStatusCheckProtectionNoContent struct{}
+
 type ReposRenameBranchForbidden BasicError
 
 func (*ReposRenameBranchForbidden) reposRenameBranchRes() {}
@@ -56637,6 +56715,10 @@ func (s *ReposReplaceAllTopicsReq) GetNames() []string {
 func (s *ReposReplaceAllTopicsReq) SetNames(val []string) {
 	s.Names = val
 }
+
+type ReposSetStatusCheckContextsOKApplicationJSON []string
+
+func (*ReposSetStatusCheckContextsOKApplicationJSON) reposSetStatusCheckContextsRes() {}
 
 type ReposUpdateBranchProtectionForbidden BasicError
 
@@ -58443,6 +58525,83 @@ func (s *ReposUpdateReqVisibility) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type ReposUpdateStatusCheckProtectionOKApplicationJSON jx.Raw
+
+func (*ReposUpdateStatusCheckProtectionOKApplicationJSON) reposUpdateStatusCheckProtectionRes() {}
+
+type ReposUpdateStatusCheckProtectionReq struct {
+	// Require branches to be up to date before merging.
+	Strict OptBool `json:"strict"`
+	// Closing down notice: The list of status checks to require in order to merge into this branch. If any
+	// of these checks have recently been set by a particular GitHub App, they will be required to come
+	// from that app in future for the branch to merge. Use `checks` instead of `contexts` for more
+	// fine-grained control.
+	//
+	// Deprecated: schema marks this property as deprecated.
+	Contexts []string `json:"contexts"`
+	// The list of status checks to require in order to merge into this branch.
+	Checks []ReposUpdateStatusCheckProtectionReqChecksItem `json:"checks"`
+}
+
+// GetStrict returns the value of Strict.
+func (s *ReposUpdateStatusCheckProtectionReq) GetStrict() OptBool {
+	return s.Strict
+}
+
+// GetContexts returns the value of Contexts.
+func (s *ReposUpdateStatusCheckProtectionReq) GetContexts() []string {
+	return s.Contexts
+}
+
+// GetChecks returns the value of Checks.
+func (s *ReposUpdateStatusCheckProtectionReq) GetChecks() []ReposUpdateStatusCheckProtectionReqChecksItem {
+	return s.Checks
+}
+
+// SetStrict sets the value of Strict.
+func (s *ReposUpdateStatusCheckProtectionReq) SetStrict(val OptBool) {
+	s.Strict = val
+}
+
+// SetContexts sets the value of Contexts.
+func (s *ReposUpdateStatusCheckProtectionReq) SetContexts(val []string) {
+	s.Contexts = val
+}
+
+// SetChecks sets the value of Checks.
+func (s *ReposUpdateStatusCheckProtectionReq) SetChecks(val []ReposUpdateStatusCheckProtectionReqChecksItem) {
+	s.Checks = val
+}
+
+type ReposUpdateStatusCheckProtectionReqChecksItem struct {
+	// The name of the required check.
+	Context string `json:"context"`
+	// The ID of the GitHub App that must provide this check. Omit this field to automatically select the
+	// GitHub App that has recently provided this check, or any app if it was not set by a GitHub App. Pass
+	// -1 to explicitly allow any app to set the status.
+	AppID OptInt `json:"app_id"`
+}
+
+// GetContext returns the value of Context.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) GetContext() string {
+	return s.Context
+}
+
+// GetAppID returns the value of AppID.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) GetAppID() OptInt {
+	return s.AppID
+}
+
+// SetContext sets the value of Context.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) SetContext(val string) {
+	s.Context = val
+}
+
+// SetAppID sets the value of AppID.
+func (s *ReposUpdateStatusCheckProtectionReqChecksItem) SetAppID(val OptInt) {
+	s.AppID = val
 }
 
 type ReposUpdateTemporaryRedirect BasicError
@@ -66573,6 +66732,7 @@ func (*ValidationError) reactionsCreateForIssueCommentRes()                     
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
 func (*ValidationError) reposAddCollaboratorRes()                               {}
+func (*ValidationError) reposAddStatusCheckContextsRes()                        {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
@@ -66587,9 +66747,12 @@ func (*ValidationError) reposListCommitsRes()                                   
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
 func (*ValidationError) reposMergeRes()                                         {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
+func (*ValidationError) reposRemoveStatusCheckContextsRes()                     {}
 func (*ValidationError) reposRenameBranchRes()                                  {}
+func (*ValidationError) reposSetStatusCheckContextsRes()                        {}
 func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
 func (*ValidationError) reposUpdateRes()                                        {}
+func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
 func (*ValidationError) searchLabelsRes()                                       {}
 func (*ValidationError) searchReposRes()                                        {}

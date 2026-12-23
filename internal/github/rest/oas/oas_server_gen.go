@@ -2688,6 +2688,17 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/collaborators/{username}
 	ReposAddCollaborator(ctx context.Context, req OptReposAddCollaboratorReq, params ReposAddCollaboratorParams) (ReposAddCollaboratorRes, error)
+	// ReposAddStatusCheckContexts implements repos/add-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposAddStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposAddStatusCheckContextsParams) (ReposAddStatusCheckContextsRes, error)
 	// ReposCheckCollaborator implements repos/check-collaborator operation.
 	//
 	// For organization-owned repositories, the list of collaborators includes outside collaborators,
@@ -2964,6 +2975,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}
 	ReposGet(ctx context.Context, params ReposGetParams) (ReposGetRes, error)
+	// ReposGetAllStatusCheckContexts implements repos/get-all-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposGetAllStatusCheckContexts(ctx context.Context, params ReposGetAllStatusCheckContextsParams) (ReposGetAllStatusCheckContextsRes, error)
 	// ReposGetAllTopics implements repos/get-all-topics operation.
 	//
 	// Get all repository topics.
@@ -3178,6 +3200,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/readme/{dir}
 	ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (ReposGetReadmeInDirectoryRes, error)
+	// ReposGetStatusChecksProtection implements repos/get-status-checks-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposGetStatusChecksProtection(ctx context.Context, params ReposGetStatusChecksProtectionParams) (ReposGetStatusChecksProtectionRes, error)
 	// ReposListBranches implements repos/list-branches operation.
 	//
 	// List branches.
@@ -3403,6 +3436,28 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/collaborators/{username}
 	ReposRemoveCollaborator(ctx context.Context, params ReposRemoveCollaboratorParams) (ReposRemoveCollaboratorRes, error)
+	// ReposRemoveStatusCheckContexts implements repos/remove-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposRemoveStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposRemoveStatusCheckContextsParams) (ReposRemoveStatusCheckContextsRes, error)
+	// ReposRemoveStatusCheckProtection implements repos/remove-status-check-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposRemoveStatusCheckProtection(ctx context.Context, params ReposRemoveStatusCheckProtectionParams) error
 	// ReposRenameBranch implements repos/rename-branch operation.
 	//
 	// Renames a branch in a repository.
@@ -3427,6 +3482,17 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/topics
 	ReposReplaceAllTopics(ctx context.Context, req *ReposReplaceAllTopicsReq, params ReposReplaceAllTopicsParams) (ReposReplaceAllTopicsRes, error)
+	// ReposSetStatusCheckContexts implements repos/set-status-check-contexts operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts
+	ReposSetStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposSetStatusCheckContextsParams) (ReposSetStatusCheckContextsRes, error)
 	// ReposUpdate implements repos/update operation.
 	//
 	// Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.
@@ -3474,6 +3540,20 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
 	ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (ReposUpdatePullRequestReviewProtectionRes, error)
+	// ReposUpdateStatusCheckProtection implements repos/update-status-check-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// Updating required status checks requires admin or owner permissions to the repository and branch
+	// protection to be enabled.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
+	ReposUpdateStatusCheckProtection(ctx context.Context, req OptReposUpdateStatusCheckProtectionReq, params ReposUpdateStatusCheckProtectionParams) (ReposUpdateStatusCheckProtectionRes, error)
 	// SearchCommits implements search/commits operation.
 	//
 	// Find commits via various criteria on the default branch (usually `main`). This method returns up to
