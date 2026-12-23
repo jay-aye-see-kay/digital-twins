@@ -68,7 +68,7 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 | [166](166-branch-rule-model.md) the rule and the migration | — | nothing |
 | [167](167-rest-branch-protection.md) REST: the rule and its review part | 166 | nothing |
 | [168](168-rest-required-checks.md) REST: required checks, the App they are pinned to | 167 | 170 |
-| [169](../ready/169-admin-merge-bypass.md) admins included, the bypass list | 167 | 176 |
+| [169](169-admin-merge-bypass.md) admins included, the bypass list | 167 | 176 |
 | [170](../ready/170-conversation-resolution-gate.md) conversation resolution | 167 | 168 |
 | [171](../ready/171-app-pull-merges.md) an App merges | 169 | 178 |
 | [172](../ready/172-app-gate-protection.md) `TestAppReviewGate` on GitHub's API | 168, 170, 171 | 173 |

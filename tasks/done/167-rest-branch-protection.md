@@ -63,6 +63,6 @@ The other 27 operations (168, 169, 174, 175). Any new effect.
 **For later cards:**
 
 - [168](168-rest-required-checks.md): `checkApp` is the refusal to replace, `AppReported` the read behind it. It counts commit statuses by a bot as well as check runs.
-- [169](../ready/169-admin-merge-bypass.md): `reviewsObj` refuses to render `bypassers` (`unshown`) and `ruleFrom` already refuses a `PUT` that leaves a list out. Take 252 and 579 out of `RefusedWrites` and `unsupported.txt`.
+- [169](169-admin-merge-bypass.md): `reviewsObj` refuses to render `bypassers` (`unshown`) and `ruleFrom` already refuses a `PUT` that leaves a list out. Take 252 and 579 out of `RefusedWrites` and `unsupported.txt`.
 - [173](../ready/173-protected-branch-updates.md), [175](../ready/175-push-restriction-lists.md), [179](../ready/179-strict-review-rules.md): every switch is read, written and rendered already. Taking one off `ProtectionRule.unbuilt` is enough; a list also needs its objects in place of `unshown`.
 - [164](164-scope-branch-protection.md) links to this card in `ready/`.
