@@ -34,7 +34,9 @@ type ProtectionRule struct {
 	Lock        bool `json:"lock,omitempty"`
 	ForkSyncing bool `json:"fork_syncing,omitempty"`
 	// Pushers is who may push, nil for no restriction. A list that names
-	// nobody lets nobody in.
+	// nobody lets nobody in but those WhoPasses always does. BlockCreations
+	// keeps everyone else from making a branch the rule matches too, and is
+	// off without a restriction (Kept).
 	Pushers        *ActorList `json:"pushers,omitempty"`
 	BlockCreations bool       `json:"block_creations,omitempty"`
 	// ForcePushes and Deletions let everyone who can push do it (Violations);
@@ -120,6 +122,14 @@ func (r ProtectionRule) ActorLists() []NamedList {
 	}
 }
 
+// Kept is the rule as GitHub keeps it once written: block_creations without a
+// restriction of who may push is accepted and reads back off (a third party's
+// tests). Everything that stores or compares a rule asks it.
+func (r ProtectionRule) Kept() ProtectionRule {
+	r.BlockCreations = r.BlockCreations && r.Pushers != nil
+	return r
+}
+
 // reviews is the rule's review part, zero without one.
 func (r ProtectionRule) reviews() ReviewRule {
 	if r.Reviews == nil {
@@ -139,8 +149,6 @@ func (r ProtectionRule) unbuilt() []string {
 		name string
 		on   bool
 	}{
-		{ListPushers, r.Pushers != nil},
-		{"block_creations", r.BlockCreations},
 		{"reviews.code_owners", rv.CodeOwners},
 		{"reviews.last_push", rv.LastPush},
 		{ListDismissers, rv.Dismissers != nil},
@@ -165,8 +173,8 @@ const (
 
 // checkRule checks a rule's settings for a repository: what it names exists,
 // then that the twin builds all of it, so a mistake in a setting that isn't
-// built is still called one.
-func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule) error {
+// built is still called one. was is the rule it changes, nil for a new one.
+func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule, was *protection) error {
 	if n := r.reviews().Approvals; n < 0 || n > MaxRequiredApprovals {
 		return fmt.Errorf("%w: required approving reviews %d (want 0 to %d)", eventlog.ErrInvalid, n, MaxRequiredApprovals)
 	}
@@ -182,8 +190,19 @@ func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule) error {
 		if !info.OwnerIsOrg {
 			return unmodelledRule("%s on %s, which isn't an organisation's", l.Name, info.FullName)
 		}
-		if _, err := d.resolve(info, *l.Who); err != nil {
+		ids, err := d.resolve(info, *l.Who)
+		if err != nil {
 			return fmt.Errorf("%s: %w", l.Name, err)
+		}
+		if l.Name != ListPushers {
+			continue
+		}
+		var had actorIDs
+		if was != nil {
+			had = was.listed[ListPushers]
+		}
+		if err := d.checkPushers(info, *l.Who, ids, had); err != nil {
+			return err
 		}
 	}
 	if r.LinearHistory && !allowsLinear(info.Settings) {

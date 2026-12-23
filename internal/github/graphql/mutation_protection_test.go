@@ -26,17 +26,18 @@ const (
 // ruleFixture is acme/api with the node IDs its rules may name.
 type ruleFixture struct {
 	*fixture
-	repo, bob, alice, platform, ci string
-	ciID                           int64
+	repo, bob, alice, platform, engineering, ci string
+	ciID                                        int64
 }
 
 func newRuleFixture(t *testing.T) ruleFixture {
 	t.Helper()
 	f := newBase(t)
-	r := f.ask("owen", `{ bob: user(login: "bob") { id } alice: user(login: "alice") { id } organization(login: "acme") { team(slug: "platform") { id } } }`)
+	r := f.ask("owen", `{ bob: user(login: "bob") { id } alice: user(login: "alice") { id } organization(login: "acme") { team(slug: "platform") { id } engineering: team(slug: "engineering") { id } } }`)
 	x := ruleFixture{fixture: f, repo: repoNodeID(f, "api"), ciID: appDatabaseID(f, world.CIApp)}
 	x.bob, x.alice = str(lookup(r.Data, "bob", "id")), str(lookup(r.Data, "alice", "id"))
 	x.platform, x.ci = str(lookup(r.Data, "organization", "team", "id")), ids.Node(ids.App, x.ciID)
+	x.engineering = str(lookup(r.Data, "organization", "engineering", "id"))
 	if x.bob == "" || x.alice == "" || x.platform == "" {
 		t.Fatalf("the actors: %s", r.Raw)
 	}
@@ -83,6 +84,12 @@ func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
 			reviews(prdomain.ReviewRule{Approvals: 2, Bypassers: &everyone}),
 		},
 		{`bypassForcePushActorIds: ` + idList(f.ci, f.bob, f.alice, f.platform), prdomain.ProtectionRule{ForcePushers: &everyone}},
+		// Who may push (card 175). blocksCreations is what a restriction has: it
+		// goes without one (TestBlocksCreationsReverts).
+		{`restrictsPushes: true`, prdomain.ProtectionRule{Pushers: &prdomain.ActorList{}}},
+		{`restrictsPushes: true, pushActorIds: ` + idList(f.bob, f.engineering, f.alice), prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob", "alice"}, Teams: []string{"engineering"}}}},
+		{`restrictsPushes: true, blocksCreations: true`, prdomain.ProtectionRule{Pushers: &prdomain.ActorList{}, BlockCreations: true}},
+		{`blocksCreations: true`, prdomain.ProtectionRule{BlockCreations: true}},
 		{`requiresStatusChecks: true`, checks(prdomain.ChecksRule{})},
 		{
 			`requiresStatusChecks: true, requiresStrictStatusChecks: true, requiredStatusCheckContexts: ["compile", "vet"]`,
@@ -119,6 +126,33 @@ func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
 		}
 		f.ask("owen", fmt.Sprintf(`{ node(id: %q) { ... on BranchProtectionRule { id databaseId pattern creator { login } requiresApprovingReviews requiresStatusChecks `+ruleSwitches+` } } }`, rule["id"])).
 			want(t, `{"node":`+jsonString(t, rule)+`}`)
+	}
+}
+
+// TestBlocksCreationsReverts: blocksCreations is taken and reads false without a
+// restriction (T), and goes when the restriction is turned off, its list too.
+func TestBlocksCreationsReverts(t *testing.T) {
+	t.Parallel()
+	f := newRuleFixture(t)
+	id := f.make("release/*", `blocksCreations: true`)
+	const fields = `restrictsPushes blocksCreations pushAllowances(first: 5) { totalCount }`
+	for _, step := range []struct {
+		input              string
+		restricts, creates bool
+		listed             float64
+	}{
+		{`blocksCreations: true`, false, false, 0},
+		{`restrictsPushes: true, blocksCreations: true, pushActorIds: ` + idList(f.bob, f.engineering), true, true, 2},
+		{`isAdminEnforced: true`, true, true, 2},
+		{`pushActorIds: ` + idList(f.alice), true, true, 1},
+		{`restrictsPushes: false`, false, false, 0},
+		{`restrictsPushes: true`, true, false, 0},
+	} {
+		made := mutate(f.fixture, "owen", updateRule, fmt.Sprintf(`branchProtectionRuleId: %q, %s`, id, step.input), `branchProtectionRule { `+fields+` }`)
+		rule := obj(made["branchProtectionRule"])
+		if rule["restrictsPushes"] != step.restricts || rule["blocksCreations"] != step.creates || obj(rule["pushAllowances"])["totalCount"] != step.listed {
+			t.Errorf("%s: %v", step.input, rule)
+		}
 	}
 }
 
@@ -223,16 +257,14 @@ func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
 {"actor":"owen","type":"org_created","payload":{"login":"initech","name":"Initech"}}
 {"actor":"owen","type":"team_created","payload":{"org":"initech","name":"Movers","privacy":"closed"}}`, shaOf(f.fixture, "head")))
 	blank := ids.Node(ids.App, appDatabaseID(f.fixture, "blank"))
+	security := str(lookup(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id"))
 	movers := str(lookup(f.ask("owen", `{ organization(login: "initech") { team(slug: "movers") { id } } }`).Data, "organization", "team", "id"))
 	id := f.make("bare/*", "")
 	hidden, nobody := ids.Node(ids.App, appDatabaseID(f.fixture, "frank-private")), ids.Node(ids.User, 999999)
 	const reviewed = `requiresApprovingReviews: true, requiredApprovingReviewCount: 1`
 	missing := func(id string) string { return "Could not resolve to a node with the global id of '" + id + "'" }
 	for _, tc := range []struct{ input, typ, message string }{
-		// Settings the twin doesn't enforce (cards 175 and 179), and deployments.
-		{`restrictsPushes: true`, typeNotImplemented, ": branch protection: pushers"},
-		{`restrictsPushes: true, pushActorIds: ` + idList(f.bob), typeNotImplemented, ": branch protection: pushers"},
-		{`blocksCreations: true`, typeNotImplemented, ": branch protection: block_creations"},
+		// Settings the twin doesn't enforce (card 179), and deployments.
 		{reviewed + `, requiresCodeOwnerReviews: true`, typeNotImplemented, ": branch protection: reviews.code_owners"},
 		{reviewed + `, requireLastPushApproval: true`, typeNotImplemented, ": branch protection: reviews.last_push"},
 		{reviewed + `, restrictsReviewDismissals: true`, typeNotImplemented, ": branch protection: reviews.dismissers"},
@@ -262,6 +294,9 @@ func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
 		{`requiresStatusChecks: true, requiredStatusChecks: [{context: "posted"}]`, typeNotImplemented, ` without knowing which App GitHub pins the required check "posted" to`},
 		{`bypassForcePushActorIds: ` + idList(f.bob, f.bob), typeNotImplemented, `: branch protection: user "bob" listed twice`},
 		{`bypassForcePushActorIds: ` + idList(blank), typeNotImplemented, " with an App registered without its homepage or permissions"},
+		{`restrictsPushes: true, pushActorIds: ` + idList(security), typeNotImplemented, `: branch protection: pushers naming team "security"`},
+		{`restrictsPushes: true, pushActorIds: ` + idList(f.ci), typeNotImplemented, `: branch protection: pushers naming App "acme-ci"`},
+		{`restrictsPushes: true, pushActorIds: ` + idList(nobody), typeNotFound, missing(nobody)},
 		{`bypassForcePushActorIds: ` + idList(movers), typeNotImplemented, " naming a team of another organisation"},
 		// Nobody there, or nobody the viewer sees.
 		{`bypassForcePushActorIds: ` + idList(nobody), typeNotFound, missing(nobody)},

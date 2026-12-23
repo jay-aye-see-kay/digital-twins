@@ -60,8 +60,8 @@ func GitHubIdentity() gitmodel.Identity {
 // a pull request that isn't open (a merged one answers its first merge again
 // on GitHub, ErrAlreadyMerged) or is a draft; a SHA that isn't the head; a
 // conflict with the base, for everyone, an admin included; and what the base
-// branch's rule holds a merge for (ruleGates): the branch locked, its reviews
-// missing, a review thread left unresolved, a required check that hasn't
+// branch's rule holds a merge for (ruleGates): the branch locked, a merger
+// who may not push to it, its reviews missing, a review thread left unresolved, a required check that hasn't
 // passed, an unsigned commit, a head without the base's tip, and a merge commit
 // where the history is to be linear. Who gets past each of those is
 // WhoPasses. believed: the draft check's place, the SHA check before the
@@ -163,6 +163,7 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 func (d *Domain) ruleGates(ev eventlog.Event, a access, pr *pull, p PRMerged) error {
 	for _, gate := range []func() error{
 		func() error { return d.lockGate(ev, a, pr) },
+		func() error { return d.restrictedGate(ev, a, pr) },
 		func() error { return d.reviewGate(ev, a, pr, p.Repo) },
 		func() error { return d.conversationsGate(ev, a, pr) },
 		func() error { return d.checksPass(ev, a, pr) },
@@ -227,6 +228,8 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, MsgNotRebaseable, true
 	case errors.Is(err, ErrBaseLocked): // believed (card 174), as the next two
 		return http.StatusMethodNotAllowed, MsgLocked, true
+	case errors.Is(err, ErrMergeRestricted): // believed (card 175)
+		return http.StatusMethodNotAllowed, MsgRestricted, true
 	case errors.Is(err, ErrUnsignedCommits):
 		return http.StatusMethodNotAllowed, MsgUnsigned, true
 	case errors.Is(err, ErrMergeCommitRefused):

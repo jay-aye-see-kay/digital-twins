@@ -52,6 +52,8 @@ const (
 	MergeNotRebaseable
 	// MergeBaseLocked is a base branch its rule locks.
 	MergeBaseLocked
+	// MergeRestricted is a base branch whose rule doesn't let the merger push.
+	MergeRestricted
 	// MergeReviewRequired is the base branch's review rule unmet.
 	MergeReviewRequired
 	// MergeReviewUnmodelled is a review rule that turns on an App's verdict
@@ -90,6 +92,7 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrMergeConflicts, MergeConflicts},
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
 	{prdomain.ErrBaseLocked, MergeBaseLocked},
+	{prdomain.ErrMergeRestricted, MergeRestricted},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
 	{prdomain.ErrReviewUnmodelled, MergeReviewUnmodelled},
 	{prdomain.ErrConversationsOpen, MergeConversationsOpen},

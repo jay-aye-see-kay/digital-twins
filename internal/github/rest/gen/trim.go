@@ -271,6 +271,12 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	"repos/get-branch-protection", "repos/update-branch-protection",
 	"repos/get-pull-request-review-protection", "repos/update-pull-request-review-protection",
 	"repos/get-status-checks-protection", "repos/update-status-check-protection",
+	// Who may push (card 175), whose lists the same function writes.
+	"repos/get-access-restrictions", "repos/get-users-with-access-to-protected-branch",
+	"repos/get-teams-with-access-to-protected-branch", "repos/get-apps-with-access-to-protected-branch",
+	"repos/add-user-access-restrictions", "repos/set-user-access-restrictions", "repos/remove-user-access-restrictions",
+	"repos/add-team-access-restrictions", "repos/set-team-access-restrictions", "repos/remove-team-access-restrictions",
+	"repos/add-app-access-restrictions", "repos/set-app-access-restrictions", "repos/remove-app-access-restrictions",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies
@@ -321,10 +327,16 @@ func anyResponse(op *object) {
 // oneOf of arrays and objects ogen can't tell apart ("discriminator
 // inference"). Their schema is cut to "any JSON", which ogen generates as a
 // raw value, and the handler reads the shapes itself (card 095: issues/add-labels
-// and issues/set-labels; card 168: the names of required status checks).
+// and issues/set-labels; card 168: the names of required status checks;
+// card 175: who may push).
 var anyBodies = []string{ //nolint:gochecknoglobals // a constant list
 	"issues/add-labels", "issues/set-labels",
 	"repos/add-status-check-contexts", "repos/set-status-check-contexts", "repos/remove-status-check-contexts",
+	// Who may push (card 175): the description has the list itself for teams
+	// alone, and clients send it for users and Apps too.
+	"repos/add-user-access-restrictions", "repos/set-user-access-restrictions", "repos/remove-user-access-restrictions",
+	"repos/add-team-access-restrictions", "repos/set-team-access-restrictions", "repos/remove-team-access-restrictions",
+	"repos/add-app-access-restrictions", "repos/set-app-access-restrictions", "repos/remove-app-access-restrictions",
 }
 
 // anyBody makes the request body of one of anyBodies any JSON.

@@ -222,11 +222,11 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
-		cases: []refusalCase{{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
+		cases: append(x.protectedMerge("renaming a branch to a name"), refusalCase{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
-		}}, {err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
+		}}, refusalCase{err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming a protected branch without admin")
-		}}, {err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection}},
+		}}),
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
 		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
 		exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },

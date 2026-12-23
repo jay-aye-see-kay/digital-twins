@@ -313,3 +313,24 @@ repos/delete-commit-signature-protection      | "" | - | administration=write | 
 Mutation.createBranchProtectionRule | branch_protection_rule_created
 Mutation.updateBranchProtectionRule | branch_protection_rule_edited
 Mutation.deleteBranchProtectionRule | branch_protection_rule_deleted
+
+# Who may push to a protected branch (card 175)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above. One that puts itself on the list gets nothing it hasn't: a
+# push still needs contents:write.
+# Events: the rule as it stands after.
+repos/get-access-restrictions                     | "" | - | administration=read
+repos/delete-access-restrictions                  | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-users-with-access-to-protected-branch   | "" | - | administration=read
+repos/add-user-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-user-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-user-access-restrictions             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-teams-with-access-to-protected-branch   | "" | - | administration=read
+repos/add-team-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-team-access-restrictions                | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-team-access-restrictions             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/get-apps-with-access-to-protected-branch    | "" | - | administration=read
+repos/add-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/set-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/remove-app-access-restrictions              | "" | - | administration=write | allowed | branch_protection_rule_edited

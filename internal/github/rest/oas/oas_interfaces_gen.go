@@ -561,12 +561,24 @@ type ReposAcceptInvitationForAuthenticatedUserRes interface {
 	reposAcceptInvitationForAuthenticatedUserRes()
 }
 
+type ReposAddAppAccessRestrictionsRes interface {
+	reposAddAppAccessRestrictionsRes()
+}
+
 type ReposAddCollaboratorRes interface {
 	reposAddCollaboratorRes()
 }
 
 type ReposAddStatusCheckContextsRes interface {
 	reposAddStatusCheckContextsRes()
+}
+
+type ReposAddTeamAccessRestrictionsRes interface {
+	reposAddTeamAccessRestrictionsRes()
+}
+
+type ReposAddUserAccessRestrictionsRes interface {
+	reposAddUserAccessRestrictionsRes()
 }
 
 type ReposCheckCollaboratorRes interface {
@@ -625,12 +637,20 @@ type ReposDeleteRes interface {
 	reposDeleteRes()
 }
 
+type ReposGetAccessRestrictionsRes interface {
+	reposGetAccessRestrictionsRes()
+}
+
 type ReposGetAllStatusCheckContextsRes interface {
 	reposGetAllStatusCheckContextsRes()
 }
 
 type ReposGetAllTopicsRes interface {
 	reposGetAllTopicsRes()
+}
+
+type ReposGetAppsWithAccessToProtectedBranchRes interface {
+	reposGetAppsWithAccessToProtectedBranchRes()
 }
 
 type ReposGetBranchProtectionRes interface {
@@ -679,6 +699,14 @@ type ReposGetRes interface {
 
 type ReposGetStatusChecksProtectionRes interface {
 	reposGetStatusChecksProtectionRes()
+}
+
+type ReposGetTeamsWithAccessToProtectedBranchRes interface {
+	reposGetTeamsWithAccessToProtectedBranchRes()
+}
+
+type ReposGetUsersWithAccessToProtectedBranchRes interface {
+	reposGetUsersWithAccessToProtectedBranchRes()
 }
 
 type ReposListBranchesForHeadCommitRes interface {
@@ -733,12 +761,24 @@ type ReposMergeRes interface {
 	reposMergeRes()
 }
 
+type ReposRemoveAppAccessRestrictionsRes interface {
+	reposRemoveAppAccessRestrictionsRes()
+}
+
 type ReposRemoveCollaboratorRes interface {
 	reposRemoveCollaboratorRes()
 }
 
 type ReposRemoveStatusCheckContextsRes interface {
 	reposRemoveStatusCheckContextsRes()
+}
+
+type ReposRemoveTeamAccessRestrictionsRes interface {
+	reposRemoveTeamAccessRestrictionsRes()
+}
+
+type ReposRemoveUserAccessRestrictionsRes interface {
+	reposRemoveUserAccessRestrictionsRes()
 }
 
 type ReposRenameBranchRes interface {
@@ -749,8 +789,20 @@ type ReposReplaceAllTopicsRes interface {
 	reposReplaceAllTopicsRes()
 }
 
+type ReposSetAppAccessRestrictionsRes interface {
+	reposSetAppAccessRestrictionsRes()
+}
+
 type ReposSetStatusCheckContextsRes interface {
 	reposSetStatusCheckContextsRes()
+}
+
+type ReposSetTeamAccessRestrictionsRes interface {
+	reposSetTeamAccessRestrictionsRes()
+}
+
+type ReposSetUserAccessRestrictionsRes interface {
+	reposSetUserAccessRestrictionsRes()
 }
 
 type ReposUpdateBranchProtectionRes interface {

@@ -121,13 +121,18 @@ func (s *service) ruleFrom(ctx context.Context, x *exchange, v auth.Viewer, p pr
 		ForkSyncing:    orDefault(b.ForkSyncing, false),
 	}
 	var had prdomain.ReviewRule
+	hadApps := false
 	if p.own() {
+		hadApps = p.rule.Rule.Pushers != nil && len(p.rule.Rule.Pushers.Apps) > 0
 		r.Signatures, r.ForcePushers = p.rule.Rule.Signatures, p.rule.Rule.ForcePushers
 		if p.rule.Rule.Reviews != nil {
 			had = *p.rule.Rule.Reviews
 		}
 	}
 	if b.Restrictions != nil {
+		if hadApps && b.Restrictions.Apps == nil { // B21
+			return prdomain.ProtectionRule{}, x.notImplemented("a PUT that leaves out an actor list the rule has, the apps of " + prdomain.ListPushers)
+		}
 		// Its users and teams are required, so it always restricts.
 		r.Pushers = b.Restrictions.list()
 	}
@@ -254,14 +259,22 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 	return s.command(x, v, edit, x.ruleRefusals())
 }
 
-// showable refuses a rule whose bypass list the answer couldn't show
-// (actorsObj), before anything is written.
+// showable refuses a rule with a list the answer couldn't show (actorsObj),
+// before anything is written.
 func (s *service) showable(ctx context.Context, x *exchange, v auth.Viewer, p protected, rule prdomain.ProtectionRule) error {
-	if rule.Reviews == nil || rule.Reviews.Bypassers == nil {
-		return nil
+	lists := []*prdomain.ActorList{rule.Pushers}
+	if rule.Reviews != nil {
+		lists = append(lists, rule.Reviews.Bypassers)
 	}
-	_, err := s.actorsObj(ctx, x, v, p.repo, *rule.Reviews.Bypassers)
-	return err
+	for _, l := range lists {
+		if l == nil {
+			continue
+		}
+		if _, err := s.actorsObj(ctx, x, v, p.repo, *l); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ruleRefusals answer the domain refusing a rule: what it doesn't model, and

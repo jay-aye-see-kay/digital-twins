@@ -82,7 +82,7 @@ func (p BranchProtectionRuleCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := a.rs.checkNewPattern(p.Pattern); err != nil {
 		return err
 	}
-	return d.checkRule(a.info, p.Rule)
+	return d.checkRule(a.info, p.Rule, nil)
 }
 
 func (p BranchProtectionRuleCreated) apply(d *Domain, ev eventlog.Event) {
@@ -100,12 +100,13 @@ func (p BranchProtectionRuleEdited) check(d *Domain, ev eventlog.Event) error {
 	if err := a.rs.checkHasRule(p.Pattern); err != nil {
 		return err
 	}
+	was := a.rs.ruleFor(p.Pattern)
 	if p.NewPattern != "" {
 		if err := a.rs.checkNewPattern(p.NewPattern); err != nil {
 			return err
 		}
 	}
-	return d.checkRule(a.info, p.Rule)
+	return d.checkRule(a.info, p.Rule, was)
 }
 
 func (p BranchProtectionRuleEdited) apply(d *Domain, _ eventlog.Event) {
@@ -191,6 +192,7 @@ type protection struct {
 
 func (d *Domain) setRule(rs *repoState, r *protection, set ProtectionRule) {
 	info, _ := d.org.Repo(rs.fullName)
+	set = set.Kept()
 	r.set, r.listed = withLists(set, nil), map[string]actorIDs{}
 	for _, l := range set.ActorLists() {
 		if l.Who != nil {

@@ -62,13 +62,18 @@ func (h ruleHooks) ruleReadings() map[string]map[string]any {
 		databaseId pattern isAdminEnforced requiresApprovingReviews requiredApprovingReviewCount dismissesStaleReviews requiresCodeOwnerReviews
 		restrictsReviewDismissals requireLastPushApproval requiresStatusChecks requiredStatusCheckContexts requiresStrictStatusChecks
 		requiresCommitSignatures requiresLinearHistory lockBranch lockAllowsFetchAndMerge blocksCreations allowsForcePushes allowsDeletions
-		requiresDeployments requiresConversationResolution restrictsPushes } } } }`)["repository"])
+		requiresDeployments requiresConversationResolution restrictsPushes
+		pushAllowances(first: 100) { nodes { actor { ... on User { login } } } } } } } }`)["repository"])
 	out := map[string]map[string]any{}
 	for _, r := range list(asObject(repo["branchProtectionRules"])["nodes"]) {
 		level := levelUnder(r["isAdminEnforced"])
 		count := r["requiredApprovingReviewCount"]
 		if count == nil {
 			count = 1.0 // W65
+		}
+		pushers := []any{}
+		for _, a := range list(asObject(r["pushAllowances"])["nodes"]) {
+			pushers = append(pushers, asObject(asObject(a)["actor"])["login"])
 		}
 		out[fmt.Sprint(r["pattern"])] = map[string]any{
 			"id": r["databaseId"], "repository_id": repo["databaseId"], "name": r["pattern"], "admin_enforced": r["isAdminEnforced"],
@@ -85,9 +90,9 @@ func (h ruleHooks) ruleReadings() map[string]map[string]any {
 			"allow_deletions_enforcement_level":      levelUnder(true)(r["allowsDeletions"]),
 			"required_deployments_enforcement_level": level(r["requiresDeployments"]),
 			"required_conversation_resolution_level": level(r["requiresConversationResolution"]),
-			"authorized_actors_only":                 r["restrictsPushes"],
+			"authorized_actors_only":                 r["restrictsPushes"], "authorized_actor_names": pushers,
 			// What neither API has.
-			"authorized_actor_names": []any{}, "ignore_approvals_from_contributors": false, "merge_queue_enforcement_level": "off",
+			"ignore_approvals_from_contributors": false, "merge_queue_enforcement_level": "off",
 		}
 	}
 	return out
@@ -122,6 +127,13 @@ func (h ruleHooks) restReading() map[string]any {
 		out["dismiss_stale_reviews_on_push"] = reviews["dismiss_stale_reviews"]
 		out["require_code_owner_review"] = reviews["require_code_owner_reviews"]
 		out["require_last_push_approval"] = reviews["require_last_push_approval"]
+	}
+	if who := asObject(p["restrictions"]); who != nil {
+		pushers := []any{}
+		for _, u := range list(who["users"]) {
+			pushers = append(pushers, asObject(u)["login"])
+		}
+		out["authorized_actor_names"] = pushers
 	}
 	if checks != nil {
 		out["required_status_checks"], out["strict_required_status_checks_policy"] = checks["contexts"], checks["strict"]
@@ -212,6 +224,16 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 			"admin_enforced": true, "pull_request_reviews_enforcement_level": "everyone", "required_status_checks_enforcement_level": "everyone",
 			"required_status_checks": []any{"ci/build", "ci/lint"}, "linear_history_requirement_enforcement_level": "off",
 			"lock_branch_enforcement_level": "off", "lock_allows_fork_sync": false,
+		}},
+		{"only two may push", h.owner(http.MethodPut, mainProtection, `{"required_status_checks":null,"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":{"users":["bob","alice"],"teams":[]},"block_creations":true}`), "edited", "main", map[string]any{
+			"authorized_actors_only": false, "authorized_actor_names": []any{}, "linear_history_requirement_enforcement_level": "non_admins",
+			"lock_branch_enforcement_level": "non_admins", "lock_allows_fork_sync": true,
+		}},
+		{"one may push", h.owner(http.MethodDelete, mainProtection+"/restrictions/users", `["bob"]`), "edited", "main", map[string]any{
+			"authorized_actor_names": []any{"bob", "alice"},
+		}},
+		{"nobody may push", h.owner(http.MethodPut, mainProtection+"/restrictions/users", `[]`), "edited", "main", map[string]any{
+			"authorized_actor_names": []any{"alice"},
 		}},
 		{"removed", h.owner(http.MethodDelete, mainProtection, ""), "deleted", "main", nil},
 		{"a wildcard", h.admin("created", `"pattern":"release/*","rule":{"signatures":true,"enforce_admins":true}`), "created", "release/*", nil},
@@ -315,6 +337,7 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 	h := newRuleHooks(t, world.ReviewerHookURL)
 	h.branch("side", "main")
 	h.branch("plain", "main")
+	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
 	rename := func(from, to string) func() {
 		return h.owner(http.MethodPost, ledgerAPI+"/branches/"+from+"/rename", fmt.Sprintf(`{"new_name":%q}`, to))
 	}
@@ -328,6 +351,9 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 		{"bob no more", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
 		{"the same again", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited W62"},
 		{"bob skips the review", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1,"bypassers":{"users":["bob"]}}}`), "edited W62"},
+		{"a team may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"teams":["engineering"]}}`), "edited W65"},
+		{"bob alone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"users":["bob"]}}`), "edited W65"}, // the old names
+		{"anyone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
 		{"its branch renamed", rename("side", "aside"), "edited W63"},
 		{"a branch without a rule renamed", rename("plain", "plainer"), ""},
 		{"removed under its new name", h.admin("deleted", `"pattern":"aside"`), "deleted"},

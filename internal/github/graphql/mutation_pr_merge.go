@@ -109,7 +109,7 @@ func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
 	case pullwrite.MergeConflicts: // REST says "Pull Request has merge conflicts" (captured)
 		return unprocessable("%s", msgGQLNotMergeable)
 	case pullwrite.MergeMethodOff, pullwrite.MergeNotRebaseable,
-		pullwrite.MergeBaseLocked, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
+		pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
 		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
@@ -238,6 +238,9 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 		{err: prdomain.ErrNothingToRevert, answer: ni("a revert that changes nothing")},
 		{err: prdomain.ErrRefConflict, answer: ni("a revert branch beside a ref of the same path")},
 		{err: prdomain.ErrRefUnmodelled, answer: ni("a revert branch a pull request already names")},
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			return ni("a revert whose branch a rule refuses (" + prdomain.ProtectionWords(err) + ")")()
+		}},
 	}
 	evs, err := m.r.commandAllEvents(ctx, "Mutation."+field, events, []refusals{rf, pullRefusals(ctx, mutation, input.PullRequestID)})
 	if err != nil {

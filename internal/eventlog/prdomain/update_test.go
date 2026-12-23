@@ -17,12 +17,12 @@ import (
 func violated(t *testing.T, a prdomain.RuleActor, r prdomain.ProtectionRule, c prdomain.BranchChange) string {
 	t.Helper()
 	letters := map[prdomain.Block]byte{prdomain.BlockReviews: 'P', prdomain.BlockChecks: 'C', prdomain.BlockForcePush: 'F', prdomain.BlockDeletion: 'D',
-		prdomain.BlockLock: 'L', prdomain.BlockSignatures: 'S', prdomain.BlockLinearHistory: 'M'}
+		prdomain.BlockLock: 'L', prdomain.BlockSignatures: 'S', prdomain.BlockLinearHistory: 'M', prdomain.BlockRestricted: 'R'}
 	words := map[prdomain.Block]string{
 		prdomain.BlockReviews: "Changes must be made through a pull request.", prdomain.BlockChecks: `Required status check "build" is expected.`,
 		prdomain.BlockForcePush: "Cannot force-push to this branch", prdomain.BlockDeletion: "Cannot delete this branch",
 		prdomain.BlockLock: "Cannot change this locked branch", prdomain.BlockSignatures: "Commits must have verified signatures.",
-		prdomain.BlockLinearHistory: "This branch must not contain merge commits.",
+		prdomain.BlockLinearHistory: "This branch must not contain merge commits.", prdomain.BlockRestricted: "You're not authorized to push to this branch.",
 	}
 	vs, err := prdomain.Violations(a, r, c)
 	var got []byte

@@ -184,7 +184,7 @@ func TestRuleAllowanceOfAHiddenTeam(t *testing.T) {
 }
 
 // TestRuleSettingsNoRuleHasYet reads a rule with everything the domain still
-// refuses (cards 175 and 179), told to a projection alone: its settings and
+// refuses (card 179), told to a projection alone: its settings and
 // lists are shown the day the domain takes them.
 func TestRuleSettingsNoRuleHasYet(t *testing.T) {
 	t.Parallel()

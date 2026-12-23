@@ -25,6 +25,7 @@ const (
 	contextsPart   = checksPart + "/contexts"
 	enforcePart    = "/enforce_admins"
 	signedPart     = "/required_signatures"
+	pushersPart    = "/restrictions"
 	unimplemented  = "not implemented: "
 	noAppGrant     = "Resource not accessible by integration"
 	onTeam         = `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`
@@ -41,9 +42,10 @@ func putWith(field string) string { return strings.TrimSuffix(noProtection, "}")
 
 // protectionCalls are the operations served, with a body each takes: the
 // whole rule, its review part, its checks part (card 168), whether it includes
-// admins (card 169), and whether it asks for signatures (card 174).
+// admins (card 169), whether it asks for signatures (card 174), and who may
+// push (card 175).
 func protectionCalls() []struct{ method, part, body string } {
-	return []struct{ method, part, body string }{
+	calls := []struct{ method, part, body string }{
 		{http.MethodGet, "", ""},
 		{http.MethodPut, "", oneApproval},
 		{http.MethodDelete, "", ""},
@@ -63,7 +65,15 @@ func protectionCalls() []struct{ method, part, body string } {
 		{http.MethodGet, signedPart, ""},
 		{http.MethodPost, signedPart, ""},
 		{http.MethodDelete, signedPart, ""},
+		{http.MethodGet, pushersPart, ""},
 	}
+	for _, kind := range []string{"/users", "/teams", "/apps"} {
+		calls = append(calls, struct{ method, part, body string }{http.MethodGet, pushersPart + kind, ""})
+		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+			calls = append(calls, struct{ method, part, body string }{method, pushersPart + kind, `[]`})
+		}
+	}
+	return append(calls, struct{ method, part, body string }{http.MethodDelete, pushersPart, ""})
 }
 
 // refusedOnAll sends them all and wants each refused with nothing
@@ -328,8 +338,6 @@ func TestProtectionUnbuilt(t *testing.T) {
 	main := protectionPath("acme/api", "main")
 	before := f.get(world.Owner, main).Raw
 	for _, c := range []struct{ body, names string }{
-		{putWith(`"block_creations":true`), "block_creations"},
-		{strings.Replace(noProtection, `"restrictions":null`, `"restrictions":{"users":[],"teams":[]}`, 1), prdomain.ListPushers},
 		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"require_code_owner_reviews":true,"require_last_push_approval":true}`, 1), "reviews.code_owners, reviews.last_push"},
 		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"dismissal_restrictions":{"users":["bob"]}}`, 1), prdomain.ListDismissers},
 	} {

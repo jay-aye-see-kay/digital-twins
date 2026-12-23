@@ -3248,6 +3248,24 @@ func (UnimplementedHandler) ReposAcceptInvitationForAuthenticatedUser(ctx contex
 	return r, ht.ErrNotImplemented
 }
 
+// ReposAddAppAccessRestrictions implements repos/add-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified apps push access for this branch. Only GitHub Apps that are installed on the
+// repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposAddAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddAppAccessRestrictionsParams) (r ReposAddAppAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposAddCollaborator implements repos/add-collaborator operation.
 //
 // Add a user to a repository with a specified level of access. If the repository is owned by an
@@ -3317,6 +3335,43 @@ func (UnimplementedHandler) ReposAddCollaborator(ctx context.Context, req OptRep
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposAddStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposAddStatusCheckContextsParams) (r ReposAddStatusCheckContextsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposAddTeamAccessRestrictions implements repos/add-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified teams push access for this branch. You can also give push access to child
+// teams.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposAddTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddTeamAccessRestrictionsParams) (r ReposAddTeamAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposAddUserAccessRestrictions implements repos/add-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Grants the specified people push access for this branch.
+//
+//	Type    | Description
+//	--------+--------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposAddUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposAddUserAccessRestrictionsParams) (r ReposAddUserAccessRestrictionsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3549,6 +3604,22 @@ func (UnimplementedHandler) ReposDelete(ctx context.Context, params ReposDeleteP
 	return r, ht.ErrNotImplemented
 }
 
+// ReposDeleteAccessRestrictions implements repos/delete-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Disables the ability to restrict who can push to this branch.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposDeleteAccessRestrictions(ctx context.Context, params ReposDeleteAccessRestrictionsParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ReposDeleteAdminBranchProtection implements repos/delete-admin-branch-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -3699,6 +3770,25 @@ func (UnimplementedHandler) ReposGet(ctx context.Context, params ReposGetParams)
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetAccessRestrictions implements repos/get-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists who has access to this protected branch.
+//
+//	[!NOTE] Users, apps, and teams `restrictions` are only available for organization-owned
+//	repositories.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetAccessRestrictions(ctx context.Context, params ReposGetAccessRestrictionsParams) (r ReposGetAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetAdminBranchProtection implements repos/get-admin-branch-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -3733,6 +3823,24 @@ func (UnimplementedHandler) ReposGetAllStatusCheckContexts(ctx context.Context, 
 //
 // GET /repos/{owner}/{repo}/topics
 func (UnimplementedHandler) ReposGetAllTopics(ctx context.Context, params ReposGetAllTopicsParams) (r ReposGetAllTopicsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetAppsWithAccessToProtectedBranch implements repos/get-apps-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the GitHub Apps that have push access to this branch. Only GitHub Apps that are installed on
+// the repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetAppsWithAccessToProtectedBranch(ctx context.Context, params ReposGetAppsWithAccessToProtectedBranchParams) (r ReposGetAppsWithAccessToProtectedBranchRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4014,6 +4122,38 @@ func (UnimplementedHandler) ReposGetStatusChecksProtection(ctx context.Context, 
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetTeamsWithAccessToProtectedBranch implements repos/get-teams-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the teams who have push access to this branch. The list includes child teams.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetTeamsWithAccessToProtectedBranch(ctx context.Context, params ReposGetTeamsWithAccessToProtectedBranchParams) (r ReposGetTeamsWithAccessToProtectedBranchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetUsersWithAccessToProtectedBranch implements repos/get-users-with-access-to-protected-branch operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Lists the people who have push access to this branch.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetUsersWithAccessToProtectedBranch(ctx context.Context, params ReposGetUsersWithAccessToProtectedBranchParams) (r ReposGetUsersWithAccessToProtectedBranchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposListBranches implements repos/list-branches operation.
 //
 // List branches.
@@ -4254,6 +4394,24 @@ func (UnimplementedHandler) ReposMerge(ctx context.Context, req *ReposMergeReq, 
 	return r, ht.ErrNotImplemented
 }
 
+// ReposRemoveAppAccessRestrictions implements repos/remove-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of an app to push to this branch. Only GitHub Apps that are installed on the
+// repository and that have been granted write access to the repository contents can be added as
+// authorized actors on a protected branch.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposRemoveAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveAppAccessRestrictionsParams) (r ReposRemoveAppAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposRemoveCollaborator implements repos/remove-collaborator operation.
 //
 // Removes a collaborator from a repository.
@@ -4323,6 +4481,43 @@ func (UnimplementedHandler) ReposRemoveStatusCheckProtection(ctx context.Context
 	return ht.ErrNotImplemented
 }
 
+// ReposRemoveTeamAccessRestrictions implements repos/remove-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of a team to push to this branch. You can also remove push access for child
+// teams.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposRemoveTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveTeamAccessRestrictionsParams) (r ReposRemoveTeamAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposRemoveUserAccessRestrictions implements repos/remove-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removes the ability of a user to push to this branch.
+//
+//	Type    | Description
+//	--------+------------------------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames of the people who should no longer have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposRemoveUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposRemoveUserAccessRestrictionsParams) (r ReposRemoveUserAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposRenameBranch implements repos/rename-branch operation.
 //
 // Renames a branch in a repository.
@@ -4370,6 +4565,25 @@ func (UnimplementedHandler) ReposSetAdminBranchProtection(ctx context.Context, p
 	return r, ht.ErrNotImplemented
 }
 
+// ReposSetAppAccessRestrictions implements repos/set-app-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of apps that have push access to this branch. This removes all apps that
+// previously had push access and grants push access to the new list of apps. Only GitHub Apps that are
+// installed on the repository and that have been granted write access to the repository contents can
+// be added as authorized actors on a protected branch.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposSetAppAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetAppAccessRestrictionsParams) (r ReposSetAppAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposSetStatusCheckContexts implements repos/set-status-check-contexts operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4381,6 +4595,45 @@ func (UnimplementedHandler) ReposSetAdminBranchProtection(ctx context.Context, p
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposSetStatusCheckContexts(ctx context.Context, req jx.Raw, params ReposSetStatusCheckContextsParams) (r ReposSetStatusCheckContextsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposSetTeamAccessRestrictions implements repos/set-team-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of teams that have push access to this branch. This removes all teams that
+// previously had push access and grants push access to the new list of teams. Team restrictions
+// include child teams.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposSetTeamAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetTeamAccessRestrictionsParams) (r ReposSetTeamAccessRestrictionsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposSetUserAccessRestrictions implements repos/set-user-access-restrictions operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Replaces the list of people that have push access to this branch. This removes all people that
+// previously had push access and grants push access to the new list of people.
+//
+//	Type    | Description
+//	--------+--------------------------------------------------------------------------------------------------------------------------
+//	`array` | Usernames for people who can have push access. Note: The list of users, apps, and teams in total is limited to 100 items.
+//
+// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposSetUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetUserAccessRestrictionsParams) (r ReposSetUserAccessRestrictionsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

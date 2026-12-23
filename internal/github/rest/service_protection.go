@@ -148,18 +148,22 @@ func (x *exchange) unmodelledProtection(err error) error {
 
 // protectedChange are the answers to a change of a branch that its rule
 // refuses, in GitHub's words after prefix (captured: git-rest 255 to 259),
-// and to one GitHub's answer to isn't known.
+// and to one GitHub's answer to isn't known: a branch it may not make is one
+// (B15).
 func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
 	return []refusalCase{
 		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			if prdomain.CreationRefused(err) {
+				return x.notImplemented("GitHub's answer to making a branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")
+			}
 			return x.failDocs(status, prefix+prdomain.ProtectionWords(err), docsProtectedBranches)
 		}},
 		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
 	}
 }
 
-// protectedMerge are the same for a merge of branches, whose refusal no
-// document gives the status of (B15): named, with what the rule holds it for.
+// protectedMerge are the same for a merge of branches or a branch renamed, whose
+// refusal no document gives the status of (B15): named, with what the rule holds it for.
 func (x *exchange) protectedMerge(what string) []refusalCase {
 	return []refusalCase{
 		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
@@ -180,12 +184,16 @@ func (x *exchange) protectionURL(p protected) string {
 // switch is there, on or off; a part that is off isn't.
 func (s *service) protectionObj(ctx context.Context, x *exchange, v auth.Viewer, p protected) (*obj, error) {
 	r, url := p.rule.Rule, x.protectionURL(p)
-	if r.Pushers != nil {
-		return nil, x.unshown(prdomain.ListPushers)
-	}
 	o := newObj().set("url", url)
 	if r.Checks != nil {
 		o.set("required_status_checks", requiredChecksObj(url, *r.Checks))
+	}
+	if r.Pushers != nil {
+		part, err := s.restrictionsObj(ctx, x, v, p)
+		if err != nil {
+			return nil, err
+		}
+		o.set(restrictionsPart, part)
 	}
 	if r.Reviews != nil {
 		part, err := s.reviewsObj(ctx, x, v, p)
@@ -248,24 +256,18 @@ func (s *service) reviewsObj(ctx context.Context, x *exchange, v auth.Viewer, p 
 // would show another rule: a secret team, to an admin of the repository who
 // isn't in it, and any team to an App without members:read.
 func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, l prdomain.ActorList) (*obj, error) {
-	hidden := func(kind, name string, err error) error {
-		if errors.Is(err, orgproj.ErrNotFound) {
-			return x.notImplemented(fmt.Sprintf("branch protection that names a %s the viewer can't see, %q", kind, name))
-		}
-		return fmt.Errorf("%s %q of a protection rule: %w", kind, name, err)
-	}
 	users, teams, apps := make([]*obj, len(l.Users)), make([]*obj, len(l.Teams)), make([]*obj, len(l.Apps))
 	for i, login := range l.Users {
 		u, err := s.reader.User(ctx, login)
 		if err != nil {
-			return nil, hidden("user", login, err)
+			return nil, hiddenActor(x, "user", login, err)
 		}
 		users[i] = x.simpleUser(u.Actor)
 	}
 	for i, slug := range l.Teams {
 		t, err := s.reader.Team(ctx, v, repo.Owner.Login, slug)
 		if err != nil {
-			return nil, hidden("team", slug, err)
+			return nil, hiddenActor(x, "team", slug, err)
 		}
 		if teams[i], err = s.teamInList(ctx, x, v, t); err != nil {
 			return nil, err
@@ -274,7 +276,7 @@ func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, rep
 	for i, slug := range l.Apps {
 		a, err := s.reader.AppBySlug(ctx, slug)
 		if err != nil {
-			return nil, hidden("App", slug, err)
+			return nil, hiddenActor(x, "App", slug, err)
 		}
 		if apps[i], err = s.appObj(x, a, nil); err != nil {
 			return nil, err

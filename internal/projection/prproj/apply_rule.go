@@ -172,8 +172,9 @@ type ruleRow struct {
 	pattern, created, updated string
 }
 
-// writeRule writes a rule and what it lists.
+// writeRule writes a rule, as GitHub keeps it, and what it lists.
 func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) error {
+	r = r.Kept()
 	var rv prdomain.ReviewRule
 	if r.Reviews != nil {
 		rv = *r.Reviews
@@ -339,7 +340,8 @@ type RequiredCheck struct {
 }
 
 // BranchRule is a protection rule as GraphQL's BranchProtectionRule shows it.
-// Who its lists name is RuleAllowances'. A setting the domain still refuses
+// Who its lists name is RuleAllowances', but for
+// Pushers. A setting the domain still refuses
 // (prdomain's unbuilt) is off in every rule there is.
 type BranchRule struct {
 	ID, RepoID int64
@@ -371,8 +373,11 @@ type BranchRule struct {
 	// ForkSyncing.
 	Lock        bool
 	ForkSyncing bool
-	// RestrictPushes is whether it says who may push.
+	// RestrictPushes is whether it says who may push, and Pushers who, nil for
+	// a rule that doesn't. BlockCreations keeps the rest from making a branch it
+	// matches.
 	RestrictPushes bool
+	Pushers        *prdomain.ActorList
 	BlockCreations bool
 	// ForcePushes and Deletions are whether it allows them to everyone who can
 	// push.

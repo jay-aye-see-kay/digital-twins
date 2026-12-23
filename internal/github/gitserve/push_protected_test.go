@@ -239,3 +239,31 @@ func TestPushUnderLockSignaturesLinear(t *testing.T) {
 	p.git("reset", "--quiet", "--hard", "HEAD^1")
 	p.taken(alice, "main", p.git("rev-parse", "HEAD"), "main")
 }
+
+// TestPushRestricted: a push to a branch whose rule says who may push, and one
+// that makes a branch such a rule won't let everyone make, is refused in the
+// same form (believed: GitHub's line for a creation isn't documented).
+func TestPushRestricted(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
+	p := g.pusher()
+	const mayNot = "remote: error: You're not authorized to push to this branch."
+	const rule = `"rule":{"pushers":{"users":["bob"]},"block_creations":true,"enforce_admins":true}}`
+	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main",`+rule+`}
+{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"cut/*",`+rule+`}`)); status != http.StatusOK {
+		t.Fatalf("the rules: %d %v", status, v)
+	}
+	first := p.commit("one.txt")
+	p.refused(alice, []string{gh006 + "main.", mayNot, rejected("main -> main", declined)}, "main")
+	tellPusher(g)
+	p.refused("pusher-token", []string{gh006 + "cut/1.", mayNot, rejected("main -> cut/1", declined)}, "main:refs/heads/cut/1")
+	// With another ref beside it, neither is made.
+	p.refused(alice, []string{gh006 + "cut/1.", mayNot, rejected("main -> cut/1", declined), rejected("main -> free", otherwise)}, "main:refs/heads/cut/1", "main:refs/heads/free")
+	p.taken(bob, "main", first, "main")
+	p.taken(bob, "cut/1", first, "main:refs/heads/cut/1")
+	second := p.commit("two.txt")
+	p.refused(alice, []string{gh006 + "cut/1.", mayNot, rejected("main -> cut/1", declined)}, "main:refs/heads/cut/1")
+	p.taken(owen, "cut/1", second, "main:refs/heads/cut/1")
+	p.taken(owen, "cut/2", second, "main:refs/heads/cut/2")
+}

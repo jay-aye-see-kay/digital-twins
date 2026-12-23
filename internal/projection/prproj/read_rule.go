@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
@@ -119,6 +120,16 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 		}
 		if rules[i].Required, err = e.requiredChecks(ctx, rules[i].ID, apps); err != nil {
 			return nil, err
+		}
+		if !rules[i].RestrictPushes {
+			continue
+		}
+		listed, err := e.ruleActors(ctx, rules[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		if rules[i].Pushers = listed[prdomain.ListPushers]; rules[i].Pushers == nil {
+			rules[i].Pushers = &prdomain.ActorList{} // nobody
 		}
 	}
 	return rules, nil
