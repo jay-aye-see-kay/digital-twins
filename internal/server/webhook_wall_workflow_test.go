@@ -120,6 +120,53 @@ func TestWebhookTimesOut(t *testing.T) {
 	checkSilentReplay(t, f.fixture, app)
 }
 
+// TestFaultsOnAWallClock: the twin that sends by itself has the same faults, and
+// settles. A push owes a pull_request and then a check_suite in one tick, which
+// come the other way round. How it waits for one that is due later is
+// internal/twin's TestReorderedOnAWallClock.
+func TestFaultsOnAWallClock(t *testing.T) {
+	t.Parallel()
+	app := newHookApp(t)
+	f := newWallTwin(t, app.srv.URL)
+	for _, rule := range []string{
+		`{"webhook":{"app":"reviewer"},"times":1,"effect":"reorder"}`,
+		`{"webhook":{"event":"check_suite"},"effect":"duplicate"}`,
+		`{"webhook":{"event":"issue_comment"},"times":1,"effect":"drop"}`,
+		`{"webhook":{"event":"issue_comment"},"after":1,"times":1,"effect":"connection_failed"}`,
+		`{"webhook":{"event":"issue_comment"},"after":2,"effect":"delivery_timeout"}`,
+	} {
+		f.script(rule)
+	}
+	start := f.twin.Status().Seq
+	h := &pullHooks{t: t, f: f.fixture}
+	h.put(world.Alice, "skip-voided", "a.go")
+	waitFor(t, f.fixture, settled, http.StatusOK)
+	for range 3 {
+		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues/1/comments", `{"body":"Ready"}`)
+	}
+	if out := waitFor(t, f.fixture, settled, http.StatusOK); !out.Settled || out.NextDue != nil {
+		t.Errorf("%+v", out)
+	}
+	if got, want := app.received(), []string{"check_suite requested", "pull_request synchronize", "check_suite requested", "issue_comment created"}; !slices.Equal(got, want) {
+		t.Errorf("the App got %q, want %q", got, want)
+	}
+	var statuses []string
+	for _, d := range owedAfter(t, f.fixture, start) {
+		if d.Event == "issue_comment" {
+			status := d.State
+			if d.Attempt != nil {
+				status = *d.Attempt.Status
+			}
+			statuses = append(statuses, status)
+		}
+	}
+	if want := []string{"dropped", "failed to connect to network", "timed out"}; !slices.Equal(statuses, want) {
+		t.Errorf("the comments' deliveries: %q, want %q", statuses, want)
+	}
+	f.stop()
+	checkFaultReplay(t, f.fixture, app)
+}
+
 // TestStoppedInFlight stops the sending while the App has a delivery: it is hung
 // up on, nothing is recorded, and what is owed stays owed. A twin made from the
 // saved log owes nothing until it is asked, and then sends just those.

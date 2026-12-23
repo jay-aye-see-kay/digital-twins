@@ -48,9 +48,13 @@ type hookPayload struct {
 	PullRequest struct {
 		Number int    `json:"number"`
 		NodeID string `json:"node_id"`
+		Head   struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
 	} `json:"pull_request"`
 	Comment struct {
-		ID int64 `json:"id"`
+		ID   int64  `json:"id"`
+		Body string `json:"body"`
 	} `json:"comment"`
 	Thread struct {
 		NodeID   string `json:"node_id"`

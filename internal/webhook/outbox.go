@@ -10,6 +10,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -22,6 +24,11 @@ type Outbox struct {
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
+	// rules and settings are the harness's faults and delay (fault.go), and hits
+	// what each rule has done to the deliveries.
+	rules    *faultproj.Reader
+	settings *consistproj.Reader
+	hits     faultproj.Counts
 
 	// hooked is false until the log registers an App with a webhook. Until
 	// then an event costs two type assertions.
@@ -46,7 +53,11 @@ func New(proj *projection.Projection, world World, r Renderer) (*Outbox, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &Outbox{proj: proj, world: world, renderer: r, catalogue: c, loading: true}, nil
+	return &Outbox{
+		proj: proj, world: world, renderer: r, catalogue: c,
+		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
+		loading: true,
+	}, nil
 }
 
 // Loaded says the load of the log is over: what later events cause is owed.
@@ -112,16 +123,13 @@ func (o *Outbox) after(ev eventlog.Event) error {
 				return err
 			}
 		}
-		return nil
+		made, err := o.number(ctx, o.tick)
+		o.deliveries = append(o.deliveries, made...)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	made, err := o.number(o.tick)
-	if err != nil {
-		return err
-	}
-	o.deliveries = append(o.deliveries, made...)
 	o.tick, o.afters = nil, nil
 	return nil
 }
@@ -137,18 +145,26 @@ func (o *Outbox) pinned(ev eventlog.Event, fn func(ctx context.Context) error) e
 }
 
 // number puts a tick's deliveries in order, by family, notice and App, and
-// gives them their IDs, GUIDs and requests. A notice's place counts even when
-// it goes to nobody, so a GUID doesn't depend on which Apps there are.
-func (o *Outbox) number(t *Tick) ([]Delivery, error) {
+// gives them their IDs, GUIDs and requests, and what the harness has go wrong. A
+// notice's place counts even when it goes to nobody, so a GUID doesn't depend on
+// which Apps there are.
+func (o *Outbox) number(ctx context.Context, t *Tick) ([]Delivery, error) {
+	if !slices.ContainsFunc(t.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
+		return nil, nil
+	}
+	in, err := o.disorder(ctx)
+	if err != nil {
+		return nil, err
+	}
 	slices.SortStableFunc(t.notices, func(a, b notice) int { return a.family - b.family })
 	var out []Delivery
 	for place, n := range t.notices {
 		guid := ids.WebhookGUID(t.Event.Seq, place+1)
 		for _, d := range n.deliveries {
-			if len(out)+1 >= ids.ChildrenPerSequence {
+			out = o.put(out, o.delivery(ids.Child(t.Event.Seq, len(out)+1), guid, d), in)
+			if len(out) >= ids.ChildrenPerSequence {
 				return nil, fmt.Errorf("%w: event %d (%s) owes %d deliveries or more", ErrRule, t.Event.Seq, t.Event.Type(), ids.ChildrenPerSequence)
 			}
-			out = append(out, o.delivery(ids.Child(t.Event.Seq, len(out)+1), guid, d))
 		}
 	}
 	return out, nil

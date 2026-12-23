@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -103,6 +104,9 @@ const (
 	Attempted State = "attempted"
 	// Blocked wasn't sent, as its target isn't allowed.
 	Blocked State = "blocked"
+	// Dropped was lost by a fault rule: it is never sent, and GitHub's API has no
+	// sign of it.
+	Dropped State = "dropped"
 )
 
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
@@ -140,7 +144,12 @@ type Delivery struct {
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
 	// isn't a redelivery. Seq is then the sequence of the App's asking.
 	RedeliveryOf int64
-	// Due is when it is to be sent.
+	// DuplicateOf is the ID of the delivery a fault rule had this one repeat, 0
+	// for one that isn't a duplicate.
+	DuplicateOf int64
+	// Fault is the fault rule that fired for it, nil for none (fault.go).
+	Fault *faultproj.Rule
+	// Due is when it is to be sent. One that is reordered may wait longer (turn).
 	Due   time.Time
 	State State
 	// Reason is why it is withheld or blocked. A Past one that would have been
@@ -161,19 +170,22 @@ type Attempt struct {
 
 // Settled reports whether there is nothing left to send: no delivery is owed,
 // in flight or blocked. due is when the first that is owed falls due, nil if
-// none is.
+// none is. They are all there are, in the order of their IDs.
 func Settled(deliveries []Delivery) (settled bool, due *time.Time) {
 	settled = true
-	for _, d := range deliveries {
+	for i, d := range deliveries {
 		switch d.State {
 		case Owed:
 			settled = false
+			if turnOf(deliveries, i) == held {
+				continue // the one it waits for is owed too, and due no later
+			}
 			if due == nil || d.Due.Before(*due) {
 				due = &d.Due
 			}
 		case InFlight, Blocked:
 			settled = false
-		case Past, Withheld, Attempted:
+		case Past, Withheld, Attempted, Dropped:
 		}
 	}
 	return settled, due

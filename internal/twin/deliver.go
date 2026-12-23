@@ -313,7 +313,8 @@ func (t *Twin) send(ctx context.Context, d taken) (attempted bool, err error) {
 	}
 	if timedOut {
 		attempt = hookdomain.TimedOut(d.ID)
-	} else {
+	}
+	if attempt.Status != hookdomain.StatusTimedOut { // which has its own, scripted or not
 		attempt.Duration = int64(t.clock.Now().Sub(d.at) / time.Second)
 	}
 	if _, err := t.log.Append(eventlog.Draft{Actor: orgdomain.HarnessActor, Payload: attempt}); err != nil {

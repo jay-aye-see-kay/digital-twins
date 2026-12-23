@@ -140,7 +140,8 @@ type Twin struct {
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
-	hits map[int64]*FaultHits
+	// The outbox counts a webhook rule's.
+	hits faultproj.Counts
 	// limits are the rate-limit budgets, which requests spend; like hits,
 	// they aren't in the log (internal/ratelimit).
 	limits *ratelimit.Limiter
@@ -180,7 +181,7 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
 	if t.timers == nil {
 		t.timers = clock.RealTimers
 	}

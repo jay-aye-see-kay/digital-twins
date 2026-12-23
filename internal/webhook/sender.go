@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 )
 
@@ -58,7 +59,23 @@ func NewSender(allow []Target) *Sender {
 // it, but for the duration, which is the twin's clock's. It fails only when
 // there is no outcome to record: with ErrBlocked, or because ctx ended, and then
 // the consumer may have got the delivery all the same.
+//
+// A fault rule may have settled the outcome: a connection_failed isn't sent at
+// all, and what the consumer answers to a delivery_timeout is discarded. One that
+// can't be connected to has no time to run out, so that is what is recorded.
 func (s *Sender) Send(ctx context.Context, d Delivery) (hookdomain.DeliveryAttempted, error) {
+	if d.has(faultdomain.ConnectionFailed) {
+		return hookdomain.Refused(d.ID), nil
+	}
+	out, err := s.post(ctx, d)
+	if err == nil && d.has(faultdomain.DeliveryTimeout) && out.Connected() {
+		return hookdomain.TimedOut(d.ID), nil
+	}
+	return out, err
+}
+
+// post makes the call.
+func (s *Sender) post(ctx context.Context, d Delivery) (hookdomain.DeliveryAttempted, error) {
 	out := hookdomain.DeliveryAttempted{Delivery: d.ID}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.Hook.URL, bytes.NewReader(d.Body))
 	if err != nil {
