@@ -4,6 +4,8 @@
 
 An App can keep its own conversation comments ([marker comments](#marker-comments)), [review](#reviews), write [inline comments and answer threads](#inline-comments-and-threads), resolve the threads it started, and report [checks](#checks). It works over GraphQL and both REST versions, except that only GraphQL resolves threads. Whether its verdict counts depends on [its `contents` grant](#who-a-verdict-counts-for).
 
+What people answer, and what the App itself writes, reach it as [webhooks](webhooks.md#events): `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` and `issue_comment`, the last for an App with Issues.
+
 **All of it is offline and believed.** No recording of GitHub has an installation token writing any of this. Test a consumer against it, and don't take a pass as proof of what GitHub does.
 
 Not supported, and refused: an App merging, opening or editing a pull request, asking for reviewers, writing to plain issues, reacting, pinning, minimizing, marking files viewed, or using auto-merge; and user-to-server tokens. An App's own administration is out of scope here ([server](server.md#apps) has what there is).

@@ -253,7 +253,7 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 		name, line string
 		want       []string // what is owed, or the withheld one's reason
 	}{
-		{"a comment", `{"actor":"alice","type":"issue_comment_posted","payload":{"repo":"acme/ledger","number":1,"body":"hi"}}`, []string{"issue_comment: not built"}},
+		{"a comment", `{"actor":"alice","type":"issue_comment_posted","payload":{"repo":"acme/ledger","number":1,"body":"hi"}}`, []string{"issue_comment created"}},
 		{"a comment where it isn't installed", `{"actor":"alice","type":"issue_comment_posted","payload":{"repo":"acme/api","number":1,"body":"hi"}}`, nil},
 		{"a new URL", `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"http://127.0.0.1:9/b"}}`, []string{"ping: W9"}},
 		{"a new secret", `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","secret":"other"}}`, nil},

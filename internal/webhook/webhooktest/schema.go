@@ -64,6 +64,9 @@ func newValidator(schemas []byte, omitted, corrected string) (*Validator, error)
 	if err := dec.Decode(v); err != nil {
 		return nil, fmt.Errorf("%w: %w", errSchemas, err)
 	}
+	for _, schema := range v.Schemas {
+		schema.shareMembers()
+	}
 	seen := map[string]bool{}
 	for line := range strings.Lines(omitted) {
 		line = strings.TrimSpace(line)
@@ -90,6 +93,50 @@ func newValidator(schemas []byte, omitted, corrected string) (*Validator, error)
 		return nil, err
 	}
 	return v, nil
+}
+
+// shareMembers lets the branches of an allOf describe one object between them:
+// where two have the same object in them, each gets the members of both, or a
+// member one describes would be unknown to the other.
+func (n *node) shareMembers() {
+	if n == nil {
+		return
+	}
+	whole := map[string]*node{}
+	for _, branch := range n.AllOf {
+		for name, p := range branch.Properties {
+			if p.Properties == nil {
+				continue
+			}
+			if whole[name] == nil {
+				whole[name] = &node{Properties: map[string]*node{}}
+			}
+			for member, schema := range p.Properties {
+				if whole[name].Properties[member] == nil {
+					whole[name].Properties[member] = schema
+				}
+			}
+		}
+	}
+	for _, branch := range n.AllOf {
+		for name, p := range branch.Properties {
+			for member, schema := range whole[name].members() {
+				if p.Properties != nil && p.Properties[member] == nil {
+					p.Properties[member] = schema
+				}
+			}
+		}
+	}
+	for _, child := range slices.Concat(n.AllOf, n.AnyOf, n.OneOf, slices.Collect(maps.Values(n.Properties)), []*node{n.Items}) {
+		child.shareMembers()
+	}
+}
+
+func (n *node) members() map[string]*node {
+	if n == nil {
+		return nil
+	}
+	return n.Properties
 }
 
 // correct reads corrected.txt.
