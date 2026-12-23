@@ -19,6 +19,7 @@ func emptyIsAbsent() []string {
 	return []string{
 		"orgdomain.AppInstallationChanged.Repos",
 		"orgdomain.AppInstalled.Repos",
+		"orgdomain.AppRegistered.Events",
 		"orgdomain.MemberInvited.Teams",
 		"orgdomain.TeamCreated.Maintainers",
 		"orgdomain.TeamCreated.Repos",

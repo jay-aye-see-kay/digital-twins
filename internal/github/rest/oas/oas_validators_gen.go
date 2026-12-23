@@ -3238,6 +3238,36 @@ func (s AppsListReposAccessibleToInstallationOKRepositoriesItemPullRequestCreati
 	}
 }
 
+func (s *AppsUpdateWebhookConfigForAppReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if value, ok := s.InsecureSsl.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "insecure_ssl",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s AuthorAssociation) Validate() error {
 	switch s {
 	case "COLLABORATOR":
@@ -15216,6 +15246,50 @@ func (s ValidationErrorErrorsItemValue) Validate() error {
 	case StringArrayValidationErrorErrorsItemValue:
 		if s.StringArray == nil {
 			return errors.New("nil is invalid value")
+		}
+		return nil
+	default:
+		return errors.Errorf("invalid type %q", s.Type)
+	}
+}
+
+func (s *WebhookConfig) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if value, ok := s.InsecureSsl.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "insecure_ssl",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s WebhookConfigInsecureSsl) Validate() error {
+	switch s.Type {
+	case StringWebhookConfigInsecureSsl:
+		return nil // no validation needed
+	case Float64WebhookConfigInsecureSsl:
+		if err := (validate.Float{}).Validate(float64(s.Float64)); err != nil {
+			return errors.Wrap(err, "float")
 		}
 		return nil
 	default:

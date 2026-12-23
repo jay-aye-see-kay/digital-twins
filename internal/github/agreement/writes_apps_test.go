@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -88,4 +89,30 @@ func agreesAs(t *testing.T, en *env, e entity, subject string, v world.Viewer) {
 		vr = e.variants[0]
 	}
 	e.compareOne(t, cl, readCast(en), v, subject, vr, &rep)
+}
+
+// TestAppWebhookReadsBack: an App changes its webhook's configuration with
+// its JWT (card 181). GraphQL has no App webhooks, so it is read back over
+// REST alone.
+func TestAppWebhookReadsBack(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	cl := en.client(t, "", 100)
+	const slug = "acme-hooked"
+	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Hooked","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
+		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug))))
+	jwt, err := auth.SignJWT(appkey.For(slug), world.WriterClientID(slug), epoch().Add(-time.Minute), epoch().Add(9*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/app/hook/config"
+	wrote := cl.send(http.MethodPatch, path, jwt, "", `{"url":"http://localhost:8182/hook","secret":"fake-secret"}`)
+	read := cl.send(http.MethodGet, path, jwt, "", "")
+	if wrote.status != http.StatusOK || read.status != http.StatusOK || wrote.raw != read.raw {
+		t.Fatalf("PATCH %d %s\nGET %d %s", wrote.status, wrote.raw, read.status, read.raw)
+	}
+	var config map[string]string
+	if err := json.Unmarshal([]byte(read.raw), &config); err != nil || config["url"] != "http://localhost:8182/hook" || config["secret"] != "********" {
+		t.Errorf("configuration %s (%v)", read.raw, err)
+	}
 }

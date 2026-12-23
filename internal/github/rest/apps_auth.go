@@ -24,6 +24,8 @@ const (
 	getBySlugOp             = "apps/get-by-slug"
 	revokeTokenOp           = "apps/revoke-installation-access-token" //nolint:gosec // G101: an operation ID, not a credential
 	listInstallationReposOp = "apps/list-repos-accessible-to-installation"
+	getWebhookConfigOp      = "apps/get-webhook-config-for-app"
+	updateWebhookConfigOp   = "apps/update-webhook-config-for-app"
 )
 
 // jwtOp reports whether an operation takes only an App's JWT ("You must use
@@ -31,7 +33,8 @@ const (
 // installation lookups: org-users).
 func jwtOp(id string) bool {
 	switch id {
-	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp:
+	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp,
+		getWebhookConfigOp, updateWebhookConfigOp:
 		return true
 	}
 	return false

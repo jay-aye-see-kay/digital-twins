@@ -144,17 +144,20 @@ A **consistency setting**, `webhook_delay`, delays every delivery by the same se
 
 ## Configuration
 
+**Built** (card 181): all of this but `/app/hook/deliveries`. The domain is `internal/eventlog/orgdomain/events_app_webhook.go` and `webhook_events.go`, the projection `orgproj/app_webhook.go`, REST `rest/service_app_webhook.go`. Nothing is delivered yet.
+
 Each App has **one** webhook, subscribed to nothing by default; it can be deactivated, not deleted [S9].
 
-- **Seeded** on `app_registered`: `webhook` (`url`, `content_type`, `secret`, `insecure_ssl`, `active`) and `events`. An App without `webhook` has none, and gets nothing. `content_type` is required in the event, as GitHub's default is `form` [S7], which few expect.
-- **Changed** by `app_webhook_configured` (`PATCH /app/hook/config`, by the App) and by `app_webhook_changed` (active and events, which GitHub's settings page has and no API does: the App's owner, through the seed or `/_twin/events`).
-- **`apps/webhooks`**, with the App's JWT: `GET` and `PATCH /app/hook/config`, `GET /app/hook/deliveries` (newest first (twin), `cursor`, `status`), `GET /app/hook/deliveries/{id}`, `POST .../attempts` (202). A secret reads as `********` [S7]. The list has `attempted` deliveries only, from the past 3 days.
-- `events` on the App and its installations become real, in place of today's empty list.
+- **Seeded** on `app_registered`: `webhook` (`url`, `content_type`, `secret`, `insecure_ssl`, `active`) and `events`. An App without `webhook` has none, and gets nothing. `content_type` is required in the event, as GitHub's default is `form` [S7], which few expect; `active` is true and `insecure_ssl` false unless told. The URL is `http` or `https`; the twin takes a localhost one **(twin)**, which GitHub doesn't [S4].
+- **Changed** by `app_webhook_configured` (`PATCH /app/hook/config`, by the App) and by `app_webhook_changed` (active and events, which GitHub's settings page has and no API does: the App's owner, through the seed or `/_twin/events`). Each changes only the fields given, and moves the App's `updated_at`, as a change of its permissions was captured to. An App without a webhook gets one only at registration **(twin)**.
+- **An App that stops asking for a permission** loses the subscriptions that need it, for good: asking for it again doesn't bring them back. Inferred from "changing the permissions of an app may also change the webhooks that your app can subscribe to" [S11]. An installation that holds less than the App asks for keeps the subscription, and gets the event once it holds the permission.
+- **`apps/webhooks`**, with the App's JWT: `GET` and `PATCH /app/hook/config`, `GET /app/hook/deliveries` (newest first (twin), `cursor`, `status`), `GET /app/hook/deliveries/{id}`, `POST .../attempts` (202). A secret reads as `********` [S7], and is left out when there is none, as the schema allows. `insecure_ssl` is taken as a string or a number and answered as a string, as in the description's example. Only the 200s are documented, so what they don't cover is a 501 by name: [W15](#open-questions). The list has `attempted` deliveries only, from the past 3 days.
+- **`events`** on the App (and so on its check runs and suites) and on its installations is what it gets: its subscriptions and the automatic `check_run` and `check_suite`, by name, for an installation by the permissions that installation holds. Whether the webhook is active doesn't matter. The two events every App gets aren't listed, nor is anything for an App without a webhook ([W16](#open-questions)).
 - **`repos/webhooks` and `orgs/webhooks` stay later in milestone 7**: an App needs neither. They would reuse all of this with other hooks and recipients.
 
 ### Who gets a delivery
 
-An App whose hook is active, with an installation that reaches the repository, holds the event's permission **at the moment of the cause**, and is subscribed. Subscribing without the permission is refused, as GitHub's page doesn't offer it [S10]. So is subscribing to an event outside the slice, by name: an App must not wait for something the twin will never send.
+An App whose hook is active, with an installation that reaches the repository, holds the event's permission **at the moment of the cause**, and is subscribed. Subscribing without the permission is refused, as GitHub's page doesn't offer it [S10]. So is subscribing to an event outside the slice, by name: an App must not wait for something the twin will never send. This table is `orgdomain.WebhookEvents` in code, the one place it is kept.
 
 | Webhook event | Permission [S1] | Notes |
 | --- | --- | --- |
@@ -227,6 +230,8 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W12 | Does an App get deliveries for what it did itself? | Yes, with its bot as `sender` |
 | W13 | Does a suite an App makes itself, by asking or by its first run, send it `requested`? Only a push's is documented | `withheld` |
 | W14 | Is a run that goes stale after 14 days announced? No event causes it here | Nothing is sent, and nothing shows it |
+| W15 | What do `GET` and `PATCH /app/hook/config` answer for an App with no webhook? And a `PATCH` with no field, a `content_type`, `insecure_ssl` or URL GitHub doesn't take, an empty secret, or the mask as the secret? | 501, by name, changing nothing |
+| W16 | Does `events` list the automatic `check_run` and `check_suite`? For an App with no webhook too? (The recorded App has Checks: read and an empty list, so it settles neither) | Listed with a webhook, and not without one |
 
 ## Sources
 
@@ -242,3 +247,4 @@ GitHub's public docs and the pinned specs, read 2026-12-23.
 - [S8] [Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
 - [S9] [Types of webhooks](https://docs.github.com/en/webhooks/types-of-webhooks)
 - [S10] [Using webhooks with GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/using-webhooks-with-github-apps)
+- [S11] [Modifying a GitHub App registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration)

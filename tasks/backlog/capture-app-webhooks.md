@@ -13,5 +13,6 @@ Needs test org: yes, all of it. An installed App whose webhook is on, with its k
 5. **The payload's version**: is `merge_commit_sha` there (W2)? Keep whole payloads for each event served, as the first real evidence for the schemas.
 6. **`issue_comment`** on a pull request, to an App with Pull requests and not Issues (W8).
 7. A base branch deleted under a stacked pull request (W7); `ping` after changing the URL and reactivating (W9); redelivering after 3 days, and after changing the URL (W10); a run left for 14 days (W14).
+8. **The configuration**, which needs only an App's JWT and no deliveries: `GET` and `PATCH /app/hook/config` for an App with no webhook, a `PATCH` with no field and with each value GitHub may refuse, then the secret set empty and to its mask (W15). `events` of an App with Checks: write, with a webhook and without (W16).
 
 Use synthetic repositories, and take secrets, tokens and addresses out of what is kept. Compare each payload with a `GET` as the installation made at once after it, which is the twin's rule for payloads.

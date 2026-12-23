@@ -83,6 +83,9 @@
 1 out   apps/marketplace                | not a consumer surface
 1 out   apps/oauth-applications         | needs an OAuth App's client secret
 1 later apps/webhooks                   | webhooks milestone
+# Served since card 181; card 180 moves apps/webhooks to milestone 7.
+1 in    op:apps/get-webhook-config-for-app viewers=app
+1 in    op:apps/update-webhook-config-for-app viewers=app
 
 # Repositories as the organisation domain's container: lifecycle, settings, the
 # list endpoints, collaborators and invitations. Their content (git data,

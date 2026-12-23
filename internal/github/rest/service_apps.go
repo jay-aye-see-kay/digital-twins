@@ -18,7 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// The App operations (card 081, docs/server.md#apps). Seven take
+// The App operations (card 081, docs/server.md#apps). Nine take
 // the App's JWT (apps_auth.go has decided who the App is before they run),
 // GET /apps/{slug} takes anything, DELETE /installation/token an
 // installation token, and GET /orgs/{org}/installations an owner's token.
@@ -69,12 +69,6 @@ func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
 	for _, name := range sortedKeys(a.Permissions) {
 		perms.set(name, a.Permissions[name])
 	}
-	// A registered App subscribes to no events: the twin has no webhooks
-	// (a documented constant). A built-in App's are its published ones.
-	events := a.Events
-	if events == nil {
-		events = []string{}
-	}
 	o := newObj().set("id", a.ID).set("slug", a.Slug).set("node_id", a.NodeID())
 	if a.ClientID != "" { // a built-in App's isn't known (believed present on GitHub; card 147 captures it)
 		o.set("client_id", a.ClientID)
@@ -84,7 +78,7 @@ func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
 		set("html_url", webURL+"apps/"+a.Slug).
 		set("created_at", timestamp(a.CreatedAt)).set("updated_at", timestamp(a.UpdatedAt)).
 		set("permissions", perms).
-		set("events", events)
+		set("events", a.Events)
 	if count != nil {
 		o.set("installations_count", *count)
 	}
@@ -121,9 +115,9 @@ func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, e
 		set("app_id", in.AppID).set("app_slug", in.AppSlug).
 		set("target_id", in.Account.ID).set("target_type", in.Account.Kind).
 		set("permissions", perms).
-		set("events", []string{}). // documented constants: no webhooks,
+		set("events", in.Events).
 		set("created_at", created).set("updated_at", updated).
-		set("single_file_name", nil). // no single-file installation,
+		set("single_file_name", nil). // documented constants: no single-file installation,
 		set("has_multiple_single_files", false).
 		set("single_file_paths", []string{}).
 		set("suspended_by", nil). // and no suspension (out of milestone 1)

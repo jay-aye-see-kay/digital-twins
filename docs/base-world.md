@@ -1,6 +1,6 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries and [App writers](#app-writers).
+> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries and [App writers](#app-writers) and [an App reviewer](#app-reviewer).
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
@@ -203,6 +203,16 @@ f.send(http.MethodPost, "token:"+full.Token, path, body) // REST; GraphQL: f.ask
 ```
 
 Each call is a new token, good for an hour on the simulated clock. `apps.Token(world.Gate, world.OtherOrg, ...)` is the other installation's. The tests, `TestAppWriterReach` (REST), `TestAppWriterReachGraphQL` and `TestAppWriterIdentities` (the public server, with replay), prove the grants and the reach with check runs; `TestAppMarkerLifecycle` and its neighbours do so with [marker comments](app-writers.md#marker-comments), `TestAppReviewSubmission` and its neighbours with [reviews](app-writers.md#reviews), and `TestAppThreadLifecycle` and its neighbours with [inline comments and threads](app-writers.md#inline-comments-and-threads).
+
+## App reviewer
+
+`app-reviewer` ([`appreviewer.go`](../internal/world/appreviewer.go)) is for an App driven by its [webhook](webhooks.md). Its seed is `internal/world/stories/app-reviewer.jsonl`.
+
+- **The App**, `reviewer` (`world.Reviewer`), is private to `acme` and installed there on `acme/ledger` alone, with checks, contents and pull requests write, issues and metadata read. It subscribes to every event those let it have.
+- **Its webhook** is active and sends JSON, signed with `world.ReviewerHookSecret`, to `http://127.0.0.1:8181/webhook` in the seed. `world.AppReviewer(url)` tells the same story with another URL, such as a test's own listener's.
+- **`acme/ledger`** is private. alice and bob have write. #1 is alice's open pull request, changing `balance.go`; nobody is asked to review it or has.
+
+The seed has no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
 
 ## Decisions
 
