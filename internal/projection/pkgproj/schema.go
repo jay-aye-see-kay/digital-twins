@@ -1,5 +1,11 @@
 package pkgproj
 
+// deletedColumns are NULL for a package or a version that isn't deleted. Its rows
+// stay when it is, for a restore, which is until the second of them. A version of
+// a deleted package isn't deleted itself.
+const deletedColumns = `deleted_at TEXT,
+		restorable_until TEXT`
+
 // packageTables are every kind of package's. The conventions are orgproj's
 // (its schema.go).
 func packageTables() []string {
@@ -22,8 +28,9 @@ func packageTables() []string {
 		publisher_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
-		UNIQUE (owner_id, type, name)
+		` + deletedColumns + `
 	) STRICT`,
+		`CREATE UNIQUE INDEX packages_live ON packages (owner_id, type, name) WHERE deleted_at IS NULL`,
 		`CREATE INDEX packages_by_repo ON packages (repo_id)`,
 
 		// A version, by the event that published it. Its name is a container's
@@ -37,8 +44,11 @@ func packageTables() []string {
 		publisher_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
-		UNIQUE (package_id, name)
+		-- in all, as the harness said
+		downloads INTEGER NOT NULL DEFAULT 0,
+		` + deletedColumns + `
 	) STRICT`,
+		`CREATE UNIQUE INDEX package_versions_live ON package_versions (package_id, name) WHERE deleted_at IS NULL`,
 
 		// Tags. set_by is the event that put the tag on its version.
 		`CREATE TABLE package_tags (
@@ -49,6 +59,15 @@ func packageTables() []string {
 		PRIMARY KEY (package_id, name)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX package_tags_by_version ON package_tags (version_id)`,
+
+		// The tags a deleted version had, for its restore. They are free for
+		// others meanwhile, so they aren't in package_tags.
+		`CREATE TABLE deleted_package_tags (
+		version_id INTEGER NOT NULL REFERENCES package_versions (id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		set_by INTEGER NOT NULL,
+		PRIMARY KEY (version_id, name)
+	) STRICT, WITHOUT ROWID`,
 	}
 }
 

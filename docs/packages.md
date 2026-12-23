@@ -48,22 +48,28 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 | Table | Holds |
 | --- | --- |
-| `packages` | Owner, type, name, visibility, linked repository, whether its access is inherited and whether it was ever linked, first publisher. A deleted repository is let go |
-| `package_versions` | Name (the digest), description, licence, publisher. The package's and the first version's ID are both the first push's sequence |
-| `package_tags` | The version each tag is on, and the event that put it there |
+| `packages` | Owner, type, name, visibility, linked repository, whether its access is inherited and whether it was ever linked, first publisher. A deleted repository is let go. A deleted package keeps its row, with `deleted_at` and `restorable_until`, and so do its versions theirs |
+| `package_versions` | Name (the digest), description, licence, publisher. The package's and the first version's ID are both the first push's sequence. `downloads` is what the harness said |
+| `package_tags`, `deleted_package_tags` | The version each tag is on, and the event that put it there; the tags a deleted version had, for its restore |
 | `container_manifests` | A version's media type and size. Its bytes are in the blob store, by its name |
 | `package_user_grants`, `package_team_grants` | The role a person or a team was given |
 | `org_package_settings` | An organisation's settings, once it changed one |
 | `package_roles` | Each user's role on each package they have one on. Derived in every tick that could change one |
 | `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
 
-`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags` and `Blob`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
+`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags`, `Blob` and `Role`, and for what is deleted `DeletedVersions` and `DeletedVersionByID`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
 
 ### Deleting and restoring
 
-- A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's: a read past them finds nothing, by the [read clock](projection.md#reads-see-only-what-is-visible).
-- `state=deleted` lists deleted versions [spec].
-- A public package or version with more than **5,000 downloads** can't be deleted [delete]. No API shows the count, and the twin doesn't count its own pulls, as a pull isn't an event: a story says so with `package_downloads_recorded` (twin).
+Built (`pkgdomain/events_delete.go`), over [REST](#over-rest) and by events.
+
+- A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's, the last second included (believed): after them no read finds it, by the [read clock](projection.md#reads-see-only-what-is-visible).
+- **What is deleted is gone** from every list and lookup, `version_count`, the registry's tags and manifests, and the blobs that only it named (believed). It comes back whole: its ID, times, tags, grants and link (believed). Neither moves `updated_at` (believed).
+- **Its name is free at once** [delete]: a push to a deleted package's name makes another package, of whoever may publish a new one there, and a push of a deleted version's digest another version (believed), each with an ID of its own. The tags of a deleted version are free too (believed). A restore is refused while the name is taken, so the new one has to be deleted first [delete].
+- Then **two deleted packages have the name**, and nothing says which one a restore by name gets: [K31](#open-questions), until only one is within its 30 days. Versions have IDs, so a restore of one of two with a digest is by that (`version_id` in the event).
+- A version whose **tag has moved** to another one meanwhile can't be restored: [K32](#open-questions).
+- A deleted package's versions aren't deleted themselves: those that were before it keep their own 30 days.
+- A public package or version with more than **5,000 downloads** can't be deleted [delete]; for a package, any of its versions that aren't deleted (believed). No API shows the count, and the twin doesn't count its own pulls, as a pull isn't an event: the harness says the total so far with `package_downloads_recorded` (twin).
 - Deleting the last version, or the last tagged one, is [K3](#open-questions). Deleting a platform's manifest leaves an index that can't be pulled there, as nothing documents a check.
 - A deleted version's bytes stay in the [blob store](#the-blob-store).
 
@@ -99,7 +105,7 @@ What a viewer can't read answers as what doesn't exist: a 404 over REST, and eac
 
 ### Access in code
 
-`pkgproj.Reader.Authorise(ctx, credential, via, action, name)` is the one answer, for each registry (`ViaRegistry`) and REST (`ViaREST`), and `Allows` its first half, for a listing. The actions are `Pull`, `Publish`, `Delete` and `Restore`; each has its `Role()` and `Scopes()`.
+`pkgproj.Reader.Authorise(ctx, credential, via, action, name)` is the one answer, for each registry (`ViaRegistry`) and REST (`ViaREST`), and `Allows` its first half, for a listing. The actions are `Pull`, `Publish`, `Delete`, `Restore` (a version) and `RestorePackage`, which is asked of the last deleted package with the name; each has its `Role()` and `Scopes()`.
 
 | Error                        | Means                                                      |
 | ---------------------------- | ---------------------------------------------------------- |
@@ -113,7 +119,7 @@ The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an install
 
 ## Over REST
 
-24 operations are in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. The reads are built (`service_package.go`), alike in both versions of the API; the others are still a design.
+24 operations are in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. All are built (`service_package.go`, `service_package_write.go`), alike in both versions of the API.
 
 | Caller | Answer | Evidence |
 | --- | --- | --- |
@@ -125,11 +131,23 @@ The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an install
 
 The three refusals of a credential come before the owner, the type and the package are looked at, so they say nothing of them. An organisation's packages are under `/orgs` and a user's under `/users`: the other form is a 404 (believed, [K27](#open-questions)).
 
+A delete is a `DELETE` and a restore a `POST` to `…/restore`, of a package or of a version by its ID. Each is one event, and answers 204 with no body [spec].
+
+| Caller of a delete or a restore | Answer | Evidence |
+| --- | --- | --- |
+| Nobody, or an App | As above | as above |
+| A classic token without `read:packages` and `delete:packages`, or to restore `read:packages` and `write:packages` | 403 `You need at least read:packages and delete:packages scopes to delete a package.`, or `read:packages and write:packages scopes to restore a package.` | the status and the scopes [spec]; the words made after the reads' ([K26](#open-questions)) |
+| An administrator of the package, [by any way of being one](#who-may-do-what), under `/orgs`, `/users` or, for their own, `/user` | 204 | [delete]; [spec] asks for more of an organisation's ([K23](#open-questions)) |
+| One who reads or writes it | 403 `Must have admin rights to Package.` | the status [spec]; the words after a repository's ([K26](#open-questions)) |
+| One who can't read it; anybody but its administrator, for a deleted package | 404 `Not Found`, as for what isn't there | [spec]; the second believed |
+
+What GitHub refuses in words nothing documents ([K3, K19](#open-questions)), and what nothing settles (K31, K32), is a 501 that says which.
+
 - **A list** needs its `package_type` [spec]. A page past the first 10,000 results is a 400 [spec], worded as the description has it (believed), for packages and not for versions. The `Link` has the owner's ID, `/organizations/{id}/packages` or `/user/{id}/packages`, as other lists have (believed), and the twin answers there.
-- **Versions** take `state`: `active` by default, and `deleted`, which is empty until something can be deleted. [spec] gives a user's list of versions no parameters; the twin takes the same ones there (believed, [K28](#open-questions)).
+- **Versions** take `state`: `active` by default, and `deleted`: those that can still be restored, each with its `deleted_at` and the tags it had (believed). They are listed for an administrator of the package, who can restore them; for anybody else who reads it, that and a deleted version by its ID are refused by name ([K33](#open-questions)). [spec] gives a user's list of versions no parameters; the twin takes the same ones there (believed, [K28](#open-questions)).
 - **URLs** are as in [spec]'s examples: those of `/user/packages` have `/users/<login>`. A name's slashes are `%2F` in a request and in every URL (believed).
 - **`repository`** has the 46 fields [spec]'s example has. It is left out for a package linked to nothing, as in the examples, and for a viewer who can't read the repository (believed, [K29](#open-questions)).
-- **Not served**: `deleted_at`, until versions can be deleted, and `metadata.docker`, the legacy registry's. `description` and `license` are there only if the version was published with them.
+- **Not served**: `metadata.docker`, the legacy registry's. `description` and `license` are there only if the version was published with them.
 - **Refused by name** (501): an internal package, and a list with one on its page ([K2](#open-questions)), so list with `visibility=private` or `public` where there is one; any type but `container`, as the twin holds no others; a list with no `package_type`, and a type, `visibility` or `state` the description doesn't have ([K30](#open-questions)).
 
 ## Events
@@ -141,10 +159,10 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}`. `blobs` are an image's config and layers, each once, in the manifest's order | `PUT /v2/…/manifests/…` |
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
 | `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, `version` | the dist-tags endpoints |
-| `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`, `version` | REST |
+| `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`; `version` (its name), and to restore `version_id` where two deleted ones have it | REST |
 | `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
-| `package_downloads_recorded` | `package`, `version`, `downloads` | the harness |
+| `package_downloads_recorded` | `type`, `package`, `version`, `downloads`: the total, which only rises | the harness (`twin`) alone |
 
 - **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
 - **What a manifest may be**: an OCI or Docker schema 2 image manifest or index, with the members of its type and the `mediaType` it was pushed as (OCI's may leave it out). A manifest or an image's config over 4 MiB is refused by name, as the twin reads them whole (twin). A refusal wraps `pkgdomain.ErrManifest` (malformed), `ErrManifestUnknown` or `blob.ErrMissing` (something it names isn't there), or `ErrDeclined` (the twin's own "not implemented").
@@ -328,6 +346,7 @@ Built (`container/pulls.go`). Each answer is for a viewer [who may pull](#signin
 | Any of these, on a package the caller may make and that isn't there | The 404 of each; the tags' is `NAME_UNKNOWN` `repository name not known to registry` | believed |
 
 - **What is sent is an open file**, found and opened while holding the twin and streamed without it. So a pull that has begun ends well, though the package is made private or its file is removed meanwhile; a request that comes after is refused.
+- **What is deleted** answers as what isn't there: a version's manifest by digest or tag, and a blob only it named, their 404s; a package, as one that isn't there yet ([deleting](#deleting-and-restoring)).
 - **A pull is no event** and isn't counted ([deleting](#deleting-and-restoring)).
 
 ### Pushing
@@ -446,6 +465,8 @@ web.Tag("latest", all) // the same manifest again, under another tag
 | `.Tag(tag, image)` | Tags one it has, moving the tag if it is on another version |
 | `.Public()`, `.Internal()`, `.Private()` | Changes its visibility |
 | `.Grant("dana", "read")`, `.GrantTeam("engineering", "write")`, `.Revoke`, `.RevokeTeam` | Gives a person or a team a role, or takes it away |
+| `.Delete()`, `.Restore()`, `.DeleteVersion(image)`, `.RestoreVersion(image)` | Deletes the package or an image, or brings it back within 30 days |
+| `.Downloads(image, 5001)` | Says how often an image was downloaded, as the harness |
 | `.Inherit(false)` | Turns inheriting from its repository off or on |
 | `w.Org(…).PackageSettings(…)` | Changes the organisation's settings for its packages |
 
@@ -496,18 +517,21 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K16 | A public npm package asked for with no token, and a bad token | refused by name |
 | K17 | What sends `updated`; who hears of a package linked to nothing; `package_version`'s undocumented members | `withheld` |
 | K18 | A registry's 429, 502 and 503 | [distribution]'s words; an empty body |
-| K19 | What REST answers when a restore's name is taken, 30 days have passed, or 5,000 downloads forbid a delete | refused by name |
+| K19 | What REST answers when a restore's name is taken, 30 days have passed, what is to be restored isn't deleted, or 5,000 downloads forbid a delete | refused by name |
 | K20 | A user's package: may an outside collaborator of an organisation publish there? | refused, `DENIED` |
 | K21 | A member's first publish where the organisation lets members publish public or internal packages and not private ones, which every package is at first | refused by name |
 | K22 | Making a package a visibility its organisation's members may not publish, by an administrator who isn't an owner | refused by name |
 | K23 | Does deleting an organisation's package take owning the organisation? [spec] says so beside the package's admin, and [delete] asks for the package's alone | the package's admin |
 | K24 | Do a grant and a first publisher's admin come back with somebody who left the organisation and joined again? | yes |
 | K25 | How many tags a list gives with no `n`, and the most `n` may ask for | all of them; no most |
-| K26 | REST's words for a missing scope, and for a package or a version that isn't there | the words [above](#over-rest) |
+| K26 | REST's words for a missing scope, for a role too low, and for a package or a version that isn't there | the words [above](#over-rest) |
 | K27 | An organisation's login under `/users/{username}/packages` | 404 |
 | K28 | Whether a user's list of versions takes `page`, `per_page` and `state` | as the other two do |
 | K29 | What REST shows of a linked repository the viewer can't read | left out |
 | K30 | A list of packages with no `package_type`, and a `package_type`, `visibility` or `state` the description doesn't have | refused by name |
+| K31 | Which package a restore by name brings back when several deleted ones had it, and what the operation's `token` parameter ("package token" [spec]) is | refused by name |
+| K32 | Restoring a version whose tag is on another one now: refused, restored without it, or the tag moved back | refused by name |
+| K33 | Whether somebody who isn't an administrator of a package may list its deleted versions, and what a deleted version's own URL answers | refused by name |
 
 ## Later
 

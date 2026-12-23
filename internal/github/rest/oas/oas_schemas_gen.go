@@ -48326,6 +48326,7 @@ type PackageVersion struct {
 	Description    OptString                 `json:"description"`
 	CreatedAt      time.Time                 `json:"created_at"`
 	UpdatedAt      time.Time                 `json:"updated_at"`
+	DeletedAt      OptDateTime               `json:"deleted_at"`
 	Metadata       OptPackageVersionMetadata `json:"metadata"`
 }
 
@@ -48372,6 +48373,11 @@ func (s *PackageVersion) GetCreatedAt() time.Time {
 // GetUpdatedAt returns the value of UpdatedAt.
 func (s *PackageVersion) GetUpdatedAt() time.Time {
 	return s.UpdatedAt
+}
+
+// GetDeletedAt returns the value of DeletedAt.
+func (s *PackageVersion) GetDeletedAt() OptDateTime {
+	return s.DeletedAt
 }
 
 // GetMetadata returns the value of Metadata.
@@ -48422,6 +48428,11 @@ func (s *PackageVersion) SetCreatedAt(val time.Time) {
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *PackageVersion) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
+}
+
+// SetDeletedAt sets the value of DeletedAt.
+func (s *PackageVersion) SetDeletedAt(val OptDateTime) {
+	s.DeletedAt = val
 }
 
 // SetMetadata sets the value of Metadata.
@@ -48578,6 +48589,116 @@ func (s *PackageVisibility) UnmarshalText(data []byte) error {
 	}
 }
 
+type PackagesDeletePackageForAuthenticatedUserForbidden BasicError
+
+func (*PackagesDeletePackageForAuthenticatedUserForbidden) packagesDeletePackageForAuthenticatedUserRes() {
+}
+
+// PackagesDeletePackageForAuthenticatedUserNoContent is response for PackagesDeletePackageForAuthenticatedUser operation.
+type PackagesDeletePackageForAuthenticatedUserNoContent struct{}
+
+func (*PackagesDeletePackageForAuthenticatedUserNoContent) packagesDeletePackageForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageForAuthenticatedUserNotFound BasicError
+
+func (*PackagesDeletePackageForAuthenticatedUserNotFound) packagesDeletePackageForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageForAuthenticatedUserUnauthorized BasicError
+
+func (*PackagesDeletePackageForAuthenticatedUserUnauthorized) packagesDeletePackageForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageForOrgForbidden BasicError
+
+func (*PackagesDeletePackageForOrgForbidden) packagesDeletePackageForOrgRes() {}
+
+// PackagesDeletePackageForOrgNoContent is response for PackagesDeletePackageForOrg operation.
+type PackagesDeletePackageForOrgNoContent struct{}
+
+func (*PackagesDeletePackageForOrgNoContent) packagesDeletePackageForOrgRes() {}
+
+type PackagesDeletePackageForOrgNotFound BasicError
+
+func (*PackagesDeletePackageForOrgNotFound) packagesDeletePackageForOrgRes() {}
+
+type PackagesDeletePackageForOrgUnauthorized BasicError
+
+func (*PackagesDeletePackageForOrgUnauthorized) packagesDeletePackageForOrgRes() {}
+
+type PackagesDeletePackageForUserForbidden BasicError
+
+func (*PackagesDeletePackageForUserForbidden) packagesDeletePackageForUserRes() {}
+
+// PackagesDeletePackageForUserNoContent is response for PackagesDeletePackageForUser operation.
+type PackagesDeletePackageForUserNoContent struct{}
+
+func (*PackagesDeletePackageForUserNoContent) packagesDeletePackageForUserRes() {}
+
+type PackagesDeletePackageForUserNotFound BasicError
+
+func (*PackagesDeletePackageForUserNotFound) packagesDeletePackageForUserRes() {}
+
+type PackagesDeletePackageForUserUnauthorized BasicError
+
+func (*PackagesDeletePackageForUserUnauthorized) packagesDeletePackageForUserRes() {}
+
+type PackagesDeletePackageVersionForAuthenticatedUserForbidden BasicError
+
+func (*PackagesDeletePackageVersionForAuthenticatedUserForbidden) packagesDeletePackageVersionForAuthenticatedUserRes() {
+}
+
+// PackagesDeletePackageVersionForAuthenticatedUserNoContent is response for PackagesDeletePackageVersionForAuthenticatedUser operation.
+type PackagesDeletePackageVersionForAuthenticatedUserNoContent struct{}
+
+func (*PackagesDeletePackageVersionForAuthenticatedUserNoContent) packagesDeletePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageVersionForAuthenticatedUserNotFound BasicError
+
+func (*PackagesDeletePackageVersionForAuthenticatedUserNotFound) packagesDeletePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageVersionForAuthenticatedUserUnauthorized BasicError
+
+func (*PackagesDeletePackageVersionForAuthenticatedUserUnauthorized) packagesDeletePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesDeletePackageVersionForOrgForbidden BasicError
+
+func (*PackagesDeletePackageVersionForOrgForbidden) packagesDeletePackageVersionForOrgRes() {}
+
+// PackagesDeletePackageVersionForOrgNoContent is response for PackagesDeletePackageVersionForOrg operation.
+type PackagesDeletePackageVersionForOrgNoContent struct{}
+
+func (*PackagesDeletePackageVersionForOrgNoContent) packagesDeletePackageVersionForOrgRes() {}
+
+type PackagesDeletePackageVersionForOrgNotFound BasicError
+
+func (*PackagesDeletePackageVersionForOrgNotFound) packagesDeletePackageVersionForOrgRes() {}
+
+type PackagesDeletePackageVersionForOrgUnauthorized BasicError
+
+func (*PackagesDeletePackageVersionForOrgUnauthorized) packagesDeletePackageVersionForOrgRes() {}
+
+type PackagesDeletePackageVersionForUserForbidden BasicError
+
+func (*PackagesDeletePackageVersionForUserForbidden) packagesDeletePackageVersionForUserRes() {}
+
+// PackagesDeletePackageVersionForUserNoContent is response for PackagesDeletePackageVersionForUser operation.
+type PackagesDeletePackageVersionForUserNoContent struct{}
+
+func (*PackagesDeletePackageVersionForUserNoContent) packagesDeletePackageVersionForUserRes() {}
+
+type PackagesDeletePackageVersionForUserNotFound BasicError
+
+func (*PackagesDeletePackageVersionForUserNotFound) packagesDeletePackageVersionForUserRes() {}
+
+type PackagesDeletePackageVersionForUserUnauthorized BasicError
+
+func (*PackagesDeletePackageVersionForUserUnauthorized) packagesDeletePackageVersionForUserRes() {}
+
 type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserForbidden BasicError
 
 func (*PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserForbidden) packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes() {
@@ -48667,6 +48788,116 @@ func (*PackagesListPackagesForUserOKApplicationJSON) packagesListPackagesForUser
 type PackagesListPackagesForUserUnauthorized BasicError
 
 func (*PackagesListPackagesForUserUnauthorized) packagesListPackagesForUserRes() {}
+
+type PackagesRestorePackageForAuthenticatedUserForbidden BasicError
+
+func (*PackagesRestorePackageForAuthenticatedUserForbidden) packagesRestorePackageForAuthenticatedUserRes() {
+}
+
+// PackagesRestorePackageForAuthenticatedUserNoContent is response for PackagesRestorePackageForAuthenticatedUser operation.
+type PackagesRestorePackageForAuthenticatedUserNoContent struct{}
+
+func (*PackagesRestorePackageForAuthenticatedUserNoContent) packagesRestorePackageForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageForAuthenticatedUserNotFound BasicError
+
+func (*PackagesRestorePackageForAuthenticatedUserNotFound) packagesRestorePackageForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageForAuthenticatedUserUnauthorized BasicError
+
+func (*PackagesRestorePackageForAuthenticatedUserUnauthorized) packagesRestorePackageForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageForOrgForbidden BasicError
+
+func (*PackagesRestorePackageForOrgForbidden) packagesRestorePackageForOrgRes() {}
+
+// PackagesRestorePackageForOrgNoContent is response for PackagesRestorePackageForOrg operation.
+type PackagesRestorePackageForOrgNoContent struct{}
+
+func (*PackagesRestorePackageForOrgNoContent) packagesRestorePackageForOrgRes() {}
+
+type PackagesRestorePackageForOrgNotFound BasicError
+
+func (*PackagesRestorePackageForOrgNotFound) packagesRestorePackageForOrgRes() {}
+
+type PackagesRestorePackageForOrgUnauthorized BasicError
+
+func (*PackagesRestorePackageForOrgUnauthorized) packagesRestorePackageForOrgRes() {}
+
+type PackagesRestorePackageForUserForbidden BasicError
+
+func (*PackagesRestorePackageForUserForbidden) packagesRestorePackageForUserRes() {}
+
+// PackagesRestorePackageForUserNoContent is response for PackagesRestorePackageForUser operation.
+type PackagesRestorePackageForUserNoContent struct{}
+
+func (*PackagesRestorePackageForUserNoContent) packagesRestorePackageForUserRes() {}
+
+type PackagesRestorePackageForUserNotFound BasicError
+
+func (*PackagesRestorePackageForUserNotFound) packagesRestorePackageForUserRes() {}
+
+type PackagesRestorePackageForUserUnauthorized BasicError
+
+func (*PackagesRestorePackageForUserUnauthorized) packagesRestorePackageForUserRes() {}
+
+type PackagesRestorePackageVersionForAuthenticatedUserForbidden BasicError
+
+func (*PackagesRestorePackageVersionForAuthenticatedUserForbidden) packagesRestorePackageVersionForAuthenticatedUserRes() {
+}
+
+// PackagesRestorePackageVersionForAuthenticatedUserNoContent is response for PackagesRestorePackageVersionForAuthenticatedUser operation.
+type PackagesRestorePackageVersionForAuthenticatedUserNoContent struct{}
+
+func (*PackagesRestorePackageVersionForAuthenticatedUserNoContent) packagesRestorePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageVersionForAuthenticatedUserNotFound BasicError
+
+func (*PackagesRestorePackageVersionForAuthenticatedUserNotFound) packagesRestorePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageVersionForAuthenticatedUserUnauthorized BasicError
+
+func (*PackagesRestorePackageVersionForAuthenticatedUserUnauthorized) packagesRestorePackageVersionForAuthenticatedUserRes() {
+}
+
+type PackagesRestorePackageVersionForOrgForbidden BasicError
+
+func (*PackagesRestorePackageVersionForOrgForbidden) packagesRestorePackageVersionForOrgRes() {}
+
+// PackagesRestorePackageVersionForOrgNoContent is response for PackagesRestorePackageVersionForOrg operation.
+type PackagesRestorePackageVersionForOrgNoContent struct{}
+
+func (*PackagesRestorePackageVersionForOrgNoContent) packagesRestorePackageVersionForOrgRes() {}
+
+type PackagesRestorePackageVersionForOrgNotFound BasicError
+
+func (*PackagesRestorePackageVersionForOrgNotFound) packagesRestorePackageVersionForOrgRes() {}
+
+type PackagesRestorePackageVersionForOrgUnauthorized BasicError
+
+func (*PackagesRestorePackageVersionForOrgUnauthorized) packagesRestorePackageVersionForOrgRes() {}
+
+type PackagesRestorePackageVersionForUserForbidden BasicError
+
+func (*PackagesRestorePackageVersionForUserForbidden) packagesRestorePackageVersionForUserRes() {}
+
+// PackagesRestorePackageVersionForUserNoContent is response for PackagesRestorePackageVersionForUser operation.
+type PackagesRestorePackageVersionForUserNoContent struct{}
+
+func (*PackagesRestorePackageVersionForUserNoContent) packagesRestorePackageVersionForUserRes() {}
+
+type PackagesRestorePackageVersionForUserNotFound BasicError
+
+func (*PackagesRestorePackageVersionForUserNotFound) packagesRestorePackageVersionForUserRes() {}
+
+type PackagesRestorePackageVersionForUserUnauthorized BasicError
+
+func (*PackagesRestorePackageVersionForUserUnauthorized) packagesRestorePackageVersionForUserRes() {}
 
 // Private User.
 // Ref: #/components/schemas/private-user

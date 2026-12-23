@@ -62,8 +62,12 @@ type Version struct {
 	Name string
 	// Description and License are what it was published with, nil for none.
 	Description, License *string
-	// Tags point at it now, in byte order.
+	// Tags point at it now, or did when it was deleted, in byte order.
 	Tags []string
+	// DeletedAt is nil unless it is deleted, and Restorable whether it can still
+	// be restored then.
+	DeletedAt  *time.Time
+	Restorable bool
 	// Publisher published it first.
 	Publisher            orgproj.Actor
 	CreatedAt, UpdatedAt time.Time
@@ -102,13 +106,19 @@ type Reader struct{ p *projection.Projection }
 func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 
 // packagesFrom is the packages p with their owners o and the viewer, one bind
-// argument: orgproj.AccessKey. readable keeps those the viewer can read: a public
+// argument: orgproj.AccessKey. readable keeps those that aren't deleted and the viewer can read: a public
 // one, one they have a role on, or for an installation's token one that inherits
 // from a repository the token reaches (access.go).
 const (
 	packagesFrom = `FROM packages p JOIN actors o ON o.id = p.owner_id JOIN (SELECT ? AS key) viewer`
-	readable     = `(p.visibility = 'public' OR ` + userRole + ` IS NOT NULL OR (p.inherits AND ` + covered + `))`
-	isPackage    = `o.login_key = ? AND p.type = ? AND p.name = ?`
+	readable     = `(p.deleted_at IS NULL AND (p.visibility = 'public' OR ` + userRole + ` IS NOT NULL OR (p.inherits AND ` + covered + `)))`
+	isNamed      = `o.login_key = ? AND p.type = ? AND p.name = ?` // deleted or not
+	isPackage    = isNamed + ` AND p.deleted_at IS NULL`
+
+	isLive = `pv.deleted_at IS NULL`
+	// isRestorable is a deleted version that may still be restored: none is seen
+	// after that.
+	isRestorable = `pv.restorable_until >= ` + projection.ReadNow
 )
 
 // PackageQuery is one page of a listing of packages, each filter "" for all.
@@ -125,7 +135,7 @@ func (r *Reader) Package(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name
 		return Package{}, err
 	}
 	if len(page.Items) == 0 {
-		s, err := r.standing(ctx, v, n)
+		s, err := r.standing(ctx, v, n, isPackage)
 		switch {
 		case err != nil:
 			return Package{}, err
@@ -161,7 +171,7 @@ func (r *Reader) packages(ctx context.Context, v orgproj.Viewer, page projection
 	}
 	return paginate(ctx, r, projection.Spec[Package]{
 		Select: `p.id, p.type, p.name, p.visibility, p.repo_id, p.repo_id IS NOT NULL AND p.inherits, p.created_at, p.updated_at,
-			(SELECT COUNT(*) FROM package_versions n WHERE n.package_id = p.id), ` + actorColumns("o") + `, ` + actorColumns("w"),
+			(SELECT COUNT(*) FROM package_versions n WHERE n.package_id = p.id AND n.deleted_at IS NULL), ` + actorColumns("o") + `, ` + actorColumns("w"),
 		From:  packagesFrom + ` JOIN actors w ON w.id = p.publisher_id`,
 		Where: append([]string{readable}, conds...),
 		Args:  append([]any{orgproj.AccessKey(ctx, v)}, args...),
@@ -186,22 +196,38 @@ func (r *Reader) Versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 	if _, err := r.Package(ctx, v, n); err != nil {
 		return projection.Paged[Version]{}, err
 	}
-	return r.versions(ctx, v, n, page, "", nil)
+	return r.versions(ctx, v, n, page, isLive, nil)
+}
+
+// DeletedVersions lists a package's versions that were deleted and can still be
+// restored, the newest first (believed), each with the tags it had. Any reader of
+// the package gets them here: who may see them is the caller's to ask (Role).
+func (r *Reader) DeletedVersions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, page projection.PageArgs) (projection.Paged[Version], error) {
+	if _, err := r.Package(ctx, v, n); err != nil {
+		return projection.Paged[Version]{}, err
+	}
+	return r.versions(ctx, v, n, page, isRestorable, nil)
 }
 
 // VersionByID is the package's version with the ID.
 func (r *Reader) VersionByID(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, id int64) (Version, error) {
-	return r.version(ctx, v, n, fmt.Sprintf("version %d", id), `pv.id = ?`, id)
+	return r.version(ctx, v, n, fmt.Sprintf("version %d", id), isLive+` AND pv.id = ?`, id)
+}
+
+// DeletedVersionByID is the package's deleted version with the ID, one too old
+// to restore too.
+func (r *Reader) DeletedVersionByID(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, id int64) (Version, error) {
+	return r.version(ctx, v, n, fmt.Sprintf("deleted version %d", id), `pv.deleted_at IS NOT NULL AND pv.id = ?`, id)
 }
 
 // VersionByName is the package's version with the name: a container's digest.
 func (r *Reader) VersionByName(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, name string) (Version, error) {
-	return r.version(ctx, v, n, "version "+name, `pv.name = ?`, name)
+	return r.version(ctx, v, n, "version "+name, isLive+` AND pv.name = ?`, name)
 }
 
 // VersionByTag is the version the package's tag points at.
 func (r *Reader) VersionByTag(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, tag string) (Version, error) {
-	return r.version(ctx, v, n, "tag "+tag, `pv.id = (SELECT t.version_id FROM package_tags t WHERE t.package_id = p.id AND t.name = ?)`, tag)
+	return r.version(ctx, v, n, "tag "+tag, isLive+` AND pv.id = (SELECT t.version_id FROM package_tags t WHERE t.package_id = p.id AND t.name = ?)`, tag)
 }
 
 func (r *Reader) version(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, what, cond string, arg any) (Version, error) {
@@ -219,28 +245,25 @@ func (r *Reader) version(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name
 }
 
 func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, page projection.PageArgs, cond string, args []any) (projection.Paged[Version], error) {
-	where := []string{readable, isPackage}
-	if cond != "" {
-		where = append(where, cond)
-	}
 	return paginate(ctx, r, projection.Spec[Version]{
 		Select: `pv.id, pv.package_id, pv.name, pv.description, pv.license, pv.created_at, pv.updated_at,
-			(SELECT json_group_array(name) FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id ORDER BY t.name)),
-			cm.media_type, cm.size, ` + actorColumns("w"),
+			(SELECT json_group_array(name) FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id
+				UNION SELECT t.name FROM deleted_package_tags t WHERE t.version_id = pv.id ORDER BY 1)),
+			cm.media_type, cm.size, pv.deleted_at, COALESCE(` + isRestorable + `, 0), ` + actorColumns("w"),
 		From: packagesFrom + ` JOIN package_versions pv ON pv.package_id = p.id JOIN actors w ON w.id = pv.publisher_id
 			LEFT JOIN container_manifests cm ON cm.version_id = pv.id`,
-		Where: where,
+		Where: []string{readable, isPackage, cond},
 		Args:  slices.Concat([]any{orgproj.AccessKey(ctx, v)}, packageArgs(n), args),
 		ID:    `pv.id`, Descending: true, Page: page,
 		Scan: func(scan func(...any) error) (Version, error) {
 			var (
 				pv                     Version
 				created, updated, tags string
-				mediaType              *string
+				mediaType, deleted     *string
 				size                   *int64
 				publisher              actor
 			)
-			if err := scan(append([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, &created, &updated, &tags, &mediaType, &size}, publisher.dest()...)...); err != nil {
+			if err := scan(append([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, &created, &updated, &tags, &mediaType, &size, &deleted, &pv.Restorable}, publisher.dest()...)...); err != nil {
 				return pv, err
 			}
 			if err := json.Unmarshal([]byte(tags), &pv.Tags); err != nil {
@@ -248,6 +271,13 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 			}
 			if mediaType != nil && size != nil {
 				pv.Container = &Manifest{Digest: digest.Digest(pv.Name), MediaType: *mediaType, Size: *size}
+			}
+			if deleted != nil {
+				at, err := projection.ParseTime(*deleted)
+				if err != nil {
+					return pv, fmt.Errorf("deleted_at: %w", err)
+				}
+				pv.DeletedAt = &at
 			}
 			pv.Publisher = publisher.actor()
 			return pv, parseTimes(created, updated, &pv.CreatedAt, &pv.UpdatedAt)
@@ -301,7 +331,7 @@ func (r *Reader) Blob(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, d
 		b := Blob{Digest: d}
 		return b, rows.Scan(&b.MediaType, &b.Size)
 	}, `SELECT c.media_type, c.size FROM container_names c JOIN package_versions pv ON pv.id = c.version_id
-		WHERE c.digest = ? AND c.kind = 'blob' AND pv.package_id = ? ORDER BY pv.id DESC LIMIT 1`, d.String(), p.ID)
+		WHERE c.digest = ? AND c.kind = 'blob' AND pv.package_id = ? AND `+isLive+` ORDER BY pv.id DESC LIMIT 1`, d.String(), p.ID)
 	if err != nil {
 		return Blob{}, fmt.Errorf("read blob: %w", err)
 	}

@@ -25543,6 +25543,1170 @@ func decodeOrgsUpdateMembershipForAuthenticatedUserParams(args [1]string, argsEs
 	return params, nil
 }
 
+// PackagesDeletePackageForAuthenticatedUserParams is parameters of packages/delete-package-for-authenticated-user operation.
+type PackagesDeletePackageForAuthenticatedUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+}
+
+func unpackPackagesDeletePackageForAuthenticatedUserParams(packed middleware.Parameters) (params PackagesDeletePackageForAuthenticatedUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageForAuthenticatedUserParams(args [2]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageForAuthenticatedUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesDeletePackageForOrgParams is parameters of packages/delete-package-for-org operation.
+type PackagesDeletePackageForOrgParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The organization name. The name is not case sensitive.
+	Org string
+}
+
+func unpackPackagesDeletePackageForOrgParams(packed middleware.Parameters) (params PackagesDeletePackageForOrgParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "org",
+			In:   "path",
+		}
+		params.Org = packed[key].(string)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageForOrgParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageForOrgParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: org.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Org = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesDeletePackageForUserParams is parameters of packages/delete-package-for-user operation.
+type PackagesDeletePackageForUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The handle for the GitHub user account.
+	Username string
+}
+
+func unpackPackagesDeletePackageForUserParams(packed middleware.Parameters) (params PackagesDeletePackageForUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "username",
+			In:   "path",
+		}
+		params.Username = packed[key].(string)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageForUserParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageForUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: username.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "username",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Username = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "username",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesDeletePackageVersionForAuthenticatedUserParams is parameters of packages/delete-package-version-for-authenticated-user operation.
+type PackagesDeletePackageVersionForAuthenticatedUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesDeletePackageVersionForAuthenticatedUserParams(packed middleware.Parameters) (params PackagesDeletePackageVersionForAuthenticatedUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageVersionForAuthenticatedUserParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageVersionForAuthenticatedUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesDeletePackageVersionForOrgParams is parameters of packages/delete-package-version-for-org operation.
+type PackagesDeletePackageVersionForOrgParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The organization name. The name is not case sensitive.
+	Org string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesDeletePackageVersionForOrgParams(packed middleware.Parameters) (params PackagesDeletePackageVersionForOrgParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "org",
+			In:   "path",
+		}
+		params.Org = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageVersionForOrgParams(args [4]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageVersionForOrgParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: org.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Org = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesDeletePackageVersionForUserParams is parameters of packages/delete-package-version-for-user operation.
+type PackagesDeletePackageVersionForUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The handle for the GitHub user account.
+	Username string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesDeletePackageVersionForUserParams(packed middleware.Parameters) (params PackagesDeletePackageVersionForUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "username",
+			In:   "path",
+		}
+		params.Username = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesDeletePackageVersionForUserParams(args [4]string, argsEscaped bool, r *http.Request) (params PackagesDeletePackageVersionForUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: username.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "username",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Username = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "username",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams is parameters of packages/get-all-package-versions-for-package-owned-by-authenticated-user operation.
 type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams struct {
 	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
@@ -28350,6 +29514,1329 @@ func decodePackagesListPackagesForUserParams(args [1]string, argsEscaped bool, r
 		return params, &ogenerrors.DecodeParamError{
 			Name: "per_page",
 			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageForAuthenticatedUserParams is parameters of packages/restore-package-for-authenticated-user operation.
+type PackagesRestorePackageForAuthenticatedUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// Package token.
+	Token OptString `json:",omitempty,omitzero"`
+}
+
+func unpackPackagesRestorePackageForAuthenticatedUserParams(packed middleware.Parameters) (params PackagesRestorePackageForAuthenticatedUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "token",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Token = v.(OptString)
+		}
+	}
+	return params
+}
+
+func decodePackagesRestorePackageForAuthenticatedUserParams(args [2]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageForAuthenticatedUserParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode query: token.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotTokenVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotTokenVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Token.SetTo(paramsDotTokenVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "token",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageForOrgParams is parameters of packages/restore-package-for-org operation.
+type PackagesRestorePackageForOrgParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The organization name. The name is not case sensitive.
+	Org string
+	// Package token.
+	Token OptString `json:",omitempty,omitzero"`
+}
+
+func unpackPackagesRestorePackageForOrgParams(packed middleware.Parameters) (params PackagesRestorePackageForOrgParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "org",
+			In:   "path",
+		}
+		params.Org = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "token",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Token = v.(OptString)
+		}
+	}
+	return params
+}
+
+func decodePackagesRestorePackageForOrgParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageForOrgParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: org.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Org = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode query: token.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotTokenVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotTokenVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Token.SetTo(paramsDotTokenVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "token",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageForUserParams is parameters of packages/restore-package-for-user operation.
+type PackagesRestorePackageForUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The handle for the GitHub user account.
+	Username string
+	// Package token.
+	Token OptString `json:",omitempty,omitzero"`
+}
+
+func unpackPackagesRestorePackageForUserParams(packed middleware.Parameters) (params PackagesRestorePackageForUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "username",
+			In:   "path",
+		}
+		params.Username = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "token",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Token = v.(OptString)
+		}
+	}
+	return params
+}
+
+func decodePackagesRestorePackageForUserParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageForUserParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: username.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "username",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Username = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "username",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode query: token.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotTokenVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotTokenVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Token.SetTo(paramsDotTokenVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "token",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageVersionForAuthenticatedUserParams is parameters of packages/restore-package-version-for-authenticated-user operation.
+type PackagesRestorePackageVersionForAuthenticatedUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesRestorePackageVersionForAuthenticatedUserParams(packed middleware.Parameters) (params PackagesRestorePackageVersionForAuthenticatedUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesRestorePackageVersionForAuthenticatedUserParams(args [3]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageVersionForAuthenticatedUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageVersionForOrgParams is parameters of packages/restore-package-version-for-org operation.
+type PackagesRestorePackageVersionForOrgParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The organization name. The name is not case sensitive.
+	Org string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesRestorePackageVersionForOrgParams(packed middleware.Parameters) (params PackagesRestorePackageVersionForOrgParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "org",
+			In:   "path",
+		}
+		params.Org = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesRestorePackageVersionForOrgParams(args [4]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageVersionForOrgParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: org.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Org = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PackagesRestorePackageVersionForUserParams is parameters of packages/restore-package-version-for-user operation.
+type PackagesRestorePackageVersionForUserParams struct {
+	// The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker
+	// images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the
+	// type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`),
+	// even if these have now been migrated to the Container registry.
+	PackageType PackageType
+	// The name of the package.
+	PackageName string
+	// The handle for the GitHub user account.
+	Username string
+	// Unique identifier of the package version.
+	PackageVersionID int
+}
+
+func unpackPackagesRestorePackageVersionForUserParams(packed middleware.Parameters) (params PackagesRestorePackageVersionForUserParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "package_type",
+			In:   "path",
+		}
+		params.PackageType = packed[key].(PackageType)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_name",
+			In:   "path",
+		}
+		params.PackageName = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "username",
+			In:   "path",
+		}
+		params.Username = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "package_version_id",
+			In:   "path",
+		}
+		params.PackageVersionID = packed[key].(int)
+	}
+	return params
+}
+
+func decodePackagesRestorePackageVersionForUserParams(args [4]string, argsEscaped bool, r *http.Request) (params PackagesRestorePackageVersionForUserParams, _ error) {
+	// Decode path: package_type.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_type",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageType = PackageType(c)
+				return nil
+			}(); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.PackageType.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_name.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_name",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageName = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_name",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: username.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "username",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Username = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "username",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: package_version_id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "package_version_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.PackageVersionID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "package_version_id",
+			In:   "path",
 			Err:  err,
 		}
 	}

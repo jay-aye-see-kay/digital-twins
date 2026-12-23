@@ -2337,6 +2337,126 @@ func (UnimplementedHandler) OrgsUpdateMembershipForAuthenticatedUser(ctx context
 	return r, ht.ErrNotImplemented
 }
 
+// PackagesDeletePackageForAuthenticatedUser implements packages/delete-package-for-authenticated-user operation.
+//
+// Deletes a package owned by the authenticated user. You cannot delete a public package if any version
+// of the package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// DELETE /user/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageForAuthenticatedUser(ctx context.Context, params PackagesDeletePackageForAuthenticatedUserParams) (r PackagesDeletePackageForAuthenticatedUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesDeletePackageForOrg implements packages/delete-package-for-org operation.
+//
+// Deletes an entire package in an organization. You cannot delete a public package if any version of
+// the package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /orgs/{org}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageForOrg(ctx context.Context, params PackagesDeletePackageForOrgParams) (r PackagesDeletePackageForOrgRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesDeletePackageForUser implements packages/delete-package-for-user operation.
+//
+// Deletes an entire package for a user. You cannot delete a public package if any version of the
+// package has more than 5,000 downloads. In this scenario, contact GitHub support for further
+// assistance.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /users/{username}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageForUser(ctx context.Context, params PackagesDeletePackageForUserParams) (r PackagesDeletePackageForUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesDeletePackageVersionForAuthenticatedUser implements packages/delete-package-version-for-authenticated-user operation.
+//
+// Deletes a specific package version for a package owned by the authenticated user. If the package is
+// public and the package version has more than 5,000 downloads, you cannot delete the package version.
+// In this scenario, contact GitHub support for further assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// DELETE /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageVersionForAuthenticatedUser(ctx context.Context, params PackagesDeletePackageVersionForAuthenticatedUserParams) (r PackagesDeletePackageVersionForAuthenticatedUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesDeletePackageVersionForOrg implements packages/delete-package-version-for-org operation.
+//
+// Deletes a specific package version in an organization. If the package is public and the package
+// version has more than 5,000 downloads, you cannot delete the package version. In this scenario,
+// contact GitHub support for further assistance.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageVersionForOrg(ctx context.Context, params PackagesDeletePackageVersionForOrgParams) (r PackagesDeletePackageVersionForOrgRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesDeletePackageVersionForUser implements packages/delete-package-version-for-user operation.
+//
+// Deletes a specific package version for a user. If the package is public and the package version has
+// more than 5,000 downloads, you cannot delete the package version. In this scenario, contact GitHub
+// support for further assistance.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `delete:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// DELETE /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesDeletePackageVersionForUser(ctx context.Context, params PackagesDeletePackageVersionForUserParams) (r PackagesDeletePackageVersionForUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUser implements packages/get-all-package-versions-for-package-owned-by-authenticated-user operation.
 //
 // Lists package versions for a package owned by the authenticated user.
@@ -2502,6 +2622,160 @@ func (UnimplementedHandler) PackagesListPackagesForOrganization(ctx context.Cont
 //
 // [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
 func (UnimplementedHandler) PackagesListPackagesForUser(ctx context.Context, params PackagesListPackagesForUserParams) (r PackagesListPackagesForUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageForAuthenticatedUser implements packages/restore-package-for-authenticated-user operation.
+//
+// Restores a package owned by the authenticated user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// POST /user/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageForAuthenticatedUser(ctx context.Context, params PackagesRestorePackageForAuthenticatedUserParams) (r PackagesRestorePackageForAuthenticatedUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageForOrg implements packages/restore-package-for-org operation.
+//
+// Restores an entire package in an organization.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /orgs/{org}/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageForOrg(ctx context.Context, params PackagesRestorePackageForOrgParams) (r PackagesRestorePackageForOrgRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageForUser implements packages/restore-package-for-user operation.
+//
+// Restores an entire package for a user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /users/{username}/packages/{package_type}/{package_name}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageForUser(ctx context.Context, params PackagesRestorePackageForUserParams) (r PackagesRestorePackageForUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageVersionForAuthenticatedUser implements packages/restore-package-version-for-authenticated-user operation.
+//
+// Restores a package version owned by the authenticated user.
+//
+// You can restore a deleted package version under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// POST /user/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageVersionForAuthenticatedUser(ctx context.Context, params PackagesRestorePackageVersionForAuthenticatedUserParams) (r PackagesRestorePackageVersionForAuthenticatedUserRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageVersionForOrg implements packages/restore-package-version-for-org operation.
+//
+// Restores a specific package version in an organization.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// The authenticated user must have admin permissions in the organization to use this endpoint. If the
+// `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must also have admin permissions to the package. For the list of these
+// registries, see "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageVersionForOrg(ctx context.Context, params PackagesRestorePackageVersionForOrgParams) (r PackagesRestorePackageVersionForOrgRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PackagesRestorePackageVersionForUser implements packages/restore-package-version-for-user operation.
+//
+// Restores a specific package version for a user.
+//
+// You can restore a deleted package under the following conditions:
+//
+//   - The package was deleted within the last 30 days.
+//   - The same package namespace and version is still available and not reused for a new package. If
+//     the same package namespace is not available, you will not be able to restore your package. In
+//     this scenario, to restore the deleted package, you must delete the new package that uses the
+//     deleted package's namespace first.
+//
+// If the `package_type` belongs to a GitHub Packages registry that supports granular permissions, the
+// authenticated user must have admin permissions to the package. For the list of these registries, see
+// "[About permissions for GitHub Packages]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` and `write:packages`
+// scopes to use this endpoint. For more information, see
+// "About permissions for GitHub Packages (https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).".
+//
+// POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages
+func (UnimplementedHandler) PackagesRestorePackageVersionForUser(ctx context.Context, params PackagesRestorePackageVersionForUserParams) (r PackagesRestorePackageVersionForUserRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

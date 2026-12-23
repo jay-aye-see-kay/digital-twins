@@ -45,8 +45,11 @@ const (
 	Publish
 	// Delete is deleting it or a version of it.
 	Delete
-	// Restore is undoing that.
+	// Restore is undoing that for a version.
 	Restore
+	// RestorePackage is undoing it for the whole package, so it is asked of a
+	// deleted one: the last with the name.
+	RestorePackage
 )
 
 // Role is the least role the action takes.
@@ -56,7 +59,7 @@ func (a Action) Role() pkgdomain.Role {
 		return pkgdomain.RoleRead
 	case Publish:
 		return pkgdomain.RoleWrite
-	case Delete, Restore:
+	case Delete, Restore, RestorePackage:
 	}
 	return pkgdomain.RoleAdmin
 }
@@ -69,7 +72,7 @@ func (a Action) Scopes() []orgdomain.Scope {
 		return []orgdomain.Scope{readScope}
 	case Publish:
 		return []orgdomain.Scope{writeScope}
-	case Restore:
+	case Restore, RestorePackage:
 		return []orgdomain.Scope{readScope, writeScope}
 	case Delete:
 	}
@@ -135,7 +138,11 @@ func (r *Reader) Authorise(ctx context.Context, c orgproj.Credential, via Via, a
 		return err
 	}
 	ctx = orgproj.WithCredential(ctx, c)
-	s, err := r.standing(ctx, c.Viewer, n)
+	where := isPackage
+	if a == RestorePackage {
+		where = lastDeleted
+	}
+	s, err := r.standing(ctx, c.Viewer, n, where)
 	switch {
 	case err != nil:
 		return err
@@ -148,16 +155,27 @@ func (r *Reader) Authorise(ctx context.Context, c orgproj.Credential, via Via, a
 		return nil
 	case s.undecided:
 		return unlinkedApp(n)
-	case s.role == pkgdomain.RoleNone:
+	case s.role == pkgdomain.RoleNone, s.deleted: // nobody reads a deleted one (believed)
 		return notFound(n)
 	}
 	return fmt.Errorf("%w: %s, and it takes %s", ErrRole, s.role, a.Role())
 }
 
+// Role is the viewer's role on a package that isn't deleted, None for one that
+// isn't there.
+func (r *Reader) Role(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name) (pkgdomain.Role, error) {
+	s, err := r.standing(ctx, v, n, isPackage)
+	return s.role, err
+}
+
+// lastDeleted is the package with the name that was deleted last, or if none was
+// the one that has it.
+const lastDeleted = isNamed + ` ORDER BY p.deleted_at IS NULL, p.deleted_at DESC, p.id DESC LIMIT 1`
+
 // standing is a viewer's place with a package.
 type standing struct {
-	exists bool
-	role   pkgdomain.Role
+	exists, deleted bool
+	role            pkgdomain.Role
 	// undecided is whether an installation might be able to do more, and nothing
 	// says (pkgdomain.UnlinkedApp).
 	undecided bool
@@ -179,7 +197,7 @@ const undecided = `((p.repo_id IS NULL OR (NOT p.inherits AND ` + covered + `)) 
 const userRole = `(SELECT pr.role FROM package_roles pr JOIN actors u ON u.id = pr.user_id
 	WHERE pr.package_id = p.id AND u.login_key = viewer.key)`
 
-func (r *Reader) standing(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name) (standing, error) {
+func (r *Reader) standing(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, where string) (standing, error) {
 	if err := mayRead(ctx, v); err != nil {
 		return standing{}, err
 	}
@@ -190,15 +208,15 @@ func (r *Reader) standing(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 	rows, err := projection.QueryAll(ctx, db, func(rows *sql.Rows) (standing, error) {
 		s := standing{exists: true}
 		var inherited bool
-		if err := rows.Scan(&s.role, &inherited, &s.undecided); err != nil {
+		if err := rows.Scan(&s.role, &inherited, &s.undecided, &s.deleted); err != nil {
 			return s, err //nolint:wrapcheck // QueryAll wraps it
 		}
 		if g := orgproj.CredentialFrom(ctx).Installation; inherited && g != nil {
 			s.role = pkgdomain.BotRole(g.Permissions[packages])
 		}
 		return s, nil
-	}, `SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`
-		`+packagesFrom+` WHERE `+isPackage, append([]any{orgproj.AccessKey(ctx, v)}, packageArgs(n)...)...)
+	}, `SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`, p.deleted_at IS NOT NULL
+		`+packagesFrom+` WHERE `+where, append([]any{orgproj.AccessKey(ctx, v)}, packageArgs(n)...)...)
 	if err != nil {
 		return standing{}, fmt.Errorf("read package access: %w", err)
 	}

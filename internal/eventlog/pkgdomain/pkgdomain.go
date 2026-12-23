@@ -45,6 +45,12 @@ const (
 	TypePackageAccessRemoved      eventlog.Type = "package_access_removed"
 	TypePackageInheritanceChanged eventlog.Type = "package_inheritance_changed"
 	TypeOrgPackageSettingsChanged eventlog.Type = "org_package_settings_changed"
+
+	TypePackageDeleted           eventlog.Type = "package_deleted"
+	TypePackageRestored          eventlog.Type = "package_restored"
+	TypePackageVersionDeleted    eventlog.Type = "package_version_deleted"
+	TypePackageVersionRestored   eventlog.Type = "package_version_restored"
+	TypePackageDownloadsRecorded eventlog.Type = "package_downloads_recorded"
 )
 
 // Domain is the package domain. Create one with New.
@@ -52,6 +58,9 @@ type Domain struct {
 	org      *orgdomain.Domain
 	blobs    blob.Source
 	packages map[packageKey]*pkg
+	// deleted are the packages that had each name, in the order they were
+	// deleted, those too old to restore included.
+	deleted map[packageKey][]deletedPackage
 	// settings are the organisations' that changed theirs, by ID.
 	settings map[int64]OrgSettings
 }
@@ -64,8 +73,11 @@ type packageKey struct {
 }
 
 type pkg struct {
-	// versions are a container's manifests, with their sizes.
-	versions map[digest.Digest]int64
+	// versions are a container's manifests, and tags the version each is on.
+	versions map[digest.Digest]version
+	tags     map[string]digest.Digest
+	// deleted are its deleted versions, in the order they were.
+	deleted []deletedVersion
 	// linked is whether it has ever been linked, after which a publish doesn't
 	// link it. repo is the repository, if it still is: its name, and its ID, which
 	// tells it from a later one of the same name.
@@ -82,10 +94,15 @@ type pkg struct {
 	users, teams map[int64]Role
 }
 
+type version struct {
+	id, size  int64
+	downloads int64
+}
+
 // New returns an empty package domain. It asks org who owns what, and blobs for
 // what events name.
 func New(org *orgdomain.Domain, blobs blob.Source) *Domain {
-	return &Domain{org: org, blobs: blobs, packages: map[packageKey]*pkg{}, settings: map[int64]OrgSettings{}}
+	return &Domain{org: org, blobs: blobs, packages: map[packageKey]*pkg{}, deleted: map[packageKey][]deletedPackage{}, settings: map[int64]OrgSettings{}}
 }
 
 var _ eventlog.Completer = (*Domain)(nil)
@@ -101,6 +118,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 	return []eventlog.Payload{
 		ContainerManifestPushed{}, PackageLinked{}, PackageUnlinked{},
 		PackageVisibilityChanged{}, PackageAccessGranted{}, PackageAccessRemoved{}, PackageInheritanceChanged{}, OrgPackageSettingsChanged{},
+		PackageDeleted{}, PackageRestored{}, PackageVersionDeleted{}, PackageVersionRestored{}, PackageDownloadsRecorded{},
 	}
 }
 
@@ -182,7 +200,7 @@ func (d *Domain) administered(ev eventlog.Event, kind Kind, name string) (Name, 
 	}
 	p := d.packages[key]
 	if p == nil {
-		return Name{}, nil, fmt.Errorf("%w: %s package %q", eventlog.ErrReference, kind, name)
+		return Name{}, nil, noPackage(kind, name)
 	}
 	return n, p, d.require(ev, n, p, RoleAdmin)
 }

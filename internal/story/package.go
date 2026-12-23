@@ -8,6 +8,7 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
 )
@@ -195,7 +196,35 @@ func (p *Package) Inherit(on bool) *Package {
 	return p.set(pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: p.name, Inherits: on})
 }
 
-// set emits a change of the package's settings, an administrator's to make.
+// Delete deletes the package, which frees its name.
+func (p *Package) Delete() *Package {
+	return p.set(pkgdomain.PackageDeleted{Kind: pkgdomain.Container, Package: p.name})
+}
+
+// Restore undoes Delete, within 30 days.
+func (p *Package) Restore() *Package {
+	return p.set(pkgdomain.PackageRestored{Kind: pkgdomain.Container, Package: p.name})
+}
+
+// DeleteVersion deletes an image from the package, with the tags it has.
+func (p *Package) DeleteVersion(image *Image) *Package {
+	return p.set(pkgdomain.PackageVersionDeleted{Kind: pkgdomain.Container, Package: p.name, Version: image.Digest().String()})
+}
+
+// RestoreVersion undoes DeleteVersion, within 30 days.
+func (p *Package) RestoreVersion(image *Image) *Package {
+	return p.set(pkgdomain.PackageVersionRestored{Kind: pkgdomain.Container, Package: p.name, Version: image.Digest().String()})
+}
+
+// Downloads says how often an image has been downloaded in all, which the twin
+// doesn't count. It is the harness's to say, whoever the handle acts as.
+func (p *Package) Downloads(image *Image, total int64) *Package {
+	p.w.settle()
+	p.w.emit(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: pkgdomain.Container, Package: p.name, Version: image.Digest().String(), Downloads: total})
+	return p
+}
+
+// set emits an administrator's change of the package or its settings.
 func (p *Package) set(change eventlog.Payload) *Package {
 	p.w.settle()
 	p.w.emit(p.actor, change)

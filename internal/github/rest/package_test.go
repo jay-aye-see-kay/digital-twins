@@ -196,7 +196,7 @@ func TestPackageBodies(t *testing.T) {
 		get := func(as, path string) map[string]any {
 			r := f.get(withScope(as), path, versionHeader, version)
 			wantStatus(t, r, http.StatusOK, "")
-			if got := r.Header.Get(omittedHeader); strings.Contains(path, "/versions/") != (got == "deleted_at") {
+			if got := r.Header.Get(omittedHeader); got != "" {
 				t.Errorf("%s omits %q", path, got)
 			}
 			return r.object(t)
@@ -427,6 +427,8 @@ func TestPackageQueries(t *testing.T) {
 	if deleted := f.get(withScope(world.Owner), cli+"/versions?state=deleted"); deleted.Raw != "[]" || deleted.Header.Get("Link") != "" {
 		t.Errorf("deleted: %s", deleted.Raw)
 	}
+	// Whether somebody who can't restore them may see them isn't documented.
+	wantDeclined(t, f.get(withScope(world.Erin), cli+"/versions?state=deleted"), "K33")
 	// What is hidden is so in every state.
 	wantStatus(t, f.get(withScope(world.Erin), "/orgs/acme/packages/container/signer/versions?state=deleted"), http.StatusNotFound, msgNotFound)
 }

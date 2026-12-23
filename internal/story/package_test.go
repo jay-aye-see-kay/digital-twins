@@ -151,7 +151,8 @@ func TestPackageSettings(t *testing.T) {
 	t.Parallel()
 	w := acmeWithAPI()
 	web := w.Package("acme/web").By("alice")
-	web.Image("1")
+	first := web.Image("1")
+	web.Image("2", story.File("a", "a"))
 	before, err := w.Events()
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +161,7 @@ func TestPackageSettings(t *testing.T) {
 	api := w.Repo("acme/api").By("alice").Package("api")
 	api.Image("1")
 	api.Inherit(false).Inherit(true)
+	web.DeleteVersion(first).RestoreVersion(first).Delete().Restore().Downloads(first, 5001)
 	w.Check(t)
 	events, err := w.Events()
 	if err != nil {
@@ -173,6 +175,7 @@ func TestPackageSettings(t *testing.T) {
 	want := strings.Join([]string{
 		visibility, visibility, "package_access_granted", "package_access_removed", visibility,
 		"container_manifest_pushed", inheritance, inheritance,
+		"package_version_deleted", "package_version_restored", "package_deleted", "package_restored", "package_downloads_recorded",
 	}, " ")
 	if strings.Join(got, " ") != want {
 		t.Errorf("told %s, want %s", strings.Join(got, " "), want)

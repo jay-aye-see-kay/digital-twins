@@ -19,3 +19,19 @@ packages/list-packages-for-authenticated-user                             | read
 packages/get-package-for-authenticated-user                               | read:packages | - | permissionless
 packages/get-all-package-versions-for-package-owned-by-authenticated-user | read:packages | - | permissionless
 packages/get-package-version-for-authenticated-user                       | read:packages | - | permissionless
+
+# Deletes and restores (card 208), of a package and of a version, for the same
+# three. Scopes: believed, not captured: the description names both for each.
+# App: refused, as every one is enabledForGitHubApps: false too.
+packages/delete-package-for-org                         | delete:packages, read:packages | - | permissionless | refused | package_deleted
+packages/delete-package-for-user                        | delete:packages, read:packages | - | permissionless | refused | package_deleted
+packages/delete-package-for-authenticated-user          | delete:packages, read:packages | - | permissionless | refused | package_deleted
+packages/delete-package-version-for-org                 | delete:packages, read:packages | - | permissionless | refused | package_version_deleted
+packages/delete-package-version-for-user                | delete:packages, read:packages | - | permissionless | refused | package_version_deleted
+packages/delete-package-version-for-authenticated-user  | delete:packages, read:packages | - | permissionless | refused | package_version_deleted
+packages/restore-package-for-org                        | read:packages, write:packages  | - | permissionless | refused | package_restored
+packages/restore-package-for-user                       | read:packages, write:packages  | - | permissionless | refused | package_restored
+packages/restore-package-for-authenticated-user         | read:packages, write:packages  | - | permissionless | refused | package_restored
+packages/restore-package-version-for-org                | read:packages, write:packages  | - | permissionless | refused | package_version_restored
+packages/restore-package-version-for-user               | read:packages, write:packages  | - | permissionless | refused | package_version_restored
+packages/restore-package-version-for-authenticated-user | read:packages, write:packages  | - | permissionless | refused | package_version_restored
