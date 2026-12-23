@@ -40,3 +40,6 @@ check_suite completed
 check_suite rerequested
 push
 status
+branch_protection_rule created
+branch_protection_rule edited
+branch_protection_rule deleted

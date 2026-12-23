@@ -27,7 +27,7 @@ type Family struct {
 // once the event is applied, nil for nothing, which can close over what the
 // rule read before.
 //
-// Make one with before, after, withheld or unbuilt.
+// Make one with before, after or withheld.
 type Rule func(ctx context.Context, t *Tick) (After, error)
 
 // After is the part of a rule that runs once the event is applied.

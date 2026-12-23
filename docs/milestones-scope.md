@@ -2,7 +2,7 @@
 
 > What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (decided 2026-12-03).
 
-[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection**. Actions, packages, webhooks, Copilot data and the Buildkite twin come later and aren't scoped here.
+[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection, 7 webhooks**. Actions, packages, Copilot data and the Buildkite twin come later and aren't scoped here.
 
 ## The lists are generated
 
@@ -23,12 +23,13 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 144 | 72 | 125 | 489 | 51 | 262 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 262 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 72 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 34 | 0 | 19 | 83 | 0 | 120 | 3 | 0 | 5 |
+| 7 Webhooks | 5 | 0 | 32 | 0 | 0 | 0 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 675 | 0 | 0 | 0 | 0 | 0 | 132 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 675 operations in no milestone are the rest of Actions, Copilot, packages, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -44,7 +45,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `orgs/organization-roles`: assign and revoke | out | needs custom roles |
 | `orgs/delete` | out | would delete the only test org |
 | `orgs` immutable-releases settings | later | releases domain |
-| `orgs/webhooks`, `repos/webhooks`, `apps/webhooks` | later | the webhooks milestone, with writes to the outside world |
+| `orgs/webhooks`, `repos/webhooks`, `apps/webhooks`, `activity/events` | [milestone 7](#milestone-7-webhooks) |  |
 | `orgs/custom-properties`, `repos/custom-properties` | later | no consumer reads them yet |
 | `orgs/personal-access-tokens`, `orgs/artifact-metadata`, `orgs/attestations`, `users/attestations`, `repos/attestations` | later | fine-grained tokens, packages and supply chain |
 | `orgs/api-insights`, `orgs/network-configurations`, `orgs/security-managers` | out | Enterprise Cloud, or deprecated and paid |
@@ -61,7 +62,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `repos/list-public` | out | pages through all of GitHub |
 | Dependabot, vulnerability and dispatch toggles, `list-languages`, `list-activities` | later | security, Actions, linguist, events |
 | `activity/starring`, `activity/watching` | in | stars and watchers are fields of the repository |
-| `activity/events`, `activity/notifications` | later | the events feed and the inbox need a consumer first |
+| `activity/notifications` | later | the inbox needs a consumer first |
 | `search/users`, `search/repos` | in | the search service lags writes; that lag is a declared nothing-to-fix cause |
 | `search/code`, `search/topics` | out | their own index and ranking |
 | `meta/meta`, `rate-limit` | in | `meta/root` is done; the rest is cheap |
@@ -79,7 +80,7 @@ GraphQL: `Query` (`viewer`, `organization`, `user`, `repositoryOwner`, `reposito
 | `search/issues-and-pull-requests`, `search/labels` | in | issue search |
 | `issues/artifacts`, `issue-field-values`, `relates_to`, suggestions | later | previews; whether Free offers them is unverified. Card 050's capture may move them in |
 | `orgs/issue-fields`, `users/issue-fields` | later | public preview |
-| `activity/events` for issues | later | the events feed |
+| `activity/events` for issues | [milestone 7](#milestone-7-webhooks) | the events feed |
 
 GraphQL: `Issue`, `IssueComment`, `Label`, `Milestone`, `IssueType`, `Reaction`, the issue timeline items (events), `SubIssuesSummary`, and 38 mutations (create, update, close, reopen, delete and transfer issues; comments and their pins and minimizing; labels; assignees; lock; reactions; sub-issues; blocked-by; issue types). `transferIssue` has no REST operation: card 050 needs a second repository for it. Pull requests are issues over REST, so the same operations serve a pull request's issue facet; milestone 4 doesn't list them again.
 
@@ -152,6 +153,20 @@ GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `b
 Rulesets and the merge queue are this milestone's work, carded later. The scope tool has no status for that, so they are `later` until the card that scopes them moves them to `in`; until then the milestone can read MET without them.
 
 **Recording it.** Protection needs an admin, and admin waits ([test org](test-org.md#runbook-milestone-5s-captures)); some of the 33 operations are on record already, as scaffolding of milestone 3's and 4's captures. The rest is [capture-branch-protection](../tasks/backlog/capture-branch-protection.md).
+
+## Milestone 7: webhooks
+
+The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's part.
+
+| Group | Status | Why |
+| --- | --- | --- |
+| `apps/webhooks` (5 operations: the App's webhook, its deliveries, a redelivery) | in | the domain, as an App needs it. Recorded as `app`, with the App's JWT |
+| `repos/webhooks`, `orgs/webhooks` | later | hooks of a repository or an organisation. An App needs neither: it has [one webhook of its own](webhooks.md#configuration) ([the rest of the milestone](../tasks/backlog/webhooks.md)) |
+| `activity/events` | later | the events feed, another view of the same causes; it needs a consumer first |
+
+GraphQL has nothing here: no type, field or mutation for an App's webhook or its deliveries. So the block counts 0 fields and 0 mutations, and only REST and the scenarios' values can hold it back.
+
+**Deliveries aren't operations**, so the block doesn't count them: MET would say that the five operations are recorded and replay, and nothing about the [events](webhooks.md#events) an App is sent. The milestone isn't at 100% until those are recorded too. A payload is evidence only when a delivery recorded from GitHub, of the same cause, matched what the twin renders. Agreeing with GitHub's schema, with the published samples or with the twin's own `GET` isn't, so every payload is believed until [the captures](../tasks/backlog/capture-app-webhooks.md), which read deliveries back through `GET /app/hook/deliveries/{id}`.
 
 ## Who each operation is recorded as
 

@@ -3,7 +3,9 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -67,17 +69,46 @@ func (r *Reader) branchRules(ctx context.Context, v Viewer, repoID int64, where 
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
+	return e.rules(ctx, `repo_id = ? `+where, append([]any{repoID}, args...)...)
+}
+
+// RuleState is a repository's rule with exactly this pattern as the webhook
+// rules compare it, before an event and after (docs/webhooks.md): read for no
+// viewer. repo is "owner/name"; false when it has no such rule.
+func (r *Reader) RuleState(ctx context.Context, repo, pattern string) (BranchRule, bool, error) {
+	e, err := r.env(ctx, "")
+	if err != nil {
+		return BranchRule{}, false, err
+	}
+	return firstRule(e.rules(ctx, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND pattern = ?`, key(repo), pattern))
+}
+
+// rules are the rules that meet a condition on branch_rules, with what they
+// require, in the order they were made.
+func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRule, error) {
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (BranchRule, error) {
-		b := BranchRule{RepoID: repoID}
-		return b, scanErr(rows.Scan(&b.ID, &b.Pattern, &b.Creator.ID,
+		var (
+			b                BranchRule
+			created, updated string
+		)
+		if err := scanErr(rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, &created, &updated,
 			&b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.CodeOwners, &b.LastPush, &b.RestrictDismissals,
 			&b.Checks, &b.Strict, &b.EnforceAdmins, &b.Conversations, &b.Signatures, &b.LinearHistory, &b.Lock, &b.ForkSyncing,
-			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions))
-	}, `SELECT id, pattern, creator_id, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals,
+			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions)); err != nil {
+			return b, err
+		}
+		var err error
+		if b.CreatedAt, err = projection.ParseTime(created); err != nil {
+			return b, fmt.Errorf("branch rule: %w", err)
+		}
+		if b.UpdatedAt, err = projection.ParseTime(updated); err != nil {
+			return b, fmt.Errorf("branch rule: %w", err)
+		}
+		return b, nil
+	}, `SELECT id, repo_id, pattern, creator_id, created_at, updated_at, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals,
 			checks, strict, enforce_admins, conversations, signatures, linear_history, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions
-		FROM branch_rules WHERE repo_id = ? `+where+` ORDER BY id`,
-		append([]any{repoID}, args...)...)
+		FROM branch_rules WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}

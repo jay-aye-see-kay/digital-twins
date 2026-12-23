@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -31,6 +32,9 @@ func ruleTables() []string {
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		pattern TEXT NOT NULL,
 		creator_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		created_at TEXT NOT NULL,
+		-- when it last changed, its pattern by a branch's renaming included
+		updated_at TEXT NOT NULL,
 		-- a pull request required, and what that asks
 		reviews INTEGER NOT NULL,
 		approvals INTEGER NOT NULL,
@@ -121,10 +125,11 @@ func applyRuleCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 	if err != nil {
 		return err
 	}
-	return writeRule(ctx, tx, ev.Seq, repoID, creator, p.Pattern, p.Repo, p.Rule)
+	at := projection.FormatTime(ev.At)
+	return writeRule(ctx, tx, ruleRow{id: ev.Seq, repo: repoID, creator: creator, pattern: p.Pattern, created: at, updated: at}, p.Repo, p.Rule)
 }
 
-func applyRuleEdited(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.BranchProtectionRuleEdited) error {
+func applyRuleEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchProtectionRuleEdited) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -137,16 +142,20 @@ func applyRuleEdited(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdoma
 	if err != nil {
 		return err
 	}
+	created, err := one[string](ctx, tx, `SELECT created_at FROM branch_rules WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
 	pattern := p.Pattern
 	if p.NewPattern != "" {
 		pattern = p.NewPattern
 	}
-	// The event is the whole rule, so the row is made again: only its ID and
-	// creator stay.
+	// The event is the whole rule, so the row is made again: only its ID,
+	// creator and when it was made stay.
 	if err := execOne(ctx, tx, `DELETE FROM branch_rules WHERE id = ?`, id); err != nil {
 		return err
 	}
-	return writeRule(ctx, tx, id, repoID, creator, pattern, p.Repo, p.Rule)
+	return writeRule(ctx, tx, ruleRow{id: id, repo: repoID, creator: creator, pattern: pattern, created: created, updated: projection.FormatTime(ev.At)}, p.Repo, p.Rule)
 }
 
 func applyRuleDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.BranchProtectionRuleDeleted) error {
@@ -157,8 +166,14 @@ func applyRuleDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdom
 	return execOne(ctx, tx, `DELETE FROM branch_rules WHERE repo_id = ? AND pattern = ?`, repoID, p.Pattern)
 }
 
+// ruleRow is what a rule's row has beside its settings.
+type ruleRow struct {
+	id, repo, creator         int64
+	pattern, created, updated string
+}
+
 // writeRule writes a rule and what it lists.
-func writeRule(ctx context.Context, tx *sql.Tx, id, repoID, creator int64, pattern, repo string, r prdomain.ProtectionRule) error {
+func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) error {
 	var rv prdomain.ReviewRule
 	if r.Reviews != nil {
 		rv = *r.Reviews
@@ -167,11 +182,11 @@ func writeRule(ctx context.Context, tx *sql.Tx, id, repoID, creator int64, patte
 	if r.Checks != nil {
 		checks = *r.Checks
 	}
-	if err := execOne(ctx, tx, `INSERT INTO branch_rules (id, repo_id, pattern, creator_id,
+	if err := execOne(ctx, tx, `INSERT INTO branch_rules (id, repo_id, pattern, creator_id, created_at, updated_at,
 			reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, repoID, pattern, creator,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, row.repo, row.pattern, row.creator, row.created, row.updated,
 		b2i(r.Reviews != nil), rv.Approvals, b2i(rv.DismissStale), b2i(rv.CodeOwners), b2i(rv.LastPush), b2i(rv.Dismissers != nil),
 		b2i(r.Checks != nil), b2i(checks.Strict),
 		b2i(r.Conversations), b2i(r.Signatures), b2i(r.LinearHistory), b2i(r.EnforceAdmins), b2i(r.Lock), b2i(r.ForkSyncing),
@@ -179,7 +194,7 @@ func writeRule(ctx context.Context, tx *sql.Tx, id, repoID, creator int64, patte
 		return err
 	}
 	for i, c := range checks.Required {
-		if err := execOne(ctx, tx, `INSERT INTO required_checks (rule_id, position, context, app_id) VALUES (?, ?, ?, ?)`, id, i, c.Context, c.AppID); err != nil {
+		if err := execOne(ctx, tx, `INSERT INTO required_checks (rule_id, position, context, app_id) VALUES (?, ?, ?, ?)`, row.id, i, c.Context, c.AppID); err != nil {
 			return err
 		}
 	}
@@ -191,7 +206,7 @@ func writeRule(ctx context.Context, tx *sql.Tx, id, repoID, creator int64, patte
 		if l.Who == nil {
 			continue
 		}
-		if err := writeRuleActors(ctx, tx, id, owner, l); err != nil {
+		if err := writeRuleActors(ctx, tx, row.id, owner, l); err != nil {
 			return err
 		}
 	}
@@ -232,8 +247,8 @@ func writeRuleActors(ctx context.Context, tx *sql.Tx, ruleID int64, owner string
 
 // renameRules moves a branch's exact-name rule to its new name
 // (applyBranchRenamed). A wildcard stays: no branch is called one.
-func renameRules(ctx context.Context, tx *sql.Tx, repoID int64, from, to string) error {
-	return exec(ctx, tx, `UPDATE branch_rules SET pattern = ? WHERE repo_id = ? AND pattern = ?`, to, repoID, from)
+func renameRules(ctx context.Context, tx *sql.Tx, at time.Time, repoID int64, from, to string) error {
+	return exec(ctx, tx, `UPDATE branch_rules SET pattern = ?, updated_at = ? WHERE repo_id = ? AND pattern = ?`, to, projection.FormatTime(at), repoID, from)
 }
 
 // ruled is a rule as the effective_rules system reads it.
@@ -332,6 +347,9 @@ type BranchRule struct {
 	Pattern string
 	// Creator is who made it, a person or an App's bot; an edit keeps them.
 	Creator orgproj.Account
+	// CreatedAt and UpdatedAt are of its first event and its latest. No API
+	// has them: its webhook does.
+	CreatedAt, UpdatedAt time.Time
 	// Reviews is whether it requires a pull request, and the rest what that
 	// asks: RestrictDismissals is whether it says who may dismiss a review.
 	Reviews            bool

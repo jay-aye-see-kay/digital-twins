@@ -3,18 +3,7 @@
 #
 # status  viewers  operationId  METHOD /path  [# reason]
 
-## Milestone 1: Organisations and users (144 in, 72 out, 125 later)
-
-### activity/events
-later  read   activity/list-public-events  GET /events  # the events feed, with webhooks
-later  read   activity/list-public-events-for-repo-network  GET /networks/{owner}/{repo}/events  # the events feed, with webhooks
-later  read   activity/list-public-org-events  GET /orgs/{org}/events  # the events feed, with webhooks
-later  read   activity/list-repo-events  GET /repos/{owner}/{repo}/events  # the events feed, with webhooks
-later  read   activity/list-events-for-authenticated-user  GET /users/{username}/events  # the events feed, with webhooks
-later  read   activity/list-org-events-for-authenticated-user  GET /users/{username}/events/orgs/{org}  # the events feed, with webhooks
-later  read   activity/list-public-events-for-user  GET /users/{username}/events/public  # the events feed, with webhooks
-later  read   activity/list-received-events-for-user  GET /users/{username}/received_events  # the events feed, with webhooks
-later  read   activity/list-received-public-events-for-user  GET /users/{username}/received_events/public  # the events feed, with webhooks
+## Milestone 1: Organisations and users (139 in, 72 out, 93 later)
 
 ### activity/feeds
 out    read   activity/get-feeds  GET /feeds  # not a consumer surface
@@ -88,13 +77,6 @@ out    app    apps/delete-authorization  DELETE /applications/{client_id}/grant 
 out    app    apps/delete-token  DELETE /applications/{client_id}/token  # needs an OAuth App's client secret
 out    app    apps/reset-token  PATCH /applications/{client_id}/token  # needs an OAuth App's client secret
 out    app    apps/check-token  POST /applications/{client_id}/token  # needs an OAuth App's client secret
-
-### apps/webhooks
-in     app    apps/get-webhook-config-for-app  GET /app/hook/config
-in     app    apps/update-webhook-config-for-app  PATCH /app/hook/config
-in     app    apps/list-webhook-deliveries  GET /app/hook/deliveries
-in     app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}
-in     app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts
 
 ### collaborators/collaborators
 in     read   repos/list-collaborators  GET /repos/{owner}/{repo}/collaborators
@@ -249,19 +231,6 @@ out    read   orgs/list-security-manager-teams  GET /orgs/{org}/security-manager
 out    write  orgs/remove-security-manager-team  DELETE /orgs/{org}/security-managers/teams/{team_slug}  # deprecated, and security-manager teams need paid security products
 out    write  orgs/add-security-manager-team  PUT /orgs/{org}/security-managers/teams/{team_slug}  # deprecated, and security-manager teams need paid security products
 
-### orgs/webhooks
-later  read   orgs/list-webhooks  GET /orgs/{org}/hooks  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/create-webhook  POST /orgs/{org}/hooks  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries  # webhooks and writes-to-the-outside-world milestone
-later  read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # webhooks and writes-to-the-outside-world milestone
-later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # webhooks and writes-to-the-outside-world milestone
-
 ### rate-limit/rate-limit
 in     read   rate-limit/get  GET /rate_limit
 
@@ -314,20 +283,6 @@ out    read   repos/list-public  GET /repositories  # pages through every public
 in     self   repos/list-for-authenticated-user  GET /user/repos
 in     self   repos/create-for-authenticated-user  POST /user/repos
 in     read   repos/list-for-user  GET /users/{username}/repos
-
-### repos/webhooks
-later  read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks  # webhooks milestone
-later  write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks  # webhooks milestone
-later  write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}  # webhooks milestone
-later  read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config  # webhooks milestone
-later  write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config  # webhooks milestone
-later  read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries  # webhooks milestone
-later  read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}  # webhooks milestone
-later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # webhooks milestone
-later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # webhooks milestone
-later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # webhooks milestone
 
 ### search/search
 out    read   search/code  GET /search/code  # code search is an index with its own lag and ranking
@@ -814,6 +769,53 @@ later  read   repos/get-repo-ruleset  GET /repos/{owner}/{repo}/rulesets/{rulese
 later  write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
 later  read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
 later  read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+## Milestone 7: Webhooks (5 in, 0 out, 32 later)
+
+### activity/events
+later  read   activity/list-public-events  GET /events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-events-for-repo-network  GET /networks/{owner}/{repo}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-org-events  GET /orgs/{org}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-repo-events  GET /repos/{owner}/{repo}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-events-for-authenticated-user  GET /users/{username}/events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-org-events-for-authenticated-user  GET /users/{username}/events/orgs/{org}  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-public-events-for-user  GET /users/{username}/events/public  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-received-events-for-user  GET /users/{username}/received_events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+later  read   activity/list-received-public-events-for-user  GET /users/{username}/received_events/public  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+
+### apps/webhooks
+in     app    apps/get-webhook-config-for-app  GET /app/hook/config
+in     app    apps/update-webhook-config-for-app  PATCH /app/hook/config
+in     app    apps/list-webhook-deliveries  GET /app/hook/deliveries
+in     app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}
+in     app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts
+
+### orgs/webhooks
+later  read   orgs/list-webhooks  GET /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/create-webhook  POST /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+
+### repos/webhooks
+later  read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
 
 ## In no milestone yet (675 operations, later), by category
 
