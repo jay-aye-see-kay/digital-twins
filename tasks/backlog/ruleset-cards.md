@@ -2,6 +2,8 @@
 
 [Rulesets](../../docs/rulesets.md) is the design each of these builds and updates: a card turns its part from "will" to "does", and says there what it found otherwise. In order, for the main session to number. Card 223 made the list.
 
+Numbered: card N here is ready card 223 + N (224 to 238). The numbered cards are the ones to work from; this file keeps the order and the diagram.
+
 Every card also: takes its refusals from the design's open questions by number, registers a [contract](../../docs/contracts.md) for the workflow it serves, takes what it builds off `ErrRulesetUnmodelled`'s one list and nothing else, and ends with `mise run verify`.
 
 ```mermaid
