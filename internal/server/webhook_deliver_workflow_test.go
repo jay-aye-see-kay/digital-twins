@@ -41,6 +41,23 @@ type hookPayload struct {
 	Installation struct {
 		ID int64 `json:"id"`
 	} `json:"installation"`
+	Sender struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"sender"`
+	PullRequest struct {
+		Number int    `json:"number"`
+		NodeID string `json:"node_id"`
+	} `json:"pull_request"`
+	Comment struct {
+		ID int64 `json:"id"`
+	} `json:"comment"`
+	Thread struct {
+		NodeID   string `json:"node_id"`
+		Comments []struct {
+			ID int64 `json:"id"`
+		} `json:"comments"`
+	} `json:"thread"`
 }
 
 func newHookApp(t *testing.T) *hookApp {

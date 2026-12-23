@@ -16,3 +16,26 @@ webhook-pull-request-*.pull_request.requested_teams[].type extra every recorded 
 webhook-pull-request-*.requested_team.notification_setting extra as in requested_teams
 webhook-pull-request-*.requested_team.organization_id extra as in requested_teams
 webhook-pull-request-*.requested_team.type extra as in requested_teams
+webhook-pull-request-review-*.review.is_copilot_code_review extra every recorded review has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.review.copilot_code_review_effort extra every recorded review has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.comment.is_copilot_code_review extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.comment.copilot_code_review_severity extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.comment.copilot_code_review_sources extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.thread.comments[].is_copilot_code_review extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.thread.comments[].copilot_code_review_severity extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-*.thread.comments[].copilot_code_review_sources extra every recorded review comment has it, though none was by Copilot (docs/webhooks.md, open question W26)
+webhook-pull-request-review-edited.pull_request.head.repo.has_discussions extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.head.repo.has_pull_requests extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.head.repo.pull_request_creation_policy extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.head.repo.web_commit_signoff_required extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.base.repo.has_discussions extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.base.repo.has_pull_requests extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.base.repo.pull_request_creation_policy extra every recorded pull request has it, and the other review actions' schemas do
+webhook-pull-request-review-edited.pull_request.base.repo.web_commit_signoff_required extra every recorded pull request has it, and the other review actions' schemas do
+webhook-issue-comment-*.issue.closed_by extra every recorded GET of an issue has it (docs/webhooks.md, open question W26)
+webhook-issue-comment-*.issue.issue_field_values extra every recorded GET of an issue has it (docs/webhooks.md, open question W26)
+webhook-issue-comment-*.issue.status extra every recorded GET of a plain issue has it (docs/webhooks.md, open question W26)
+webhook-issue-comment-*.issue.pinned_comment extra every recorded GET of a plain issue has it (docs/webhooks.md, open question W26)
+webhook-issue-comment-*.issue.labels[].archived_at extra every recorded issue's labels have it
+webhook-issue-comment-*.issue.labels[].archived_by extra every recorded issue's labels have it
+webhook-pull-request-*.pull_request.assignees[].user_view_type extra every recorded account has it, and the schema's other accounts do

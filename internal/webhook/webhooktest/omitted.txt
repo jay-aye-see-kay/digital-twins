@@ -115,3 +115,50 @@ webhook-pull-request-*.*.requested_reviewers[].email not sent for an account ins
 nullable-simple-user.name not sent for an account inside another object, as over REST
 nullable-simple-user.email not sent for an account inside another object, as over REST
 nullable-simple-user.starred_at only in a list of stargazers
+webhook-pull-request-review-submitted.enterprise the twin has no enterprises
+webhook-pull-request-review-edited.enterprise the twin has no enterprises
+webhook-pull-request-review-dismissed.enterprise the twin has no enterprises
+webhook-pull-request-review-comment-created.enterprise the twin has no enterprises
+webhook-pull-request-review-comment-edited.enterprise the twin has no enterprises
+webhook-pull-request-review-comment-deleted.enterprise the twin has no enterprises
+webhook-pull-request-review-thread-resolved.enterprise the twin has no enterprises
+webhook-pull-request-review-thread-unresolved.enterprise the twin has no enterprises
+webhook-issue-comment-*.enterprise the twin has no enterprises
+webhooks_review.*.user.name not sent for an account inside another object, as over REST
+webhooks_review.*.user.email not sent for an account inside another object, as over REST
+webhooks_review.*.user.deleted REST doesn't serve it: no capture has shown it
+webhooks_review_comment.*.user.name not sent for an account inside another object, as over REST
+webhooks_review_comment.*.user.email not sent for an account inside another object, as over REST
+webhooks_review_comment.*.user.deleted REST doesn't serve it: no capture has shown it
+webhooks_issue_comment.*.user.name not sent for an account inside another object, as over REST
+webhooks_issue_comment.*.user.email not sent for an account inside another object, as over REST
+webhooks_issue_comment.*.user.deleted REST doesn't serve it: no capture has shown it
+webhook-issue-comment-*.*.user.name not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.user.email not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.assignee.name not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.assignee.email not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.assignees[].name not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.assignees[].email not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.creator.name not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.creator.email not sent for an account inside another object, as over REST
+webhook-issue-comment-*.*.deleted REST doesn't serve it: no capture has shown it
+?webhook-issue-comment-*.issue.sub_issues_summary a pull request's issue has none (captured: issues-rest)
+?webhook-issue-comment-*.issue.issue_dependencies_summary a pull request's issue has none (captured: issues-rest)
+?webhook-issue-comment-*.issue.pull_request only a pull request's issue has it (captured: issues-rest)
+?webhook-issue-comment-*.issue.draft only a pull request's issue has it (captured: issues-rest)
+?webhook-pull-request-review-comment-created.comment.in_reply_to_id only a reply has it, as over REST
+?webhooks_review_comment.in_reply_to_id only a reply has it, as over REST
+?webhook-pull-request-review-thread-*.thread.comments[].in_reply_to_id only a reply has it, as over REST
+webhook-pull-request-review-thread-*.updated_at neither the docs nor the schema says whose time it is, and no published sample has it (docs/webhooks.md, open question W32)
+nullable-integration.installations_count REST's comments don't have it (docs/app-writers.md, Who wrote it)
+?nullable-integration.permissions.checks only the permissions the App asks for
+?nullable-integration.permissions.contents only the permissions the App asks for
+?nullable-integration.permissions.deployments only the permissions the App asks for
+?nullable-integration.permissions.issues only the permissions the App asks for
+?nullable-integration.permissions.metadata only the permissions the App asks for
+?integration.permissions.checks only the permissions the App asks for
+?integration.permissions.contents only the permissions the App asks for
+?integration.permissions.deployments only the permissions the App asks for
+?integration.permissions.issues only the permissions the App asks for
+?integration.permissions.metadata only the permissions the App asks for
+integration.installations_count REST's comments don't have it (docs/app-writers.md, Who wrote it)

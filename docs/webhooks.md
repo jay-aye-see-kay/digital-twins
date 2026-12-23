@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the `installation`, `installation_repositories`, `ping` and `pull_request` payloads, and [sending](#sending-and-settling) on a manual or step clock. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads and `issue_comment`, and [sending](#sending-and-settling) on a manual or step clock. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -185,6 +185,9 @@ An installation event goes to its App whatever that subscribed to.
 - **Envelope**: `action`, the event's own members, `repository`, `organization` (for a repository in one), `sender` (the event's actor), `installation` (`id`, and `node_id` still in GitHub's legacy format [S12]). An event with nobody behind it on GitHub (the actor `twin`) is `withheld`.
 - **`installation` events** have the whole installation, as the App's JWT reads it, and no `repository`, `organization` or `requester`: in [S12] `requester` is there only when someone asked an owner to install the App. `installation_repositories` requires it, so there it is null.
 - **`pull_request`** is `GET /pulls/{n}`'s whole object, for every action. `GET`'s `rebaseable` turns false a second after a close (recorded); the `closed` payload, of the close's own second, still has the old value. Where the webhook schemas and REST differ, W26: the six actions whose schema has eight of the repository's merge settings in the pull request itself have them there, from its base repository, and the others don't. With a [consistency setting](consistency.md) on, the pull request is what REST shows then, so a `synchronize` under `push_visibility_delay` still has the old head, beside the push's real `before` and `after` (twin).
+- **Reviews, review comments and threads** have the pull request as REST's list does: no counts, no merge state. A comment is its own `GET`'s object. A **review** is too, except where the published samples and schemas have it otherwise (W29): `state` in lower case (`changes_requested`), a null `body` for none (REST's is an empty string), and `updated_at`, which only GraphQL has besides. A **thread** is its GraphQL node ID and its comments, oldest first; `updated_at` beside it is left out (W32).
+- **`issue_comment`** has the issue as `GET /issues/{n}` answers it, a pull request's included, with `pull_request` in it to tell them apart. An issue that REST can't serve, as one a bot opened, is `withheld`.
+- **A deleted comment's payload is of the moment before**: the comment as it was, and an issue that still counts it, as in the published samples (W30).
 - **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random. `deliveries_url` is left out until the deliveries API is served.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -200,10 +203,13 @@ An installation event goes to its App whatever that subscribed to.
 |  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the projection's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
 |  | `review_requested`, `review_request_removed` | One per reviewer or team. A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |
 |  | `labeled`, `unlabeled` | One per label on a pull request. A label deleted from the repository is [W25](#open-questions) |
-| `pull_request_review` | `submitted`, `edited`, `dismissed` | A pending review is silent until submitted |
-| `pull_request_review_comment` | `created`, `edited`, `deleted` | One `created` per comment, when its review is submitted |
-| `pull_request_review_thread` | `resolved`, `unresolved` |  |
-| `issue_comment` | `created`, `edited`, `deleted` | On issues and pull requests |
+| `pull_request_review` (built) | `submitted` | `review_submitted`: a pending review is silent until then. A reply in a thread, or a comment made alone, is a review of its own (W33) |
+|  | `edited` (`changes`) | `review_edited`. A first body is [W21](#open-questions), the same text again [W31](#open-questions) |
+|  | `dismissed` | `review_dismissed`. An approval a moved head dismisses is [W5](#open-questions) |
+| `pull_request_review_comment` (built) | `created` | One per comment, in the order they were made, when its review is submitted, replies too |
+|  | `edited` (`changes`), `deleted` | Its own event. The same text again is [W31](#open-questions). A review that a deletion empties goes without a word: GitHub has no action for it |
+| `pull_request_review_thread` (built) | `resolved`, `unresolved` | Its own event |
+| `issue_comment` (built) | `created`, `edited` (`changes`), `deleted` | Its own event, on issues and pull requests. The same text again is [W31](#open-questions) |
 | `check_run` | `created` |  |
 |  | `completed` | An update that completes it. A run created complete is [W6](#open-questions) |
 |  | `rerequested` | `check_run_rerequested` |
@@ -266,14 +272,19 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W18 | What does a change of the repository selection that adds no repository send? The schema says `repositories_removed` is empty when it goes from all to selected, and not which action comes | `withheld` |
 | W19 | Is a repository made, forked or deleted under an installation announced by `installation_repositories`? | `withheld` |
 | W20 | What are `status` and `status_code` when the consumer hangs up without an HTTP response, or the connection fails in a way [S4] doesn't list? | The attempt is recorded with neither, and the control plane names this |
-| W21 | What is `changes.body.from` when the pull request had no body: null, which the schema doesn't allow, or an empty string? | `withheld`, the whole `edited` |
+| W21 | What is `changes.body.from` when a pull request or a review had no body: null, which the schema doesn't allow, or an empty string? | `withheld`, the whole `edited` |
 | W22 | Does reopening a pull request whose branch moved while it was closed send `synchronize` as well as `reopened`? | `reopened` is sent, `synchronize` is `withheld` |
 | W23 | What does renaming the base or the head branch of an open pull request send? GitHub's docs ("Renaming a branch", read 2026-12-23) say it closes one whose head is renamed; the twin moves both names and closes nothing | `withheld`: `edited` for a base, no action named for a head |
 | W24 | GitHub closes an open pull request whose head branch is deleted, and the twin leaves it open. Is the event `closed`, and does anything else come? | `closed` is `withheld` |
 | W25 | Does deleting a label or a milestone send `unlabeled` or `demilestoned` for each pull request that had it? | `withheld`, for each, open or not |
-| W26 | Where a payload's pull request and REST's differ, which is right? The schema puts eight merge settings in the pull request itself, where no published sample [S12] has them; one sample has some on `base.repo`, where REST has none; some actions' labels and teams lack fields REST always sends | The eight are sent as the schema has them. The rest is as over REST |
+| W26 | Where a payload's pull request and REST's differ, which is right? The schema puts eight merge settings in the pull request itself, where no published sample [S12] has them; one sample has some on `base.repo`, where REST has none; some actions' labels, teams and repositories lack fields REST always sends, as do reviews and their comments (Copilot's) and issues (`closed_by`, `issue_field_values`, `status`, `pinned_comment`) | The eight are sent as the schema has them. The rest is as over REST |
 | W27 | What does a review request of a team have for an App without Members: read? The twin's REST shows it no team | `withheld` |
 | W28 | Does submitting a review, which ends its author's request, send `review_request_removed`? | Nothing is sent, and nothing shows it |
+| W29 | Is a review's `state` in lower case, its `body` null when it has none, and its `updated_at` GraphQL's? All four published samples have the first two [S12], the schema names `dismissed`'s states in lower case, and GitHub's docs compare `state` with `approved` [S13]. Nothing but the schema has the third | Yes to each |
+| W30 | Which moment is a payload's issue of? In the published samples [S12] of one comment's life `comments` is 0 as it is `created` (2 in one sample), and 1 as it is `edited` and `deleted`: before each, or late | `created` and `edited`: just after, as a `GET` then. `deleted`: just before |
+| W31 | Is an edit that leaves a comment's or a review's text as it was announced? | `withheld` |
+| W32 | What is `updated_at`, beside `thread`? Neither the docs nor the schema says whose time it is, and no sample has it | Left out |
+| W33 | Does a reply in a thread, or a comment made alone, send `pull_request_review` `submitted` as well as `created`? Both APIs show a review for it, and users report the workflow trigger of the same name [S14]; the docs don't say | Both are sent, `submitted` first |
 
 ## Sources
 
@@ -291,3 +302,5 @@ GitHub's public docs and the pinned specs, read 2026-12-23.
 - [S10] [Using webhooks with GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/using-webhooks-with-github-apps)
 - [S11] [Modifying a GitHub App registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration)
 - [S12] [octokit/webhooks](https://github.com/octokit/webhooks), payload examples (`@octokit/webhooks-examples` 7.6.1): real payloads contributed by its users, some years old. Weaker evidence than GitHub's docs, and not a recording of ours
+- [S13] [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#running-a-workflow-when-a-pull-request-is-approved)
+- [S14] [A community discussion](https://github.com/orgs/community/discussions/124396) of `pull_request_review` triggered by a reply: users' reports, weaker than GitHub's docs

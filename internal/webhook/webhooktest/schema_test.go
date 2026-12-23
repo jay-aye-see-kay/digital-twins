@@ -12,7 +12,7 @@ const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 	"at": {"type": "string", "format": "date-time", "nullable": true}, "thing": {"$ref": "thing"},
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
-	"both": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}}, {"type": "object", "properties": {"b": {"type": "string"}}}]},
+	"both": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}, "in": {"type": "object", "properties": {"c": {"type": "string"}}}}}, {"type": "object", "properties": {"b": {"type": "string"}, "in": {"type": "object", "properties": {"d": {"type": "string"}}}}}]},
 	"things": {"type": "array", "items": {"$ref": "thing"}}, "deep": {"type": "object", "required": ["id", "undescribed"], "properties": {"id": {"type": "integer"}, "by": {"type": "object", "properties": {"id": {"type": "integer"}, "email": {"type": "string"}}}}}, "free": {"type": "object", "additionalProperties": {"type": "string"}}}},
 "thing": {"type": "object", "properties": {"url": {"type": "string", "format": "uri"}, "extra": {"type": "string"}}}}}`
 
@@ -35,7 +35,7 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y"},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"}}`
+	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"}}`
 	if got := v.Payload("thing made", []byte(good)); len(got) != 0 {
 		t.Fatalf("a good payload: %q", got)
 	}
@@ -51,6 +51,8 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 		{`"at":null`, `"at":"yesterday"`, `at: is "yesterday", not a date-time`},
 		{`"thing":{"url":"http://a.test/"}`, `"thing":{"url":"nowhere"}`, `thing.url: is "nowhere", not a uri`},
 		{`"b":"y"`, `"b":"y","c":"z"`, "both.c: isn't in GitHub's schema"},
+		{`"d":"y"`, `"d":5`, "both.in.d: is 5, not of type string"},
+		{`"d":"y"`, `"d":"y","e":"z"`, "both.in.e: isn't in GitHub's schema"},
 		{`"extra":"e"`, `"extra":5`, "things[0].extra: is 5, not of type string"},
 		{`"any":"s"`, `"any":5`, "free.any: is 5, not of type string"},
 		{`"undescribed":true,`, ``, "deep.undescribed: is required and missing"},

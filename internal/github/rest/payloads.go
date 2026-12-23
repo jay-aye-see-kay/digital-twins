@@ -44,8 +44,14 @@ func payloadBuilders() map[string]payloadBuilder {
 		"ping": pingPayload,
 		// pull_request: the pull request as its own GET has it.
 		"pull_request": pullRequestPayload,
-		// pull_request_review, pull_request_review_comment,
-		// pull_request_review_thread, issue_comment: card 185.
+		// pull_request_review: the review, and the pull request as a list has it.
+		"pull_request_review": pullRequestReviewPayload,
+		// pull_request_review_comment: likewise.
+		"pull_request_review_comment": pullRequestReviewCommentPayload,
+		// pull_request_review_thread: likewise, with the thread's comments.
+		"pull_request_review_thread": pullRequestReviewThreadPayload,
+		// issue_comment: the comment, and its issue as the issue's GET has it.
+		"issue_comment": issueCommentPayload,
 		// check_run, check_suite: card 186.
 		// push, status: card 187.
 		// branch_protection_rule: card 191.
