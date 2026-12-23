@@ -375,7 +375,7 @@ func mergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 // approval), GitHub's automatic_base_change_failed, whose effects aren't
 // known.
 const (
-	MergeDeletesProtectedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch a protection rule keeps from deletion"
+	MergeDeletesProtectedHead = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch a rule keeps from deletion"
 	MergeDeletesSharedHead    = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch another open pull request also heads"
 	MergeRetargetUnmodelled   = "merging, where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 )

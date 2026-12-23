@@ -431,6 +431,8 @@ func (pr pullRequestResolver) ViewerCanEnableAutoMerge(ctx context.Context, obj 
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("twin: %w", err)
+	case answer.Off:
+		return false, nil
 	case answer.Unsupported != nil:
 		return false, viewerNI(ctx, "where it turns on GitHub's answer to "+answer.Unsupported.What)
 	}

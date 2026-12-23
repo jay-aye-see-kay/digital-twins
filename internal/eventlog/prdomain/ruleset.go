@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -21,6 +22,16 @@ import (
 // or hasn't built: it is refused whole. It is wrapped with
 // eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
 var ErrRulesetUnmodelled = errors.New("ruleset not modelled")
+
+// RulesetCase is what an ErrRulesetUnmodelled is about, for an API to name in
+// its own refusal, as ProtectionCase is.
+func RulesetCase(err error) string {
+	what := err.Error()
+	if _, named, ok := strings.Cut(what, ErrRulesetUnmodelled.Error()+": "); ok {
+		what = named
+	}
+	return "rulesets: " + what
+}
 
 func unmodelledRuleset(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrRulesetUnmodelled, fmt.Sprintf(format, args...))
@@ -219,11 +230,8 @@ func refusedParts() []refusedPart {
 	}
 	rule("pull_request", func(r RulesetRules) bool { return r.PullRequest != nil })
 	rule("required_status_checks", func(r RulesetRules) bool { return r.Checks != nil })
-	rule("deletion", func(r RulesetRules) bool { return r.Deletion })
-	rule("non_fast_forward", func(r RulesetRules) bool { return r.NonFastForward })
 	rule("required_linear_history", func(r RulesetRules) bool { return r.LinearHistory })
 	rule("required_signatures", func(r RulesetRules) bool { return r.Signatures })
-	rule("creation", func(r RulesetRules) bool { return r.Creation })
 	rule("update", func(r RulesetRules) bool { return r.Update != nil })
 	return append(out, refusedPart{"bypass actors on a ruleset with rules", func(r Ruleset) bool {
 		return len(r.Bypass) > 0 && !r.Rules.none()

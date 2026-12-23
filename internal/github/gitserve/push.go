@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitrepo"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -41,9 +43,9 @@ import (
 //     again with a hook that accepts, or that prints the twin's refusal and
 //     declines, and that answer is the client's.
 //
-// A refusal of a branch's protection rule is GitHub's (card 174,
-// protectedAnswer): GH006 and its reason for the ref, which only a
-// proc-receive hook can give.
+// A refusal of a branch's protection rule or of a ruleset is GitHub's (cards 174
+// and 226, protectedAnswer): GH006 or GH013, and its reason for the ref, which
+// only a proc-receive hook can give.
 //
 // So refs move in the bare repository only for events the log took, and the
 // next request writes the repository from the projection anyway. A push
@@ -170,7 +172,7 @@ func (h *Handler) receiveEnv(mode string) []string {
 	return env
 }
 
-// modeProtected is the hooks' mode for a refusal of a protection rule.
+// modeProtected is the hooks' mode for a refusal of a branch's layers.
 const modeProtected = "protected"
 
 func (h *Handler) pushDir() string { return filepath.Join(h.dir, "push") }
@@ -227,7 +229,7 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 		h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
 		return nil
 	}
-	if err := h.tell("message", refusedMessage(refused)); err != nil {
+	if err := h.tell("message", refusedMessage(snap.Repo.FullName(), refused)); err != nil {
 		return err
 	}
 	if !slices.ContainsFunc(refused, refusedRef.protected) {
@@ -243,8 +245,16 @@ type refusedRef struct {
 	err error
 }
 
-// protected says a branch's protection rule refused it.
+// protected says a branch's layers refused it.
 func (r refusedRef) protected() bool { return errors.Is(r.err, prdomain.ErrBranchProtected) }
+
+// reason is what git reports beside a ref that is protected.
+func (r refusedRef) reason() string {
+	if prdomain.RulesetRefused(r.err) {
+		return reasonRuleset
+	}
+	return reasonProtected
+}
 
 // record appends the events of a push, all or nothing, or finds every ref the
 // log refuses, in the client's order: a refusal names one event, so the push is
@@ -274,13 +284,23 @@ func (h *Handler) record(c auth.Credential, cmds []command, events func([]comman
 
 // refusedMessage is what the client reads after "remote: ": for a branch its
 // rule protects, GitHub's GH006 and a line per violation (GitHub's docs,
-// "Troubleshooting required status checks"), and the twin's own words for any
-// other refusal.
-func refusedMessage(refused []refusedRef) string {
+// "Troubleshooting required status checks"); for one a ruleset holds, alone or
+// with such a rule, GH013, where the rules are read, and the violations with an
+// empty line before each (docs/rulesets.md#the-words, believed); and the twin's
+// own words for any other refusal.
+func refusedMessage(repo string, refused []refusedRef) string {
 	var b strings.Builder
 	for _, r := range refused {
-		if !r.protected() {
+		switch {
+		case !r.protected():
 			b.WriteString("error: " + r.err.Error() + "\n")
+			continue
+		case prdomain.RulesetRefused(r.err):
+			b.WriteString("error: GH013: Repository rule violations found for " + r.ref + ".\n")
+			b.WriteString("Review all repository rules at " + urls.Web + repo + "/rules?ref=" + url.QueryEscape(r.ref) + "\n")
+			for _, v := range prdomain.ProtectionViolations(r.err) {
+				b.WriteString("\n- " + v.Words + "\n")
+			}
 			continue
 		}
 		b.WriteString("error: GH006: Protected branch update failed for " + r.ref + ".\n")
@@ -300,10 +320,11 @@ func (h *Handler) tell(name, text string) error {
 }
 
 // The reasons git reports beside a ref it didn't move: GitHub's for a
-// protected branch (believed), and git's own when pre-receive declines, for
+// protected branch and for a ruleset's (believed), and git's own when pre-receive declines, for
 // the rest of the push, which is all or nothing.
 const (
 	reasonProtected = "protected branch hook declined"
+	reasonRuleset   = "push declined due to repository rule violations"
 	reasonDeclined  = "pre-receive hook declined"
 )
 
@@ -316,7 +337,7 @@ func (h *Handler) protectedAnswer(w *buffer, r *http.Request, name string, body 
 	reasons := map[string]string{}
 	for _, x := range refused {
 		if x.protected() {
-			reasons[x.ref] = reasonProtected
+			reasons[x.ref] = x.reason()
 		}
 	}
 	if err := h.tell("report", procReport(cmds, reasons)); err != nil {

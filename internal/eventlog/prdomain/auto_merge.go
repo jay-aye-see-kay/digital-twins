@@ -215,7 +215,7 @@ func (d *Domain) autoMergeable(ev eventlog.Event, a access, pr *pull) error {
 	}
 	const where = "where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch "
 	if err := d.checkDeletion(ev, a, pr.head); err != nil {
-		return unmodelledAutoMerge(where + "a protection rule keeps from deletion")
+		return unmodelledAutoMerge(where + "a rule keeps from deletion")
 	}
 	for _, other := range d.branchPulls(a.rs.fullName, pr.head) {
 		if other != pr && other.state == Open && !other.headDeleted {

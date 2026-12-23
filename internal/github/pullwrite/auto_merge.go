@@ -32,6 +32,9 @@ type AutoMergeAnswer struct {
 	Message string
 	// Unsupported is a case whose answer isn't known.
 	Unsupported *reviewwrite.Unsupported
+	// Off says it can't be enabled, though Unsupported is why the words aren't
+	// known.
+	Off bool
 }
 
 // EnableAutoMerge decides whether the viewer can enable auto-merge on p, which
@@ -62,6 +65,10 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 	switch {
 	case len(layers) == 0:
 		return refused(msgAutoMergeNoRule)
+	case !slices.ContainsFunc(layers, prdomain.Layer.AsksOfMerge):
+		answer, _ := unknown("where the base branch has only a ruleset that asks nothing of a merge (R51)")
+		answer.Off = true // there is nothing to wait for
+		return answer, nil
 	case prdomain.AsksOf(holding).Restricted:
 		return refused(msgAutoMergeRestricted)
 	case !prdomain.MethodAllowed(settings, layers, method):
