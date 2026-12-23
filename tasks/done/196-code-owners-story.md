@@ -60,4 +60,4 @@ Changing `base.jsonl`.
 
 **Agreement suite.** What it selects, samples or skips didn't change: it doesn't load the stories.
 
-[197](../ready/197-code-owner-refusals.md) is as planned.
+[197](197-code-owner-refusals.md) is as planned.

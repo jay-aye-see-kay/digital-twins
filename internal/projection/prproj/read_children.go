@@ -266,6 +266,9 @@ type ReviewRequest struct {
 	// then Reviewer is the zero Account.
 	Reviewer orgproj.Account
 	Team     *orgproj.Team
+	// Hidden says it is a team's that the viewer, an App's installation, can't
+	// see: then neither is set.
+	Hidden bool
 	// AsCodeOwner says it was made because they own a file the pull request
 	// changes (card 178).
 	AsCodeOwner bool
@@ -324,9 +327,8 @@ func (r *Reader) TeamEverAsked(ctx context.Context, v Viewer, pullID int64) (boo
 type InTeamsAsked struct {
 	// Member says they are in a team asked, or in a team under one.
 	Member bool
-	// ChildOnly says they are in one only through a team under it, and Assigns
-	// that one they are in has review assignment on.
-	ChildOnly, Assigns bool
+	// ChildOnly says they are in one only through a team under it.
+	ChildOnly bool
 }
 
 // InTeamsAsked reads how the viewer stands to the teams asked to review the
@@ -342,10 +344,9 @@ func (r *Reader) InTeamsAsked(ctx context.Context, v Viewer, pullID int64) (InTe
 	const viewer = `(SELECT id FROM actors WHERE login_key = ?1)`
 	var in InTeamsAsked
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) > 0,
-			COALESCE(max(NOT EXISTS (SELECT 1 FROM team_members d WHERE d.team_id = tr.team_id AND d.user_id = `+viewer+`)), 0),
-			COALESCE(max(t.review_enabled), 0)
-		FROM pull_team_review_requests tr JOIN teams t ON t.id = tr.team_id WHERE tr.pull_id = ?2 AND `+memberOfAsked(viewer),
-		key(string(v)), pullID).Scan(&in.Member, &in.ChildOnly, &in.Assigns); err != nil {
+			COALESCE(max(NOT EXISTS (SELECT 1 FROM team_members d WHERE d.team_id = tr.team_id AND d.user_id = `+viewer+`)), 0)
+		FROM pull_team_review_requests tr WHERE tr.pull_id = ?2 AND `+memberOfAsked(viewer),
+		key(string(v)), pullID).Scan(&in.Member, &in.ChildOnly); err != nil {
 		return InTeamsAsked{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return in, nil
@@ -355,7 +356,8 @@ func (r *Reader) InTeamsAsked(ctx context.Context, v Viewer, pullID int64) (InTe
 // and teams together by ID (observed: cursors are [id]; graphql-shape 012,
 // bravo asked before the team in one request, then the team). A team's
 // request is listed to those who may see the team (believed: as every
-// team read; an outsider of a public repository sees none).
+// team read; an outsider of a public repository sees none), and to an App's
+// installation that may not (one without Members: read) without its team (W27).
 func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, page projection.PageArgs) (projection.Paged[ReviewRequest], error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -370,10 +372,11 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 		user, team sql.NullInt64
 		owner      bool
 	}
+	installed := orgproj.CredentialFrom(ctx).Installation != nil
 	paged, err := projection.Paginate(ctx, e.db, projection.Spec[row]{
 		Select: `rr.id, rr.user_id, rr.team_id, rr.as_code_owner`, From: reviewRequestsFrom,
-		Where: []string{`rr.pull_id = ?`, `(rr.team_id IS NULL OR ` + orgproj.TeamVisible + `)`},
-		Args:  append([]any{pullID}, orgproj.TeamVisibleArgs(ctx, v)...),
+		Where: []string{`rr.pull_id = ?`, `(rr.team_id IS NULL OR ` + orgproj.TeamVisible + ` OR ?)`},
+		Args:  append(append([]any{pullID}, orgproj.TeamVisibleArgs(ctx, v)...), installed),
 		ID:    `rr.id`, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
@@ -387,6 +390,10 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 		q := ReviewRequest{PullRef: ref, ID: x.id, AsCodeOwner: x.owner}
 		if x.team.Valid {
 			t, err := r.org.TeamByID(ctx, v, x.team.Int64)
+			if installed && errors.Is(err, orgproj.ErrNotFound) {
+				q.Hidden = true
+				return q, nil
+			}
 			if err != nil {
 				return q, fmt.Errorf("review request team: %w", err)
 			}

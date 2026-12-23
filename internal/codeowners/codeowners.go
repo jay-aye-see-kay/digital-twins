@@ -31,7 +31,6 @@ const (
 	User  OwnerKind = iota // @login
 	Team                   // @org/team
 	Email                  // name@example.com
-	Bot                    // @app[bot], which GitHub's docs say nothing of
 )
 
 // Owner is an owner as a line names them, there or not.
@@ -40,7 +39,7 @@ type Owner struct {
 	// Text is the owner as written, and Column where, in characters from 1.
 	Text   string
 	Column int
-	// Name is a user's or bot's login, a team's slug or the email address, and
+	// Name is a user's login, a team's slug or the email address, and
 	// Org a team's organisation.
 	Name, Org string
 }
@@ -244,6 +243,9 @@ var (
 	emailText = regexp.MustCompile(`\A[^@]+@[^@]+\z`)
 )
 
+// parseOwner reads an owner, false for an invalid one. An App's bot is one:
+// "@app[bot]" isn't a login, and GitHub answers it with an Invalid owner
+// (docs/domain-branch-protection.md#codeowners).
 func parseOwner(w word) (Owner, bool) {
 	o := Owner{Text: w.text, Column: w.column}
 	name, at := strings.CutPrefix(w.text, "@")
@@ -256,9 +258,6 @@ func parseOwner(w word) (Owner, bool) {
 		return o, loginText.MatchString(org) && slugText.MatchString(slug)
 	}
 	o.Name = name
-	if app, ok := strings.CutSuffix(name, "[bot]"); ok {
-		o.Kind, name = Bot, app
-	}
 	return o, loginText.MatchString(name)
 }
 
@@ -310,7 +309,7 @@ func (r Rule) Unknown(o Owner) Error {
 		e.Suggestion = "make sure " + o.Text + " exists and has write access to the repository"
 	case Team:
 		e.Suggestion = "make sure the team " + o.Text + " exists, is publicly visible, and has write access to the repository"
-	case Email, Bot:
+	case Email:
 	}
 	return e
 }

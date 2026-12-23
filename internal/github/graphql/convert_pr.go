@@ -554,10 +554,12 @@ func reactionGroupModels(groups []prproj.ReactionGroup, subject model.Reactable)
 }
 
 // reviewRequestModel is a request for a review. pull is the pull request it
-// was made on, which every caller has read already.
+// was made on, which every caller has read already. One of a team that the
+// viewer can't see has no reviewer (reviewerSeen).
 func reviewRequestModel(q prproj.ReviewRequest, pull *model.PullRequest) *model.ReviewRequest {
 	rr := &model.ReviewRequest{ID: q.NodeID(), DatabaseID: intp(q.ID), PullRequest: pull, AsCodeOwner: q.AsCodeOwner}
 	switch {
+	case q.Hidden:
 	case q.Team != nil:
 		rr.RequestedReviewer = teamModel(*q.Team)
 	case q.Reviewer.Kind == orgproj.KindBot:

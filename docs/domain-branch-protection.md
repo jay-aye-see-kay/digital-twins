@@ -277,7 +277,7 @@ All of this is believed: no capture has such a file. The parser and the matcher 
 
 **The file** (D _codeowners_): the first found of `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`, at the tip of the pull request's **base branch**. One of 3 MB or more "won't be loaded", and owns nothing. Code owners need the same plan as protection: on a private repository of a Free organisation the file has no effect.
 
-**A line** is a pattern, then owners separated by spaces; `#` starts a comment, also after a pattern. An invalid line is skipped and the rest hold. Owners are `@login`, `@org/team` or an email.
+**A line** is a pattern, then owners separated by spaces; `#` starts a comment, also after a pattern. An invalid line is skipped and the rest hold. Owners are `@login`, `@org/team` or an email. One that is none of these makes its line invalid, and so does an App's bot, `@app[bot]`: "GitHub Apps can't be used in CODEOWNERS", which GitHub reports as an `Invalid owner` (T _bots_). The whole line goes, its other owners with it, and an earlier line that matches has the file (T _bots_).
 
 **Matching.** gitignore's rules, without `\#` escapes, `!` negation and `[ ]` ranges (a line using them is invalid), and case-sensitive. **The last matching line wins**, alone: its owners are the file's, and a matching line with no owners makes the file unowned.
 
@@ -291,9 +291,9 @@ All of this is believed: no capture has such a file. The parser and the matcher 
 | `/docs/`, `/apps/github` | the root's                                      |
 | `**/logs`                | everything under any `logs`                     |
 
-A renamed file is matched by its new name; whether the old one counts too is B17.
+A renamed file is matched by both its names, and the owners of each are asked (T _renames_). That a merge then needs an approval for each name is inferred (B17).
 
-**Who counts.** A user with write on the repository, from any source; a team of the repository's organisation that is visible and has write on the repository itself (or by a parent team), even if its members have it elsewhere (D). An email is a user's if it is their noreply address or one they verified: the docs have the owner found by it "just like we do for commit author emails" (B41). Anyone else is an unknown owner: an error for that line's owner, and not assigned. A line keeps its other owners. An App's bot as an owner is refused by name (B18).
+**Who counts.** A user with write on the repository, from any source; a team of the repository's organisation that is visible and has write on the repository itself (or by a parent team), even if its members have it elsewhere (D). An email is a user's if it is their noreply address or one they verified: the docs have the owner found by it "just like we do for commit author emails" (B41). Anyone else is an unknown owner: an error for that line's owner, and not assigned. A line keeps its other owners.
 
 **Review requests.** "Code owners are automatically requested for review when someone opens a pull request that modifies code that they own", and for a draft when it is marked ready (D: "notified", taken as asked, I). The docs stop there. GitHub's timelines show it does the same whenever a change brings in an owner (T):
 
@@ -304,24 +304,24 @@ A renamed file is matched by its new name; whether the old one counts too is B17
 | It is opened again | Yes, by the base's file as it is now (T _reopened_) |
 | A draft made ready | Yes (D) |
 | Its base is deleted and it is [retargeted](domain-pull-requests.md#retargets) | Refused by name (B19) |
-| Its base moves, to a new CODEOWNERS file too | No (B43) |
+| Its base moves, to a new CODEOWNERS file too | No: a later push, by the file as it is then, does (T _base's file_) |
 
 It is an effect of the event that does it (`pr_opened`, `pr_ready_for_review`, `pr_edited`, `pr_reopened`, or whatever moves the head: a git push, a contents write, a ref, a merge into it), computed in its tick, never a `pr_review_requested` event:
 
 - The owners of every changed file are asked, not only of those the push touched ("any of the files in the diff", T _pushes_), users and then teams, each in the order the files by path name them (B42), a team as a team. The author isn't asked, nor someone who is asked already.
-- **An owner is asked once.** One who has reviewed since isn't asked again by a push, a new base, a reopening or a draft made ready (T _reviewed_); nor is one whose request was withdrawn, by a push or a reopening (T _withdrawn_). After a withdrawal, a new base does as a push does (I). For a team only a withdrawal, then a reopening, is seen; the rest is I. So a team whose request [a member's review ended](domain-pull-requests.md#a-teams-request) isn't asked again by a push that touches more of its files, nor by a draft made ready: the end isn't a withdrawal (B40). A team never asked is asked even where a member has reviewed, as that review wasn't made for the team (I, B19). Someone asked by hand and withdrawn was never asked as an owner, so a push that brings in their files asks them (T _by hand_).
+- **An owner is asked once.** Someone who has reviewed isn't asked by a push, a new base, a reopening or a draft made ready: neither an owner who was asked (T _reviewed_), nor one who reviewed before anyone asked them, or before they owned a file (T _reviewed first_, a push and a draft made ready; the other two I); nor is one whose request was withdrawn, by a push or a reopening (T _withdrawn_). After a withdrawal, a new base does as a push does (I). For a team only a withdrawal, then a reopening, is seen; the rest is I. So a team whose request [a member's review ended](domain-pull-requests.md#a-teams-request) isn't asked again by a push that touches more of its files, nor by a draft made ready: the end isn't a withdrawal (B40). A team never asked is asked even where a member has reviewed, as that review wasn't made for the team (I, B19). Someone asked by hand and withdrawn was never asked as an owner, so a push that brings in their files asks them (T _by hand_).
 - A request stays when a push takes the owner's files out again (T _kept_).
-- `ReviewRequest.asCodeOwner` is true, until someone asks the same owner by hand. The timeline's `review_requested` is by whoever caused it: who pushed, not the author (T _pushes_); for a new base or a reopening by someone else, I. `updatedAt` is the cause's own (I).
+- `ReviewRequest.asCodeOwner` is true, until someone asks the same owner by hand. The timeline's `review_requested` is by whoever caused it: who pushed, not the author (T _pushes_), even when they are the owner asked (T _own push_); for a new base or a reopening by someone else, I. `updatedAt` is the cause's own (I).
 - An App is told of each ([webhooks](webhooks.md#events)).
 
 Refused by name (`ErrOwnersUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` over GraphQL), from every source:
 
-- a change that would ask a user who was never asked as an owner but has already reviewed the pull request, and a retarget that would bring in an owner (B19);
+- a retarget that would bring in an owner (B19);
 - marking ready a draft that asked an owner whose request was then withdrawn, and who hasn't reviewed it (B40), and one that has owners to ask while closed;
-- a file that has an App's bot as an owner of a changed file (B18), or a team with review assignment on;
+- a changed file owned by a team with [review assignment](domain-pull-requests.md#a-teams-request) on, when the team would be asked (B46);
 - a file that is a symlink or a submodule, or whose repository's plan isn't known.
 
-**"Require review from code owners"** (D _about_): for each changed file that has owners, at least one approval that counts must be from one of them: the user, or a member of the team. Any one owner is enough for a file; one approval may cover many. A file whose only owner is the author can never pass, but for a bypass (the literal reading). It is worked out afresh when the files, the base's CODEOWNERS file, a team or someone's access changes, not from whom the pull request asked. Where a changed file's owner isn't modelled (B18) and the decision turns on it, it is refused by name.
+**"Require review from code owners"** (D _about_): for each changed file that has owners, at least one approval that counts must be from one of them: the user, or a member of the team. Any one owner is enough for a file; one approval may cover many. A file whose only owner is the author can never pass, but for a bypass (the literal reading). It is worked out afresh when the files, the base's CODEOWNERS file, a team or someone's access changes, not from whom the pull request asked. Where the file can't be read (a symlink, a plan that isn't known) and the decision turns on it, it is refused by name.
 
 **`GET /codeowners/errors`** (D spec; `contents:read`): `errors[]` of `line`, `column`, `source`, `kind`, `suggestion`, `message`, `path`, for the file at `ref` (default branch if left out), 404 without a file. The spec's examples give two kinds, `Invalid pattern` and `Invalid owner`, with their `message` layout. `Unknown owner`, one who doesn't count, is a third (W: [people](https://github.com/corona-warn-app/cwa-documentation/issues/911) [quote](https://github.com/SO4-Markets/so4-oracle/issues/999) [it](https://github.com/AgroTrades-CO/agrotrades/pull/40)). They are in the order of the lines. A file that has no effect is refused by name (B44). GraphQL's `Repository.codeowners` isn't served.
 
@@ -484,9 +484,8 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B14 | Pushing a mergeable pull request's commits to its base | refused by name |
 | B15 | The status and words of a refused `POST /merges`, `update-branch` and `POST /git/refs` | refused by name |
 | B16 | A push of several refs of which one is protected | none is taken |
-| B17 | A renamed file's old name in CODEOWNERS matching | the new name only |
-| B18 | An App's bot as a code owner | refused by name, when a changed file is its |
-| B19 | Is someone who reviewed before they owned a changed file asked when a change makes them its owner? Does a retarget from a deleted base ask new owners, and as whom? Is an owner asked by their own push to someone else's pull request? Is a team asked for the first time where a member reviewed before? | the first two refused by name; the others, yes |
+| B17 | Does a merge under "require review from code owners" need an owner of a renamed file's old name as well as one of its new? | both, as both are asked |
+| B19 | Does a retarget from a deleted base ask new owners, and as whom? To ask: delete a merged base whose child's files have an owner only on the new base. Is a team asked for the first time where a member reviewed before? A timeline shows an anonymous reader only "a team" | refused by name; yes |
 | B20 | A writer's `PUT`: 403 or 404? | 403 where the repository is visible |
 | B21 | Which settings a `PUT` leaves alone; a GraphQL rule with reviews on and no count | as above |
 | B22 | How recent is "recently provided", which App when several did, and does an App's commit status count? | refused by name, but for one App's run within 7 days |
@@ -501,12 +500,12 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B31 | Letting someone push who isn't there, can't write to the repository, or is an App without `contents:write`; more than 100 in all: a 422 and its words, or left out of the list? | refused by name; someone on the list who loses write stays |
 | B32 | Taking someone off the push list who isn't on it: an error, or the list as it is? | refused by name |
 | B33 | `GET …/restrictions/teams` "includes child teams" (D spec): does it list those of a team on the list? | refused by name where one has any; `restrictions` itself shows the teams named |
-| B40 | Does marking a draft ready ask an owner whose request was withdrawn, as a push doesn't? | refused by name |
+| B40 | Does marking a draft ready ask an owner whose request was withdrawn without a review, as a push doesn't? To ask: withdraw it, convert to a draft, mark ready. The one public case found had asked the owner again by hand between | refused by name |
 | B41 | Which addresses name an owner: any verified one, or only a public one? What does the error of an unknown address suggest? | noreply and verified; `suggestion` is null |
 | B42 | The order owners are asked in | users, then teams, by path |
-| B43 | Does a CODEOWNERS file that changes on the base ask the owners of open pull requests? | no |
-| B44 | `codeowners/errors` for a file that has no effect: 3 MB or more, or no plan for it | refused by name |
+| B44 | `codeowners/errors` for a file that has no effect: 3 MB or more, or no plan for it. [Two people](https://github.com/orgs/community/discussions/55942) got `"errors": []` for a private repository's malformed file whose page showed errors, and neither says the plan. To ask: a malformed file on a private repository of a Free organisation, and one of 3 MB | refused by name |
 | B45 | In an error, is `column` counted in characters or bytes, and what does a tab count? Is one owner unknown on two lines two errors? | characters, a tab one; yes |
+| B46 | Which members does a team with review assignment on ask as a code owner, in what order and by whose events, and does the team stay asked beside them without "require review from code owners"? | refused by name |
 | B50 | Last push approval: does an approval sent after the push, for a commit from before it, count? | refused by name where it matters |
 | B51 | Who is the last pusher of a branch that came with its repository (a fork, a template, the first commit)? | refused by name where it matters |
 | B52 | Naming someone who can't write to the repository among those who may dismiss reviews, or more than 100 | refused by name, as for the push list (B31); someone on the list who loses write stays |
@@ -547,6 +546,11 @@ Third parties, read the same day. Each is one party's report, not GitHub's word:
   - _reopened_: [nixpkgs 261801](https://github.com/NixOS/nixpkgs/pull/261801): opened again months later, it asks an owner it hadn't in the same second, and not the one it had.
   - _reviewed_: cpython [120835](https://github.com/python/cpython/pull/120835) and [143126](https://github.com/python/cpython/pull/143126), whose later pushes ask new owners and not the one who reviewed; [163113](https://github.com/python/cpython/pull/163113), a reopening; [159945](https://github.com/python/cpython/pull/159945) and [163155](https://github.com/python/cpython/pull/163155), drafts made ready; [nixpkgs 328896](https://github.com/NixOS/nixpkgs/pull/328896), a new base.
   - _withdrawn_: cpython [120914](https://github.com/python/cpython/pull/120914), whose later pushes ask two new owners and not the one who left; [119231](https://github.com/python/cpython/pull/119231) and [125734](https://github.com/python/cpython/pull/125734); [103905](https://github.com/python/cpython/pull/103905), a team and a reopening.
+  - _reviewed first_: a push, cpython [121073](https://github.com/python/cpython/pull/121073) (approved by one of the file's two owners, it asks the other alone) and airflow [75387](https://github.com/apache/airflow/pull/75387); a draft made ready, airflow [76493](https://github.com/apache/airflow/pull/76493), [75521](https://github.com/apache/airflow/pull/75521) and [77219](https://github.com/apache/airflow/pull/77219), each asking a file's other owners and not the one who had commented.
+  - _own push_: [airflow 76334](https://github.com/apache/airflow/pull/76334): someone pushes to a bot's pull request, and asks another owner and himself.
+  - _base's file_: [cpython 121073](https://github.com/python/cpython/pull/121073): the file [gave an owner](https://github.com/python/cpython/pull/123812) its one path while it was open, and she is asked ten months later, by its next push. nixpkgs 261801's reopening went by the base's file as it was then.
+  - _renames_: [airflow 60994](https://github.com/apache/airflow/pull/60994), one file moved out of an owned directory to where nobody owns it, which asks the directory's owners; [44116](https://github.com/apache/airflow/pull/44116), an owner of the old name only.
   - _by hand_: [cpython 102763](https://github.com/python/cpython/pull/102763), one case.
+  - _bots_: [community discussion 23064](https://github.com/orgs/community/discussions/23064), GitHub's staff, and a reader who got the `Invalid owner`. [asyncapi/website 547](https://github.com/asyncapi/website/pull/547) and others before it ask none of the people on a line with a bot, and [618](https://github.com/asyncapi/website/pull/618), opened once the bot was off it, asks them. [A tool's notes](https://github.com/BargLabs/darz/blob/main/docs/checks.md) on a test repository say the line is skipped and an earlier one applies.
   - _kept_: community discussions 84184 and [66936](https://github.com/orgs/community/discussions/66936).
 - [Trunk's failure list](https://docs.trunk.io/merge-queue/reference/github-api-failures) quotes merge refusals for reviews and checks.

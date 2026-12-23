@@ -393,11 +393,13 @@ func (r *Resolver) reviewRequestsOf(ctx context.Context, p prproj.Pull) (asked, 
 			return asked{}, fmt.Errorf("twin: review requests: %w", err)
 		}
 		for _, q := range got.Items {
-			if q.Team != nil {
+			switch {
+			case q.Hidden:
+			case q.Team != nil:
 				out.teams = append(out.teams, q.Team.Slug)
-				continue
+			default:
+				out.users = append(out.users, q.Reviewer.Login)
 			}
-			out.users = append(out.users, q.Reviewer.Login)
 		}
 		if !got.HasNext || got.EndCursor == "" {
 			break
@@ -459,6 +461,7 @@ func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prproj
 	}
 	team := refusals{
 		notAllowed: ni("asking a team without access to the repository"),
+		invalid:    ni("asking a team with review assignment on, whose members GitHub asks in its place"),
 		reference:  ni("asking a team the caller can't see"),
 		exists:     ni("asking a team already asked to review"),
 		blocked:    ni("a review request by a user the repository's owner blocked"),
@@ -704,6 +707,9 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, 
 		rfs = append(rfs, refusals{
 			notAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a team without access to the repository")
+			},
+			invalid: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to asking a team with review assignment on, whose members GitHub asks in its place")
 			},
 			blocked: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")

@@ -67,9 +67,9 @@ func runOnBehalf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	}
 	return exec(ctx, tx, `DELETE FROM pull_team_review_requests AS tr WHERE EXISTS (
 		SELECT 1 FROM reviews rv JOIN issues i ON i.pull_id = rv.pull_id
-			JOIN team_members tm ON tm.user_id = rv.author_id JOIN teams t ON t.id = tm.team_id
+			JOIN team_members tm ON tm.user_id = rv.author_id
 		WHERE rv.submitted_seq = ? AND rv.pull_id = tr.pull_id AND tm.team_id = tr.team_id
-			AND i.author_id IS NOT rv.author_id AND NOT t.review_enabled)`, ev.Seq)
+			AND i.author_id IS NOT rv.author_id)`, ev.Seq)
 }
 
 // TeamReviewed says whether a review of the pull request was made on behalf of

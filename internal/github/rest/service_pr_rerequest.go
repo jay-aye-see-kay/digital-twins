@@ -91,6 +91,7 @@ func (s *service) PullsRerequestReviewers(ctx context.Context, req oas.OptPullsR
 func (s *service) teamRerequests(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, teams []string, asked map[string]bool) ([]cause, error) {
 	rf := refusals{
 		notAllowed: x.unrecorded("rerequesting a review of a team without access to the repository"),
+		invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
 		reference:  x.unrecorded("rerequesting a review of a team the caller can't see"),
 		exists:     x.unrecorded("rerequesting a review of a team already asked"),
 	}
@@ -119,9 +120,11 @@ func (s *service) askedReviewers(ctx context.Context, v auth.Viewer, p prproj.Pu
 			return nil, nil, fmt.Errorf("review requests: %w", err)
 		}
 		for _, q := range got.Items {
-			if q.Team != nil {
+			switch {
+			case q.Hidden:
+			case q.Team != nil:
 				teams[orgdomain.Fold(q.Team.Slug)] = true
-			} else {
+			default:
 				users[orgdomain.Fold(q.Reviewer.Login)] = true
 			}
 		}

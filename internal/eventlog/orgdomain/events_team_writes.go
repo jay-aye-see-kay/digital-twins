@@ -32,8 +32,8 @@ func (a TeamReviewAlgorithm) valid() bool {
 // input's default (UpdateTeamReviewAssignmentInput: round robin, one member,
 // and every flag on). Excluded are members of the team or of its child
 // teams who are never assigned. The settings are stored and read back; who
-// is assigned a review isn't modelled, so a code owner whose team has it on is
-// refused by name (prdomain.CodeOwners).
+// is assigned a review isn't modelled, so asking a team that has it on, by hand
+// or as a code owner, is refused by name (prdomain).
 type TeamReviewAssignmentChanged struct {
 	Org                          string              `json:"org"`
 	Team                         string              `json:"team"`

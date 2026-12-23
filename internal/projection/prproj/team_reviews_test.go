@@ -64,8 +64,8 @@ func TestTeamReviewsAgree(t *testing.T) { //nolint:funlen // one story, review b
 	ask("web")
 	then("core web")
 	w.Do("alice", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "core", Enabled: true})
-	pr.By("carol").Approve("")
-	then("core")
+	pr.By("carol").Approve("") // for both, whichever way core picks its reviewers
+	then("")
 
 	events, err := w.Events()
 	if err != nil {

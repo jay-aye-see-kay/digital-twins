@@ -372,7 +372,8 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 		h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/"+path, body)
 	}
 	const errors = ledgerAPI + "/codeowners/errors"
-	write("main", "docs/CODEOWNERS", "*.go @bob\n")
+	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	write("main", "docs/CODEOWNERS", "*.go @acme/engineering\n")
 	for _, b := range []string{"plain", "stacked"} {
 		h.branch(b, "main")
 	}
@@ -380,29 +381,25 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	h.put(world.Bob, "stacked", "stacked.go")
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Plain","head":"plain","base":"main"}`)    // 2
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Stacked","head":"stacked","base":"plain"}`) // 3
-	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls/2/reviews", `{"event":"COMMENT","body":"Fine so far."}`)
+	// From now GitHub asks some of the team's members in its place.
+	tell(t, h.f, ownerEvent("team_review_assignment_changed", `{"org":"acme","team":"engineering","enabled":true}`))
 
 	token, tip, seq := world.Token(world.Alice), h.tip("plain"), h.f.twin.Status().Seq
 	for name, c := range map[string]struct {
 		got  reply
 		want string
 	}{
-		"REST's merge into its head": {h.f.do(http.MethodPut, ledgerAPI+"/pulls/3/merge", token, ""), `CODEOWNERS: a change that makes \"bob\" a code owner of #2 of acme/ledger, which they reviewed before`},
+		"REST's merge into its head": {h.f.do(http.MethodPut, ledgerAPI+"/pulls/3/merge", token, ""), `CODEOWNERS: team \"engineering\" owns stacked.go and has review assignment on`},
 		"GraphQL's commit": {h.f.query(token, fmt.Sprintf(`mutation { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "acme/ledger", branchName: "plain"}, expectedHeadOid: %q, message: {headline: "Go"}, fileChanges: {additions: [{path: "b.go", contents: "Yg=="}]}}) { clientMutationId } }`, tip)),
-			`CODEOWNERS: a change that makes \"bob\" a code owner`},
+			`CODEOWNERS: team \"engineering\" owns b.go and has review assignment on`},
 		"GraphQL's update of refs": {h.f.query(token, fmt.Sprintf(`mutation { updateRefs(input: {repositoryId: %q, refUpdates: [{name: "refs/heads/plain", afterOid: %q, force: true}]}) { clientMutationId } }`,
-			h.rest(world.Alice, http.MethodGet, ledgerAPI, "")["node_id"], h.tip("stacked"))), `CODEOWNERS: a change that makes \"bob\" a code owner`},
+			h.rest(world.Alice, http.MethodGet, ledgerAPI, "")["node_id"], h.tip("stacked"))), `CODEOWNERS: team \"engineering\" owns stacked.go and has review assignment on`},
 	} {
 		if !strings.Contains(c.got.body, c.want) || c.got.status != http.StatusNotImplemented && !strings.Contains(c.got.body, "NOT_IMPLEMENTED") || h.f.twin.Status().Seq != seq {
 			t.Errorf("%s: %d %s (seq %d, was %d)", name, c.got.status, c.got.body, h.f.twin.Status().Seq, seq)
 		}
 	}
 
-	h.branch("bots", "main")
-	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/.github/CODEOWNERS", fmt.Sprintf(`{"message":"Bot","content":%q,"branch":"bots"}`, base64.StdEncoding.EncodeToString([]byte("* @reviewer[bot]\n"))))
-	if r := h.f.do(http.MethodGet, errors+"?ref=bots", token, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "@reviewer[bot], an App's bot, as an owner") {
-		t.Errorf("a bot: %d %s", r.status, r.body)
-	}
 	// On the Free plan a private repository's file asks nobody.
 	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":976562499,"private_repos":10000,"seats":10}}`)
 	if r := h.f.do(http.MethodGet, errors, token, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "a file that has no effect") {
@@ -412,5 +409,117 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	h.put(world.Alice, "free", "free.go")
 	if p := h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Free","head":"free","base":"main"}`); len(logins(p["requested_reviewers"])) != 0 {
 		t.Errorf("on Free: asks %v", p["requested_reviewers"])
+	}
+}
+
+// TestOwnersOfAMovedFile is a CODEOWNERS file on a repository whose files move
+// about: a renamed file asks the owner of its old name, a line with an App's bot
+// on it is an error and counts for nothing, and someone who has reviewed isn't
+// asked when a push touches a file of theirs, over both APIs. Offline and
+// believed, from what GitHub shows of others' pull requests:
+// https://github.com/apache/airflow/pull/60994
+// https://github.com/orgs/community/discussions/23064
+// https://github.com/apache/airflow/pull/75387
+func TestOwnersOfAMovedFile(t *testing.T) {
+	t.Parallel()
+	h := newPullHooks(t, world.ReviewerHookURL)
+	reader := lifecycleClient{t: t, srv: h.f.srv, token: world.Token(world.Alice)}
+	write := func(branch, path, content string) {
+		t.Helper()
+		h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/"+path, fmt.Sprintf(`{"message":"Write","content":%q,"branch":%q}`,
+			base64.StdEncoding.EncodeToString([]byte(content)), branch))
+	}
+	open := func(head string) {
+		t.Helper()
+		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", fmt.Sprintf(`{"title":"Owned","head":%q,"base":"main"}`, head))
+	}
+	const prose = "One.\nTwo.\nThree.\n"
+	write("main", "CODEOWNERS", "/old/ @"+world.Owner+"\n*.go @bob\n*.go @"+world.Owner+" @reviewer[bot]\n")
+	write("main", "old/notes.txt", prose)
+	found := list(h.rest(world.Alice, http.MethodGet, ledgerAPI+"/codeowners/errors", "")["errors"])
+	if len(found) != 1 || found[0]["line"] != 3.0 || found[0]["kind"] != "Invalid owner" {
+		t.Errorf("errors %v", found)
+	}
+
+	h.branch("moved", "main")
+	sha := h.rest(world.Alice, http.MethodGet, ledgerAPI+"/contents/old/notes.txt", "")["sha"]
+	h.rest(world.Alice, http.MethodDelete, ledgerAPI+"/contents/old/notes.txt", fmt.Sprintf(`{"message":"Move","sha":%q,"branch":"moved"}`, sha))
+	write("moved", "new/notes.txt", prose)
+	open("moved")
+	files := reader.list(reader.do(http.MethodGet, ledgerAPI+"/pulls/2/files", ""))
+	if len(files) != 1 || files[0]["status"] != "renamed" || files[0]["previous_filename"] != "old/notes.txt" {
+		t.Fatalf("files %v", files)
+	}
+	owner, event := world.Owner+" as owner", "alice asks "+world.Owner
+	checkOwnersAsked(t, reader, world.RepoLedger, 2, []string{owner}, []string{event})
+
+	h.branch("go", "main")
+	h.put(world.Alice, "go", "run.go")
+	open("go")
+	checkOwnersAsked(t, reader, world.RepoLedger, 3, []string{"bob as owner"}, []string{"alice asks bob"})
+
+	h.branch("early", "main")
+	h.put(world.Alice, "early", "early.txt")
+	open("early")
+	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls/4/reviews", `{"event":"COMMENT","body":"Fine so far."}`)
+	h.put(world.Alice, "early", "early.go")
+	checkOwnersAsked(t, reader, world.RepoLedger, 4, nil, nil)
+	h.put(world.Alice, "early", "old/early.txt")
+	checkOwnersAsked(t, reader, world.RepoLedger, 4, []string{owner}, []string{event})
+}
+
+// TestAppWithoutMembersReadsATeamsRequest is an App that can't see teams on a
+// pull request whose CODEOWNERS asks one: GraphQL lists the request, and its
+// event, with a null reviewer and an error for each, and the rest of the answer;
+// REST lists no team, and refuses the events by name (W27). With Members: read
+// it sees the team everywhere. Offline and believed:
+// https://github.com/pingdotgg/t3code/issues/19549
+// https://github.com/lfreleng-actions/github-code-monkey-bot/issues/52
+func TestAppWithoutMembersReadsATeamsRequest(t *testing.T) {
+	t.Parallel()
+	h := newPullHooks(t, world.ReviewerHookURL)
+	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
+		base64.StdEncoding.EncodeToString([]byte("*.go @bob @acme/engineering\n"))))
+	h.branch("owned", "main")
+	h.put(world.Alice, "owned", "owned.go")
+	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Owned","head":"owned","base":"main"}`)
+
+	const (
+		who   = `requestedReviewer { ... on User { login } ... on Team { slug } }`
+		query = `{ repository(owner: "acme", name: "ledger") { pullRequest(number: 2) {
+			reviewRequests(first: 5) { totalCount nodes { asCodeOwner ` + who + ` } }
+			timelineItems(first: 5, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes { ... on ReviewRequestedEvent { ` + who + ` } } } } } }`
+		events   = ledgerAPI + "/issues/2/events"
+		bob      = `{"requestedReviewer":{"login":"bob"}}`
+		asksBob  = `{"asCodeOwner":true,"requestedReviewer":{"login":"bob"}}`
+		answered = `"reviewRequests":{"totalCount":2,"nodes":[` + asksBob + `,{"asCodeOwner":true,"requestedReviewer":%[1]s}]},"timelineItems":{"nodes":[` + bob + `,{"requestedReviewer":%[1]s}]}`
+	)
+	r := h.f.query(h.token, query)
+	if !strings.Contains(r.body, fmt.Sprintf(answered, "null")) {
+		t.Errorf("without Members: read: %s", r.body)
+	}
+	for _, field := range []string{"reviewRequests", "timelineItems"} {
+		if want := fmt.Sprintf(`"type":"FORBIDDEN","path":["repository","pullRequest",%q,"nodes",1,"requestedReviewer"]`, field); !strings.Contains(r.body, want) {
+			t.Errorf("no error with %s: %s", want, r.body)
+		}
+	}
+	if n := strings.Count(r.body, `"message":"Resource not accessible by integration"`); n != 2 {
+		t.Errorf("%d errors: %s", n, r.body)
+	}
+	app := lifecycleClient{t: t, srv: h.f.srv, token: h.token}
+	if u, ts := app.requested(ledgerAPI + "/pulls/2"); !slices.Equal(u, []string{"bob"}) || len(ts) != 0 {
+		t.Errorf("REST asks %v and %v", u, ts)
+	}
+	if r := app.do(http.MethodGet, events, ""); r.status != http.StatusNotImplemented {
+		t.Errorf("REST's events: %d %s", r.status, r.body)
+	}
+
+	covers(t, h.f, `"ledger"`, "members")
+	if r := h.f.query(h.token, query); strings.Contains(r.body, "errors") || !strings.Contains(r.body, fmt.Sprintf(answered, `{"slug":"engineering"}`)) {
+		t.Errorf("with it: %s", r.body)
+	}
+	if got := app.requestEvents(world.RepoLedger, 2); !slices.Equal(got, []string{"alice asks bob", "alice asks engineering"}) {
+		t.Errorf("with it, REST's events: %v", got)
 	}
 }

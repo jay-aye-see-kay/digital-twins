@@ -356,9 +356,9 @@ func TestTeamOwnsTheCode(t *testing.T) {
 }
 
 // TestTeamReviewsNotKnown: who a team's request can't be said to end for is
-// refused by name, over both APIs: the pull request's author, in the team, and a
-// member of one with review assignment on. Someone in two teams asked ends both
-// requests.
+// refused by name, over both APIs: the pull request's author, in the team.
+// Someone in two teams asked ends both requests, though review assignment was
+// turned on for one of them since.
 func TestTeamReviewsNotKnown(t *testing.T) {
 	t.Parallel()
 	eachThreadAPI(t, func(t *testing.T, f *fixture, _ apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API
@@ -376,20 +376,55 @@ func TestTeamReviewsNotKnown(t *testing.T) {
 		}
 		wantRefusal(t, f, api, kindUnsupported, "by the pull request's author, a member of the team", comments(author))
 
-		assigns := func(on bool) {
-			tell(t, f, fmt.Sprintf(`{"actor":"owen","type":"team_review_assignment_changed","payload":{"org":"acme","team":"engineering","enabled":%v}}`, on))
-		}
-		assigns(true)
-		wantRefusal(t, f, api, kindUnsupported, "which has review assignment on", comments(world.Bob))
-		assigns(false)
-
 		tell(t, f, `{"actor":"owen","type":"team_created","payload":{"org":"acme","name":"Pricing","privacy":"closed","repos":["acme/shop"]}}
 {"actor":"owen","type":"team_member_added","payload":{"org":"acme","team":"pricing","member":"bob","role":"member"}}
 {"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"pricing"}}`)
 		teamsAsked(t, f, world.RepoShop, 1, []string{world.Bob}, []string{"engineering", "pricing"})
+		tell(t, f, assignsReviews)
 		if a := comments(world.Bob)(); a.refused != "" {
 			t.Errorf("in both: %+v", a)
 		}
 		teamsAsked(t, f, world.RepoShop, 1, []string{}, []string{})
 	})
+}
+
+// assignsReviews turns the engineering team's review assignment on.
+const assignsReviews = `{"actor":"owen","type":"team_review_assignment_changed","payload":{"org":"acme","team":"engineering","enabled":true}}`
+
+// TestAskATeamThatAssigns: asking a team with review assignment on to review is
+// refused by name over both APIs, the first time and again, as GitHub asks some
+// of its members instead and who isn't known (P24). Offline, not a recording:
+// https://docs.github.com/en/organizations/organizing-members-into-teams/managing-code-review-settings-for-your-team
+func TestAskATeamThatAssigns(t *testing.T) {
+	t.Parallel()
+	f, _ := newMarkerWriters(t)
+	token := world.Token(world.Alice)
+	tell(t, f, askTeam)
+	c := lifecycleClient{t: t, srv: f.srv, token: token}
+	var data struct {
+		Organization struct{ Team struct{ ID string } }
+		Repository   struct{ PullRequest struct{ ID string } }
+	}
+	c.graphql(`{ organization(login: "acme") { team(slug: "engineering") { id } } repository(owner: "acme", name: "shop") { pullRequest(number: 1) { id } } }`, &data)
+	pull, team := data.Repository.PullRequest.ID, data.Organization.Team.ID
+	const asked = "/repos/acme/shop/pulls/1/requested_reviewers"
+	bob := c
+	bob.token = world.Token(world.Bob)
+	bob.object(bob.do(http.MethodPost, "/repos/acme/shop/pulls/1/reviews", `{"event":"COMMENT","body":"Hm."}`), http.StatusOK)
+	tell(t, f, assignsReviews)
+	seq := f.twin.Status().Seq
+	for name, r := range map[string]reply{
+		"REST":             c.do(http.MethodPost, asked, `{"team_reviewers":["engineering"]}`),
+		"REST, again":      c.do(http.MethodPost, asked+"/rerequest", `{"team_reviewers":["engineering"]}`),
+		"requestReviews":   f.query(token, fmt.Sprintf(`mutation { requestReviews(input: {pullRequestId: %q, teamIds: [%q], union: true}) { clientMutationId } }`, pull, team)),
+		"rerequestReviews": f.query(token, fmt.Sprintf(`mutation { rerequestReviews(input: {pullRequestId: %q, teamIds: [%q]}) { clientMutationId } }`, pull, team)),
+		"requestsByLogin":  f.query(token, fmt.Sprintf(`mutation { requestReviewsByLogin(input: {pullRequestId: %q, teamSlugs: ["acme/engineering"], union: true}) { clientMutationId } }`, pull)),
+	} {
+		if r.status != http.StatusNotImplemented && !strings.Contains(r.body, "NOT_IMPLEMENTED") || !strings.Contains(r.body, "a team with review assignment on") {
+			t.Errorf("%s: %d %s", name, r.status, r.body)
+		}
+	}
+	if now := f.twin.Status().Seq; now != seq {
+		t.Errorf("%d events appended", now-seq)
+	}
 }

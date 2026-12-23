@@ -156,3 +156,48 @@ type rerequestReviewsPayloadResolver struct {
 func (rerequestReviewsPayloadResolver) RequestedReviewersEdge(_ context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error) {
 	return payloadEdge("RerequestReviewsPayload.requestedReviewersEdge", obj.RequestedReviewersEdge)
 }
+
+// reviewerSeen serves the requestedReviewer of a request or its event. None is
+// a team that an App's installation can't see: null, with FORBIDDEN, as GitHub
+// answers one without Members: read (docs/domain-pull-requests.md#a-teams-request).
+func reviewerSeen(who model.RequestedReviewer) (model.RequestedReviewer, error) {
+	if who == nil {
+		return nil, integrationForbidden()
+	}
+	return who, nil
+}
+
+// ReviewRequest implements exec.ResolverRoot.
+func (r *Resolver) ReviewRequest() exec.ReviewRequestResolver { return reviewRequestResolver{} }
+
+type reviewRequestResolver struct{ UnimplementedReviewRequest }
+
+func (reviewRequestResolver) RequestedReviewer(_ context.Context, obj *model.ReviewRequest) (model.RequestedReviewer, error) {
+	return reviewerSeen(obj.RequestedReviewer)
+}
+
+// ReviewRequestedEvent implements exec.ResolverRoot.
+func (r *Resolver) ReviewRequestedEvent() exec.ReviewRequestedEventResolver {
+	return reviewRequestedEventResolver{}
+}
+
+type reviewRequestedEventResolver struct {
+	UnimplementedReviewRequestedEvent
+}
+
+func (reviewRequestedEventResolver) RequestedReviewer(_ context.Context, obj *model.ReviewRequestedEvent) (model.RequestedReviewer, error) {
+	return reviewerSeen(obj.RequestedReviewer)
+}
+
+// ReviewRequestRemovedEvent implements exec.ResolverRoot.
+func (r *Resolver) ReviewRequestRemovedEvent() exec.ReviewRequestRemovedEventResolver {
+	return reviewRequestRemovedEventResolver{}
+}
+
+type reviewRequestRemovedEventResolver struct {
+	UnimplementedReviewRequestRemovedEvent
+}
+
+func (reviewRequestRemovedEventResolver) RequestedReviewer(_ context.Context, obj *model.ReviewRequestRemovedEvent) (model.RequestedReviewer, error) {
+	return reviewerSeen(obj.RequestedReviewer)
+}

@@ -202,6 +202,20 @@ func (r *Reader) TeamExists(ctx context.Context, org, slug string) (bool, error)
 	return n > 0, nil
 }
 
+// TeamIDExists says whether there is a team with the ID, whoever asks: what tells
+// a team hidden from the viewer from one deleted since.
+func (r *Reader) TeamIDExists(ctx context.Context, id int64) (bool, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read team: %w", err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM teams WHERE id = ?`, id).Scan(&n); err != nil {
+		return false, fmt.Errorf("team exists: %w", err)
+	}
+	return n > 0, nil
+}
+
 // TeamQuery is one page of an organisation's teams, and its filters
 // (GraphQL's Organization.teams arguments).
 type TeamQuery struct {
