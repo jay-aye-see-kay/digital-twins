@@ -15,7 +15,6 @@ webhook-installation-*.repository an installation's own events are about no one 
 ?webhook-installation-*.requester who asked an owner to install the App: nobody asks in the twin, and samples leave it out then; installation_repositories require it, as null
 webhook-ping.organization an App's hook is no organisation's
 webhook-ping.repository an App's hook is no repository's
-webhook-ping.hook.deliveries_url the App's deliveries API isn't served until card 189
 webhook-ping.hook.last_response of a repository's or an organisation's hook
 webhook-ping.hook.ping_url of a repository's or an organisation's hook
 webhook-ping.hook.test_url of a repository's or an organisation's hook

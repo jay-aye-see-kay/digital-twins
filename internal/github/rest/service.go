@@ -32,6 +32,8 @@ type service struct {
 	pulls  *prproj.Reader
 	// writer appends a write operation's event (write.go).
 	writer Writer
+	// deliveries are what the Apps' webhooks were sent, nil without WithDeliveries.
+	deliveries Deliveries
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

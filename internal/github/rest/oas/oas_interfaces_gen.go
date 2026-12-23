@@ -53,8 +53,20 @@ type AppsGetRepoInstallationRes interface {
 	appsGetRepoInstallationRes()
 }
 
+type AppsGetWebhookDeliveryRes interface {
+	appsGetWebhookDeliveryRes()
+}
+
 type AppsListReposAccessibleToInstallationRes interface {
 	appsListReposAccessibleToInstallationRes()
+}
+
+type AppsListWebhookDeliveriesRes interface {
+	appsListWebhookDeliveriesRes()
+}
+
+type AppsRedeliverWebhookDeliveryRes interface {
+	appsRedeliverWebhookDeliveryRes()
 }
 
 type ChecksCreateSuiteRes interface {

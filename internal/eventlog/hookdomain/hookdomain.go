@@ -1,16 +1,19 @@
-// Package hookdomain is the event-log domain of webhook deliveries (card 183):
-// what an App answered when the twin called it. That a delivery is owed is
-// derived (internal/webhook), but the answer comes from outside, so it is a
-// cause, and is recorded here. Its events are the harness's, not GitHub's.
+// Package hookdomain is the event-log domain of webhook deliveries (cards 183
+// and 189): what an App answered when the twin called it, and an App asking for
+// a delivery again. That a delivery is owed is derived (internal/webhook), but
+// these come from outside, so they are causes, and are recorded here. The answer
+// is the harness's event, not GitHub's; the asking is the App's.
 //
 // The domain knows the log, not the deliveries, which need the projection and
-// a renderer: whether the delivery an attempt names exists is checked by the
-// webhook outbox, as the log is loaded.
+// a renderer: whether the delivery an event names exists, and whose it is, is
+// checked by the webhook outbox, as the log is loaded and before a redelivery is
+// appended.
 package hookdomain
 
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -129,6 +132,24 @@ func (DeliveryAttempted) Unstepped() {}
 // consumer will answer.
 func (DeliveryAttempted) Unscheduled() {}
 
+// TypeRedeliveryRequested is the type of RedeliveryRequested.
+const TypeRedeliveryRequested eventlog.Type = "webhook_redelivery_requested"
+
+// RedeliveryRequested is an App asking, with its JWT and so as its bot, for one
+// of its deliveries to be sent again (POST /app/hook/deliveries/{id}/attempts).
+// It makes a new delivery.
+type RedeliveryRequested struct {
+	// Delivery is the ID of the one to send again, itself a redelivery or not.
+	Delivery int64 `json:"delivery"`
+}
+
+// EventType implements eventlog.Payload.
+func (RedeliveryRequested) EventType() eventlog.Type { return TypeRedeliveryRequested }
+
+// Unscheduled implements eventlog.Unscheduled: whether a delivery can be sent
+// again depends on what has become of it by then, which the log can't say.
+func (RedeliveryRequested) Unscheduled() {}
+
 // Domain implements eventlog.Domain.
 type Domain struct {
 	// attempted holds the deliveries that have had their one attempt.
@@ -141,24 +162,42 @@ var _ eventlog.Domain = (*Domain)(nil)
 func New() *Domain { return &Domain{attempted: map[int64]bool{}} }
 
 // Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload { return []eventlog.Payload{DeliveryAttempted{}} }
+func (*Domain) Payloads() []eventlog.Payload {
+	return []eventlog.Payload{DeliveryAttempted{}, RedeliveryRequested{}}
+}
 
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
-	if ev.Actor != orgdomain.HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+	switch p := ev.Payload.(type) {
+	case DeliveryAttempted:
+		if ev.Actor != orgdomain.HarnessActor {
+			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+		}
+		if err := caused(p.Delivery, ev); err != nil {
+			return err
+		}
+		if d.attempted[p.Delivery] {
+			return fmt.Errorf("%w: webhook delivery %d has had its one attempt", eventlog.ErrExists, p.Delivery)
+		}
+		return p.validate()
+	case RedeliveryRequested:
+		if !strings.HasSuffix(ev.Actor, orgdomain.BotSuffix) {
+			return fmt.Errorf("%w: an App asks for its webhook deliveries again, as its bot, not %q", eventlog.ErrNotAllowed, ev.Actor)
+		}
+		if ev.Installation != 0 {
+			return fmt.Errorf("%w: an App asks for a webhook delivery again as itself, not through an installation", eventlog.ErrNotAllowed)
+		}
+		return caused(p.Delivery, ev)
 	}
-	p, ok := ev.Payload.(DeliveryAttempted)
-	if !ok {
-		return nil
+	return nil
+}
+
+// caused refuses a delivery that no event before ev can have caused.
+func caused(delivery int64, ev eventlog.Event) error {
+	if cause := delivery / ids.ChildrenPerSequence; cause < 1 || cause >= ev.Seq {
+		return fmt.Errorf("%w: no event before this one caused webhook delivery %d", eventlog.ErrReference, delivery)
 	}
-	if cause := p.Delivery / ids.ChildrenPerSequence; cause < 1 || cause >= ev.Seq {
-		return fmt.Errorf("%w: no event before this one caused webhook delivery %d", eventlog.ErrReference, p.Delivery)
-	}
-	if d.attempted[p.Delivery] {
-		return fmt.Errorf("%w: webhook delivery %d has had its one attempt", eventlog.ErrExists, p.Delivery)
-	}
-	return p.validate()
+	return nil
 }
 
 // Apply implements eventlog.Domain.

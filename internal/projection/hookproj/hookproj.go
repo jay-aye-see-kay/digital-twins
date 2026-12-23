@@ -1,7 +1,7 @@
 // Package hookproj is the projection module of hookdomain's events. It keeps
-// nothing: what an App answered is no part of GitHub's state, and the webhook
-// outbox (internal/webhook), which watches the log beside the projection, holds
-// it with the delivery. The module says so, as an event type must have one.
+// nothing: the webhook outbox (internal/webhook), which watches the log beside
+// the projection, holds the deliveries, with what an App answered to each and
+// asked for again. The module says so, as an event type must have one.
 package hookproj
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// Module is the projection module of webhook deliveries' attempts.
+// Module is the projection module of webhook deliveries' events.
 type Module struct{}
 
 var _ projection.Module = Module{}
@@ -25,7 +25,9 @@ func New() Module { return Module{} }
 func (Module) Name() string { return "hooks" }
 
 // Types implements projection.Module.
-func (Module) Types() []eventlog.Type { return []eventlog.Type{hookdomain.TypeDeliveryAttempted} }
+func (Module) Types() []eventlog.Type {
+	return []eventlog.Type{hookdomain.TypeDeliveryAttempted, hookdomain.TypeRedeliveryRequested}
+}
 
 // Schema implements projection.Module: none.
 func (Module) Schema() []string { return nil }

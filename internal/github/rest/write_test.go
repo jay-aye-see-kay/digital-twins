@@ -161,7 +161,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 				r = f.send(op.method, "token:"+tok, params.Replace(op.path), body)
 				wantStatus(t, r, http.StatusNoContent, "")
 				return
-			case accessTokenOp, updateWebhookConfigOp:
+			case accessTokenOp, updateWebhookConfigOp, redeliverOp:
 				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
 				wantStatus(t, r, http.StatusUnauthorized, "A JSON web token could not be decoded")
 				return

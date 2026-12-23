@@ -114,3 +114,30 @@ func TestAResponseIsSavedExactly(t *testing.T) {
 		}
 	}
 }
+
+// TestWhoMayAskForARedelivery: an App's bot, as itself, now, of a delivery an
+// earlier event may have caused. Whether there is one is the webhook outbox's to
+// say (internal/twin).
+func TestWhoMayAskForARedelivery(t *testing.T) {
+	t.Parallel()
+	ask := func(at, actor, more string, delivery int64) string {
+		return fmt.Sprintf(`{"at":"2026-01-01T00:%sZ","actor":%q%s,"type":"webhook_redelivery_requested","payload":{"delivery":%d}}`+"\n", at, actor, more, delivery)
+	}
+	for name, tc := range map[string]struct {
+		line  string
+		class error
+		want  string
+	}{
+		"by a bot":                {line: ask("00:05", "bot[bot]", "", 1001)},
+		"by a user":               {ask("00:05", "alice", "", 1001), eventlog.ErrNotAllowed, `as its bot, not "alice"`},
+		"by the harness":          {ask("00:05", "twin", "", 1001), eventlog.ErrNotAllowed, `as its bot, not "twin"`},
+		"through an installation": {ask("00:05", "bot[bot]", `,"installation":1`, 1001), eventlog.ErrNotAllowed, "not through an installation"},
+		"of a later one":          {ask("00:05", "bot[bot]", "", 2001), eventlog.ErrReference, "webhook delivery 2001"},
+		"of nothing":              {ask("00:05", "bot[bot]", "", -1), eventlog.ErrReference, "webhook delivery -1"},
+		"in the future":           {ask("02:00", "bot[bot]", "", 1001), eventlog.ErrInvalid, "can't be scheduled"},
+	} {
+		if _, err := load(t, tc.line); !errors.Is(err, tc.class) || err != nil && !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}

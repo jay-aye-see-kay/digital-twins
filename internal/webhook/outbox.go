@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Outbox holds every delivery the log has caused. It watches the log through
@@ -68,8 +69,11 @@ func (o *Outbox) Before() eventlog.Observer { return observer(o.before) }
 func (o *Outbox) After() eventlog.Observer { return observer(o.after) }
 
 func (o *Outbox) before(ev eventlog.Event) error {
-	if p, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok {
+	switch p := ev.Payload.(type) {
+	case hookdomain.DeliveryAttempted:
 		return o.attempted(ev, p)
+	case hookdomain.RedeliveryRequested:
+		return o.redeliver(ev, p)
 	}
 	if !o.hooked {
 		if p, ok := ev.Payload.(orgdomain.AppRegistered); !ok || p.Webhook == nil {
@@ -150,11 +154,15 @@ func (o *Outbox) number(t *Tick) ([]Delivery, error) {
 	return out, nil
 }
 
+func hookConfig(h orgproj.AppWebhook) HookConfig {
+	return HookConfig{ID: h.ID, URL: h.URL, ContentType: string(h.ContentType), InsecureSSL: h.InsecureSSL}
+}
+
 func (o *Outbox) delivery(id int64, guid string, d draft) Delivery {
 	p := d.payload
 	out := Delivery{
 		ID: id, GUID: guid, Seq: p.Seq, App: p.App.AppID, AppSlug: p.App.Slug, Repo: p.Repo, Event: p.Event, Action: p.Action,
-		Hook: HookConfig{ID: p.App.Hook.ID, URL: p.App.Hook.URL, ContentType: string(p.App.Hook.ContentType), InsecureSSL: p.App.Hook.InsecureSSL},
+		Hook: hookConfig(p.App.Hook),
 		Due:  p.At, State: Owed, Reason: d.withheld,
 	}
 	if p.Installation != nil {

@@ -111,10 +111,11 @@ func repoSafe() []string { return slices.Concat(orgSafe(), teamSafe(), prSafe(),
 
 // faultSafe are the harness's event types that change how the twin answers
 // but nothing GitHub stores: the fault domain's rules (card 021) and the
-// consistency settings (card 023), which delay only pull request fields; and an
-// App's answer to a webhook delivery (card 183), which changes no field.
+// consistency settings (card 023), which delay only pull request fields; and
+// those of webhook deliveries, an App's answer to one (card 183) and its asking
+// for one again (card 189), which change no field.
 func faultSafe() []string {
-	return []string{"fault_scripted", "faults_cleared", "consistency_set", "webhook_delivery_attempted"}
+	return []string{"fault_scripted", "faults_cleared", "consistency_set", "webhook_delivery_attempted", "webhook_redelivery_requested"}
 }
 
 // prSafe are the pull request domain's event types, reviewed for both groups.

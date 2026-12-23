@@ -242,6 +242,16 @@ type Handler interface {
 	//
 	// GET /app/hook/config
 	AppsGetWebhookConfigForApp(ctx context.Context) (*WebhookConfig, error)
+	// AppsGetWebhookDelivery implements apps/get-webhook-delivery operation.
+	//
+	// Returns a delivery for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/deliveries/{delivery_id}
+	AppsGetWebhookDelivery(ctx context.Context, params AppsGetWebhookDeliveryParams) (AppsGetWebhookDeliveryRes, error)
 	// AppsListInstallations implements apps/list-installations operation.
 	//
 	// The permissions the installation has are included under the `permissions` key.
@@ -258,6 +268,26 @@ type Handler interface {
 	//
 	// GET /installation/repositories
 	AppsListReposAccessibleToInstallation(ctx context.Context, params AppsListReposAccessibleToInstallationParams) (AppsListReposAccessibleToInstallationRes, error)
+	// AppsListWebhookDeliveries implements apps/list-webhook-deliveries operation.
+	//
+	// Returns a list of webhook deliveries for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// GET /app/hook/deliveries
+	AppsListWebhookDeliveries(ctx context.Context, params AppsListWebhookDeliveriesParams) (AppsListWebhookDeliveriesRes, error)
+	// AppsRedeliverWebhookDelivery implements apps/redeliver-webhook-delivery operation.
+	//
+	// Redeliver a delivery for the webhook configured for a GitHub App.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// POST /app/hook/deliveries/{delivery_id}/attempts
+	AppsRedeliverWebhookDelivery(ctx context.Context, params AppsRedeliverWebhookDeliveryParams) (AppsRedeliverWebhookDeliveryRes, error)
 	// AppsRevokeInstallationAccessToken implements apps/revoke-installation-access-token operation.
 	//
 	// Revokes the installation token you're using to authenticate as an installation and access this

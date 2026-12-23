@@ -426,6 +426,9 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 			break
 		}
 	}
+	if i, err := t.redeliverable(drafts...); err != nil {
+		return nil, lines[i], err
+	}
 	appended, idx, err := t.log.AppendBatch(drafts)
 	if err != nil {
 		if idx >= 0 {
