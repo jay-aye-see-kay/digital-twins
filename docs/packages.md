@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store is built. The rest is a design (card 198), which cards 201 to 220 in `tasks/` build.
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store and the [container part of the model](#as-built) are built. The rest is a design (card 198), which cards 202 to 220 in `tasks/` build.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -38,9 +38,23 @@ flowchart LR
 
 Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring case.
 
-**Linking.** A container's `org.opencontainers.image.source` label [connect] and npm's `repository` field [npm] link a package as it is first published. The label is in the image's config blob, and an index has annotations instead [container]. Unlinking and linking later are done in settings, which no API has. A label that names no repository links nothing (twin); one that names another owner's, or one the publisher can't write to, is [K1](#open-questions).
+**Linking.** A container's `org.opencontainers.image.source` label [connect] and npm's `repository` field [npm] link a package as it is first published. The label is in the image's config blob, and an index has annotations instead [container]; so does what isn't an image, such as a chart (believed). A multi-platform image's index is pushed after its platforms, so the label counts until a package has been linked once: the first publish that names a repository there is links it, and none does after that, unlinked or not (believed). Unlinking and linking later are done in settings, which no API has. A label is a repository's address on `github.com`. One that names no repository there is links nothing (twin); one that names another owner's, or one the publisher can't write to, is [K1](#open-questions).
 
-**What REST shows.** A `container` version's `name` is its digest and `metadata.container.tags` its tags; an `npm` version's `name` is its version and `metadata` has the type alone [spec]. Nothing shows a dist-tag, a size or a download count. `updated_at` moves with a publish or a tag (believed). `package.visibility` has only `private` and `public` in the schema: [K2](#open-questions).
+**What REST shows.** A `container` version's `name` is its digest and `metadata.container.tags` its tags; an `npm` version's `name` is its version and `metadata` has the type alone [spec]. Nothing shows a dist-tag, a size or a download count. `updated_at` moves with a publish or a tag, the package's and the version's; the version a tag leaves keeps its own, and a link moves nothing (believed). Labels and annotations give a version its `description` and `license` (believed), as sent. `package.visibility` has only `private` and `public` in the schema: [K2](#open-questions).
+
+### As built
+
+`pkgdomain` checks and `pkgproj` projects what [events](#events) say of containers. Both read a manifest and its config through `pkgdomain.Read`.
+
+| Table | Holds |
+| --- | --- |
+| `packages` | Owner, type, name, visibility (`private` so far), linked repository and whether it was ever linked, first publisher. A deleted repository is let go |
+| `package_versions` | Name (the digest), description, licence, publisher. The package's and the first version's ID are both the first push's sequence |
+| `package_tags` | The version each tag is on, and the event that put it there |
+| `container_manifests` | A version's media type and size. Its bytes are in the blob store, by its name |
+| `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
+
+`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags` and `Blob`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can is one SQL condition, `readable`, and who may write is `pkgdomain`'s `writable`: so far both are the owner, the user or an organisation's owners, as [who may do what](#who-may-do-what) is card 203's.
 
 ### Deleting and restoring
 
@@ -87,15 +101,16 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 
 | Event | Payload | Caused by |
 | --- | --- | --- |
-| `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}` | `PUT /v2/…/manifests/…` |
+| `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}`. `blobs` are an image's config and layers, each once, in the manifest's order | `PUT /v2/…/manifests/…` |
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
 | `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, `version` | the dist-tags endpoints |
 | `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`, `version` | REST |
-| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package, and what changed | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
+| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed (`repo`) | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
 | `org_package_settings_changed` | visibilities members may publish; whether new packages inherit | an organisation's settings, likewise |
 | `package_downloads_recorded` | `package`, `version`, `downloads` | the harness |
 
-- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load.
+- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
+- **What a manifest may be**: an OCI or Docker schema 2 image manifest or index, with the members of its type and the `mediaType` it was pushed as (OCI's may leave it out). A manifest or an image's config over 4 MiB is refused by name, as the twin reads them whole (twin). A refusal wraps `pkgdomain.ErrManifest` (malformed), `ErrManifestUnknown` or `blob.ErrMissing` (something it names isn't there), or `ErrDeclined` (the twin's own "not implemented").
 - **The projection derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick. That is still a function of the log, as the digest fixes the bytes.
 - **Publishing the same manifest again** under a tag that has it is recorded, as GitHub is asked again; it makes no version. Whether it moves `updated_at` is [K6](#open-questions).
 - **Uploads, mounts and registry tokens are transport state**, in memory and gone with the process. So a layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository until the twin stops, as a client expects between its uploads and its `PUT`.
@@ -109,7 +124,7 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 | To | Use |
 | --- | --- |
 | name a blob in an event | a `blob.Ref` (`digest`, `size`, `data`), from `Store.Ref(digest)`, which fills `data` when it is inline, or `blob.NewRef(bytes)`. The payload has a `Blobs() []blob.Ref` method (`blob.Namer`) |
-| ask in a domain's `Check` whether it is there | `blob.Checker`'s `Check(ref)`. `domains.With(checker)` hands it to the domains: the twin gives its store, and `domains.All` one that has inline blobs only |
+| ask in a domain's `Check` whether it is there | `blob.Source`'s `Check(ref)`, and its `Bytes(ref)` for a document an event's meaning is in. `domains.With(source)` hands it to the domains, as `pkgproj.New(source)` does to the projection: the twin gives its store, and `domains.All` one that has inline blobs only |
 | read one | `Store.Open`, `Store.Stat`. The twin stores an event's inline blobs before the projection sees it, so every blob a recorded event names is there |
 | write one | `Store.Put` for a stream whose digest is known; `Store.Upload` for one that comes in pieces, or whose digest comes last |
 
@@ -119,7 +134,7 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 | --- | --- |
 | **Where** | `-blob-dir` (`GITHUB_TWIN_BLOB_DIR`): by default a temporary directory removed on exit, as [`-git-dir`](server.md#running-it) |
 | **Inline** | A blob of **64 KiB or less is in its event**, as base64 `data`, and a larger one never is (twin). The twin does it as it appends, so a world of small packages stays one file, whoever pushed them. 64 KiB holds the configs, manifests and tarballs a test makes, at under 90 KB a line. A small blob without its data, or a large one with it, is refused, so a log has one form |
-| **Missing at load** | Fails, on the line, with every missing digest of the log listed. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422). To be built with the first event that names a blob |
+| **Missing at load** | Fails, on the line, with every missing digest of the log listed: the domain says what an event lacks (`eventlog.Completer`), and `Load` asks it of the lines it hasn't reached too. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422), naming the first digest that is missing |
 | **Streaming** | In and out through a fixed buffer, hashed on the way in, with the twin **unlocked** |
 | **Deleting** | Nothing in the twin deletes a blob. A replay needs a deleted version's, a restore too. The directory is the harness's to remove |
 | **Abandoned uploads** | In `<dir>/uploads/<process>/`: removed by a cancel and on exit. A crash leaves them, and no twin reads them |

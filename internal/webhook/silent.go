@@ -6,6 +6,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -91,6 +92,9 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeUserBlocked,
 			orgdomain.TypeUserUnblocked,
 		}},
+		{outside + "`registry_package`", []eventlog.Type{
+			pkgdomain.TypeContainerManifestPushed,
+		}},
 		{"a pending review is seen by its author alone; its comments are announced when it is submitted", []eventlog.Type{
 			prdomain.TypeReviewStarted,
 			prdomain.TypeReviewDeleted,
@@ -144,6 +148,8 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeUserProfileChanged,
 			orgdomain.TypeUserStatusChanged,
 			orgdomain.TypeUserTwoFactorSet,
+			pkgdomain.TypePackageLinked,
+			pkgdomain.TypePackageUnlinked,
 		}},
 		{"the harness's own, nothing on GitHub", []eventlog.Type{
 			faultdomain.TypeFaultScripted,

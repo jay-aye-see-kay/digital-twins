@@ -3,7 +3,7 @@
 //
 // An event names a blob with a Ref. One of InlineMax or less carries its bytes
 // there, and a larger one is in a Store alone: a directory of files named by
-// their digests, beside the log. A domain's Check asks a Checker whether what an
+// their digests, beside the log. A domain's Check asks a Source whether what an
 // event names is there, and a payload that names blobs says which (Namer).
 //
 // A Store is safe for concurrent use and needs none of the twin's lock. Stream
@@ -70,31 +70,47 @@ type Namer interface {
 	Blobs() []Ref
 }
 
-// Checker is how a domain asks whether a blob an event names is there: *Store,
-// or InlineOnly.
-type Checker interface {
+// Source is how a domain, and its projection, reach the blobs an event names:
+// *Store, or InlineOnly.
+type Source interface {
 	// Check fails unless the ref is well formed and its bytes are there: an
 	// inline blob's in the ref, which are hashed, and a larger one's in the
 	// store, of which only the size is compared. The error is ErrDigest,
 	// ErrInline, ErrMismatch, ErrMissing or ErrStore.
 	Check(r Ref) error
+	// Bytes are the whole of a blob that passed Check, for one an event's
+	// meaning is in: a manifest, or a config. It holds them in memory, so look at
+	// the ref's size first.
+	Bytes(r Ref) ([]byte, error)
 }
 
-// InlineOnly is a Checker with no store, so no blob over InlineMax is there.
+// InlineOnly is a Source with no store, so no blob over InlineMax is there.
 type InlineOnly struct{}
 
-// Check implements Checker.
+// Check implements Source.
 func (InlineOnly) Check(r Ref) error {
 	if err := r.checkForm(); err != nil || r.Inline() {
 		return err
 	}
+	return noStore(r)
+}
+
+// Bytes implements Source.
+func (InlineOnly) Bytes(r Ref) ([]byte, error) {
+	if r.Inline() {
+		return r.Data, nil
+	}
+	return nil, noStore(r)
+}
+
+func noStore(r Ref) error {
 	return fmt.Errorf("%w: %s (%d bytes) is too large for its event, and there is no blob store", ErrMissing, r.Digest, r.Size)
 }
 
 // checkForm is what can be checked of a ref without a store: everything, if it
 // is inline.
 func (r Ref) checkForm() error {
-	if err := checkDigest(r.Digest); err != nil {
+	if err := CheckDigest(r.Digest); err != nil {
 		return err
 	}
 	switch {
@@ -116,9 +132,9 @@ func (r Ref) checkForm() error {
 	return nil
 }
 
-// checkDigest accepts lowercase sha256 digests, which also makes one safe as a
-// file's name.
-func checkDigest(d digest.Digest) error {
+// CheckDigest accepts lowercase sha256 digests, which also makes one safe as a
+// file's name. The error is ErrDigest.
+func CheckDigest(d digest.Digest) error {
 	if err := d.Validate(); err != nil {
 		return fmt.Errorf("%w: %q: %w", ErrDigest, d, err)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -21,18 +22,18 @@ import (
 // of its schedule.
 func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 
-// With is All for a log beside a blob store, which is the twin's. The domains ask
-// it whether the blobs an event names are there. None names any yet: the package
-// domain (card 201) is the first.
+// With is All for a log beside a blob store, which is the twin's. The package
+// domain (card 201) asks it whether the blobs an event names are there, and
+// reads manifests from it.
 //
 // The pull request domain asks the organisation domain who may do what, so it
 // is built on the same instance the log feeds. The fault domain (card 021) is
 // the harness's scripted faults, and the consistency domain (card 023) its
 // consistency settings; both depend on nothing. The hook domain (card 183) is
 // what Apps answered to their webhook deliveries.
-func With(_ blob.Checker) eventlog.Factory {
+func With(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
-		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(), hookdomain.New()}
+		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(), hookdomain.New(), pkgdomain.New(org, blobs)}
 	}
 }

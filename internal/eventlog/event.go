@@ -170,3 +170,13 @@ type Domain interface {
 	// Apply records an event that passed Check. It cannot fail.
 	Apply(ev Event)
 }
+
+// Completer is a Domain whose events name things kept beside the log (an
+// image's layers), so that a log can come without them. Load asks it, once an
+// event is refused, for everything the log lacks: whoever moves a world wants the
+// list, not its first line.
+type Completer interface {
+	Domain
+	// Missing names what p names that isn't there.
+	Missing(p Payload) []string
+}

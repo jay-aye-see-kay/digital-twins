@@ -263,6 +263,30 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestBytes(t *testing.T) {
+	t.Parallel()
+	s, _ := newStore(t)
+	small, over := []byte("hello"), bytes.Repeat([]byte("b"), blob.InlineMax+1)
+	large := blob.NewRef(over)
+	if _, err := s.Bytes(large); !errors.Is(err, blob.ErrMissing) {
+		t.Errorf("before it is stored: %v", err)
+	}
+	if err := s.Put(large.Digest, large.Size, bytes.NewReader(over)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Bytes(large); err != nil || !bytes.Equal(got, over) {
+		t.Errorf("%d bytes of a stored blob, %v", len(got), err)
+	}
+	if _, err := (blob.InlineOnly{}).Bytes(large); !errors.Is(err, blob.ErrMissing) {
+		t.Errorf("with no store: %v", err)
+	}
+	for _, src := range []blob.Source{s, blob.InlineOnly{}} {
+		if got, err := src.Bytes(blob.NewRef(small)); err != nil || !bytes.Equal(got, small) {
+			t.Errorf("%T: inline %q, %v", src, got, err)
+		}
+	}
+}
+
 // A ref from the store is the one made from the bytes, and reads back from an
 // event as it was.
 func TestRef(t *testing.T) {

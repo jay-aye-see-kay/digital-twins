@@ -9,6 +9,7 @@ import (
 	"io"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -63,6 +64,9 @@ func (l *Log) Save(w io.Writer) error {
 // seed whose future events can't be admitted fails here, on the line of the
 // first one that can't. Without a clock nothing is scheduled.
 //
+// If the refused event names something kept beside the log that isn't there, the
+// error lists all such things of the whole file (Completer).
+//
 // On error no log is returned, so a half-loaded log can't be used. The
 // factory builds the log's domains, and may be called again for the dry run.
 //
@@ -99,7 +103,7 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		}
 		scheduled, aerr := l.admitOrSchedule(ev, now, hasClock)
 		if aerr != nil {
-			return nil, fmt.Errorf("line %d: %w", line, aerr)
+			return nil, fmt.Errorf("line %d: %w", line, l.listMissing(aerr, append([]Event{ev}, l.decodeRest(br)...)))
 		}
 		if scheduled {
 			pendingLines = append(pendingLines, line)
@@ -110,10 +114,49 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 	}
 	if len(l.scheduled) > 0 {
 		if i, err := l.dryRun(l.scheduled); err != nil {
-			return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, err)
+			if i < 0 {
+				return nil, err
+			}
+			return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
 		}
 	}
 	return l, nil
+}
+
+// decodeRest is the events of the lines not read yet, without those that can't
+// be decoded: Load has an error to report already.
+func (l *Log) decodeRest(br *bufio.Reader) []Event {
+	var out []Event
+	for {
+		raw, err := br.ReadBytes('\n')
+		if ev, derr := l.decode(raw); derr == nil {
+			out = append(out, ev)
+		}
+		if err != nil {
+			return out
+		}
+	}
+}
+
+// listMissing adds to why an event was refused what it and the events after it
+// name and isn't there, each once, if the refused event, the first, lacks any.
+func (l *Log) listMissing(cause error, events []Event) error {
+	var all []string
+	seen := map[string]bool{}
+	for _, ev := range events {
+		if c, ok := l.types[ev.Type()].domain.(Completer); ok {
+			for _, m := range c.Missing(ev.Payload) {
+				if !seen[m] {
+					seen[m] = true
+					all = append(all, m)
+				}
+			}
+		}
+		if len(all) == 0 {
+			return cause
+		}
+	}
+	return fmt.Errorf("%w. The whole log lacks %d: %s", cause, len(all), strings.Join(all, ", "))
 }
 
 // admitOrSchedule is Load's path for one decoded event. It reports whether the

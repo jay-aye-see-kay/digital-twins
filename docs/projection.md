@@ -63,6 +63,10 @@ Search has no index: `Reader.SearchableRepos` reads every repository the viewer 
 
 The pull request module (`prproj`, [pull request events](pull-request-events.md)) runs beside the organisation module: tables for pull requests, comments, reviews, threads, reactions, labels, milestones and the commits they are made of; one apply function per event type; and the systems `initial_commits`, `pull_git`, `threads`, `counts` and `updated_at`. Reads go through `prproj.Reader` (`read*.go`), shared by GraphQL and REST: it resolves the viewer, checks the repository through `orgproj.Reader` once per read (a hidden pull request, and anything on it, is `ErrNotFound`, as a missing one), and computes what is derived at read time (`authorAssociation`, a review comment's place in the current diff, which commit email maps to an account). Keyed lists page with `projection.Paginate`, which takes an optional second sort key (`Spec.Key2`, for reviews' `[submittedAt, createdAt, id]`); files, commits, labels, assignees and parents page by position with `projection.PaginatePositions`, as GitHub does ([GraphQL pull requests](graphql-pull-requests.md#connections)).
 
+## Packages
+
+The package module (`pkgproj`) holds the [packages, versions and tags](packages.md#as-built). Its applies read manifests and configs from the blob store, so it is made with one (`pkgproj.New`): a rebuild needs the log's blobs, which a digest fixes, to be there.
+
 ## Consistency
 
 The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay, and the [webhook outbox](webhooks.md) just after it.

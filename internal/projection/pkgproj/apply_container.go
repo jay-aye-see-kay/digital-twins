@@ -1,0 +1,119 @@
+package pkgproj
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// containerFeature is the packages, and what is pushed to the container registry.
+func containerFeature(blobs blob.Source) projection.Feature[rule] {
+	return projection.Feature[rule]{
+		Name:   "containers",
+		Tables: slices.Concat(packageTables(), containerTables()),
+		Handlers: map[eventlog.Type]projection.Handler{
+			pkgdomain.TypeContainerManifestPushed: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
+				return applyManifestPushed(ctx, tx, ev, p, blobs)
+			}),
+		},
+		Bumps: map[eventlog.Type]rule{
+			pkgdomain.TypeContainerManifestPushed: {
+				BumpRule: projection.BumpRule{
+					Bumps:  "the package and the version, if the version or its tag is new; nothing if it was pushed as it is (K6)",
+					Status: projection.Believed, Source: "docs/packages.md, What REST shows",
+				},
+				bump: bumpPublished,
+			},
+		},
+	}
+}
+
+func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed, blobs blob.Source) error {
+	contents, err := pkgdomain.Read(p, blobs)
+	if err != nil {
+		return fmt.Errorf("read the manifest: %w", err)
+	}
+	n, err := parseName(pkgdomain.Container, p.Package)
+	if err != nil {
+		return err
+	}
+	id := packageArgs(n)
+	publisher := orgdomain.Fold(ev.Actor)
+	if _, err := exec(ctx, tx, `INSERT INTO packages (id, owner_id, type, name, publisher_id, created_at, updated_at)
+		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, (SELECT id FROM actors WHERE login_key = ?), ?, ?)
+		ON CONFLICT (owner_id, type, name) DO NOTHING`,
+		ev.Seq, id[0], id[1], id[2], publisher, ts(ev), ts(ev)); err != nil {
+		return err
+	}
+	digest := p.Manifest.Digest.String()
+	created, err := exec(ctx, tx, `INSERT INTO package_versions (id, package_id, name, description, license, publisher_id, created_at, updated_at)
+		VALUES (?, `+packageIDOf+`, ?, NULLIF(?, ''), NULLIF(?, ''), (SELECT id FROM actors WHERE login_key = ?), ?, ?)
+		ON CONFLICT (package_id, name) DO NOTHING`,
+		slices.Concat([]any{ev.Seq}, id, []any{digest, contents.Labels[v1.AnnotationDescription], contents.Labels[v1.AnnotationLicenses], publisher, ts(ev), ts(ev)})...)
+	if err != nil {
+		return err
+	}
+	if created == 1 {
+		if err := insertManifest(ctx, tx, ev.Seq, p, contents); err != nil {
+			return err
+		}
+	}
+	if p.Tag != "" {
+		if _, err := exec(ctx, tx, `INSERT INTO package_tags (package_id, name, version_id, set_by)
+			SELECT package_id, ?, id, ? FROM package_versions WHERE package_id = `+packageIDOf+` AND name = ?
+			ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id, set_by = excluded.set_by
+				WHERE version_id != excluded.version_id`,
+			slices.Concat([]any{p.Tag, ev.Seq}, id, []any{digest})...); err != nil {
+			return err
+		}
+	}
+	// The domain has refused a repository the label may not link to.
+	if source, ok := contents.SourceRepo(); ok {
+		repo := orgdomain.Fold(source)
+		if _, err := exec(ctx, tx, `UPDATE packages SET linked = 1, repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
+			WHERE id = `+packageIDOf+` AND linked = 0 AND EXISTS (SELECT 1 FROM repos WHERE full_name_key = ?)`,
+			slices.Concat([]any{repo}, id, []any{repo})...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
+	if _, err := exec(ctx, tx, `INSERT INTO container_manifests (version_id, media_type, size) VALUES (?, ?, ?)`,
+		version, p.MediaType, p.Manifest.Size); err != nil {
+		return err
+	}
+	kind := "blob"
+	if contents.Index {
+		kind = "manifest"
+	}
+	for i, d := range contents.Names {
+		if _, err := exec(ctx, tx, `INSERT INTO container_names (version_id, position, kind, digest, media_type, size) VALUES (?, ?, ?, ?, ?, ?)`,
+			version, i, kind, d.Digest.String(), d.MediaType, d.Size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bumpPublished moves the version an event made or tagged, and its package. The
+// version a tag leaves keeps its time (believed).
+func bumpPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	const touched = `(SELECT id FROM package_versions WHERE id = ? UNION SELECT version_id FROM package_tags WHERE set_by = ?)`
+	if _, err := exec(ctx, tx, `UPDATE package_versions SET updated_at = ? WHERE id IN `+touched, ts(ev), ev.Seq, ev.Seq); err != nil {
+		return err
+	}
+	_, err := exec(ctx, tx, `UPDATE packages SET updated_at = ?
+		WHERE id IN (SELECT package_id FROM package_versions WHERE id IN `+touched+`)`, ts(ev), ev.Seq, ev.Seq)
+	return err
+}

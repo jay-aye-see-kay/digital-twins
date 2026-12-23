@@ -37,7 +37,7 @@ import (
 // GraphQL's pins and sponsors constants (card 083, graphql's
 // resolver_account.go) hold too.
 func accountSafe() []string {
-	return slices.Concat(orgSafe(), teamSafe(), prSafe(), faultSafe())
+	return slices.Concat(orgSafe(), teamSafe(), prSafe(), packageSafe(), faultSafe())
 }
 
 // teamSafe are the team events (cards 070 and 077), reviewed for both groups: a team
@@ -107,7 +107,16 @@ func orgSafe() []string {
 // a LICENSE file, which the twin does not do, and no lab repository has one
 // (card 066). custom_properties is empty: no event defines a custom property
 // (later milestones).
-func repoSafe() []string { return slices.Concat(orgSafe(), teamSafe(), prSafe(), faultSafe()) }
+func repoSafe() []string {
+	return slices.Concat(orgSafe(), teamSafe(), prSafe(), packageSafe(), faultSafe())
+}
+
+// packageSafe are the package domain's events (card 201), reviewed for both
+// groups: a package is no account's or repository's field, and its link to a
+// repository is the package's.
+func packageSafe() []string {
+	return []string{"container_manifest_pushed", "package_linked", "package_unlinked"}
+}
 
 // faultSafe are the harness's event types that change how the twin answers
 // but nothing GitHub stores: the fault domain's rules (card 021) and the
