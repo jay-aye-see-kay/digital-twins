@@ -162,7 +162,7 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 ## Not yet
 
-- GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/backlog/graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
+- GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/ready/244-graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
 - The API's connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.
