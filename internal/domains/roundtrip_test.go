@@ -26,6 +26,8 @@ func emptyIsAbsent() []string {
 		"orgdomain.TeamCreated.Repos",
 		"orgdomain.TeamReviewAssignmentChanged.Excluded",
 		"pkgdomain.ContainerManifestPushed.Layers",
+		"pkgdomain.NPMVersionPublished.Manifest",
+		"pkgdomain.NPMVersionPublished.Tags",
 		"prdomain.ActorList.Apps",
 		"prdomain.ActorList.Teams",
 		"prdomain.ActorList.Users",

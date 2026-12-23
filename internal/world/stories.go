@@ -77,7 +77,7 @@ func Stories() []Story {
 		{StoryAppWriters, RepoShop, "Four Apps that differ in one grant or only in who they are, a person's pull request for them to work on, and repositories out of their reach", tellAppWriters},
 		{StoryAppReviewer, RepoLedger, "An App with a webhook, subscribed to every event it may have, and a private repository with an open pull request for it to review", tellAppReviewer},
 		{StoryCodeOwners, RepoCheckout, "A CODEOWNERS file naming a team, users and nobody, main asking for a code owner's review, and a pull request in each state that makes", tellCodeOwners},
-		{StoryPackages, RepoDepot, "Container packages: one linked to its repository, with tags that moved, one linked to none, a multi-platform one that is public, an internal one and a user's own", tellPackages},
+		{StoryPackages, RepoDepot, "Container packages: one linked to its repository, with tags that moved, one linked to none, a multi-platform one that is public, an internal one and a user's own; and npm packages, one public with dist-tags and one that depends on it", tellPackages},
 	}
 }
 

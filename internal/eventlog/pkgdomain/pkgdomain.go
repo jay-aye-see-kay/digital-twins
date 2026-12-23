@@ -5,14 +5,13 @@
 //
 // An event names an image's bytes by digest (internal/blob), so the domain reads
 // what an event means, its manifest and config, through a blob.Source. The
-// projection reads the same through Read.
+// projection reads the same through Read. An npm version's manifest is in its
+// event, and is read by ReadNPM.
 package pkgdomain
 
 import (
 	"errors"
 	"fmt"
-
-	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -26,17 +25,24 @@ var (
 	// answers "not implemented", not an error of GitHub's. Beside
 	// eventlog.ErrInvalid.
 	ErrDeclined = errors.New("not implemented by the twin")
-	// ErrManifest means a manifest isn't what it is said to be. Beside
+	// ErrManifest means a manifest, a container's or an npm version's, isn't what
+	// it is said to be. Beside
 	// eventlog.ErrInvalid.
 	ErrManifest = errors.New("invalid manifest")
 	// ErrManifestUnknown means an index names a manifest its package doesn't
 	// have. Beside eventlog.ErrReference, as blob.ErrMissing is for a blob.
 	ErrManifestUnknown = errors.New("manifest unknown")
+	// ErrTooLarge means a tarball is larger than its registry takes. Beside
+	// eventlog.ErrInvalid.
+	ErrTooLarge = errors.New("too large for the registry")
 )
 
 // Event types.
 const (
 	TypeContainerManifestPushed eventlog.Type = "container_manifest_pushed"
+	TypeNPMVersionPublished     eventlog.Type = "npm_version_published"
+	TypeNPMTagSet               eventlog.Type = "npm_tag_set"
+	TypeNPMTagRemoved           eventlog.Type = "npm_tag_removed"
 	TypePackageLinked           eventlog.Type = "package_linked"
 	TypePackageUnlinked         eventlog.Type = "package_unlinked"
 
@@ -73,9 +79,10 @@ type packageKey struct {
 }
 
 type pkg struct {
-	// versions are a container's manifests, and tags the version each is on.
-	versions map[digest.Digest]version
-	tags     map[string]digest.Digest
+	// versions are by name, a container's digest or npm's version, and tags have
+	// the version each is on.
+	versions map[string]version
+	tags     map[string]string
 	// deleted are its deleted versions, in the order they were.
 	deleted []deletedVersion
 	// linked is whether it has ever been linked, after which a publish doesn't
@@ -95,7 +102,9 @@ type pkg struct {
 }
 
 type version struct {
-	id, size  int64
+	id int64
+	// size is a container's manifest's.
+	size      int64
 	downloads int64
 }
 
@@ -116,7 +125,7 @@ type payload interface {
 // Payloads implements eventlog.Domain.
 func (*Domain) Payloads() []eventlog.Payload {
 	return []eventlog.Payload{
-		ContainerManifestPushed{}, PackageLinked{}, PackageUnlinked{},
+		ContainerManifestPushed{}, NPMVersionPublished{}, NPMTagSet{}, NPMTagRemoved{}, PackageLinked{}, PackageUnlinked{},
 		PackageVisibilityChanged{}, PackageAccessGranted{}, PackageAccessRemoved{}, PackageInheritanceChanged{}, OrgPackageSettingsChanged{},
 		PackageDeleted{}, PackageRestored{}, PackageVersionDeleted{}, PackageVersionRestored{}, PackageDownloadsRecorded{},
 	}
@@ -226,6 +235,59 @@ func (d *Domain) find(kind Kind, name string) *pkg {
 	}
 	key, _ := d.keyOf(n)
 	return d.packages[key]
+}
+
+// published is the package a checked payload publishes to, made if it is new, and
+// its owner's ID.
+func (d *Domain) published(ev eventlog.Event, kind Kind, name string) (p *pkg, owner int64) {
+	n, err := ParseName(kind, name)
+	if err != nil {
+		return nil, 0
+	}
+	key, _ := d.keyOf(n)
+	p = d.packages[key]
+	if p == nil {
+		p = &pkg{
+			versions: map[string]version{}, tags: map[string]string{}, visibility: Private, publisher: ev.Actor,
+			users: map[int64]Role{}, teams: map[int64]Role{},
+		}
+		d.packages[key] = p
+	}
+	return p, key.owner
+}
+
+// VersionTags are the versions of a package by name, each with its tags in byte
+// order, as the projection has them. A package that isn't there has none.
+func (d *Domain) VersionTags(n Name) map[string][]string {
+	key, _ := d.keyOf(n)
+	p := d.packages[key]
+	if p == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for name := range p.versions {
+		out[name] = p.tagsOf(name)
+	}
+	return out
+}
+
+// checkSource refuses a publish whose source, "owner/name" or "" for none, would
+// link the package to a repository in a way nothing documents
+// (docs/packages.md#open-questions, K1). One that names no repository there is
+// links nothing.
+func (d *Domain) checkSource(ev eventlog.Event, n Name, source string) error {
+	if source == "" || !d.org.RepoExists(source) {
+		return nil
+	}
+	return d.checkRepo(ev, n, source)
+}
+
+// linkPublished links a package that never was to the repository its publish
+// names, "" for none.
+func (d *Domain) linkPublished(p *pkg, owner int64, source string) {
+	if !p.linked && source != "" {
+		d.link(p, source, len(p.users)+len(p.teams) == 0 && d.settingsOf(owner).InheritAccess)
+	}
 }
 
 // linkedTo is the repository a package is linked to now, "" for none. One that

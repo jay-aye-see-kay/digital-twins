@@ -170,7 +170,12 @@ func (c Contents) SourceRepo() (string, bool) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.EqualFold(u.Host, "github.com") {
 		return "", false
 	}
-	owner, name, ok := strings.Cut(strings.Trim(u.Path, "/"), "/")
+	return repoPath(u.Path)
+}
+
+// repoPath is the "owner/name" that the path of a repository's address has.
+func repoPath(path string) (string, bool) {
+	owner, name, ok := strings.Cut(strings.Trim(path, "/"), "/")
 	name = strings.TrimSuffix(name, ".git")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
 		return "", false

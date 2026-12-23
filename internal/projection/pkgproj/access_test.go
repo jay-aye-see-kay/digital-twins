@@ -30,7 +30,8 @@ const (
 )
 
 // accessWorld is the base world with a log that is asked, after every event,
-// whether its domain and the projection agree on everybody's access.
+// whether its domain and the projection agree on everybody's access, and on each
+// package's versions and tags.
 type accessWorld struct {
 	*fixture
 
@@ -101,18 +102,39 @@ func (a *accessWorld) query(query string) []string {
 	return out
 }
 
+// names are the packages', deleted ones too, that the condition keeps.
+func (a *accessWorld) names(where string) []pkgdomain.Name {
+	a.t.Helper()
+	rows := a.query(`SELECT DISTINCT p.type || ' ' || o.login || ' ' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id` + where)
+	out := make([]pkgdomain.Name, 0, len(rows))
+	for _, s := range rows {
+		f := strings.Fields(s)
+		out = append(out, pkgdomain.Name{Kind: pkgdomain.Kind(f[0]), Owner: f[1], Name: f[2]})
+	}
+	return out
+}
+
+// checkAgreement is that the two have the same roles, versions and tags.
 func (a *accessWorld) checkAgreement(when string) {
 	a.t.Helper()
-	got := a.query(`SELECT u.login || ' ' || o.login || '/' || p.name || ' ' || r.role FROM package_roles r
+	got := a.query(`SELECT u.login || ' ' || p.type || ' ' || o.login || '/' || p.name || ' ' || r.role FROM package_roles r
 		JOIN packages p ON p.id = r.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id JOIN actors u ON u.id = r.user_id`)
+	for _, line := range a.query(`SELECT p.type || ' ' || o.login || '/' || p.name || ' ' || pv.name || char(10) ||
+		COALESCE((SELECT group_concat(name, ' ') FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id ORDER BY t.name)), '')
+		FROM package_versions pv JOIN packages p ON p.id = pv.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id WHERE pv.deleted_at IS NULL`) {
+		version, tags, _ := strings.Cut(line, "\n")
+		got = append(got, fmt.Sprintf("%s %q", version, strings.Fields(tags)))
+	}
 	var want []string
 	users := a.query(`SELECT login FROM actors WHERE kind = 'User'`)
-	for _, name := range a.query(`SELECT o.login || '/' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id WHERE p.deleted_at IS NULL`) {
-		n := mustName(a.t, name)
+	for _, n := range a.names(` WHERE p.deleted_at IS NULL`) {
 		for _, u := range users {
 			if role := a.pkgs.RoleOf(u, n); role != pkgdomain.RoleNone {
-				want = append(want, fmt.Sprintf("%s %s %s", u, name, role))
+				want = append(want, fmt.Sprintf("%s %s %s/%s %s", u, n.Kind, n.Owner, n.Name, role))
 			}
+		}
+		for v, tags := range a.pkgs.VersionTags(n) {
+			want = append(want, fmt.Sprintf("%s %s/%s %s %q", n.Kind, n.Owner, n.Name, v, tags))
 		}
 	}
 	slices.Sort(got)
@@ -127,8 +149,8 @@ func (a *accessWorld) checkAgreement(when string) {
 // restore, each package there is or was.
 func (a *accessWorld) checkDeletes(when string, users []string) {
 	a.t.Helper()
-	kind := pkgdomain.Container
-	for _, name := range a.query(`SELECT DISTINCT o.login || '/' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id`) {
+	for _, n := range a.names("") {
+		kind, name := n.Kind, n.String()
 		for _, u := range users {
 			for act, p := range map[pkgproj.Action]eventlog.Payload{
 				pkgproj.Delete:         pkgdomain.PackageDeleted{Kind: kind, Package: name},
@@ -137,7 +159,7 @@ func (a *accessWorld) checkDeletes(when string, users []string) {
 				domain := a.pkgs.Check(eventlog.Event{Seq: 1 << 40, At: a.now, Actor: u, Payload: p})
 				may := domain == nil || errors.Is(domain, pkgdomain.ErrDeclined)
 				cred := orgproj.Credential{Viewer: orgproj.Viewer(u), OAuth: true, Scopes: []string{"delete:packages", "write:packages"}}
-				if err := a.reader.Authorise(a.t.Context(), cred, pkgproj.ViaREST, act, mustName(a.t, name)); (err == nil) != may {
+				if err := a.reader.Authorise(a.t.Context(), cred, pkgproj.ViaREST, act, n); (err == nil) != may {
 					a.t.Fatalf("after %s: %s, %T of %s: %v, and the domain says %v", when, u, p, name, err, domain)
 				}
 			}
@@ -147,7 +169,11 @@ func (a *accessWorld) checkDeletes(when string, users []string) {
 
 func mustName(t *testing.T, s string) pkgdomain.Name {
 	t.Helper()
-	n, err := pkgdomain.ParseName(pkgdomain.Container, s)
+	kind := pkgdomain.Container
+	if strings.HasPrefix(s, "@") {
+		kind = pkgdomain.NPM
+	}
+	n, err := pkgdomain.ParseName(kind, s)
 	if err != nil {
 		t.Fatal(err)
 	}

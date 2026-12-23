@@ -50,8 +50,8 @@ func packageSays(ctx context.Context, tw *twin.Twin, owner orgproj.Viewer, name 
 
 // readers are the viewers of the base world that can read a package, nobody
 // ("anonymous") among them.
-func readers(ctx context.Context, tw *twin.Twin, name string) (string, error) {
-	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
+func readers(ctx context.Context, tw *twin.Twin, kind pkgdomain.Kind, name string) (string, error) {
+	n, err := pkgdomain.ParseName(kind, name)
 	if err != nil {
 		return "", err //nolint:wrapcheck // for the test to report
 	}
@@ -70,10 +70,9 @@ func readers(ctx context.Context, tw *twin.Twin, name string) (string, error) {
 	return strings.Join(out, " "), nil
 }
 
-// TestPackagesStory is what the packages story holds, as each package's owner
-// reads it, and who else can, from the committed seed alone: every blob is in it.
-func TestPackagesStory(t *testing.T) {
-	t.Parallel()
+// packagesTwin is a twin of the committed seed alone, with no blobs beside it.
+func packagesTwin(t *testing.T) *twin.Twin {
+	t.Helper()
 	seed, err := world.StoryJSONL(world.StoryPackages)
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +90,14 @@ func TestPackagesStory(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return tw
+}
+
+// TestPackagesStory is what the packages story holds, as each package's owner
+// reads it, and who else can, from the committed seed alone: every blob is in it.
+func TestPackagesStory(t *testing.T) {
+	t.Parallel()
+	tw := packagesTwin(t)
 	if err := tw.Exclusive(func() error {
 		for _, c := range []struct {
 			name  string
@@ -107,7 +114,7 @@ func TestPackagesStory(t *testing.T) {
 			if got, err := packageSays(t.Context(), tw, c.owner, c.name); err != nil || got != c.want {
 				t.Errorf("%s: %s, %v, want %s", c.name, got, err, c.want)
 			}
-			if got, err := readers(t.Context(), tw, c.name); err != nil || got != c.read {
+			if got, err := readers(t.Context(), tw, pkgdomain.Container, c.name); err != nil || got != c.read {
 				t.Errorf("%s is read by %s, %v, want %s", c.name, got, err, c.read)
 			}
 		}

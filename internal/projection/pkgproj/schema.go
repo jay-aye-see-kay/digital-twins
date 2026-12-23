@@ -15,7 +15,7 @@ func packageTables() []string {
 		id INTEGER PRIMARY KEY,
 		owner_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		type TEXT NOT NULL CHECK (type IN ('container', 'npm')),
-		-- without the owner; always lowercase
+		-- without the owner, npm's scope; always lowercase
 		name TEXT NOT NULL,
 		visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public', 'private', 'internal')),
 		repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
@@ -34,7 +34,7 @@ func packageTables() []string {
 		`CREATE INDEX packages_by_repo ON packages (repo_id)`,
 
 		// A version, by the event that published it. Its name is a container's
-		// digest.
+		// digest, or npm's version.
 		`CREATE TABLE package_versions (
 		id INTEGER PRIMARY KEY,
 		package_id INTEGER NOT NULL REFERENCES packages (id) ON DELETE CASCADE,
@@ -134,5 +134,21 @@ func containerTables() []string {
 		PRIMARY KEY (version_id, position)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX container_names_by_digest ON container_names (digest)`,
+	}
+}
+
+// npmTables are what an npm package's version has besides.
+func npmTables() []string {
+	return []string{
+		`CREATE TABLE npm_versions (
+		version_id INTEGER PRIMARY KEY REFERENCES package_versions (id) ON DELETE CASCADE,
+		-- as it was published, in the form the event is saved in
+		manifest TEXT NOT NULL,
+		-- the tarball, whose bytes are in the blob store
+		digest TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		shasum TEXT NOT NULL,
+		integrity TEXT NOT NULL
+	) STRICT`,
 	}
 }

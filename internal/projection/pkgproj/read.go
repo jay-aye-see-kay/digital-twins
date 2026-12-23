@@ -58,7 +58,7 @@ func (p Package) FullName() pkgdomain.Name {
 type Version struct {
 	ID        int64
 	PackageID int64
-	// Name is a container's digest.
+	// Name is a container's digest, or npm's version.
 	Name string
 	// Description and License are what it was published with, nil for none.
 	Description, License *string
@@ -71,8 +71,10 @@ type Version struct {
 	// Publisher published it first.
 	Publisher            orgproj.Actor
 	CreatedAt, UpdatedAt time.Time
-	// Container is a container version's manifest.
+	// Container is a container version's manifest, and NPM an npm version's
+	// tarball: one of them.
 	Container *Manifest
+	NPM       *Tarball
 }
 
 // Manifest is a container version's: its bytes are in the blob store
@@ -81,6 +83,29 @@ type Manifest struct {
 	Digest    digest.Digest
 	MediaType string
 	Size      int64
+}
+
+// Tarball is an npm version's: its bytes are in the blob store, under Digest.
+type Tarball struct {
+	Digest digest.Digest
+	Size   int64
+	// Shasum and Integrity are npm's own names for the bytes.
+	Shasum, Integrity string
+}
+
+// nullTarball scans a tarball that may not be there.
+type nullTarball struct {
+	digest, shasum, integrity *string
+	size                      *int64
+}
+
+func (t *nullTarball) dest() []any { return []any{&t.digest, &t.size, &t.shasum, &t.integrity} }
+
+func (t *nullTarball) tarball() *Tarball {
+	if t.digest == nil || t.size == nil || t.shasum == nil || t.integrity == nil {
+		return nil
+	}
+	return &Tarball{Digest: digest.Digest(*t.digest), Size: *t.size, Shasum: *t.shasum, Integrity: *t.integrity}
 }
 
 // Tag is a tag, and the name of the version it points at.
@@ -220,7 +245,8 @@ func (r *Reader) DeletedVersionByID(ctx context.Context, v orgproj.Viewer, n pkg
 	return r.version(ctx, v, n, fmt.Sprintf("deleted version %d", id), `pv.deleted_at IS NOT NULL AND pv.id = ?`, id)
 }
 
-// VersionByName is the package's version with the name: a container's digest.
+// VersionByName is the package's version with the name: a container's digest, or npm's
+// version.
 func (r *Reader) VersionByName(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, name string) (Version, error) {
 	return r.version(ctx, v, n, "version "+name, isLive+` AND pv.name = ?`, name)
 }
@@ -249,9 +275,9 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 		Select: `pv.id, pv.package_id, pv.name, pv.description, pv.license, pv.created_at, pv.updated_at,
 			(SELECT json_group_array(name) FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id
 				UNION SELECT t.name FROM deleted_package_tags t WHERE t.version_id = pv.id ORDER BY 1)),
-			cm.media_type, cm.size, pv.deleted_at, COALESCE(` + isRestorable + `, 0), ` + actorColumns("w"),
+			cm.media_type, cm.size, nv.digest, nv.size, nv.shasum, nv.integrity, pv.deleted_at, COALESCE(` + isRestorable + `, 0), ` + actorColumns("w"),
 		From: packagesFrom + ` JOIN package_versions pv ON pv.package_id = p.id JOIN actors w ON w.id = pv.publisher_id
-			LEFT JOIN container_manifests cm ON cm.version_id = pv.id`,
+			LEFT JOIN container_manifests cm ON cm.version_id = pv.id LEFT JOIN npm_versions nv ON nv.version_id = pv.id`,
 		Where: []string{readable, isPackage, cond},
 		Args:  slices.Concat([]any{orgproj.AccessKey(ctx, v)}, packageArgs(n), args),
 		ID:    `pv.id`, Descending: true, Page: page,
@@ -261,9 +287,10 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 				created, updated, tags string
 				mediaType, deleted     *string
 				size                   *int64
+				tarball                nullTarball
 				publisher              actor
 			)
-			if err := scan(append([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, &created, &updated, &tags, &mediaType, &size, &deleted, &pv.Restorable}, publisher.dest()...)...); err != nil {
+			if err := scan(slices.Concat([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, &created, &updated, &tags, &mediaType, &size}, tarball.dest(), []any{&deleted, &pv.Restorable}, publisher.dest())...); err != nil {
 				return pv, err
 			}
 			if err := json.Unmarshal([]byte(tags), &pv.Tags); err != nil {
@@ -272,6 +299,7 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 			if mediaType != nil && size != nil {
 				pv.Container = &Manifest{Digest: digest.Digest(pv.Name), MediaType: *mediaType, Size: *size}
 			}
+			pv.NPM = tarball.tarball()
 			if deleted != nil {
 				at, err := projection.ParseTime(*deleted)
 				if err != nil {
@@ -283,6 +311,67 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 			return pv, parseTimes(created, updated, &pv.CreatedAt, &pv.UpdatedAt)
 		},
 	})
+}
+
+// NPMVersion is a version as a packument has it.
+type NPMVersion struct {
+	// Name is the version.
+	Name string
+	// Manifest is what it was published with, dist included, whose tarball is an
+	// address that the client made up.
+	Manifest    json.RawMessage
+	Tarball     Tarball
+	Publisher   orgproj.Actor
+	PublishedAt time.Time
+}
+
+// Packument is all that npm's registry says of a package: the package, its
+// dist-tags in byte order, and its versions in the order they were published.
+type Packument struct {
+	Package  Package
+	Tags     []Tag
+	Versions []NPMVersion
+}
+
+// Packument is an npm package with every version's manifest.
+func (r *Reader) Packument(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name) (Packument, error) {
+	if n.Kind != pkgdomain.NPM {
+		return Packument{}, notFound(n) // no other has one
+	}
+	p, err := r.Package(ctx, v, n)
+	if err != nil {
+		return Packument{}, err
+	}
+	out := Packument{Package: p}
+	if out.Tags, _, err = r.Tags(ctx, v, n, "", -1); err != nil {
+		return Packument{}, err
+	}
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return Packument{}, fmt.Errorf("read packument: %w", err)
+	}
+	out.Versions, err = projection.QueryAll(ctx, db, func(rows *sql.Rows) (NPMVersion, error) {
+		var (
+			nv                NPMVersion
+			manifest, created string
+			publisher         actor
+		)
+		if err := rows.Scan(slices.Concat([]any{&nv.Name, &created, &manifest, &nv.Tarball.Digest, &nv.Tarball.Size, &nv.Tarball.Shasum, &nv.Tarball.Integrity}, publisher.dest())...); err != nil {
+			return nv, err //nolint:wrapcheck // QueryAll wraps it
+		}
+		nv.Manifest, nv.Publisher = json.RawMessage(manifest), publisher.actor()
+		var err error
+		if nv.PublishedAt, err = projection.ParseTime(created); err != nil {
+			return nv, fmt.Errorf("created_at: %w", err)
+		}
+		return nv, nil
+	}, `SELECT pv.name, pv.created_at, nv.manifest, nv.digest, nv.size, nv.shasum, nv.integrity, `+actorColumns("w")+`
+		FROM package_versions pv JOIN npm_versions nv ON nv.version_id = pv.id JOIN actors w ON w.id = pv.publisher_id
+		WHERE pv.package_id = ? AND `+isLive+` ORDER BY pv.id`, p.ID)
+	if err != nil {
+		return Packument{}, fmt.Errorf("read packument: %w", err)
+	}
+	return out, nil
 }
 
 // Tags lists a package's tags in byte order, those after the one named ("" for

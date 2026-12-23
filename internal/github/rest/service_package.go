@@ -99,8 +99,8 @@ func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageO
 	case err != nil:
 		return ownerPaths{}, fmt.Errorf("package access: %w", err)
 	}
-	// Not an empty list or a 404: the twin holds no package of another type, so
-	// it can't know (npm's are card 212's).
+	// Not an empty list or a 404: npm's packages aren't served here yet (card 216),
+	// and of any other type the twin holds none, so it can't know.
 	switch kind {
 	case string(pkgdomain.Container):
 	case "":

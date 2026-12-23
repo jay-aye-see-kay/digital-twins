@@ -40,7 +40,7 @@ var _ projection.Module = (*Module)(nil)
 // the log's domains check against. It panics on features that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
 func New(blobs blob.Source) *Module {
-	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), linkFeature(), accessFeature(), deleteFeature()})
+	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
 	if err != nil {
 		panic(fmt.Errorf("pkgproj: %w", err))
 	}

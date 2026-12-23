@@ -246,7 +246,7 @@ mia has write too, through `platform`, `engineering`'s child team. Her review of
 
 ## Packages
 
-`packages` ([`packages.go`](../internal/world/packages.go)) has [container packages](packages.md) to pull, read and delete. Its seed is `internal/world/stories/packages.jsonl`, with every blob in it.
+`packages` ([`packages.go`](../internal/world/packages.go)) has [container and npm packages](packages.md) to pull, install, read and delete. Its seed is `internal/world/stories/packages.jsonl`, with every blob in it.
 
 **`acme/depot`** is private. alice and bob have write, and other members read through the base permission.
 
@@ -257,6 +257,8 @@ mia has write too, through `platform`, `engineering`'s child team. Her review of
 | `acme/cli` | owen | nothing | `linux/amd64` and `linux/arm64`, with no tag; their index, `1.0` and `latest` | A multi-platform image: three versions |
 | `frank/shell` | frank | nothing | `latest` | A user's own package |
 | `acme/handbook` | owen | nothing | `1.0` | An internal package |
+| `@acme/label` (npm) | owen | nothing | `1.0.0`, `stable`; `1.1.0`, `latest`; `2.0.0-beta.1`, `next` | Dist-tags, a prerelease and a `bin` |
+| `@acme/pallet` (npm) | owen | `acme/depot`, by its `repository` | `0.1.0`, `latest` | A dependency to resolve: `@acme/label` at `^1.0.0` |
 
 Each is read by [another rule](packages.md#who-may-do-what), and [`TestPackagesStory`](../internal/world/packages_test.go) reads it as every viewer:
 
@@ -267,6 +269,8 @@ Each is read by [another rule](packages.md#who-may-do-what), and [`TestPackagesS
 | `acme/cli` | public | Anyone, with no credential too |
 | `acme/handbook` | internal | acme's members |
 | `frank/shell` | private | frank |
+| `@acme/label` | public | Anyone with a token; with none it is [K16](packages.md#open-questions) |
+| `@acme/pallet` | private | As `acme/depot/server` |
 
 No token here has a packages scope, so to pull what isn't public, or to read any over REST, a test issues one that has (a `token_issued` event with `read:packages`). REST refuses by name to list acme's packages to a member unless they ask for `visibility=private` or `public`, because of `acme/handbook` ([K2](packages.md#open-questions)).
 
