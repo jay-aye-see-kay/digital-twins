@@ -130,3 +130,9 @@ type 6 later RepositoryRule RepositoryRuleConditions RepositoryRuleset Repositor
 mutation 6 later createRepositoryRuleset updateRepositoryRuleset deleteRepositoryRuleset | rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
 type 6 later MergeQueue MergeQueueConfiguration MergeQueueEntry MergeQueueParameters AddedToMergeQueueEvent RemovedFromMergeQueueEvent | merge queue, after rulesets (tasks/backlog/merge-queue.md)
 mutation 6 later enqueuePullRequest dequeuePullRequest | merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+# ---------------------------------------------------------------- milestone 8
+# Packages (card 199, docs/packages.md): REST only. The packages fields of
+# Organization, User and Repository come here through their return type.
+type 8 later Package* | GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+mutation 8 later deletePackageVersion | GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)

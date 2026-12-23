@@ -2,7 +2,7 @@
 # One rule per line: MILESTONE STATUS SELECTOR [viewers=PROFILE] | REASON
 #
 #   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests,
-#              5 checks and statuses, 6 branch protection, 7 webhooks
+#              5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages
 #   STATUS     in    covered: recorded in both API versions, implemented, scored
 #              out   not covered and not planned (plan, enterprise, not a consumer surface)
 #              later covered by a named later milestone or domain
@@ -221,3 +221,12 @@
 7 later repos/webhooks                  | a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
 7 later orgs/webhooks                   | an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
 7 later activity/events                 | the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+
+# ---------------------------------------------------------------- milestone 8
+# Packages (card 199, docs/packages.md): packages and their versions, read, deleted
+# and restored, for an organisation, a user and the caller. The registries' own
+# protocols aren't in GitHub's description, so nothing here lists them: the design
+# does, and docs/milestones-scope.md says what MET leaves unsaid.
+
+8 in    packages/packages
+8 later op:packages/list-docker-migration-conflicting-packages-* | the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
