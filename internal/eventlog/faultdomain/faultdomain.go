@@ -18,6 +18,7 @@ package faultdomain
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -59,6 +60,13 @@ const (
 	BadGateway Effect = "bad_gateway"
 	// ServiceUnavailable is a 503.
 	ServiceUnavailable Effect = "service_unavailable"
+	// GraphQLError puts Rule.Error at a field of a GraphQL answer and serves
+	// the rest of data.
+	GraphQLError Effect = "graphql_error"
+	// QueryTimeout is GraphQL giving up on a query in its own shape, "Something
+	// went wrong while executing your query": a 200 (or 502). With
+	// Rule.OverNodes it is the size rule. GraphQL only.
+	QueryTimeout Effect = "query_timeout"
 )
 
 // Effects on what isn't the API. BadGateway and ServiceUnavailable are a
@@ -100,7 +108,7 @@ const (
 )
 
 func apiEffects() []Effect {
-	return []Effect{PrimaryRateLimit, SecondaryRateLimit, ContentCreationLimit, RepositoryCreationLimit, Timeout, BadGateway, ServiceUnavailable}
+	return []Effect{PrimaryRateLimit, SecondaryRateLimit, ContentCreationLimit, RepositoryCreationLimit, Timeout, BadGateway, ServiceUnavailable, GraphQLError, QueryTimeout}
 }
 
 func registryEffects() []Effect {
@@ -129,8 +137,10 @@ func (e Effect) statuses() []int {
 		return []int{http.StatusForbidden}
 	case TooManyRequests:
 		return []int{http.StatusTooManyRequests}
-	case RepositoryCreationLimit:
+	case RepositoryCreationLimit, GraphQLError:
 		return []int{http.StatusOK}
+	case QueryTimeout:
+		return []int{http.StatusOK, http.StatusBadGateway}
 	case Timeout:
 		return []int{http.StatusBadGateway, http.StatusGatewayTimeout}
 	case BadGateway:
@@ -203,7 +213,39 @@ type Rule struct {
 	Seconds int `json:"seconds,omitempty"`
 	// Bytes is how much of a body passes before a CutOff, which needs it.
 	Bytes *int64 `json:"bytes,omitempty"`
+	// Error is what a GraphQLError puts in the answer, which needs it.
+	Error *FieldError `json:"error,omitempty"`
+	// OverNodes makes a QueryTimeout the size rule: it matches, and so counts,
+	// only the queries whose answer has more nodes than this.
+	OverNodes *int64 `json:"over_nodes,omitempty"`
 }
+
+// FieldError is an entry of a GraphQL answer's errors, at a field.
+type FieldError struct {
+	// Path is the field in the answer, by the names it has there (aliases):
+	// "repository.pullRequests.nodes[0].title".
+	Path string `json:"path"`
+	// Type is the error's type, one of fieldErrorTypes, or empty for none.
+	Type string `json:"type,omitempty"`
+	// Message is its message. RATE_LIMITED and no type have one of their own.
+	Message string `json:"message,omitempty"`
+}
+
+// TypeRateLimited is the GraphQL error type of a rate limit.
+const TypeRateLimited = "RATE_LIMITED"
+
+// fieldErrorTypes are the types GitHub gives an error at a field: captured, but
+// for RESOURCE_LIMITS_EXCEEDED.
+//
+// believed: RESOURCE_LIMITS_EXCEEDED, which GitHub's docs on GraphQL's resource
+// limits describe as an error beside partial results.
+func fieldErrorTypes() []string {
+	return []string{TypeRateLimited, "NOT_FOUND", "FORBIDDEN", "UNPROCESSABLE", "RESOURCE_LIMITS_EXCEEDED"}
+}
+
+// fieldPath is a FieldError's Path: names and list indexes, ending in a name, as
+// an error is a field's and not a list item's.
+var fieldPath = regexp.MustCompile(`^([_A-Za-z][_0-9A-Za-z]*(\[(0|[1-9][0-9]*)\])*\.)*[_A-Za-z][_0-9A-Za-z]*$`)
 
 // GitMatch is which of git's requests a rule matches: every one, but for what it
 // names.
@@ -345,6 +387,8 @@ func (r Rule) Validate() error {
 		return bad("a cut_off needs bytes, 0 or more")
 	case r.Effect != CutOff && r.Bytes != nil:
 		return bad("bytes is a cut_off's")
+	case r.Webhook != nil && (r.Error != nil || r.OverNodes != nil):
+		return bad("error and over_nodes are for GraphQL calls, not webhook deliveries")
 	case r.Webhook != nil:
 		return r.validateWebhook(bad)
 	case r.Git != nil:
@@ -404,10 +448,11 @@ func isGitPath(path string) bool {
 
 // validateCall checks what is the rule of a call's alone, whoever answers it.
 func (r Rule) validateCall(bad func(format string, args ...any) error) error {
+	if err := r.validateGraphQL(bad); err != nil {
+		return err
+	}
 	statuses := r.Effect.statuses()
 	switch {
-	case r.Effect == RepositoryCreationLimit && r.Operation == "" && r.Path != GraphQLPath:
-		return bad("repository_creation_limit is GraphQL's: give an operation, or the path %s", GraphQLPath)
 	case r.Method != "" && !slices.Contains(methods(), r.Method):
 		return bad("method %q is not an upper-case HTTP method", r.Method)
 	case r.Operation != "" && r.Method != "" && r.Method != http.MethodPost:
@@ -428,6 +473,33 @@ func (r Rule) validateCall(bad func(format string, args ...any) error) error {
 		if s == "**" && i != len(segs)-1 {
 			return bad("path %q: ** may only be the last segment", r.Path)
 		}
+	}
+	return nil
+}
+
+// validateGraphQL checks the effects that are GraphQL's alone, and that no other
+// rule has their fields.
+func (r Rule) validateGraphQL(bad func(format string, args ...any) error) error {
+	only := r.Effect == RepositoryCreationLimit || r.Effect == GraphQLError || r.Effect == QueryTimeout
+	switch {
+	case only && r.Operation == "" && r.Path != GraphQLPath:
+		return bad("%s is GraphQL's: give an operation, or the path %s", r.Effect, GraphQLPath)
+	case only && r.Method != "" && r.Method != http.MethodPost:
+		return bad("%s is only on POST", r.Effect)
+	case r.OverNodes != nil && (r.Effect != QueryTimeout || *r.OverNodes < 0):
+		return bad("over_nodes is a query_timeout's, 0 or more")
+	case r.Effect != GraphQLError && r.Error != nil:
+		return bad("error is a graphql_error's")
+	case r.Effect != GraphQLError:
+		return nil
+	case r.Error == nil:
+		return bad("a graphql_error needs error, such as {\"path\": \"repository.pullRequests\", \"type\": %q}", TypeRateLimited)
+	case !fieldPath.MatchString(r.Error.Path):
+		return bad("error path %q is not a field's, such as repository.pullRequests.nodes[0].title", r.Error.Path)
+	case r.Error.Type != "" && !slices.Contains(fieldErrorTypes(), r.Error.Type):
+		return bad("error type %q is not one of %v, or left out", r.Error.Type, fieldErrorTypes())
+	case r.Error.Message == "" && r.Error.Type != "" && r.Error.Type != TypeRateLimited:
+		return bad("an error of type %s needs a message", r.Error.Type)
 	}
 	return nil
 }
@@ -475,6 +547,9 @@ type Request struct {
 	Operation string
 	// Git is set for a git request, which is matched by it alone.
 	Git *GitMatch
+	// Nodes is how many nodes a GraphQL query's answer has, once it has run. A
+	// rule with OverNodes matches only then, and any other only before.
+	Nodes *int64
 }
 
 // GraphQLPath is where GraphQL is served.
@@ -482,7 +557,10 @@ const GraphQLPath = "/graphql"
 
 // Matches reports whether the rule matches the call.
 func (r Rule) Matches(q Request) bool {
-	if r.Webhook != nil || r.Registry != q.Registry || (r.Git == nil) != (q.Git == nil) {
+	if r.Webhook != nil || r.Registry != q.Registry || (r.Git == nil) != (q.Git == nil) || (r.OverNodes == nil) != (q.Nodes == nil) {
+		return false
+	}
+	if r.OverNodes != nil && *q.Nodes <= *r.OverNodes {
 		return false
 	}
 	if r.Git != nil {
