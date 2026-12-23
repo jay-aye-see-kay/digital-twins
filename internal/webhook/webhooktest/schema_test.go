@@ -13,23 +13,29 @@ const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
 	"both": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}}, {"type": "object", "properties": {"b": {"type": "string"}}}]},
-	"things": {"type": "array", "items": {"$ref": "thing"}}, "free": {"type": "object", "additionalProperties": {"type": "string"}}}},
+	"things": {"type": "array", "items": {"$ref": "thing"}}, "deep": {"type": "object", "required": ["id", "undescribed"], "properties": {"id": {"type": "integer"}, "by": {"type": "object", "properties": {"id": {"type": "integer"}, "email": {"type": "string"}}}}}, "free": {"type": "object", "additionalProperties": {"type": "string"}}}},
 "thing": {"type": "object", "properties": {"url": {"type": "string", "format": "uri"}, "extra": {"type": "string"}}}}}`
 
 const testOmitted = `# a comment
 thing-*.note why
 ?thing.extra sometimes
+thing-*.*.by.email at any depth
+`
+
+const testCorrected = `# a comment
+thing-made.deep.more extra captured
+thing-made.*.by.id null captured
 `
 
 // TestValidatorFindsWhatIsWrong: a payload that breaks its schema fails, and so
 // does one with a field too many or too few.
 func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	t.Parallel()
-	v, err := newValidator([]byte(testSchemas), testOmitted)
+	v, err := newValidator([]byte(testSchemas), testOmitted, testCorrected)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y"},"things":[{"url":"http://a.test/","extra":"e"}],"free":{"any":"s"}}`
+	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y"},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"}}`
 	if got := v.Payload("thing made", []byte(good)); len(got) != 0 {
 		t.Fatalf("a good payload: %q", got)
 	}
@@ -47,6 +53,10 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 		{`"b":"y"`, `"b":"y","c":"z"`, "both.c: isn't in GitHub's schema"},
 		{`"extra":"e"`, `"extra":5`, "things[0].extra: is 5, not of type string"},
 		{`"any":"s"`, `"any":5`, "free.any: is 5, not of type string"},
+		{`"undescribed":true,`, ``, "deep.undescribed: is required and missing"},
+		{`"more":1`, `"most":1`, "deep.most: isn't in GitHub's schema"},
+		{`"deep":{"id":1`, `"deep":{"id":null`, "deep.id: is null"},
+		{`"by":{"id":null}`, `"by":{"id":null,"email":"e"}`, "deep.by.email: is in omitted.txt as left out, and is rendered"},
 		{`"owner":null`, `"owner":{"url":5}`, "owner"},
 	} {
 		bad := strings.Replace(good, tc.from, tc.to, 1)
@@ -62,7 +72,8 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	}
 }
 
-// TestOmittedListIsChecked: every line has a reason and names a field there is.
+// TestOmittedListIsChecked: every line has a reason and names a field there is,
+// or for an extra one there isn't.
 func TestOmittedListIsChecked(t *testing.T) {
 	t.Parallel()
 	for line, want := range map[string]string{
@@ -70,11 +81,23 @@ func TestOmittedListIsChecked(t *testing.T) {
 		"nothing.url why":                        "which no schema has",
 		"thing.url":                              "gives no reason",
 		"thing.url why\nthing.url why":           "twice",
+		"thing-made.*.by.name why":               "which no schema has",
 		"thing-made.things[].url through a $ref": "which no schema has", // it is thing.url
 	} {
-		if _, err := newValidator([]byte(testSchemas), line); !errors.Is(err, errSchemas) || !strings.Contains(err.Error(), want) {
+		if _, err := newValidator([]byte(testSchemas), line, ""); !errors.Is(err, errSchemas) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", line, err, want)
 		}
 	}
-	Load(t) // the committed one
+	for line, want := range map[string]string{
+		"thing.more extra":                               "gives no reason",
+		"thing.url extra why":                            "a field a schema lacks",
+		"thing.more null why":                            "one there is",
+		"thing.url other why":                            "want extra",
+		"thing.more extra why\nthing.more extra why too": "twice",
+	} {
+		if _, err := newValidator([]byte(testSchemas), "", line); !errors.Is(err, errSchemas) || !strings.Contains(err.Error(), want) {
+			t.Errorf("corrected, %q: %v, want %q", line, err, want)
+		}
+	}
+	Load(t) // the committed ones
 }

@@ -5,7 +5,7 @@
 #
 # The schema is the nearest one with a name in schemas.json, and may be a glob;
 # the path is the field's inside it, "[]" for a list's elements; "*" is every
-# top-level field. A line that starts with "?" is a field left out only
+# top-level field, and "*.user.email" is user.email at any depth. A line that starts with "?" is a field left out only
 # sometimes: any other is a mistake once it is rendered. Merged as a union: a
 # line listed twice is refused.
 webhook-installation-*.enterprise the twin has no enterprises
@@ -45,3 +45,73 @@ repository-webhooks.permissions a payload has no viewer whose permissions they w
 repository-webhooks.anonymous_access_enabled of GitHub Enterprise Server
 repository-webhooks.master_branch only in push's own shape of the repository
 repository-webhooks.starred_at only in a list of stars
+repository.allow_auto_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.allow_merge_commit not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.allow_rebase_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.allow_squash_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.allow_update_branch not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.delete_branch_on_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.squash_merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+repository.temp_clone_token only on a repository read by itself, and not in REST's pull request
+repository.anonymous_access_enabled of GitHub Enterprise Server
+repository.master_branch only in push's own shape of the repository
+repository.code_search_index_status REST doesn't serve it: no capture has shown it
+repository.starred_at only in a list of stars
+pull-request.stack stacked pull requests aren't modelled
+webhook-pull-request-opened.enterprise the twin has no enterprises
+webhook-pull-request-closed.enterprise the twin has no enterprises
+webhook-pull-request-reopened.enterprise the twin has no enterprises
+webhook-pull-request-edited.enterprise the twin has no enterprises
+webhook-pull-request-ready-for-review.enterprise the twin has no enterprises
+webhook-pull-request-converted-to-draft.enterprise the twin has no enterprises
+webhook-pull-request-synchronize.enterprise the twin has no enterprises
+webhook-pull-request-review-requested.enterprise the twin has no enterprises
+webhook-pull-request-review-request-removed.enterprise the twin has no enterprises
+webhook-pull-request-labeled.enterprise the twin has no enterprises
+webhook-pull-request-unlabeled.enterprise the twin has no enterprises
+?webhook-pull-request-edited.changes.title only what the edit changed
+?webhook-pull-request-edited.changes.body only what the edit changed
+?webhook-pull-request-edited.changes.base only what the edit changed
+webhook-pull-request-*.pull_request.stack stacked pull requests aren't modelled
+webhook-pull-request-*.*.repo.allow_auto_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.allow_merge_commit not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.allow_rebase_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.allow_squash_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.allow_update_branch not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.delete_branch_on_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.squash_merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhook-pull-request-*.*.repo.master_branch only in push's own shape of the repository
+webhook-pull-request-*.*.repo.organization only in push's own shape of the repository
+webhook-pull-request-*.*.repo.public only in push's own shape of the repository
+webhook-pull-request-*.*.repo.stargazers only in push's own shape of the repository
+webhook-pull-request-*.*.repo.role_name only on a repository read by itself, and not in REST's pull request
+webhook-pull-request-*.*.deleted REST doesn't serve it: no capture has shown it
+webhook-pull-request-*.*.user.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.user.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.owner.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.owner.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.assignee.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.assignee.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.assignees[].name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.assignees[].email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.creator.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.creator.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.merged_by.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.merged_by.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.enabled_by.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.enabled_by.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.requested_reviewer.name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.requested_reviewer.email not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.requested_reviewers[].name not sent for an account inside another object, as over REST
+webhook-pull-request-*.*.requested_reviewers[].email not sent for an account inside another object, as over REST
+nullable-simple-user.name not sent for an account inside another object, as over REST
+nullable-simple-user.email not sent for an account inside another object, as over REST
+nullable-simple-user.starred_at only in a list of stargazers

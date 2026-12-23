@@ -42,7 +42,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"installation_repositories": installationRepositoriesPayload,
 		// ping: about the hook itself, read as the App.
 		"ping": pingPayload,
-		// pull_request: card 184.
+		// pull_request: the pull request as its own GET has it.
+		"pull_request": pullRequestPayload,
 		// pull_request_review, pull_request_review_comment,
 		// pull_request_review_thread, issue_comment: card 185.
 		// check_run, check_suite: card 186.

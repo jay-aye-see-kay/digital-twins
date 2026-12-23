@@ -22,6 +22,9 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 	}{
 		{outside + "`issues`", []eventlog.Type{
 			prdomain.TypeIssueOpened,
+			prdomain.TypeIssueEdited,
+			prdomain.TypeIssueClosed,
+			prdomain.TypeIssueReopened,
 			prdomain.TypeIssueDeleted,
 			prdomain.TypeIssueTransferred,
 			prdomain.TypeIssueTypeChanged,

@@ -43,17 +43,21 @@ type Validator struct {
 	Bodies  map[string]string `json:"bodies"`
 	Schemas map[string]*node  `json:"schemas"`
 	omitted []omission
+	// corrected are what the schemas have wrong: fields sent beyond them, and
+	// nulls they don't allow.
+	extra, null []omission
 }
 
 // omission is a line of omitted.txt: a field of a named schema, by its path
-// there ("hook.config.secret", "[].name" in a list), that the twin leaves out,
-// or for a line that starts "?" sometimes does.
+// there ("hook.config.secret", "[].name" in a list, "*.user.email" at any
+// depth), that the twin leaves out, or for a line that starts "?" sometimes
+// does. A line of corrected.txt names its field the same way.
 type omission struct {
 	schema, path, reason string
 	sometimes            bool
 }
 
-func newValidator(schemas []byte, omitted string) (*Validator, error) {
+func newValidator(schemas []byte, omitted, corrected string) (*Validator, error) {
 	dec := json.NewDecoder(bytes.NewReader(schemas))
 	dec.DisallowUnknownFields() // a keyword this doesn't check
 	v := &Validator{}
@@ -70,28 +74,64 @@ func newValidator(schemas []byte, omitted string) (*Validator, error) {
 		o := omission{reason: strings.TrimSpace(reason)}
 		field, o.sometimes = strings.CutPrefix(field, "?")
 		o.schema, o.path, _ = strings.Cut(field, ".")
+		some, _ := v.has(o)
 		switch {
 		case seen[field]:
 			return nil, fmt.Errorf("%w: omitted.txt lists %s twice", errSchemas, field)
 		case o.reason == "":
 			return nil, fmt.Errorf("%w: omitted.txt gives no reason for %s", errSchemas, field)
-		case !v.has(o):
+		case !some:
 			return nil, fmt.Errorf("%w: omitted.txt lists %s, which no schema has", errSchemas, field)
 		}
 		seen[field] = true
 		v.omitted = append(v.omitted, o)
 	}
+	if err := v.correct(corrected); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
-// has reports whether an omission names a field that exists.
-func (v *Validator) has(o omission) bool {
+// correct reads corrected.txt.
+func (v *Validator) correct(corrected string) error {
+	seen := map[string]bool{}
+	for line := range strings.Lines(corrected) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		field, rest, _ := strings.Cut(line, " ")
+		kind, reason, _ := strings.Cut(rest, " ")
+		o := omission{reason: strings.TrimSpace(reason)}
+		o.schema, o.path, _ = strings.Cut(field, ".")
+		some, lacks := v.has(o)
+		switch {
+		case seen[field]:
+			return fmt.Errorf("%w: corrected.txt lists %s twice", errSchemas, field)
+		case o.reason == "":
+			return fmt.Errorf("%w: corrected.txt gives no reason for %s", errSchemas, field)
+		case kind == "extra" && lacks:
+			v.extra = append(v.extra, o)
+		case kind == "null" && some:
+			v.null = append(v.null, o)
+		default:
+			return fmt.Errorf("%w: corrected.txt's %s: want extra and a field a schema lacks, or null and one there is", errSchemas, line)
+		}
+		seen[field] = true
+	}
+	return nil
+}
+
+// has reports whether an omission names a field that some schema has, and
+// whether one it matches lacks it.
+func (v *Validator) has(o omission) (some, lacks bool) {
 	for name, s := range v.Schemas {
-		if ok, _ := path.Match(o.schema, name); ok && s.has(o.path) {
-			return true
+		if ok, _ := path.Match(o.schema, name); ok {
+			there := s.has(o.path)
+			some, lacks = some || there, lacks || !there
 		}
 	}
-	return false
+	return some, lacks
 }
 
 // has reports whether the schema itself, not one it refers to, has the path.
@@ -109,6 +149,9 @@ func (n *node) has(field string) bool {
 	}
 	if field == "*" {
 		return len(n.Properties) > 0
+	}
+	if rest, ok := strings.CutPrefix(field, "*."); ok {
+		return n.has(rest) || n.Items.has(field) || slices.ContainsFunc(slices.Collect(maps.Values(n.Properties)), func(p *node) bool { return p.has(field) })
 	}
 	name, rest, nested := strings.Cut(field, ".")
 	name, list := strings.CutSuffix(name, "[]")
@@ -199,7 +242,7 @@ func (v *Validator) value(s *node, value any, p place) result {
 	r := v.check(s, value, p)
 	if members, ok := value.(map[string]any); ok && !r.open {
 		for _, name := range slices.Sorted(maps.Keys(members)) {
-			if !r.known[name] {
+			if _, extra := listed(v.extra, p.property(name)); !r.known[name] && !extra {
 				r.problemf(p.property(name), "isn't in GitHub's schema (%s)", p.schema)
 			}
 		}
@@ -208,15 +251,15 @@ func (v *Validator) value(s *node, value any, p place) result {
 }
 
 func (v *Validator) check(s *node, value any, p place) result {
-	if s.Ref != "" {
-		return v.check(v.Schemas[s.Ref], value, place{at: p.at, schema: s.Ref})
-	}
 	var r result
 	if value == nil {
-		if !v.nullable(s) {
+		if _, corrected := listed(v.null, p); !corrected && !v.nullable(s) {
 			r.problemf(p, "is null, which GitHub's schema doesn't allow (%s)", p.schema)
 		}
 		return r
+	}
+	if s.Ref != "" {
+		return v.check(v.Schemas[s.Ref], value, place{at: p.at, schema: s.Ref})
 	}
 	if s.Type != "" && !isType(s.Type, value) {
 		r.problemf(p, "is %v, not of type %s", value, s.Type)
@@ -279,18 +322,27 @@ func (v *Validator) object(s *node, value map[string]any, p place) result {
 	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
 		r.known[name] = true
 		at := p.property(name)
-		o, listed := v.omission(at)
+		o, omitted := listed(v.omitted, at)
 		member, ok := value[name]
 		switch {
-		case ok && listed && !o.sometimes:
+		case ok && omitted && !o.sometimes:
 			r.problemf(at, "is in omitted.txt as left out, and is rendered")
-		case !ok && !listed && slices.Contains(s.Required, name):
+		case !ok && !omitted && slices.Contains(s.Required, name):
 			r.problemf(at, "is required and missing (%s): render it, or list it in omitted.txt with the reason", p.schema)
-		case !ok && !listed:
+		case !ok && !omitted:
 			r.problemf(at, "is in GitHub's schema and missing (%s): render it, or list it in omitted.txt with the reason", p.schema)
 		}
 		if ok {
 			r.problems = append(r.problems, v.value(s.Properties[name], member, at).problems...)
+		}
+	}
+	for _, name := range s.Required { // some require a field they don't describe
+		if _, described := s.Properties[name]; described || s.Properties == nil {
+			continue
+		}
+		r.known[name] = true
+		if _, ok := value[name]; !ok {
+			r.problemf(p.property(name), "is required and missing (%s): render it", p.schema)
 		}
 	}
 	if extra := s.AdditionalProperties; extra != nil && string(extra) != "false" {
@@ -307,13 +359,14 @@ func (v *Validator) object(s *node, value map[string]any, p place) result {
 	return r
 }
 
-// omission is the line of omitted.txt for a property.
-func (v *Validator) omission(p place) (omission, bool) {
-	for _, o := range v.omitted {
+// listed is the line of a list for a property.
+func listed(list []omission, p place) (omission, bool) {
+	for _, o := range list {
 		if ok, _ := path.Match(o.schema, p.schema); !ok {
 			continue
 		}
-		if o.path == p.path || o.path == "*" && !strings.Contains(p.path, ".") {
+		anywhere, deep := strings.CutPrefix(o.path, "*.")
+		if o.path == p.path || o.path == "*" && !strings.Contains(p.path, ".") || deep && strings.HasSuffix("."+p.path, "."+anywhere) {
 			return o, true
 		}
 	}

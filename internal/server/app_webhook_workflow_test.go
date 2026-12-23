@@ -19,7 +19,7 @@ const hookConfig = "/app/hook/config"
 // newAppReviewer is the app-reviewer story (docs/base-world.md#app-reviewer)
 // with its webhook pointing at hookURL, served over HTTP at a time when both
 // REST versions exist, and an issuer of its App's credentials.
-func newAppReviewer(t *testing.T, hookURL string) (*fixture, apptest.Issuer) {
+func newAppReviewer(t *testing.T, hookURL string, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
 	w, err := world.AppReviewer(hookURL)
 	if err != nil {
@@ -29,7 +29,7 @@ func newAppReviewer(t *testing.T, hookURL string) (*fixture, apptest.Issuer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
 	// Someone else's App, which has no webhook.
 	other := fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Critic","owner":"acme","client_id":%q,"public_key":%q}}`,
 		world.Critic, world.WriterClientID(world.Critic), appkey.PublicPEM(appkey.For(world.Critic)))

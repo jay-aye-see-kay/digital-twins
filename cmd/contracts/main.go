@@ -98,6 +98,7 @@ func webhookDeliveries() []contract {
 		{"Webhook to an App that is down", "TestDeliveriesThatFail/refused", "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks", "The status is that page's; the 502 is only the schema's example. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
 		{"Webhook to a target that isn't allowed", "TestDeliveriesThatFail/blocked", "https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks", "A twin guarantee, not GitHub's: loopback only unless the harness allows more, and nothing recorded."},
 		{"Webhook to an App that hangs", "TestAHungDelivery", "https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks", "The harness gives up and the delivery is owed again; GitHub's 10 second timeout is not simulated here. Believed, no capture. `installation` events only, on a step clock, through the control plane's deliver."},
+		{"App told of a pull request's life", "TestPullRequestWebhooks", "https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request", "Opened, pushed to by git, REST and GraphQL, edited, reviewers asked, labelled, closed, reopened and merged: each delivery's pull request is what the installation's token reads then. Believed, no capture. On a step clock, through the control plane's deliver; an automatic retarget, assignees, milestones and locks are withheld."},
 	}
 }
 

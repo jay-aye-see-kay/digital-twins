@@ -7,11 +7,13 @@
 //     schemas, from GitHub's pinned description, to schemas.json.
 //   - omitted.txt is the one list of the fields the twin leaves out, required or
 //     optional, each with its reason.
+//   - corrected.txt is the list of what the schemas have wrong, by REST's
+//     recordings of the same objects.
 package webhooktest
 
 import (
 	"context"
-	_ "embed" // the schemas and the list of omitted fields
+	_ "embed" // the schemas and the lists of omitted and corrected fields
 	"encoding/json"
 	"strings"
 	"testing"
@@ -25,10 +27,13 @@ var schemasJSON []byte
 //go:embed omitted.txt
 var omittedTxt string
 
+//go:embed corrected.txt
+var correctedTxt string
+
 // Load is the validator of the committed schemas and omissions.
 func Load(tb testing.TB) *Validator {
 	tb.Helper()
-	v, err := newValidator(schemasJSON, omittedTxt)
+	v, err := newValidator(schemasJSON, omittedTxt, correctedTxt)
 	if err != nil {
 		tb.Fatalf("webhook schemas: %v", err)
 	}

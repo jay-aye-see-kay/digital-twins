@@ -1,0 +1,18 @@
+# Where GitHub's webhook schemas and what REST is recorded to send for the same
+# object differ, and the payload follows REST (docs/webhooks.md#payloads).
+#
+#   <schema>.<path> extra|null <reason>
+#
+# extra is a field the schema doesn't have; null, one it doesn't allow to be
+# null. Fields are named as in omitted.txt. Merged as a union: a line listed
+# twice is refused.
+pull-request.head.repo null a deleted fork's (recorded: captures forks 047), or one the installation can't read
+webhook-pull-request-*.pull_request.head.repo null a deleted fork's (recorded: captures forks 047), or one the installation can't read
+webhook-pull-request-*.pull_request.labels[].archived_at extra every recorded pull request's labels have it
+webhook-pull-request-*.pull_request.labels[].archived_by extra every recorded pull request's labels have it
+webhook-pull-request-*.pull_request.requested_teams[].notification_setting extra every recorded requested team has it
+webhook-pull-request-*.pull_request.requested_teams[].organization_id extra every recorded requested team has it
+webhook-pull-request-*.pull_request.requested_teams[].type extra every recorded requested team has it
+webhook-pull-request-*.requested_team.notification_setting extra as in requested_teams
+webhook-pull-request-*.requested_team.organization_id extra as in requested_teams
+webhook-pull-request-*.requested_team.type extra as in requested_teams
