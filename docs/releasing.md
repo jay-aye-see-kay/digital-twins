@@ -36,7 +36,7 @@ A release that breaks something its users have (a seed, a saved log) gets a note
 
 1. `mise run gen` must leave the tree unchanged: generated code, seeds and recordings are up to date.
 2. golangci-lint, its format check, and oxfmt, as in `check`.
-3. Every test in full ([`scripts/test.sh`](../scripts/test.sh)), not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI tests run against the flake's gh. The fidelity replay is one of them, and its report is printed ([how the checks run](tools-and-shipping.md#how-the-checks-run)).
+3. Every test in full ([`scripts/test.sh`](../scripts/test.sh)), not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI and npm tests run against the flake's gh and npm. The fidelity replay is one of them, and its report is printed ([how the checks run](tools-and-shipping.md#how-the-checks-run)).
 
 `mise run mutants` isn't part of it: it takes about 65 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
 

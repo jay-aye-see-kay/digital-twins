@@ -247,6 +247,17 @@ In code, a handler calls `Origin.Run(w, r, decide)`:
 | Anything that says `ghcr.io/acme/web`, unmodified | The name resolved to the twin, and TLS with a certificate for it. Or, git's [`insteadOf`](git.md#pointing-a-consumer-at-it) for images: containerd's `hosts.toml` [containerd] |
 | `npm` | A registry URL, plain HTTP anywhere: `@acme:registry=http://twin:8083/` |
 
+**An `.npmrc` for npm**, in the project or the home directory, with a twin's npm origin on port 8083 (`-npm-addr`) and a token the twin issued:
+
+```ini
+@acme:registry=http://127.0.0.1:8083/
+//127.0.0.1:8083/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+- Only `@acme`'s packages come from the twin. Any other still comes from npm's own registry, unless `registry=` names one that is closed.
+- The scope's line wins over a `publishConfig.registry` in the `package.json`, so a package that says `https://npm.pkg.github.com` there is published to the twin unchanged. Without that line it is published to GitHub.
+- `--fetch-retries=0` has a refusal said at once: npm tries a 501 [again](#installing) first, for over a minute.
+
 **The twin takes a certificate and never makes one (twin).** A test makes its CA with `openssl` or `mkcert`, which it has to install in the client anyway. One made by the twin would need a real clock for its dates and another source of keys, to save one command.
 
 ### Where blobs come from
@@ -460,7 +471,7 @@ Built (`registry/npm/installs.go`, `packument.go`). The bearer of each request i
 - **Left out**: `_rev`, `users`, `maintainers`, and any `ETag`, so a read is never a 304. `Vary: Accept` is the twin's own, as npm keeps answers by their URL.
 - **A tarball** is at `/download/@acme/web/<version>/<shasum>`, the SHA-1. It is a `307` to a [ticket](#where-blobs-come-from)'s URL, as a container's blob is (believed), which streams the open file as `application/octet-stream`, `Range` included. No page of GitHub's or npm's docs says that it redirects. Another version or hash is a 404 in the twin's words.
 - **A name** with a capital is no package's, so a 404, but a scope's case is ignored, as an owner's is. One with no scope is refused by name (K14).
-- **npm tries a 5xx again**, the twin's 501 included: with its defaults it waits over a minute before it says so. `--fetch-retries=0` says it at once. A tarball that is cut off it doesn't ask for again: the install fails with `ECONNRESET`.
+- **npm tries a 5xx again**, the twin's 501 included: with its defaults it waits over a minute before it says so. `--fetch-retries=0` says it at once. An answer that is cut off, a tarball or a packument, it doesn't ask for again: it fails with `ECONNRESET`. A publish that is cut off on its way it sends again.
 
 ### Publishing
 
@@ -526,7 +537,7 @@ GitHub has two events with one meaning, each `published` or `updated`. `package`
 
 **An npm version's** has:
 
-- `npm_metadata`: what the published manifest says, by the schema's names (`devDependencies` is `dev_dependencies`, `_npmVersion` is `npm_version`). Each member is as it was sent. One that the manifest lacks, or has in a shape the schema doesn't (people as objects in `contributors`), is left out. `dist.tarball` is the client's invention, so it is the registry's [address](#installing), at `https://npm.pkg.github.com`.
+- `npm_metadata`: what the published manifest says, by the schema's names (`devDependencies` is `dev_dependencies`, `_npmVersion` is `npm_version`). Each member is as it was sent. One that the manifest lacks, or has in a shape the schema doesn't, is left out: npm sends people as objects in `contributors` and `maintainers`, and `man` as an array, where the schema has strings and an object ([K34](#open-questions)). So is one the schema has no name for, such as `type`, `exports` or `publishConfig`. `dist.tarball` is the client's invention, so it is the registry's [address](#installing), at `https://npm.pkg.github.com`.
 - `installation_command`: `npm install @acme/web@1.0.0` [npm-install].
 
 **Left out, not guessed** ([K34](#open-questions)): `package_type`, `ecosystem`, the package's own `description`, the version's `body` and `body_html`; an index's `labels` and `manifest`; npm's `registry`, `package_url`, `summary`, `manifest`, `metadata` and `package_files`, and in `npm_metadata` what no manifest says. What belongs to a release or to another registry is left out too. [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt) has the reason for each.
@@ -599,7 +610,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 
 ## Evidence
 
-- **Offline**: go-containerregistry's client in every run; `docker` and `npm` themselves as oracles, skipped where missing. A size test streams 1 GB with the memory in use bounded, and 10 GB on request.
+- **Offline**: go-containerregistry's client in every run; `npm` itself, [pinned](tools-and-shipping.md#after-nix-flake-update), and `docker` as oracles, skipped where missing. A size test streams 1 GB with the memory in use bounded, and 10 GB on request.
 - **Public probes** need no credential and no state: a script of anonymous `GET`s and `HEAD`s of a public image and npm package, for K7, K9, K10, K11, K13 and K16.
 - **Private captures** wait for Jack: tokens with `read:`, `write:` and `delete:packages`, and an App with `packages`. Every other question.
 
@@ -651,7 +662,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K31 | Which package a restore by name brings back when several deleted ones had it, and what the operation's `token` parameter ("package token" [spec]) is | refused by name |
 | K32 | Restoring a version whose tag is on another one now: refused, restored without it, or the tag moved back | refused by name |
 | K33 | Whether somebody who isn't an administrator of a package may list its deleted versions, and what a deleted version's own URL answers | refused by name |
-| K34 | What fills `registry_package`'s members that nothing describes. `package_type` and `ecosystem`: the [sample] has `npm` and `docker`, of an image, in a package that is another payload's. `body`; an index's `labels` and `manifest`; `labels.revision`, which the sample has empty beside a label that isn't; for npm, `registry`, `package_url`, `summary`, `metadata`, `package_files`, and `npm_metadata`'s `npm_user`, `commit_oid` and people. What `description` is for a version without one. Where the sample isn't followed: its `namespace` is `owner/name`, its version has no `author`, its version's times are `0001-01-01T00:00:00Z`, and an owner's capitals stay in `package_url` | [left out](#webhooks); the twin's own for the last four |
+| K34 | What fills `registry_package`'s members that nothing describes. `package_type` and `ecosystem`: the [sample] has `npm` and `docker`, of an image, in a package that is another payload's. `body`; an index's `labels` and `manifest`; `labels.revision`, which the sample has empty beside a label that isn't; for npm, `registry`, `package_url`, `summary`, `metadata`, `package_files`, and `npm_metadata`'s `npm_user`, `commit_oid`, people and `man`. What `description` is for a version without one. Where the sample isn't followed: its `namespace` is `owner/name`, its version has no `author`, its version's times are `0001-01-01T00:00:00Z`, and an owner's capitals stay in `package_url` | [left out](#webhooks); the twin's own for the last four |
 | K35 | Publishing an npm version that was deleted, by itself or with its package. npm's own registry never takes a version twice [npm-unpublish]; GitHub's guide [delete] has a restore need the version "not reused", as if it could be | refused by name |
 | K36 | npm's `latest` when its version is deleted over REST, or the tag is removed. npm's client moves it to the highest version left as it unpublishes [npm-cli] | refused by name |
 | K37 | A publish npm's client doesn't send, or that nothing documents: build metadata in a version, a `dist` without both hashes or with others, a `description`, `license` or `repository` of another shape | refused by name |

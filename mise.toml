@@ -1,13 +1,14 @@
 # mise is only the task runner. Every tool (go, golangci-lint, oxfmt, gh, git,
-# jq, curl, openssl, shellcheck) comes from the Nix flake's dev shell, so run
+# jq, nodejs, curl, openssl, shellcheck) comes from the Nix flake's dev shell, so run
 # mise inside `nix develop` or with direnv (flake.nix, docs/tools-and-shipping.md).
 
 # Lint leaves out the generated servers (scripts/lint-packages.sh), and tests
 # run on 2 cores each (scripts/test.sh): docs/tools-and-shipping.md#how-the-checks-run.
 
 # Report only: fails on any problem, changes nothing. Use while working.
-# TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) fail,
-# not skip, when gh isn't the version ghPin names (the flake's gh).
+# TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) and npm's
+# (internal/github/registry/npm/npmtest) fail, not skip, when gh or npm isn't the
+# version pinned there (the flake's).
 [tasks.check]
 env = { TWIN_GH_REQUIRED = "1" }
 run = [

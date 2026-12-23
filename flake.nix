@@ -3,7 +3,8 @@
 
   # nixpkgs-unstable, pinned by flake.lock. Update deliberately with
   # `nix flake update`, and roll back by reverting flake.lock. After an update,
-  # re-pin gh (ghPin in cmd/github-twin/gh_test.go), see docs/tools-and-shipping.md.
+  # re-pin gh (ghPin in cmd/github-twin/gh_test.go) and npm (Pin in
+  # internal/github/registry/npm/npmtest), see docs/tools-and-shipping.md.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs =
@@ -33,6 +34,7 @@
             gh
             git
             jq
+            nodejs # with npm, a consumer the npm registry is tested against
             curl
             openssl
             shellcheck
