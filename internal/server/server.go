@@ -62,7 +62,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("graphql: %w", err)
 	}
-	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, rest.WithDeliveries(t.Deliveries()))
+	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()))
 	if err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}

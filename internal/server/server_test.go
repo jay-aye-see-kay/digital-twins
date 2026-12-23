@@ -83,13 +83,21 @@ type reply struct {
 // do sends a request. token is "" for anonymous.
 func (f *fixture) do(method, path, token, body string) reply {
 	f.t.Helper()
+	return f.doWith(method, path, body, func(r *http.Request) {
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+	})
+}
+
+// doWith is do, with the request signed or changed by set.
+func (f *fixture) doWith(method, path, body string, set func(*http.Request)) reply {
+	f.t.Helper()
 	req, err := http.NewRequestWithContext(f.t.Context(), method, f.srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
+	set(req)
 	res, err := f.srv.Client().Do(req)
 	if err != nil {
 		f.t.Fatal(err)

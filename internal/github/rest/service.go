@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -34,6 +35,8 @@ type service struct {
 	writer Writer
 	// deliveries are what the Apps' webhooks were sent, nil without WithDeliveries.
 	deliveries Deliveries
+	// packages are read by service_package.go, nil without WithPackages.
+	packages *pkgproj.Reader
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

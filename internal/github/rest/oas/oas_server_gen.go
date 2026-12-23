@@ -1886,6 +1886,138 @@ type Handler interface {
 	//
 	// PATCH /user/memberships/orgs/{org}
 	OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, req *OrgsUpdateMembershipForAuthenticatedUserReq, params OrgsUpdateMembershipForAuthenticatedUserParams) (OrgsUpdateMembershipForAuthenticatedUserRes, error)
+	// PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUser implements packages/get-all-package-versions-for-package-owned-by-authenticated-user operation.
+	//
+	// Lists package versions for a package owned by the authenticated user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /user/packages/{package_type}/{package_name}/versions
+	PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUser(ctx context.Context, params PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams) (PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes, error)
+	// PackagesGetAllPackageVersionsForPackageOwnedByOrg implements packages/get-all-package-versions-for-package-owned-by-org operation.
+	//
+	// Lists package versions for a package owned by an organization.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /orgs/{org}/packages/{package_type}/{package_name}/versions
+	PackagesGetAllPackageVersionsForPackageOwnedByOrg(ctx context.Context, params PackagesGetAllPackageVersionsForPackageOwnedByOrgParams) (PackagesGetAllPackageVersionsForPackageOwnedByOrgRes, error)
+	// PackagesGetAllPackageVersionsForPackageOwnedByUser implements packages/get-all-package-versions-for-package-owned-by-user operation.
+	//
+	// Lists package versions for a public package owned by a specified user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /users/{username}/packages/{package_type}/{package_name}/versions
+	PackagesGetAllPackageVersionsForPackageOwnedByUser(ctx context.Context, params PackagesGetAllPackageVersionsForPackageOwnedByUserParams) (PackagesGetAllPackageVersionsForPackageOwnedByUserRes, error)
+	// PackagesGetPackageForAuthenticatedUser implements packages/get-package-for-authenticated-user operation.
+	//
+	// Gets a specific package for a package owned by the authenticated user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /user/packages/{package_type}/{package_name}
+	PackagesGetPackageForAuthenticatedUser(ctx context.Context, params PackagesGetPackageForAuthenticatedUserParams) (*Package, error)
+	// PackagesGetPackageForOrganization implements packages/get-package-for-organization operation.
+	//
+	// Gets a specific package in an organization.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /orgs/{org}/packages/{package_type}/{package_name}
+	PackagesGetPackageForOrganization(ctx context.Context, params PackagesGetPackageForOrganizationParams) (*Package, error)
+	// PackagesGetPackageForUser implements packages/get-package-for-user operation.
+	//
+	// Gets a specific package metadata for a public package owned by a user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /users/{username}/packages/{package_type}/{package_name}
+	PackagesGetPackageForUser(ctx context.Context, params PackagesGetPackageForUserParams) (*Package, error)
+	// PackagesGetPackageVersionForAuthenticatedUser implements packages/get-package-version-for-authenticated-user operation.
+	//
+	// Gets a specific package version for a package owned by the authenticated user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+	PackagesGetPackageVersionForAuthenticatedUser(ctx context.Context, params PackagesGetPackageVersionForAuthenticatedUserParams) (*PackageVersion, error)
+	// PackagesGetPackageVersionForOrganization implements packages/get-package-version-for-organization operation.
+	//
+	// Gets a specific package version in an organization.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+	PackagesGetPackageVersionForOrganization(ctx context.Context, params PackagesGetPackageVersionForOrganizationParams) (*PackageVersion, error)
+	// PackagesGetPackageVersionForUser implements packages/get-package-version-for-user operation.
+	//
+	// Gets a specific package version for a public package owned by a specified user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+	PackagesGetPackageVersionForUser(ctx context.Context, params PackagesGetPackageVersionForUserParams) (*PackageVersion, error)
+	// PackagesListPackagesForAuthenticatedUser implements packages/list-packages-for-authenticated-user operation.
+	//
+	// Lists packages owned by the authenticated user within the user's namespace.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /user/packages
+	PackagesListPackagesForAuthenticatedUser(ctx context.Context, params PackagesListPackagesForAuthenticatedUserParams) (PackagesListPackagesForAuthenticatedUserRes, error)
+	// PackagesListPackagesForOrganization implements packages/list-packages-for-organization operation.
+	//
+	// Lists packages in an organization readable by the user.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /orgs/{org}/packages
+	PackagesListPackagesForOrganization(ctx context.Context, params PackagesListPackagesForOrganizationParams) (PackagesListPackagesForOrganizationRes, error)
+	// PackagesListPackagesForUser implements packages/list-packages-for-user operation.
+	//
+	// Lists all packages in a user's namespace for which the requesting user has access.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+	// endpoint. For more information, see "[About permissions for GitHub Packages].".
+	//
+	// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+	//
+	// GET /users/{username}/packages
+	PackagesListPackagesForUser(ctx context.Context, params PackagesListPackagesForUserParams) (PackagesListPackagesForUserRes, error)
 	// PullsCheckIfMerged implements pulls/check-if-merged operation.
 	//
 	// Checks if a pull request has been merged into the base branch. The HTTP status of the response

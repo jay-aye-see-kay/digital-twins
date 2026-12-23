@@ -33,6 +33,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -83,6 +84,10 @@ type Option func(*service)
 // WithDeliveries serves the deliveries of Apps' webhooks. Without it those
 // operations are not implemented, as for a twin that derives none.
 func WithDeliveries(d Deliveries) Option { return func(s *service) { s.deliveries = d } }
+
+// WithPackages serves the packages domain. Without it those operations are not
+// implemented, for a handler that is given the other two domains only.
+func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packages = r } }
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {

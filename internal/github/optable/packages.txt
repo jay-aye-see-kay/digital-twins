@@ -1,0 +1,21 @@
+# Milestone 8: packages (docs/packages.md). optable.go says what each column
+# means.
+
+# Reads (card 206), each for an organisation, a user and the caller
+# Scopes: believed, not captured: GitHub's description says a classic token
+# needs read:packages for each. No 404 was seen, so one names no scopes.
+# Permissions: every packages operation is enabledForGitHubApps: false in the
+# description, so an installation token gets the integration 403 whatever it
+# holds, and the row needs none.
+packages/list-packages-for-organization                                   | read:packages | - | permissionless
+packages/get-package-for-organization                                     | read:packages | - | permissionless
+packages/get-all-package-versions-for-package-owned-by-org                | read:packages | - | permissionless
+packages/get-package-version-for-organization                             | read:packages | - | permissionless
+packages/list-packages-for-user                                           | read:packages | - | permissionless
+packages/get-package-for-user                                             | read:packages | - | permissionless
+packages/get-all-package-versions-for-package-owned-by-user               | read:packages | - | permissionless
+packages/get-package-version-for-user                                     | read:packages | - | permissionless
+packages/list-packages-for-authenticated-user                             | read:packages | - | permissionless
+packages/get-package-for-authenticated-user                               | read:packages | - | permissionless
+packages/get-all-package-versions-for-package-owned-by-authenticated-user | read:packages | - | permissionless
+packages/get-package-version-for-authenticated-user                       | read:packages | - | permissionless

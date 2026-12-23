@@ -116,7 +116,8 @@ type aliasRest struct{ id, tail string }
 const aliasUser = "user"
 
 // aliasParts splits `/organizations/{id}/x`, `/repositories/{id}/x` and
-// `/user/{id}/repos`, `/user/{id}/starred` and `/user/{id}/subscriptions`.
+// `/user/{id}/repos`, `/user/{id}/starred`, `/user/{id}/subscriptions` and
+// `/user/{id}/packages`, with what is under it.
 // pathRepos is the path segment of a repository's routes and a user's list
 // of repositories.
 const pathRepos = "repos"
@@ -132,7 +133,9 @@ func aliasParts(path string) (kind string, rest aliasRest, ok bool) {
 		switch segs[2] {
 		case pathRepos, "starred", "subscriptions": // the user's lists (card 069's too)
 		default:
-			return "", aliasRest{}, false
+			if segs[2] != "packages" && !strings.HasPrefix(segs[2], "packages/") { // and versions
+				return "", aliasRest{}, false
+			}
 		}
 	default:
 		return "", aliasRest{}, false
