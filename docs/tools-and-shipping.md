@@ -4,7 +4,7 @@
 
 ## Development tools
 
-Every tool development and capture work uses comes from the `devShell` in `flake.nix`, pinned by `flake.lock`: go, golangci-lint, gh, git, jq, curl, openssl, shellcheck, mise and oxfmt, all from nixpkgs-unstable. Enter it with `nix develop`, or with direnv (`.envrc` is `use flake`; run `direnv allow` once).
+Every tool development and capture work uses comes from the `devShell` in `flake.nix`, pinned by `flake.lock`: go, golangci-lint, gh, git, jq, nodejs (for its npm), curl, openssl, shellcheck, mise and oxfmt, all from nixpkgs-unstable. Enter it with `nix develop`, or with direnv (`.envrc` is `use flake`; run `direnv allow` once).
 
 - Exact versions don't matter. One pinned set that is updated on purpose (`nix flake update`) and can be rolled back (revert `flake.lock`) does.
 - [mise](https://mise.jdx.dev) is only the task runner: `mise.toml` has tasks and no `[tools]`. Run `mise run check`, `verify` and the rest inside the dev shell. Nothing here uses `mise install`.
@@ -18,6 +18,14 @@ The gh CLI is a consumer the twin is checked against (`TestGhCLI`, `TestGhDiffer
 1. In `nix develop`, run `gh --version` and set `ghPin` to it.
 2. Regenerate the queries gh sends: start a twin as `scripts/gh-queries.sh`'s header says, and run it. It talks only to the twin.
 3. Run the tests and update what the new gh changed (as card 104 did for advanced search). A command that now differs from its recording against real GitHub is declared in `declaredGhDiffs` with its cause; the recording is not edited, and is re-recorded when the test org is available ([fidelity](fidelity.md)).
+
+npm is another consumer the twin is checked against (`TestNPM…` in `internal/github/registry/npm` and `internal/server`), pinned with its node the same way: `Pin` and `NodePin` in `internal/github/registry/npm/npmtest`. The flake has nixpkgs' `nodejs`, whose npm comes with it. To re-pin:
+
+1. In `nix develop`, run `npm --version` and `node --version`, and set both.
+2. Take the body of a publish again, which the tests compare with what npm sends: `TWIN_NPM_CAPTURE=$PWD/internal/github/registry/npm/testdata/publish.body mise run t -- ./internal/github/registry/npm -run 'TestNPMPublishes$'`. It talks only to the twin.
+3. Read what changed in it, run the tests, and fix what the new npm does otherwise: what it retries, its error codes, and the members of a manifest it normalises, which decide a webhook's [`npm_metadata`](packages.md#webhooks).
+
+Without the pinned gh or npm the tests that need it are skipped, and say why; `TWIN_GH_REQUIRED`, which `check`, `verify` and the release gate set, makes them fail for either.
 
 ## How the checks run
 
