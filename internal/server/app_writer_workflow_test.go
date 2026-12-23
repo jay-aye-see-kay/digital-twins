@@ -14,8 +14,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -50,11 +52,24 @@ func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
 // stepping a second per write.
 func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fixture {
 	t.Helper()
+	return serveEventsAs(t, "", events, now, opts...)
+}
+
+// serveEventsAs is serveEvents with webhook payloads whose URLs have the
+// origin, "" for the server's own: a replay on another port renders the same
+// bytes only with the first one's.
+func serveEventsAs(t *testing.T, origin string, events []byte, now time.Time, opts ...Option) *fixture {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(nil) // it has its address, which the payloads need
+	if origin == "" {
+		origin = "http://" + srv.Listener.Addr().String()
+	}
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(events)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(events),
+		Webhooks: webhooktest.Checked(t, rest.NewPayloads(origin))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +77,8 @@ func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fi
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
+	srv.Config.Handler = h
+	srv.Start()
 	t.Cleanup(func() {
 		srv.Close()
 		if err := tw.Close(); err != nil {

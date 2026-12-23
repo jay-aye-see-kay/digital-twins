@@ -14,5 +14,6 @@ Needs test org: yes, all of it. An installed App whose webhook is on, with its k
 6. **`issue_comment`** on a pull request, to an App with Pull requests and not Issues (W8).
 7. A base branch deleted under a stacked pull request (W7); `ping` after changing the URL and reactivating (W9); redelivering after 3 days, and after changing the URL (W10); a run left for 14 days (W14).
 8. **The configuration**, which needs only an App's JWT and no deliveries: `GET` and `PATCH /app/hook/config` for an App with no webhook, a `PATCH` with no field and with each value GitHub may refuse, then the secret set empty and to its mask (W15). `events` of an App with Checks: write, with a webhook and without (W16).
+9. **The App's own events**: an installation that only loses a permission (W17), one going from all repositories to selected and back with every one selected (W18), and a repository made, forked and deleted under an installation on all (W19). Is `requester` ever there without a request, and are the installation's times UTC with milliseconds, as its App reads them?
 
 Use synthetic repositories, and take secrets, tokens and addresses out of what is kept. Compare each payload with a `GET` as the installation made at once after it, which is the twin's rule for payloads.

@@ -1,0 +1,52 @@
+package webhook
+
+import (
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec // G505: GitHub signs with SHA-1 too, in X-Hub-Signature
+	"crypto/sha256"
+	"encoding/hex"
+	"hash"
+	"net/url"
+	"strconv"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+)
+
+// userAgent is GitHub's prefix, documented, and the suffix of its example.
+const userAgent = "GitHub-Hookshot/044aadd"
+
+// maxPayload is GitHub's cap, 25 MB: a larger payload isn't delivered.
+const maxPayload = 25_000_000
+
+// request is what a delivery sends (docs/webhooks.md#the-request): the body in
+// the hook's content type, and the headers, signed if the hook has a secret.
+func request(app orgproj.HookedApp, event, guid string, payload []byte) ([]Header, []byte) {
+	body, contentType := payload, "application/json"
+	if app.Hook.ContentType == orgdomain.HookForm {
+		body, contentType = []byte("payload="+url.QueryEscape(string(payload))), "application/x-www-form-urlencoded"
+	}
+	headers := []Header{
+		{"Content-Type", contentType},
+		{"User-Agent", userAgent},
+		{"X-GitHub-Delivery", guid},
+		{"X-GitHub-Event", event},
+		{"X-GitHub-Hook-ID", strconv.FormatInt(app.Hook.ID, 10)},
+		// Its companion, X-GitHub-Hook-Installation-Target-Type, is left out:
+		// open question W1.
+		{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(app.AppID, 10)},
+	}
+	if app.Hook.Secret != nil {
+		headers = append(headers,
+			Header{"X-Hub-Signature", "sha1=" + sign(sha1.New, *app.Hook.Secret, body)},
+			Header{"X-Hub-Signature-256", "sha256=" + sign(sha256.New, *app.Hook.Secret, body)})
+	}
+	return headers, body
+}
+
+// sign is the hex HMAC of the body.
+func sign(h func() hash.Hash, secret string, body []byte) string {
+	mac := hmac.New(h, []byte(secret))
+	mac.Write(body)
+	return hex.EncodeToString(mac.Sum(nil))
+}

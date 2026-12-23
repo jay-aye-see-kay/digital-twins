@@ -42,6 +42,16 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App)
 	if err != nil {
 		return nil, err
 	}
+	var out oas.WebhookConfig
+	if err := decodeInto(hookConfigObj(h), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// hookConfigObj is a webhook's configuration as GitHub shows it: here, and in a
+// ping's payload.
+func hookConfigObj(h orgproj.AppWebhook) *obj {
 	o := newObj().set("url", h.URL).set("content_type", string(h.ContentType))
 	if h.Secret != nil { // optional in the schema: left out when there is none
 		o.set("secret", orgdomain.HookSecretMask)
@@ -50,11 +60,7 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App)
 	if h.InsecureSSL {
 		ssl = sslInsecure
 	}
-	var out oas.WebhookConfig
-	if err := decodeInto(o.set("insecure_ssl", ssl), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return o.set("insecure_ssl", ssl)
 }
 
 // AppsGetWebhookConfigForApp is GET /app/hook/config.

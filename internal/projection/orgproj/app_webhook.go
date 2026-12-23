@@ -1,6 +1,7 @@
 package orgproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -172,6 +174,113 @@ func (r *Reader) AppWebhook(ctx context.Context, slug string) (AppWebhook, error
 	h.Secret = nullable(secret)
 	return h, nil
 }
+
+// HookedApp is an App that has a webhook.
+type HookedApp struct {
+	AppID int64
+	Slug  string
+	Hook  AppWebhook
+}
+
+const hookedAppColumns = `ap.id, ap.slug, h.id, h.url, h.content_type, h.secret, h.insecure_ssl, h.active
+	FROM app_webhooks h JOIN apps ap ON ap.id = h.app_id`
+
+// HookedApps are the Apps that have a webhook, active or not, by App ID.
+func (r *Reader) HookedApps(ctx context.Context) ([]HookedApp, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read App webhooks: %w", err)
+	}
+	return queryAll(ctx, db, func(rows *sql.Rows) (HookedApp, error) {
+		var a HookedApp
+		var secret sql.NullString
+		err := rows.Scan(&a.AppID, &a.Slug, &a.Hook.ID, &a.Hook.URL, &a.Hook.ContentType, &secret, &a.Hook.InsecureSSL, &a.Hook.Active)
+		a.Hook.Secret = nullable(secret)
+		return a, scanErr(err)
+	}, `SELECT `+hookedAppColumns+` ORDER BY ap.id`)
+}
+
+// InstallationByID is the installation with the ID, of any App, or
+// ErrNotFound.
+func (r *Reader) InstallationByID(ctx context.Context, id int64) (Installation, error) {
+	return one(r.installations(ctx, `i.id = ?`, id))
+}
+
+// InstallationsOver are the installations, of any App, that cover the
+// repository with the ID, by App.
+func (r *Reader) InstallationsOver(ctx context.Context, repoID int64) ([]Installation, error) {
+	out, err := r.installations(ctx, `EXISTS (SELECT 1 FROM repos r WHERE r.id = ? AND r.owner_id = i.org_id
+		AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id)))`, repoID)
+	slices.SortFunc(out, func(a, b Installation) int { return cmp.Compare(a.AppID, b.AppID) })
+	return out, err
+}
+
+// InstallationCredential is an installation as a credential without a token:
+// its App's bot, reaching what a token that isn't narrowed would, with the
+// permissions the installation holds now. It is what an App's webhook payloads
+// are read as (docs/webhooks.md#payloads), so only an App with a webhook has
+// one to read private repositories with (systems.go loadInstallations).
+func (r *Reader) InstallationCredential(ctx context.Context, id int64) (Credential, error) {
+	in, err := r.InstallationByID(ctx, id)
+	if err != nil {
+		return Credential{}, err
+	}
+	return Credential{Viewer: Viewer(in.AppSlug + orgdomain.BotSuffix), Installation: &Grant{
+		Installation: in.ID, Org: in.Account.Login, App: in.AppSlug, Selection: in.Selection,
+		Permissions: in.Permissions, Installed: in.Permissions,
+	}}, nil
+}
+
+// InstalledRepos are the repositories the installation covers, private ones
+// included, by ID.
+func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read installation: %w", err)
+	}
+	return queryAll(ctx, db, func(rows *sql.Rows) (InstalledRepo, error) {
+		var x InstalledRepo
+		var visibility string
+		err := rows.Scan(&x.ID, &x.Owner, &x.Name, &visibility)
+		x.Private = visibility != string(orgdomain.Public)
+		return x, scanErr(err)
+	}, `SELECT r.id, o.login, r.name, r.visibility FROM installations i JOIN repos r ON r.owner_id = i.org_id JOIN actors o ON o.id = r.owner_id
+		WHERE i.id = ? AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id))
+		ORDER BY r.id`, id)
+}
+
+// RepoID is the ID of the repository "owner/name", whoever can read it, or
+// ErrNotFound: for the twin's own bookkeeping, never to answer a viewer.
+func (r *Reader) RepoID(ctx context.Context, fullName string) (int64, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read repository: %w", err)
+	}
+	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		return id, scanErr(rows.Scan(&id))
+	}, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
+	if err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("%w: repository %q", ErrNotFound, fullName)
+	}
+	return ids[0], nil
+}
+
+// InstalledRepo is a repository as an installation's webhook payloads show it.
+type InstalledRepo struct {
+	ID          int64
+	Owner, Name string
+	Private     bool
+}
+
+// FullName is "owner/name".
+func (r InstalledRepo) FullName() string { return r.Owner + "/" + r.Name }
+
+// NodeID is the repository's node ID.
+func (r InstalledRepo) NodeID() string { return ids.Node(ids.Repository, r.ID) }
 
 // webhookEvents are the events the App gets with the permissions, subscribed
 // and automatic (orgdomain.AppEvents), whether or not its webhook is active;

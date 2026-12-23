@@ -37,6 +37,10 @@ The projection holds exactly what the log has admitted. The log keeps future-dat
 
 A value a tick computes but GitHub shows late ([consistency settings](consistency.md)) is the one exception, and it is still not a filter on events: the tick writes down when the value becomes readable, and `Read` sets the temporary table `read_clock` to the clock's now (the time `Bind`'s function returns), which SQL reads as `projection.ReadNow`. Only reads use it; a system uses the event's time. `Read` writes it only when it moves, and `ReadState` says which state the last read read (the last event applied and the read clock): `prproj.Memo` keys what one GraphQL request has read on it, so a review comment that each of its fields reads again is read once per request and state.
 
+### Pinned reads
+
+An observer of the log runs while an event is being admitted, where `Read` would release the log's due events and re-enter it. It reads inside `Projection.Pinned(at, fn)` instead: until `fn` returns, every `Read`, so every reader over the projection, is made at the given moment and releases nothing. An observer subscribed before the projection reads the old state there, and one after it the new. `at` is the event's time, so what is read is a function of the log. The [webhook outbox](webhooks.md#the-decision) is its one user.
+
 ## Read traces
 
 For the agreement tests ([read traces](api-agreement.md#read-traces)) a read can record what it read, so a test can later ask whether it would read the same. `Projection.Trace(t)` sets a `readtrace.Trace` that every statement records itself in until `Trace(nil)`; the twin sets it around one request, holding its lock (`Twin.Traced`), so nothing else runs meanwhile. The hooks are in the connection (`conn.go`, `trace.go`), below `database/sql`:
