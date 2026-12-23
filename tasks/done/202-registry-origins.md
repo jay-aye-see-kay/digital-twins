@@ -57,6 +57,6 @@ o.Run(w, r, func(r *http.Request) (registry.Answer, error) { // holds the twin
 
 - It observed `X-GitHub-Edge-Region` and `Strict-Transport-Security` without noting their values. The first isn't sent; the second has the API's value (believed). 218's probe should save whole headers, and the content type of ghcr's errors.
 
-**New backlog idea:** [the Date header is the machine's](../backlog/date-header-clock.md). It made `TestAnonymousCache`, which this card doesn't touch, fail in one run of `verify`, when a second passed between its two reads.
+**New backlog idea:** [the Date header is the machine's](221-date-header-clock.md). It made `TestAnonymousCache`, which this card doesn't touch, fail in one run of `verify`, when a second passed between its two reads.
 
 `mise run verify` passes, on the run after that one; fidelity has 0 unexplained. The new concurrent code passed once with `-race`. What the agreement suite selects, samples or skips didn't change.
