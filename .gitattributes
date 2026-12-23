@@ -5,6 +5,7 @@
 internal/github/graphql/fields.txt merge=union
 internal/github/rest/fields.txt merge=union
 internal/github/optable/*.txt merge=union
+cmd/contracts/contracts.txt merge=union
 internal/webhook/webhooktest/*.txt merge=union
 
 # Generated code: collapsed in review, and merged as a whole file. On a

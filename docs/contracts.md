@@ -2,7 +2,7 @@
 
 > Execute a small, source-linked set of consumer workflows without GitHub access.
 
-Run `mise run contracts` in the dev shell. `cmd/contracts/main.go` is the explicit registry: each entry names its scenario, exact Go test or subtest, GitHub documentation and limitations. All entries are required. The report's denominator is **registered examples only**, not API coverage, a fidelity score, or a claim that the workflows have passed against GitHub.
+Run `mise run contracts` in the dev shell. `cmd/contracts/contracts.txt` is the explicit registry, a table: each row names its scenario, exact Go test or subtest, GitHub documentation and limitations. All rows are required. The report's denominator is **registered examples only**, not API coverage, a fidelity score, or a claim that the workflows have passed against GitHub.
 
 The runner invokes `go test -json -count=1` on selected parent tests in `internal/server`, `cmd/github-twin` and the package registries, with `GOPROXY=off` and `GOSUMDB=off`. It requires an explicit pass for each registered test/subtest, detects skipped or failed descendants and skipped parents, and reports missing cases. It exits nonzero for any missing, skipped or failed case, a failed test process, invalid JSON, or an empty registry. On failure it prints test output and stderr for diagnosis. Dependencies, the Go toolchain and the pinned `gh` must already be installed locally. Tests use local HTTP servers; no live service or credentials are needed.
 
@@ -14,4 +14,25 @@ The App writers' example, [a review gate](app-writers.md#a-review-gate), is one 
 
 The [reviewer App](webhooks.md#a-worked-example) is another, registered the same way (`TestReviewerApp/...`): `examples/reviewer`, a program of its own that hears of everything by its webhook. The test plays the people, and scripts what goes wrong.
 
-To add a case, add an offline test with meaningful assertions, then register its exact name, scenario, authoritative source and honest limitations. Tests default to `internal/server`; specify `cmd/github-twin:TestName` for CLI examples. Register important subtests individually: merely registering their parent cannot detect a deleted child. Test the report logic with `go test ./cmd/contracts`. This report is independent of `mise run fidelity` and its real-GitHub recordings; passing one does not imply passing the other.
+## Adding an example
+
+Add an offline test with meaningful assertions, then one line to `cmd/contracts/contracts.txt`, at the end of its group (a comment heads each group, and the report is in the order of the rows):
+
+    name | test | source | limitations
+
+    Rerequest a review | TestConsumerRerequestsReview | https://docs.github.com/en/rest/pulls/review-requests | A user who reviewed and isn't asked; not teams, a non-writer or a user already asked.
+    App beside a twin on a wall clock | cmd/github-twin:TestConsumerReviewsOnAWallClock | https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks | The real command calls an App by itself. Believed, no capture.
+
+| Cell | What |
+| --- | --- |
+| name | The scenario, as the report prints it |
+| test | The exact test or subtest, `TestName` or `TestName/subtest`, in `internal/server`; in another package, `dir:TestName` |
+| source | The authoritative page, a link written out in full |
+| limitations | What it doesn't cover, and what is believed, not captured |
+
+- Cells are plain text, with no quotes and no `|`; none is empty. A source or a limit several rows share is written out in each.
+- Register important subtests individually: merely registering their parent cannot detect a deleted child.
+- The table merges as the union of both sides' lines (`.gitattributes`), so two cards that each add a row don't conflict. A row both added is there twice, and the loader refuses it, with a name or a test listed twice, a row without four cells, a test that isn't a test's name and a source that isn't a link, each by file and line. `go test ./cmd/contracts` also refuses a row whose test function doesn't exist, and a row written as Go.
+- A row that was a Go literal, `{"name", "test", source, "limits" + believed}`, is the same four values without the quotes, with each constant and concatenation written out and `\"` as `"`.
+
+Test the report logic and the table with `go test ./cmd/contracts`. This report is independent of `mise run fidelity` and its real-GitHub recordings; passing one does not imply passing the other.
