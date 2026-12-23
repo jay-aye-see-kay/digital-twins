@@ -75,4 +75,18 @@
 // refer to. PR.By returns a handle acting as someone else, so a review handle
 // taken earlier keeps acting as its author. RepoRef and PR(n) have no default
 // actor: say By. A line is part of the diff or the story fails.
+//
+// # Packages
+//
+// World.Package("acme/web") and RepoRef.Package push container images, made of
+// small files:
+//
+//	web := w.Repo("acme/api").Package("web").By("alice") // acme/api/web, linked to acme/api
+//	amd := web.Image("", story.File("web", "amd64\n"))
+//	arm := web.Image("", story.File("web", "arm64\n"), story.Platform("linux/arm64"))
+//	all := web.Index("1.0", amd, arm)
+//	web.Tag("latest", all)
+//
+// An image depends on its parts alone, not on the story's clock, so its digest
+// never changes.
 package story

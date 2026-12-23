@@ -1,6 +1,6 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries, [App writers](#app-writers), [an App reviewer](#app-reviewer) and [code owners](#code-owners).
+> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries, [App writers](#app-writers), [an App reviewer](#app-reviewer), [code owners](#code-owners) and [packages](#packages).
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
@@ -243,6 +243,21 @@ The pull requests are all alice's, and each owner asked was asked by the file:
 | 5 | `/docs/` | nobody | bob approved | `REVIEW_REQUIRED`, `BLOCKED` | Its only owner is its author, so no approval is enough |
 
 mia has write too, through `platform`, `engineering`'s child team. Her review of #1 is refused while `engineering` is asked ([P24](domain-pull-requests.md#a-teams-request)). [`TestCodeOwnersStory`](../internal/world/codeowners_test.go) reads each state over both APIs.
+
+## Packages
+
+`packages` ([`packages.go`](../internal/world/packages.go)) has [container packages](packages.md) to pull, read and delete. Its seed is `internal/world/stories/packages.jsonl`, with every blob in it.
+
+**`acme/depot`** is private. alice and bob have write, and other members read through the base permission.
+
+| Package | Pushed by | Linked to | Versions, oldest first | Shows |
+| --- | --- | --- | --- | --- |
+| `acme/depot/server` | owen | `acme/depot`, by its label | `1.0`; one with no tag; `1.1`, `latest` and `nightly` | Tags that moved: `latest` left `1.0`, and `nightly` left a version with none. The three share a layer, and have a description and a licence |
+| `acme/signer` | owen | nothing | `1.0` | An organisation's package that no repository speaks for |
+| `acme/cli` | owen | nothing | `linux/amd64` and `linux/arm64`, with no tag; their index, `1.0` and `latest` | A multi-platform image: three versions |
+| `frank/shell` | frank | nothing | `latest` | A user's own package |
+
+All are private, and only their owner reads them: the rest of [who may do what](packages.md#who-may-do-what) isn't built. [`TestPackagesStory`](../internal/world/packages_test.go) reads each.
 
 ## Decisions
 

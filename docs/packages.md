@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store, the [container part of the model](#as-built) and the two origins are built, though each origin answers every request but npm's `/-/ping` with "not implemented". The rest is a design (card 198), which cards 203 to 220 in `tasks/` build.
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store, the [container part of the model](#as-built), [images in stories](#seeding) and the two origins are built, though each origin answers every request but npm's `/-/ping` with "not implemented". The rest is a design (card 198), which cards 203 to 220 in `tasks/` build.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -305,11 +305,34 @@ Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are 
 
 So the server is the twin's own, over `net/http`: about ten routes, on types and digests it doesn't write itself. The hard parts (streaming, access, the log) are those no library has.
 
-**The story builder makes images with `image-spec`'s types** and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module. Layers are uncompressed tars with fixed dates, as Go's gzip output may change between versions and a digest with it. An npm tarball has to be gzip, so it is one with stored blocks.
-
-`w.Repo("acme/api").Package("web").By("alice").Image("1.0", files…)`, `.Index(…)`, `.Public()`, `.Grant("dana", "read")`, and `w.NPM("@acme/web").Publish("1.0.0", files…)`: each is one event, and the same files always have the same digests.
-
 npm has no Go library worth using. Its server is four JSON shapes.
+
+## Seeding
+
+The [story builder](base-world.md#the-story-builder) pushes container images. Each step is one event.
+
+```go
+web := w.Repo("acme/api").Package("web").By("alice") // acme/api/web, labelled with its source, acme/api
+amd := web.Image("", story.File("bin/web", "for amd64"))
+arm := web.Image("", story.File("bin/web", "for arm64"), story.Platform("linux/arm64"))
+all := web.Index("1.0", amd, arm)
+web.Tag("latest", all) // the same manifest again, under another tag
+```
+
+| Step | Does |
+| --- | --- |
+| `w.Package("acme/web")` | Names any package. It is linked to nothing unless `.Source("acme/api")` labels its images |
+| `.Image(tag, parts…)` | Builds an image and pushes it, by its digest if the tag is `""`. The parts are `File` (each a layer of its own), `Label` and `Platform` (`linux/amd64` if not said) |
+| `.Index(tag, images…)` | Pushes an index of images the package has |
+| `.Tag(tag, image)` | Tags one it has, moving the tag if it is on another version |
+
+- **The same parts always have the same digest**, whenever they are pushed: every date in an image is the Unix epoch, and layers are uncompressed tars, as Go's gzip output may change between versions and a digest with it. Tests hold some digests as literals.
+- **A blob has to fit in its event**: a file and its tar's headers, in 64 KiB. A larger one fails the story, as the builder has no store.
+- The images are made by `pkgimage`, with `image-spec`'s types and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module.
+
+`Public()` and `Grant("dana", "read")` will follow with [access](#who-may-do-what), and `w.NPM("@acme/web").Publish("1.0.0", files…)` with npm. An npm tarball has to be gzip, so it will be one with stored blocks.
+
+The [`packages` story](base-world.md#packages) has a package of each kind.
 
 ## Evidence
 
