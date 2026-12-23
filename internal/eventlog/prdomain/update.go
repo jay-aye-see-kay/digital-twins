@@ -112,8 +112,10 @@ func Violations(a RuleActor, r ProtectionRule, c BranchChange) ([]Violation, err
 }
 
 // against is what the change goes against in the rule, whoever makes it, in
-// GitHub's order. A lock holds a deletion that the rule allows, too. Nothing
-// goes against a creation yet (block_creations is card 175's).
+// GitHub's order. A lock holds a deletion that the rule allows, too; a
+// restriction of who may push doesn't, since anyone with write may delete then
+// ("About protected branches"). Only block_creations goes against a creation,
+// and only with a restriction.
 func (c BranchChange) against(r ProtectionRule) []Violation {
 	var out []Violation
 	add := func(on bool, b Block, words string) {
@@ -122,13 +124,15 @@ func (c BranchChange) against(r ProtectionRule) []Violation {
 		}
 	}
 	if c.Kind == BranchCreation {
-		return nil
+		add(r.Kept().BlockCreations, BlockRestricted, MsgRestricted)
+		return out
 	}
 	add(r.Lock, BlockLock, MsgLocked)
 	if c.Kind == BranchDeletion {
 		add(!r.Deletions, BlockDeletion, msgNoDeletion)
 		return out
 	}
+	add(r.Pushers != nil, BlockRestricted, MsgRestricted)
 	add(r.Reviews != nil, BlockReviews, msgPullRequired)
 	words, blocked := ChecksBlocked(c.Checks)
 	add(blocked, BlockChecks, words)
@@ -164,7 +168,10 @@ func NewCommit(r ProtectionRule) BranchChange {
 
 // protectedError is a change refused, with every violation: the answer an API
 // gives is made of them, and a later read could find others.
-type protectedError struct{ violations []Violation }
+type protectedError struct {
+	kind       ChangeKind
+	violations []Violation
+}
 
 // Error is GitHub's message for the violations together: joined by a space
 // (captured: git-rest 257).
@@ -196,6 +203,14 @@ func ProtectionViolations(err error) []Violation {
 	return nil
 }
 
+// CreationRefused says whether a change refused with ErrBranchProtected was the
+// making of a branch: what an API answers to that isn't documented, though the
+// words of a push are (B15).
+func CreationRefused(err error) bool {
+	e, ok := errors.AsType[*protectedError](err)
+	return ok && e.kind == BranchCreation
+}
+
 // refuseChange refuses the event's change of a branch if the branch's rule
 // does.
 func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, r *protection, c BranchChange) error {
@@ -203,7 +218,7 @@ func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, r *pro
 	if err != nil || len(vs) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, branch, a.rs.fullName, &protectedError{violations: vs})
+	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, branch, a.rs.fullName, &protectedError{kind: c.Kind, violations: vs})
 }
 
 // checkUpdate refuses a move of a branch to a commit its rule doesn't let the
@@ -216,7 +231,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	}
 	old, ok := store.Tip(branch)
 	if !ok {
-		return d.refuseChange(ev, a, branch, r, BranchChange{Kind: BranchCreation})
+		return d.checkCreation(ev, a, branch)
 	}
 	if len(planned) > 0 {
 		store = store.Clone()
@@ -235,6 +250,17 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 		}
 	}
 	return d.refuseChange(ev, a, branch, r, c)
+}
+
+// checkCreation refuses the making of a branch whose name a rule matches and
+// keeps the event's actor from making, by whatever event makes it: a push, a
+// ref, a revert's branch or a branch renamed to it.
+func (d *Domain) checkCreation(ev eventlog.Event, a access, branch string) error {
+	r := a.rs.effectiveRule(branch)
+	if r == nil {
+		return nil
+	}
+	return d.refuseChange(ev, a, branch, r, BranchChange{Kind: BranchCreation})
 }
 
 // checkDeletion refuses the deletion of a branch whose rule doesn't allow it.

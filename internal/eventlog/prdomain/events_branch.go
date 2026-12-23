@@ -116,7 +116,9 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if a.rs.ruleFor(p.NewName) != nil {
 		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, ErrRefUnmodelled, p.NewName)
 	}
-	return nil
+	// Someone who isn't an admin renames only a branch without a rule, so none
+	// moves with it: the new name's is a wildcard.
+	return d.checkCreation(ev, a, p.NewName)
 }
 
 // apply moves the branch and what names it. The commit stays, so a pull

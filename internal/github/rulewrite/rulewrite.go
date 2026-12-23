@@ -69,6 +69,7 @@ func Required(contexts []string, checks []Check, pin Pin) ([]prdomain.RequiredCh
 // nothing, as for the other writes that restate a resource. An event that
 // changed nothing would owe an App a delivery GitHub may not send.
 func Edit(repo string, was prproj.Protection, pattern string, rule prdomain.ProtectionRule) (eventlog.Payload, error) {
+	rule = rule.Kept()
 	p := prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: was.Pattern, Rule: rule}
 	if pattern != was.Pattern {
 		p.NewPattern = pattern

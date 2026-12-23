@@ -44,39 +44,52 @@ var protectionCols = []column{
 	{name: "update: deletions", rest: "allow_deletions.enabled", gql: "refUpdateRule.allowsDeletions"},
 	{name: "update: creations", rest: "block_creations.enabled", gql: "refUpdateRule.blocksCreations"},
 	{name: "update: conversations", rest: "required_conversation_resolution.enabled", gql: "refUpdateRule.requiresConversationResolution"},
-	// GraphQL has one list of all three kinds, which bypassersOf sorts.
+	// GraphQL has one list of all three kinds, which allowedOf sorts.
 	{name: bypassUsers, rest: "required_pull_request_reviews.bypass_pull_request_allowances.users.login", restMap: noneIfAbsent},
 	{name: bypassTeams, rest: "required_pull_request_reviews.bypass_pull_request_allowances.teams.slug", restMap: noneIfAbsent},
 	{name: bypassApps, rest: "required_pull_request_reviews.bypass_pull_request_allowances.apps.slug", restMap: noneIfAbsent},
+	// Card 175, sorted the same way.
+	{name: "restricted", rest: "restrictions.url", gql: "branchProtectionRule.restrictsPushes", restMap: func(_ any, present bool) (any, bool) { return present, true }},
+	{name: pushUsers, rest: "restrictions.users.login", restMap: noneIfAbsent},
+	{name: pushTeams, rest: "restrictions.teams.slug", restMap: noneIfAbsent},
+	{name: pushApps, rest: "restrictions.apps.slug", restMap: noneIfAbsent},
 }
 
 const (
 	bypassUsers = "bypass users"
 	bypassTeams = "bypass teams"
 	bypassApps  = "bypass apps"
+	pushUsers   = "push users"
+	pushTeams   = "push teams"
+	pushApps    = "push apps"
 )
 
-// bypassersOf adds who may skip a branch's pull request to a GraphQL row, by
-// kind as REST has them.
-func bypassersOf(c *client, v world.Viewer, repo, ref string, row fact) {
+// allowedOf adds who may skip a branch's pull request, and who may push to it,
+// to a GraphQL row, by kind as REST has them.
+func allowedOf(c *client, v world.Viewer, repo, ref string, row fact) {
 	c.t.Helper()
+	const actors = `(first: 100) { nodes { actor { __typename ... on User { login } ... on Team { slug } ... on App { slug } } } }`
 	r := c.graphql(v, "{ "+gqlRepoRoot(repo)+" { ref(qualifiedName: "+strconv.Quote("refs/heads/"+ref)+`) { branchProtectionRule {
-		bypassPullRequestAllowances(first: 100) { nodes { actor { __typename ... on User { login } ... on Team { slug } ... on App { slug } } } } } } } }`)
+		bypassPullRequestAllowances`+actors+` pushAllowances`+actors+` } } } }`)
 	if out := gqlOutcome(c.t, r); out != answered {
-		c.t.Fatalf("the bypass list of %s@%s: %s %s", repo, ref, out, r.raw)
+		c.t.Fatalf("the lists of %s@%s: %s %s", repo, ref, out, r.raw)
 	}
-	actors, _ := lookup(r.data, "repository.ref.branchProtectionRule.bypassPullRequestAllowances.nodes.actor", plainKey)
-	who, _ := actors.([]any)
-	named := map[string][]any{"User": {}, "Team": {}, "App": {}}
-	for _, a := range who {
-		kind, _ := obj(a)["__typename"].(string)
-		name := obj(a)["slug"]
-		if kind == "User" {
-			name = obj(a)["login"]
+	for list, columns := range map[string][3]string{
+		"bypassPullRequestAllowances": {bypassUsers, bypassTeams, bypassApps}, "pushAllowances": {pushUsers, pushTeams, pushApps},
+	} {
+		found, _ := lookup(r.data, "repository.ref.branchProtectionRule."+list+".nodes.actor", plainKey)
+		who, _ := found.([]any)
+		named := map[string][]any{"User": {}, "Team": {}, "App": {}}
+		for _, a := range who {
+			kind, _ := obj(a)["__typename"].(string)
+			name := obj(a)["slug"]
+			if kind == "User" {
+				name = obj(a)["login"]
+			}
+			named[kind] = append(named[kind], name)
 		}
-		named[kind] = append(named[kind], name)
+		row[columns[0]], row[columns[1]], row[columns[2]] = named["User"], named["Team"], named["App"]
 	}
-	row[bypassUsers], row[bypassTeams], row[bypassApps] = named["User"], named["Team"], named["App"]
 }
 
 func offIfAbsent(v any, present bool) (any, bool) {
@@ -113,14 +126,14 @@ func protectionEntity() entity {
 				return result{outcome: notFound, detail: r.detail} // no rule: REST's 404
 			}
 			if r.outcome == answered {
-				bypassersOf(c, v, repo, ref, r.rows[0])
+				allowedOf(c, v, repo, ref, r.rows[0])
 			}
 			return r
 		},
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169, 174 and 176): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169 and 174 to 176): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
 func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
@@ -133,6 +146,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 		checked = path + "/required_status_checks"
 		admins  = path + "/enforce_admins"
 		signing = path + "/required_signatures"
+		pushing = path + "/restrictions"
 	)
 	branches := branchEntities()[1]
 	send := func(step, method, to, body string, status int, protected bool) {
@@ -155,6 +169,10 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 			{checked + "/contexts", obj(whole["required_status_checks"])["contexts"]},
 			{admins, whole["enforce_admins"]},
 			{signing, whole["required_signatures"]},
+			{pushing, whole["restrictions"]},
+			{pushing + "/users", obj(whole["restrictions"])["users"]},
+			{pushing + "/teams", obj(whole["restrictions"])["teams"]},
+			{pushing + "/apps", obj(whole["restrictions"])["apps"]},
 		} {
 			part := w.cl.get(w.owen, p.at)
 			if p.want == nil && part.status != http.StatusNotFound || p.want != nil && !reflect.DeepEqual(part.body, p.want) {
@@ -192,6 +210,24 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 	}
 	send("PUT every switch on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null,
 		"required_linear_history":true,"allow_force_pushes":true,"allow_deletions":true,"required_conversation_resolution":true,"lock_branch":true,"allow_fork_syncing":true}`, http.StatusOK, true)
+	// Card 175.
+	send("PUT restrictions", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":{"users":["bob"],"teams":[]},"block_creations":true}`, http.StatusOK, true)
+	w.want("PUT restrictions", path, map[string]any{"block_creations": map[string]any{"enabled": true}})
+	send("POST users", http.MethodPost, pushing+"/users", `["owen"]`, http.StatusOK, true)
+	send("POST teams", http.MethodPost, pushing+"/teams", `["platform"]`, http.StatusOK, true)
+	w.en.appendEvents(`{"actor":"owen","type":"app_registered","payload":{"slug":"shipper","name":"Shipper","owner":"acme","url":"https://acme.test/shipper","permissions":{"contents":"write","metadata":"read"}}}
+{"actor":"owen","type":"app_installed","payload":{"app":"shipper","org":"acme","repository_selection":"all","permissions":{"contents":"write","metadata":"read"}}}`)
+	send("POST apps", http.MethodPost, pushing+"/apps", `["shipper"]`, http.StatusOK, true)
+	send("DELETE apps", http.MethodDelete, pushing+"/apps", `["shipper"]`, http.StatusOK, true)
+	send("PUT apps", http.MethodPut, pushing+"/apps", `["shipper"]`, http.StatusOK, true)
+	send("DELETE users", http.MethodDelete, pushing+"/users", `["bob"]`, http.StatusOK, true)
+	send("PUT users", http.MethodPut, pushing+"/users", `["bob","alice"]`, http.StatusOK, true)
+	send("DELETE teams", http.MethodDelete, pushing+"/teams", `["platform"]`, http.StatusOK, true)
+	send("PUT teams", http.MethodPut, pushing+"/teams", `["platform"]`, http.StatusOK, true)
+	send("DELETE restrictions", http.MethodDelete, pushing, "", http.StatusNoContent, true)
+	w.want("DELETE restrictions", path, map[string]any{"block_creations": map[string]any{"enabled": false}})
+	send("PUT block_creations alone", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null,"block_creations":true}`, http.StatusOK, true)
+	w.want("PUT block_creations alone", path, map[string]any{"block_creations": map[string]any{"enabled": false}})
 	send("PUT nothing on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`, http.StatusOK, true)
 }
 
@@ -235,6 +271,10 @@ func TestProtectionMutationsReadBackAcrossAPIs(t *testing.T) {
 	update("switches", `requiresApprovingReviews: false, requiresCommitSignatures: false, isAdminEnforced: true, lockBranch: true, lockAllowsFetchAndMerge: true,
 		requiresConversationResolution: true, requiresLinearHistory: true, allowsForcePushes: true, allowsDeletions: true`, "rework-config", "rework-routes")
 	w.want("switches", rework, map[string]any{"required_pull_request_reviews": nil, "lock_branch": map[string]any{"enabled": true}})
+	update("restriction", `restrictsPushes: true, blocksCreations: true, pushActorIds: ["`+bob+`", "`+team+`"]`, "rework-config", "rework-routes") // card 175
+	w.want("restriction", rework, map[string]any{"block_creations": map[string]any{"enabled": true}})
+	update("no restriction", `restrictsPushes: false`, "rework-config", "rework-routes")
+	w.want("no restriction", rework, map[string]any{"restrictions": nil, "block_creations": map[string]any{"enabled": false}})
 	update("pattern", `pattern: "re*-c*"`, "rework-config")
 	send("delete", "deleteBranchProtectionRule", rule, `clientMutationId`)
 }

@@ -2,7 +2,7 @@
 
 Needs test org: yes, all of it, with an **admin** (flagged since 2026-12-13, [test org](../../docs/test-org.md)). Nothing here can run as a member. The App steps also need an installed App with `contents:write` ([live evidence](app-writer-live-evidence.md) has the safety rules).
 
-Turns milestone 6's believed rules into recorded ones. The questions are [B1 to B30](../../docs/domain-branch-protection.md#open-questions), and `C2`, `C6` and `C7` of [checks](../../docs/domain-checks.md#open-questions) ride along. Work on throwaway branches of `sandbox-a` (public, so the Free plan protects it), never `main`, and delete the rules and branches after. Each step in both REST versions. Small sittings, days apart; stop on any throttling or account message.
+Turns milestone 6's believed rules into recorded ones. The questions are [B1 to B33](../../docs/domain-branch-protection.md#open-questions), and `C2`, `C6` and `C7` of [checks](../../docs/domain-checks.md#open-questions) ride along. Work on throwaway branches of `sandbox-a` (public, so the Free plan protects it), never `main`, and delete the rules and branches after. Each step in both REST versions. Small sittings, days apart; stop on any throttling or account message.
 
 In the order that matters to an App reviewer:
 
@@ -16,3 +16,4 @@ In the order that matters to an App reviewer:
 8. **Reviews.** Last push approval with an Update branch click and an empty push; stale dismissal after each; a dismissal by someone not listed, and by an admin under `enforce_admins`; two pull requests with one head. (B8, B9, B24)
 9. **CODEOWNERS.** An opening, a draft made ready, a push and a base change that bring in a new owner, a renamed file, an unknown owner, a bot; `codeowners/errors`. (B17 to B19)
 10. **Settings that collide.** Linear history with neither squash nor rebase allowed, and the reverse; a protected head with `delete_branch_on_merge`. (B3, B11) A repository made private under a rule (B5) needs a throwaway repository: last, and only with Jack's word.
+11. **Who may push.** `restrictions` with a user, a team that has child teams and an App, whole and by each list; adding someone without write, someone unknown and an App without `contents:write`; taking off someone who isn't listed; `block_creations` without restrictions; then a push, a merge and each way to make a branch by someone not listed. (B6, B15, B31, B32, B33)

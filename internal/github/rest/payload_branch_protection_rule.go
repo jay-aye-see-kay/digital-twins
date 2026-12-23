@@ -29,7 +29,7 @@ const (
 const (
 	ruleUnseenEdit   = "whether an edit that changes nothing the payload's rule shows is announced isn't documented (open question W62)"
 	ruleForcePushers = "allow_force_pushes_enforcement_level of a rule that lets only some force push: it isn't documented (open question W64)"
-	rulePushers      = "authorized_actor_names of a rule that says who may push: what a team or an App is called there isn't documented (open question W65)"
+	rulePushers      = "authorized_actor_names of a rule that lets a team or an App push: what they are called there isn't documented (open question W65)"
 )
 
 // ruleUpdated is when the rule last changed, which every edit moves.
@@ -60,7 +60,7 @@ func branchProtectionRulePayload(ctx context.Context, s *service, x *exchange, p
 	switch {
 	case len(force) > 0 && !rule.ForcePushes:
 		return nil, x.notImplemented(ruleForcePushers)
-	case rule.RestrictPushes || about.Was != nil && about.Was.RestrictPushes:
+	case unnamedPushers(rule) || about.Was != nil && unnamedPushers(*about.Was):
 		return nil, x.notImplemented(rulePushers)
 	}
 	is, err := webhookRule(rule)
@@ -80,6 +80,12 @@ func branchProtectionRulePayload(ctx context.Context, s *service, x *exchange, p
 		return nil, x.notImplemented(ruleUnseenEdit)
 	}
 	return o.setIf(len(changes.keys) > 0, "changes", changes), nil
+}
+
+// unnamedPushers says a rule lets someone push whose name in the payload isn't
+// known: the samples have a user's login alone.
+func unnamedPushers(r prproj.BranchRule) bool {
+	return r.Pushers != nil && len(r.Pushers.Teams)+len(r.Pushers.Apps) > 0
 }
 
 // webhookRule is a rule in the webhook's shape. The merge queue and required
@@ -110,6 +116,10 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 	if err != nil {
 		return nil, err
 	}
+	pushers := []string{}
+	if r.Pushers != nil {
+		pushers = append(pushers, r.Pushers.Users...)
+	}
 	approvals := offApprovals
 	if r.Reviews {
 		approvals = r.RequiredApprovals
@@ -138,7 +148,7 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 		set("required_deployments_enforcement_level", levelOff).
 		set("required_conversation_resolution_level", level(r.Conversations)).
 		set("authorized_actors_only", r.RestrictPushes).
-		set("authorized_actor_names", []string{}).
+		set("authorized_actor_names", pushers).
 		set("require_last_push_approval", r.LastPush), nil
 }
 

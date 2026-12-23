@@ -116,33 +116,35 @@ func contextsOf(c prdomain.ChecksRule) []string {
 	return out
 }
 
-// contextsFrom reads the names in a body of the contexts operations, which is
-// {"contexts": [...]} or the list itself. Anything else is GitHub's schema
+// namesFrom reads the names in a body of the operations on one of a rule's lists
+// (contexts, users, teams or apps, which key says), which is {"contexts": [...]}
+// or the list itself. The description has the second for contexts and teams
+// alone, but GitHub's clients send it for all four (T: go-github's requests). Anything else is GitHub's schema
 // check's 422 (W: the outcome is documented; its words for a choice of shapes
 // are only captured for labels, issues-rest 148). A null, and no body, which
 // the description allows and says nothing of, are refused by name.
-func (x *exchange) contextsFrom(raw jx.Raw) ([]string, error) {
+func (x *exchange) namesFrom(raw jx.Raw, key string) ([]string, error) {
 	if len(raw) == 0 {
-		return nil, x.notImplemented("GitHub's answer to no contexts at all")
+		return nil, x.notImplemented("GitHub's answer to no " + key + " at all")
 	}
 	list, path := json.RawMessage(raw), ""
 	var object map[string]json.RawMessage
 	if json.Unmarshal(raw, &object) == nil && object != nil {
 		var ok bool
-		if list, ok = object["contexts"]; !ok {
-			return nil, x.validationFailed(invalidRequest + `"contexts" wasn't supplied.`)
+		if list, ok = object[key]; !ok {
+			return nil, x.validationFailed(invalidRequest + `"` + key + `" wasn't supplied.`)
 		}
-		path = "properties/contexts"
+		path = "properties/" + key
 	}
 	if msg := typeMismatch(list, reflect.TypeFor[[]string](), path); msg != "" {
 		return nil, x.validationFailed(invalidRequest + msg)
 	}
 	var sent []*string
 	if err := json.Unmarshal(list, &sent); err != nil {
-		return nil, fmt.Errorf("contexts: %w", err)
+		return nil, fmt.Errorf("%s: %w", key, err)
 	}
 	if sent == nil || slices.Contains(sent, nil) {
-		return nil, x.notImplemented("GitHub's answer to a null among the contexts")
+		return nil, x.notImplemented("GitHub's answer to a null among the " + key)
 	}
 	names := make([]string, len(sent))
 	for i, n := range sent {
@@ -159,7 +161,7 @@ func (s *service) writeContexts(ctx context.Context, owner, repo, branch string,
 	if err != nil {
 		return nil, err
 	}
-	names, err := x.contextsFrom(raw)
+	names, err := x.namesFrom(raw, "contexts")
 	if err != nil {
 		return nil, err
 	}

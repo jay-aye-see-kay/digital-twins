@@ -57,10 +57,16 @@ func checkOid(mutation, oid string) error {
 
 // protectedChange are a mutation's answers to a change of a branch that its
 // rule refuses, UNPROCESSABLE with REST's words (inferred: no mutation is
-// captured), and to one GitHub's answer to isn't known.
+// captured), and to one GitHub's answer to isn't known: a branch it may not
+// make is one (B15).
 func protectedChange(field string) []refusalCase {
 	return []refusalCase{
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error { return unprocessable("%s", prdomain.ProtectionWords(err)) }},
+		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			if prdomain.CreationRefused(err) {
+				return notImplementedArg(field + ": GitHub's answer to making a branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")
+			}
+			return unprocessable("%s", prdomain.ProtectionWords(err))
+		}},
 		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error { return notImplementedArg(field + ": " + prdomain.ProtectionCase(err)) }},
 	}
 }

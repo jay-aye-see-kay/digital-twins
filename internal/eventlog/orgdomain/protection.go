@@ -132,6 +132,24 @@ func (d *Domain) TeamsOf(orgLogin, login string) []string {
 	return slices.Sorted(maps.Keys(in))
 }
 
+// TeamPermission is what an organisation's team gives its members on a
+// repository: its own grant or the highest of the teams' above it, None for no
+// such team. It isn't what a member has: the organisation's base permission is
+// theirs, not the team's.
+func (d *Domain) TeamPermission(fullName, slug string) Permission {
+	r, ok := d.repos[fold(fullName)]
+	if !ok || !r.ownerIsOrg {
+		return None
+	}
+	best := None
+	for a := d.teams[teamKey(r.owner, slug)]; a != nil; a = a.parent {
+		if p, ok := a.repos[r.id]; ok && p.Rank() > best.Rank() {
+			best = p
+		}
+	}
+	return best
+}
+
 // TeamSlug is the slug of the team with the ID, as it is now.
 func (d *Domain) TeamSlug(id int64) (string, bool) {
 	for _, t := range d.teams {

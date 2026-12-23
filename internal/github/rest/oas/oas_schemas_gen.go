@@ -7499,8 +7499,10 @@ func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposGetAccessRestrictionsRes()                  {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
+func (*BasicError) reposGetAppsWithAccessToProtectedBranchRes()     {}
 func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
@@ -7508,6 +7510,8 @@ func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
+func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
+func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()    {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
@@ -54769,6 +54773,10 @@ type ReposAcceptInvitationForAuthenticatedUserNotFound BasicError
 func (*ReposAcceptInvitationForAuthenticatedUserNotFound) reposAcceptInvitationForAuthenticatedUserRes() {
 }
 
+type ReposAddAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddAppAccessRestrictionsOKApplicationJSON) reposAddAppAccessRestrictionsRes() {}
+
 // ReposAddCollaboratorNoContent is response for ReposAddCollaborator operation.
 type ReposAddCollaboratorNoContent struct{}
 
@@ -54802,6 +54810,14 @@ func (*ReposAddStatusCheckContextsNotFound) reposAddStatusCheckContextsRes() {}
 type ReposAddStatusCheckContextsOKApplicationJSON []string
 
 func (*ReposAddStatusCheckContextsOKApplicationJSON) reposAddStatusCheckContextsRes() {}
+
+type ReposAddTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddTeamAccessRestrictionsOKApplicationJSON) reposAddTeamAccessRestrictionsRes() {}
+
+type ReposAddUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposAddUserAccessRestrictionsOKApplicationJSON) reposAddUserAccessRestrictionsRes() {}
 
 // ReposCheckCollaboratorNoContent is response for ReposCheckCollaborator operation.
 type ReposCheckCollaboratorNoContent struct{}
@@ -56420,6 +56436,9 @@ type ReposDeclineInvitationForAuthenticatedUserNotFound BasicError
 func (*ReposDeclineInvitationForAuthenticatedUserNotFound) reposDeclineInvitationForAuthenticatedUserRes() {
 }
 
+// ReposDeleteAccessRestrictionsNoContent is response for ReposDeleteAccessRestrictions operation.
+type ReposDeleteAccessRestrictionsNoContent struct{}
+
 // ReposDeleteAdminBranchProtectionNoContent is response for ReposDeleteAdminBranchProtection operation.
 type ReposDeleteAdminBranchProtectionNoContent struct{}
 
@@ -56644,9 +56663,18 @@ func (s *ReposDownloadZipballArchiveFound) SetLocation(val OptString) {
 	s.Location = val
 }
 
+type ReposGetAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposGetAccessRestrictionsOKApplicationJSON) reposGetAccessRestrictionsRes() {}
+
 type ReposGetAllStatusCheckContextsOKApplicationJSON []string
 
 func (*ReposGetAllStatusCheckContextsOKApplicationJSON) reposGetAllStatusCheckContextsRes() {}
+
+type ReposGetAppsWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetAppsWithAccessToProtectedBranchOKApplicationJSON) reposGetAppsWithAccessToProtectedBranchRes() {
+}
 
 type ReposGetBranchMovedPermanently BasicError
 
@@ -56775,6 +56803,16 @@ func (*ReposGetNotFound) reposGetRes() {}
 type ReposGetStatusChecksProtectionOKApplicationJSON jx.Raw
 
 func (*ReposGetStatusChecksProtectionOKApplicationJSON) reposGetStatusChecksProtectionRes() {}
+
+type ReposGetTeamsWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetTeamsWithAccessToProtectedBranchOKApplicationJSON) reposGetTeamsWithAccessToProtectedBranchRes() {
+}
+
+type ReposGetUsersWithAccessToProtectedBranchOKApplicationJSON jx.Raw
+
+func (*ReposGetUsersWithAccessToProtectedBranchOKApplicationJSON) reposGetUsersWithAccessToProtectedBranchRes() {
+}
 
 type ReposListBranchesForHeadCommitOKApplicationJSON []BranchShort
 
@@ -57280,6 +57318,10 @@ func (s *ReposMergeReq) SetCommitMessage(val OptString) {
 	s.CommitMessage = val
 }
 
+type ReposRemoveAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveAppAccessRestrictionsOKApplicationJSON) reposRemoveAppAccessRestrictionsRes() {}
+
 // ReposRemoveCollaboratorNoContent is response for ReposRemoveCollaborator operation.
 type ReposRemoveCollaboratorNoContent struct{}
 
@@ -57291,6 +57333,14 @@ func (*ReposRemoveStatusCheckContextsOKApplicationJSON) reposRemoveStatusCheckCo
 
 // ReposRemoveStatusCheckProtectionNoContent is response for ReposRemoveStatusCheckProtection operation.
 type ReposRemoveStatusCheckProtectionNoContent struct{}
+
+type ReposRemoveTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveTeamAccessRestrictionsOKApplicationJSON) reposRemoveTeamAccessRestrictionsRes() {}
+
+type ReposRemoveUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposRemoveUserAccessRestrictionsOKApplicationJSON) reposRemoveUserAccessRestrictionsRes() {}
 
 type ReposRenameBranchForbidden BasicError
 
@@ -57332,9 +57382,21 @@ func (s *ReposReplaceAllTopicsReq) SetNames(val []string) {
 	s.Names = val
 }
 
+type ReposSetAppAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetAppAccessRestrictionsOKApplicationJSON) reposSetAppAccessRestrictionsRes() {}
+
 type ReposSetStatusCheckContextsOKApplicationJSON []string
 
 func (*ReposSetStatusCheckContextsOKApplicationJSON) reposSetStatusCheckContextsRes() {}
+
+type ReposSetTeamAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetTeamAccessRestrictionsOKApplicationJSON) reposSetTeamAccessRestrictionsRes() {}
+
+type ReposSetUserAccessRestrictionsOKApplicationJSON jx.Raw
+
+func (*ReposSetUserAccessRestrictionsOKApplicationJSON) reposSetUserAccessRestrictionsRes() {}
 
 type ReposUpdateBranchProtectionForbidden BasicError
 
@@ -67353,8 +67415,11 @@ func (*ValidationError) pullsUpdateRes()                                        
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
+func (*ValidationError) reposAddAppAccessRestrictionsRes()                      {}
 func (*ValidationError) reposAddCollaboratorRes()                               {}
 func (*ValidationError) reposAddStatusCheckContextsRes()                        {}
+func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
+func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
@@ -67368,10 +67433,16 @@ func (*ValidationError) reposListBranchesForHeadCommitRes()                     
 func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
 func (*ValidationError) reposMergeRes()                                         {}
+func (*ValidationError) reposRemoveAppAccessRestrictionsRes()                   {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
 func (*ValidationError) reposRemoveStatusCheckContextsRes()                     {}
+func (*ValidationError) reposRemoveTeamAccessRestrictionsRes()                  {}
+func (*ValidationError) reposRemoveUserAccessRestrictionsRes()                  {}
 func (*ValidationError) reposRenameBranchRes()                                  {}
+func (*ValidationError) reposSetAppAccessRestrictionsRes()                      {}
 func (*ValidationError) reposSetStatusCheckContextsRes()                        {}
+func (*ValidationError) reposSetTeamAccessRestrictionsRes()                     {}
+func (*ValidationError) reposSetUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
 func (*ValidationError) reposUpdateRes()                                        {}
 func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
