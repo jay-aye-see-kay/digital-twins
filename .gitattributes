@@ -5,6 +5,7 @@
 internal/github/graphql/fields.txt merge=union
 internal/github/rest/fields.txt merge=union
 internal/github/optable/*.txt merge=union
+internal/webhook/webhooktest/*.txt merge=union
 
 # Generated code: collapsed in review, and merged as a whole file. On a
 # conflict, take either side and run `mise run -f gen` (AGENTS.md).
@@ -16,9 +17,10 @@ internal/github/graphql/model/** linguist-generated -diff
 internal/github/graphql/unimplemented_gen.go linguist-generated -diff
 
 # Generated, but the review surface (what changed in the trimmed REST
-# description, the seeds, the recordings and the scope lists): collapsed,
+# description and webhook schemas, the seeds, the recordings and the scope lists): collapsed,
 # diffs kept. The same rule on a conflict.
 internal/github/rest/openapi.json linguist-generated
+internal/webhook/webhooktest/schemas.json linguist-generated
 internal/world/base.jsonl linguist-generated
 internal/world/stories/*.jsonl linguist-generated
 recordings/*.jsonl linguist-generated

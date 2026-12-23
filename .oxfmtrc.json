@@ -6,6 +6,7 @@
     "internal/github/rest/openapi.json",
     "internal/github/rest/meta.json",
     "internal/github/graphql/schema.graphql",
+    "internal/webhook/webhooktest/schemas.json",
     "internal/emoji/gemoji.json"
   ],
   "proseWrap": "never"

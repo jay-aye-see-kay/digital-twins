@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that `mise run gen` re-runs each generator it can skip when one of its
 # inputs changes, and only that one, and that a gen with nothing changed skips
-# both and leaves every file's mtime alone (card 054, docs/graphql-codegen.md
+# them and leaves every file's mtime alone (card 054, docs/graphql-codegen.md
 # and docs/rest-codegen.md "Inputs").
 #
 #   mise run gen:check
@@ -28,7 +28,7 @@ runs() { grep -qF "[gen:$1] \$ go generate" <<<"$2"; }
 skips() { grep -qF "[gen:$1] sources up-to-date, skipping" <<<"$2"; }
 
 # expect FILE TASKS: after touching FILE, gen re-runs exactly the skippable
-# generators in TASKS (rest, graphql, both or none), and they change nothing.
+# generators in TASKS (rest, graphql, webhooks, several or none), and they change nothing.
 expect() {
   local file=$1 want=$2 out task
   [ -e "$file" ] || {
@@ -40,7 +40,7 @@ expect() {
     fail "gen failed after touching $file: $out"
     return
   }
-  for task in rest graphql; do
+  for task in rest graphql webhooks; do
     case " $want " in
     *" $task "*) runs "$task" "$out" || fail "touching $file doesn't re-run gen:$task" ;;
     *) skips "$task" "$out" || fail "touching $file re-runs gen:$task" ;;
@@ -60,11 +60,13 @@ echo "== bringing everything up to date"
 tree() { { git diff --text HEAD; git status --porcelain; } | git hash-object --stdin; }
 before=$(tree)
 
-echo "== a second gen skips both and changes no mtime"
+echo "== a second gen skips them all and changes no mtime"
 touch "$marker"
 start=$SECONDS
 out=$("${MISE[@]}" gen 2>&1)
-if ! skips rest "$out" || ! skips graphql "$out"; then fail "a second gen doesn't skip both: $out"; fi
+for task in rest graphql webhooks; do
+  skips "$task" "$out" || fail "a second gen doesn't skip gen:$task: $out"
+done
 changed=$(find . -path ./.git -prune -o -type f -newer "$marker" -print)
 [ -z "$changed" ] || fail "a gen with nothing changed changed these files' mtimes: $changed"
 echo "ok: $((SECONDS - start)) s, no mtime changed"
@@ -78,6 +80,7 @@ expect internal/github/rest/gen/trim.go rest
 expect specs/github/api.github.com.2026-03-10.json rest
 expect internal/github/rest/openapi.json rest
 expect internal/github/rest/oas/oas_router_gen.go rest
+expect specs/github/api.github.com.2022-11-28.json "rest webhooks"
 expect specs/github/schema.docs.graphql graphql
 expect internal/github/graphql/gqlgen.yml graphql
 expect internal/github/graphql/unimplemented.gotpl graphql
@@ -85,8 +88,13 @@ expect internal/github/graphql/generate.go graphql
 expect internal/github/graphql/gen/main.go graphql
 expect internal/github/graphql/schema.graphql graphql
 expect internal/github/graphql/exec/exec_gen.go graphql
-expect go.mod "rest graphql"
-expect internal/genfile/genfile.go "rest graphql"
+expect internal/webhook/webhooktest/events.txt webhooks
+expect internal/webhook/webhooktest/gen/main.go webhooks
+expect internal/webhook/webhooktest/schemas.json webhooks
+expect go.mod "rest graphql webhooks"
+expect internal/genfile/genfile.go "rest graphql webhooks"
+# Read by the tests, not by the generator.
+expect internal/webhook/webhooktest/omitted.txt ""
 # Read by the field gate at run time, not by gqlgen.
 expect internal/github/graphql/fields.txt ""
 expect internal/github/graphql/resolver.go ""

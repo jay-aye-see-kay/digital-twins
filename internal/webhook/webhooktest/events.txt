@@ -1,0 +1,11 @@
+# The webhook payloads the twin makes, whose schemas GitHub's description gives:
+# "<event> <action>", or "<event>" for one without actions. A payload of
+# another fails the test that renders it. After adding one, run `mise run gen`
+# (docs/webhooks.md#adding-an-event). Merged as a union: a line listed twice is
+# refused.
+installation created
+installation deleted
+installation new_permissions_accepted
+installation_repositories added
+installation_repositories removed
+ping

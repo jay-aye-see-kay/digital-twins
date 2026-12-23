@@ -1,0 +1,47 @@
+# The fields GitHub's webhook schemas have and the twin's payloads don't: the
+# one list, each with its reason (docs/webhooks.md#payloads).
+#
+#   <schema>.<path> <reason>
+#
+# The schema is the nearest one with a name in schemas.json, and may be a glob;
+# the path is the field's inside it, "[]" for a list's elements; "*" is every
+# top-level field. A line that starts with "?" is a field left out only
+# sometimes: any other is a mistake once it is rendered. Merged as a union: a
+# line listed twice is refused.
+webhook-installation-*.enterprise the twin has no enterprises
+webhook-installation-*.organization an installation's own events name no organization beside installation.account, in GitHub's published samples
+webhook-installation-*.repository an installation's own events are about no one repository
+?webhook-installation-*.requester who asked an owner to install the App: nobody asks in the twin, and samples leave it out then; installation_repositories require it, as null
+webhook-ping.organization an App's hook is no organisation's
+webhook-ping.repository an App's hook is no repository's
+webhook-ping.hook.deliveries_url the App's deliveries API isn't served until card 189
+webhook-ping.hook.last_response of a repository's or an organisation's hook
+webhook-ping.hook.ping_url of a repository's or an organisation's hook
+webhook-ping.hook.test_url of a repository's or an organisation's hook
+webhook-ping.hook.url of a repository's or an organisation's hook
+?webhook-ping.hook.config.secret left out when there is none, as in GET /app/hook/config
+installation.contact_email REST doesn't serve it: no capture has shown it
+?app-permissions.* only the permissions the installation holds
+simple-user.name not sent for an account inside another object, as over REST
+simple-user.email not sent for an account inside another object, as over REST
+simple-user.starred_at only in a list of stargazers
+repository-webhooks.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.merge_commit_message only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.merge_commit_title only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.squash_merge_commit_message only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.squash_merge_commit_title only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.use_squash_pr_title_as_default only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.network_count only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.organization only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.subscribers_count only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.temp_clone_token only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.template_repository only on a repository read by itself, never inside a payload in the published samples
+repository-webhooks.permissions a payload has no viewer whose permissions they would be, and the published samples have none
+repository-webhooks.anonymous_access_enabled of GitHub Enterprise Server
+repository-webhooks.master_branch only in push's own shape of the repository
+repository-webhooks.starred_at only in a list of stars

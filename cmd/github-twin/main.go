@@ -22,6 +22,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -89,7 +90,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.seedFile, "seed-file", env("SEED_FILE", ""), "JSONL events to load at startup (env GITHUB_TWIN_SEED_FILE)")
 	fs.StringVar(&o.clockMode, "clock", env("CLOCK", defaultClock), "clock mode: step, manual or wall (env GITHUB_TWIN_CLOCK)")
 	fs.StringVar(&o.clockStart, "clock-start", env("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, so a seed is fully visible, or "+defaultClockStart+" with no seed; start earlier to schedule the seed's later events (env GITHUB_TWIN_CLOCK_START)")
-	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached (env GITHUB_TWIN_API_URL)")
+	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
 	fs.StringVar(&o.gitDir, "git-dir", env("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	step := fs.String("clock-step", env("CLOCK_STEP", defaultClockStep.String()), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties (env GITHUB_TWIN_CLOCK_STEP)")
@@ -182,9 +183,10 @@ func seedEnd(path string) (time.Time, error) {
 }
 
 // newTwin builds the twin from the options: the clock, the random source and
-// the seed file, if any.
-func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr)}
+// the seed file, if any. Webhook payloads have the origin of the twin, which is
+// listening on addr.
+func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr))}
 	start := defaultStart()
 	if o.seedFile != "" {
 		var err error
@@ -207,6 +209,22 @@ func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
 		return nil, fmt.Errorf("start the twin: %w", err)
 	}
 	return t, nil
+}
+
+// origin is where a consumer reaches the twin with no request to tell: -api-url,
+// or the address it listens on, over loopback when that is every address.
+func (o options) origin(addr net.Addr) string {
+	if o.apiURL != "" {
+		return o.apiURL
+	}
+	host, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return "http://" + addr.String()
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 // repositories is the directory git clones are written to: -git-dir, made if
@@ -235,6 +253,15 @@ func logStartup(ctx context.Context, stderr io.Writer, addr net.Addr, t *twin.Tw
 		addr, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
 }
 
+func (o options) listen(ctx context.Context) (net.Listener, error) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", o.addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen: %w", err)
+	}
+	return ln, nil
+}
+
 // run starts the twin and serves until ctx is cancelled. If ready is not nil
 // it is called with the address once the server is listening (tests use it
 // with port 0).
@@ -247,7 +274,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
 		return nil
 	}
-	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	// Listen before the twin is built: the payloads it renders as it loads its
+	// seed have the address in their URLs. Nothing is accepted until it serves.
+	ln, err := o.listen(ctx)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()                       //nolint:errcheck // for a return before Serve, which closes it itself
+	t, err := o.newTwin(stderr, ln.Addr()) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}
@@ -262,11 +296,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("build the server: %w", err)
 	}
 
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", o.addr)
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
 	logStartup(ctx, stderr, ln.Addr(), t)
 	if ready != nil {
 		ready(ln.Addr().String())

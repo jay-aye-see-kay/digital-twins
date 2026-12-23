@@ -20,11 +20,12 @@ run = [
 
 # Regenerates code from GitHub's pinned specs (fetching them first if needed):
 # the REST route table, trimmed description and ogen server (docs/rest-codegen.md),
-# the gqlgen server for the whole GraphQL schema (docs/graphql-codegen.md), and
+# the gqlgen server for the whole GraphQL schema (docs/graphql-codegen.md), the
+# schemas of the webhook payloads the twin makes (docs/webhooks.md), and
 # the seed files of the base world and the boundary stories (docs/base-world.md),
 # and the fidelity recordings normalised from captures/ (docs/fidelity.md).
 #
-# Each generator is a gen:* subtask. gen:rest and gen:graphql list their inputs
+# Each generator is a gen:* subtask. gen:rest, gen:graphql and gen:webhooks list their inputs
 # (and what they generate) as `sources`, and mise skips them while none has
 # changed since their stamp in .gen-stamps/ was touched: a new input must be
 # added to `sources` too (the "Inputs" sections of the two docs). The others
@@ -34,7 +35,15 @@ run = [
 # every generator. `mise run gen:check` shows that touching each input re-runs
 # its generator (scripts/gen-check.sh).
 [tasks.gen]
-depends = ["gen:specs", "gen:rest", "gen:graphql", "gen:world", "gen:recordings", "gen:scope"]
+depends = [
+  "gen:specs",
+  "gen:rest",
+  "gen:graphql",
+  "gen:webhooks",
+  "gen:world",
+  "gen:recordings",
+  "gen:scope",
+]
 
 # Verifies the pinned specs, fetching the REST descriptions if missing. Cheap,
 # and it only writes what it fetches, so it always runs.
@@ -84,6 +93,23 @@ run = [
   "mkdir -p .gen-stamps && touch .gen-stamps/graphql",
 ]
 
+[tasks."gen:webhooks"]
+depends = ["gen:specs"]
+sources = [
+  "go.mod",
+  "internal/genfile/*.go",
+  "specs/github/api.github.com.2022-11-28.json",
+  "internal/webhook/webhooktest/generate.go",
+  "internal/webhook/webhooktest/gen/*.go",
+  "internal/webhook/webhooktest/events.txt",
+  "internal/webhook/webhooktest/schemas.json",
+]
+outputs = [".gen-stamps/webhooks"]
+run = [
+  "go generate ./internal/webhook/webhooktest",
+  "mkdir -p .gen-stamps && touch .gen-stamps/webhooks",
+]
+
 # The seeds and recordings depend on too much Go code to list (the story
 # builder, the events, the normaliser), so these always run; they're quick.
 [tasks."gen:world"]
@@ -100,9 +126,9 @@ run = "go run ./cmd/scope"
 depends = ["gen:rest", "gen:graphql"]
 run = "go run ./cmd/fidelity record"
 
-# Touches each input of gen:rest and gen:graphql in turn and checks, with a dry
-# run, that it would re-run its generator and not the other; then runs gen and
-# checks that a second gen skips both and changes no file's mtime.
+# Touches each input of gen:rest, gen:graphql and gen:webhooks in turn and checks
+# that it re-runs its generator and not the others; then runs gen and
+# checks that a second gen skips them and changes no file's mtime.
 [tasks."gen:check"]
 run = "scripts/gen-check.sh"
 

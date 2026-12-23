@@ -56,6 +56,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // ErrBroken means the twin can no longer follow its log (see the package
@@ -64,6 +65,10 @@ var ErrBroken = errors.New("the twin is broken")
 
 // ErrConfig means a Config is missing something.
 var ErrConfig = errors.New("invalid twin config")
+
+// ErrNoWebhooks means the twin was made without a payload renderer
+// (Config.Webhooks), so it derives no deliveries.
+var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")
 
 // Config is what a twin is made from. The clock and the random source are
 // passed in: nothing in the twin reads the wall clock or a global generator.
@@ -81,6 +86,10 @@ type Config struct {
 	// RateLimits replaces GitHub's rate limits for some callers and
 	// resources (docs/rate-limits.md). Nil keeps GitHub's.
 	RateLimits []ratelimit.Override
+	// Webhooks renders the payloads Apps' webhooks are owed (rest.NewPayloads;
+	// docs/webhooks.md). Nil derives no deliveries, and Webhooks then refuses:
+	// for a test that needs none. The command always gives one.
+	Webhooks webhook.Renderer
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -101,6 +110,8 @@ type Twin struct {
 	// consistency reads the consistency settings (card 023).
 	consistency *consistproj.Reader
 	logger      *slog.Logger
+	// outbox holds the webhook deliveries, nil without a renderer.
+	outbox *webhook.Outbox
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
@@ -144,16 +155,14 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	if err := p.Rebuild(l.Events()); err != nil {
-		return nil, errors.Join(fmt.Errorf("projection of the seed: %w", err), p.Close())
-	}
-	l.Subscribe(p)
-
 	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...)}
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
+	if err := t.follow(cfg.Webhooks); err != nil {
+		return nil, errors.Join(err, p.Close())
+	}
 	// Every read goes through Projection.Read, which releases what the clock
 	// has reached first, so a read can't see a projection that is behind a
 	// wall clock. There is no way around it.
@@ -164,6 +173,49 @@ func New(cfg Config) (*Twin, error) {
 		return t.clock.Now(), nil
 	})
 	return t, nil
+}
+
+// follow feeds the log's events so far to what follows it, one by one, and
+// subscribes the same observers to the later ones, in the same order: the
+// outbox reads the world on each side of the projection's tick
+// (internal/webhook).
+func (t *Twin) follow(webhooks webhook.Renderer) error {
+	observers := []eventlog.Observer{t.proj}
+	if webhooks != nil {
+		var err error
+		if t.outbox, err = webhook.New(t.proj, webhook.World{Orgs: t.reader, Pulls: t.pulls}, webhooks); err != nil {
+			return fmt.Errorf("webhooks: %w", err)
+		}
+		observers = []eventlog.Observer{t.outbox.Before(), t.proj, t.outbox.After()}
+	}
+	for _, ev := range t.log.Events() {
+		for _, o := range observers {
+			if err := o.Observe(ev); err != nil {
+				return fmt.Errorf("projection of the seed: %w", err)
+			}
+		}
+	}
+	for _, o := range observers {
+		t.log.Subscribe(o)
+	}
+	if t.outbox != nil {
+		t.outbox.Loaded()
+	}
+	return nil
+}
+
+// Webhooks lists the deliveries the log has caused, oldest first
+// (internal/webhook), or ErrNoWebhooks if the twin was made without a renderer.
+func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.outbox == nil {
+		return nil, ErrNoWebhooks
+	}
+	if err := t.healthy(); err != nil {
+		return nil, err
+	}
+	return t.outbox.Deliveries(), nil
 }
 
 // Close releases the projection's database.

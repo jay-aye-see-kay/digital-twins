@@ -8,7 +8,9 @@ func accessFeature() feature {
 
 // accessTables are the effective permissions, and how a read finds the viewer
 // it reads as (AccessKey): a user's or bot's lowercase login, or "token <t>"
-// for an installation token's own reach (security review H2, M1 and M2).
+// for an installation token's own reach (security review H2, M1 and M2), or
+// "installation <id>" for an installation's without a token
+// (InstallationCredential).
 func accessTables() []string {
 	return []string{
 		// The viewer's effective permission on a repository, for every actor that
@@ -22,7 +24,9 @@ func accessTables() []string {
 		// installation_tokens.id (so actor_id has no reference): only its
 		// installation's repositories, narrowed as it was (systems.go
 		// tokenAccess). A read made with the token joins them instead of its
-		// bot's, which are every installation's (viewer_ids, AccessKey).
+		// bot's, which are every installation's (viewer_ids, AccessKey). An
+		// installation of an App with a webhook has rows too, under minus its
+		// own ID: IDs are sequences, so it is never a token's.
 		`CREATE TABLE repo_permissions (
 		actor_id INTEGER NOT NULL,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
@@ -37,7 +41,9 @@ func accessTables() []string {
 		`CREATE VIEW viewer_ids (viewer_key, id) AS
 			SELECT login_key, id FROM actors WHERE kind IN ('User', 'Bot')
 			UNION ALL
-			SELECT 'token ' || token, -id FROM installation_tokens`,
+			SELECT 'token ' || token, -id FROM installation_tokens
+			UNION ALL
+			SELECT 'installation ' || id, -id FROM installations`,
 		// viewer_installations is each installation an access key acts
 		// through, with its organisation and the permissions it holds there:
 		// a bot's login every installation of its App, with the
@@ -54,7 +60,10 @@ func accessTables() []string {
 			FROM installation_tokens it JOIN installations i ON i.id = it.installation_id
 			JOIN installation_permissions p ON p.installation_id = i.id
 			LEFT JOIN installation_token_permissions tp ON tp.token = it.token AND tp.name = p.name
-			WHERE NOT it.permissions_told OR tp.name IS NOT NULL`,
+			WHERE NOT it.permissions_told OR tp.name IS NOT NULL
+			UNION ALL
+			SELECT 'installation ' || p.installation_id, i.id, i.org_id, p.name, p.level
+			FROM installations i JOIN installation_permissions p ON p.installation_id = i.id`,
 	}
 }
 

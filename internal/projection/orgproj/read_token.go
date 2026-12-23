@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +37,8 @@ type Credential struct {
 // Grant is what an installation access token may reach: its installation,
 // and the permissions and repositories it was narrowed to.
 type Grant struct {
-	// Token is the token itself, which DELETE /installation/token revokes.
+	// Token is the token itself, which DELETE /installation/token revokes;
+	// empty for the installation itself (InstallationCredential).
 	Token string
 	// Installation is the installation's ID; Org its organisation's login,
 	// and App its App's slug.
@@ -130,6 +132,9 @@ func CredentialFrom(ctx context.Context) Credential {
 // only) reads as that login.
 func AccessKey(ctx context.Context, v Viewer) string {
 	if c := CredentialFrom(ctx); c.Installation != nil && key(string(c.Viewer)) == key(string(v)) {
+		if c.Installation.Token == "" {
+			return "installation " + strconv.FormatInt(c.Installation.Installation, 10)
+		}
 		return "token " + c.Installation.Token
 	}
 	return key(string(v))

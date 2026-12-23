@@ -1,0 +1,128 @@
+// Package webhook derives the deliveries a GitHub App's webhook is owed from
+// the event log (docs/webhooks.md).
+//
+// A delivery is an effect, so it isn't an event. The Outbox works each one out
+// in the tick of the event that causes it, payload included, and keeps it
+// frozen: a pure function of the log, the origin the payloads' URLs have, and
+// where the load of the log ended. Nothing here sends anything.
+//
+// The catalogue says what each event type owes (catalogue.go): a family per
+// webhook event, in its own file, and a list of the types no webhook announces
+// (silent.go). A type with neither fails twin.New, and a test.
+//
+// Rendering is internal/github/rest's, behind Renderer, so that a payload's
+// objects are the ones REST serves.
+package webhook
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+)
+
+var (
+	// ErrCatalogue means the catalogue doesn't cover the event types exactly
+	// once, or doesn't fit the table of webhook events. It is a mistake in the
+	// code, not in an event.
+	ErrCatalogue = errors.New("webhook catalogue")
+	// ErrRule means a rule of the catalogue was given what it can't use, or
+	// owes more deliveries than one event can have. It breaks the twin, as a
+	// failed tick does.
+	ErrRule = errors.New("webhook rule")
+)
+
+// World is what a rule and a renderer read: the twin's own readers, at the
+// moment of the event, before it is applied or after.
+type World struct {
+	Orgs  *orgproj.Reader
+	Pulls *prproj.Reader
+}
+
+// Renderer makes payloads (rest.NewPayloads). It must be a pure function of
+// what it is given: no clock, no random source, no request.
+type Renderer interface {
+	// Render is the whole payload of one delivery. withheld is why the twin
+	// can't say what GitHub would send, for a payload it doesn't model all of;
+	// the delivery is then listed and never sent. An error is a bug, and breaks
+	// the twin.
+	Render(ctx context.Context, w World, p Payload) (body json.RawMessage, withheld string, err error)
+}
+
+// Payload is what a payload is rendered from: one notice, to one App.
+type Payload struct {
+	// Event is the webhook event's name; Action is empty for one without.
+	Event, Action string
+	// Seq and At are the sequence and time of the event that caused it.
+	Seq int64
+	At  time.Time
+	// Sender is the login of the event's actor.
+	Sender string
+	// App is the App it goes to, and Installation the installation it goes
+	// through, nil for a payload about the App's hook itself.
+	App          orgproj.HookedApp
+	Installation *orgproj.Installation
+	// Credential is who the payload's objects are read as: the installation, or
+	// the App.
+	Credential orgproj.Credential
+	// Repo is the ID of the repository it is about, 0 for none.
+	Repo int64
+	// About is the Notice's: the family's own type.
+	About any
+}
+
+// State is where a delivery stands.
+type State string
+
+// The states a delivery has before anything is sent.
+const (
+	// Owed is to be sent, now or at its due time.
+	Owed State = "owed"
+	// Past was caused by an event of the load, so it isn't owed.
+	Past State = "past"
+	// Withheld is one GitHub sends or may send and the twin can't make.
+	Withheld State = "withheld"
+)
+
+// HookConfig is the webhook's configuration as it was when a delivery was derived,
+// without its secret, which has signed the delivery already.
+type HookConfig struct {
+	ID               int64
+	URL, ContentType string
+	InsecureSSL      bool
+}
+
+// Header is one header of a delivery's request.
+type Header struct{ Name, Value string }
+
+// Delivery is one webhook event for one App, frozen when it was caused.
+type Delivery struct {
+	// ID is the delivery's own; GUID is X-GitHub-Delivery, the same for every
+	// App the webhook event goes to.
+	ID   int64
+	GUID string
+	// Seq is the sequence of the event that caused it.
+	Seq int64
+	// App and AppSlug are who it goes to, Installation the installation it goes
+	// through (0 for ping) and Repo the repository it is about (0 for none).
+	App          int64
+	AppSlug      string
+	Installation int64
+	Repo         int64
+	// Event and Action name it; Action is empty for an event without one.
+	Event, Action string
+	Hook          HookConfig
+	// Headers and Body are the request, to be sent as they are: Body is what
+	// the signatures sign. A withheld delivery has neither.
+	Headers []Header
+	Body    []byte
+	// Due is when it is to be sent.
+	Due   time.Time
+	State State
+	// Reason is why it is withheld. A Past one that would have been withheld
+	// has it too.
+	Reason string
+}

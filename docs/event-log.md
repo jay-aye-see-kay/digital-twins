@@ -78,6 +78,7 @@ Neither is safe for concurrent use; the server serialises them with the log.
 1. In the domain's package, a struct with `json` tags in `snake_case` and an `EventType()` method. Events refer to repositories by `owner/name`, to what has a number by its number, and to what has neither by database ID.
 2. `check(d, ev)` returns an error wrapping `ErrInvalid`, `ErrReference`, `ErrExists` or `ErrNotAllowed`, and changes nothing. `apply(d, ev)` records the effect in the index.
 3. List it in its file's payloads (`statusPayloads`, say), which the domain's `Payloads` puts together. The story test in `orgdomain` fails if a listed type has no event in it.
+4. Say what it owes an App's webhook: a rule in each family it causes, or a reason in `silent` ([adding an event](webhooks.md#adding-an-event)). The twin doesn't start without one.
 
 A new domain is a new package that implements `eventlog.Domain` and is built by the `eventlog.Factory` passed to `eventlog.New` and `Load`. Event types must be unique across domains.
 

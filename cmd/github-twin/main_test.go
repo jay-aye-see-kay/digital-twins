@@ -7,7 +7,9 @@ import (
 	"flag"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -277,5 +279,46 @@ func TestRunServesClones(t *testing.T) {
 	repos, err := filepath.Glob(filepath.Join(gitDir, "*.git", "HEAD"))
 	if err != nil || len(repos) != 1 {
 		t.Errorf("repositories kept in -git-dir: %v %v", repos, err)
+	}
+}
+
+// TestWebhookPayloadsNameTheTwin: the command derives webhook deliveries, whose
+// URLs are the address it listens on, or -api-url.
+func TestWebhookPayloadsNameTheTwin(t *testing.T) {
+	t.Parallel()
+	events, err := world.StoryJSONL(world.StoryAppReviewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(t.TempDir(), "seed.jsonl")
+	if err := os.WriteFile(seed, events, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, apiURL := range []string{"", "http://twin.test:81"} {
+		addr, _, stop := runInBackground(t, "-seed-file", seed, "-api-url", apiURL)
+		want := apiURL
+		if want == "" {
+			want = "http://" + addr
+		}
+		status, body := get(t, "http://"+addr+"/_twin/webhooks")
+		if status != http.StatusOK || !strings.Contains(body, `"event":"ping"`) || !strings.Contains(body, want+`/users/owen/repos`) {
+			t.Errorf("-api-url %q: %d, without %s: %.600s", apiURL, status, want, body)
+		}
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	t.Parallel()
+	for listening, want := range map[string]string{
+		"127.0.0.1:80": "http://127.0.0.1:80", "0.0.0.0:80": "http://127.0.0.1:80", "[::]:80": "http://127.0.0.1:80",
+		"[::1]:80": "http://[::1]:80", "10.0.0.1:80": "http://10.0.0.1:80",
+	} {
+		addr := net.TCPAddrFromAddrPort(netip.MustParseAddrPort(listening))
+		if got := (options{}).origin(addr); got != want {
+			t.Errorf("%s: %s, want %s", listening, got, want)
+		}
 	}
 }

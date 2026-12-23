@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin will call a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. A design, decided and not built: the cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin will call a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), and the outbox with the `installation`, `installation_repositories` and `ping` payloads. Nothing is sent yet: the rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -34,6 +34,8 @@ sequenceDiagram
     T-->>H: what was sent, and whether it is settled
 ```
 
+**In code**, `internal/webhook`: `Outbox` watches the log with two observers, one before the projection and one after, so that a rule can read the world its event is about to change ([pinned reads](projection.md#pinned-reads)). `twin.New` feeds a loaded log through the same two, one event at a time. Until the log registers an App with a webhook, an event costs one type assertion. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `GET /_twin/webhooks` with 501; the command always gives one.
+
 ### Rejected
 
 | Alternative | Why not |
@@ -47,11 +49,11 @@ sequenceDiagram
 
 ## Replay
 
-**Loading a log never calls anyone (twin).** A delivery caused by an event loaded at startup is `past`: rendered, listed on the control plane, not owed. So a seed's history isn't announced to an App that starts now, and a saved run replays silently, with its recorded attempts answering the deliveries API. A seeded event dated in the future is recorded after the load, so it is owed when the clock reaches it.
+**Loading a log never calls anyone (twin).** A delivery caused by an event loaded at startup is `past`: rendered, listed on the control plane, not owed. One that would have been `withheld` is `past` too, and keeps its reason. So a seed's history isn't announced to an App that starts now, and a saved run replays silently, with its recorded attempts answering the deliveries API. A seeded event dated in the future is recorded after the load, so it is owed when the clock reaches it.
 
 Asking is explicit: `{"from_sequence": N}` on [`deliver`](#driving-it) makes every `past` delivery with no attempt, from an event at or after N, owed again. That is how a run saved halfway carries on. A redelivery is the other way.
 
-The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs.
+The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs. The origin is `-api-url`, or the address the twin listens on (loopback, when that is every address).
 
 ## Sending and settling
 
@@ -72,13 +74,13 @@ The clock's mode decides who drives. There is no flag.
 
 | Endpoint |  |
 | --- | --- |
-| `GET /_twin/webhooks` | Every delivery, oldest first: ID, GUID, cause (`seq`), App, event, action, state, reason, headers and body. And `settled`, `next_due` |
+| `GET /_twin/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed. And `settled`, `next_due` |
 | `POST /_twin/webhooks/deliver` | Sends what is due, oldest first, what its own handlers cause included, until nothing is. `{"max": n}` stops after n (default 1000, so two Apps answering each other end). `{"from_sequence": N}` as [above](#replay). 409 on a wall clock, and while another is running: a handler can't call it |
 | `POST /_twin/webhooks/wait` | Blocks until a condition holds: `{"settled": true}`, or `{"until": {"type": "check_run_updated", "after": N}}`, an event of that type after sequence N. `timeout` in real seconds, required; 408 when it passes |
 
 `deliver` answers `{"delivered": [...], "settled": bool, "next_due": time or null, "withheld": [...], "blocked": [...], "seq": n}`, `seq` being the last event's. It never moves the clock: a delivery due later leaves `settled` false and gives `next_due`.
 
-A delivery is in one state:
+A delivery is in one state (`owed`, `past` and `withheld` are built):
 
 | State | Meaning | Settled? |
 | --- | --- | --- |
@@ -125,7 +127,7 @@ A **consistency setting**, `webhook_delay`, delays every delivery by the same se
 
 ## The request
 
-`POST` to the App's URL.
+`POST` to the App's URL. The headers and body are made with the payload and frozen with it (`internal/webhook/request.go`, built), so a sender posts them as they are.
 
 | Header | Value |
 | --- | --- |
@@ -138,13 +140,13 @@ A **consistency setting**, `webhook_delay`, delays every delivery by the same se
 | `X-GitHub-Hook-Installation-Target-Type` | **Left out.** GitHub's docs show only `repository` and don't say what an App's is: [W1](#open-questions) |
 | `Content-Type` | `application/json`, or `application/x-www-form-urlencoded` with the JSON in `payload` [S6] |
 
-- **GUIDs** are the event's, shared by every hook it goes to [S7]. They have the shape of GitHub's example (a version 1 UUID) and come from the sequence number and the webhook event's place in that tick, as `ids.MergeRequestUUID` does. Delivery IDs are `ids.Child` of the sequence.
-- **Payloads over 25 MB aren't delivered** [S1]: `withheld`, with the size.
+- **GUIDs** are the event's, shared by every hook it goes to [S7]. They have the shape of GitHub's example (a version 1 UUID) and come from the sequence number and the webhook event's place in that tick, as `ids.MergeRequestUUID` does (`ids.WebhookGUID`). Delivery IDs are `ids.Child` of the sequence.
+- **Payloads over 25 MB aren't delivered** [S1]: `withheld`, with the size. The cap is taken as 25,000,000 bytes of JSON.
 - The signature is checked against [S8]'s published secret, body and digest.
 
 ## Configuration
 
-**Built** (card 181): all of this but `/app/hook/deliveries`. The domain is `internal/eventlog/orgdomain/events_app_webhook.go` and `webhook_events.go`, the projection `orgproj/app_webhook.go`, REST `rest/service_app_webhook.go`. Nothing is delivered yet.
+**Built** (card 181): all of this but `/app/hook/deliveries`. The domain is `internal/eventlog/orgdomain/events_app_webhook.go` and `webhook_events.go`, the projection `orgproj/app_webhook.go`, REST `rest/service_app_webhook.go`.
 
 Each App has **one** webhook, subscribed to nothing by default; it can be deactivated, not deleted [S9].
 
@@ -170,12 +172,16 @@ An App whose hook is active, with an installation that reaches the repository, h
 | `installation`, `installation_repositories` | none | Every App, about itself; can't be subscribed to |
 | `ping` | none | A new hook |
 
+An installation event goes to its App whatever that subscribed to.
+
 ## Payloads
 
-- **From the tick.** A payload is rendered in the tick of its cause, after the projection applied it, and frozen: a late delivery describes the past, as GitHub's advice to compare timestamps implies [S4]. What the event overwrote or removed (`changes.title.from`, a deleted comment, an uninstalled installation) is read **before** it is applied.
-- **The same objects REST serves**, by the same code (`internal/github/rest`), as the App's bot reads them, in API version `2022-11-28` ([W2](#open-questions)). So a payload's object equals a `GET` with the installation's token at that moment, apart from the fields the webhook schema adds or leaves out. That is a test, not only a description.
-- **Envelope**: `action`, `repository`, `organization` (for a repository in one), `installation` (`id`, `node_id`), `sender` (the event's actor).
-- **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and a test validates every payload any test renders. An optional or required field the twin leaves out is in one list, with its reason.
+- **From the tick.** A payload is rendered in the tick of its cause, after the projection applied it, and frozen: a late delivery describes the past, as GitHub's advice to compare timestamps implies [S4]. What the event overwrote or removed (`changes.title.from`, a deleted comment, an uninstalled installation) is read **before** it is applied. A payload is rendered whole on one side or the other; one rendered after can carry values read before.
+- **The same objects REST serves**, by the same code (`internal/github/rest/payloads.go`, `rest.NewPayloads`), as the installation reads them (`orgproj.Reader.InstallationCredential`: what its token would reach, no other installation of the same App), in API version `2022-11-28` ([W2](#open-questions)). So a payload's object equals a `GET` with the installation's token at that moment, apart from the fields the webhook schema adds or leaves out. That is a test, not only a description.
+- **Envelope**: `action`, the event's own members, `repository`, `organization` (for a repository in one), `sender` (the event's actor), `installation` (`id`, and `node_id` still in GitHub's legacy format [S12]). An event with nobody behind it on GitHub (the actor `twin`) is `withheld`.
+- **`installation` events** have the whole installation, as the App's JWT reads it, and no `repository`, `organization` or `requester`: in [S12] `requester` is there only when someone asked an owner to install the App. `installation_repositories` requires it, so there it is null.
+- **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random. `deliveries_url` is left out until the deliveries API is served.
+- **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
 
 ## Events
@@ -201,14 +207,32 @@ An App whose hook is active, with an installation that reaches the repository, h
 |  | `rerequested` | `check_suite_rerequested` |
 | `status` | (no action) | `status_posted` |
 | `push` | (no action) | Any event that moves, makes or deletes a branch or tag |
-| `installation` | `created`, `deleted`, `new_permissions_accepted` |  |
-| `installation_repositories` | `added`, `removed` |  |
-| `ping` | (no action) | An App registered with a hook, after the load |
+| `installation` (built) | `created`, `deleted` | `app_installed`, `app_uninstalled`. `repositories` is every one it covers, for a selection of all too |
+|  | `new_permissions_accepted` | An `app_installation_changed` that adds a permission or raises one. One that only takes some away is [W17](#open-questions) |
+| `installation_repositories` (built) | `added`, `removed` | An `app_installation_changed`, by the repositories covered before and after: a notice for each that isn't empty. A change of the selection that adds none is [W18](#open-questions); a repository made or deleted is [W19](#open-questions) |
+| `ping` (built) | (no action) | An App registered with an active hook |
 | `branch_protection_rule` | `created`, `edited`, `deleted` | The branch protection cards' events (166–179) |
 
-**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `check_run`, `check_suite`; within each, Apps by ID.
+**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`; within each, notices in the order the rule owes them, then Apps by ID.
 
 **Later**, `withheld` by name where the App has the event: `pull_request`'s `assigned`, `unassigned`, `milestoned`, `demilestoned`, `locked`, `unlocked` (cheap, but no reviewer needs them), `auto_merge_*`, `enqueued`, `dequeued`, `stacked` (not modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `issues`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
+
+**Not built yet**: a family without its card is `withheld`, "not built", for each event type that may cause it, to the Apps that would get it.
+
+### Adding an event
+
+An event type in the log needs a row whether or not GitHub announces it. If it does, add the type to the family of each webhook event it can cause, with a rule; if not, to `silent` (`silent.go`) with the reason. Without either `twin.New` fails, naming it.
+
+To build a webhook event's payloads, a card touches only that event's own files and one line in each list:
+
+1. **`internal/webhook/family_<event>.go`**: replace `unbuilt` with a rule per event type. `after` runs its function once the event is applied, `before` runs it on the old world and may return a function to run on the new. Either calls `t.Owe` with a `Notice`: the action, to whom (`Repository`, narrowed by `Only` and `Writing`; `Installation`; `Hook`), and `About`, a type of the family's with IDs and old values. What no document settles is a `Notice` with `Withheld`, naming its open question (`withheld` is the rule for a type that only ever is). Rules read through `t.Orgs` and `t.Pulls`, and never the clock: `t.Event.At` is now.
+2. **`internal/github/rest/payload_<event>.go`**: a `payloadBuilder` that returns the event's own members from `About`, with REST's own functions, and its line in `payloadBuilders` (`payloads.go`). The envelope is added around it. `x.notImplemented(what)` withholds the delivery with that reason.
+3. **`internal/webhook/webhooktest/events.txt`**: a line per action; then `mise run gen`, which adds their schemas to `schemas.json`.
+4. **`internal/webhook/webhooktest/omitted.txt`**: run a test that renders one, and it names each field that is missing, unknown or of the wrong type. Render it, or list it with the reason.
+
+A test that makes a twin gives it `webhooktest.Checked(t, rest.NewPayloads(origin))`, which validates everything it renders; one that uses `NewPayloads` alone fails a test. In `internal/server`, `serveEvents` does so.
+
+A new webhook event also needs its row in `orgdomain.WebhookEvents`, and its family's line in `families`.
 
 ## Open questions
 
@@ -232,6 +256,9 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W14 | Is a run that goes stale after 14 days announced? No event causes it here | Nothing is sent, and nothing shows it |
 | W15 | What do `GET` and `PATCH /app/hook/config` answer for an App with no webhook? And a `PATCH` with no field, a `content_type`, `insecure_ssl` or URL GitHub doesn't take, an empty secret, or the mask as the secret? | 501, by name, changing nothing |
 | W16 | Does `events` list the automatic `check_run` and `check_suite`? For an App with no webhook too? (The recorded App has Checks: read and an empty list, so it settles neither) | Listed with a webhook, and not without one |
+| W17 | What does an installation that only loses permissions send? | `withheld` |
+| W18 | What does a change of the repository selection that adds no repository send? The schema says `repositories_removed` is empty when it goes from all to selected, and not which action comes | `withheld` |
+| W19 | Is a repository made, forked or deleted under an installation announced by `installation_repositories`? | `withheld` |
 
 ## Sources
 
@@ -248,3 +275,4 @@ GitHub's public docs and the pinned specs, read 2026-12-23.
 - [S9] [Types of webhooks](https://docs.github.com/en/webhooks/types-of-webhooks)
 - [S10] [Using webhooks with GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/using-webhooks-with-github-apps)
 - [S11] [Modifying a GitHub App registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration)
+- [S12] [octokit/webhooks](https://github.com/octokit/webhooks), payload examples (`@octokit/webhooks-examples` 7.6.1): real payloads contributed by its users, some years old. Weaker evidence than GitHub's docs, and not a recording of ours
