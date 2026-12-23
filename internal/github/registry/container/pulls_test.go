@@ -321,6 +321,7 @@ func (f *registryOf) noRedirect(method, url, bearer string) answer {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	f.dated(res)
 	return answer{res.StatusCode, res.Header, string(body)}
 }
 

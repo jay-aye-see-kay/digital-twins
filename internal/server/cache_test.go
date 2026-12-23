@@ -31,7 +31,10 @@ func TestAnonymousCache(t *testing.T) {
 		t.Fatalf("set: %d %s", r.status, r.body)
 	}
 	cached := f.do(http.MethodGet, path, "", "")
-	f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"7s"}`)
+	if moved := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"7s"}`); cached.header.Get("Date") != "Thu, 01 Jan 2026 00:01:00 GMT" ||
+		moved.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
+		t.Fatalf("Date: %q, and once the clock has moved %q", cached.header.Get("Date"), moved.header.Get("Date"))
+	}
 	f.do(http.MethodPost, "/_twin/events", "", private)
 	again := f.do(http.MethodGet, path, "", "")
 	if again.status != http.StatusOK || again.body != cached.body {
@@ -48,8 +51,8 @@ func TestAnonymousCache(t *testing.T) {
 		}
 	}
 	// A token's read isn't shared.
-	if r := f.do(http.MethodGet, path, "alice-token", ""); r.status != http.StatusOK || !strings.Contains(r.body, `"private":true`) {
-		t.Errorf("alice: %d %s, want the private repository", r.status, r.body)
+	if r := f.do(http.MethodGet, path, "alice-token", ""); r.status != http.StatusOK || !strings.Contains(r.body, `"private":true`) || r.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
+		t.Errorf("alice: %d %s %s, want the private repository, now", r.status, r.header.Get("Date"), r.body)
 	}
 	// Once the entry is max-age old, the projection answers.
 	f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"53s"}`)

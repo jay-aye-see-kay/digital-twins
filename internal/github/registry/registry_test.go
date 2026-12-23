@@ -256,6 +256,10 @@ type brokenTwin struct{}
 
 func (brokenTwin) Exclusive(func() error) error { return twin.ErrBroken }
 
+func (brokenTwin) ReadClock() twin.ClockState {
+	return twin.ClockState{Now: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)}
+}
+
 func TestABrokenTwinAnswersNothing(t *testing.T) {
 	t.Parallel()
 	o := registry.New(brokenTwin{}, registry.Config{Fail: func(w http.ResponseWriter, message string) { http.Error(w, message, http.StatusInternalServerError) }})
@@ -264,6 +268,9 @@ func TestABrokenTwinAnswersNothing(t *testing.T) {
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
 	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "twin broken: ") {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if got := w.Header().Get("Date"); got != "Thu, 01 Jan 2026 01:00:00 GMT" {
+		t.Errorf("Date: %q, want the clock's", got)
 	}
 }
 
