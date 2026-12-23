@@ -70,7 +70,7 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 	if limits != nil {
 		spend = limits.On(tw.Clock())
 	}
-	h, err := New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer(), "")
+	h, err := New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer(), "", WithPackages(tw.Packages()))
 	if err != nil {
 		t.Fatal(err)
 	}

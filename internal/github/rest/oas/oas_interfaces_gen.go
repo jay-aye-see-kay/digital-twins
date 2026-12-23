@@ -433,6 +433,30 @@ type OrgsUpdateRes interface {
 	orgsUpdateRes()
 }
 
+type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes interface {
+	packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes()
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByOrgRes interface {
+	packagesGetAllPackageVersionsForPackageOwnedByOrgRes()
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByUserRes interface {
+	packagesGetAllPackageVersionsForPackageOwnedByUserRes()
+}
+
+type PackagesListPackagesForAuthenticatedUserRes interface {
+	packagesListPackagesForAuthenticatedUserRes()
+}
+
+type PackagesListPackagesForOrganizationRes interface {
+	packagesListPackagesForOrganizationRes()
+}
+
+type PackagesListPackagesForUserRes interface {
+	packagesListPackagesForUserRes()
+}
+
 type PullsCheckIfMergedRes interface {
 	pullsCheckIfMergedRes()
 }

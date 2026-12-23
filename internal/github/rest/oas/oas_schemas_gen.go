@@ -28496,6 +28496,517 @@ func (s *NullableMilestoneState) UnmarshalText(data []byte) error {
 	}
 }
 
+// Minimal Repository.
+// Ref: #/components/schemas/nullable-minimal-repository
+type NullableMinimalRepository struct {
+	ID               int64      `json:"id"`
+	NodeID           string     `json:"node_id"`
+	Name             string     `json:"name"`
+	FullName         string     `json:"full_name"`
+	Owner            SimpleUser `json:"owner"`
+	Private          bool       `json:"private"`
+	HTMLURL          string     `json:"html_url"`
+	Description      NilString  `json:"description"`
+	Fork             bool       `json:"fork"`
+	URL              string     `json:"url"`
+	ArchiveURL       string     `json:"archive_url"`
+	AssigneesURL     string     `json:"assignees_url"`
+	BlobsURL         string     `json:"blobs_url"`
+	BranchesURL      string     `json:"branches_url"`
+	CollaboratorsURL string     `json:"collaborators_url"`
+	CommentsURL      string     `json:"comments_url"`
+	CommitsURL       string     `json:"commits_url"`
+	CompareURL       string     `json:"compare_url"`
+	ContentsURL      string     `json:"contents_url"`
+	ContributorsURL  string     `json:"contributors_url"`
+	DeploymentsURL   string     `json:"deployments_url"`
+	DownloadsURL     string     `json:"downloads_url"`
+	EventsURL        string     `json:"events_url"`
+	ForksURL         string     `json:"forks_url"`
+	GitCommitsURL    string     `json:"git_commits_url"`
+	GitRefsURL       string     `json:"git_refs_url"`
+	GitTagsURL       string     `json:"git_tags_url"`
+	IssueCommentURL  string     `json:"issue_comment_url"`
+	IssueEventsURL   string     `json:"issue_events_url"`
+	IssuesURL        string     `json:"issues_url"`
+	KeysURL          string     `json:"keys_url"`
+	LabelsURL        string     `json:"labels_url"`
+	LanguagesURL     string     `json:"languages_url"`
+	MergesURL        string     `json:"merges_url"`
+	MilestonesURL    string     `json:"milestones_url"`
+	NotificationsURL string     `json:"notifications_url"`
+	PullsURL         string     `json:"pulls_url"`
+	ReleasesURL      string     `json:"releases_url"`
+	StargazersURL    string     `json:"stargazers_url"`
+	StatusesURL      string     `json:"statuses_url"`
+	SubscribersURL   string     `json:"subscribers_url"`
+	SubscriptionURL  string     `json:"subscription_url"`
+	TagsURL          string     `json:"tags_url"`
+	TeamsURL         string     `json:"teams_url"`
+	TreesURL         string     `json:"trees_url"`
+	HooksURL         string     `json:"hooks_url"`
+}
+
+// GetID returns the value of ID.
+func (s *NullableMinimalRepository) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *NullableMinimalRepository) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *NullableMinimalRepository) GetName() string {
+	return s.Name
+}
+
+// GetFullName returns the value of FullName.
+func (s *NullableMinimalRepository) GetFullName() string {
+	return s.FullName
+}
+
+// GetOwner returns the value of Owner.
+func (s *NullableMinimalRepository) GetOwner() SimpleUser {
+	return s.Owner
+}
+
+// GetPrivate returns the value of Private.
+func (s *NullableMinimalRepository) GetPrivate() bool {
+	return s.Private
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *NullableMinimalRepository) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetDescription returns the value of Description.
+func (s *NullableMinimalRepository) GetDescription() NilString {
+	return s.Description
+}
+
+// GetFork returns the value of Fork.
+func (s *NullableMinimalRepository) GetFork() bool {
+	return s.Fork
+}
+
+// GetURL returns the value of URL.
+func (s *NullableMinimalRepository) GetURL() string {
+	return s.URL
+}
+
+// GetArchiveURL returns the value of ArchiveURL.
+func (s *NullableMinimalRepository) GetArchiveURL() string {
+	return s.ArchiveURL
+}
+
+// GetAssigneesURL returns the value of AssigneesURL.
+func (s *NullableMinimalRepository) GetAssigneesURL() string {
+	return s.AssigneesURL
+}
+
+// GetBlobsURL returns the value of BlobsURL.
+func (s *NullableMinimalRepository) GetBlobsURL() string {
+	return s.BlobsURL
+}
+
+// GetBranchesURL returns the value of BranchesURL.
+func (s *NullableMinimalRepository) GetBranchesURL() string {
+	return s.BranchesURL
+}
+
+// GetCollaboratorsURL returns the value of CollaboratorsURL.
+func (s *NullableMinimalRepository) GetCollaboratorsURL() string {
+	return s.CollaboratorsURL
+}
+
+// GetCommentsURL returns the value of CommentsURL.
+func (s *NullableMinimalRepository) GetCommentsURL() string {
+	return s.CommentsURL
+}
+
+// GetCommitsURL returns the value of CommitsURL.
+func (s *NullableMinimalRepository) GetCommitsURL() string {
+	return s.CommitsURL
+}
+
+// GetCompareURL returns the value of CompareURL.
+func (s *NullableMinimalRepository) GetCompareURL() string {
+	return s.CompareURL
+}
+
+// GetContentsURL returns the value of ContentsURL.
+func (s *NullableMinimalRepository) GetContentsURL() string {
+	return s.ContentsURL
+}
+
+// GetContributorsURL returns the value of ContributorsURL.
+func (s *NullableMinimalRepository) GetContributorsURL() string {
+	return s.ContributorsURL
+}
+
+// GetDeploymentsURL returns the value of DeploymentsURL.
+func (s *NullableMinimalRepository) GetDeploymentsURL() string {
+	return s.DeploymentsURL
+}
+
+// GetDownloadsURL returns the value of DownloadsURL.
+func (s *NullableMinimalRepository) GetDownloadsURL() string {
+	return s.DownloadsURL
+}
+
+// GetEventsURL returns the value of EventsURL.
+func (s *NullableMinimalRepository) GetEventsURL() string {
+	return s.EventsURL
+}
+
+// GetForksURL returns the value of ForksURL.
+func (s *NullableMinimalRepository) GetForksURL() string {
+	return s.ForksURL
+}
+
+// GetGitCommitsURL returns the value of GitCommitsURL.
+func (s *NullableMinimalRepository) GetGitCommitsURL() string {
+	return s.GitCommitsURL
+}
+
+// GetGitRefsURL returns the value of GitRefsURL.
+func (s *NullableMinimalRepository) GetGitRefsURL() string {
+	return s.GitRefsURL
+}
+
+// GetGitTagsURL returns the value of GitTagsURL.
+func (s *NullableMinimalRepository) GetGitTagsURL() string {
+	return s.GitTagsURL
+}
+
+// GetIssueCommentURL returns the value of IssueCommentURL.
+func (s *NullableMinimalRepository) GetIssueCommentURL() string {
+	return s.IssueCommentURL
+}
+
+// GetIssueEventsURL returns the value of IssueEventsURL.
+func (s *NullableMinimalRepository) GetIssueEventsURL() string {
+	return s.IssueEventsURL
+}
+
+// GetIssuesURL returns the value of IssuesURL.
+func (s *NullableMinimalRepository) GetIssuesURL() string {
+	return s.IssuesURL
+}
+
+// GetKeysURL returns the value of KeysURL.
+func (s *NullableMinimalRepository) GetKeysURL() string {
+	return s.KeysURL
+}
+
+// GetLabelsURL returns the value of LabelsURL.
+func (s *NullableMinimalRepository) GetLabelsURL() string {
+	return s.LabelsURL
+}
+
+// GetLanguagesURL returns the value of LanguagesURL.
+func (s *NullableMinimalRepository) GetLanguagesURL() string {
+	return s.LanguagesURL
+}
+
+// GetMergesURL returns the value of MergesURL.
+func (s *NullableMinimalRepository) GetMergesURL() string {
+	return s.MergesURL
+}
+
+// GetMilestonesURL returns the value of MilestonesURL.
+func (s *NullableMinimalRepository) GetMilestonesURL() string {
+	return s.MilestonesURL
+}
+
+// GetNotificationsURL returns the value of NotificationsURL.
+func (s *NullableMinimalRepository) GetNotificationsURL() string {
+	return s.NotificationsURL
+}
+
+// GetPullsURL returns the value of PullsURL.
+func (s *NullableMinimalRepository) GetPullsURL() string {
+	return s.PullsURL
+}
+
+// GetReleasesURL returns the value of ReleasesURL.
+func (s *NullableMinimalRepository) GetReleasesURL() string {
+	return s.ReleasesURL
+}
+
+// GetStargazersURL returns the value of StargazersURL.
+func (s *NullableMinimalRepository) GetStargazersURL() string {
+	return s.StargazersURL
+}
+
+// GetStatusesURL returns the value of StatusesURL.
+func (s *NullableMinimalRepository) GetStatusesURL() string {
+	return s.StatusesURL
+}
+
+// GetSubscribersURL returns the value of SubscribersURL.
+func (s *NullableMinimalRepository) GetSubscribersURL() string {
+	return s.SubscribersURL
+}
+
+// GetSubscriptionURL returns the value of SubscriptionURL.
+func (s *NullableMinimalRepository) GetSubscriptionURL() string {
+	return s.SubscriptionURL
+}
+
+// GetTagsURL returns the value of TagsURL.
+func (s *NullableMinimalRepository) GetTagsURL() string {
+	return s.TagsURL
+}
+
+// GetTeamsURL returns the value of TeamsURL.
+func (s *NullableMinimalRepository) GetTeamsURL() string {
+	return s.TeamsURL
+}
+
+// GetTreesURL returns the value of TreesURL.
+func (s *NullableMinimalRepository) GetTreesURL() string {
+	return s.TreesURL
+}
+
+// GetHooksURL returns the value of HooksURL.
+func (s *NullableMinimalRepository) GetHooksURL() string {
+	return s.HooksURL
+}
+
+// SetID sets the value of ID.
+func (s *NullableMinimalRepository) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *NullableMinimalRepository) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *NullableMinimalRepository) SetName(val string) {
+	s.Name = val
+}
+
+// SetFullName sets the value of FullName.
+func (s *NullableMinimalRepository) SetFullName(val string) {
+	s.FullName = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *NullableMinimalRepository) SetOwner(val SimpleUser) {
+	s.Owner = val
+}
+
+// SetPrivate sets the value of Private.
+func (s *NullableMinimalRepository) SetPrivate(val bool) {
+	s.Private = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *NullableMinimalRepository) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetDescription sets the value of Description.
+func (s *NullableMinimalRepository) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetFork sets the value of Fork.
+func (s *NullableMinimalRepository) SetFork(val bool) {
+	s.Fork = val
+}
+
+// SetURL sets the value of URL.
+func (s *NullableMinimalRepository) SetURL(val string) {
+	s.URL = val
+}
+
+// SetArchiveURL sets the value of ArchiveURL.
+func (s *NullableMinimalRepository) SetArchiveURL(val string) {
+	s.ArchiveURL = val
+}
+
+// SetAssigneesURL sets the value of AssigneesURL.
+func (s *NullableMinimalRepository) SetAssigneesURL(val string) {
+	s.AssigneesURL = val
+}
+
+// SetBlobsURL sets the value of BlobsURL.
+func (s *NullableMinimalRepository) SetBlobsURL(val string) {
+	s.BlobsURL = val
+}
+
+// SetBranchesURL sets the value of BranchesURL.
+func (s *NullableMinimalRepository) SetBranchesURL(val string) {
+	s.BranchesURL = val
+}
+
+// SetCollaboratorsURL sets the value of CollaboratorsURL.
+func (s *NullableMinimalRepository) SetCollaboratorsURL(val string) {
+	s.CollaboratorsURL = val
+}
+
+// SetCommentsURL sets the value of CommentsURL.
+func (s *NullableMinimalRepository) SetCommentsURL(val string) {
+	s.CommentsURL = val
+}
+
+// SetCommitsURL sets the value of CommitsURL.
+func (s *NullableMinimalRepository) SetCommitsURL(val string) {
+	s.CommitsURL = val
+}
+
+// SetCompareURL sets the value of CompareURL.
+func (s *NullableMinimalRepository) SetCompareURL(val string) {
+	s.CompareURL = val
+}
+
+// SetContentsURL sets the value of ContentsURL.
+func (s *NullableMinimalRepository) SetContentsURL(val string) {
+	s.ContentsURL = val
+}
+
+// SetContributorsURL sets the value of ContributorsURL.
+func (s *NullableMinimalRepository) SetContributorsURL(val string) {
+	s.ContributorsURL = val
+}
+
+// SetDeploymentsURL sets the value of DeploymentsURL.
+func (s *NullableMinimalRepository) SetDeploymentsURL(val string) {
+	s.DeploymentsURL = val
+}
+
+// SetDownloadsURL sets the value of DownloadsURL.
+func (s *NullableMinimalRepository) SetDownloadsURL(val string) {
+	s.DownloadsURL = val
+}
+
+// SetEventsURL sets the value of EventsURL.
+func (s *NullableMinimalRepository) SetEventsURL(val string) {
+	s.EventsURL = val
+}
+
+// SetForksURL sets the value of ForksURL.
+func (s *NullableMinimalRepository) SetForksURL(val string) {
+	s.ForksURL = val
+}
+
+// SetGitCommitsURL sets the value of GitCommitsURL.
+func (s *NullableMinimalRepository) SetGitCommitsURL(val string) {
+	s.GitCommitsURL = val
+}
+
+// SetGitRefsURL sets the value of GitRefsURL.
+func (s *NullableMinimalRepository) SetGitRefsURL(val string) {
+	s.GitRefsURL = val
+}
+
+// SetGitTagsURL sets the value of GitTagsURL.
+func (s *NullableMinimalRepository) SetGitTagsURL(val string) {
+	s.GitTagsURL = val
+}
+
+// SetIssueCommentURL sets the value of IssueCommentURL.
+func (s *NullableMinimalRepository) SetIssueCommentURL(val string) {
+	s.IssueCommentURL = val
+}
+
+// SetIssueEventsURL sets the value of IssueEventsURL.
+func (s *NullableMinimalRepository) SetIssueEventsURL(val string) {
+	s.IssueEventsURL = val
+}
+
+// SetIssuesURL sets the value of IssuesURL.
+func (s *NullableMinimalRepository) SetIssuesURL(val string) {
+	s.IssuesURL = val
+}
+
+// SetKeysURL sets the value of KeysURL.
+func (s *NullableMinimalRepository) SetKeysURL(val string) {
+	s.KeysURL = val
+}
+
+// SetLabelsURL sets the value of LabelsURL.
+func (s *NullableMinimalRepository) SetLabelsURL(val string) {
+	s.LabelsURL = val
+}
+
+// SetLanguagesURL sets the value of LanguagesURL.
+func (s *NullableMinimalRepository) SetLanguagesURL(val string) {
+	s.LanguagesURL = val
+}
+
+// SetMergesURL sets the value of MergesURL.
+func (s *NullableMinimalRepository) SetMergesURL(val string) {
+	s.MergesURL = val
+}
+
+// SetMilestonesURL sets the value of MilestonesURL.
+func (s *NullableMinimalRepository) SetMilestonesURL(val string) {
+	s.MilestonesURL = val
+}
+
+// SetNotificationsURL sets the value of NotificationsURL.
+func (s *NullableMinimalRepository) SetNotificationsURL(val string) {
+	s.NotificationsURL = val
+}
+
+// SetPullsURL sets the value of PullsURL.
+func (s *NullableMinimalRepository) SetPullsURL(val string) {
+	s.PullsURL = val
+}
+
+// SetReleasesURL sets the value of ReleasesURL.
+func (s *NullableMinimalRepository) SetReleasesURL(val string) {
+	s.ReleasesURL = val
+}
+
+// SetStargazersURL sets the value of StargazersURL.
+func (s *NullableMinimalRepository) SetStargazersURL(val string) {
+	s.StargazersURL = val
+}
+
+// SetStatusesURL sets the value of StatusesURL.
+func (s *NullableMinimalRepository) SetStatusesURL(val string) {
+	s.StatusesURL = val
+}
+
+// SetSubscribersURL sets the value of SubscribersURL.
+func (s *NullableMinimalRepository) SetSubscribersURL(val string) {
+	s.SubscribersURL = val
+}
+
+// SetSubscriptionURL sets the value of SubscriptionURL.
+func (s *NullableMinimalRepository) SetSubscriptionURL(val string) {
+	s.SubscriptionURL = val
+}
+
+// SetTagsURL sets the value of TagsURL.
+func (s *NullableMinimalRepository) SetTagsURL(val string) {
+	s.TagsURL = val
+}
+
+// SetTeamsURL sets the value of TeamsURL.
+func (s *NullableMinimalRepository) SetTeamsURL(val string) {
+	s.TeamsURL = val
+}
+
+// SetTreesURL sets the value of TreesURL.
+func (s *NullableMinimalRepository) SetTreesURL(val string) {
+	s.TreesURL = val
+}
+
+// SetHooksURL sets the value of HooksURL.
+func (s *NullableMinimalRepository) SetHooksURL(val string) {
+	s.HooksURL = val
+}
+
 // Context around who pinned an issue comment and when it was pinned.
 // Ref: #/components/schemas/nullable-pinned-issue-comment
 type NullablePinnedIssueComment struct {
@@ -38201,6 +38712,74 @@ func (o OptNilNullableIssueCommentMinimized) Or(d NullableIssueCommentMinimized)
 	return d
 }
 
+// NewOptNilNullableMinimalRepository returns new OptNilNullableMinimalRepository with value set to v.
+func NewOptNilNullableMinimalRepository(v NullableMinimalRepository) OptNilNullableMinimalRepository {
+	return OptNilNullableMinimalRepository{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilNullableMinimalRepository is optional nullable NullableMinimalRepository.
+type OptNilNullableMinimalRepository struct {
+	Value NullableMinimalRepository
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilNullableMinimalRepository was set.
+func (o OptNilNullableMinimalRepository) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilNullableMinimalRepository) Reset() {
+	var v NullableMinimalRepository
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilNullableMinimalRepository) SetTo(v NullableMinimalRepository) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilNullableMinimalRepository) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilNullableMinimalRepository) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v NullableMinimalRepository
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilNullableMinimalRepository) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilNullableMinimalRepository) Get() (v NullableMinimalRepository, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilNullableMinimalRepository) Or(d NullableMinimalRepository) NullableMinimalRepository {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilNullablePinnedIssueComment returns new OptNilNullablePinnedIssueComment with value set to v.
 func NewOptNilNullablePinnedIssueComment(v NullablePinnedIssueComment) OptNilNullablePinnedIssueComment {
 	return OptNilNullablePinnedIssueComment{
@@ -39811,6 +40390,98 @@ func (o OptOrgsUpdateReqMembersAllowedRepositoryCreationType) Get() (v OrgsUpdat
 
 // Or returns value if set, or given parameter if does not.
 func (o OptOrgsUpdateReqMembersAllowedRepositoryCreationType) Or(d OrgsUpdateReqMembersAllowedRepositoryCreationType) OrgsUpdateReqMembersAllowedRepositoryCreationType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPackageVersionMetadata returns new OptPackageVersionMetadata with value set to v.
+func NewOptPackageVersionMetadata(v PackageVersionMetadata) OptPackageVersionMetadata {
+	return OptPackageVersionMetadata{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPackageVersionMetadata is optional PackageVersionMetadata.
+type OptPackageVersionMetadata struct {
+	Value PackageVersionMetadata
+	Set   bool
+}
+
+// IsSet returns true if OptPackageVersionMetadata was set.
+func (o OptPackageVersionMetadata) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPackageVersionMetadata) Reset() {
+	var v PackageVersionMetadata
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPackageVersionMetadata) SetTo(v PackageVersionMetadata) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPackageVersionMetadata) Get() (v PackageVersionMetadata, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPackageVersionMetadata) Or(d PackageVersionMetadata) PackageVersionMetadata {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPackageVersionMetadataContainer returns new OptPackageVersionMetadataContainer with value set to v.
+func NewOptPackageVersionMetadataContainer(v PackageVersionMetadataContainer) OptPackageVersionMetadataContainer {
+	return OptPackageVersionMetadataContainer{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPackageVersionMetadataContainer is optional PackageVersionMetadataContainer.
+type OptPackageVersionMetadataContainer struct {
+	Value PackageVersionMetadataContainer
+	Set   bool
+}
+
+// IsSet returns true if OptPackageVersionMetadataContainer was set.
+func (o OptPackageVersionMetadataContainer) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPackageVersionMetadataContainer) Reset() {
+	var v PackageVersionMetadataContainer
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPackageVersionMetadataContainer) SetTo(v PackageVersionMetadataContainer) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPackageVersionMetadataContainer) Get() (v PackageVersionMetadataContainer, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPackageVersionMetadataContainer) Or(d PackageVersionMetadataContainer) PackageVersionMetadataContainer {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -47366,6 +48037,636 @@ func (s *OrgsUpdateReqMembersAllowedRepositoryCreationType) UnmarshalText(data [
 		return errors.Errorf("invalid value: %q", data)
 	}
 }
+
+// A software package.
+// Ref: #/components/schemas/package
+type Package struct {
+	// Unique identifier of the package.
+	ID int `json:"id"`
+	// The name of the package.
+	Name        string             `json:"name"`
+	PackageType PackagePackageType `json:"package_type"`
+	URL         string             `json:"url"`
+	HTMLURL     string             `json:"html_url"`
+	// The number of versions of the package.
+	VersionCount int                             `json:"version_count"`
+	Visibility   PackageVisibility               `json:"visibility"`
+	Owner        OptNilNullableSimpleUser        `json:"owner"`
+	Repository   OptNilNullableMinimalRepository `json:"repository"`
+	CreatedAt    time.Time                       `json:"created_at"`
+	UpdatedAt    time.Time                       `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *Package) GetID() int {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *Package) GetName() string {
+	return s.Name
+}
+
+// GetPackageType returns the value of PackageType.
+func (s *Package) GetPackageType() PackagePackageType {
+	return s.PackageType
+}
+
+// GetURL returns the value of URL.
+func (s *Package) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *Package) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetVersionCount returns the value of VersionCount.
+func (s *Package) GetVersionCount() int {
+	return s.VersionCount
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *Package) GetVisibility() PackageVisibility {
+	return s.Visibility
+}
+
+// GetOwner returns the value of Owner.
+func (s *Package) GetOwner() OptNilNullableSimpleUser {
+	return s.Owner
+}
+
+// GetRepository returns the value of Repository.
+func (s *Package) GetRepository() OptNilNullableMinimalRepository {
+	return s.Repository
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Package) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Package) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *Package) SetID(val int) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *Package) SetName(val string) {
+	s.Name = val
+}
+
+// SetPackageType sets the value of PackageType.
+func (s *Package) SetPackageType(val PackagePackageType) {
+	s.PackageType = val
+}
+
+// SetURL sets the value of URL.
+func (s *Package) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *Package) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetVersionCount sets the value of VersionCount.
+func (s *Package) SetVersionCount(val int) {
+	s.VersionCount = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *Package) SetVisibility(val PackageVisibility) {
+	s.Visibility = val
+}
+
+// SetOwner sets the value of Owner.
+func (s *Package) SetOwner(val OptNilNullableSimpleUser) {
+	s.Owner = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *Package) SetRepository(val OptNilNullableMinimalRepository) {
+	s.Repository = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Package) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Package) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/responses/package_es_list_error
+type PackageEsListError struct{}
+
+func (*PackageEsListError) packagesListPackagesForAuthenticatedUserRes() {}
+func (*PackageEsListError) packagesListPackagesForOrganizationRes()      {}
+func (*PackageEsListError) packagesListPackagesForUserRes()              {}
+
+type PackagePackageType string
+
+const (
+	PackagePackageTypeNpm       PackagePackageType = "npm"
+	PackagePackageTypeMaven     PackagePackageType = "maven"
+	PackagePackageTypeRubygems  PackagePackageType = "rubygems"
+	PackagePackageTypeDocker    PackagePackageType = "docker"
+	PackagePackageTypeNuget     PackagePackageType = "nuget"
+	PackagePackageTypeContainer PackagePackageType = "container"
+)
+
+// AllValues returns all PackagePackageType values.
+func (PackagePackageType) AllValues() []PackagePackageType {
+	return []PackagePackageType{
+		PackagePackageTypeNpm,
+		PackagePackageTypeMaven,
+		PackagePackageTypeRubygems,
+		PackagePackageTypeDocker,
+		PackagePackageTypeNuget,
+		PackagePackageTypeContainer,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PackagePackageType) MarshalText() ([]byte, error) {
+	switch s {
+	case PackagePackageTypeNpm:
+		return []byte(s), nil
+	case PackagePackageTypeMaven:
+		return []byte(s), nil
+	case PackagePackageTypeRubygems:
+		return []byte(s), nil
+	case PackagePackageTypeDocker:
+		return []byte(s), nil
+	case PackagePackageTypeNuget:
+		return []byte(s), nil
+	case PackagePackageTypeContainer:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PackagePackageType) UnmarshalText(data []byte) error {
+	switch PackagePackageType(data) {
+	case PackagePackageTypeNpm:
+		*s = PackagePackageTypeNpm
+		return nil
+	case PackagePackageTypeMaven:
+		*s = PackagePackageTypeMaven
+		return nil
+	case PackagePackageTypeRubygems:
+		*s = PackagePackageTypeRubygems
+		return nil
+	case PackagePackageTypeDocker:
+		*s = PackagePackageTypeDocker
+		return nil
+	case PackagePackageTypeNuget:
+		*s = PackagePackageTypeNuget
+		return nil
+	case PackagePackageTypeContainer:
+		*s = PackagePackageTypeContainer
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type PackageType string
+
+const (
+	PackageTypeNpm       PackageType = "npm"
+	PackageTypeMaven     PackageType = "maven"
+	PackageTypeRubygems  PackageType = "rubygems"
+	PackageTypeDocker    PackageType = "docker"
+	PackageTypeNuget     PackageType = "nuget"
+	PackageTypeContainer PackageType = "container"
+)
+
+// AllValues returns all PackageType values.
+func (PackageType) AllValues() []PackageType {
+	return []PackageType{
+		PackageTypeNpm,
+		PackageTypeMaven,
+		PackageTypeRubygems,
+		PackageTypeDocker,
+		PackageTypeNuget,
+		PackageTypeContainer,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PackageType) MarshalText() ([]byte, error) {
+	switch s {
+	case PackageTypeNpm:
+		return []byte(s), nil
+	case PackageTypeMaven:
+		return []byte(s), nil
+	case PackageTypeRubygems:
+		return []byte(s), nil
+	case PackageTypeDocker:
+		return []byte(s), nil
+	case PackageTypeNuget:
+		return []byte(s), nil
+	case PackageTypeContainer:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PackageType) UnmarshalText(data []byte) error {
+	switch PackageType(data) {
+	case PackageTypeNpm:
+		*s = PackageTypeNpm
+		return nil
+	case PackageTypeMaven:
+		*s = PackageTypeMaven
+		return nil
+	case PackageTypeRubygems:
+		*s = PackageTypeRubygems
+		return nil
+	case PackageTypeDocker:
+		*s = PackageTypeDocker
+		return nil
+	case PackageTypeNuget:
+		*s = PackageTypeNuget
+		return nil
+	case PackageTypeContainer:
+		*s = PackageTypeContainer
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// A version of a software package.
+// Ref: #/components/schemas/package-version
+type PackageVersion struct {
+	// Unique identifier of the package version.
+	ID int `json:"id"`
+	// The name of the package version.
+	Name           string                    `json:"name"`
+	URL            string                    `json:"url"`
+	PackageHTMLURL string                    `json:"package_html_url"`
+	HTMLURL        OptString                 `json:"html_url"`
+	License        OptString                 `json:"license"`
+	Description    OptString                 `json:"description"`
+	CreatedAt      time.Time                 `json:"created_at"`
+	UpdatedAt      time.Time                 `json:"updated_at"`
+	Metadata       OptPackageVersionMetadata `json:"metadata"`
+}
+
+// GetID returns the value of ID.
+func (s *PackageVersion) GetID() int {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *PackageVersion) GetName() string {
+	return s.Name
+}
+
+// GetURL returns the value of URL.
+func (s *PackageVersion) GetURL() string {
+	return s.URL
+}
+
+// GetPackageHTMLURL returns the value of PackageHTMLURL.
+func (s *PackageVersion) GetPackageHTMLURL() string {
+	return s.PackageHTMLURL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *PackageVersion) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetLicense returns the value of License.
+func (s *PackageVersion) GetLicense() OptString {
+	return s.License
+}
+
+// GetDescription returns the value of Description.
+func (s *PackageVersion) GetDescription() OptString {
+	return s.Description
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *PackageVersion) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *PackageVersion) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetMetadata returns the value of Metadata.
+func (s *PackageVersion) GetMetadata() OptPackageVersionMetadata {
+	return s.Metadata
+}
+
+// SetID sets the value of ID.
+func (s *PackageVersion) SetID(val int) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *PackageVersion) SetName(val string) {
+	s.Name = val
+}
+
+// SetURL sets the value of URL.
+func (s *PackageVersion) SetURL(val string) {
+	s.URL = val
+}
+
+// SetPackageHTMLURL sets the value of PackageHTMLURL.
+func (s *PackageVersion) SetPackageHTMLURL(val string) {
+	s.PackageHTMLURL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *PackageVersion) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetLicense sets the value of License.
+func (s *PackageVersion) SetLicense(val OptString) {
+	s.License = val
+}
+
+// SetDescription sets the value of Description.
+func (s *PackageVersion) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *PackageVersion) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *PackageVersion) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetMetadata sets the value of Metadata.
+func (s *PackageVersion) SetMetadata(val OptPackageVersionMetadata) {
+	s.Metadata = val
+}
+
+type PackageVersionMetadata struct {
+	PackageType PackageVersionMetadataPackageType  `json:"package_type"`
+	Container   OptPackageVersionMetadataContainer `json:"container"`
+}
+
+// GetPackageType returns the value of PackageType.
+func (s *PackageVersionMetadata) GetPackageType() PackageVersionMetadataPackageType {
+	return s.PackageType
+}
+
+// GetContainer returns the value of Container.
+func (s *PackageVersionMetadata) GetContainer() OptPackageVersionMetadataContainer {
+	return s.Container
+}
+
+// SetPackageType sets the value of PackageType.
+func (s *PackageVersionMetadata) SetPackageType(val PackageVersionMetadataPackageType) {
+	s.PackageType = val
+}
+
+// SetContainer sets the value of Container.
+func (s *PackageVersionMetadata) SetContainer(val OptPackageVersionMetadataContainer) {
+	s.Container = val
+}
+
+type PackageVersionMetadataContainer struct {
+	Tags []string `json:"tags"`
+}
+
+// GetTags returns the value of Tags.
+func (s *PackageVersionMetadataContainer) GetTags() []string {
+	return s.Tags
+}
+
+// SetTags sets the value of Tags.
+func (s *PackageVersionMetadataContainer) SetTags(val []string) {
+	s.Tags = val
+}
+
+type PackageVersionMetadataPackageType string
+
+const (
+	PackageVersionMetadataPackageTypeNpm       PackageVersionMetadataPackageType = "npm"
+	PackageVersionMetadataPackageTypeMaven     PackageVersionMetadataPackageType = "maven"
+	PackageVersionMetadataPackageTypeRubygems  PackageVersionMetadataPackageType = "rubygems"
+	PackageVersionMetadataPackageTypeDocker    PackageVersionMetadataPackageType = "docker"
+	PackageVersionMetadataPackageTypeNuget     PackageVersionMetadataPackageType = "nuget"
+	PackageVersionMetadataPackageTypeContainer PackageVersionMetadataPackageType = "container"
+)
+
+// AllValues returns all PackageVersionMetadataPackageType values.
+func (PackageVersionMetadataPackageType) AllValues() []PackageVersionMetadataPackageType {
+	return []PackageVersionMetadataPackageType{
+		PackageVersionMetadataPackageTypeNpm,
+		PackageVersionMetadataPackageTypeMaven,
+		PackageVersionMetadataPackageTypeRubygems,
+		PackageVersionMetadataPackageTypeDocker,
+		PackageVersionMetadataPackageTypeNuget,
+		PackageVersionMetadataPackageTypeContainer,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PackageVersionMetadataPackageType) MarshalText() ([]byte, error) {
+	switch s {
+	case PackageVersionMetadataPackageTypeNpm:
+		return []byte(s), nil
+	case PackageVersionMetadataPackageTypeMaven:
+		return []byte(s), nil
+	case PackageVersionMetadataPackageTypeRubygems:
+		return []byte(s), nil
+	case PackageVersionMetadataPackageTypeDocker:
+		return []byte(s), nil
+	case PackageVersionMetadataPackageTypeNuget:
+		return []byte(s), nil
+	case PackageVersionMetadataPackageTypeContainer:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PackageVersionMetadataPackageType) UnmarshalText(data []byte) error {
+	switch PackageVersionMetadataPackageType(data) {
+	case PackageVersionMetadataPackageTypeNpm:
+		*s = PackageVersionMetadataPackageTypeNpm
+		return nil
+	case PackageVersionMetadataPackageTypeMaven:
+		*s = PackageVersionMetadataPackageTypeMaven
+		return nil
+	case PackageVersionMetadataPackageTypeRubygems:
+		*s = PackageVersionMetadataPackageTypeRubygems
+		return nil
+	case PackageVersionMetadataPackageTypeDocker:
+		*s = PackageVersionMetadataPackageTypeDocker
+		return nil
+	case PackageVersionMetadataPackageTypeNuget:
+		*s = PackageVersionMetadataPackageTypeNuget
+		return nil
+	case PackageVersionMetadataPackageTypeContainer:
+		*s = PackageVersionMetadataPackageTypeContainer
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type PackageVisibility string
+
+const (
+	PackageVisibilityPrivate PackageVisibility = "private"
+	PackageVisibilityPublic  PackageVisibility = "public"
+)
+
+// AllValues returns all PackageVisibility values.
+func (PackageVisibility) AllValues() []PackageVisibility {
+	return []PackageVisibility{
+		PackageVisibilityPrivate,
+		PackageVisibilityPublic,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PackageVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case PackageVisibilityPrivate:
+		return []byte(s), nil
+	case PackageVisibilityPublic:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PackageVisibility) UnmarshalText(data []byte) error {
+	switch PackageVisibility(data) {
+	case PackageVisibilityPrivate:
+		*s = PackageVisibilityPrivate
+		return nil
+	case PackageVisibilityPublic:
+		*s = PackageVisibilityPublic
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserForbidden BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserForbidden) packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserNotFound BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserNotFound) packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserOKApplicationJSON []PackageVersion
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserOKApplicationJSON) packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserUnauthorized BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserUnauthorized) packagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByOrgForbidden BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByOrgForbidden) packagesGetAllPackageVersionsForPackageOwnedByOrgRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByOrgNotFound BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByOrgNotFound) packagesGetAllPackageVersionsForPackageOwnedByOrgRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByOrgOKApplicationJSON []PackageVersion
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByOrgOKApplicationJSON) packagesGetAllPackageVersionsForPackageOwnedByOrgRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByOrgUnauthorized BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByOrgUnauthorized) packagesGetAllPackageVersionsForPackageOwnedByOrgRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByUserForbidden BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByUserForbidden) packagesGetAllPackageVersionsForPackageOwnedByUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByUserNotFound BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByUserNotFound) packagesGetAllPackageVersionsForPackageOwnedByUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByUserOKApplicationJSON []PackageVersion
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByUserOKApplicationJSON) packagesGetAllPackageVersionsForPackageOwnedByUserRes() {
+}
+
+type PackagesGetAllPackageVersionsForPackageOwnedByUserUnauthorized BasicError
+
+func (*PackagesGetAllPackageVersionsForPackageOwnedByUserUnauthorized) packagesGetAllPackageVersionsForPackageOwnedByUserRes() {
+}
+
+type PackagesListPackagesForAuthenticatedUserOKApplicationJSON []Package
+
+func (*PackagesListPackagesForAuthenticatedUserOKApplicationJSON) packagesListPackagesForAuthenticatedUserRes() {
+}
+
+type PackagesListPackagesForOrganizationForbidden BasicError
+
+func (*PackagesListPackagesForOrganizationForbidden) packagesListPackagesForOrganizationRes() {}
+
+type PackagesListPackagesForOrganizationOKApplicationJSON []Package
+
+func (*PackagesListPackagesForOrganizationOKApplicationJSON) packagesListPackagesForOrganizationRes() {
+}
+
+type PackagesListPackagesForOrganizationUnauthorized BasicError
+
+func (*PackagesListPackagesForOrganizationUnauthorized) packagesListPackagesForOrganizationRes() {}
+
+type PackagesListPackagesForUserForbidden BasicError
+
+func (*PackagesListPackagesForUserForbidden) packagesListPackagesForUserRes() {}
+
+type PackagesListPackagesForUserOKApplicationJSON []Package
+
+func (*PackagesListPackagesForUserOKApplicationJSON) packagesListPackagesForUserRes() {}
+
+type PackagesListPackagesForUserUnauthorized BasicError
+
+func (*PackagesListPackagesForUserUnauthorized) packagesListPackagesForUserRes() {}
 
 // Private User.
 // Ref: #/components/schemas/private-user

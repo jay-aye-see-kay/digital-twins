@@ -25,7 +25,7 @@ func (c fixedClock) Before(t time.Time) bool { return time.Time(c).Before(t) }
 func newHandler(t *testing.T, now time.Time) (*Handler, *fixture) {
 	t.Helper()
 	f := newBase(t)
-	h, err := New(fixedClock(now), f.tw.Draws(), auth.New(f.tw.Reader(), fixedClock(now)), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(fixedClock(now)), fixedClock(now)), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "")
+	h, err := New(fixedClock(now), f.tw.Draws(), auth.New(f.tw.Reader(), fixedClock(now)), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(fixedClock(now)), fixedClock(now)), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", WithPackages(f.tw.Packages()))
 	if err != nil {
 		t.Fatal(err)
 	}

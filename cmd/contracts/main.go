@@ -91,7 +91,7 @@ func registry() []contract { //nolint:funlen // a list, one line each
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp(), wildcardRules(), restrictedBranches(), codeOwners(), strictReviews())...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp(), wildcardRules(), restrictedBranches(), codeOwners(), strictReviews(), packageReads())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -330,6 +330,13 @@ func codeOwners() []contract {
 func strictReviews() []contract {
 	return []contract{
 		{"Reviewer App where a code owner and the last push need approving", "TestConsumerNeedsAnOwner", "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging", "Set over REST: an App's approval counts but isn't the code owner's; the owner pushes a fix, and only somebody else's later approval is of it. A change request is dismissed by the App the rule names; another writer's try is refused by name (B24). Believed, no capture has either setting on; the merge's words are a third party's or inferred."},
+	}
+}
+
+// packageReads are GitHub Packages over REST (docs/packages.md#over-rest).
+func packageReads() []contract {
+	return []contract{
+		{"Find the digest a container's tag is on", "TestConsumerFindsATagsDigest", "https://docs.github.com/en/rest/packages/packages#list-package-versions-for-a-package-owned-by-an-organization", "A member's classic token with read:packages lists an organisation's private packages, gets one, pages through its versions by Link and finds each tag's digest, which the twin's container registry serves for that tag. Believed, no capture. An unfiltered list that has an internal package is refused by name (K2), and so are types other than container; not deleting or restoring."},
 	}
 }
 

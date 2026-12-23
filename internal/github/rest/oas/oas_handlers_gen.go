@@ -14992,6 +14992,1214 @@ func (s *Server) handleOrgsUpdateMembershipForAuthenticatedUserRequest(args [1]s
 	}
 }
 
+// handlePackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRequest handles packages/get-all-package-versions-for-package-owned-by-authenticated-user operation.
+//
+// Lists package versions for a package owned by the authenticated user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /user/packages/{package_type}/{package_name}/versions
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserOperation,
+			ID:   "packages/get-all-package-versions-for-package-owned-by-authenticated-user",
+		}
+	)
+	params, err := decodePackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserOperation,
+			OperationSummary: "List package versions for a package owned by the authenticated user",
+			OperationID:      "packages/get-all-package-versions-for-package-owned-by-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "state",
+					In:   "query",
+				}: params.State,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams
+			Response = PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetAllPackageVersionsForPackageOwnedByAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetAllPackageVersionsForPackageOwnedByOrgRequest handles packages/get-all-package-versions-for-package-owned-by-org operation.
+//
+// Lists package versions for a package owned by an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /orgs/{org}/packages/{package_type}/{package_name}/versions
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetAllPackageVersionsForPackageOwnedByOrgRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetAllPackageVersionsForPackageOwnedByOrgOperation,
+			ID:   "packages/get-all-package-versions-for-package-owned-by-org",
+		}
+	)
+	params, err := decodePackagesGetAllPackageVersionsForPackageOwnedByOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesGetAllPackageVersionsForPackageOwnedByOrgRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetAllPackageVersionsForPackageOwnedByOrgOperation,
+			OperationSummary: "List package versions for a package owned by an organization",
+			OperationID:      "packages/get-all-package-versions-for-package-owned-by-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "state",
+					In:   "query",
+				}: params.State,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetAllPackageVersionsForPackageOwnedByOrgParams
+			Response = PackagesGetAllPackageVersionsForPackageOwnedByOrgRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetAllPackageVersionsForPackageOwnedByOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetAllPackageVersionsForPackageOwnedByOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetAllPackageVersionsForPackageOwnedByUserRequest handles packages/get-all-package-versions-for-package-owned-by-user operation.
+//
+// Lists package versions for a public package owned by a specified user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /users/{username}/packages/{package_type}/{package_name}/versions
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetAllPackageVersionsForPackageOwnedByUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetAllPackageVersionsForPackageOwnedByUserOperation,
+			ID:   "packages/get-all-package-versions-for-package-owned-by-user",
+		}
+	)
+	params, err := decodePackagesGetAllPackageVersionsForPackageOwnedByUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesGetAllPackageVersionsForPackageOwnedByUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetAllPackageVersionsForPackageOwnedByUserOperation,
+			OperationSummary: "List package versions for a package owned by a user",
+			OperationID:      "packages/get-all-package-versions-for-package-owned-by-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetAllPackageVersionsForPackageOwnedByUserParams
+			Response = PackagesGetAllPackageVersionsForPackageOwnedByUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetAllPackageVersionsForPackageOwnedByUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetAllPackageVersionsForPackageOwnedByUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetAllPackageVersionsForPackageOwnedByUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageForAuthenticatedUserRequest handles packages/get-package-for-authenticated-user operation.
+//
+// Gets a specific package for a package owned by the authenticated user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /user/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageForAuthenticatedUserRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageForAuthenticatedUserOperation,
+			ID:   "packages/get-package-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesGetPackageForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Package
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageForAuthenticatedUserOperation,
+			OperationSummary: "Get a package for the authenticated user",
+			OperationID:      "packages/get-package-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageForAuthenticatedUserParams
+			Response = *Package
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageForOrganizationRequest handles packages/get-package-for-organization operation.
+//
+// Gets a specific package in an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /orgs/{org}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageForOrganizationRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageForOrganizationOperation,
+			ID:   "packages/get-package-for-organization",
+		}
+	)
+	params, err := decodePackagesGetPackageForOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Package
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageForOrganizationOperation,
+			OperationSummary: "Get a package for an organization",
+			OperationID:      "packages/get-package-for-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageForOrganizationParams
+			Response = *Package
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageForOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageForOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageForOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageForOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageForUserRequest handles packages/get-package-for-user operation.
+//
+// Gets a specific package metadata for a public package owned by a user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /users/{username}/packages/{package_type}/{package_name}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageForUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageForUserOperation,
+			ID:   "packages/get-package-for-user",
+		}
+	)
+	params, err := decodePackagesGetPackageForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Package
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageForUserOperation,
+			OperationSummary: "Get a package for a user",
+			OperationID:      "packages/get-package-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageForUserParams
+			Response = *Package
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageVersionForAuthenticatedUserRequest handles packages/get-package-version-for-authenticated-user operation.
+//
+// Gets a specific package version for a package owned by the authenticated user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageVersionForAuthenticatedUserRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageVersionForAuthenticatedUserOperation,
+			ID:   "packages/get-package-version-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesGetPackageVersionForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *PackageVersion
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageVersionForAuthenticatedUserOperation,
+			OperationSummary: "Get a package version for the authenticated user",
+			OperationID:      "packages/get-package-version-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageVersionForAuthenticatedUserParams
+			Response = *PackageVersion
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageVersionForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageVersionForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageVersionForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageVersionForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageVersionForOrganizationRequest handles packages/get-package-version-for-organization operation.
+//
+// Gets a specific package version in an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageVersionForOrganizationRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageVersionForOrganizationOperation,
+			ID:   "packages/get-package-version-for-organization",
+		}
+	)
+	params, err := decodePackagesGetPackageVersionForOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *PackageVersion
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageVersionForOrganizationOperation,
+			OperationSummary: "Get a package version for an organization",
+			OperationID:      "packages/get-package-version-for-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageVersionForOrganizationParams
+			Response = *PackageVersion
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageVersionForOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageVersionForOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageVersionForOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageVersionForOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesGetPackageVersionForUserRequest handles packages/get-package-version-for-user operation.
+//
+// Gets a specific package version for a public package owned by a specified user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesGetPackageVersionForUserRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesGetPackageVersionForUserOperation,
+			ID:   "packages/get-package-version-for-user",
+		}
+	)
+	params, err := decodePackagesGetPackageVersionForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *PackageVersion
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesGetPackageVersionForUserOperation,
+			OperationSummary: "Get a package version for a user",
+			OperationID:      "packages/get-package-version-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "path",
+				}: params.PackageType,
+				{
+					Name: "package_name",
+					In:   "path",
+				}: params.PackageName,
+				{
+					Name: "package_version_id",
+					In:   "path",
+				}: params.PackageVersionID,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesGetPackageVersionForUserParams
+			Response = *PackageVersion
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesGetPackageVersionForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesGetPackageVersionForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesGetPackageVersionForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesGetPackageVersionForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesListPackagesForAuthenticatedUserRequest handles packages/list-packages-for-authenticated-user operation.
+//
+// Lists packages owned by the authenticated user within the user's namespace.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /user/packages
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesListPackagesForAuthenticatedUserRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesListPackagesForAuthenticatedUserOperation,
+			ID:   "packages/list-packages-for-authenticated-user",
+		}
+	)
+	params, err := decodePackagesListPackagesForAuthenticatedUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesListPackagesForAuthenticatedUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesListPackagesForAuthenticatedUserOperation,
+			OperationSummary: "List packages for the authenticated user's namespace",
+			OperationID:      "packages/list-packages-for-authenticated-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "query",
+				}: params.PackageType,
+				{
+					Name: "visibility",
+					In:   "query",
+				}: params.Visibility,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesListPackagesForAuthenticatedUserParams
+			Response = PackagesListPackagesForAuthenticatedUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesListPackagesForAuthenticatedUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesListPackagesForAuthenticatedUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesListPackagesForAuthenticatedUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesListPackagesForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesListPackagesForOrganizationRequest handles packages/list-packages-for-organization operation.
+//
+// Lists packages in an organization readable by the user.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /orgs/{org}/packages
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesListPackagesForOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesListPackagesForOrganizationOperation,
+			ID:   "packages/list-packages-for-organization",
+		}
+	)
+	params, err := decodePackagesListPackagesForOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesListPackagesForOrganizationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesListPackagesForOrganizationOperation,
+			OperationSummary: "List packages for an organization",
+			OperationID:      "packages/list-packages-for-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "query",
+				}: params.PackageType,
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "visibility",
+					In:   "query",
+				}: params.Visibility,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesListPackagesForOrganizationParams
+			Response = PackagesListPackagesForOrganizationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesListPackagesForOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesListPackagesForOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesListPackagesForOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesListPackagesForOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePackagesListPackagesForUserRequest handles packages/list-packages-for-user operation.
+//
+// Lists all packages in a user's namespace for which the requesting user has access.
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this
+// endpoint. For more information, see "[About permissions for GitHub Packages].".
+//
+// GET /users/{username}/packages
+//
+// [About permissions for GitHub Packages]: https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages
+func (s *Server) handlePackagesListPackagesForUserRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PackagesListPackagesForUserOperation,
+			ID:   "packages/list-packages-for-user",
+		}
+	)
+	params, err := decodePackagesListPackagesForUserParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response PackagesListPackagesForUserRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PackagesListPackagesForUserOperation,
+			OperationSummary: "List packages for a user",
+			OperationID:      "packages/list-packages-for-user",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "package_type",
+					In:   "query",
+				}: params.PackageType,
+				{
+					Name: "visibility",
+					In:   "query",
+				}: params.Visibility,
+				{
+					Name: "username",
+					In:   "path",
+				}: params.Username,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PackagesListPackagesForUserParams
+			Response = PackagesListPackagesForUserRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPackagesListPackagesForUserParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PackagesListPackagesForUser(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PackagesListPackagesForUser(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePackagesListPackagesForUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handlePullsCheckIfMergedRequest handles pulls/check-if-merged operation.
 //
 // Checks if a pull request has been merged into the base branch. The HTTP status of the response

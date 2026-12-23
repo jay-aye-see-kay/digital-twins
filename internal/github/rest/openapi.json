@@ -2535,6 +2535,240 @@
         }
       }
     },
+    "/orgs/{org}/packages": {
+      "get": {
+        "summary": "List packages for an organization",
+        "description": "Lists packages in an organization readable by the user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/list-packages-for-organization",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-packages-for-an-organization"
+        },
+        "parameters": [
+          {
+            "name": "package_type",
+            "description": "The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`), even if these have now been migrated to the Container registry.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/package-visibility"
+          },
+          {
+            "name": "page",
+            "description": "The page number of the results to fetch. For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "description": "The number of results per page (max 100). For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/requires_authentication"
+          },
+          "400": {
+            "$ref": "#/components/responses/package_es_list_error"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/orgs/{org}/packages/{package_type}/{package_name}": {
+      "get": {
+        "summary": "Get a package for an organization",
+        "description": "Gets a specific package in an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-for-organization",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/orgs/{org}/packages/{package_type}/{package_name}/versions": {
+      "get": {
+        "summary": "List package versions for a package owned by an organization",
+        "description": "Lists package versions for a package owned by an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-all-package-versions-for-package-owned-by-org",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-package-versions-for-a-package-owned-by-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The state of the package, either active or deleted.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package-version"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/requires_authentication"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}": {
+      "get": {
+        "summary": "Get a package version for an organization",
+        "description": "Gets a specific package version in an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-version-for-organization",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-version-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/package-version-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package-version"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
     "/orgs/{org}/public_members": {
       "get": {
         "summary": "List public organization members",
@@ -19462,6 +19696,212 @@
         }
       }
     },
+    "/user/packages": {
+      "get": {
+        "summary": "List packages for the authenticated user's namespace",
+        "description": "Lists packages owned by the authenticated user within the user's namespace.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/list-packages-for-authenticated-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-packages-for-the-authenticated-users-namespace"
+        },
+        "parameters": [
+          {
+            "name": "package_type",
+            "description": "The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`), even if these have now been migrated to the Container registry.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/package-visibility"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/package_es_list_error"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/user/packages/{package_type}/{package_name}": {
+      "get": {
+        "summary": "Get a package for the authenticated user",
+        "description": "Gets a specific package for a package owned by the authenticated user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-for-authenticated-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-for-the-authenticated-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/user/packages/{package_type}/{package_name}/versions": {
+      "get": {
+        "summary": "List package versions for a package owned by the authenticated user",
+        "description": "Lists package versions for a package owned by the authenticated user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-all-package-versions-for-package-owned-by-authenticated-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-package-versions-for-a-package-owned-by-the-authenticated-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The state of the package, either active or deleted.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package-version"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/requires_authentication"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/user/packages/{package_type}/{package_name}/versions/{package_version_id}": {
+      "get": {
+        "summary": "Get a package version for the authenticated user",
+        "description": "Gets a specific package version for a package owned by the authenticated user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-version-for-authenticated-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-version-for-the-authenticated-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/package-version-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package-version"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
     "/user/public_emails": {
       "get": {
         "summary": "List public email addresses for the authenticated user",
@@ -21212,6 +21652,216 @@
         }
       }
     },
+    "/users/{username}/packages": {
+      "get": {
+        "summary": "List packages for a user",
+        "description": "Lists all packages in a user's namespace for which the requesting user has access.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/list-packages-for-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-packages-for-a-user"
+        },
+        "parameters": [
+          {
+            "name": "package_type",
+            "description": "The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`), even if these have now been migrated to the Container registry.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/package-visibility"
+          },
+          {
+            "$ref": "#/components/parameters/username"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/requires_authentication"
+          },
+          "400": {
+            "$ref": "#/components/responses/package_es_list_error"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/users/{username}/packages/{package_type}/{package_name}": {
+      "get": {
+        "summary": "Get a package for a user",
+        "description": "Gets a specific package metadata for a public package owned by a user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-for-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-for-a-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/users/{username}/packages/{package_type}/{package_name}/versions": {
+      "get": {
+        "summary": "List package versions for a package owned by a user",
+        "description": "Lists package versions for a public package owned by a specified user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-all-package-versions-for-package-owned-by-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#list-package-versions-for-a-package-owned-by-a-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/package-version"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/requires_authentication"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
+    "/users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}": {
+      "get": {
+        "summary": "Get a package version for a user",
+        "description": "Gets a specific package version for a public package owned by a specified user.\n\nOAuth app tokens and personal access tokens (classic) need the `read:packages` scope to use this endpoint. For more information, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages).\"",
+        "tags": [
+          "packages"
+        ],
+        "operationId": "packages/get-package-version-for-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/packages/packages#get-a-package-version-for-a-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/package-type"
+          },
+          {
+            "$ref": "#/components/parameters/package-name"
+          },
+          {
+            "$ref": "#/components/parameters/package-version-id"
+          },
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/package-version"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "packages",
+          "subcategory": "packages"
+        }
+      }
+    },
     "/users/{username}/repos": {
       "get": {
         "summary": "List repositories for a user",
@@ -21830,6 +22480,49 @@
           "type": "string"
         }
       },
+      "package-name": {
+        "name": "package_name",
+        "description": "The name of the package.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "package-type": {
+        "name": "package_type",
+        "description": "The type of supported package. Packages in GitHub's Gradle registry have the type `maven`. Docker images pushed to GitHub's Container registry (`ghcr.io`) have the type `container`. You can use the type `docker` to find images that were pushed to GitHub's Docker registry (`docker.pkg.github.com`), even if these have now been migrated to the Container registry.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "npm",
+            "maven",
+            "rubygems",
+            "docker",
+            "nuget",
+            "container"
+          ]
+        }
+      },
+      "package-version-id": {
+        "name": "package_version_id",
+        "description": "Unique identifier of the package version.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "package-visibility": {
+        "name": "visibility",
+        "description": "The selected visibility of the packages.  This parameter is optional and only filters an existing result set.\n\nThe `internal` visibility is only supported for GitHub Packages registries that allow for granular permissions. For other ecosystems `internal` is synonymous with `private`.\nFor the list of GitHub Packages registries that support granular permissions, see \"[About permissions for GitHub Packages](https://docs.github.com/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages).\"",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       "page": {
         "name": "page",
         "description": "The page number of the results to fetch. For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
@@ -22093,6 +22786,9 @@
       },
       "not_modified": {
         "description": "Not modified"
+      },
+      "package_es_list_error": {
+        "description": "The value of `per_page` multiplied by `page` cannot be greater than 10000."
       },
       "requires_authentication": {
         "description": "Requires authentication",
@@ -28242,6 +28938,245 @@
         ],
         "nullable": true
       },
+      "nullable-minimal-repository": {
+        "title": "Minimal Repository",
+        "description": "Minimal Repository",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1296269
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5"
+          },
+          "name": {
+            "type": "string",
+            "example": "Hello-World"
+          },
+          "full_name": {
+            "type": "string",
+            "example": "octocat/Hello-World"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/simple-user"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/octocat/Hello-World"
+          },
+          "description": {
+            "type": "string",
+            "example": "This your first repo!",
+            "nullable": true
+          },
+          "fork": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/Hello-World"
+          },
+          "archive_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/{archive_format}{/ref}"
+          },
+          "assignees_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/assignees{/user}"
+          },
+          "blobs_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/git/blobs{/sha}"
+          },
+          "branches_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/branches{/branch}"
+          },
+          "collaborators_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/collaborators{/collaborator}"
+          },
+          "comments_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/comments{/number}"
+          },
+          "commits_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/commits{/sha}"
+          },
+          "compare_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/compare/{base}...{head}"
+          },
+          "contents_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/contents/{+path}"
+          },
+          "contributors_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/contributors"
+          },
+          "deployments_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/deployments"
+          },
+          "downloads_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/downloads"
+          },
+          "events_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/events"
+          },
+          "forks_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/forks"
+          },
+          "git_commits_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/git/commits{/sha}"
+          },
+          "git_refs_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/git/refs{/sha}"
+          },
+          "git_tags_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/git/tags{/sha}"
+          },
+          "issue_comment_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/issues/comments{/number}"
+          },
+          "issue_events_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/issues/events{/number}"
+          },
+          "issues_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/issues{/number}"
+          },
+          "keys_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/keys{/key_id}"
+          },
+          "labels_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/labels{/name}"
+          },
+          "languages_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/languages"
+          },
+          "merges_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/merges"
+          },
+          "milestones_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/milestones{/number}"
+          },
+          "notifications_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/notifications{?since,all,participating}"
+          },
+          "pulls_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/pulls{/number}"
+          },
+          "releases_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/releases{/id}"
+          },
+          "stargazers_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/stargazers"
+          },
+          "statuses_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/statuses/{sha}"
+          },
+          "subscribers_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/subscribers"
+          },
+          "subscription_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/subscription"
+          },
+          "tags_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/tags"
+          },
+          "teams_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/teams"
+          },
+          "trees_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/git/trees{/sha}"
+          },
+          "hooks_url": {
+            "type": "string",
+            "example": "http://api.github.com/repos/octocat/Hello-World/hooks"
+          }
+        },
+        "required": [
+          "archive_url",
+          "assignees_url",
+          "blobs_url",
+          "branches_url",
+          "collaborators_url",
+          "comments_url",
+          "commits_url",
+          "compare_url",
+          "contents_url",
+          "contributors_url",
+          "deployments_url",
+          "description",
+          "downloads_url",
+          "events_url",
+          "fork",
+          "forks_url",
+          "full_name",
+          "git_commits_url",
+          "git_refs_url",
+          "git_tags_url",
+          "hooks_url",
+          "html_url",
+          "id",
+          "node_id",
+          "issue_comment_url",
+          "issue_events_url",
+          "issues_url",
+          "keys_url",
+          "labels_url",
+          "languages_url",
+          "merges_url",
+          "milestones_url",
+          "name",
+          "notifications_url",
+          "owner",
+          "private",
+          "pulls_url",
+          "releases_url",
+          "stargazers_url",
+          "statuses_url",
+          "subscribers_url",
+          "subscription_url",
+          "tags_url",
+          "teams_url",
+          "trees_url",
+          "url"
+        ],
+        "nullable": true
+      },
       "nullable-pinned-issue-comment": {
         "title": "Pinned Issue Comment",
         "description": "Context around who pinned an issue comment and when it was pinned.",
@@ -29085,6 +30020,171 @@
           "public_members_url",
           "avatar_url",
           "description"
+        ]
+      },
+      "package": {
+        "title": "Package",
+        "description": "A software package",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier of the package.",
+            "type": "integer",
+            "example": 1
+          },
+          "name": {
+            "description": "The name of the package.",
+            "type": "string",
+            "example": "super-linter"
+          },
+          "package_type": {
+            "type": "string",
+            "example": "docker",
+            "enum": [
+              "npm",
+              "maven",
+              "rubygems",
+              "docker",
+              "nuget",
+              "container"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/orgs/github/packages/container/super-linter"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/orgs/github/packages/container/package/super-linter"
+          },
+          "version_count": {
+            "description": "The number of versions of the package.",
+            "type": "integer",
+            "example": 1
+          },
+          "visibility": {
+            "type": "string",
+            "example": "private",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/nullable-simple-user"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/nullable-minimal-repository"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "package_type",
+          "visibility",
+          "url",
+          "html_url",
+          "version_count",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "package-version": {
+        "title": "Package Version",
+        "description": "A version of a software package",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier of the package version.",
+            "type": "integer",
+            "example": 1
+          },
+          "name": {
+            "description": "The name of the package version.",
+            "type": "string",
+            "example": "latest"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/orgs/github/packages/container/super-linter/versions/786068"
+          },
+          "package_html_url": {
+            "type": "string",
+            "example": "https://github.com/orgs/github/packages/container/package/super-linter"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/orgs/github/packages/container/super-linter/786068"
+          },
+          "license": {
+            "type": "string",
+            "example": "MIT"
+          },
+          "description": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2011-04-10T20:09:31Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2014-03-03T18:58:10Z"
+          },
+          "metadata": {
+            "type": "object",
+            "title": "Package Version Metadata",
+            "properties": {
+              "package_type": {
+                "type": "string",
+                "example": "docker",
+                "enum": [
+                  "npm",
+                  "maven",
+                  "rubygems",
+                  "docker",
+                  "nuget",
+                  "container"
+                ]
+              },
+              "container": {
+                "type": "object",
+                "title": "Container Metadata",
+                "properties": {
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "tags"
+                ]
+              }
+            },
+            "required": [
+              "package_type"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "package_html_url",
+          "created_at",
+          "updated_at"
         ]
       },
       "private-user": {

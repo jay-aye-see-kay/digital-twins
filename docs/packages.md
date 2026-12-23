@@ -111,7 +111,26 @@ What a viewer can't read answers as what doesn't exist: a 404 over REST, and eac
 
 The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an installation, `Creator.Check` for a new package. The domain asks them from its index to admit an event, and the projection from its tables to fill `package_roles`; a test compares the two after every event. How far an installation's token was narrowed is the credential's, so only `Authorise` knows it: a write asks it before it appends. A read by the `Reader` needs the scope or permission too, so an origin that forgot to ask gives nothing away.
 
-**REST** has 24 operations in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. Every one needs a token. A page past 10,000 results is a 400 [spec].
+## Over REST
+
+24 operations are in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. The reads are built (`service_package.go`), alike in both versions of the API; the others are still a design.
+
+| Caller | Answer | Evidence |
+| --- | --- | --- |
+| Nobody, for a public package too | 401 `Requires authentication` | the status [spec] |
+| An App's installation, whatever its permissions | 403 `Resource not accessible by integration` | [spec] has every one `enabledForGitHubApps: false`; the words are the API's usual, believed |
+| A classic token without `read:packages` | 403 `You need at least read:packages scope to list packages.`, or `to get a package.` | the status [spec]; the words are remembered, with no source read ([K26](#open-questions)) |
+| One with it, who can't read the package | 404 `Not Found`, as for a package, a version or an owner that isn't there. A list leaves it out | the 404 [spec], for a list of versions; the rest believed |
+| One who [can](#who-may-do-what): an owner, a member, a team's member or an outside collaborator, by the role each has | 200 | documented |
+
+The three refusals of a credential come before the owner, the type and the package are looked at, so they say nothing of them. An organisation's packages are under `/orgs` and a user's under `/users`: the other form is a 404 (believed, [K27](#open-questions)).
+
+- **A list** needs its `package_type` [spec]. A page past the first 10,000 results is a 400 [spec], worded as the description has it (believed), for packages and not for versions. The `Link` has the owner's ID, `/organizations/{id}/packages` or `/user/{id}/packages`, as other lists have (believed), and the twin answers there.
+- **Versions** take `state`: `active` by default, and `deleted`, which is empty until something can be deleted. [spec] gives a user's list of versions no parameters; the twin takes the same ones there (believed, [K28](#open-questions)).
+- **URLs** are as in [spec]'s examples: those of `/user/packages` have `/users/<login>`. A name's slashes are `%2F` in a request and in every URL (believed).
+- **`repository`** has the 46 fields [spec]'s example has. It is left out for a package linked to nothing, as in the examples, and for a viewer who can't read the repository (believed, [K29](#open-questions)).
+- **Not served**: `deleted_at`, until versions can be deleted, and `metadata.docker`, the legacy registry's. `description` and `license` are there only if the version was published with them.
+- **Refused by name** (501): an internal package, and a list with one on its page ([K2](#open-questions)), so list with `visibility=private` or `public` where there is one; any type but `container`, as the twin holds no others; a list with no `package_type`, and a type, `visibility` or `state` the description doesn't have ([K30](#open-questions)).
 
 ## Events
 
@@ -484,6 +503,11 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K23 | Does deleting an organisation's package take owning the organisation? [spec] says so beside the package's admin, and [delete] asks for the package's alone | the package's admin |
 | K24 | Do a grant and a first publisher's admin come back with somebody who left the organisation and joined again? | yes |
 | K25 | How many tags a list gives with no `n`, and the most `n` may ask for | all of them; no most |
+| K26 | REST's words for a missing scope, and for a package or a version that isn't there | the words [above](#over-rest) |
+| K27 | An organisation's login under `/users/{username}/packages` | 404 |
+| K28 | Whether a user's list of versions takes `page`, `per_page` and `state` | as the other two do |
+| K29 | What REST shows of a linked repository the viewer can't read | left out |
+| K30 | A list of packages with no `package_type`, and a `package_type`, `visibility` or `state` the description doesn't have | refused by name |
 
 ## Later
 
