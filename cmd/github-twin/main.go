@@ -1,6 +1,7 @@
 // Command github-twin serves the GitHub digital twin: GraphQL and REST on one
-// host, like api.github.com, plus the /_twin control plane. See README.md for
-// how to run it and docs/server.md for how it works.
+// host, like api.github.com, plus the /_twin control plane, and the package
+// registries on origins of their own (serve.go). See README.md for how to run it
+// and docs/server.md for how it works.
 package main
 
 import (
@@ -13,7 +14,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -73,14 +73,19 @@ type options struct {
 	blobDir    string
 	// hookAllow is -webhook-allow, checked by parseOptions.
 	hookAllow string
-	version   bool
+	// The registries' origins (docs/packages.md#origins). One with no address
+	// isn't served.
+	containerAddr, containerURL string
+	npmAddr, npmURL             string
+	registryCert, registryKey   string
+	version                     bool
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
 // (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
 // GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
 // GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_BLOB_DIR,
-// GITHUB_TWIN_WEBHOOK_ALLOW) when set. A flag beats the environment.
+// GITHUB_TWIN_WEBHOOK_ALLOW, and registryFlags') when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := func(name, fallback string) string {
 		if v := getenv("GITHUB_TWIN_" + name); v != "" {
@@ -99,6 +104,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.gitDir, "git-dir", env("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
 	fs.StringVar(&o.blobDir, "blob-dir", env("BLOB_DIR", ""), "directory the packages' blobs too large for the event log are kept in; default a temporary directory removed on exit (env GITHUB_TWIN_BLOB_DIR)")
 	fs.StringVar(&o.hookAllow, "webhook-allow", env("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
+	registryFlags(fs, env, &o)
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	step := fs.String("clock-step", env("CLOCK_STEP", defaultClockStep.String()), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties (env GITHUB_TWIN_CLOCK_STEP)")
 	seed := fs.String("random-seed", env("RANDOM_SEED", strconv.Itoa(defaultRandomSeed)), "seed of the random source, printed at startup so a run can be replayed (env GITHUB_TWIN_RANDOM_SEED)")
@@ -118,7 +124,20 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	if _, err := webhook.ParseTargets(o.hookAllow); err != nil {
 		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
+	if (o.registryCert == "") != (o.registryKey == "") {
+		return options{}, fmt.Errorf("%w: -registry-tls-cert and -registry-tls-key go together", ErrUsage)
+	}
 	return o, nil
+}
+
+// registryFlags adds the flags of the registries' origins.
+func registryFlags(fs *flag.FlagSet, env func(name, fallback string) string, o *options) {
+	fs.StringVar(&o.containerAddr, "container-addr", env("CONTAINER_ADDR", ""), "address the container registry listens on, such as 127.0.0.1:8082; default not served (env GITHUB_TWIN_CONTAINER_ADDR)")
+	fs.StringVar(&o.containerURL, "container-url", env("CONTAINER_URL", ""), "origin that what a client of the container registry follows is rooted at, such as https://ghcr.io; default the origin each request reached (env GITHUB_TWIN_CONTAINER_URL)")
+	fs.StringVar(&o.npmAddr, "npm-addr", env("NPM_ADDR", ""), "address the npm registry listens on, such as 127.0.0.1:8083; default not served (env GITHUB_TWIN_NPM_ADDR)")
+	fs.StringVar(&o.npmURL, "npm-url", env("NPM_URL", ""), "origin that what a client of the npm registry follows is rooted at; default the origin each request reached (env GITHUB_TWIN_NPM_URL)")
+	fs.StringVar(&o.registryCert, "registry-tls-cert", env("REGISTRY_TLS_CERT", ""), "PEM file of the certificate both registries serve HTTPS with; default plain HTTP (env GITHUB_TWIN_REGISTRY_TLS_CERT)")
+	fs.StringVar(&o.registryKey, "registry-tls-key", env("REGISTRY_TLS_KEY", ""), "PEM file of that certificate's private key (env GITHUB_TWIN_REGISTRY_TLS_KEY)")
 }
 
 // newClock builds the clock. start is the start time to use when
@@ -278,29 +297,31 @@ func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
 	}, nil
 }
 
-// logStartup says what is running: the version, the git found, and where it
-// listens with the clock, random seed and log it starts from.
-func logStartup(ctx context.Context, stderr io.Writer, addr net.Addr, t *twin.Twin) {
+// logStartup says what is running: the version, the git found, where it listens
+// with the clock, random seed and log it starts from, and the registries.
+func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, t *twin.Twin) {
 	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
 	s := t.Status()
 	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
-		addr, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
-}
-
-func (o options) listen(ctx context.Context) (net.Listener, error) {
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", o.addr)
-	if err != nil {
-		return nil, fmt.Errorf("listen: %w", err)
+		at.api, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
+	scheme := "http"
+	if o.registryCert != "" {
+		scheme = "https"
 	}
-	return ln, nil
+	for _, r := range []struct{ name, addr string }{{"container", at.container}, {"npm", at.npm}} {
+		if r.addr == "" {
+			_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: not served; -%s-addr serves it\n", r.name, r.name)
+			continue
+		}
+		_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: listening on %s://%s\n", r.name, scheme, r.addr)
+	}
 }
 
 // run starts the twin and serves until ctx is cancelled. If ready is not nil
-// it is called with the address once the server is listening (tests use it
+// it is called with the addresses once the servers are listening (tests use it
 // with port 0).
-func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, ready func(addr string)) error {
+func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, ready func(at addresses)) error {
 	o, err := parseOptions(args, getenv, stderr)
 	if err != nil {
 		return err
@@ -309,19 +330,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
 		return nil
 	}
-	// Listen before the twin is built: the payloads it renders as it loads its
-	// seed have the address in their URLs. Nothing is accepted until it serves.
-	ln, err := o.listen(ctx)
+	cert, err := o.registryTLS()
 	if err != nil {
 		return err
 	}
-	defer ln.Close() //nolint:errcheck // for a return before Serve, which closes it itself
+	// Listen before the twin is built: the payloads it renders as it loads its
+	// seed have the address in their URLs. Nothing is accepted until it serves.
+	ls, err := o.listen(ctx)
+	if err != nil {
+		return err
+	}
+	defer ls.close() // for a return before serve, which closes them itself
 	blobs, closeBlobs, err := o.openBlobs()
 	if err != nil {
 		return err
 	}
-	defer closeBlobs()                            // after the twin is closed
-	t, err := o.newTwin(stderr, ln.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	defer closeBlobs()                                // after the twin is closed
+	t, err := o.newTwin(stderr, ls.api.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}
@@ -336,14 +361,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("build the server: %w", err)
 	}
 
-	logStartup(ctx, stderr, ln.Addr(), t)
-	errc := make(chan error, 2) // the server's and the sender's
+	o.logStartup(ctx, stderr, ls.addresses(), t)
+	errc := make(chan error, 1) // the sender's
 	stopWebhooks := keepDelivering(ctx, t, errc)
 	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
-		ready(ln.Addr().String())
+		ready(ls.addresses())
 	}
-	return serve(ctx, ln, handler, stderr, errc)
+	return serve(ctx, o.origins(ls, handler, t, cert), stderr, errc)
 }
 
 // keepDelivering has a twin on a wall clock call Apps' webhooks by itself, as
@@ -366,34 +391,6 @@ func keepDelivering(ctx context.Context, t *twin.Twin, errc chan<- error) (stop 
 		cancel()
 		<-done
 	}
-}
-
-// serve serves on ln until ctx is cancelled, which ends every request's context
-// too, or something fails.
-func serve(ctx context.Context, ln net.Listener, handler http.Handler, stderr io.Writer, errc chan error) error {
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	go func() { errc <- fmt.Errorf("serve: %w", srv.Serve(ln)) }()
-	select {
-	case err := <-errc:
-		return err
-	case <-ctx.Done():
-	}
-	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	err := srv.Shutdown(shutdown)
-	if errors.Is(err, context.DeadlineExceeded) {
-		// net/http counts a connection that hasn't sent a request yet as busy
-		// until it is 5 s old, so a client that opened one and went away (gh
-		// does) can hold Shutdown for the whole deadline on a loaded machine.
-		// After the deadline, close what is left: the twin has stopped either
-		// way.
-		_, _ = fmt.Fprintln(stderr, "github-twin: connections still open after 5 s: closing them")
-		err = srv.Close()
-	}
-	if err != nil {
-		return fmt.Errorf("shut down: %w", err)
-	}
-	return nil
 }
 
 // newLogger writes the twin's diagnostics without timestamps: they aren't
