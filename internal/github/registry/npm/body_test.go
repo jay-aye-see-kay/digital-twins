@@ -47,16 +47,7 @@ func files(t *testing.T, dir string) int {
 }
 
 // body is what libnpmpublish 11 sends for a publish: these members, in this order.
-func body(p pkgdomain.NPMVersionPublished) string {
-	name, manifest := p.Package, string(p.Manifest)
-	data := base64.StdEncoding.EncodeToString(p.Tarball.Data)
-	length, err := json.Marshal(p.Tarball.Size)
-	if err != nil {
-		panic(err) // a number
-	}
-	return `{"_id":"` + name + `","name":"` + name + `","dist-tags":{"latest":"` + p.Version + `"},"versions":{"` + p.Version + `":` + manifest + `},"access":null,` +
-		`"_attachments":{"` + name + `-` + p.Version + `.tgz":{"content_type":"application/octet-stream","data":"` + data + `","length":` + string(length) + `}}}`
-}
+func body(p pkgdomain.NPMVersionPublished) string { return pkgtest.NPMBody(p) }
 
 // web is the package that the tests' bodies are of.
 func web(t *testing.T) pkgdomain.Name {

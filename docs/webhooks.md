@@ -318,7 +318,7 @@ An installation event goes to its App whatever that subscribed to.
 | `ping` (built) | (no action) | An App registered with an active hook |
 | `branch_protection_rule` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](domain-branch-protection.md#causes), whichever way they came, one for each write (W67). An edit that changes nothing the payload shows is [W62](#open-questions) |
 |  | `withheld` | A branch renamed with its rule [W63](#open-questions), a rule that lets only some force push [W64](#open-questions) or that lets a team or an App push [W65](#open-questions) |
-| `registry_package` (built) | `published` | `container_manifest_pushed` that makes a version: each platform's manifest, then the index |
+| `registry_package` (built) | `published` | `container_manifest_pushed` that makes a version: each platform's manifest, then the index. `npm_version_published`. A dist-tag set or removed sends nothing [K17](packages.md#open-questions) |
 |  | `withheld` | The same push again [K6](packages.md#open-questions), a tag put on a version that was there [K17](packages.md#open-questions), a package linked to nothing [K17](packages.md#open-questions), or one that is private and doesn't inherit [K5](packages.md#open-questions) |
 
 **One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`; within each, notices in the order the rule owes them, then Apps by ID.

@@ -35,6 +35,9 @@ type Contents struct {
 	// Names are what it names, each once, in its order: an image's config and
 	// then its layers, or an index's manifests.
 	Names []v1.Descriptor
+	// Layers are an image's as its manifest has them, one that is there twice too.
+	// nil for an index, and for what isn't an image (a chart).
+	Layers []v1.Descriptor
 	// Labels say what the image is, by the keys of image-spec's annotations: the
 	// labels of an image's config. An index has none, and nor has what isn't an
 	// image (a chart), so theirs are the manifest's own annotations.
@@ -55,6 +58,11 @@ func Read(p ContainerManifestPushed, blobs blob.Source) (Contents, error) {
 	// The config comes first.
 	if t := c.Names[0].MediaType; t == v1.MediaTypeImageConfig || t == DockerConfig {
 		c.Labels, err = configLabels(p, c.Names[0], blobs)
+		if c.Layers == nil {
+			c.Layers = []v1.Descriptor{} // an image of none
+		}
+	} else {
+		c.Layers = nil
 	}
 	return c, err
 }
@@ -97,7 +105,7 @@ func ReadManifest(mediaType string, data []byte) (Contents, error) {
 	if err != nil {
 		return Contents{}, err
 	}
-	return Contents{Index: index, Names: names, Labels: m.Annotations}, nil
+	return Contents{Index: index, Names: names, Layers: m.Layers, Labels: m.Annotations}, nil
 }
 
 // configLabels are the labels in an image's config, which is one of the event's

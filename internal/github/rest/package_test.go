@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -22,6 +23,8 @@ const (
 	readsPackages = "token:%s-packages" // a user's classic token with read:packages
 	appReads      = "token:packages-app-token"
 	asContainers  = "?package_type=container"
+	asNPM         = "?package_type=npm"
+	npmKit        = "@frank/kit" // a user's own npm package
 	needsToken    = "Requires authentication"
 	needsScope    = "You need at least read:packages scope to %s."
 )
@@ -80,35 +83,56 @@ func (f *fixture) aVersion(reader, base string) string {
 	return fmt.Sprintf("%.0f", r.list(f.t)[0]["id"])
 }
 
-// TestWhoReadsPackages: every user of the base world, over each owner's form of
-// the operations. The four agree, and a package somebody can't read answers byte
-// for byte as one that isn't there.
-func TestWhoReadsPackages(t *testing.T) {
-	t.Parallel()
-	f := newPackages(t)
+// sharePackages gives the packages story one of each way to read a package, of
+// both types.
+func (f *fixture) sharePackages() {
+	f.t.Helper()
 	// dave, whom acme/billing has as an outside collaborator, is one of the
 	// depot too; engineering (owen, alice, bob, and mia through platform) and dana
 	// are given a package each.
 	f.event(world.Owner, orgdomain.CollaboratorAdded{Repo: world.RepoDepot, User: world.Dave, Permission: orgdomain.Read})
 	f.event(world.Owner, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageSigner, Team: "engineering", Role: pkgdomain.RoleRead})
 	f.event(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageShell, User: world.Erin, Role: pkgdomain.RoleRead})
+	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	f.event(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: npmKit, User: world.Erin, Role: pkgdomain.RoleRead})
+	f.event(world.Owner, pkgtest.NPM("@acme/house", "1.0.0", "", "house"))
+	f.event(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.NPM, Package: "@acme/house", Visibility: pkgdomain.Internal})
+}
+
+// TestWhoReadsPackages: every user of the base world, over each owner's form of
+// the operations. The four agree, and a package somebody can't read answers byte
+// for byte as one that isn't there.
+func TestWhoReadsPackages(t *testing.T) {
+	t.Parallel()
+	f := newPackages(t)
+	f.sharePackages()
 	const everyone = "owen alice bob dana mia tom carol dave erin frank"
-	for _, c := range []struct{ base, name, owner, read string }{
+	for _, c := range []struct{ base, name, owner, read string }{ // name is container's, or has its type
 		{"/orgs/acme/packages", "depot%2Fserver", world.Owner, "owen alice bob dana mia tom dave"},
 		{"/orgs/acme/packages", "signer", world.Owner, "owen alice bob dana mia"},
 		{"/orgs/acme/packages", "cli", world.Owner, everyone},
 		{"/orgs/acme/packages", "handbook", world.Owner, "owen alice bob dana mia tom"},
 		{"/users/frank/packages", "shell", world.Frank, "erin frank"},
 		{"/user/packages", "shell", world.Frank, "frank"},
+		{"/orgs/acme/packages", "npm/pallet", world.Owner, "owen alice bob dana mia tom dave"},
+		{"/orgs/acme/packages", "npm/label", world.Owner, everyone},
+		{"/orgs/acme/packages", "npm/house", world.Owner, "owen alice bob dana mia tom"},
+		{"/users/frank/packages", "npm/kit", world.Frank, "erin frank"},
+		{"/user/packages", "npm/kit", world.Frank, "frank"},
 	} {
-		base := c.base + "/container/" + c.name
+		list := asContainers
+		if name, npm := strings.CutPrefix(c.name, "npm/"); npm {
+			c.name, list = name, asNPM
+		}
+		internal := c.name == "handbook" || c.name == "house"
+		base := c.base + "/" + strings.TrimPrefix(list, "?package_type=") + "/" + c.name
 		version := f.aVersion(c.owner, base)
 		for _, v := range packageUsers() {
 			reads := slices.Contains(strings.Fields(c.read), v)
 			for _, path := range []string{base, base + "/versions", base + "/versions/" + version} {
 				r := f.get(withScope(v), path)
 				switch {
-				case reads && c.name == "handbook" && path == base: // K2
+				case reads && internal && path == base: // K2
 					wantStatus(t, r, http.StatusNotImplemented, "")
 				case reads:
 					wantStatus(t, r, http.StatusOK, "")
@@ -122,14 +146,14 @@ func TestWhoReadsPackages(t *testing.T) {
 			// A list names it to the same people. An internal one refuses the
 			// whole list (K2), so that is asked for on its own.
 			visibility := "private"
-			switch c.name {
-			case "cli":
+			switch {
+			case c.name == "cli", c.name == "label":
 				visibility = wordPublic
-			case "handbook":
+			case internal:
 				visibility = "internal"
 			}
-			r := f.get(withScope(v), c.base+asContainers+"&visibility="+visibility)
-			if reads && c.name == "handbook" {
+			r := f.get(withScope(v), c.base+list+"&visibility="+visibility)
+			if reads && internal {
 				wantStatus(t, r, http.StatusNotImplemented, "")
 				continue
 			}
@@ -245,6 +269,50 @@ func TestPackageBodies(t *testing.T) {
 	}
 }
 
+// TestNPMPackageBodies pins the same two for npm, whose version is named by its
+// number, and says its type alone of itself: no dist-tag, as in the
+// description's examples.
+func TestNPMPackageBodies(t *testing.T) {
+	t.Parallel()
+	f := newPackages(t)
+	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		get := func(as, path string) map[string]any {
+			r := f.get(withScope(as), path, versionHeader, version)
+			wantStatus(t, r, http.StatusOK, "")
+			if got := r.Header.Get(omittedHeader); got != "" {
+				t.Errorf("%s omits %q", path, got)
+			}
+			return r.object(t)
+		}
+		const pallet = "/orgs/acme/packages/npm/pallet"
+		p := get(world.Dana, pallet)
+		wantFields(t, p, `created_at html_url id name owner package_type repository updated_at url version_count visibility`, map[string]any{
+			"name": "pallet", "package_type": "npm", "visibility": "private", "version_count": 1.0,
+			"url": "http://twin.test" + pallet, "html_url": "https://github.com/orgs/acme/packages/npm/package/pallet",
+		})
+		if got := sub(t, p, "repository")["full_name"]; got != world.RepoDepot {
+			t.Errorf("it is linked to %v", got)
+		}
+		id := f.aVersion(world.Dana, pallet)
+		v := get(world.Dana, pallet+"/versions/"+id)
+		wantFields(t, v, `created_at description html_url id license metadata name package_html_url updated_at url`, map[string]any{
+			"name": "0.1.0", "description": "Stacks of labels", "license": "MIT",
+			"url":              "http://twin.test" + pallet + "/versions/" + id,
+			"package_html_url": "https://github.com/orgs/acme/packages/npm/package/pallet",
+			"html_url":         "https://github.com/orgs/acme/packages/npm/pallet/" + id,
+			"created_at":       p["created_at"], "updated_at": p["updated_at"],
+		})
+		if got := fmt.Sprint(v["metadata"]); got != "map[package_type:npm]" {
+			t.Errorf("metadata %s", got)
+		}
+		own := "/user/packages/npm/kit/versions/" + f.aVersion(world.Frank, "/user/packages/npm/kit")
+		wantFields(t, get(world.Frank, own), `created_at html_url id metadata name package_html_url updated_at url`, map[string]any{
+			"url": "http://twin.test" + strings.Replace(own, "/user/", "/users/frank/", 1),
+		})
+	}
+}
+
 // wantFields checks an object's keys, all of them, and the values given.
 func wantFields(t *testing.T, o map[string]any, keys string, values map[string]any) {
 	t.Helper()
@@ -287,6 +355,8 @@ func TestPackagePages(t *testing.T) {
 		{world.Owner, "/orgs/acme/packages" + asContainers + "&visibility=private&per_page=1", "/organizations/%d/packages?", "depot/server signer"},
 		{world.Owner, "/orgs/acme/packages/container/cli/versions?per_page=1", "/organizations/%d/packages/container/cli/versions?", "[1.0 latest] [] []"},
 		{world.Dana, "/orgs/acme/packages/container/depot%2Fserver/versions?per_page=2", "/organizations/%d/packages/container/depot%%2Fserver/versions?", "[1.1 latest nightly] [] [1.0]"},
+		{world.Owner, "/orgs/acme/packages" + asNPM + "&per_page=1", "/organizations/%d/packages?", "label pallet"},
+		{world.Erin, "/orgs/acme/packages/npm/label/versions?per_page=1", "/organizations/%d/packages/npm/label/versions?", "2.0.0-beta.1 1.1.0 1.0.0"},
 	} {
 		org := f.get(world.Owner, "/orgs/acme").object(t)["id"]
 		link := "http://twin.test" + strings.Replace(c.link, "%d", fmt.Sprintf("%.0f", org), 1)
@@ -304,7 +374,8 @@ func TestPackagePages(t *testing.T) {
 }
 
 // walk follows rel="next" from a path, checking that each starts as given, and
-// says what each item is: a package's name or a version's tags.
+// says what each item is: a package's name, a container version's tags or an npm
+// version's name.
 func (f *fixture) walk(as, path, start string) string {
 	f.t.Helper()
 	var out []string
@@ -312,8 +383,8 @@ func (f *fixture) walk(as, path, start string) string {
 		r := f.get(withScope(as), path)
 		wantStatus(f.t, r, http.StatusOK, "")
 		for _, item := range r.list(f.t) {
-			if m, ok := item["metadata"]; ok {
-				out = append(out, fmt.Sprint(m.(map[string]any)["container"].(map[string]any)["tags"])) //nolint:forcetypeassert // a wrong shape fails the test
+			if m, ok := item["metadata"].(map[string]any); ok && m["container"] != nil {
+				out = append(out, fmt.Sprint(m["container"].(map[string]any)["tags"])) //nolint:forcetypeassert // a wrong shape fails the test
 				continue
 			}
 			out = append(out, str(f.t, item, "name"))
@@ -366,7 +437,7 @@ func (f *fixture) copyImage(from, to, by string) {
 }
 
 // TestPackageQueries: the filters, and what each operation refuses.
-func TestPackageQueries(t *testing.T) {
+func TestPackageQueries(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	f := newPackages(t)
 	list := "/orgs/acme/packages" + asContainers
@@ -380,6 +451,14 @@ func TestPackageQueries(t *testing.T) {
 		{world.Owner, list + "&visibility=public", http.StatusOK, "cli"},
 		{world.Owner, list + "&visibility=private", http.StatusOK, "depot/server signer"},
 		{world.Erin, list + "&visibility=internal", http.StatusOK, ""},
+		{world.Owner, "/orgs/acme/packages" + asNPM, http.StatusOK, "label pallet"},
+		{world.Erin, "/orgs/acme/packages" + asNPM, http.StatusOK, "label"},
+		{world.Owner, "/orgs/acme/packages" + asNPM + "&visibility=private", http.StatusOK, "pallet"},
+		{world.Frank, "/user/packages" + asNPM, http.StatusOK, ""},
+		// Each type has its own names, and npm's is without its scope.
+		{world.Owner, "/orgs/acme/packages/container/label", http.StatusNotFound, msgNotFound},
+		{world.Owner, "/orgs/acme/packages/npm/cli", http.StatusNotFound, msgNotFound},
+		{world.Owner, "/orgs/acme/packages/npm/@acme%2Flabel", http.StatusNotFound, msgNotFound},
 		{world.Alice, "/user/packages" + asContainers, http.StatusOK, ""},
 		{world.Alice, "/users/frank/packages" + asContainers, http.StatusOK, ""},
 		// The first 10,000 results, and no further; not of versions.
@@ -401,7 +480,7 @@ func TestPackageQueries(t *testing.T) {
 		// The twin's own refusals.
 		{world.Owner, list, http.StatusNotImplemented, "K2"},
 		{world.Owner, "/orgs/acme/packages", http.StatusNotImplemented, "without its package_type"},
-		{world.Owner, "/orgs/acme/packages?package_type=npm", http.StatusNotImplemented, `packages of type "npm"`},
+		{world.Owner, "/orgs/acme/packages?package_type=rubygems", http.StatusNotImplemented, `packages of type "rubygems"`},
 		{world.Owner, "/orgs/acme/packages?package_type=image", http.StatusNotImplemented, `packages of type "image"`},
 		{world.Owner, "/orgs/acme/packages/maven/cli", http.StatusNotImplemented, `packages of type "maven"`},
 		{world.Owner, list + "&visibility=secret", http.StatusNotImplemented, `visibility "secret"`},

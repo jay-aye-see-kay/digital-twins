@@ -99,10 +99,10 @@ func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageO
 	case err != nil:
 		return ownerPaths{}, fmt.Errorf("package access: %w", err)
 	}
-	// Not an empty list or a 404: npm's packages aren't served here yet (card 216),
-	// and of any other type the twin holds none, so it can't know.
-	switch kind {
-	case string(pkgdomain.Container):
+	// Not an empty list or a 404: of any other type the twin holds none, so it
+	// can't know.
+	switch pkgdomain.Kind(kind) {
+	case pkgdomain.Container, pkgdomain.NPM:
 	case "":
 		return ownerPaths{}, x.notImplemented("a list of packages without its package_type")
 	default:
@@ -140,7 +140,7 @@ func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, vi
 		return nil, x.fail(http.StatusBadRequest, msgPackagePage)
 	}
 	page, err := s.packages.Packages(ctx, v, o.login, pkgproj.PackageQuery{
-		Kind: pkgdomain.Container, Visibility: pkgproj.Visibility(visibility), Page: p.args(),
+		Kind: pkgdomain.Kind(kind), Visibility: pkgproj.Visibility(visibility), Page: p.args(),
 	})
 	if err != nil {
 		return nil, packageError(x, err)
@@ -162,7 +162,7 @@ func (s *service) getPackage(ctx context.Context, owner packageOwner, kind oas.P
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.packages.Package(ctx, v, containerPackage(o, name))
+	p, err := s.packages.Package(ctx, v, packageName(o, kind, name))
 	if err != nil {
 		return nil, packageError(x, err)
 	}
@@ -199,7 +199,7 @@ func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas
 	if err != nil {
 		return nil, err
 	}
-	n := containerPackage(o, name)
+	n := packageName(o, kind, name)
 	role, err := s.packages.Role(ctx, v, n)
 	if err != nil {
 		return nil, packageError(x, err)
@@ -235,7 +235,7 @@ func (s *service) getVersion(ctx context.Context, owner packageOwner, kind oas.P
 	if err != nil {
 		return nil, err
 	}
-	n := containerPackage(o, name)
+	n := packageName(o, kind, name)
 	pv, err := s.packages.VersionByID(ctx, v, n, int64(id))
 	if errors.Is(err, pkgproj.ErrNotFound) {
 		if gone, err := s.packages.DeletedVersionByID(ctx, v, n, int64(id)); err == nil && gone.Restorable {
@@ -249,8 +249,10 @@ func (s *service) getVersion(ctx context.Context, owner packageOwner, kind oas.P
 	return &out, decodeInto(x.versionObj(o, n, pv), &out)
 }
 
-func containerPackage(o ownerPaths, name string) pkgdomain.Name {
-	return pkgdomain.Name{Kind: pkgdomain.Container, Owner: o.login, Name: name}
+// packageName is the package a path names. npm's is there without its scope, which
+// is the owner.
+func packageName(o ownerPaths, kind oas.PackageType, name string) pkgdomain.Name {
+	return pkgdomain.Name{Kind: pkgdomain.Kind(kind), Owner: o.login, Name: name}
 }
 
 // packagePath is a package under its owner's packages: one segment, so a name's
@@ -259,8 +261,9 @@ func packagePath(n pkgdomain.Name) string {
 	return "/" + string(n.Kind) + "/" + url.PathEscape(n.Name)
 }
 
-// packagePage is a package's page on github.com, which a container's versions
-// give as their package_html_url (GitHub's examples).
+// packagePage is a package's page on github.com, which its versions give as their
+// package_html_url: a container's in GitHub's examples, and npm's the same
+// (believed: K41).
 func packagePage(o ownerPaths, n pkgdomain.Name) string {
 	return webURL + o.api[1:] + "/" + string(n.Kind) + "/package/" + url.PathEscape(n.Name)
 }
@@ -290,7 +293,8 @@ func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o 
 
 // versionObj is a version of the package n. description and license are only
 // there when it was published with them, as in GitHub's examples, and deleted_at
-// when it is deleted.
+// when it is deleted. A container's metadata has its tags; npm's has the type
+// alone, as in the examples, so nothing here shows a dist-tag.
 func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgproj.Version) *obj {
 	path := packagePath(n)
 	b := newObj().
@@ -307,8 +311,11 @@ func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgproj.Version
 	if pv.Description != nil {
 		b.set("description", *pv.Description)
 	}
-	return b.set("html_url", fmt.Sprintf("%s%s%s/%d", webURL, o.api[1:], path, pv.ID)).
-		set("metadata", newObj().set("package_type", string(n.Kind)).set("container", newObj().set("tags", pv.Tags)))
+	metadata := newObj().set("package_type", string(n.Kind))
+	if n.Kind == pkgdomain.Container {
+		metadata.set("container", newObj().set("tags", pv.Tags))
+	}
+	return b.set("html_url", fmt.Sprintf("%s%s%s/%d", webURL, o.api[1:], path, pv.ID)).set("metadata", metadata)
 }
 
 // PackagesListPackagesForOrganization is GET /orgs/{org}/packages.

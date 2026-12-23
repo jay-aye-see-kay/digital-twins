@@ -4,6 +4,8 @@ package pkgtest
 
 import (
 	"bytes"
+	"encoding/base64"
+	"strconv"
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
@@ -59,4 +61,12 @@ func NPM(name, version, repository, file string, tags ...string) pkgdomain.NPMVe
 		panic(err) // the tests' own values
 	}
 	return published
+}
+
+// NPMBody is a publish as npm's client sends it, under the tag latest.
+func NPMBody(p pkgdomain.NPMVersionPublished) string {
+	name, manifest := p.Package, string(p.Manifest)
+	data := base64.StdEncoding.EncodeToString(p.Tarball.Data)
+	return `{"_id":"` + name + `","name":"` + name + `","dist-tags":{"latest":"` + p.Version + `"},"versions":{"` + p.Version + `":` + manifest + `},"access":null,` +
+		`"_attachments":{"` + name + `-` + p.Version + `.tgz":{"content_type":"application/octet-stream","data":"` + data + `","length":` + strconv.FormatInt(p.Tarball.Size, 10) + `}}}`
 }

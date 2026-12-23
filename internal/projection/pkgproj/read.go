@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/opencontainers/go-digest"
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -311,6 +312,63 @@ func (r *Reader) versions(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 			return pv, parseTimes(created, updated, &pv.CreatedAt, &pv.UpdatedAt)
 		},
 	})
+}
+
+// Image is what an image's manifest and config say of it, as they have it.
+type Image struct {
+	Config v1.Descriptor     `json:"config"`
+	Layers []v1.Descriptor   `json:"layers"`
+	Labels map[string]string `json:"labels"`
+}
+
+// Image is what a container's version is, nil if it isn't an image: an index, or a
+// chart.
+func (r *Reader) Image(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, id int64) (*Image, error) {
+	raw, err := r.document(ctx, v, n, id, `SELECT image FROM container_manifests WHERE version_id = ?`)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	var image Image
+	if err := json.Unmarshal([]byte(*raw), &image); err != nil {
+		return nil, fmt.Errorf("image: %w", err)
+	}
+	return &image, nil
+}
+
+// NPMManifest is an npm version's manifest, as it was published.
+func (r *Reader) NPMManifest(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, id int64) (json.RawMessage, error) {
+	raw, err := r.document(ctx, v, n, id, `SELECT manifest FROM npm_versions WHERE version_id = ?`)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, notFound(n)
+	}
+	return json.RawMessage(*raw), nil
+}
+
+// document is the one column of a version's row that the query selects, for a
+// viewer who can read the version. nil is null, or no row.
+func (r *Reader) document(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name, id int64, query string) (*string, error) {
+	pv, err := r.VersionByID(ctx, v, n, id)
+	if err != nil {
+		return nil, err
+	}
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read version: %w", err)
+	}
+	found, err := projection.QueryAll(ctx, db, func(rows *sql.Rows) (*string, error) {
+		var s *string
+		return s, rows.Scan(&s)
+	}, query, pv.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read version: %w", err)
+	}
+	if len(found) == 0 {
+		return nil, nil //nolint:nilnil // no row is what the caller asks about
+	}
+	return found[0], nil
 }
 
 // NPMVersion is a version as a packument has it.

@@ -9,11 +9,23 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-const kindContainer = pkgdomain.Container
+const (
+	kindContainer = pkgdomain.Container
+	npmVault      = "@acme/vault" // linked to nothing
+)
+
+// kindOf is the type of the package with an event's name for it.
+func kindOf(name string) pkgdomain.Kind {
+	if strings.HasPrefix(name, "@") {
+		return pkgdomain.NPM
+	}
+	return kindContainer
+}
 
 // wantDeclined is the twin's own refusal, naming its open question.
 func wantDeclined(t *testing.T, r reply, question string) {
@@ -37,24 +49,43 @@ func newDeleters(t *testing.T) *fixture {
 
 func withAll(login string) string { return "token:" + login + "-all" }
 
+// administerPackages gives a package of each owner, of both types, an
+// administrator who isn't its owner, one who writes it and, of acme's, dana, who
+// reads it.
+func (f *fixture) administerPackages() {
+	f.t.Helper()
+	f.event(world.Owner, pkgtest.NPM(npmVault, "1.0.0", "", "vault"))
+	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	grant := func(by, name, to string, role pkgdomain.Role) {
+		f.event(by, pkgdomain.PackageAccessGranted{Kind: kindOf(name), Package: name, User: to, Role: role})
+	}
+	grant(world.Owner, npmVault, world.Alice, pkgdomain.RoleAdmin)
+	grant(world.Owner, npmVault, world.Bob, pkgdomain.RoleWrite)
+	grant(world.Owner, npmVault, world.Dana, pkgdomain.RoleRead)
+	grant(world.Frank, npmKit, world.Erin, pkgdomain.RoleAdmin)
+	grant(world.Frank, npmKit, world.Carol, pkgdomain.RoleWrite)
+	grant(world.Owner, world.PackageSigner, world.Alice, pkgdomain.RoleAdmin) // no owner of acme (K23); dana reads it
+	grant(world.Owner, world.PackageSigner, world.Bob, pkgdomain.RoleWrite)
+	grant(world.Frank, world.PackageShell, world.Erin, pkgdomain.RoleAdmin)
+	grant(world.Frank, world.PackageShell, world.Carol, pkgdomain.RoleWrite)
+}
+
 // TestWhoDeletesPackages: an administrator of the package, by each owner's form
 // of the four operations. Somebody who only reads or writes it is told so, and
 // for anybody else it isn't there.
 func TestWhoDeletesPackages(t *testing.T) {
 	t.Parallel()
 	f := newDeleters(t)
-	grant := func(by, name, to string, role pkgdomain.Role) {
-		f.event(by, pkgdomain.PackageAccessGranted{Kind: kindContainer, Package: name, User: to, Role: role})
-	}
-	grant(world.Owner, world.PackageSigner, world.Alice, pkgdomain.RoleAdmin) // no owner of acme (K23); dana reads it
-	grant(world.Owner, world.PackageSigner, world.Bob, pkgdomain.RoleWrite)
-	grant(world.Frank, world.PackageShell, world.Erin, pkgdomain.RoleAdmin)
-	grant(world.Frank, world.PackageShell, world.Carol, pkgdomain.RoleWrite)
+	f.administerPackages()
 	for _, c := range []struct{ base, full, admins, readers string }{
 		{"/orgs/acme/packages/container/signer", world.PackageSigner, "owen alice", "bob dana"},
 		{"/users/frank/packages/container/shell", world.PackageShell, "frank erin", "carol"},
 		{"/user/packages/container/shell", world.PackageShell, "frank", ""},
+		{"/orgs/acme/packages/npm/vault", npmVault, "owen alice", "bob dana"},
+		{"/users/frank/packages/npm/kit", npmKit, "frank erin", "carol"},
+		{"/user/packages/npm/kit", npmKit, "frank", ""},
 	} {
+		kind := kindOf(c.full)
 		owner, _, _ := strings.Cut(c.admins, " ")
 		version := c.base + "/versions/" + f.aVersion(owner, c.base)
 		for _, v := range packageUsers() {
@@ -79,17 +110,17 @@ func TestWhoDeletesPackages(t *testing.T) {
 				}
 				twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(http.MethodDelete, c.base), status, "") })
 				// Deleted, it is there for nobody but who may restore it.
-				f.event(owner, pkgdomain.PackageDeleted{Kind: kindContainer, Package: c.full})
+				f.event(owner, pkgdomain.PackageDeleted{Kind: kind, Package: c.full})
 				wantStatus(t, send(http.MethodPost, c.base+"/restore"), http.StatusNotFound, msgNotFound)
-				f.event(owner, pkgdomain.PackageRestored{Kind: kindContainer, Package: c.full})
+				f.event(owner, pkgdomain.PackageRestored{Kind: kind, Package: c.full})
 				continue
 			}
 			for _, step := range []struct {
 				method, path string
 				want         twintest.Want
 			}{
-				{http.MethodDelete, c.base, twintest.Want{Actor: v, Payload: pkgdomain.PackageDeleted{Kind: kindContainer, Package: c.full}}},
-				{http.MethodPost, c.base + "/restore", twintest.Want{Actor: v, Payload: pkgdomain.PackageRestored{Kind: kindContainer, Package: c.full}}},
+				{http.MethodDelete, c.base, twintest.Want{Actor: v, Payload: pkgdomain.PackageDeleted{Kind: kind, Package: c.full}}},
+				{http.MethodPost, c.base + "/restore", twintest.Want{Actor: v, Payload: pkgdomain.PackageRestored{Kind: kind, Package: c.full}}},
 			} {
 				var r reply
 				twintest.WantAppended(t, f.tw, func() { r = send(step.method, step.path) }, step.want)
@@ -235,4 +266,44 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 	}
 	wantDeclined(t, send(http.MethodPost, first+"/restore"), "K32")
 	wantDeclined(t, send(http.MethodPost, server+"/restore?token=x"), "K31")
+}
+
+// TestDeletedNPMVersions: any version may go but the one latest is on (K36) and
+// the only one (K3), a tagged one too, whose dist-tag goes and comes back with it.
+func TestDeletedNPMVersions(t *testing.T) {
+	t.Parallel()
+	f := newDeleters(t)
+	const label = "/orgs/acme/packages/npm/label"
+	send := func(method, path string) reply { return f.send(method, withAll(world.Owner), path, "") }
+	list := func(query string) []map[string]any {
+		t.Helper()
+		r := f.get(withScope(world.Owner), label+"/versions"+query)
+		wantStatus(t, r, http.StatusOK, "")
+		return r.list(t)
+	}
+	all := list("") // 2.0.0-beta.1 is next, 1.1.0 latest, 1.0.0 stable
+	at := func(i int) string { return fmt.Sprintf("%s/versions/%.0f", label, all[i]["id"]) }
+
+	wantDeclined(t, send(http.MethodDelete, at(1)), "K36")
+	wantStatus(t, send(http.MethodDelete, at(2)), http.StatusNoContent, "")
+	if left := strings.Join(namesOf(t, list("")), " "); left != "2.0.0-beta.1 1.1.0" {
+		t.Errorf("left: %s", left)
+	}
+	gone := list("?state=deleted")
+	if len(gone) != 1 || gone[0]["id"] != all[2]["id"] || gone[0]["deleted_at"] == nil {
+		t.Fatalf("deleted: %v", gone)
+	}
+	f.event(world.Owner, pkgdomain.NPMTagSet{Package: world.NPMLabel, Tag: "stable", Version: "1.1.0"})
+	wantDeclined(t, send(http.MethodPost, at(2)+"/restore"), "K32")
+	f.event(world.Owner, pkgdomain.NPMTagRemoved{Package: world.NPMLabel, Tag: "stable"})
+	wantStatus(t, send(http.MethodPost, at(2)+"/restore"), http.StatusNoContent, "")
+	wantDeclined(t, send(http.MethodPost, at(2)+"/restore"), "K19") // it isn't deleted
+	if now := list(""); fmt.Sprint(now[2]) != fmt.Sprint(all[2]) {
+		t.Errorf("restored %v, and it was %v", now[2], all[2])
+	}
+
+	f.event(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: pkgdomain.NPM, Package: world.NPMLabel, Version: "1.0.0", Downloads: pkgdomain.MaxDeletableDownloads + 1})
+	wantDeclined(t, send(http.MethodDelete, at(2)), "K19")
+	wantDeclined(t, send(http.MethodDelete, label), "K19")
+	wantDeclined(t, send(http.MethodDelete, "/orgs/acme/packages/npm/pallet/versions/"+f.aVersion(world.Owner, "/orgs/acme/packages/npm/pallet")), "K3")
 }
