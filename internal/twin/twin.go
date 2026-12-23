@@ -31,6 +31,9 @@
 // deterministic simulation at test scale. The server buffers a response
 // before it leaves the lock, so a slow client can't hold the twin.
 //
+// The blob store (Blobs) is the exception: it has files, not state, and is used
+// without the mutex, since a blob can take minutes to stream.
+//
 // Reader, Clock and Rand are only valid inside Exclusive (or a method of
 // Twin). Don't keep them past it or use them from another goroutine.
 //
@@ -50,10 +53,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -103,6 +108,11 @@ type Config struct {
 	// WebhookAllow are the targets deliveries may be sent to besides loopback
 	// (docs/webhooks.md#outbound-access).
 	WebhookAllow []webhook.Target
+	// Blobs is the store of the bytes the log names by digest
+	// (docs/packages.md#the-blob-store). Its maker closes it, after the twin. Nil
+	// is none: an event can then name only inline blobs. The command always
+	// gives one.
+	Blobs *blob.Store
 	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
 	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
@@ -127,6 +137,8 @@ type Twin struct {
 	// consistency reads the consistency settings (card 023).
 	consistency *consistproj.Reader
 	logger      *slog.Logger
+	// blobs is used without the lock, and nil without a store (blobs.go).
+	blobs *blob.Store
 	// outbox holds the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
 	// sender posts them, and is used without the lock. delivering is whether
@@ -164,16 +176,20 @@ func New(cfg Config) (*Twin, error) {
 		logger = slog.New(slog.DiscardHandler)
 	}
 
+	build := domains.All
+	if cfg.Blobs != nil {
+		build = domains.With(cfg.Blobs)
+	}
 	var (
 		l   *eventlog.Log
 		err error
 	)
 	if cfg.Seed != nil {
-		l, err = eventlog.Load(cfg.Seed, cfg.Clock, domains.All)
+		l, err = eventlog.Load(cfg.Seed, cfg.Clock, build)
 		if err != nil {
 			return nil, fmt.Errorf("seed: %w", err)
 		}
-	} else if l, err = eventlog.New(cfg.Clock, domains.All); err != nil {
+	} else if l, err = eventlog.New(cfg.Clock, build); err != nil {
 		return nil, fmt.Errorf("event log: %w", err)
 	}
 
@@ -181,7 +197,7 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers, blobs: cfg.Blobs}
 	if t.timers == nil {
 		t.timers = clock.RealTimers
 	}
@@ -216,6 +232,9 @@ func (t *Twin) follow(webhooks webhook.Renderer) error {
 			return fmt.Errorf("webhooks: %w", err)
 		}
 		observers = []eventlog.Observer{t.outbox.Before(), t.proj, t.outbox.After()}
+	}
+	if t.blobs != nil {
+		observers = slices.Insert(observers, 0, eventlog.Observer(keeper{t.blobs}))
 	}
 	for _, ev := range t.log.Events() {
 		for _, o := range observers {

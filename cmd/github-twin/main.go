@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
@@ -69,6 +70,7 @@ type options struct {
 	randomSeed uint64
 	apiURL     string
 	gitDir     string
+	blobDir    string
 	// hookAllow is -webhook-allow, checked by parseOptions.
 	hookAllow string
 	version   bool
@@ -77,8 +79,8 @@ type options struct {
 // parseOptions reads flags, each defaulting to its environment variable
 // (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
 // GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
-// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_WEBHOOK_ALLOW)
-// when set. A flag beats the environment.
+// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_BLOB_DIR,
+// GITHUB_TWIN_WEBHOOK_ALLOW) when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := func(name, fallback string) string {
 		if v := getenv("GITHUB_TWIN_" + name); v != "" {
@@ -95,6 +97,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.clockStart, "clock-start", env("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, so a seed is fully visible, or "+defaultClockStart+" with no seed; start earlier to schedule the seed's later events (env GITHUB_TWIN_CLOCK_START)")
 	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
 	fs.StringVar(&o.gitDir, "git-dir", env("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
+	fs.StringVar(&o.blobDir, "blob-dir", env("BLOB_DIR", ""), "directory the packages' blobs too large for the event log are kept in; default a temporary directory removed on exit (env GITHUB_TWIN_BLOB_DIR)")
 	fs.StringVar(&o.hookAllow, "webhook-allow", env("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	step := fs.String("clock-step", env("CLOCK_STEP", defaultClockStep.String()), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties (env GITHUB_TWIN_CLOCK_STEP)")
@@ -191,13 +194,13 @@ func seedEnd(path string) (time.Time, error) {
 
 // newTwin builds the twin from the options: the clock, the random source and
 // the seed file, if any. Webhook payloads have the origin of the twin, which is
-// listening on addr.
-func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
+// listening on addr, and blobs is the store its log's blobs are in.
+func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
 	allow, err := webhook.ParseTargets(o.hookAllow)
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), WebhookAllow: allow}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), WebhookAllow: allow, Blobs: blobs}
 	start := defaultStart()
 	if o.seedFile != "" {
 		var err error
@@ -253,6 +256,28 @@ func (o options) repositories() (dir string, cleanup func(), err error) {
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
 
+// openBlobs opens the blob store at -blob-dir, made if need be and kept, or at a
+// temporary directory removed by cleanup. Either way cleanup removes what was
+// still being uploaded.
+func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
+	dir, remove := o.blobDir, func() {}
+	if dir == "" {
+		if dir, err = os.MkdirTemp("", "github-twin-blobs-"); err != nil {
+			return nil, nil, fmt.Errorf("blob directory: %w", err)
+		}
+		remove = func() { _ = os.RemoveAll(dir) }
+	}
+	store, err = blob.New(dir)
+	if err != nil {
+		remove()
+		return nil, nil, fmt.Errorf("blob directory: %w", err)
+	}
+	return store, func() {
+		_ = store.Close() // shutting down; nothing to do about a failure
+		remove()
+	}, nil
+}
+
 // logStartup says what is running: the version, the git found, and where it
 // listens with the clock, random seed and log it starts from.
 func logStartup(ctx context.Context, stderr io.Writer, addr net.Addr, t *twin.Twin) {
@@ -290,8 +315,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ln.Close()                       //nolint:errcheck // for a return before Serve, which closes it itself
-	t, err := o.newTwin(stderr, ln.Addr()) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	defer ln.Close() //nolint:errcheck // for a return before Serve, which closes it itself
+	blobs, closeBlobs, err := o.openBlobs()
+	if err != nil {
+		return err
+	}
+	defer closeBlobs()                            // after the twin is closed
+	t, err := o.newTwin(stderr, ln.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}

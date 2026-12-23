@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. A design (card 198): nothing here is built. Cards 200 to 220 in `tasks/` build it.
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store is built. The rest is a design (card 198), which cards 201 to 220 in `tasks/` build.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -104,24 +104,30 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 
 The first state outside the log. The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
 
-**In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy costs nothing, and two twins can share a directory.
+**In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy takes no more room, and two twins can share a directory. Nothing is synced to the disk by hand, so this holds when a twin is killed, not when the machine loses power.
+
+| To | Use |
+| --- | --- |
+| name a blob in an event | a `blob.Ref` (`digest`, `size`, `data`), from `Store.Ref(digest)`, which fills `data` when it is inline, or `blob.NewRef(bytes)`. The payload has a `Blobs() []blob.Ref` method (`blob.Namer`) |
+| ask in a domain's `Check` whether it is there | `blob.Checker`'s `Check(ref)`. `domains.With(checker)` hands it to the domains: the twin gives its store, and `domains.All` one that has inline blobs only |
+| read one | `Store.Open`, `Store.Stat`. The twin stores an event's inline blobs before the projection sees it, so every blob a recorded event names is there |
+| write one | `Store.Put` for a stream whose digest is known; `Store.Upload` for one that comes in pieces, or whose digest comes last |
+
+`Twin.Blobs()` is the store, for use without the lock. The errors are `blob`'s own, so a domain wraps them in the event log's: `ErrMissing` in `ErrReference`, the others in `ErrInvalid`.
 
 | Rule |  |
 | --- | --- |
 | **Where** | `-blob-dir` (`GITHUB_TWIN_BLOB_DIR`): by default a temporary directory removed on exit, as [`-git-dir`](server.md#running-it) |
-| **Inline** | A blob of **64 KiB or less is in its event**, as base64 `data`, and a larger one never is (twin). The twin does it as it appends, so a world of small packages stays one file, whoever pushed them. 64 KiB holds the configs, manifests and tarballs a test makes, at under 90 KB a line |
-| **Missing at load** | Fails, on the line, with every missing digest of the log listed. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422) |
+| **Inline** | A blob of **64 KiB or less is in its event**, as base64 `data`, and a larger one never is (twin). The twin does it as it appends, so a world of small packages stays one file, whoever pushed them. 64 KiB holds the configs, manifests and tarballs a test makes, at under 90 KB a line. A small blob without its data, or a large one with it, is refused, so a log has one form |
+| **Missing at load** | Fails, on the line, with every missing digest of the log listed. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422). To be built with the first event that names a blob |
 | **Streaming** | In and out through a fixed buffer, hashed on the way in, with the twin **unlocked** |
 | **Deleting** | Nothing in the twin deletes a blob. A replay needs a deleted version's, a restore too. The directory is the harness's to remove |
 | **Abandoned uploads** | In `<dir>/uploads/<process>/`: removed by a cancel and on exit. A crash leaves them, and no twin reads them |
-| **Access** | Never by digest alone: a blob is served through a package that names it, to a viewer who can read that |
+| **Access** | Never by digest alone in a registry: a blob will be served through a package that names it, to a viewer who can read that. The control plane has no viewer, and gives any |
 
 **Moving a world.** `GET /_twin/events` stays the save. What isn't inline moves beside it: `GET /_twin/blobs` lists each digest the log names, with its size and whether it is inline, and `GET` and `PUT /_twin/blobs/{digest}` stream one. Or copy the directory. A blob is put before the log that names it is loaded, so a twin started with `-seed-file` needs `-blob-dir`.
 
-**What replay becomes.** The log names each byte by its digest, so a run is fixed by the seed and log as before, but needs the blobs to be there. Proposed for `AGENTS.md`, not made here:
-
-- Determinism: "Any run replays exactly from its seed and event log" gains ", and the blobs they name by digest", with a link to this section.
-- Vocabulary, seed and replay: "Any run reproduces exactly from seed + event log" gains " (+ the blobs it names)".
+**What replay becomes.** The log names each byte by its digest, so a run is fixed by the seed and log as before, but needs the blobs to be there.
 
 ### Rejected
 

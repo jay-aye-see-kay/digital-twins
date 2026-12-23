@@ -43,13 +43,13 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	e := env(map[string]string{
 		"GITHUB_TWIN_ADDR": ":9999", "GITHUB_TWIN_SEED_FILE": "/env/seed.jsonl", "GITHUB_TWIN_CLOCK": "manual",
 		"GITHUB_TWIN_CLOCK_START": "2030-01-01T00:00:00Z", "GITHUB_TWIN_CLOCK_STEP": "0s", "GITHUB_TWIN_RANDOM_SEED": "42",
-		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
+		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_BLOB_DIR": "/env/blobs", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
 	})
 	o, err := parseOptions([]string{"-addr", ":1234", "-random-seed", "7"}, e, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", hookAllow: "app:3000"}
+	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
 	}
@@ -280,6 +280,42 @@ func TestRunServesClones(t *testing.T) {
 	repos, err := filepath.Glob(filepath.Join(gitDir, "*.git", "HEAD"))
 	if err != nil || len(repos) != 1 {
 		t.Errorf("repositories kept in -git-dir: %v %v", repos, err)
+	}
+}
+
+// The binary keeps blobs in -blob-dir and not what was still being uploaded, and
+// leaves no directory of its own without it.
+func TestRunKeepsBlobs(t *testing.T) {
+	blobDir := filepath.Join(t.TempDir(), "blobs")
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	const path = "/_twin/blobs/sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+	for _, args := range [][]string{{"-blob-dir", blobDir}, nil} {
+		addr, _, stop := runInBackground(t, args...)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "http://"+addr+path, strings.NewReader("hello"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusCreated {
+			t.Errorf("%v: put: %d, %v", args, res.StatusCode, err)
+		}
+		if status, body := get(t, "http://"+addr+path); status != http.StatusOK || body != "hello" {
+			t.Errorf("%v: get: %d %s", args, status, body)
+		}
+		if err := stop(); err != nil {
+			t.Errorf("run returned %v on shutdown", err)
+		}
+	}
+	kept, err := filepath.Glob(filepath.Join(blobDir, "*", "*"))
+	if err != nil || len(kept) != 1 || filepath.Base(kept[0]) != "2c" {
+		t.Errorf("kept in -blob-dir: %v %v; want the blob's directory and no upload's", kept, err)
+	}
+	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
+		t.Errorf("left in the temporary directory: %v %v", left, err)
 	}
 }
 
