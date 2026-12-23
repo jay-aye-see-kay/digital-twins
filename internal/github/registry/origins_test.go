@@ -53,6 +53,7 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 			"X-Github-Api-Version-Selected":   "",
 			"X-Ratelimit-Limit":               "",
 			"X-Github-Media-Type":             "",
+			"Date":                            "Thu, 01 Jan 2026 01:00:00 GMT",
 		} {
 			if got := res.Header.Get(name); got != want {
 				t.Errorf("%s: %s is %q, want %q", what, name, got, want)

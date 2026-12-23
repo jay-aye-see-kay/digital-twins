@@ -16,6 +16,7 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -30,6 +31,7 @@ var ErrNoAnswer = errors.New("a registry decided on no answer")
 // holder is what an Origin needs of the twin: *twin.Twin.
 type holder interface {
 	Exclusive(fn func() error) error
+	dated.Clock
 }
 
 // Config is how one registry differs from another.
@@ -59,10 +61,10 @@ func New(t holder, cfg Config) *Origin { return &Origin{twin: t, cfg: cfg} }
 func (o *Origin) URL(r *http.Request) string { return urls.Origin(r, o.cfg.URL) }
 
 // Front is the first thing each request meets: it is counted, holding the twin,
-// and gets the registry's constant headers. A broken twin answers here, whatever
+// and gets the registry's constant headers and its Date (dated.Handler). A broken twin answers here, whatever
 // was asked.
 func (o *Origin) Front(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return dated.Handler(o.twin, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		maps.Copy(w.Header(), o.cfg.Header.Clone())
 		var n int64
 		err := o.twin.Exclusive(func() error {
@@ -76,7 +78,7 @@ func (o *Origin) Front(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Github-Request-Id", fmt.Sprintf("%04X:000000:0000000:0000000:%08X", o.cfg.Number, n))
 		next.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // Decide is the step that holds the twin: who is asking, whether they may, and

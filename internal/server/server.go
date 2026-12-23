@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
@@ -74,7 +75,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", c)
 	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
-	return limitBody(mux), nil
+	return limitBody(dated.Handler(t, mux)), nil
 }
 
 // gitOr sends git's smart HTTP requests to git and everything else to next.

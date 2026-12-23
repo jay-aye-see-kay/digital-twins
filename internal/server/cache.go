@@ -97,6 +97,8 @@ func (c *sharedCache) serve(r *http.Request, buf *buffer, status int) error {
 		return nil
 	}
 	if strings.HasPrefix(buf.header.Get("Cache-Control"), "public") {
+		// Set here, as it is otherwise only as an answer is sent (dated.Handler).
+		buf.header.Set("Date", now.Format(http.TimeFormat))
 		c.entries[key] = cached{at: now, status: status, header: buf.header.Clone(), body: append([]byte(nil), buf.body...)}
 	}
 	return nil

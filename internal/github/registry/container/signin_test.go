@@ -150,7 +150,16 @@ func (f *registryOf) send(method, path string, set func(*http.Request)) answer {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	f.dated(res)
 	return answer{res.StatusCode, res.Header, string(body)}
+}
+
+// dated checks that an answer's Date is the twin's clock's, a blob's among them.
+func (f *registryOf) dated(res *http.Response) {
+	f.t.Helper()
+	if got, want := res.Header.Get("Date"), f.twin.ReadClock().Now.Format(http.TimeFormat); got != want {
+		f.t.Errorf("%s: Date is %q, want the clock's %q", res.Request.URL.Path, got, want)
+	}
 }
 
 // ask asks /token, as Basic with the GitHub token, or with nothing for "".

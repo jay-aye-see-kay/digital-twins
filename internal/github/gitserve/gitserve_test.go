@@ -716,6 +716,9 @@ func TestGitHubsAnswers(t *testing.T) {
 		if res.StatusCode != c.status {
 			t.Errorf("%s: status %d, want %d (%s)", c.name, res.StatusCode, c.status, data)
 		}
+		if got, want := res.Header.Get("Date"), afterBase().Format(http.TimeFormat); got != want {
+			t.Errorf("%s: Date = %q, want the clock's %q", c.name, got, want)
+		}
 		for k, v := range c.header {
 			if got := res.Header.Get(k); got != v {
 				t.Errorf("%s: %s = %q, want %q", c.name, k, got, v)
