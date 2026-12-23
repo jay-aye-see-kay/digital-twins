@@ -81,8 +81,12 @@ func TestReportAndParse(t *testing.T) {
 
 func TestMergeGateContractRegistration(t *testing.T) {
 	const name = "TestConsumerGatesMergeOnChecks"
+	cases, err := registry()
+	if err != nil {
+		t.Fatal(err)
+	}
 	count := 0
-	for _, c := range registry() {
+	for _, c := range cases {
 		if c.test == name {
 			count++
 		}
