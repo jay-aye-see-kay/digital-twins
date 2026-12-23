@@ -7483,6 +7483,7 @@ func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
@@ -47185,6 +47186,33 @@ func (s *PrivateUserPlan) SetPrivateRepos(val int) {
 	s.PrivateRepos = val
 }
 
+// Protected Branch Admin Enforced.
+// Ref: #/components/schemas/protected-branch-admin-enforced
+type ProtectedBranchAdminEnforced struct {
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+// GetURL returns the value of URL.
+func (s *ProtectedBranchAdminEnforced) GetURL() string {
+	return s.URL
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ProtectedBranchAdminEnforced) GetEnabled() bool {
+	return s.Enabled
+}
+
+// SetURL sets the value of URL.
+func (s *ProtectedBranchAdminEnforced) SetURL(val string) {
+	s.URL = val
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ProtectedBranchAdminEnforced) SetEnabled(val bool) {
+	s.Enabled = val
+}
+
 // Protected Branch Required Status Check.
 // Ref: #/components/schemas/protected-branch-required-status-check
 type ProtectedBranchRequiredStatusCheck struct {
@@ -55813,6 +55841,11 @@ type ReposDeclineInvitationForAuthenticatedUserNotFound BasicError
 
 func (*ReposDeclineInvitationForAuthenticatedUserNotFound) reposDeclineInvitationForAuthenticatedUserRes() {
 }
+
+// ReposDeleteAdminBranchProtectionNoContent is response for ReposDeleteAdminBranchProtection operation.
+type ReposDeleteAdminBranchProtectionNoContent struct{}
+
+func (*ReposDeleteAdminBranchProtectionNoContent) reposDeleteAdminBranchProtectionRes() {}
 
 // ReposDeleteBranchProtectionNoContent is response for ReposDeleteBranchProtection operation.
 type ReposDeleteBranchProtectionNoContent struct{}

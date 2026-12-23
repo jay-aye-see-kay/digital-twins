@@ -60,12 +60,11 @@ func GitHubIdentity() gitmodel.Identity {
 // a pull request that isn't open (a merged one answers its first merge again
 // on GitHub, ErrAlreadyMerged) or is a draft; a SHA that isn't the head; a
 // conflict with the base, for everyone, an admin included; and the base
-// branch's review rule, which an admin bypasses (enforce_admins off, the
-// only setting the twin models: reviewGate); then the base branch's checks
-// rule, a required context that hasn't passed and a strict rule's head
-// without the base's tip, which an admin bypasses too (card 145,
-// mergeChecks). believed: the draft check's place, the SHA check before the
-// conflict, and the checks after the reviews.
+// branch's review rule (reviewGate); then its checks rule, a required context
+// that hasn't passed and a strict rule's head without the base's tip (card
+// 145, mergeChecks). Who gets past each of those is WhoPasses. believed: the
+// draft check's place, the SHA check before the conflict, and the checks
+// after the reviews.
 //
 // A merge never deletes the head branch itself. In a repository with
 // delete_branch_on_merge on, the merge's command handlers append the
@@ -151,10 +150,10 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	if err := d.reviewGate(a, pr, p.Repo); err != nil {
+	if err := d.reviewGate(ev, a, pr, p.Repo); err != nil {
 		return err
 	}
-	if err := d.mergeChecks(a, pr, ev.At); err != nil {
+	if err := d.mergeChecks(ev, a, pr); err != nil {
 		return err
 	}
 	_, err = d.planMerge(a.rs, pr, p, ev)
@@ -287,24 +286,26 @@ func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
 
 // reviewGate refuses a merge into a branch whose review rule isn't met: a
 // standing change request, or fewer approvals than it requires, counted as
-// reviewDecision counts them (decision). An admin bypasses it (captured: an
-// admin squash-merged with no approval, enforce_admins false), and the author
-// doesn't (captured: refused alike). believed: a standing change request
-// refuses with the same answer as a missing approval. Where the decision turns
-// on an App's verdict whose effect isn't known, so does the merge.
-func (d *Domain) reviewGate(a access, pr *pull, repo string) error {
+// reviewDecision counts them (decision), unless the merger gets past it
+// (held; captured: an admin squash-merged with no approval, enforce_admins
+// false). The author doesn't (captured: refused alike). believed: a standing
+// change request refuses with the same answer as a missing approval. Where the
+// decision turns on an App's verdict whose effect isn't known, so does the
+// merge.
+func (d *Domain) reviewGate(ev eventlog.Event, a access, pr *pull, repo string) error {
 	required := a.rs.reviewRule(pr.base).Approvals
-	if required == 0 || a.perm.AtLeast(orgdomain.Admin) {
+	if required == 0 {
 		return nil
 	}
-	switch decision := d.decision(a.rs, pr, repo); decision {
+	decision := d.decision(a.rs, pr, repo)
+	refusal := fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, required)
+	switch decision {
 	case DecisionApproved:
+		return nil
 	case DecisionUnmodelled:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrReviewUnmodelled, pr.number)
-	default:
-		return fmt.Errorf("%w: %w: #%d is %s under %s's rule of %d approvals", eventlog.ErrNotAllowed, ErrReviewRequired, pr.number, decision, pr.base, required)
+		refusal = fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrReviewUnmodelled, pr.number)
 	}
-	return nil
+	return d.held(ev, a, pr.base, BlockReviews, refusal)
 }
 
 // The values of reviewDecision, GraphQL's PullRequestReviewDecision, with ""

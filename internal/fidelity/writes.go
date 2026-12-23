@@ -37,11 +37,7 @@ var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant 
 // and step, with why. Any other "not implemented" from an implemented write
 // fails the replay (World.Implements), and so does a step here that the twin
 // has come to answer, so the card that builds it takes the line out.
-var RefusedWrites = map[string]map[int]string{ //nolint:gochecknoglobals // a constant table
-	scGitREST: {252: refusedEnforceAdmins, 579: refusedEnforceAdmins},
-}
-
-const refusedEnforceAdmins = "enforce_admins: true isn't modelled (card 169)"
+var RefusedWrites = map[string]map[int]string{} //nolint:gochecknoglobals // a constant table, empty while no step needs it
 
 // sent is effects narrowed to the write operations a recording sends: a REST
 // write by its operation, a GraphQL write by its mutations' root fields. A

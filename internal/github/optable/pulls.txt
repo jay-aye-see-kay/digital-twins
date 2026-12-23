@@ -286,3 +286,12 @@ repos/get-all-status-check-contexts           | "" | - | administration=read
 repos/add-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/set-status-check-contexts               | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/remove-status-check-contexts            | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Whether a branch's protection includes admins (card 169)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after.
+repos/get-admin-branch-protection             | "" | - | administration=read
+repos/set-admin-branch-protection             | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-admin-branch-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited

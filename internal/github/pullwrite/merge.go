@@ -157,6 +157,10 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 		// The deletion's retarget; mergeCauses checked the rest of it.
 		return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: MergeRetargetUnmodelled}}, nil
 	case failed == 0:
+		if errors.Is(err, prdomain.ErrProtectionUnmodelled) {
+			// Whether the merger gets past the base branch's rule isn't known.
+			return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: prdomain.ProtectionCase(err)}}, nil
+		}
 		if result, ok := mergeRefused(err); ok {
 			return MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}, nil
 		}
@@ -204,26 +208,38 @@ func mergeRefused(err error) (MergeResult, bool) {
 	return 0, false
 }
 
-// asyncBypass refuses an admin's asynchronous merge past an unmet review
-// rule or checks rule (card 145) without bypass_rules: the domain lets an
-// admin past them (pulls/merge's captured bypass of the review rule), but
-// whether GitHub's background run does unasked isn't known. nil for any
-// other merge.
+// asyncBypass refuses an asynchronous merge without bypass_rules past an
+// unmet review rule or checks rule (card 145) by someone the rule lets past
+// it (prdomain.WhoPasses: an admin, or a bypasser of the reviews): the domain
+// lets them past, as pulls/merge does, but whether GitHub's background run
+// does unasked isn't known. nil for any other merge.
 func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, async *prdomain.AsyncMerge, required int) (*reviewwrite.Unsupported, error) {
-	if async == nil || async.BypassRules || !p.Repository.Permission.AtLeast(orgdomain.Admin) {
+	if async == nil || async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
-	if required > 0 && p.Decision == prdomain.DecisionUnmodelled {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge " + reviewwrite.UnknownDecision}, nil
+	by, rule, on, err := reader.RuleFor(ctx, v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
-	if required > 0 && p.Decision != prdomain.DecisionApproved {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
+	if !on {
+		return nil, nil //nolint:nilnil // not refused
+	}
+	passes := func(b prdomain.Block) bool { return prdomain.WhoPasses(by, rule, b) == prdomain.Skipped }
+	if required > 0 && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews) {
+		who := "an admin's"
+		if !p.Repository.Permission.AtLeast(orgdomain.Admin) {
+			who = "a bypasser's"
+		}
+		if p.Decision == prdomain.DecisionUnmodelled {
+			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.UnknownDecision}, nil
+		}
+		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
 	}
 	checks, err := reader.MergeChecks(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
 	}
-	if checks.Blocks() {
+	if checks.Gate.Blocked() && passes(prdomain.BlockChecks) || checks.Behind && passes(prdomain.BlockBehind) {
 		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unmet checks rule without bypass_rules", Unrecorded: true}, nil
 	}
 	return nil, nil //nolint:nilnil // not refused

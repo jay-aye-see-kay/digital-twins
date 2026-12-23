@@ -112,7 +112,6 @@ func TestUnbuiltProtectionSettings(t *testing.T) {
 		"conversations":       {Conversations: true},
 		"signatures":          {Signatures: true},
 		"linear_history":      {LinearHistory: true},
-		"enforce_admins":      {EnforceAdmins: true},
 		"lock":                {Lock: true},
 		"fork_syncing":        {ForkSyncing: true},
 		"pushers":             {Pushers: &prdomain.ActorList{}},
@@ -123,7 +122,6 @@ func TestUnbuiltProtectionSettings(t *testing.T) {
 		"reviews.code_owners": review(prdomain.ReviewRule{CodeOwners: true}),
 		"reviews.last_push":   review(prdomain.ReviewRule{LastPush: true}),
 		"reviews.dismissers":  review(prdomain.ReviewRule{Dismissers: bob}),
-		"reviews.bypassers":   review(prdomain.ReviewRule{Bypassers: &prdomain.ActorList{Teams: []string{"crew"}, Apps: []string{"builder"}}}),
 	} {
 		w := base()
 		w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "crew"})

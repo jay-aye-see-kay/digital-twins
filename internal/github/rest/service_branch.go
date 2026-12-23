@@ -46,7 +46,9 @@ func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r or
 
 // branchProtection summarizes the branch's rule on the branch endpoints.
 // Without a checks rule the level is off (git-rest 253 and 298). With
-// checks it is non_admins, reflecting the model's admin bypass (believed).
+// checks it is non_admins, or everyone when the rule includes admins
+// (believed, from GitHub's earlier docs of the field: off, non_admins,
+// everyone).
 // This summary schema has no strict field.
 func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.Branches, name string) (*obj, error) {
 	protected := b.Protected[name]
@@ -61,6 +63,9 @@ func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.
 	level := "off"
 	if rule.Checks {
 		level = "non_admins"
+		if rule.EnforceAdmins {
+			level = "everyone"
+		}
 	}
 	checks := make([]*obj, 0, len(rule.Required))
 	for _, c := range rule.Required {

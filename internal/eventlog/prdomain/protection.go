@@ -23,6 +23,7 @@ type ProtectionRule struct {
 	Conversations bool `json:"conversations,omitempty"`
 	Signatures    bool `json:"signatures,omitempty"`
 	LinearHistory bool `json:"linear_history,omitempty"`
+	// EnforceAdmins holds admins to the rule too (WhoPasses).
 	EnforceAdmins bool `json:"enforce_admins,omitempty"`
 	Lock          bool `json:"lock,omitempty"`
 	ForkSyncing   bool `json:"fork_syncing,omitempty"`
@@ -47,7 +48,7 @@ type ReviewRule struct {
 	CodeOwners   bool `json:"code_owners,omitempty"`
 	LastPush     bool `json:"last_push,omitempty"`
 	// Dismissers is who may dismiss a review, nil for no restriction, and
-	// Bypassers who may skip the pull request.
+	// Bypassers who may skip the pull request, nil for nobody (WhoPasses).
 	Dismissers *ActorList `json:"dismissers,omitempty"`
 	Bypassers  *ActorList `json:"bypassers,omitempty"`
 }
@@ -75,6 +76,15 @@ type ActorList struct {
 	Users []string `json:"users,omitempty"`
 	Teams []string `json:"teams,omitempty"`
 	Apps  []string `json:"apps,omitempty"`
+}
+
+// Granted is the list of a setting that lets its actors through: nil, the
+// setting off, when it names nobody.
+func (l *ActorList) Granted() *ActorList {
+	if l == nil || len(l.Users)+len(l.Teams)+len(l.Apps) == 0 {
+		return nil
+	}
+	return l
 }
 
 // NamedList is one of a rule's actor lists, by its setting's name. Who is
@@ -124,7 +134,6 @@ func (r ProtectionRule) unbuilt() []string {
 		{"conversations", r.Conversations},
 		{"signatures", r.Signatures},
 		{"linear_history", r.LinearHistory},
-		{"enforce_admins", r.EnforceAdmins},
 		{"lock", r.Lock},
 		{"fork_syncing", r.ForkSyncing},
 		{ListPushers, r.Pushers != nil},
@@ -135,7 +144,6 @@ func (r ProtectionRule) unbuilt() []string {
 		{"reviews.code_owners", rv.CodeOwners},
 		{"reviews.last_push", rv.LastPush},
 		{ListDismissers, rv.Dismissers != nil},
-		{ListBypassers, rv.Bypassers != nil},
 	} {
 		if s.on {
 			on = append(on, s.name)

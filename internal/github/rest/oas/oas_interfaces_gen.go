@@ -585,6 +585,10 @@ type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
 }
 
+type ReposDeleteAdminBranchProtectionRes interface {
+	reposDeleteAdminBranchProtectionRes()
+}
+
 type ReposDeleteBranchProtectionRes interface {
 	reposDeleteBranchProtectionRes()
 }

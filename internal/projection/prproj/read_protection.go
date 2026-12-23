@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Protection is a branch's effective rule with every setting the events gave
@@ -83,6 +84,32 @@ func (r *Reader) Protection(ctx context.Context, v Viewer, repoID int64, branch 
 		out.Rule.Reviews.Dismissers, out.Rule.Reviews.Bypassers = listed[prdomain.ListDismissers], listed[prdomain.ListBypassers]
 	}
 	return out, true, nil
+}
+
+// RuleFor is a branch's rule and the viewer as it is asked about them
+// (prdomain.WhoPasses), as the domain asks when they merge or commit; false
+// when the branch has none. repo is as the viewer sees it.
+func (r *Reader) RuleFor(ctx context.Context, v Viewer, repo orgproj.Repo, branch string) (prdomain.RuleActor, prdomain.ProtectionRule, bool, error) {
+	p, on, err := r.Protection(ctx, v, repo.ID, branch)
+	if err != nil || !on {
+		return prdomain.RuleActor{}, prdomain.ProtectionRule{}, false, err
+	}
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return prdomain.RuleActor{}, prdomain.ProtectionRule{}, false, err
+	}
+	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
+	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}
+	// As orgdomain.TeamsOf: the viewer's teams and every team above them.
+	a.Teams, err = queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
+		var s string
+		return s, scanErr(rows.Scan(&s))
+	}, `WITH RECURSIVE up (id) AS (
+			SELECT tm.team_id FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN actors a ON a.id = tm.user_id
+				WHERE t.org_id = ? AND a.login_key = ?
+			UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
+		) SELECT t.slug FROM teams t JOIN up ON up.id = t.id ORDER BY t.slug`, repo.Owner.ID, key(string(v)))
+	return a, p.Rule, true, err
 }
 
 // requiredContexts are a rule's required contexts as its event named them, in

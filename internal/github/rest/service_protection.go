@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/go-faster/jx"
 
@@ -144,11 +143,7 @@ func (s *service) planProtects(ctx context.Context, x *exchange, r orgproj.Repo)
 // unmodelledProtection is the named 501 of what the domain refuses about a
 // rule: err's own words, from what it names on.
 func (x *exchange) unmodelledProtection(err error) error {
-	what := err.Error()
-	if _, named, ok := strings.Cut(what, prdomain.ErrProtectionUnmodelled.Error()+": "); ok {
-		what = named
-	}
-	return x.notImplemented("branch protection: " + what)
+	return x.notImplemented(prdomain.ProtectionCase(err))
 }
 
 // protectionURL is where a branch's protection is read; its parts are under it.
@@ -160,7 +155,7 @@ func (x *exchange) protectionURL(p protected) string {
 // so. The key order is captured (merge-gate 002, git-rest 252), with the
 // parts no recording has where the description's PUT example has them. Every
 // switch is there, on or off; a part that is off isn't.
-func (x *exchange) protectionObj(p protected) (*obj, error) {
+func (s *service) protectionObj(ctx context.Context, x *exchange, v auth.Viewer, p protected) (*obj, error) {
 	r, url := p.rule.Rule, x.protectionURL(p)
 	if r.Pushers != nil {
 		return nil, x.unshown(prdomain.ListPushers)
@@ -170,17 +165,16 @@ func (x *exchange) protectionObj(p protected) (*obj, error) {
 		o.set("required_status_checks", requiredChecksObj(url, *r.Checks))
 	}
 	if r.Reviews != nil {
-		part, err := x.reviewsObj(p)
+		part, err := s.reviewsObj(ctx, x, v, p)
 		if err != nil {
 			return nil, err
 		}
 		o.set("required_pull_request_reviews", part)
 	}
 	enabled := func(on bool) *obj { return newObj().set("enabled", on) }
-	linked := func(part string, on bool) *obj { return newObj().set("url", url+"/"+part).set("enabled", on) }
 	return o.
-		set("required_signatures", linked("required_signatures", r.Signatures)).
-		set("enforce_admins", linked("enforce_admins", r.EnforceAdmins)).
+		set("required_signatures", linkedSwitch(url, signaturesPart, r.Signatures)).
+		set("enforce_admins", linkedSwitch(url, adminsPart, r.EnforceAdmins)).
 		set("required_linear_history", enabled(r.LinearHistory)).
 		set("allow_force_pushes", enabled(r.ForcePushes)).
 		set("allow_deletions", enabled(r.Deletions)).
@@ -190,22 +184,80 @@ func (x *exchange) protectionObj(p protected) (*obj, error) {
 		set("allow_fork_syncing", enabled(r.ForkSyncing)), nil
 }
 
+// The switches that have operations of their own, as their path and the key in
+// the whole rule name them.
+const (
+	signaturesPart = "required_signatures"
+	adminsPart     = "enforce_admins"
+)
+
+// linkedSwitch is one of them: its URL, under the protection's, and whether
+// it is on.
+func linkedSwitch(protection, part string, on bool) *obj {
+	return newObj().set("url", protection+"/"+part).set("enabled", on)
+}
+
 // reviewsObj is a rule's review part, as its own operations answer it and
-// inside the whole (captured: merge-gate 002, review-decision 072).
-func (x *exchange) reviewsObj(p protected) (*obj, error) {
+// inside the whole (captured: merge-gate 002, review-decision 072). No capture
+// has a list of who may bypass: it is where the description has it.
+func (s *service) reviewsObj(ctx context.Context, x *exchange, v auth.Viewer, p protected) (*obj, error) {
 	r := *p.rule.Rule.Reviews
-	switch {
-	case r.Dismissers != nil:
+	if r.Dismissers != nil {
 		return nil, x.unshown(prdomain.ListDismissers)
-	case r.Bypassers != nil:
-		return nil, x.unshown(prdomain.ListBypassers)
 	}
-	return newObj().
-		set("url", x.protectionURL(p)+"/required_pull_request_reviews").
+	o := newObj().set("url", x.protectionURL(p)+"/required_pull_request_reviews")
+	if r.Bypassers != nil {
+		who, err := s.actorsObj(ctx, x, v, p.repo, *r.Bypassers)
+		if err != nil {
+			return nil, err
+		}
+		o.set("bypass_pull_request_allowances", who)
+	}
+	return o.
 		set("dismiss_stale_reviews", r.DismissStale).
 		set("require_code_owner_reviews", r.CodeOwners).
 		set("require_last_push_approval", r.LastPush).
 		set("required_approving_review_count", r.Approvals), nil
+}
+
+// actorsObj is one of a rule's actor lists, each kind in the order it was
+// given. One the viewer can't see is refused by name, since leaving it out
+// would show another rule: a secret team, to an admin of the repository who
+// isn't in it, and any team to an App without members:read.
+func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, l prdomain.ActorList) (*obj, error) {
+	hidden := func(kind, name string, err error) error {
+		if errors.Is(err, orgproj.ErrNotFound) {
+			return x.notImplemented(fmt.Sprintf("branch protection that names a %s the viewer can't see, %q", kind, name))
+		}
+		return fmt.Errorf("%s %q of a protection rule: %w", kind, name, err)
+	}
+	users, teams, apps := make([]*obj, len(l.Users)), make([]*obj, len(l.Teams)), make([]*obj, len(l.Apps))
+	for i, login := range l.Users {
+		u, err := s.reader.User(ctx, login)
+		if err != nil {
+			return nil, hidden("user", login, err)
+		}
+		users[i] = x.simpleUser(u.Actor)
+	}
+	for i, slug := range l.Teams {
+		t, err := s.reader.Team(ctx, v, repo.Owner.Login, slug)
+		if err != nil {
+			return nil, hidden("team", slug, err)
+		}
+		if teams[i], err = s.teamInList(ctx, x, v, t); err != nil {
+			return nil, err
+		}
+	}
+	for i, slug := range l.Apps {
+		a, err := s.reader.AppBySlug(ctx, slug)
+		if err != nil {
+			return nil, hidden("App", slug, err)
+		}
+		if apps[i], err = s.appObj(x, a, nil); err != nil {
+			return nil, err
+		}
+	}
+	return newObj().set("users", users).set("teams", teams).set("apps", apps), nil
 }
 
 // unshown is a rule with an actor list REST shows and the twin doesn't yet.
@@ -253,7 +305,7 @@ func (s *service) ReposGetBranchProtection(ctx context.Context, params oas.Repos
 	if err != nil {
 		return nil, err
 	}
-	return nil, x.writeObj(x.protectionObj(p))
+	return nil, x.writeObj(s.protectionObj(ctx, x, v, p))
 }
 
 // ReposGetPullRequestReviewProtection is GET
@@ -268,5 +320,16 @@ func (s *service) ReposGetPullRequestReviewProtection(ctx context.Context, param
 	if p.rule.Rule.Reviews == nil {
 		return nil, x.fail(http.StatusNotFound, msgReviewsOff)
 	}
-	return nil, x.writeObj(x.reviewsObj(p))
+	return nil, x.writeObj(s.reviewsObj(ctx, x, v, p))
+}
+
+// ReposGetAdminBranchProtection is GET …/protection/enforce_admins: whether
+// the rule includes admins, on or off.
+func (s *service) ReposGetAdminBranchProtection(ctx context.Context, params oas.ReposGetAdminBranchProtectionParams) (*oas.ProtectedBranchAdminEnforced, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	p, err := s.mustHaveRule(ctx, x, v, params.Owner, params.Repo, params.Branch, false)
+	if err != nil {
+		return nil, err
+	}
+	return nil, x.writeObj(linkedSwitch(x.protectionURL(p), adminsPart, p.rule.Rule.EnforceAdmins), nil)
 }

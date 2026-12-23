@@ -259,7 +259,8 @@ type MergeChecks struct {
 	Behind bool
 }
 
-// Blocks says the rule refuses the merge to everyone but an admin.
+// Blocks says the rule refuses the merge to whoever doesn't get past it
+// (prdomain.WhoPasses).
 func (m MergeChecks) Blocks() bool { return m.Rule && (m.Gate.Blocked() || m.Behind) }
 
 // MergeChecks reads what the checks rule says of a merge of a pull request

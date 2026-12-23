@@ -142,8 +142,15 @@ func (s *service) ruleFrom(ctx context.Context, x *exchange, v auth.Viewer, p pr
 		r.Checks = &checks
 	}
 	if b.Reviews != nil {
-		if had.Dismissers != nil && b.Reviews.Dismissers == nil || had.Bypassers != nil && b.Reviews.Bypassers == nil {
-			return prdomain.ProtectionRule{}, x.notImplemented("a PUT that leaves out an actor list the rule has") // B21
+		left := ""
+		switch {
+		case had.Dismissers != nil && b.Reviews.Dismissers == nil:
+			left = prdomain.ListDismissers
+		case had.Bypassers != nil && b.Reviews.Bypassers == nil:
+			left = prdomain.ListBypassers
+		}
+		if left != "" { // B21
+			return prdomain.ProtectionRule{}, x.notImplemented("a PUT that leaves out an actor list the rule has, " + left)
 		}
 		// 1 is the description's default ("require at least one").
 		reviews, err := x.reviewsFrom(prdomain.ReviewRule{Approvals: 1}, *b.Reviews)
@@ -169,7 +176,7 @@ func (x *exchange) reviewsFrom(r prdomain.ReviewRule, b reviewsBody) (prdomain.R
 		r.Dismissers = b.Dismissers.list()
 	}
 	if b.Bypassers != nil {
-		r.Bypassers = b.Bypassers.list()
+		r.Bypassers = b.Bypassers.list().Granted() // one that names nobody is off
 	}
 	return r, nil
 }
@@ -260,6 +267,16 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 	return s.command(x, v, prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
 }
 
+// showable refuses a rule whose bypass list the answer couldn't show
+// (actorsObj), before anything is written.
+func (s *service) showable(ctx context.Context, x *exchange, v auth.Viewer, p protected, rule prdomain.ProtectionRule) error {
+	if rule.Reviews == nil || rule.Reviews.Bypassers == nil {
+		return nil
+	}
+	_, err := s.actorsObj(ctx, x, v, p.repo, *rule.Reviews.Bypassers)
+	return err
+}
+
 // sameRule compares two rules as an event would record them.
 func sameRule(a, b prdomain.ProtectionRule) (bool, error) {
 	x, err := json.Marshal(a)
@@ -321,13 +338,16 @@ func (s *service) ReposUpdateBranchProtection(ctx context.Context, req *oas.Repo
 	if err != nil {
 		return nil, err
 	}
+	if err := s.showable(ctx, x, v, p, rule); err != nil {
+		return nil, err
+	}
 	if err := s.writeRule(x, v, p, rule); err != nil {
 		return nil, err
 	}
 	if p, err = s.protected(ctx, x, v, params.Owner, params.Repo, params.Branch, true); err != nil {
 		return nil, err
 	}
-	return nil, x.writeObj(x.protectionObj(p))
+	return nil, x.writeObj(s.protectionObj(ctx, x, v, p))
 }
 
 // ReposDeleteBranchProtection is DELETE
@@ -383,13 +403,16 @@ func (s *service) ReposUpdatePullRequestReviewProtection(ctx context.Context, re
 		return nil, err
 	}
 	rule.Reviews = &reviews
+	if err := s.showable(ctx, x, v, p, rule); err != nil {
+		return nil, err
+	}
 	if err := s.writeRule(x, v, p, rule); err != nil {
 		return nil, err
 	}
 	if p, err = s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch); err != nil {
 		return nil, err
 	}
-	return nil, x.writeObj(x.reviewsObj(p))
+	return nil, x.writeObj(s.reviewsObj(ctx, x, v, p))
 }
 
 // ReposDeletePullRequestReviewProtection is DELETE
@@ -410,6 +433,42 @@ func (s *service) ReposDeletePullRequestReviewProtection(ctx context.Context, pa
 		return nil, err
 	}
 	return &oas.ReposDeletePullRequestReviewProtectionNoContent{}, nil
+}
+
+// setAdmins makes the branch's own rule include admins, or not, and keeps the
+// rest of it.
+func (s *service) setAdmins(ctx context.Context, owner, repo, branch string, on bool) (protected, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return protected{}, err
+	}
+	p, err := s.ownRule(ctx, x, v, owner, repo, branch)
+	if err != nil {
+		return protected{}, err
+	}
+	rule := p.rule.Rule
+	rule.EnforceAdmins = on
+	return p, s.writeRule(x, v, p, rule)
+}
+
+// ReposSetAdminBranchProtection is POST …/protection/enforce_admins: 200 with
+// the switch, on. It has no body.
+func (s *service) ReposSetAdminBranchProtection(ctx context.Context, params oas.ReposSetAdminBranchProtectionParams) (*oas.ProtectedBranchAdminEnforced, error) {
+	p, err := s.setAdmins(ctx, params.Owner, params.Repo, params.Branch, true)
+	if err != nil {
+		return nil, err
+	}
+	x := exchangeFrom(ctx)
+	return nil, x.writeObj(linkedSwitch(x.protectionURL(p), adminsPart, true), nil)
+}
+
+// ReposDeleteAdminBranchProtection is DELETE …/protection/enforce_admins: 204,
+// the switch off, as it is for one that was off already.
+func (s *service) ReposDeleteAdminBranchProtection(ctx context.Context, params oas.ReposDeleteAdminBranchProtectionParams) (oas.ReposDeleteAdminBranchProtectionRes, error) {
+	if _, err := s.setAdmins(ctx, params.Owner, params.Repo, params.Branch, false); err != nil {
+		return nil, err
+	}
+	return &oas.ReposDeleteAdminBranchProtectionNoContent{}, nil
 }
 
 // wrongType answers a body that isn't the shape an operation of branch

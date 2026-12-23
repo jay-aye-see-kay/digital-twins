@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // The checks merge gate (card 145, docs/domain-checks.md "Derived state"):
@@ -293,19 +292,20 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 
 // mergeChecks refuses a merge the base branch's checks rule blocks: a
 // required context that hasn't passed on the head, then a strict rule's
-// head without the base's tip. An admin merges past both, as past the
-// review rule (enforce_admins off, the only setting the twin models;
-// believed).
-func (d *Domain) mergeChecks(a access, pr *pull, at time.Time) error {
+// head without the base's tip, unless the merger gets past them (held).
+func (d *Domain) mergeChecks(ev eventlog.Event, a access, pr *pull) error {
 	rule, ok := a.rs.checksRule(pr.base)
-	if !ok || a.perm.AtLeast(orgdomain.Admin) {
+	if !ok {
 		return nil
 	}
-	if message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, at)); blocked {
-		return fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
+	if message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ev.At)); blocked {
+		refusal := fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
+		if err := d.held(ev, a, pr.base, BlockChecks, refusal); err != nil {
+			return err
+		}
 	}
 	if rule.Strict && !d.baseInHead(a.rs, pr) {
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number)
+		return d.held(ev, a, pr.base, BlockBehind, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number))
 	}
 	return nil
 }

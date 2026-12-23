@@ -3493,6 +3493,23 @@ func (UnimplementedHandler) ReposDelete(ctx context.Context, params ReposDeleteP
 	return r, ht.ErrNotImplemented
 }
 
+// ReposDeleteAdminBranchProtection implements repos/delete-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Removing admin enforcement requires admin or owner permissions to the repository and branch
+// protection to be enabled.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposDeleteAdminBranchProtection(ctx context.Context, params ReposDeleteAdminBranchProtectionParams) (r ReposDeleteAdminBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -3605,6 +3622,20 @@ func (UnimplementedHandler) ReposDownloadZipballArchive(ctx context.Context, par
 //
 // [Managing security managers in your organization]: https://docs.github.com/organizations/managing-peoples-access-to-your-organization-with-roles/managing-security-managers-in-your-organization
 func (UnimplementedHandler) ReposGet(ctx context.Context, params ReposGetParams) (r ReposGetRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetAdminBranchProtection implements repos/get-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposGetAdminBranchProtection(ctx context.Context, params ReposGetAdminBranchProtectionParams) (r *ProtectedBranchAdminEnforced, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4224,6 +4255,23 @@ func (UnimplementedHandler) ReposRenameBranch(ctx context.Context, req *ReposRen
 //
 // PUT /repos/{owner}/{repo}/topics
 func (UnimplementedHandler) ReposReplaceAllTopics(ctx context.Context, req *ReposReplaceAllTopicsReq, params ReposReplaceAllTopicsParams) (r ReposReplaceAllTopicsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposSetAdminBranchProtection implements repos/set-admin-branch-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// Adding admin enforcement requires admin or owner permissions to the repository and branch protection
+// to be enabled.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposSetAdminBranchProtection(ctx context.Context, params ReposSetAdminBranchProtectionParams) (r *ProtectedBranchAdminEnforced, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

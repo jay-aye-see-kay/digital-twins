@@ -98,6 +98,9 @@ func TestBranchRequiredStatusChecks(t *testing.T) {
 			renamed := f.send(http.MethodPost, world.Owner, path+"/fix-typo/rename", `{"new_name":"checked"}`, h...)
 			wantStatus(t, renamed, http.StatusCreated, "")
 			assertProtection(renamed.object(t), "checked", checks)
+			wantStatus(t, f.send(http.MethodPost, world.Owner, protectionPath("acme/api", "checked")+enforcePart, "", h...), http.StatusOK, "")
+			checks["enforcement_level"] = "everyone"
+			assertProtection(f.get(world.Dana, path+"/checked", h...).object(t), "checked", checks)
 		})
 	}
 }
