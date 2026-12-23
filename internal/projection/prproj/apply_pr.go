@@ -356,6 +356,22 @@ func teamIDOf(ctx context.Context, tx *sql.Tx, repo, slug string) (int64, error)
 	return one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN repos r ON r.owner_id = t.org_id WHERE r.full_name_key = ? AND t.slug_key = ?`, key(repo), key(slug))
 }
 
+// requestID is the ID of the request the event makes by itself: its sequence,
+// or, where the pull request's code owners were asked, whose requests are
+// children of an earlier event's and so have higher IDs, its child 0. Either
+// way IDs keep the order of asking.
+func requestID(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64) (int64, error) {
+	last, err := one[int64](ctx, tx, `SELECT COALESCE(max(id), 0) FROM (SELECT id FROM pull_review_requests WHERE pull_id = ?1
+		UNION ALL SELECT id FROM pull_team_review_requests WHERE pull_id = ?1)`, pull)
+	if err != nil {
+		return 0, err
+	}
+	if last > ev.Seq {
+		return ids.Child(ev.Seq, 0), nil
+	}
+	return ids.Database(ev.Seq), nil
+}
+
 func requestTeamReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, slug string) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
@@ -365,7 +381,11 @@ func requestTeamReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo 
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO pull_team_review_requests (pull_id, team_id, seq) VALUES (?, ?, ?)`, id, team, ev.Seq)
+	request, err := requestID(ctx, tx, ev, id)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, team, request)
 }
 
 func withdrawTeamReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number int, slug string) error {
@@ -389,7 +409,11 @@ func requestReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo stri
 	if err != nil {
 		return err
 	}
-	if err := execOne(ctx, tx, `INSERT INTO pull_review_requests (pull_id, user_id, seq) VALUES (?, ?, ?)`, id, user, ev.Seq); err != nil {
+	request, err := requestID(ctx, tx, ev, id)
+	if err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, user, request); err != nil {
 		return err
 	}
 	return subscribeLogin(ctx, tx, ev, repo, number, login)

@@ -62,11 +62,14 @@ func pullTables() []string {
 // a pull request.
 func pullChildTables() []string {
 	return []string{
-		// seq is the event that asked, which is the order requests keep.
+		// id is the request's, which is the order requests keep
+		// (requestID). as_code_owner is whether it was made because they own a
+		// file the pull request changes (code_owners, card 178).
 		`CREATE TABLE pull_review_requests (
 		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
 		user_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
-		seq INTEGER NOT NULL,
+		id INTEGER NOT NULL,
+		as_code_owner INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, user_id)
 	) STRICT, WITHOUT ROWID`,
 		// The teams asked to review (milestone 4): a team deleted is asked
@@ -74,7 +77,8 @@ func pullChildTables() []string {
 		`CREATE TABLE pull_team_review_requests (
 		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
 		team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
-		seq INTEGER NOT NULL,
+		id INTEGER NOT NULL,
+		as_code_owner INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, team_id)
 	) STRICT, WITHOUT ROWID`,
 		// Asynchronous merge requests (REST's merge-async, card 121), by

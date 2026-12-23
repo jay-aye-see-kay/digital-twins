@@ -215,3 +215,5 @@ webhook-status.commit.committer.deleted REST doesn't serve it: no capture has sh
 webhook-branch-protection-rule-*.enterprise the twin has no enterprises
 ?webhook-branch-protection-rule-edited.changes left out when the edit changes none of the settings the schema has there (docs/webhooks.md, open question W61)
 ?webhook-branch-protection-rule-edited.changes.* only what the edit changed
+team-simple.enterprise_id of an enterprise's team: no recorded requested team has it
+team-simple.ldap_dn of a team synced with LDAP: no recorded requested team has it

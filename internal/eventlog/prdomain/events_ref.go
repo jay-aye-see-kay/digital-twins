@@ -307,7 +307,7 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 		}
 	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		return d.checkUpdate(ev, a, store, b, p.SHA)
+		return d.checkMove(ev, a, store, b, p.SHA)
 	}
 	return nil
 }

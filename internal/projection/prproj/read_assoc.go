@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -26,21 +24,6 @@ const (
 	AssociationFirstTimeContributor Association = "FIRST_TIME_CONTRIBUTOR"
 	AssociationNone                 Association = "NONE"
 )
-
-var noReply = regexp.MustCompile(`^(\d+)\+(.+)@users\.noreply\.github\.com$`)
-
-// parseNoReply reads an account's noreply address back (gitmodel.NoReplyEmail).
-func parseNoReply(email string) (id int64, login string, ok bool) {
-	m := noReply.FindStringSubmatch(email)
-	if m == nil {
-		return 0, "", false
-	}
-	n, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil {
-		return 0, "", false
-	}
-	return n, m[2], true
-}
 
 // associations works out the association of each author with a repository,
 // from the rows the permissions are made of, so it is live: a comment's

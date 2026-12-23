@@ -589,7 +589,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 | Event | Cause | Evidence |
 | --- | --- | --- |
 | `merged`, `closed` | `pr_merged` | captured |
-| `review_requested`, `review_request_removed` (a user, bot or team) | `pr_review_requested`, `pr_review_request_removed` | believed |
+| `review_requested`, `review_request_removed` (a user, bot or team) | `pr_review_requested`, `pr_review_request_removed`; a [code owner](domain-branch-protection.md#codeowners)'s request, `pr_opened` or `pr_ready_for_review` | believed |
 | `review_dismissed` (the previous state, the message, the review) | `review_dismissed` | believed |
 | `ready_for_review`, `convert_to_draft` | `pr_ready_for_review`, `pr_converted_to_draft` | believed |
 | `head_ref_deleted` | `head_ref_deleted` | believed |

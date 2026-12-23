@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,6 +64,21 @@ func (i Identity) Valid() error {
 // private: "<id>+<login>@users.noreply.github.com" (docs/test-org.md).
 func NoReplyEmail(accountID int64, login string) string {
 	return strconv.FormatInt(accountID, 10) + "+" + login + "@users.noreply.github.com"
+}
+
+var noReply = regexp.MustCompile(`^(\d+)\+(.+)@users\.noreply\.github\.com$`)
+
+// ParseNoReplyEmail reads the account's ID and login back from a NoReplyEmail.
+func ParseNoReplyEmail(email string) (accountID int64, login string, ok bool) {
+	m := noReply.FindStringSubmatch(email)
+	if m == nil {
+		return 0, "", false
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, m[2], true
 }
 
 // Signature is an identity at a moment. When keeps its zone, which is part

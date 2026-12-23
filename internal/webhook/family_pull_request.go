@@ -183,6 +183,17 @@ func onPull[P eventlog.Payload](own func(p P, was, now prproj.PullState) []Notic
 			for _, n := range own(p, was, now[0]) {
 				notices = append(notices, pullOwed{pull: now[0], notice: n})
 			}
+			owners, err := t.Pulls.CodeOwnersAsked(ctx, was.ID, t.Event.Seq)
+			if err != nil {
+				return fmt.Errorf("pull request: %w", err)
+			}
+			for _, o := range owners { // asked by the event itself (W70)
+				about := AboutPull{Pull: was.ID, Reviewer: o.Name}
+				if o.Team {
+					about.Reviewer, about.Team = "", o.Name
+				}
+				notices = append(notices, pullOwed{pull: now[0], notice: pullNotice("review_requested", about)})
+			}
 			return t.owePulls(ctx, open, notices)
 		}, nil
 	})

@@ -20428,6 +20428,102 @@ func (s *Server) handleReposCheckCollaboratorRequest(args [3]string, argsEscaped
 	}
 }
 
+// handleReposCodeownersErrorsRequest handles repos/codeowners-errors operation.
+//
+// List any syntax errors that are detected in the CODEOWNERS file.
+//
+// For more information about the correct CODEOWNERS syntax, see "[About code owners].".
+//
+// GET /repos/{owner}/{repo}/codeowners/errors
+//
+// [About code owners]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+func (s *Server) handleReposCodeownersErrorsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCodeownersErrorsOperation,
+			ID:   "repos/codeowners-errors",
+		}
+	)
+	params, err := decodeReposCodeownersErrorsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposCodeownersErrorsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCodeownersErrorsOperation,
+			OperationSummary: "List CODEOWNERS errors",
+			OperationID:      "repos/codeowners-errors",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ref",
+					In:   "query",
+				}: params.Ref,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposCodeownersErrorsParams
+			Response = ReposCodeownersErrorsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCodeownersErrorsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCodeownersErrors(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCodeownersErrors(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCodeownersErrorsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCompareCommitsRequest handles repos/compare-commits operation.
 //
 // Compares two commits against one another. You can compare refs (branches or tags) and commit SHAs in

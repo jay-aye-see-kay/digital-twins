@@ -200,6 +200,7 @@ const (
 	ReposAddTeamAccessRestrictionsOperation                     OperationName = "ReposAddTeamAccessRestrictions"
 	ReposAddUserAccessRestrictionsOperation                     OperationName = "ReposAddUserAccessRestrictions"
 	ReposCheckCollaboratorOperation                             OperationName = "ReposCheckCollaborator"
+	ReposCodeownersErrorsOperation                              OperationName = "ReposCodeownersErrors"
 	ReposCompareCommitsOperation                                OperationName = "ReposCompareCommits"
 	ReposCreateCommitSignatureProtectionOperation               OperationName = "ReposCreateCommitSignatureProtection"
 	ReposCreateCommitStatusOperation                            OperationName = "ReposCreateCommitStatus"

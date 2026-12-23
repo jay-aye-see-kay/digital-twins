@@ -585,6 +585,10 @@ type ReposCheckCollaboratorRes interface {
 	reposCheckCollaboratorRes()
 }
 
+type ReposCodeownersErrorsRes interface {
+	reposCodeownersErrorsRes()
+}
+
 type ReposCompareCommitsRes interface {
 	reposCompareCommitsRes()
 }

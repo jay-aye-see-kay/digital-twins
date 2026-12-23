@@ -154,8 +154,12 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 	if err := d.ruleGates(ev, a, pr, p); err != nil {
 		return err
 	}
-	_, err = d.planMerge(a.rs, pr, p, ev)
-	return err
+	commits, err := d.planMerge(a.rs, pr, p, ev)
+	if err != nil {
+		return err
+	}
+	// The base may be the head of another pull request.
+	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
 }
 
 // ruleGates refuses a merge the base branch's rule holds, naming the first

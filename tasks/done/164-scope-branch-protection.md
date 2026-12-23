@@ -77,7 +77,7 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 | [175](175-push-restriction-lists.md) push restrictions, block creations | 173, 174 | 179 |
 | [176](176-graphql-protection-reads.md) GraphQL reads | 166 | 169 |
 | [177](177-graphql-protection-mutations.md) GraphQL mutations | 168, 169, 176 | 173, 174 |
-| [178](../ready/178-codeowners-review-requests.md) CODEOWNERS and its review requests | 166 | 171 |
+| [178](178-codeowners-review-requests.md) CODEOWNERS and its review requests | 166 | 171 |
 | [179](../ready/179-strict-review-rules.md) code owner and last push approval, dismissers | 169, 178 | 175 |
 
 With two at a time: 166; 167; 168 and 170; 169 and 176; 171 and 178; 172 and 173; 174 and 177; 175 and 179. Every pair still shares the lists that merge as a union (`fields.txt`, the operations table), `cmd/contracts`'s registry, the refused list and the doc's build state.

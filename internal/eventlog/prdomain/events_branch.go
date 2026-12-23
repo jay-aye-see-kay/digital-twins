@@ -153,7 +153,7 @@ func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	return d.checkUpdate(ev, a, d.git(a.rs), p.Base, c.SHA, c)
+	return d.checkMove(ev, a, d.git(a.rs), p.Base, c.SHA, c)
 }
 
 func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {

@@ -95,7 +95,7 @@ func (p CommitsPushed) checkPushed(d *Domain, ev eventlog.Event, a access) error
 			return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, ref, other)
 		}
 	}
-	return d.checkUpdate(ev, a, store, p.Branch, p.SHA)
+	return d.checkMove(ev, a, store, p.Branch, p.SHA)
 }
 
 // applyPushed is the verbatim form's apply.

@@ -3394,6 +3394,19 @@ func (UnimplementedHandler) ReposCheckCollaborator(ctx context.Context, params R
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCodeownersErrors implements repos/codeowners-errors operation.
+//
+// List any syntax errors that are detected in the CODEOWNERS file.
+//
+// For more information about the correct CODEOWNERS syntax, see "[About code owners].".
+//
+// GET /repos/{owner}/{repo}/codeowners/errors
+//
+// [About code owners]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+func (UnimplementedHandler) ReposCodeownersErrors(ctx context.Context, params ReposCodeownersErrorsParams) (r ReposCodeownersErrorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCompareCommits implements repos/compare-commits operation.
 //
 // Compares two commits against one another. You can compare refs (branches or tags) and commit SHAs in

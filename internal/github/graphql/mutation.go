@@ -404,6 +404,9 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	if errors.Is(err, prdomain.ErrAppPermission) {
 		return eventlog.Event{}, integrationForbidden() // whatever the mutation says of a person
 	}
+	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
+		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("twin: %w", err)
