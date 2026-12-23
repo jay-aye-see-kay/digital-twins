@@ -59,6 +59,6 @@ Who may resolve a thread (unchanged). A thread resolved by another App: still re
 **For later cards:**
 
 - [171](171-app-pull-merges.md): an App's merge meets the block with no more work. `TestMergePastProtection` has the App rows at the domain.
-- [172](../ready/172-app-gate-protection.md): add `"required_conversation_resolution": true` to the `PUT`. Dana's thread in the `app-writers` story is open from the start, so it holds the merge until someone resolves it, and an App can't (another actor's thread is refused by name). `gate`'s own comment on the diff (step 4) starts a thread too, and `gate`, without `contents:write`, can't resolve it: a person has to.
+- [172](172-app-gate-protection.md): add `"required_conversation_resolution": true` to the `PUT`. Dana's thread in the `app-writers` story is open from the start, so it holds the merge until someone resolves it, and an App can't (another actor's thread is refused by name). `gate`'s own comment on the diff (step 4) starts a thread too, and `gate`, without `contents:write`, can't resolve it: a person has to.
 - [177](../ready/177-graphql-protection-mutations.md): `requiresConversationResolution` needs only the input.
 - 164 and 169 link this card in `ready/`.
