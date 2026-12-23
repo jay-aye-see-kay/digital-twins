@@ -183,7 +183,7 @@ func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]
 
 // TestProtectionRuleWebhooks is an owner protecting a branch over REST, changing
 // one setting at a time and then many, and removing it; then a wildcard rule,
-// which only a seed can write yet. An App that reads the repository's
+// told as events (TestConsumerProtectsReleases writes one). An App that reads the repository's
 // administration is told of each: the rule is what its token reads then over
 // REST and GraphQL, a deleted one what it read just before. Offline and
 // believed, not a recording:

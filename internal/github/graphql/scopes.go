@@ -141,6 +141,11 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		// alone, and an App has no scopes.
 		"Mutation.rerequestCheckSuite":         repoScopes,
 		"Mutation.updateCheckSuitePreferences": repoScopes,
+		// Card 177: a repository's rules, as its other settings (believed:
+		// REST's protection writes send an empty X-Accepted-OAuth-Scopes).
+		"Mutation.createBranchProtectionRule": repoScopes,
+		"Mutation.updateBranchProtectionRule": repoScopes,
+		"Mutation.deleteBranchProtectionRule": repoScopes,
 	}
 	return withScopes(m, issueMutationScopes(), issueLinkAndDraftScopes(), projectFieldScopes())
 }

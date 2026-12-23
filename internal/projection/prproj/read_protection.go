@@ -28,6 +28,20 @@ type Protection struct {
 // can see, one that exists or is a pull request's base; false when none does.
 // Who may read it is the API's to ask first.
 func (r *Reader) Protection(ctx context.Context, v Viewer, repoID int64, branch string) (Protection, bool, error) {
+	return r.protection(ctx, v, repoID, `branch_protection WHERE repo_id = ? AND branch = ?`, branch)
+}
+
+// ProtectionByRule is Protection for the rule with this database ID, whatever
+// its pattern and whether or not a branch gets it: what GraphQL's
+// updateBranchProtectionRule starts from. False when the repository has no
+// such rule now.
+func (r *Reader) ProtectionByRule(ctx context.Context, v Viewer, repoID, id int64) (Protection, bool, error) {
+	return r.protection(ctx, v, repoID, `branch_rules WHERE repo_id = ? AND id = ?`, id)
+}
+
+// protection reads the one rule of a repository that from selects, a table or
+// view with branch_rules' columns and a condition of the repository and which.
+func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from string, which any) (Protection, bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return Protection{}, false, err
@@ -53,7 +67,7 @@ func (r *Reader) Protection(ctx context.Context, v Viewer, repoID int64, branch 
 	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions
-		FROM branch_protection WHERE repo_id = ? AND branch = ?`, repoID, branch)
+		FROM `+from, repoID, which)
 	if err != nil || len(rows) == 0 {
 		return Protection{}, false, err
 	}

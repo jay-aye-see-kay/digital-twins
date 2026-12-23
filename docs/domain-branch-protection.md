@@ -350,8 +350,25 @@ They are asked in this order (I): the token (401), the repository, who, archived
 - `refUpdateRule` is "viewable by non-admins" (D schema): the effective rule's switches, for whoever sees the branch. Null without a rule. Two fields are about the viewer:
   - `viewerCanPush`: write, outside an archived repository, and no violation by [the update function](#what-a-rule-does-to-a-branch). It is about the viewer, not a commit (I): the update asked about is a fast-forward with its required checks passed, signed, and without a merge commit. So it is false for a writer where a pull request is required, and true where only checks are. An App also needs `contents:write` on its token. Where [who gets past](#who-gets-past) isn't known (B12, B13) it is refused by name.
   - `viewerAllowedToDismissReviews`: write, outside an archived repository. An App's is refused by name wherever [its dismissal](app-writers.md#who-a-verdict-counts-for) is, and everyone's is under a rule that names dismissers, until [179](../tasks/ready/179-strict-review-rules.md).
-- `createBranchProtectionRule` takes a pattern and settings; a pattern in use is `UNPROCESSABLE` `Name already protected: main` (T). `updateBranchProtectionRule` changes the inputs it is given and keeps the rest; `deleteBranchProtectionRule` answers `clientMutationId` alone. Actor IDs are node IDs of users, teams and Apps. A check's `appId` left out is as REST's; `"any"` is any source (D schema).
-- `requiresApprovingReviews: true` with no count is refused by name, unlike REST's documented 1 (B21). `requiresDeployments: true` and `requiredDeploymentEnvironments` are refused by name.
+- `requiresApprovingReviews` is whether the review part is on, so it is true with a count of 0, as the webhook's level and REST's part are (I, B29).
+
+**The mutations** ([mutation_protection.go](../internal/github/graphql/mutation_protection.go)) write a rule by its pattern, one event each. All of it is believed.
+
+- `createBranchProtectionRule` turns on what it is sent. `updateBranchProtectionRule` changes the inputs it is sent and keeps the rest; a list sent is the whole list, and an input sent as null is one left out (I). `pattern` moves the rule, which keeps its ID and so its place among the wildcards. An update that leaves the rule as it is records nothing (I). Both answer the rule; `deleteBranchProtectionRule` answers `clientMutationId` alone.
+- **Parts.** `requiresApprovingReviews`, `requiresStatusChecks`, `restrictsPushes` and `restrictsReviewDismissals` are switches with more hanging off them, as [the table](#the-rule) has it. One turned off takes that along (I). `restrictsPushes` with nobody named is a rule that lets nobody in. Something asked of a part that is off is refused by name (B30), but for one sent as off, 0 or empty, as a client that sends every input does. `lockBranch` and `lockAllowsFetchAndMerge` are two switches, as over REST.
+- `requiresApprovingReviews: true` with no count is refused by name, unlike REST's documented 1 (B21). `requiresDeployments: true` and any `requiredDeploymentEnvironments` are refused by name.
+- **Checks.** `requiredStatusCheckContexts` is REST's `contexts`, and `requiredStatusChecks` its `checks`, with the same rules for both sent ([rulewrite](../internal/github/rulewrite/rulewrite.go)) and for the App of a check given without one. `appId` is an App's node ID, and `"any"` is any source (D schema).
+- **Actor IDs** are node IDs of users, teams and Apps. One that names nobody, something else, or a team or App the viewer can't see is `NOT_FOUND`; a team of another organisation, and an App that couldn't be shown in the list, are refused by name.
+- **Refusals:**
+
+  | Case | Answer |
+  | --- | --- |
+  | Someone who isn't an admin | `FORBIDDEN` `alice does not have the correct permissions to execute …` (I) |
+  | An App without `administration:write`, or whose token doesn't reach the repository | `FORBIDDEN` `Resource not accessible by integration` (I); a private repository it doesn't reach is `NOT_FOUND` |
+  | A rule or repository that isn't there, or that the viewer can't see | `NOT_FOUND` |
+  | A pattern in use | `UNPROCESSABLE` `Name already protected: main` (T, B2) |
+  | A private repository without the plan | `FORBIDDEN`, in REST's words (W, B29) |
+  | An empty pattern or one no branch can have; a count outside 0 to 6; a blank context; an archived repository | refused by name (B29) |
 
 | Thing | REST | GraphQL |
 | --- | --- | --- |
@@ -386,7 +403,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and the reads over GraphQL ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: push restrictions (`pushers`, `block_creations`), and of the reviews `code_owners`, `last_push` and `dismissers`.
+What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and a branch's own from REST, whole and by its parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and the force push list (`force_pushers`), which REST can't write; the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and GraphQL, to read and to write ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: push restrictions (`pushers`, `block_creations`), and of the reviews `code_owners`, `last_push` and `dismissers`.
 
 | Card | Builds |
 | --- | --- |
@@ -401,7 +418,7 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [174](../tasks/done/174-protected-git-pushes.md) | **Built**: `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
 | [176](../tasks/done/176-graphql-protection-reads.md) | **Built**: GraphQL's reads, `refUpdateRule` included |
-| [177](../tasks/ready/177-graphql-protection-mutations.md) | GraphQL's mutations |
+| [177](../tasks/done/177-graphql-protection-mutations.md) | **Built**: GraphQL's mutations |
 | [178](../tasks/ready/178-codeowners-review-requests.md), [179](../tasks/ready/179-strict-review-rules.md) | CODEOWNERS; code owner approval, last push, dismissers |
 
 ## Open questions
@@ -438,6 +455,8 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B26 | Rebasing verified commits where signatures are required: refused, or merged unsigned? | refused by name |
 | B27 | Renaming a locked branch | refused by name, but for someone past the lock |
 | B28 | What `branchProtectionRules`, `branchProtectionRule` and `node(id:)` show someone who isn't an admin: the rule, null, or an error. That `refUpdateRule` exists for them suggests less than the whole | the whole rule, its lists included |
+| B29 | What the mutations answer to a pattern no branch can have, a count outside 0 to 6, a blank context, an archived repository and a plan without protection; what `requiresApprovingReviews` reads with a count of 0 | refused by name, the plan as `FORBIDDEN`; true |
+| B30 | A mutation that sends a setting of a part that is off, such as a count without `requiresApprovingReviews`: kept, dropped, or the part turned on? | refused by name, unless sent as off |
 
 **Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 

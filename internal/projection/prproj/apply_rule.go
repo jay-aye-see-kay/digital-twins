@@ -383,11 +383,6 @@ type BranchRule struct {
 // NodeID is the rule's node ID (ids.BranchProtectionRule).
 func (b BranchRule) NodeID() string { return ids.NodeInRepo(ids.BranchProtectionRule, b.RepoID, b.ID) }
 
-// RequiresApprovingReviews is GraphQL's requiresApprovingReviews: the
-// rule requires at least one approval (believed: a count of 0 asks for a pull
-// request, not for a review).
-func (b BranchRule) RequiresApprovingReviews() bool { return b.Reviews && b.RequiredApprovals > 0 }
-
 // Contexts are the required contexts' names, in the rule's order.
 func (b BranchRule) Contexts() []string {
 	out := make([]string, len(b.Required))

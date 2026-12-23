@@ -760,7 +760,7 @@ func Price(n, each int) int {
 func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was appended
 	t.Parallel()
 	w := newRefusalWorld(t)
-	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals(), w.ruleRefusals()) {
+	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals(), w.ruleRefusals(t)) {
 		t.Run(c.name, func(t *testing.T) {
 			for _, try := range c.tries {
 				wantRefusal(t, w.f, try.api, c.kind, c.words, func() answer { return try.write(t) })
@@ -920,10 +920,19 @@ func (w *refusalWorld) ownershipRefusals() []refusedCase {
 }
 
 // ruleRefusals: main's rule, which takes administration to read or change. No
-// App here holds it, so none can lift what holds its merge. GraphQL is asked
-// only to read: its mutations of a rule aren't served to anyone yet.
-func (w *refusalWorld) ruleRefusals() []refusedCase {
+// App here holds it, so none can lift what holds its merge, over either API.
+func (w *refusalWorld) ruleRefusals(t *testing.T) []refusedCase {
+	t.Helper()
 	const reviews = shopProtection + "/required_pull_request_reviews"
+	var main struct {
+		Data struct {
+			Repository struct {
+				Ref struct{ BranchProtectionRule struct{ ID string } }
+			}
+		}
+	}
+	readerDecode(t, w.f.query(world.Token(world.Owner), `{ repository(owner: "acme", name: "shop") { ref(qualifiedName: "main") { branchProtectionRule { id } } } }`), http.StatusOK, &main)
+	rule := fmt.Sprintf(`branchProtectionRuleId: %q`, main.Data.Repository.Ref.BranchProtectionRule.ID)
 	read := refusedTry{w.graph, func(t *testing.T) answer {
 		t.Helper()
 		var res struct {
@@ -943,6 +952,9 @@ func (w *refusalWorld) ruleRefusals() []refusedCase {
 			w.overREST(w.mender, http.MethodDelete, reviews, ""),
 			w.overREST(w.mender, http.MethodDelete, shopProtection, ""),
 			read,
+			w.overGraphQL(w.mender, "createBranchProtectionRule", fmt.Sprintf(`repositoryId: %q, pattern: "ma?n"`, ids.Node(ids.Repository, w.repo))),
+			w.overGraphQL(w.mender, "updateBranchProtectionRule", rule+`, requiresApprovingReviews: false`),
+			w.overGraphQL(w.mender, "deleteBranchProtectionRule", rule),
 		}},
 	}
 }

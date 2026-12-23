@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -196,36 +196,30 @@ func (x *exchange) approvalsOutOfRange(n int) error {
 // whichever operation sent it, as reviewsFrom is for reviews. A list sent is
 // the whole list: its checks, or its contexts, which are checks with no App
 // given. An App given is the one that must report the check, and -1 any
-// source; the rest are pinned (pinChecks).
+// source; the rest are pinned (pinChecks). rulewrite.Required has the rule.
 func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p protected, r prdomain.ChecksRule, b checksBody) (prdomain.ChecksRule, error) {
 	r.Strict = orDefault(b.Strict, r.Strict)
-	if b.Checks == nil {
-		if b.Contexts == nil {
-			return r, nil
-		}
-		var err error
-		r.Required, err = s.pinChecks(ctx, x, v, p, b.Contexts)
-		return r, err
+	if b.Checks == nil && b.Contexts == nil {
+		return r, nil
 	}
-	if len(b.Contexts) > 0 && !sameContexts(b.Contexts, b.Checks) {
+	var checks []rulewrite.Check // nil for none sent, as rulewrite has it
+	if b.Checks != nil {
+		checks = make([]rulewrite.Check, len(b.Checks))
+	}
+	for i, c := range b.Checks {
+		checks[i] = rulewrite.Check{Context: c.Context, Unsaid: c.AppID == nil}
+		if c.AppID != nil && *c.AppID != anyApp {
+			checks[i].AppID = c.AppID
+		}
+	}
+	required, err := rulewrite.Required(b.Contexts, checks, func(names []string) ([]prdomain.RequiredCheck, error) {
+		return s.pinChecks(ctx, x, v, p, names)
+	})
+	if errors.Is(err, rulewrite.ErrListsDiffer) {
 		return r, x.notImplemented("required status checks whose contexts and checks name different ones")
 	}
-	r.Required = make([]prdomain.RequiredCheck, len(b.Checks))
-	for i, c := range b.Checks {
-		if c.AppID == nil {
-			pinned, err := s.pinChecks(ctx, x, v, p, []string{c.Context})
-			if err != nil {
-				return r, err
-			}
-			r.Required[i] = pinned[0]
-			continue
-		}
-		r.Required[i] = prdomain.RequiredCheck{Context: c.Context}
-		if *c.AppID != anyApp {
-			r.Required[i].AppID = c.AppID
-		}
-	}
-	return r, nil
+	r.Required = required
+	return r, err //nolint:wrapcheck // pinChecks' answer
 }
 
 // anyApp is the app_id that lets any source satisfy a required check.
@@ -245,14 +239,6 @@ func (s *service) pinChecks(ctx context.Context, x *exchange, v auth.Viewer, p p
 	return checks, nil
 }
 
-func sameContexts(contexts []string, checks []checkBody) bool {
-	named := make([]string, len(checks))
-	for i, c := range checks {
-		named[i] = c.Context
-	}
-	return slices.Equal(slices.Sorted(slices.Values(contexts)), slices.Sorted(slices.Values(named)))
-}
-
 // writeRule makes rule the branch's own: created where the branch has none
 // (a wildcard's stays, and the new one wins), else edited. One that changes
 // nothing appends nothing, as for the other writes that restate a resource.
@@ -261,10 +247,11 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 	if !p.own() {
 		return s.command(x, v, prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
 	}
-	if same, err := sameRule(p.rule.Rule, rule); err != nil || same {
-		return err
+	edit, err := rulewrite.Edit(repo, p.rule, p.rule.Pattern, rule)
+	if err != nil || edit == nil {
+		return err //nolint:wrapcheck // a twin fault, or nil
 	}
-	return s.command(x, v, prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
+	return s.command(x, v, edit, x.ruleRefusals())
 }
 
 // showable refuses a rule whose bypass list the answer couldn't show
@@ -275,19 +262,6 @@ func (s *service) showable(ctx context.Context, x *exchange, v auth.Viewer, p pr
 	}
 	_, err := s.actorsObj(ctx, x, v, p.repo, *rule.Reviews.Bypassers)
 	return err
-}
-
-// sameRule compares two rules as an event would record them.
-func sameRule(a, b prdomain.ProtectionRule) (bool, error) {
-	x, err := json.Marshal(a)
-	if err != nil {
-		return false, fmt.Errorf("rule: %w", err)
-	}
-	y, err := json.Marshal(b)
-	if err != nil {
-		return false, fmt.Errorf("rule: %w", err)
-	}
-	return bytes.Equal(x, y), nil
 }
 
 // ruleRefusals answer the domain refusing a rule: what it doesn't model, and
