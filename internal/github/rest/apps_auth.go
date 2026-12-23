@@ -26,6 +26,9 @@ const (
 	listInstallationReposOp = "apps/list-repos-accessible-to-installation"
 	getWebhookConfigOp      = "apps/get-webhook-config-for-app"
 	updateWebhookConfigOp   = "apps/update-webhook-config-for-app"
+	listDeliveriesOp        = "apps/list-webhook-deliveries"
+	getDeliveryOp           = "apps/get-webhook-delivery"
+	redeliverOp             = "apps/redeliver-webhook-delivery"
 )
 
 // jwtOp reports whether an operation takes only an App's JWT ("You must use
@@ -34,7 +37,7 @@ const (
 func jwtOp(id string) bool {
 	switch id {
 	case appOp, listInstallationsOp, getInstallationOp, accessTokenOp, orgInstallationOp, repoInstallationOp, userInstallationOp,
-		getWebhookConfigOp, updateWebhookConfigOp:
+		getWebhookConfigOp, updateWebhookConfigOp, listDeliveriesOp, getDeliveryOp, redeliverOp:
 		return true
 	}
 	return false

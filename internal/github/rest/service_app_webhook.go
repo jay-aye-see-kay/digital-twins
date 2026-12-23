@@ -24,12 +24,15 @@ const (
 	sslInsecure = "1"
 )
 
-// appWebhook is the App's webhook, or the 501 of an App without one (open
-// question W15).
-func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App) (orgproj.AppWebhook, error) {
+// theConfiguration is what these operations ask for.
+const theConfiguration = "the webhook configuration"
+
+// appWebhook is the App's webhook, or for an App without one the 501 of what was
+// asked for (open question W15).
+func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App, what string) (orgproj.AppWebhook, error) {
 	h, err := s.reader.AppWebhook(ctx, a.Slug)
 	if errors.Is(err, orgproj.ErrNotFound) {
-		return h, x.unrecorded("the webhook configuration of an App with no webhook")()
+		return h, x.unrecorded(what + " of an App with no webhook")()
 	}
 	if err != nil {
 		return h, fmt.Errorf("webhook: %w", err)
@@ -38,7 +41,7 @@ func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App) (o
 }
 
 func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App) (*oas.WebhookConfig, error) {
-	h, err := s.appWebhook(ctx, x, a)
+	h, err := s.appWebhook(ctx, x, a, theConfiguration)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +86,7 @@ func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.Ap
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.appWebhook(ctx, x, a); err != nil {
+	if _, err := s.appWebhook(ctx, x, a, theConfiguration); err != nil {
 		return nil, err
 	}
 	p := orgdomain.AppWebhookConfigured{App: a.Slug}

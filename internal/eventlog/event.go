@@ -65,7 +65,8 @@ type Unstepped interface {
 
 // Unscheduled is a Payload that can't be dated after the clock's now: what it
 // records comes from outside the twin as it happens (a consumer's answer to a
-// webhook delivery), so a future one has nothing to be about.
+// webhook delivery, or its asking for one again), so a future one has nothing to
+// be about.
 type Unscheduled interface {
 	Payload
 	Unscheduled()

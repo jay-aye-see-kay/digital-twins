@@ -313,6 +313,19 @@ func (UnimplementedHandler) AppsGetWebhookConfigForApp(ctx context.Context) (r *
 	return r, ht.ErrNotImplemented
 }
 
+// AppsGetWebhookDelivery implements apps/get-webhook-delivery operation.
+//
+// Returns a delivery for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// GET /app/hook/deliveries/{delivery_id}
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (UnimplementedHandler) AppsGetWebhookDelivery(ctx context.Context, params AppsGetWebhookDeliveryParams) (r AppsGetWebhookDeliveryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // AppsListInstallations implements apps/list-installations operation.
 //
 // The permissions the installation has are included under the `permissions` key.
@@ -332,6 +345,32 @@ func (UnimplementedHandler) AppsListInstallations(ctx context.Context, params Ap
 //
 // GET /installation/repositories
 func (UnimplementedHandler) AppsListReposAccessibleToInstallation(ctx context.Context, params AppsListReposAccessibleToInstallationParams) (r AppsListReposAccessibleToInstallationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AppsListWebhookDeliveries implements apps/list-webhook-deliveries operation.
+//
+// Returns a list of webhook deliveries for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// GET /app/hook/deliveries
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (UnimplementedHandler) AppsListWebhookDeliveries(ctx context.Context, params AppsListWebhookDeliveriesParams) (r AppsListWebhookDeliveriesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AppsRedeliverWebhookDelivery implements apps/redeliver-webhook-delivery operation.
+//
+// Redeliver a delivery for the webhook configured for a GitHub App.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// POST /app/hook/deliveries/{delivery_id}/attempts
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (UnimplementedHandler) AppsRedeliverWebhookDelivery(ctx context.Context, params AppsRedeliverWebhookDeliveryParams) (r AppsRedeliverWebhookDeliveryRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

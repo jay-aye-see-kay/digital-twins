@@ -73,7 +73,7 @@ The fault module (`faultproj`) holds the [fault rules](faults.md) in force in `f
 
 ## Webhook deliveries
 
-The hook module (`hookproj`) keeps nothing: an attempt at a [webhook delivery](webhooks.md) is no part of GitHub's state, and the outbox, which watches the log beside the projection, holds it. The module is there because every event type must have one.
+The hook module (`hookproj`) keeps nothing: [webhook deliveries](webhooks.md), with each attempt and what an App asks for again, are held by the outbox, which watches the log beside the projection. The module is there because every event type must have one.
 
 ## Organisation schema
 

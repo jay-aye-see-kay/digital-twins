@@ -39,6 +39,12 @@ var (
 	// ErrAttempt means an attempt is recorded at a delivery that there isn't, or
 	// that wasn't to be sent. It fails the load of a log that has one.
 	ErrAttempt = errors.New("attempt at a webhook delivery")
+	// ErrRedelivery means a redelivery was asked for of a delivery that there
+	// isn't, that is another App's, or that can't be sent.
+	ErrRedelivery = errors.New("redelivery of a webhook delivery")
+	// ErrUndocumented means GitHub may allow what was asked, and no document
+	// says what it does then. It names the open question.
+	ErrUndocumented = errors.New("what GitHub does isn't documented")
 )
 
 // World is what a rule and a renderer read: the twin's own readers, at the
@@ -131,6 +137,9 @@ type Delivery struct {
 	// the signatures sign. A withheld delivery has neither.
 	Headers []Header
 	Body    []byte
+	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
+	// isn't a redelivery. Seq is then the sequence of the App's asking.
+	RedeliveryOf int64
 	// Due is when it is to be sent.
 	Due   time.Time
 	State State

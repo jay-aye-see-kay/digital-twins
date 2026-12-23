@@ -25,5 +25,5 @@ func pingPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload
 			set("type", "App").set("id", p.App.Hook.ID).set("name", "web").set("active", p.App.Hook.Active).
 			set("events", a.Events).set("config", hookConfigObj(p.App.Hook)).
 			set("updated_at", timestamp(a.CreatedAt)).set("created_at", timestamp(a.CreatedAt)).
-			set("app_id", a.ID)), nil
+			set("app_id", a.ID).set("deliveries_url", x.api+deliveriesPath)), nil
 }

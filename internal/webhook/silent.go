@@ -154,6 +154,9 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		{"what an App answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
 			hookdomain.TypeDeliveryAttempted,
 		}},
+		{"it makes a delivery of its own, of the event it names, and is announced to nobody", []eventlog.Type{
+			hookdomain.TypeRedeliveryRequested,
+		}},
 	} {
 		for _, typ := range g.types {
 			out[typ] = g.reason

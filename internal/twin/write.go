@@ -42,6 +42,9 @@ func (w Writer) Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event
 	if c.Installation != nil {
 		d.Installation = c.Installation.Installation
 	}
+	if _, err := w.t.redeliverable(d); err != nil {
+		return eventlog.Event{}, fmt.Errorf("append %s: %w", p.EventType(), err)
+	}
 	ev, err := w.t.log.Append(d)
 	if err != nil {
 		return eventlog.Event{}, fmt.Errorf("append %s: %w", p.EventType(), w.t.failure(err))
@@ -80,6 +83,9 @@ func (w Writer) AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events 
 		if c.Installation != nil {
 			drafts[i].Installation = c.Installation.Installation
 		}
+	}
+	if i, err := w.t.redeliverable(drafts...); err != nil {
+		return nil, i, fmt.Errorf("append %d events: %w", len(ps), err)
 	}
 	events, failed, err = w.t.log.AppendBatch(drafts)
 	if len(events) > 0 {

@@ -35,6 +35,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // ErrRouting means the route table and ogen's router disagree about a
@@ -69,6 +70,20 @@ type Writer interface {
 	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error)
 }
 
+// Deliveries are the twin's webhook deliveries (twin.Deliveries), which the
+// projection doesn't hold: an App's, oldest first, whatever their state. ok is
+// false for a twin that derives none.
+type Deliveries interface {
+	Of(app int64) (of []webhook.Delivery, ok bool)
+}
+
+// Option is what a handler may be given besides what every one needs.
+type Option func(*service)
+
+// WithDeliveries serves the deliveries of Apps' webhooks. Without it those
+// operations are not implemented, as for a twin that derives none.
+func WithDeliveries(d Deliveries) Option { return func(s *service) { s.deliveries = d } }
+
 // Handler is the REST API as an http.Handler.
 type Handler struct {
 	clock  Clock
@@ -93,19 +108,23 @@ type Handler struct {
 // decide what each viewer may see, and every write through writer. apiURL,
 // if not empty, is the origin API URLs are rooted at instead of the
 // request's.
-func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string) (*Handler, error) {
+func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, opts ...Option) (*Handler, error) {
 	table, err := loadTable()
 	if err != nil {
 		return nil, err
 	}
-	return newAPI(clock, random, authn, meters, reader, pulls, writer, apiURL, table)
+	return newAPI(clock, random, authn, meters, reader, pulls, writer, apiURL, table, opts...)
 }
 
 // newAPI is New with the operations table. Only New and this package's tests
 // call it, so the binary always serves the table as it is written.
-func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table) (*Handler, error) {
+func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
 	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: newRouter(operations), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
-	api, err := oas.NewServer(&service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table},
+	s := &service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table}
+	for _, o := range opts {
+		o(s)
+	}
+	api, err := oas.NewServer(s,
 		oas.WithErrorHandler(h.apiError),
 		oas.WithNotFound(h.routingBug),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { h.routingBug(w, r) }),

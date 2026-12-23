@@ -22,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -64,20 +65,25 @@ func newEnv(t *testing.T) *env {
 }
 
 // newEnvFor is newEnv reporting a failure to t, with the twin closed when
-// owner (t or a test it runs under) is done.
-func newEnvFor(t, owner *testing.T) *env {
+// owner (t or a test it runs under) is done. webhooks renders the payloads Apps'
+// webhooks are owed, for a test of them; without it the twin derives none.
+func newEnvFor(t, owner *testing.T, webhooks ...webhook.Renderer) *env {
 	t.Helper()
 	clk, err := clock.NewManual(epoch())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{
+	cfg := twin.Config{
 		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL()),
 		// The tests read the whole world through both APIs as every viewer,
 		// far more than GitHub allows in the hour the clock never leaves;
 		// TestRateLimitAgrees and the rest and graphql packages test budgets.
 		RateLimits: ratelimit.Raised(1 << 30),
-	})
+	}
+	for _, r := range webhooks {
+		cfg.Webhooks = r
+	}
+	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

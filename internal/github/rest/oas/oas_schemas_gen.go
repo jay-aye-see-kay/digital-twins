@@ -385,6 +385,10 @@ func (s *APIOverviewSSHKeyFingerprints) SetSHA256ED25519(val OptString) {
 	s.SHA256ED25519 = val
 }
 
+type Accepted struct{}
+
+func (*Accepted) appsRedeliverWebhookDeliveryRes() {}
+
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
 
 func (*ActivityCheckRepoIsStarredByAuthenticatedUserForbidden) activityCheckRepoIsStarredByAuthenticatedUserRes() {
@@ -7135,6 +7139,10 @@ type AppsListReposAccessibleToInstallationUnauthorized BasicError
 func (*AppsListReposAccessibleToInstallationUnauthorized) appsListReposAccessibleToInstallationRes() {
 }
 
+type AppsListWebhookDeliveriesOKApplicationJSON []HookDeliveryItem
+
+func (*AppsListWebhookDeliveriesOKApplicationJSON) appsListWebhookDeliveriesRes() {}
+
 // AppsRevokeInstallationAccessTokenNoContent is response for AppsRevokeInstallationAccessToken operation.
 type AppsRevokeInstallationAccessTokenNoContent struct{}
 
@@ -7423,6 +7431,9 @@ func (s *BasicError) SetStatus(val OptString) {
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) appsGetInstallationRes()                         {}
+func (*BasicError) appsGetWebhookDeliveryRes()                      {}
+func (*BasicError) appsListWebhookDeliveriesRes()                   {}
+func (*BasicError) appsRedeliverWebhookDeliveryRes()                {}
 func (*BasicError) gitCreateRefRes()                                {}
 func (*BasicError) gitCreateTagRes()                                {}
 func (*BasicError) gitDeleteRefRes()                                {}
@@ -15774,6 +15785,432 @@ func (s *GitUpdateRefReq) SetSha(val string) {
 // SetForce sets the value of Force.
 func (s *GitUpdateRefReq) SetForce(val OptBool) {
 	s.Force = val
+}
+
+// Delivery made by a webhook.
+// Ref: #/components/schemas/hook-delivery
+type HookDelivery struct {
+	// Unique identifier of the delivery.
+	ID int `json:"id"`
+	// Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this
+	// event).
+	GUID string `json:"guid"`
+	// Time when the delivery was delivered.
+	DeliveredAt time.Time `json:"delivered_at"`
+	// Whether the delivery is a redelivery.
+	Redelivery bool `json:"redelivery"`
+	// Time spent delivering.
+	Duration float64 `json:"duration"`
+	// Description of the status of the attempted delivery.
+	Status string `json:"status"`
+	// Status code received when delivery was made.
+	StatusCode int `json:"status_code"`
+	// The event that triggered the delivery.
+	Event string `json:"event"`
+	// The type of activity for the event that triggered the delivery.
+	Action NilString `json:"action"`
+	// The id of the GitHub App installation associated with this event.
+	InstallationID NilInt `json:"installation_id"`
+	// The id of the repository associated with this event.
+	RepositoryID NilInt `json:"repository_id"`
+	// Time when the webhook delivery was throttled.
+	ThrottledAt OptNilDateTime `json:"throttled_at"`
+	// The URL target of the delivery.
+	URL      OptString            `json:"url"`
+	Request  HookDeliveryRequest  `json:"request"`
+	Response HookDeliveryResponse `json:"response"`
+}
+
+// GetID returns the value of ID.
+func (s *HookDelivery) GetID() int {
+	return s.ID
+}
+
+// GetGUID returns the value of GUID.
+func (s *HookDelivery) GetGUID() string {
+	return s.GUID
+}
+
+// GetDeliveredAt returns the value of DeliveredAt.
+func (s *HookDelivery) GetDeliveredAt() time.Time {
+	return s.DeliveredAt
+}
+
+// GetRedelivery returns the value of Redelivery.
+func (s *HookDelivery) GetRedelivery() bool {
+	return s.Redelivery
+}
+
+// GetDuration returns the value of Duration.
+func (s *HookDelivery) GetDuration() float64 {
+	return s.Duration
+}
+
+// GetStatus returns the value of Status.
+func (s *HookDelivery) GetStatus() string {
+	return s.Status
+}
+
+// GetStatusCode returns the value of StatusCode.
+func (s *HookDelivery) GetStatusCode() int {
+	return s.StatusCode
+}
+
+// GetEvent returns the value of Event.
+func (s *HookDelivery) GetEvent() string {
+	return s.Event
+}
+
+// GetAction returns the value of Action.
+func (s *HookDelivery) GetAction() NilString {
+	return s.Action
+}
+
+// GetInstallationID returns the value of InstallationID.
+func (s *HookDelivery) GetInstallationID() NilInt {
+	return s.InstallationID
+}
+
+// GetRepositoryID returns the value of RepositoryID.
+func (s *HookDelivery) GetRepositoryID() NilInt {
+	return s.RepositoryID
+}
+
+// GetThrottledAt returns the value of ThrottledAt.
+func (s *HookDelivery) GetThrottledAt() OptNilDateTime {
+	return s.ThrottledAt
+}
+
+// GetURL returns the value of URL.
+func (s *HookDelivery) GetURL() OptString {
+	return s.URL
+}
+
+// GetRequest returns the value of Request.
+func (s *HookDelivery) GetRequest() HookDeliveryRequest {
+	return s.Request
+}
+
+// GetResponse returns the value of Response.
+func (s *HookDelivery) GetResponse() HookDeliveryResponse {
+	return s.Response
+}
+
+// SetID sets the value of ID.
+func (s *HookDelivery) SetID(val int) {
+	s.ID = val
+}
+
+// SetGUID sets the value of GUID.
+func (s *HookDelivery) SetGUID(val string) {
+	s.GUID = val
+}
+
+// SetDeliveredAt sets the value of DeliveredAt.
+func (s *HookDelivery) SetDeliveredAt(val time.Time) {
+	s.DeliveredAt = val
+}
+
+// SetRedelivery sets the value of Redelivery.
+func (s *HookDelivery) SetRedelivery(val bool) {
+	s.Redelivery = val
+}
+
+// SetDuration sets the value of Duration.
+func (s *HookDelivery) SetDuration(val float64) {
+	s.Duration = val
+}
+
+// SetStatus sets the value of Status.
+func (s *HookDelivery) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetStatusCode sets the value of StatusCode.
+func (s *HookDelivery) SetStatusCode(val int) {
+	s.StatusCode = val
+}
+
+// SetEvent sets the value of Event.
+func (s *HookDelivery) SetEvent(val string) {
+	s.Event = val
+}
+
+// SetAction sets the value of Action.
+func (s *HookDelivery) SetAction(val NilString) {
+	s.Action = val
+}
+
+// SetInstallationID sets the value of InstallationID.
+func (s *HookDelivery) SetInstallationID(val NilInt) {
+	s.InstallationID = val
+}
+
+// SetRepositoryID sets the value of RepositoryID.
+func (s *HookDelivery) SetRepositoryID(val NilInt) {
+	s.RepositoryID = val
+}
+
+// SetThrottledAt sets the value of ThrottledAt.
+func (s *HookDelivery) SetThrottledAt(val OptNilDateTime) {
+	s.ThrottledAt = val
+}
+
+// SetURL sets the value of URL.
+func (s *HookDelivery) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetRequest sets the value of Request.
+func (s *HookDelivery) SetRequest(val HookDeliveryRequest) {
+	s.Request = val
+}
+
+// SetResponse sets the value of Response.
+func (s *HookDelivery) SetResponse(val HookDeliveryResponse) {
+	s.Response = val
+}
+
+func (*HookDelivery) appsGetWebhookDeliveryRes() {}
+
+// Delivery made by a webhook, without request and response information.
+// Ref: #/components/schemas/hook-delivery-item
+type HookDeliveryItem struct {
+	// Unique identifier of the webhook delivery.
+	ID int64 `json:"id"`
+	// Unique identifier for the event (shared with all deliveries for all webhooks that subscribe to this
+	// event).
+	GUID string `json:"guid"`
+	// Time when the webhook delivery occurred.
+	DeliveredAt time.Time `json:"delivered_at"`
+	// Whether the webhook delivery is a redelivery.
+	Redelivery bool `json:"redelivery"`
+	// Time spent delivering.
+	Duration float64 `json:"duration"`
+	// Describes the response returned after attempting the delivery.
+	Status string `json:"status"`
+	// Status code received when delivery was made.
+	StatusCode int `json:"status_code"`
+	// The event that triggered the delivery.
+	Event string `json:"event"`
+	// The type of activity for the event that triggered the delivery.
+	Action NilString `json:"action"`
+	// The id of the GitHub App installation associated with this event.
+	InstallationID NilInt64 `json:"installation_id"`
+	// The id of the repository associated with this event.
+	RepositoryID NilInt64 `json:"repository_id"`
+	// Time when the webhook delivery was throttled.
+	ThrottledAt OptNilDateTime `json:"throttled_at"`
+}
+
+// GetID returns the value of ID.
+func (s *HookDeliveryItem) GetID() int64 {
+	return s.ID
+}
+
+// GetGUID returns the value of GUID.
+func (s *HookDeliveryItem) GetGUID() string {
+	return s.GUID
+}
+
+// GetDeliveredAt returns the value of DeliveredAt.
+func (s *HookDeliveryItem) GetDeliveredAt() time.Time {
+	return s.DeliveredAt
+}
+
+// GetRedelivery returns the value of Redelivery.
+func (s *HookDeliveryItem) GetRedelivery() bool {
+	return s.Redelivery
+}
+
+// GetDuration returns the value of Duration.
+func (s *HookDeliveryItem) GetDuration() float64 {
+	return s.Duration
+}
+
+// GetStatus returns the value of Status.
+func (s *HookDeliveryItem) GetStatus() string {
+	return s.Status
+}
+
+// GetStatusCode returns the value of StatusCode.
+func (s *HookDeliveryItem) GetStatusCode() int {
+	return s.StatusCode
+}
+
+// GetEvent returns the value of Event.
+func (s *HookDeliveryItem) GetEvent() string {
+	return s.Event
+}
+
+// GetAction returns the value of Action.
+func (s *HookDeliveryItem) GetAction() NilString {
+	return s.Action
+}
+
+// GetInstallationID returns the value of InstallationID.
+func (s *HookDeliveryItem) GetInstallationID() NilInt64 {
+	return s.InstallationID
+}
+
+// GetRepositoryID returns the value of RepositoryID.
+func (s *HookDeliveryItem) GetRepositoryID() NilInt64 {
+	return s.RepositoryID
+}
+
+// GetThrottledAt returns the value of ThrottledAt.
+func (s *HookDeliveryItem) GetThrottledAt() OptNilDateTime {
+	return s.ThrottledAt
+}
+
+// SetID sets the value of ID.
+func (s *HookDeliveryItem) SetID(val int64) {
+	s.ID = val
+}
+
+// SetGUID sets the value of GUID.
+func (s *HookDeliveryItem) SetGUID(val string) {
+	s.GUID = val
+}
+
+// SetDeliveredAt sets the value of DeliveredAt.
+func (s *HookDeliveryItem) SetDeliveredAt(val time.Time) {
+	s.DeliveredAt = val
+}
+
+// SetRedelivery sets the value of Redelivery.
+func (s *HookDeliveryItem) SetRedelivery(val bool) {
+	s.Redelivery = val
+}
+
+// SetDuration sets the value of Duration.
+func (s *HookDeliveryItem) SetDuration(val float64) {
+	s.Duration = val
+}
+
+// SetStatus sets the value of Status.
+func (s *HookDeliveryItem) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetStatusCode sets the value of StatusCode.
+func (s *HookDeliveryItem) SetStatusCode(val int) {
+	s.StatusCode = val
+}
+
+// SetEvent sets the value of Event.
+func (s *HookDeliveryItem) SetEvent(val string) {
+	s.Event = val
+}
+
+// SetAction sets the value of Action.
+func (s *HookDeliveryItem) SetAction(val NilString) {
+	s.Action = val
+}
+
+// SetInstallationID sets the value of InstallationID.
+func (s *HookDeliveryItem) SetInstallationID(val NilInt64) {
+	s.InstallationID = val
+}
+
+// SetRepositoryID sets the value of RepositoryID.
+func (s *HookDeliveryItem) SetRepositoryID(val NilInt64) {
+	s.RepositoryID = val
+}
+
+// SetThrottledAt sets the value of ThrottledAt.
+func (s *HookDeliveryItem) SetThrottledAt(val OptNilDateTime) {
+	s.ThrottledAt = val
+}
+
+type HookDeliveryRequest struct {
+	// The request headers sent with the webhook delivery.
+	Headers NilHookDeliveryRequestHeaders `json:"headers"`
+	// The webhook payload.
+	Payload NilHookDeliveryRequestPayload `json:"payload"`
+}
+
+// GetHeaders returns the value of Headers.
+func (s *HookDeliveryRequest) GetHeaders() NilHookDeliveryRequestHeaders {
+	return s.Headers
+}
+
+// GetPayload returns the value of Payload.
+func (s *HookDeliveryRequest) GetPayload() NilHookDeliveryRequestPayload {
+	return s.Payload
+}
+
+// SetHeaders sets the value of Headers.
+func (s *HookDeliveryRequest) SetHeaders(val NilHookDeliveryRequestHeaders) {
+	s.Headers = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *HookDeliveryRequest) SetPayload(val NilHookDeliveryRequestPayload) {
+	s.Payload = val
+}
+
+// The request headers sent with the webhook delivery.
+type HookDeliveryRequestHeaders map[string]jx.Raw
+
+func (s *HookDeliveryRequestHeaders) init() HookDeliveryRequestHeaders {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// The webhook payload.
+type HookDeliveryRequestPayload map[string]jx.Raw
+
+func (s *HookDeliveryRequestPayload) init() HookDeliveryRequestPayload {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type HookDeliveryResponse struct {
+	// The response headers received when the delivery was made.
+	Headers NilHookDeliveryResponseHeaders `json:"headers"`
+	// The response payload received.
+	Payload NilString `json:"payload"`
+}
+
+// GetHeaders returns the value of Headers.
+func (s *HookDeliveryResponse) GetHeaders() NilHookDeliveryResponseHeaders {
+	return s.Headers
+}
+
+// GetPayload returns the value of Payload.
+func (s *HookDeliveryResponse) GetPayload() NilString {
+	return s.Payload
+}
+
+// SetHeaders sets the value of Headers.
+func (s *HookDeliveryResponse) SetHeaders(val NilHookDeliveryResponseHeaders) {
+	s.Headers = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *HookDeliveryResponse) SetPayload(val NilString) {
+	s.Payload = val
+}
+
+// The response headers received when the delivery was made.
+type HookDeliveryResponseHeaders map[string]jx.Raw
+
+func (s *HookDeliveryResponseHeaders) init() HookDeliveryResponseHeaders {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // Hovercard.
@@ -25783,6 +26220,141 @@ func (o NilFileCommitContent) Get() (v FileCommitContent, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilFileCommitContent) Or(d FileCommitContent) FileCommitContent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilHookDeliveryRequestHeaders returns new NilHookDeliveryRequestHeaders with value set to v.
+func NewNilHookDeliveryRequestHeaders(v HookDeliveryRequestHeaders) NilHookDeliveryRequestHeaders {
+	return NilHookDeliveryRequestHeaders{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryRequestHeaders is nullable HookDeliveryRequestHeaders.
+type NilHookDeliveryRequestHeaders struct {
+	Value HookDeliveryRequestHeaders
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryRequestHeaders) SetTo(v HookDeliveryRequestHeaders) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryRequestHeaders) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryRequestHeaders) SetToNull() {
+	o.Null = true
+	var v HookDeliveryRequestHeaders
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryRequestHeaders) Get() (v HookDeliveryRequestHeaders, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryRequestHeaders) Or(d HookDeliveryRequestHeaders) HookDeliveryRequestHeaders {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilHookDeliveryRequestPayload returns new NilHookDeliveryRequestPayload with value set to v.
+func NewNilHookDeliveryRequestPayload(v HookDeliveryRequestPayload) NilHookDeliveryRequestPayload {
+	return NilHookDeliveryRequestPayload{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryRequestPayload is nullable HookDeliveryRequestPayload.
+type NilHookDeliveryRequestPayload struct {
+	Value HookDeliveryRequestPayload
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryRequestPayload) SetTo(v HookDeliveryRequestPayload) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryRequestPayload) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryRequestPayload) SetToNull() {
+	o.Null = true
+	var v HookDeliveryRequestPayload
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryRequestPayload) Get() (v HookDeliveryRequestPayload, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryRequestPayload) Or(d HookDeliveryRequestPayload) HookDeliveryRequestPayload {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilHookDeliveryResponseHeaders returns new NilHookDeliveryResponseHeaders with value set to v.
+func NewNilHookDeliveryResponseHeaders(v HookDeliveryResponseHeaders) NilHookDeliveryResponseHeaders {
+	return NilHookDeliveryResponseHeaders{
+		Value: v,
+	}
+}
+
+// NilHookDeliveryResponseHeaders is nullable HookDeliveryResponseHeaders.
+type NilHookDeliveryResponseHeaders struct {
+	Value HookDeliveryResponseHeaders
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilHookDeliveryResponseHeaders) SetTo(v HookDeliveryResponseHeaders) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilHookDeliveryResponseHeaders) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilHookDeliveryResponseHeaders) SetToNull() {
+	o.Null = true
+	var v HookDeliveryResponseHeaders
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilHookDeliveryResponseHeaders) Get() (v HookDeliveryResponseHeaders, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilHookDeliveryResponseHeaders) Or(d HookDeliveryResponseHeaders) HookDeliveryResponseHeaders {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -60962,6 +61534,9 @@ func (s *ScimError) SetSchemas(val []string) {
 	s.Schemas = val
 }
 
+func (*ScimError) appsGetWebhookDeliveryRes()          {}
+func (*ScimError) appsListWebhookDeliveriesRes()       {}
+func (*ScimError) appsRedeliverWebhookDeliveryRes()    {}
 func (*ScimError) issuesCreateRes()                    {}
 func (*ScimError) issuesListEventsForTimelineRes()     {}
 func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
@@ -66717,6 +67292,9 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
+func (*ValidationError) appsGetWebhookDeliveryRes()                             {}
+func (*ValidationError) appsListWebhookDeliveriesRes()                          {}
+func (*ValidationError) appsRedeliverWebhookDeliveryRes()                       {}
 func (*ValidationError) gitCreateBlobRes()                                      {}
 func (*ValidationError) gitCreateCommitRes()                                    {}
 func (*ValidationError) gitCreateRefRes()                                       {}

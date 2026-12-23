@@ -10,6 +10,8 @@ var orgRESTUnmatched = []reasoned{
 	{"apps/get-repo-installation", "REST only: the App's JWT (TestAnAppAuthenticatesAndReads in internal/github/rest); replayed against org-users"},
 	{"apps/get-user-installation", "REST only: the App's JWT (TestAnAppAuthenticatesAndReads in internal/github/rest); replayed against org-users"},
 	{"apps/get-webhook-config-for-app", "REST only: the App's JWT, and GraphQL has no App webhooks (TestAppWebhookConfig in internal/github/rest, TestAppWebhookConfiguration in internal/server)"},
+	{"apps/list-webhook-deliveries", "REST only: the App's JWT, and GraphQL has no App webhooks (TestAppRedeliversWhatItMissed in internal/server)"},
+	{"apps/get-webhook-delivery", "REST only: the App's JWT, and GraphQL has no App webhooks (TestAppRedeliversWhatItMissed in internal/server)"},
 	{"apps/get-by-slug", "GraphQL finds an App by node ID only, which REST's body gives (TestAppNode in internal/github/graphql, TestAppAndBotReads in internal/github/rest)"},
 	{"orgs/list-app-installations", "GraphQL has no installations (TestAppAndBotReads in internal/github/rest); replayed against org-users"},
 	{"meta/get", "a pinned constant (TestMetaIsPinnedFromTheCapture in internal/github/rest); GraphQL's Query.meta is not implemented"},

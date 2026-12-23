@@ -44,7 +44,13 @@ func newWallTwin(t *testing.T, hookURL string) *wallTwin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	return newWallTwinFrom(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+}
+
+// newWallTwinFrom is newWallTwin with a log of its own, at a moment that stands
+// still.
+func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
+	t.Helper()
 	timers := make(chan timer, 1000) // more than any test asks for
 	f := serveTwin(t, "", seed, twin.Config{
 		Clock: clock.NewWallFrom(func() time.Time { return now }),
