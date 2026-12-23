@@ -64,7 +64,7 @@ func protectionEntity() entity {
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (card 167): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 and 168): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
 func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
@@ -74,6 +74,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 		repo    = "acme/api"
 		path    = "/repos/" + repo + "/branches/main/protection"
 		reviews = path + "/required_pull_request_reviews"
+		checked = path + "/required_status_checks"
 	)
 	branches := branchEntities()[1]
 	send := func(step, method, to, body string, status int, protected bool) {
@@ -84,10 +85,21 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 		entityAgrees(t, w.en, protectionEntity(), repo+"@main", "owen")
 		entityAgrees(t, w.en, branches, repo, "owen", "alice", "erin", "")
 		w.want(step, "/repos/"+repo+"/branches/main", map[string]any{"protected": protected})
-		// The review part's own read is that part of the whole.
-		whole, part := obj(w.cl.get(w.owen, path).body), w.cl.get(w.owen, reviews)
-		if want := whole["required_pull_request_reviews"]; want == nil && part.status != http.StatusNotFound || want != nil && !reflect.DeepEqual(any(obj(part.body)), want) {
-			t.Errorf("after %s, the review part is %d %s, and in the whole %v", step, part.status, part.raw, want)
+		// A part's own read is that part of the whole, and the contexts' the
+		// checks part's.
+		whole := obj(w.cl.get(w.owen, path).body)
+		for _, p := range []struct {
+			at   string
+			want any
+		}{
+			{reviews, whole["required_pull_request_reviews"]},
+			{checked, whole["required_status_checks"]},
+			{checked + "/contexts", obj(whole["required_status_checks"])["contexts"]},
+		} {
+			part := w.cl.get(w.owen, p.at)
+			if p.want == nil && part.status != http.StatusNotFound || p.want != nil && !reflect.DeepEqual(part.body, p.want) {
+				t.Errorf("after %s, %s is %d %s, and in the whole %v", step, p.at, part.status, part.raw, p.want)
+			}
 		}
 	}
 	app := w.cl.get(w.owen, "/apps/"+world.CIApp)
@@ -100,6 +112,15 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	send("PUT both", http.MethodPut, path, `{`+checks+`,"enforce_admins":false,"required_pull_request_reviews":{"dismiss_stale_reviews":true,"required_approving_review_count":2},"restrictions":null}`, http.StatusOK, true)
 	send("PATCH reviews", http.MethodPatch, reviews, `{"required_approving_review_count":3}`, http.StatusOK, true)
 	w.want("PATCH reviews", reviews, map[string]any{"required_approving_review_count": 3, "dismiss_stale_reviews": true})
+	send("PATCH checks", http.MethodPatch, checked, `{"strict":false}`, http.StatusOK, true) // card 168
+	w.want("PATCH checks", checked, map[string]any{"strict": false, "contexts": []any{"unseen", "pinned"}})
+	send("POST contexts", http.MethodPost, checked+"/contexts", `["late","pinned"]`, http.StatusOK, true)
+	w.want("POST contexts", checked, map[string]any{"contexts": []any{"unseen", "pinned", "late"}})
+	send("DELETE contexts", http.MethodDelete, checked+"/contexts", `["unseen"]`, http.StatusOK, true)
+	w.want("DELETE contexts", checked, map[string]any{"contexts": []any{"pinned", "late"}})
+	send("PUT contexts", http.MethodPut, checked+"/contexts", `{"contexts":["late"]}`, http.StatusOK, true)
+	w.want("PUT contexts", checked, map[string]any{"contexts": []any{"late"}})
+	send("DELETE checks", http.MethodDelete, checked, "", http.StatusNoContent, true)
 	send("DELETE reviews", http.MethodDelete, reviews, "", http.StatusNoContent, true)
 	send("DELETE the rule", http.MethodDelete, path, "", http.StatusNoContent, false)
 	send("PUT nothing on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`, http.StatusOK, true)

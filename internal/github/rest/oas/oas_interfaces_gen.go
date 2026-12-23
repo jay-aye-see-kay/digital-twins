@@ -553,6 +553,10 @@ type ReposAddCollaboratorRes interface {
 	reposAddCollaboratorRes()
 }
 
+type ReposAddStatusCheckContextsRes interface {
+	reposAddStatusCheckContextsRes()
+}
+
 type ReposCheckCollaboratorRes interface {
 	reposCheckCollaboratorRes()
 }
@@ -597,6 +601,10 @@ type ReposDeleteRes interface {
 	reposDeleteRes()
 }
 
+type ReposGetAllStatusCheckContextsRes interface {
+	reposGetAllStatusCheckContextsRes()
+}
+
 type ReposGetAllTopicsRes interface {
 	reposGetAllTopicsRes()
 }
@@ -639,6 +647,10 @@ type ReposGetReadmeRes interface {
 
 type ReposGetRes interface {
 	reposGetRes()
+}
+
+type ReposGetStatusChecksProtectionRes interface {
+	reposGetStatusChecksProtectionRes()
 }
 
 type ReposListBranchesForHeadCommitRes interface {
@@ -697,12 +709,20 @@ type ReposRemoveCollaboratorRes interface {
 	reposRemoveCollaboratorRes()
 }
 
+type ReposRemoveStatusCheckContextsRes interface {
+	reposRemoveStatusCheckContextsRes()
+}
+
 type ReposRenameBranchRes interface {
 	reposRenameBranchRes()
 }
 
 type ReposReplaceAllTopicsRes interface {
 	reposReplaceAllTopicsRes()
+}
+
+type ReposSetStatusCheckContextsRes interface {
+	reposSetStatusCheckContextsRes()
 }
 
 type ReposUpdateBranchProtectionRes interface {
@@ -715,6 +735,10 @@ type ReposUpdatePullRequestReviewProtectionRes interface {
 
 type ReposUpdateRes interface {
 	reposUpdateRes()
+}
+
+type ReposUpdateStatusCheckProtectionRes interface {
+	reposUpdateStatusCheckProtectionRes()
 }
 
 type SearchCommitsRes interface {

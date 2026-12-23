@@ -3,10 +3,14 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Protection is a branch's effective rule with every setting the events gave
@@ -126,26 +130,93 @@ func (e *env) ruleActors(ctx context.Context, ruleID int64) (map[string]*prdomai
 	return out, nil
 }
 
-// AppReported says whether an App has ever reported a context to a
-// repository the viewer can see: a check run of that name, or a status of
-// that context by its bot. A required check given without an App is any
-// source's only when none has (B22).
-func (r *Reader) AppReported(ctx context.Context, v Viewer, repoID int64, check string) (bool, error) {
+// ErrPinUnsettled means the reports of a required check don't settle which
+// App GitHub would pin it to (B22). The error names the check and says why.
+var ErrPinUnsettled = errors.New("which App GitHub pins the required check")
+
+// pinWithin is how recently an App must have run a check to be the one that
+// "has recently provided this check" (B22). GitHub's description gives no
+// number: its settings page offers the checks of the past week.
+const pinWithin = 7 * 24 * time.Hour
+
+// PinChecks settles the App of each check a write requires without naming
+// one, for every API: GitHub "automatically select[s] the GitHub App that has
+// recently provided this check, or any app if it was not set by a GitHub App"
+// (the description of `checks`; docs/domain-branch-protection.md#reading-and-writing-rules).
+// The App is read from the repository's check runs of that exact name, on any
+// commit, as of the clock's now:
+//
+//   - none, and no App's status of that context: any source, no App;
+//   - all from one App, the latest made within pinWithin: that App;
+//   - otherwise, ErrPinUnsettled. That is also the answer when an App's bot has
+//     only posted statuses of that context, since no document says whether
+//     those provide a check.
+//
+// A person's status never counts: no App set it. The checks come back in the
+// order of names.
+func (r *Reader) PinChecks(ctx context.Context, v Viewer, repoID int64, names []string) ([]prdomain.RequiredCheck, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if _, err := e.repo(ctx, repoID); err != nil {
-		return false, err
+		return nil, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (bool, error) {
-		var b bool
-		return b, scanErr(rows.Scan(&b))
-	}, `SELECT EXISTS (SELECT 1 FROM check_runs WHERE repo_id = ?1 AND name = ?2)
-		OR EXISTS (SELECT 1 FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
-			WHERE s.repo_id = ?1 AND a.kind = 'Bot' AND lower(s.context) = lower(?2))`, repoID, check)
+	out := make([]prdomain.RequiredCheck, len(names))
+	for i, name := range names {
+		app, err := e.pin(ctx, repoID, name)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = prdomain.RequiredCheck{Context: name, AppID: app}
+	}
+	return out, nil
+}
+
+// pin is PinChecks for one name: the App's ID, nil for any source.
+func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error) {
+	type reporter struct {
+		app int64
+		ran bool          // false when it only posted statuses
+		age time.Duration // since its latest run
+	}
+	apps, err := queryAll(ctx, e.db, func(rows *sql.Rows) (reporter, error) {
+		var (
+			x      reporter
+			latest sql.NullString
+			now    string
+		)
+		if err := scanErr(rows.Scan(&x.app, &latest, &now)); err != nil || !latest.Valid {
+			return x, err
+		}
+		at, err := projection.ParseTime(latest.String)
+		if err != nil {
+			return x, fmt.Errorf("check run: %w", err)
+		}
+		read, err := projection.ParseTime(now)
+		if err != nil {
+			return x, fmt.Errorf("now: %w", err)
+		}
+		x.ran, x.age = true, read.Sub(at)
+		return x, nil
+	}, `SELECT app, MAX(run_at), `+projection.ReadNow+` FROM (
+			SELECT app_id AS app, created_at AS run_at FROM check_runs WHERE repo_id = ?1 AND name = ?2
+			UNION ALL SELECT s.creator_id, NULL FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
+				WHERE s.repo_id = ?1 AND a.kind = 'Bot' AND lower(s.context) = lower(?2)
+		) GROUP BY app ORDER BY app`, repoID, name)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return rows[0], nil
+	unsettled := func(why string) error { return fmt.Errorf("%w %q to: %s", ErrPinUnsettled, name, why) }
+	switch {
+	case len(apps) == 0:
+		return nil, nil //nolint:nilnil // no App and no error: any source
+	case len(apps) > 1:
+		return nil, unsettled("several Apps have reported it")
+	case !apps[0].ran:
+		return nil, unsettled("an App has reported it only as a commit status")
+	case apps[0].age > pinWithin:
+		return nil, unsettled("its App last ran it over 7 days ago")
+	}
+	return &apps[0].app, nil
 }

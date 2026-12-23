@@ -11433,6 +11433,14 @@ func (s RepoSearchResultItemPullRequestCreationPolicy) Validate() error {
 	}
 }
 
+func (s ReposAddStatusCheckContextsOKApplicationJSON) Validate() error {
+	alias := ([]string)(s)
+	if alias == nil {
+		return errors.New("nil is invalid value")
+	}
+	return nil
+}
+
 func (s *ReposCreateCommitStatusReq) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -11762,6 +11770,14 @@ func (s ReposCreateInOrgReqVisibility) Validate() error {
 	default:
 		return errors.Errorf("invalid value: %v", s)
 	}
+}
+
+func (s ReposGetAllStatusCheckContextsOKApplicationJSON) Validate() error {
+	alias := ([]string)(s)
+	if alias == nil {
+		return errors.New("nil is invalid value")
+	}
+	return nil
 }
 
 func (s ReposListBranchesForHeadCommitOKApplicationJSON) Validate() error {
@@ -12296,6 +12312,14 @@ func (s *ReposListTeamsOKHeaders) Validate() error {
 	return nil
 }
 
+func (s ReposRemoveStatusCheckContextsOKApplicationJSON) Validate() error {
+	alias := ([]string)(s)
+	if alias == nil {
+		return errors.New("nil is invalid value")
+	}
+	return nil
+}
+
 func (s *ReposReplaceAllTopicsReq) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -12315,6 +12339,14 @@ func (s *ReposReplaceAllTopicsReq) Validate() error {
 	}
 	if len(failures) > 0 {
 		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s ReposSetStatusCheckContextsOKApplicationJSON) Validate() error {
+	alias := ([]string)(s)
+	if alias == nil {
+		return errors.New("nil is invalid value")
 	}
 	return nil
 }

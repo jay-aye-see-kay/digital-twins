@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Branch protection's writes (card 167,
@@ -39,16 +41,16 @@ type protectionBody struct {
 	ForkSyncing    *bool        `json:"allow_fork_syncing"`
 }
 
-// checksBody is required_status_checks. Contexts and Checks are nil when left
-// out: one of the two is needed.
+// checksBody is required_status_checks, inside a PUT's body and as a PATCH's
+// whole. nil is left out.
 type checksBody struct {
-	Strict   bool        `json:"strict"`
+	Strict   *bool       `json:"strict"`
 	Contexts []string    `json:"contexts"`
 	Checks   []checkBody `json:"checks"`
 }
 
-// checkBody is one of checks. AppID is nil when left out, and -1 for any
-// source.
+// checkBody is one of checks. AppID is nil when left out, for GitHub to pick
+// (pinChecks), and anyApp for any source.
 type checkBody struct {
 	Context string `json:"context"`
 	AppID   *int64 `json:"app_id"`
@@ -103,7 +105,7 @@ func orDefault[T any](sent *T, def T) T {
 	return *sent
 }
 
-// ruleFrom is the rule a PUT asks for on a branch: all of it but the check's
+// ruleFrom is the rule a PUT asks for on a branch: all of it but the checks'
 // Apps comes from the body, a switch left out off. What the body can't say,
 // required signatures and who may force push, stays as the branch's own rule
 // has it (B21).
@@ -130,7 +132,10 @@ func (s *service) ruleFrom(ctx context.Context, x *exchange, v auth.Viewer, p pr
 		r.Pushers = b.Restrictions.list()
 	}
 	if b.Checks != nil {
-		checks, err := s.checksFrom(ctx, x, v, p, *b.Checks)
+		if b.Checks.Contexts == nil && b.Checks.Checks == nil {
+			return prdomain.ProtectionRule{}, x.validationFailed(invalidRequest + `"contexts" wasn't supplied.`)
+		}
+		checks, err := s.checksFrom(ctx, x, v, p, prdomain.ChecksRule{}, *b.Checks)
 		if err != nil {
 			return prdomain.ProtectionRule{}, err
 		}
@@ -180,54 +185,57 @@ func (x *exchange) approvalsOutOfRange(n int) error {
 	return x.validationFailed(invalidRequest + msg)
 }
 
-// checksFrom is the status checks part a body asks for: its checks, or its
-// contexts, which are checks with no App given. An App given is the one that
-// must report the check, and -1 any source.
-func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p protected, b checksBody) (prdomain.ChecksRule, error) {
-	out := prdomain.ChecksRule{Strict: b.Strict}
-	checks := b.Checks
-	switch {
-	case b.Contexts == nil && checks == nil:
-		return out, x.validationFailed(invalidRequest + `"contexts" wasn't supplied.`)
-	case checks == nil:
-		for _, c := range b.Contexts {
-			checks = append(checks, checkBody{Context: c})
+// checksFrom is a status checks part with what the body sent changed,
+// whichever operation sent it, as reviewsFrom is for reviews. A list sent is
+// the whole list: its checks, or its contexts, which are checks with no App
+// given. An App given is the one that must report the check, and -1 any
+// source; the rest are pinned (pinChecks).
+func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p protected, r prdomain.ChecksRule, b checksBody) (prdomain.ChecksRule, error) {
+	r.Strict = orDefault(b.Strict, r.Strict)
+	if b.Checks == nil {
+		if b.Contexts == nil {
+			return r, nil
 		}
-	case len(b.Contexts) > 0 && !sameContexts(b.Contexts, checks):
-		return out, x.notImplemented("required status checks whose contexts and checks name different ones")
+		var err error
+		r.Required, err = s.pinChecks(ctx, x, v, p, b.Contexts)
+		return r, err
 	}
-	for _, c := range checks {
-		app, err := s.checkApp(ctx, x, v, p, c)
-		if err != nil {
-			return out, err
+	if len(b.Contexts) > 0 && !sameContexts(b.Contexts, b.Checks) {
+		return r, x.notImplemented("required status checks whose contexts and checks name different ones")
+	}
+	r.Required = make([]prdomain.RequiredCheck, len(b.Checks))
+	for i, c := range b.Checks {
+		if c.AppID == nil {
+			pinned, err := s.pinChecks(ctx, x, v, p, []string{c.Context})
+			if err != nil {
+				return r, err
+			}
+			r.Required[i] = pinned[0]
+			continue
 		}
-		out.Required = append(out.Required, prdomain.RequiredCheck{Context: c.Context, AppID: app})
+		r.Required[i] = prdomain.RequiredCheck{Context: c.Context}
+		if *c.AppID != anyApp {
+			r.Required[i].AppID = c.AppID
+		}
 	}
-	return out, nil
+	return r, nil
 }
 
 // anyApp is the app_id that lets any source satisfy a required check.
 const anyApp = -1
 
-// checkApp is the App a required check is pinned to, nil for any source.
-// Left out, GitHub picks the App that recently provided the check, or any
-// source if no App did (its description): the twin knows the second, and
-// refuses to pick (B22; card 168 does).
-func (s *service) checkApp(ctx context.Context, x *exchange, v auth.Viewer, p protected, c checkBody) (*int64, error) {
-	if c.AppID != nil {
-		if *c.AppID == anyApp {
-			return nil, nil //nolint:nilnil // no App and no error: any source
-		}
-		return c.AppID, nil
+// pinChecks are required checks given without an App, each with the one
+// GitHub picks, by the projection's one rule for it (prproj's PinChecks). The
+// event records what it settled. What it can't settle is refused by name.
+func (s *service) pinChecks(ctx context.Context, x *exchange, v auth.Viewer, p protected, names []string) ([]prdomain.RequiredCheck, error) {
+	checks, err := s.pulls.PinChecks(ctx, v, p.repo.ID, names)
+	switch {
+	case errors.Is(err, prproj.ErrPinUnsettled):
+		return nil, x.notImplemented(err.Error() + " (give its app_id in checks, or -1 for any)")
+	case err != nil:
+		return nil, fmt.Errorf("required checks: %w", err)
 	}
-	reported, err := s.pulls.AppReported(ctx, v, p.repo.ID, c.Context)
-	if err != nil {
-		return nil, fmt.Errorf("required check %q: %w", c.Context, err)
-	}
-	if reported {
-		return nil, x.notImplemented(fmt.Sprintf("which App GitHub pins the required check %q to, when an App has reported it (give its app_id, or -1 for any)", c.Context))
-	}
-	return nil, nil //nolint:nilnil // as above
+	return checks, nil
 }
 
 func sameContexts(contexts []string, checks []checkBody) bool {
@@ -416,6 +424,8 @@ func (x *exchange) wrongType(body []byte) bool {
 		shape = reflect.TypeFor[protectionBody]()
 	case opUpdateReviewProtection:
 		shape = reflect.TypeFor[reviewsBody]()
+	case opUpdateChecksProtection:
+		shape = reflect.TypeFor[checksBody]()
 	default:
 		return false
 	}
@@ -430,6 +440,7 @@ func (x *exchange) wrongType(body []byte) bool {
 const (
 	opUpdateProtection       = "repos/update-branch-protection"
 	opUpdateReviewProtection = "repos/update-pull-request-review-protection"
+	opUpdateChecksProtection = "repos/update-status-check-protection"
 )
 
 // typeMismatch is what is wrong with the first value of raw that isn't of

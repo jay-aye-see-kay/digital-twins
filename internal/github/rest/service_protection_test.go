@@ -21,6 +21,8 @@ const (
 	noProtection   = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`
 	oneApproval    = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
 	reviewsPart    = "/required_pull_request_reviews"
+	checksPart     = "/required_status_checks"
+	contextsPart   = checksPart + "/contexts"
 	unimplemented  = "not implemented: "
 	noAppGrant     = "Resource not accessible by integration"
 	onTeam         = `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`
@@ -35,7 +37,8 @@ func protectionPath(repo, branch string) string {
 // putWith wraps a PUT's body with one more key.
 func putWith(field string) string { return strings.TrimSuffix(noProtection, "}") + "," + field + "}" }
 
-// protectionCalls are the six operations with a body each takes.
+// protectionCalls are the operations served, with a body each takes: the
+// whole rule, its review part, and its checks part (card 168).
 func protectionCalls() []struct{ method, part, body string } {
 	return []struct{ method, part, body string }{
 		{http.MethodGet, "", ""},
@@ -44,10 +47,17 @@ func protectionCalls() []struct{ method, part, body string } {
 		{http.MethodGet, reviewsPart, ""},
 		{http.MethodPatch, reviewsPart, `{"dismiss_stale_reviews":false}`},
 		{http.MethodDelete, reviewsPart, ""},
+		{http.MethodGet, checksPart, ""},
+		{http.MethodPatch, checksPart, `{"strict":true}`},
+		{http.MethodDelete, checksPart, ""},
+		{http.MethodGet, contextsPart, ""},
+		{http.MethodPost, contextsPart, `["ci"]`},
+		{http.MethodPut, contextsPart, `["ci"]`},
+		{http.MethodDelete, contextsPart, `["ci"]`},
 	}
 }
 
-// refusedOnAll sends the six operations and wants each refused with nothing
+// refusedOnAll sends them all and wants each refused with nothing
 // appended: a read as read says, a write as write says.
 func (f *fixture) refusedOnAll(login, repo, branch string, read, write answer) {
 	f.t.Helper()
@@ -95,8 +105,11 @@ func TestProtectionWho(t *testing.T) {
 	}
 	// An admin does each, on both.
 	for _, repo := range []string{"acme/api", "acme/ops"} {
-		for i, status := range []int{200, 200, 204, 404, 404, 404} {
-			c := protectionCalls()[i]
+		for i, c := range protectionCalls() {
+			status := http.StatusNotFound // the third deletes the rule
+			if i < 3 {
+				status = []int{200, 200, 204}[i]
+			}
 			if r := f.send(c.method, world.Owner, protectionPath(repo, "main")+c.part, c.body); r.Status != status {
 				t.Errorf("%s %s%s as an admin: %d %s, want %d", c.method, repo, c.part, r.Status, r.Raw, status)
 			}
@@ -191,7 +204,7 @@ func TestProtectionWithoutARule(t *testing.T) {
 		}
 		wantStatus(t, f.send(http.MethodDelete, world.Owner, main, ""), http.StatusNoContent, "")
 		for _, c := range protectionCalls() {
-			if c.method != http.MethodPut {
+			if c.method != http.MethodPut || c.part != "" {
 				wantStatus(t, f.send(c.method, world.Owner, main+c.part, c.body), http.StatusNotFound, "Branch not protected")
 			}
 		}
@@ -377,8 +390,9 @@ func TestProtectionBodies(t *testing.T) {
 }
 
 // TestProtectionRequiredChecks: which App a required check is pinned to. One
-// given is that one, -1 is any source, and one left out is any source as long
-// as no App has reported the name (B22): a user's status doesn't pin it.
+// given is that one, -1 is any source, and one left out is the App that ran it,
+// or any source when none did (B22): a user's status doesn't pin it. A name an
+// App only posted a status of is refused by name. TestPinChecks has the rest.
 func TestProtectionRequiredChecks(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -411,16 +425,15 @@ func TestProtectionRequiredChecks(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPost, "token:"+world.CIAppToken, "/repos/acme/api/check-runs", fmt.Sprintf(`{"name":"reported","head_sha":%q}`, sha)), http.StatusCreated, "")
 	wantStatus(t, f.send(http.MethodPost, "token:"+world.CIAppToken, "/repos/acme/api/statuses/"+sha, `{"context":"By-App","state":"success"}`), http.StatusCreated, "")
 	wantStatus(t, f.send(http.MethodPost, world.Bob, "/repos/acme/api/statuses/"+sha, `{"context":"by-user","state":"success"}`), http.StatusCreated, "")
-	for _, name := range []string{"reported", "by-app"} {
-		for _, part := range []string{`"contexts":[%q]`, `"checks":[{"context":%q}]`} {
-			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = send(fmt.Sprintf(part, name)) })
-			if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "which App GitHub pins") {
-				t.Errorf("%s left out: %d %s", name, r.Status, r.Raw)
-			}
-		}
-		want(fmt.Sprintf(`"checks":[{"context":%q,"app_id":-1}]`, name), nil)
+	ciID := f.get(world.Owner, "/apps/"+world.CIApp).object(t)["id"]
+	for _, part := range []string{`"contexts":[%q]`, `"checks":[{"context":%q}]`} {
+		want(fmt.Sprintf(part, "reported"), ciID)
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() { r = send(fmt.Sprintf(part, "by-app")) })
+		wantStatus(t, r, http.StatusNotImplemented, unimplemented+`which App GitHub pins the required check "by-app" to: an App has reported it only as a commit status (give its app_id in checks, or -1 for any)`)
 	}
+	want(`"checks":[{"context":"reported","app_id":-1}]`, nil)
+	want(`"checks":[{"context":"by-app","app_id":-1}]`, nil)
 	want(`"contexts":["by-user"]`, nil)
 }
 
@@ -441,7 +454,7 @@ func TestProtectionUnderAWildcard(t *testing.T) {
 	}
 	wantStatus(t, f.get(world.Owner, path+reviewsPart), http.StatusOK, "")
 	for _, c := range protectionCalls() {
-		if c.method != http.MethodGet && c.method != http.MethodPut {
+		if c.method != http.MethodGet && (c.method != http.MethodPut || c.part != "") {
 			twintest.WantNothingAppended(t, f.tw, func() {
 				wantStatus(t, f.send(c.method, world.Owner, path+c.part, c.body), http.StatusNotImplemented,
 					unimplemented+`changing the protection of a branch whose rule is a wildcard, "fix-*"`)
