@@ -75,6 +75,11 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	if g == nil {
 		return false
 	}
+	if !x.needs.Permits(g.Permissions) && rulesetRead(x.op.id) {
+		_ = x.notImplemented("GitHub's answer to reading a ruleset as an App without administration:read (R13)")
+		x.problem.write(w, x)
+		return true
+	}
 	if !x.needs.Permits(g.Permissions) {
 		writeJSON(w, http.StatusForbidden, errorBody{Message: "Resource not accessible by integration", DocumentationURL: x.op.docs, Status: "403"})
 		return true

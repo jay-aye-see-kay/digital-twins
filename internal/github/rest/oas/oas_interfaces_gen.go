@@ -685,6 +685,10 @@ type ReposCreateOrUpdateFileContentsRes interface {
 	reposCreateOrUpdateFileContentsRes()
 }
 
+type ReposCreateRepoRulesetRes interface {
+	reposCreateRepoRulesetRes()
+}
+
 type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
 }
@@ -707,6 +711,10 @@ type ReposDeleteFileRes interface {
 
 type ReposDeletePullRequestReviewProtectionRes interface {
 	reposDeletePullRequestReviewProtectionRes()
+}
+
+type ReposDeleteRepoRulesetRes interface {
+	reposDeleteRepoRulesetRes()
 }
 
 type ReposDeleteRes interface {
@@ -767,6 +775,14 @@ type ReposGetReadmeInDirectoryRes interface {
 
 type ReposGetReadmeRes interface {
 	reposGetReadmeRes()
+}
+
+type ReposGetRepoRulesetRes interface {
+	reposGetRepoRulesetRes()
+}
+
+type ReposGetRepoRulesetsRes interface {
+	reposGetRepoRulesetsRes()
 }
 
 type ReposGetRes interface {
@@ -887,6 +903,10 @@ type ReposUpdateBranchProtectionRes interface {
 
 type ReposUpdatePullRequestReviewProtectionRes interface {
 	reposUpdatePullRequestReviewProtectionRes()
+}
+
+type ReposUpdateRepoRulesetRes interface {
+	reposUpdateRepoRulesetRes()
 }
 
 type ReposUpdateRes interface {

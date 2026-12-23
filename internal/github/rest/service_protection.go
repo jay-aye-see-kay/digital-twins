@@ -121,6 +121,12 @@ func (s *service) administers(ctx context.Context, x *exchange, r orgproj.Repo, 
 // planProtects answers for a private repository whose plan has no protected
 // branches, by the domain's own rule (prdomain.CheckPlan).
 func (s *service) planProtects(ctx context.Context, x *exchange, r orgproj.Repo) error {
+	return s.planAllows(ctx, x, r, prdomain.ProtectionCase)
+}
+
+// planAllows is planProtects, for a rule or a ruleset, which the same plans have:
+// named words what is refused by name.
+func (s *service) planAllows(ctx context.Context, x *exchange, r orgproj.Repo, named func(error) string) error {
 	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgproj.KindOrganization, Private: r.Private()}
 	if info.Private && info.OwnerIsOrg {
 		var err error
@@ -133,7 +139,7 @@ func (s *service) planProtects(ctx context.Context, x *exchange, r orgproj.Repo)
 	case errors.Is(err, prdomain.ErrProtectionPlan):
 		return x.fail(http.StatusForbidden, msgProtectionPlan)
 	case errors.Is(err, prdomain.ErrProtectionUnmodelled):
-		return x.unmodelledProtection(err)
+		return x.notImplemented(named(err))
 	case err != nil:
 		return fmt.Errorf("plan: %w", err)
 	}
@@ -253,7 +259,7 @@ func (s *service) reviewsObj(ctx context.Context, x *exchange, v auth.Viewer, p 
 		set("dismiss_stale_reviews", r.DismissStale).
 		set("require_code_owner_reviews", r.CodeOwners).
 		set("require_last_push_approval", r.LastPush).
-		set("required_approving_review_count", r.Approvals), nil
+		set(fieldApprovals, r.Approvals), nil
 }
 
 // dismissalObj is the review part's list of who may dismiss a review: its
@@ -327,7 +333,12 @@ func (x *exchange) writeObj(o *obj, err error) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(o)
+	return x.writeJSONText(o)
+}
+
+// writeJSONText is writeObj for any value: a list of objects.
+func (x *exchange) writeJSONText(v any) error {
+	raw, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRepresentation, err)
 	}

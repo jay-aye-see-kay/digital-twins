@@ -4,7 +4,7 @@
 
 It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
 
-**Built so far**: [the model](#the-model) (the events, conditions, limits, the plan, the refused list and the projection's tables). It takes a ruleset without rules, and refuses one with any by name until their effects are built. And [the layers](#what-the-decision-functions-need), which every gate and check asks, with no ruleset among them yet. The rest of this doc is the design.
+**Built so far** is said in each section: where one says "does", it is built; where it says "will", it is the design. A ruleset without rules is taken, and one with a rule whose effect isn't built is refused by name.
 
 ## The ruleset
 
@@ -261,6 +261,8 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 
 ## Reading and writing
 
+Built: the first and third rows, over REST. The others, and GraphQL, are the design.
+
 | Operation | Who | Notes |
 | --- | --- | --- |
 | `GET …/rulesets`, `GET …/rulesets/{id}` | anyone with read (D _about_), anonymous on a public repository (I) | list items have no rules, conditions or bypass actors (D spec's example; T _hidden actors_ for the last) |
@@ -271,6 +273,7 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 - **`bypass_actors`** is there only for someone who may write the ruleset, and left out, not empty, for the rest (D spec; T _hidden actors_). **`current_user_can_bypass`** is for every reader: `always`, `pull_requests_only`, `never` or `exempt` (D spec), and only on `GET …/rulesets/{id}`.
 - **An App with `administration:read` or less**: GitHub's list has these reads under a permission "Rulesets", and marks that others do (D _permissions_). It isn't among an installation's in the spec, so the twin takes `administration:read`, and refuses by name with less (R13).
 - **A disabled ruleset** is one admins see. "Anyone with read access … can view its active rulesets" (D _about_) leaves open whether the others see it, so a list or a read that turns on one is refused by name for them (R14).
+- **A list item** has its `target` too, which the description's example leaves out (I).
 - **`GET …/rules/branches/{branch}`** is every rule of every active ruleset that matches, each with `ruleset_source_type`, `ruleset_source` and `ruleset_id`, uncombined, for any name, whoever asks (D spec). Protection's rule isn't in it (D spec: "from rulesets", I). The order is ruleset ID, then type (I, R12).
 - **`includes_parents`** changes nothing without organisation rulesets. `targets` filters.
 - **A `PUT`** may leave out any key (D spec); one left out keeps its value, and `rules`, `conditions` and `bypass_actors` given replace the whole of theirs (I, R15). A `POST` without conditions is refused by name (R1).
@@ -278,7 +281,23 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 - **Refused requests**: a name taken is 422 `Name must be unique` (T _duplicate name_, body W); the App above; the 76th ruleset, 422 (words W). Without permission, as [protection's writes](domain-branch-protection.md#reading-and-writing-rules) (I). Every other 422 is by name (R5).
 - **History** is the ruleset's own events: a version's ID is its event's sequence, its actor the event's (I), its `state` the ruleset as that event left it (D spec).
 
-**GraphQL** serves the same rulesets: `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and the three mutations. `bypassActors` is null for whoever can't write (I, R14). There is no `currentUserCanBypass`. The schema has two spellings to translate: the mode and rule type enums, and `actorId` as a node ID. `createRepositoryRuleset` with an organisation or enterprise as `sourceId` is refused by name.
+### REST
+
+`service_ruleset.go` reads and `service_ruleset_write.go` writes, over `rulewrite`'s `RulesetChange`, `Rules` and `RuleList`, which GraphQL is to share. All believed; each line here is inferred unless it says otherwise.
+
+- **Order.** A read: the repository's 404, the plan's 403, the ruleset's 404, then R14. A write: 401 or the App's grant, the repository's 404, `Must have admin rights`, archived, the plan, the ruleset's 404, then the body.
+- **Who may write**, and so sees `bypass_actors` and disabled rulesets, is an admin whose token has the repository's scope, or an App with `administration:write` on a repository its installation covers. The answers to a `POST` and a `PUT` have `bypass_actors` and no `current_user_can_bypass`.
+- **`current_user_can_bypass`** is the most that any entry gives them (`prdomain.RulesetBypass`). Where a listed role decides it for someone above that role (R4), or for an App (R40), the read is refused by name.
+- **A body is read whole**, then refused by the domain if the twin hasn't built what it says. A key that isn't a write's is ignored at the top, where clients send back what they read, and refused by name beneath it. A null is refused by name. A wrong type outside a rule's parameters is 422 `Invalid request.` (W), and so is a `POST` without `name` or `enforcement`.
+- **A `PUT` that changes nothing**, or without a body, is a 200 and records no event.
+- **An actor already on the ruleset** can be sent back by a writer who can't see it.
+- **`integration_id` left out** is a check from any source, and stays left out.
+- **An empty `required_reviewers`** asks for nobody, and is the same as leaving it out (R44). One with anybody is refused.
+- **The node ID** is `RRS_` over `[0, "Repository", repository ID, ruleset ID]`, from the description's example, which decodes to `[0, "User", 4, 1]`.
+
+### GraphQL
+
+**GraphQL** will serve the same rulesets: `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and the three mutations. `bypassActors` is null for whoever can't write (I, R14). There is no `currentUserCanBypass`. The schema has two spellings to translate: the mode and rule type enums, and `actorId` as a node ID. `createRepositoryRuleset` with an organisation or enterprise as `sourceId` is refused by name.
 
 **Fields that say what protection does**, on a branch that a ruleset matches:
 
@@ -334,6 +353,12 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R20 | A linear history required where the repository allows neither squash nor rebase merges, or stops allowing them under it, as [protection's B3](domain-branch-protection.md#open-questions) | refused by name |
 | R21 | Whether two rulesets' names may differ only in case | refused by name |
 | R30 | Does a ruleset's bypass let its actor dismiss a review, where the ruleset says who may and doesn't name them? | refused by name |
+| R40 | Is an App with as much access as a listed role on the list? | refused by name where it decides |
+| R41 | What `actor_id` reads back as for `OrganizationAdmin` | left out |
+| R42 | Is an `IntegrationInstallation`'s `id` in `allowed_actors` the installation's or the App's? And a `RepositoryRole` there, which the event has no place for | refused by name |
+| R43 | A rule without a parameter the description requires, or without `parameters` | refused by name |
+| R44 | Whether `required_reviewers: []` reads back as `[]` | left out, as when it isn't sent |
+| R45 | A `dismissal_restriction` with `enabled` false and people listed: are they kept? | refused by name |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 
