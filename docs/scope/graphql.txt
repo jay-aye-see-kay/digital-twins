@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 267 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 262 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -426,8 +426,6 @@ later  Organization.repositoryDiscussions  # returns DiscussionConnection, which
 later  Organization.repositoryMigrations  # returns RepositoryMigrationConnection, which no milestone models
 in     Organization.requiresTwoFactorAuthentication
 in     Organization.resourcePath
-later  Organization.ruleset  # returns RepositoryRuleset, which no milestone models
-later  Organization.rulesets  # returns RepositoryRulesetConnection, which no milestone models
 later  Organization.samlIdentityProvider  # returns OrganizationIdentityProvider, which no milestone models
 out    Organization.sponsoring  # returns SponsorConnection: sponsors are not a consumer surface
 out    Organization.sponsors  # returns SponsorConnection: sponsors are not a consumer surface
@@ -647,7 +645,6 @@ in     Repository.mentionableUsers
 in     Repository.mergeCommitAllowed
 in     Repository.mergeCommitMessage
 in     Repository.mergeCommitTitle
-later  Repository.mergeQueue  # returns MergeQueue, which no milestone models
 in     Repository.mirrorUrl
 in     Repository.name
 in     Repository.nameWithOwner
@@ -678,8 +675,6 @@ later  Repository.repositoryCustomPropertyValue  # returns RepositoryCustomPrope
 later  Repository.repositoryCustomPropertyValues  # returns RepositoryCustomPropertyValueConnection, which no milestone models
 in     Repository.repositoryTopics
 in     Repository.resourcePath
-later  Repository.ruleset  # returns RepositoryRuleset, which no milestone models
-later  Repository.rulesets  # returns RepositoryRulesetConnection, which no milestone models
 in     Repository.securityPolicyUrl
 in     Repository.shortDescriptionHTML
 in     Repository.squashMergeAllowed
@@ -1951,7 +1946,7 @@ in     UserContentEditConnection.totalCount
 in     UserContentEditEdge.cursor
 in     UserContentEditEdge.node
 
-## Milestone 3: Git database (fields 192 in, 2 out, 5 later; mutations 6 in, 0 out, 0 later)
+## Milestone 3: Git database (fields 192 in, 2 out, 3 later; mutations 6 in, 0 out, 0 later)
 
 ### Blame
 in     Blame.ranges
@@ -2106,9 +2101,7 @@ in     Ref.compare
 in     Ref.id
 in     Ref.name
 in     Ref.prefix
-later  Ref.refUpdateRule  # returns RefUpdateRule, which no milestone models
 in     Ref.repository
-later  Ref.rules  # returns RepositoryRuleConnection, which no milestone models
 in     Ref.target
 
 ### RefConnection
@@ -2226,7 +2219,7 @@ in     UpdateRefPayload.ref
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
 
-## Milestone 4: Pull requests (fields 472 in, 7 out, 78 later; mutations 30 in, 0 out, 2 later)
+## Milestone 4: Pull requests (fields 472 in, 7 out, 72 later; mutations 30 in, 0 out, 0 later)
 
 ### AddPullRequestReviewCommentPayload
 in     AddPullRequestReviewCommentPayload.clientMutationId
@@ -2369,10 +2362,6 @@ in     DeletePullRequestReviewCommentPayload.pullRequestReviewComment
 in     DeletePullRequestReviewPayload.clientMutationId
 in     DeletePullRequestReviewPayload.pullRequestReview
 
-### DequeuePullRequestPayload
-later  DequeuePullRequestPayload.clientMutationId  # merge queue
-later  DequeuePullRequestPayload.mergeQueueEntry  # merge queue
-
 ### DisablePullRequestAutoMergePayload
 in     DisablePullRequestAutoMergePayload.actor
 in     DisablePullRequestAutoMergePayload.clientMutationId
@@ -2386,10 +2375,6 @@ in     DismissPullRequestReviewPayload.pullRequestReview
 in     EnablePullRequestAutoMergePayload.actor
 in     EnablePullRequestAutoMergePayload.clientMutationId
 in     EnablePullRequestAutoMergePayload.pullRequest
-
-### EnqueuePullRequestPayload
-later  EnqueuePullRequestPayload.clientMutationId  # merge queue
-later  EnqueuePullRequestPayload.mergeQueueEntry  # merge queue
 
 ### HeadRefDeletedEvent
 in     HeadRefDeletedEvent.actor
@@ -2461,11 +2446,9 @@ in     Mutation.convertPullRequestToDraft
 in     Mutation.createPullRequest
 in     Mutation.deletePullRequestReview
 in     Mutation.deletePullRequestReviewComment
-later  Mutation.dequeuePullRequest  # merge queue
 in     Mutation.disablePullRequestAutoMerge
 in     Mutation.dismissPullRequestReview
 in     Mutation.enablePullRequestAutoMerge
-later  Mutation.enqueuePullRequest  # merge queue
 in     Mutation.markFileAsViewed
 in     Mutation.markPullRequestReadyForReview
 in     Mutation.mergePullRequest
@@ -2535,8 +2518,6 @@ in     PullRequest.latestReviews
 in     PullRequest.locked
 in     PullRequest.maintainerCanModify
 in     PullRequest.mergeCommit
-later  PullRequest.mergeQueue  # returns MergeQueue, which no milestone models
-later  PullRequest.mergeQueueEntry  # returns MergeQueueEntry, which no milestone models
 in     PullRequest.mergeStateStatus
 in     PullRequest.mergeable
 in     PullRequest.merged
@@ -3015,42 +2996,21 @@ in     UpdatePullRequestReviewPayload.pullRequestReview
 ### User
 in     User.pullRequests
 
-## Milestone 5: Checks and statuses (fields 171 in, 1 out, 34 later; mutations 5 in, 0 out, 0 later)
+## Milestone 5: Checks and statuses (fields 171 in, 1 out, 13 later; mutations 5 in, 0 out, 0 later)
 
 ### BranchProtectionRule
-later  BranchProtectionRule.allowsDeletions  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.allowsForcePushes  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.blocksCreations  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.branchProtectionRuleConflicts  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.bypassForcePushAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.bypassPullRequestAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.creator  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.databaseId
 in     BranchProtectionRule.dismissesStaleReviews
 in     BranchProtectionRule.id
-later  BranchProtectionRule.isAdminEnforced  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.lockAllowsFetchAndMerge  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.lockBranch  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.matchingRefs
 in     BranchProtectionRule.pattern
-later  BranchProtectionRule.pushAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.repository
-later  BranchProtectionRule.requireLastPushApproval  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.requiredApprovingReviewCount
-later  BranchProtectionRule.requiredDeploymentEnvironments  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.requiredStatusCheckContexts
 in     BranchProtectionRule.requiredStatusChecks
 in     BranchProtectionRule.requiresApprovingReviews
-later  BranchProtectionRule.requiresCodeOwnerReviews  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.requiresCommitSignatures  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.requiresConversationResolution  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.requiresDeployments  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.requiresLinearHistory  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 in     BranchProtectionRule.requiresStatusChecks
 in     BranchProtectionRule.requiresStrictStatusChecks
-later  BranchProtectionRule.restrictsPushes  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.restrictsReviewDismissals  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
-later  BranchProtectionRule.reviewDismissalAllowances  # milestone 6, branch protection: milestone 5 reads only a rule's review and status check settings
 
 ### BranchProtectionRuleConnection
 in     BranchProtectionRuleConnection.edges
@@ -3306,4 +3266,313 @@ later  WorkflowRunConnection.totalCount  # reached only through Workflow.runs, d
 later  WorkflowRunEdge.cursor  # reached only through Workflow.runs, deferred to the Actions milestone
 later  WorkflowRunEdge.node  # reached only through Workflow.runs, deferred to the Actions milestone
 
-## In no milestone yet (mutations 138 later, fields of types no rule names are not listed)
+## Milestone 6: Branch protection (fields 83 in, 0 out, 120 later; mutations 3 in, 0 out, 5 later)
+
+### AddedToMergeQueueEvent
+later  AddedToMergeQueueEvent.actor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  AddedToMergeQueueEvent.createdAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  AddedToMergeQueueEvent.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  AddedToMergeQueueEvent.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  AddedToMergeQueueEvent.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  AddedToMergeQueueEvent.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### BranchProtectionRule
+in     BranchProtectionRule.allowsDeletions
+in     BranchProtectionRule.allowsForcePushes
+in     BranchProtectionRule.blocksCreations
+in     BranchProtectionRule.branchProtectionRuleConflicts
+in     BranchProtectionRule.bypassForcePushAllowances
+in     BranchProtectionRule.bypassPullRequestAllowances
+in     BranchProtectionRule.creator
+in     BranchProtectionRule.isAdminEnforced
+in     BranchProtectionRule.lockAllowsFetchAndMerge
+in     BranchProtectionRule.lockBranch
+in     BranchProtectionRule.pushAllowances
+in     BranchProtectionRule.requireLastPushApproval
+later  BranchProtectionRule.requiredDeploymentEnvironments  # deployments, which no milestone models: no rule can require one, and whether GitHub then reads null or an empty list isn't documented
+in     BranchProtectionRule.requiresCodeOwnerReviews
+in     BranchProtectionRule.requiresCommitSignatures
+in     BranchProtectionRule.requiresConversationResolution
+in     BranchProtectionRule.requiresDeployments
+in     BranchProtectionRule.requiresLinearHistory
+in     BranchProtectionRule.restrictsPushes
+in     BranchProtectionRule.restrictsReviewDismissals
+in     BranchProtectionRule.reviewDismissalAllowances
+
+### BranchProtectionRuleConflict
+in     BranchProtectionRuleConflict.branchProtectionRule
+in     BranchProtectionRuleConflict.conflictingBranchProtectionRule
+in     BranchProtectionRuleConflict.ref
+
+### BranchProtectionRuleConflictConnection
+in     BranchProtectionRuleConflictConnection.edges
+in     BranchProtectionRuleConflictConnection.nodes
+in     BranchProtectionRuleConflictConnection.pageInfo
+in     BranchProtectionRuleConflictConnection.totalCount
+
+### BranchProtectionRuleConflictEdge
+in     BranchProtectionRuleConflictEdge.cursor
+in     BranchProtectionRuleConflictEdge.node
+
+### BypassForcePushAllowance
+in     BypassForcePushAllowance.actor
+in     BypassForcePushAllowance.branchProtectionRule
+in     BypassForcePushAllowance.id
+
+### BypassForcePushAllowanceConnection
+in     BypassForcePushAllowanceConnection.edges
+in     BypassForcePushAllowanceConnection.nodes
+in     BypassForcePushAllowanceConnection.pageInfo
+in     BypassForcePushAllowanceConnection.totalCount
+
+### BypassForcePushAllowanceEdge
+in     BypassForcePushAllowanceEdge.cursor
+in     BypassForcePushAllowanceEdge.node
+
+### BypassPullRequestAllowance
+in     BypassPullRequestAllowance.actor
+in     BypassPullRequestAllowance.branchProtectionRule
+in     BypassPullRequestAllowance.id
+
+### BypassPullRequestAllowanceConnection
+in     BypassPullRequestAllowanceConnection.edges
+in     BypassPullRequestAllowanceConnection.nodes
+in     BypassPullRequestAllowanceConnection.pageInfo
+in     BypassPullRequestAllowanceConnection.totalCount
+
+### BypassPullRequestAllowanceEdge
+in     BypassPullRequestAllowanceEdge.cursor
+in     BypassPullRequestAllowanceEdge.node
+
+### CreateBranchProtectionRulePayload
+in     CreateBranchProtectionRulePayload.branchProtectionRule
+in     CreateBranchProtectionRulePayload.clientMutationId
+
+### CreateRepositoryRulesetPayload
+later  CreateRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  CreateRepositoryRulesetPayload.ruleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### DeleteBranchProtectionRulePayload
+in     DeleteBranchProtectionRulePayload.clientMutationId
+
+### DeleteRepositoryRulesetPayload
+later  DeleteRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### DequeuePullRequestPayload
+later  DequeuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  DequeuePullRequestPayload.mergeQueueEntry  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### EnqueuePullRequestPayload
+later  EnqueuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  EnqueuePullRequestPayload.mergeQueueEntry  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueue
+later  MergeQueue.configuration  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.entries  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.nextEntryEstimatedTimeToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.repository  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.resourcePath  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueue.url  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueueConfiguration
+later  MergeQueueConfiguration.checkResponseTimeout  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.maximumEntriesToBuild  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.maximumEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.mergeMethod  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.mergingStrategy  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.minimumEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueConfiguration.minimumEntriesToMergeWaitTime  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueueEntry
+later  MergeQueueEntry.baseCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.enqueuedAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.estimatedTimeToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.headCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.jump  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.position  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.solo  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntry.state  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueueEntryConnection
+later  MergeQueueEntryConnection.edges  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntryConnection.nodes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntryConnection.pageInfo  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntryConnection.totalCount  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueueEntryEdge
+later  MergeQueueEntryEdge.cursor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueEntryEdge.node  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### MergeQueueParameters
+later  MergeQueueParameters.checkResponseTimeoutMinutes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.groupingStrategy  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.maxEntriesToBuild  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.maxEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.mergeMethod  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.minEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  MergeQueueParameters.minEntriesToMergeWaitMinutes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### Mutation
+in     Mutation.createBranchProtectionRule
+later  Mutation.createRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+in     Mutation.deleteBranchProtectionRule
+later  Mutation.deleteRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  Mutation.dequeuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  Mutation.enqueuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     Mutation.updateBranchProtectionRule
+later  Mutation.updateRepositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### Organization
+later  Organization.ruleset  # returns RepositoryRuleset: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  Organization.rulesets  # returns RepositoryRulesetConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### PullRequest
+later  PullRequest.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  PullRequest.mergeQueueEntry  # returns MergeQueueEntry: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### PushAllowance
+in     PushAllowance.actor
+in     PushAllowance.branchProtectionRule
+in     PushAllowance.id
+
+### PushAllowanceConnection
+in     PushAllowanceConnection.edges
+in     PushAllowanceConnection.nodes
+in     PushAllowanceConnection.pageInfo
+in     PushAllowanceConnection.totalCount
+
+### PushAllowanceEdge
+in     PushAllowanceEdge.cursor
+in     PushAllowanceEdge.node
+
+### Ref
+in     Ref.refUpdateRule
+later  Ref.rules  # returns RepositoryRuleConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RefUpdateRule
+in     RefUpdateRule.allowsDeletions
+in     RefUpdateRule.allowsForcePushes
+in     RefUpdateRule.blocksCreations
+in     RefUpdateRule.pattern
+in     RefUpdateRule.requiredApprovingReviewCount
+in     RefUpdateRule.requiredStatusCheckContexts
+in     RefUpdateRule.requiresCodeOwnerReviews
+in     RefUpdateRule.requiresConversationResolution
+in     RefUpdateRule.requiresLinearHistory
+in     RefUpdateRule.requiresSignatures
+in     RefUpdateRule.viewerAllowedToDismissReviews
+in     RefUpdateRule.viewerCanPush
+
+### RemovedFromMergeQueueEvent
+later  RemovedFromMergeQueueEvent.actor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.beforeCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.createdAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  RemovedFromMergeQueueEvent.reason  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+
+### Repository
+later  Repository.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+later  Repository.ruleset  # returns RepositoryRuleset: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  Repository.rulesets  # returns RepositoryRulesetConnection: rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRule
+later  RepositoryRule.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRule.parameters  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRule.repositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRule.type  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRuleConditions
+later  RepositoryRuleConditions.organizationProperty  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConditions.refName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConditions.repositoryId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConditions.repositoryName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConditions.repositoryProperty  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRuleConnection
+later  RepositoryRuleConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRuleEdge
+later  RepositoryRuleEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRuleset
+later  RepositoryRuleset.bypassActors  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.conditions  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.createdAt  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.databaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.enforcement  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.name  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.rules  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.source  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.target  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRuleset.updatedAt  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRulesetBypassActor
+later  RepositoryRulesetBypassActor.actor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.bypassMode  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.deployKey  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.enterpriseOwner  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.enterpriseRole  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.enterpriseRoleDatabaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.id  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.organizationAdmin  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.repositoryRoleDatabaseId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.repositoryRoleName  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActor.repositoryRuleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRulesetBypassActorConnection
+later  RepositoryRulesetBypassActorConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActorConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActorConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActorConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRulesetBypassActorEdge
+later  RepositoryRulesetBypassActorEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetBypassActorEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRulesetConnection
+later  RepositoryRulesetConnection.edges  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetConnection.nodes  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetConnection.pageInfo  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetConnection.totalCount  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### RepositoryRulesetEdge
+later  RepositoryRulesetEdge.cursor  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  RepositoryRulesetEdge.node  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+### ReviewDismissalAllowance
+in     ReviewDismissalAllowance.actor
+in     ReviewDismissalAllowance.branchProtectionRule
+in     ReviewDismissalAllowance.id
+
+### ReviewDismissalAllowanceConnection
+in     ReviewDismissalAllowanceConnection.edges
+in     ReviewDismissalAllowanceConnection.nodes
+in     ReviewDismissalAllowanceConnection.pageInfo
+in     ReviewDismissalAllowanceConnection.totalCount
+
+### ReviewDismissalAllowanceEdge
+in     ReviewDismissalAllowanceEdge.cursor
+in     ReviewDismissalAllowanceEdge.node
+
+### UpdateBranchProtectionRulePayload
+in     UpdateBranchProtectionRulePayload.branchProtectionRule
+in     UpdateBranchProtectionRulePayload.clientMutationId
+
+### UpdateRepositoryRulesetPayload
+later  UpdateRepositoryRulesetPayload.clientMutationId  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+later  UpdateRepositoryRulesetPayload.ruleset  # rulesets, after branch protection (tasks/backlog/repository-rulesets.md)
+
+## In no milestone yet (mutations 132 later, fields of types no rule names are not listed)

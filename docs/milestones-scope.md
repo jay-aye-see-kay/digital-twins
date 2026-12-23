@@ -2,7 +2,7 @@
 
 > What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (decided 2026-12-03).
 
-[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses**; 6, branch protection and rulesets, is decided but not scoped. Actions, packages, webhooks, Copilot data and the Buildkite twin come later and aren't scoped here.
+[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection**. Actions, packages, webhooks, Copilot data and the Buildkite twin come later and aren't scoped here.
 
 ## The lists are generated
 
@@ -23,12 +23,13 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 72 | 150 | 489 | 51 | 267 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 72 | 130 | 489 | 51 | 262 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
-| 3 Git database | 35 | 0 | 32 | 192 | 2 | 5 | 6 | 0 | 0 |
-| 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 78 | 30 | 0 | 2 |
-| 5 Checks and statuses | 15 | 0 | 37 | 171 | 1 | 34 | 5 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 675 | 0 | 0 | 0 | 0 | 0 | 138 |
+| 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
+| 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 72 | 30 | 0 | 0 |
+| 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
+| 6 Branch protection | 34 | 0 | 19 | 83 | 0 | 120 | 3 | 0 | 5 |
+| In no milestone yet | 0 | 0 | 675 | 0 | 0 | 0 | 0 | 0 | 132 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 675 operations in no milestone are the rest of Actions, Copilot, packages, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
@@ -45,7 +46,6 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `orgs` immutable-releases settings | later | releases domain |
 | `orgs/webhooks`, `repos/webhooks`, `apps/webhooks` | later | the webhooks milestone, with writes to the outside world |
 | `orgs/custom-properties`, `repos/custom-properties` | later | no consumer reads them yet |
-| `orgs/rules`, `orgs/rule-suites`, `repos/rules`, `repos/rule-suites` | later | rulesets, with branch protection |
 | `orgs/personal-access-tokens`, `orgs/artifact-metadata`, `orgs/attestations`, `users/attestations`, `repos/attestations` | later | fine-grained tokens, packages and supply chain |
 | `orgs/api-insights`, `orgs/network-configurations`, `orgs/security-managers` | out | Enterprise Cloud, or deprecated and paid |
 | `teams/teams`, `teams/members` (the `/orgs/{org}/teams/...` operations) | in | membership and review requests need teams; the organisation domain left them out of v1 and this milestone brings them in |
@@ -119,7 +119,7 @@ GraphQL: `GitObject` (through `Repository.object`), `Commit`, `Tree`, `TreeEntry
 | `repos/list-pull-requests-associated-with-commit` | in |  |
 | `pulls/stacks`, `pulls/agent-merge`, `pulls/copilot-code-review` | later | previews and Copilot |
 
-GraphQL: `PullRequest` and what hangs off it (reviews, threads, review comments, commits, changed files, review requests, timeline items), and 30 mutations; `enqueuePullRequest` and `dequeuePullRequest` (merge queue) are later. Most of this milestone is served read-only already ([REST pull requests](rest-pull-requests.md), [GraphQL pull requests](graphql-pull-requests.md)); getting to 100% is the writes, both API versions, and the gaps `mise run fidelity` shows. Its captures reuse the 20 existing scenarios and add what's missing; a capture card is made when milestone 3's implementation is done.
+GraphQL: `PullRequest` and what hangs off it (reviews, threads, review comments, commits, changed files, review requests, timeline items), and 30 mutations. The merge queue's are [milestone 6](#milestone-6-branch-protection)'s. Most of this milestone is served read-only already ([REST pull requests](rest-pull-requests.md), [GraphQL pull requests](graphql-pull-requests.md)); getting to 100% is the writes, both API versions, and the gaps `mise run fidelity` shows. Its captures reuse the 20 existing scenarios and add what's missing; a capture card is made when milestone 3's implementation is done.
 
 ## Milestone 5: checks and statuses
 
@@ -129,13 +129,29 @@ The model is [checks](domain-checks.md); the cards are 139 to 148.
 | --- | --- | --- |
 | `commits/statuses` (create, list, the combined status) | in | the domain: what a CI system without an App posts, and what a pipeline gating on CI reads |
 | `checks/runs`, `checks/suites` (runs with their output and annotations, suites, rerequests, the suite preferences) | in | the domain. Creating and updating a run or a suite needs a GitHub App installation with `checks:write`; a user's token is refused, and the twin says so as GitHub does |
-| the required status checks of branch protection (`repos/*status-check*`, 7 operations) | later | milestone 6. Milestone 5 reads a branch rule's required checks, seeded like `review_rule_set`, for `isRequired`, `mergeStateStatus`, the merge gate and gh's `pr status`; the API that writes a rule comes with the rest of protection |
 | `actions/workflows`, `workflow-runs`, `workflow-jobs` | later | the Actions milestone. A workflow run is modelled only as the check suite GitHub Actions makes, so gh's `checkSuite { workflowRun { workflow { name } } }` reads |
 | deployments, `CheckRun.deployment`, `pendingDeploymentRequest`, `CheckSuite.push` | later | no milestone models deployments or pushes as objects |
 
-GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.statusCheckRollup`, `StatusCheckRollup` and its `contexts` (`StatusContext`, `CheckRun`) with the counts by state, `Status`, `CheckRun`, `CheckSuite`, `CheckAnnotation`, `CheckStep`, `isRequired`, and the 5 mutations `createCheckRun`, `updateCheckRun`, `createCheckSuite`, `rerequestCheckSuite` and `updateCheckSuitePreferences`. Of `WorkflowRun` and `Workflow` only their identity (names, numbers, event, dates, URLs, the suite); of `BranchProtectionRule` only the pattern and the review and status check settings, through `Ref.branchProtectionRule` and `Repository.branchProtectionRules`, the rest milestone 6's. `Workflow.runs` is the only way to reach `WorkflowRunConnection` and `WorkflowRunEdge`, so their six fields follow it to the Actions milestone. GitHub has no GraphQL mutation for a commit status.
+GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.statusCheckRollup`, `StatusCheckRollup` and its `contexts` (`StatusContext`, `CheckRun`) with the counts by state, `Status`, `CheckRun`, `CheckSuite`, `CheckAnnotation`, `CheckStep`, `isRequired`, and the 5 mutations `createCheckRun`, `updateCheckRun`, `createCheckSuite`, `rerequestCheckSuite` and `updateCheckSuitePreferences`. Of `WorkflowRun` and `Workflow` only their identity (names, numbers, event, dates, URLs, the suite); of `BranchProtectionRule` only the pattern and the review and status check settings, through `Ref.branchProtectionRule` and `Repository.branchProtectionRules`, the rest [milestone 6](#milestone-6-branch-protection)'s. `Workflow.runs` is the only way to reach `WorkflowRunConnection` and `WorkflowRunEdge`, so their six fields follow it to the Actions milestone. GitHub has no GraphQL mutation for a commit status.
 
 **Recording it.** Statuses are posted by the write personas (alpha, bravo). A check run can only be made by an App, and the writer App can't be installed (2026-12-09), so the check runs on record are those GitHub Actions makes from a workflow alpha pushes: Actions is on in the test org. An App's own check runs, suites and preferences, and required checks (an admin setting while admin is flagged), wait; card 147 says which.
+
+## Milestone 6: branch protection
+
+The model is [branch protection](domain-branch-protection.md); the cards are 166 to 179.
+
+| Group | Status | Why |
+| --- | --- | --- |
+| `branches/branch-protection` (33 operations: the whole rule, and each of its settings) | in | the domain: what an admin, or an App with `administration:write`, sets to gate merges and pushes |
+| `repos/codeowners-errors` | in | a rule can require a code owner's review, so the file is modelled |
+| `repos/rules`, `repos/rule-suites` | later | rulesets: a second gate beside protection, carded after it ([repository-rulesets](../tasks/backlog/repository-rulesets.md)) |
+| `orgs/rules`, `orgs/rule-suites` | later | the same, for an organisation on a paid plan |
+
+GraphQL: the settings of `BranchProtectionRule` milestone 5 doesn't read, its `branchProtectionRuleConflicts` and its four allowance connections, `Ref.refUpdateRule` (what a viewer who isn't an admin reads), and the mutations `createBranchProtectionRule`, `updateBranchProtectionRule` and `deleteBranchProtectionRule`. `requiredDeploymentEnvironments` waits for deployments. Later: the ruleset types and their 3 mutations, and the merge queue's types with `enqueuePullRequest` and `dequeuePullRequest` ([merge-queue](../tasks/backlog/merge-queue.md)). Auto-merge stays in milestone 4: `PullRequest.autoMergeRequest` and its two mutations are in, `AutoMergeRequest`'s fields later ([auto-merge](../tasks/backlog/auto-merge.md)).
+
+Rulesets and the merge queue are this milestone's work, carded later. The scope tool has no status for that, so they are `later` until the card that scopes them moves them to `in`; until then the milestone can read MET without them.
+
+**Recording it.** Protection needs an admin, and admin waits ([test org](test-org.md#runbook-milestone-5s-captures)); some of the 33 operations are on record already, as scaffolding of milestone 3's and 4's captures. The rest is [capture-branch-protection](../tasks/backlog/capture-branch-protection.md).
 
 ## Who each operation is recorded as
 
