@@ -95,7 +95,7 @@ Limits: an App must be installed on the repository with `contents:write` to be a
 
 ## Causes
 
-Three events, which are also the three actions of GitHub's `branch_protection_rule` webhook. The actor needs admin on the repository: an admin, or an App whose installation has `administration:write` (D _permissions_).
+Three events, which are also the three actions of GitHub's `branch_protection_rule` webhook, which an App with `administration:read` can [subscribe to](webhooks.md#events). The actor needs admin on the repository: an admin, or an App whose installation has `administration:write` (D _permissions_).
 
 | Event | Cause |
 | --- | --- |

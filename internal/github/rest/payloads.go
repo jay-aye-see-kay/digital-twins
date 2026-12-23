@@ -60,7 +60,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"push": pushPayload,
 		// status: the status, with its commit and the branches that have it.
 		"status": commitStatusPayload,
-		// branch_protection_rule: card 191.
+		// branch_protection_rule: the rule in a shape of its own, and what an edit changed.
+		"branch_protection_rule": branchProtectionRulePayload,
 	}
 }
 

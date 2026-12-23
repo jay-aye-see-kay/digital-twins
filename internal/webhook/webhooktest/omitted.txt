@@ -212,3 +212,6 @@ webhook-status.commit.author.deleted REST doesn't serve it: no capture has shown
 webhook-status.commit.committer.name not sent for an account inside another object, as over REST
 webhook-status.commit.committer.email not sent for an account inside another object, as over REST
 webhook-status.commit.committer.deleted REST doesn't serve it: no capture has shown it
+webhook-branch-protection-rule-*.enterprise the twin has no enterprises
+?webhook-branch-protection-rule-edited.changes left out when the edit changes none of the settings the schema has there (docs/webhooks.md, open question W61)
+?webhook-branch-protection-rule-edited.changes.* only what the edit changed

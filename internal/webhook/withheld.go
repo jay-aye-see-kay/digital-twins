@@ -29,16 +29,6 @@ func withheld(action, reason string) Rule {
 	}
 }
 
-// unbuilt are the causes of a family no card has built yet: withheld, each. A
-// card that builds one replaces its line with a rule.
-func unbuilt(event string, types ...eventlog.Type) map[eventlog.Type]Rule {
-	out := make(map[eventlog.Type]Rule, len(types))
-	for _, typ := range types {
-		out[typ] = withheld("", "not built: the twin doesn't make "+event+" payloads yet, and this may cause one")
-	}
-	return out
-}
-
 // repoOf is the full name of the repository a payload is about: its Repo, or
 // for one that makes a repository, that one.
 func repoOf(p eventlog.Payload) (string, error) {

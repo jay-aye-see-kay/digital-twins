@@ -41,7 +41,7 @@ func applyBranchRenamed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	if err := exec(ctx, tx, `UPDATE repos SET default_branch = ? WHERE id = ? AND default_branch = ?`, p.NewName, repoID, p.Branch); err != nil {
 		return err
 	}
-	if err := renameRules(ctx, tx, repoID, p.Branch, p.NewName); err != nil {
+	if err := renameRules(ctx, tx, ev.At, repoID, p.Branch, p.NewName); err != nil {
 		return err
 	}
 	// While a push is pending, the visible test merge may still use the
