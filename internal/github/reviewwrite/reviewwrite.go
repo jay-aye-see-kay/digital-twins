@@ -197,16 +197,29 @@ func ChangesWithoutBody(state prdomain.ReviewState, body string) *Unsupported {
 	return nil
 }
 
-// TeamAsked refuses what, a review submitted, by a member of a team asked to
-// review (prproj.Reader.InTeamAsked): whether it ends the team's request isn't
-// modelled (a user's own request ends, believed from the description of
-// pulls/list-requested-reviewers). Anyone else's leaves the team asked
-// (believed, docs/domain-pull-requests.md#a-teams-request).
-func TeamAsked(member bool, what string) *Unsupported {
-	if member {
-		return notModelled(what + " while a team is asked to review, by a member of the team (whether a member's review ends the team's request isn't modelled)")
+// TeamAsked refuses what, a write of v's that publishes a review of p, where
+// v stands so to the teams asked to review it that no source says whether it
+// ends their requests (docs/domain-pull-requests.md#a-teams-request, P24): a
+// reply on its own, the pull request's author, a team with review assignment
+// on, and someone in a team under the one asked but not in it. A member's other
+// reviews end the request, and anyone else's leave the team asked (believed).
+func TeamAsked(p prproj.Pull, v prproj.Viewer, in prproj.InTeamsAsked, reply bool, what string) *Unsupported {
+	var who string
+	switch {
+	case !in.Member:
+		return nil
+	case reply:
+		who = "a member of the team"
+	case strings.EqualFold(p.Author.Login, string(v)):
+		who = "the pull request's author, a member of the team"
+	case in.Assigns:
+		who = "a member of the team, which has review assignment on"
+	case in.ChildOnly:
+		who = "a member of a team under it"
+	default:
+		return nil
 	}
-	return nil
+	return notModelled(what + " while a team is asked to review, by " + who + " (whether it ends the team's request isn't modelled)")
 }
 
 // Place is a new thread's first comment as a caller sends it: a line, or a

@@ -192,18 +192,10 @@ func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 		}
 	}
 
-	// A member of a team asked to review.
-	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"team_reviewers":["engineering"]}`), http.StatusCreated, "")
-	r := f.refused(t, http.MethodPost, world.Bob, events, comment, http.StatusNotImplemented)
-	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "team is asked") {
-		t.Errorf("with a team asked: %q", msg)
-	}
-	wantStatus(t, f.send(http.MethodDelete, world.Alice, reviewers7, `{"reviewers":[],"team_reviewers":["engineering"]}`), http.StatusOK, "")
-
 	// A locked conversation: dana (read) has a pending review from before.
 	danas := events7(startPending(t, f, world.Dana, "Later."))
 	wantStatus(t, f.send(http.MethodPut, world.Alice, "/repos/acme/api/issues/7/lock", ""), http.StatusNoContent, "")
-	r = f.refused(t, http.MethodPost, world.Dana, danas, comment, http.StatusNotImplemented)
+	r := f.refused(t, http.MethodPost, world.Dana, danas, comment, http.StatusNotImplemented)
 	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "locked") {
 		t.Errorf("locked: %q", msg)
 	}

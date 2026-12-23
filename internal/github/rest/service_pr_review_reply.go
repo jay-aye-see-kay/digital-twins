@@ -28,8 +28,8 @@ import (
 // otherwise the plain 404 (the description documents a 404; its body isn't
 // captured). Not implemented, before anything is appended (replySent,
 // commentAlone): a reply to a reply (the description: "Replies to replies
-// are not supported"), to a comment of the viewer's pending review, by a
-// member of a team asked to review, and the domain's refusals no capture shows
+// are not supported"), to a comment of the viewer's pending review, by
+// someone in a team asked to review or in one under it, and the domain's refusals no capture shows
 // (a locked pull request without write, a blank body, a replier with a pending
 // review).
 

@@ -53,7 +53,7 @@ func TestPullRequestRerequestRefusals(t *testing.T) {
 	}{
 		{"a user who hasn't reviewed", world.Alice, rerequest7, `{"reviewers":["bob"]}`, "hasn't reviewed", http.StatusNotImplemented},
 		{"one of two who hasn't reviewed", world.Alice, rerequest7, `{"reviewers":["dana","bob"]}`, "hasn't reviewed", http.StatusNotImplemented},
-		{"a team", world.Alice, rerequest7, `{"reviewers":["dana"],"team_reviewers":["platform"]}`, "team", http.StatusNotImplemented},
+		{"a team no review was made for", world.Alice, rerequest7, `{"reviewers":["dana"],"team_reviewers":["engineering"]}`, "the team engineering, who hasn't reviewed", http.StatusNotImplemented},
 		{"nobody", world.Alice, rerequest7, `{}`, "naming no reviewer", http.StatusNotImplemented},
 		{"no body", world.Alice, rerequest7, ``, "naming no reviewer", http.StatusNotImplemented},
 		{"a caller without write", world.Dana, rerequest7, `{"reviewers":["dana"]}`, "without write", http.StatusNotImplemented},

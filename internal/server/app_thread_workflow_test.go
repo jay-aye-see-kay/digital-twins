@@ -1028,9 +1028,8 @@ func TestAppThreadRefusals(t *testing.T) {
 		wantHiddenComment(t, f, api, mender, last)
 
 		tell(t, f, askTeam)
-		// A member of the team, but not an App (TestReviewsWhileATeamIsAsked).
+		// A member's reply, but not an App's (TestReviewsWhileATeamIsAsked).
 		bob := world.Token(world.Bob)
-		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", func() answer { _, a := api.alone(t, f, bob, onShop(commentID{}), inlineAt{Line: 5}); return a })
 		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", func() answer { _, a := api.answerTo(t, f, bob, shop, "x"); return a })
 		tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.alone(t, f, mender, onShop(commentID{}), inlineAt{Line: 5}); return a })

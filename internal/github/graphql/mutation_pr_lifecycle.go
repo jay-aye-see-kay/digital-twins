@@ -545,14 +545,9 @@ func (m mutationResolver) RequestReviews(ctx context.Context, input model.Reques
 		return nil, err
 	}
 	req.users = users
-	for _, id := range input.TeamIds {
-		slug, err := m.r.teamOfNode(ctx, field, p.Repository, id)
-		if err != nil {
-			return nil, err
-		}
-		req.teams = append(req.teams, slug)
+	if req.teams, err = m.r.teamsOfNodes(ctx, field, p.Repository, input.TeamIds); err != nil {
+		return nil, err
 	}
-	req.teams = distinctFolded(req.teams)
 	if err := m.r.requestReviews(ctx, mutation, p, req); err != nil {
 		return nil, err
 	}
@@ -612,18 +607,16 @@ func (m mutationResolver) RequestReviewsByLogin(ctx context.Context, input model
 	return &model.RequestReviewsByLoginPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor, RequestedReviewersEdge: edge}, nil
 }
 
-// RerequestReviews asks users who have reviewed to review again: a
+// RerequestReviews asks users and teams who have reviewed to review again: a
 // pr_review_requested for each (pullwrite.Rerequest, shared with REST's
-// pulls/rerequest-reviewers; believed). A user who hasn't reviewed or is
-// already asked, teams, bots and naming no one are not implemented.
+// pulls/rerequest-reviewers; believed). A user who hasn't reviewed, a team no
+// review was made for, one already asked, bots and naming no one are not implemented.
 func (m mutationResolver) RerequestReviews(ctx context.Context, input model.RerequestReviewsInput) (*model.RerequestReviewsPayload, error) {
 	const mutation, field = "RerequestReviews", "rerequestReviews"
 	switch {
 	case len(input.BotIds) > 0:
 		return nil, notImplementedArg("Mutation." + field + " of a bot")
-	case len(input.TeamIds) > 0:
-		return nil, unsupportedArg(field, pullwrite.RerequestTeam())
-	case len(input.UserIds) == 0:
+	case len(input.UserIds) == 0 && len(input.TeamIds) == 0:
 		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest naming no reviewer")
 	}
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
@@ -634,6 +627,10 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 	if err != nil {
 		return nil, err
 	}
+	teams, err := m.r.teamsOfNodes(ctx, field, p.Repository, input.TeamIds)
+	if err != nil {
+		return nil, err
+	}
 	if !p.Repository.Permission.AtLeast(orgdomain.Write) {
 		return nil, noPermission(viewerOf(ctx), mutation)
 	}
@@ -641,25 +638,9 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 	if err != nil {
 		return nil, err
 	}
-	events := make([]eventlog.Payload, 0, len(users))
-	rfs := make([]refusals, 0, len(users))
-	for _, login := range users {
-		reviewed, err := m.r.hasReviewed(ctx, p, login)
-		if err != nil {
-			return nil, err
-		}
-		if u := pullwrite.Rerequest(login, reviewed, folded(now.users, login)); u != nil {
-			return nil, unsupportedArg(field, u)
-		}
-		events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
-		rfs = append(rfs, refusals{
-			notAllowed: func() error {
-				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a user who can no longer see the repository")
-			},
-			blocked: func() error {
-				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
-			},
-		})
+	events, rfs, err := m.r.rerequests(ctx, field, p, now, users, teams)
+	if err != nil {
+		return nil, err
 	}
 	if err := m.r.commandAll(ctx, "Mutation."+field, events, rfs); err != nil {
 		return nil, err
@@ -673,6 +654,63 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 		return nil, err
 	}
 	return &model.RerequestReviewsPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor, RequestedReviewersEdge: edge}, nil
+}
+
+// teamsOfNodes are the slugs of the teams that IDs name (teamOfNode), each once.
+func (r *Resolver) teamsOfNodes(ctx context.Context, field string, repo orgproj.Repo, nodes []string) ([]string, error) {
+	out := make([]string, 0, len(nodes))
+	for _, id := range nodes {
+		slug, err := r.teamOfNode(ctx, field, repo, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, slug)
+	}
+	return distinctFolded(out), nil
+}
+
+// rerequests asks each user, and then each team, to review p again, or refuses
+// one who hasn't reviewed it or is asked now.
+func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, now asked, users, teams []string) ([]eventlog.Payload, []refusals, error) {
+	events := make([]eventlog.Payload, 0, len(users)+len(teams))
+	rfs := make([]refusals, 0, len(users)+len(teams))
+	for _, login := range users {
+		reviewed, err := r.hasReviewed(ctx, p, login)
+		if err != nil {
+			return nil, nil, err
+		}
+		if u := pullwrite.Rerequest(login, reviewed, folded(now.users, login)); u != nil {
+			return nil, nil, unsupportedArg(field, u)
+		}
+		events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
+		rfs = append(rfs, refusals{
+			notAllowed: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a user who can no longer see the repository")
+			},
+			blocked: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
+			},
+		})
+	}
+	for _, slug := range teams {
+		reviewed, err := r.pulls.TeamReviewed(ctx, viewerOf(ctx), p.ID, slug)
+		if err != nil {
+			return nil, nil, fmt.Errorf("twin: reviews for a team: %w", err)
+		}
+		if u := pullwrite.RerequestTeam(slug, reviewed, folded(now.teams, slug)); u != nil {
+			return nil, nil, unsupportedArg(field, u)
+		}
+		events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
+		rfs = append(rfs, refusals{
+			notAllowed: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a team without access to the repository")
+			},
+			blocked: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
+			},
+		})
+	}
+	return events, rfs, nil
 }
 
 // hasReviewed says whether login has submitted a review of p (any state

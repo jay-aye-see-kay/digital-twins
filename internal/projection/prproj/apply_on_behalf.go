@@ -19,9 +19,13 @@ import (
 //
 // believed: the schema's "A list of teams that this review was made on
 // behalf of" and the review request rules; no capture submits a review while
-// a team is asked. The twin's API writes refuse a review by a member of a team
-// asked (reviewwrite.TeamAsked: whether it ends the team's request isn't
-// modelled), so only a seeded review has teams here.
+// a team is asked.
+//
+// The review then ends the request of each of those teams its author is in
+// directly (card 195, docs/domain-pull-requests.md#a-teams-request), with no
+// event of its own. The cases whose effect isn't known (P24) leave the team
+// asked: only a seed makes them, as the API refuses them
+// (reviewwrite.TeamAsked).
 
 // onBehalfFeature is card 130b's: the teams a review was made for.
 func onBehalfFeature() feature {
@@ -49,14 +53,42 @@ func memberOfAsked(user string) string {
 }
 
 // runOnBehalf is the on_behalf_of system: a review_submitted records the
-// asked teams the reviewer is in.
+// asked teams the reviewer is in, and then ends their requests as the domain
+// does (ReviewSubmitted.apply).
 func runOnBehalf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	if _, ok := ev.Payload.(prdomain.ReviewSubmitted); !ok {
+	p, ok := ev.Payload.(prdomain.ReviewSubmitted)
+	if !ok {
 		return nil
 	}
-	return exec(ctx, tx, `INSERT OR IGNORE INTO review_teams (review_id, team_id)
+	if err := exec(ctx, tx, `INSERT OR IGNORE INTO review_teams (review_id, team_id)
 		SELECT rv.id, tr.team_id FROM reviews rv JOIN pull_team_review_requests tr ON tr.pull_id = rv.pull_id
-		WHERE rv.submitted_seq = ? AND `+memberOfAsked("rv.author_id"), ev.Seq)
+		WHERE rv.submitted_seq = ? AND `+memberOfAsked("rv.author_id"), ev.Seq); err != nil || p.Reply() {
+		return err
+	}
+	return exec(ctx, tx, `DELETE FROM pull_team_review_requests AS tr WHERE EXISTS (
+		SELECT 1 FROM reviews rv JOIN issues i ON i.pull_id = rv.pull_id
+			JOIN team_members tm ON tm.user_id = rv.author_id JOIN teams t ON t.id = tm.team_id
+		WHERE rv.submitted_seq = ? AND rv.pull_id = tr.pull_id AND tm.team_id = tr.team_id
+			AND i.author_id IS NOT rv.author_id AND NOT t.review_enabled)`, ev.Seq)
+}
+
+// TeamReviewed says whether a review of the pull request was made on behalf of
+// the team with the slug, where the viewer may see it.
+func (r *Reader) TeamReviewed(ctx context.Context, v Viewer, pullID int64, slug string) (bool, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return false, err
+	}
+	if _, err := e.requirePull(ctx, pullID); err != nil {
+		return false, err
+	}
+	args := append([]any{pullID, key(slug)}, orgproj.TeamVisibleArgs(ctx, v)...)
+	var is bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM review_teams rt JOIN reviews rv ON rv.id = rt.review_id
+		JOIN teams t ON t.id = rt.team_id WHERE rv.pull_id = ? AND t.slug_key = ? AND `+orgproj.TeamVisible+`)`, args...).Scan(&is); err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return is, nil
 }
 
 // ReviewTeams lists the teams a review was made on behalf of that the viewer

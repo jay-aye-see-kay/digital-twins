@@ -357,6 +357,12 @@ func TestPullViewerFields(t *testing.T) {
 	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerSubscription } } }`,
 		"repository", "a team asked, no subscription")
 	pr(world.Erin, 7, `viewerSubscription`).want(t, `{"repository":{"pullRequest":{"viewerSubscription":"IGNORED"}}}`)
+	// A member's review ends the team's request, which is then nobody's; whom
+	// it subscribed is still not known.
+	f.append(`{"actor":"` + world.Bob + `","type":"review_submitted","payload":{"repo":"acme/api","number":7,"state":"commented","body":"x"}}`)
+	pr(world.Mia, 7, `viewerLatestReviewRequest { asCodeOwner }`).want(t, `{"repository":{"pullRequest":{"viewerLatestReviewRequest":null}}}`)
+	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerSubscription } } }`,
+		"repository", "a team's request ended, no subscription")
 	// A viewer with a pending review: their latest review is not implemented.
 	f.append(`{"actor":"` + world.Mia + `","type":"review_started","payload":{"repo":"acme/api","number":3}}`)
 	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { viewerLatestReview { id } } } }`,

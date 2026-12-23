@@ -39,7 +39,7 @@ import (
 //     clears the body or keeps it isn't captured; no body keeps it);
 //   - a request for changes with no body sent or pending (create-review's
 //     description requires one; GitHub's answer here isn't captured);
-//   - a submission by a member of a team asked to review (as for
+//   - a submission whose effect on a team's request isn't known (as for
 //     create-review);
 //   - every refusal: a review already submitted, the author's verdict on
 //     their own pull request, a locked pull request without write, and a
@@ -105,7 +105,7 @@ func (s *service) submissionSent(ctx context.Context, x *exchange, v auth.Viewer
 	if u := reviewwrite.Submission(p, r, state, body, sent); u != nil {
 		return nil, x.unsupported(u)
 	}
-	if err := s.noTeamAsked(ctx, x, v, p, "a review"); err != nil {
+	if err := s.teamAsked(ctx, x, v, p, false, "a review"); err != nil {
 		return nil, err
 	}
 	return prdomain.ReviewSubmitted{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, State: state, Body: body}, nil

@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -419,14 +420,24 @@ func (c InlineComment) checkFile(pr *pull, files []gitmodel.FileDiff) error {
 	return fmt.Errorf("%w: %q is not in the diff of #%d", eventlog.ErrInvalid, c.Path, pr.number)
 }
 
+// Reply reports whether this is a reply in a thread published on its own.
+// Whether one ends the request of a team its author is in isn't known (P24,
+// docs/domain-pull-requests.md#a-teams-request), so it ends none.
+func (p ReviewSubmitted) Reply() bool {
+	return p.Review == 0 && p.State == Commented && p.Body == "" && len(p.Comments) == 1 && p.Comments[0].ReplyTo != 0
+}
+
 func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
 	// A requested reviewer who submits a review is no longer requested (the
 	// description of GET .../requested_reviewers: "Once a requested reviewer
 	// submits a review, they are no longer considered a requested
-	// reviewer"; believed, not captured). A team's request stays.
+	// reviewer"; believed, not captured). So is a team they are in.
 	delete(pr.requested, fold(ev.Actor))
+	if !p.Reply() && !pr.isAuthor(ev.Actor) {
+		maps.DeleteFunc(pr.requestedTeams, func(team int64, _ bool) bool { return d.org.ReviewsFor(team, ev.Actor) })
+	}
 	if p.Review != 0 {
 		r := pr.reviews[p.Review]
 		r.pending, r.state, r.submitted = false, p.State, ev.Seq

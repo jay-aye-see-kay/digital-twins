@@ -149,7 +149,7 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 
 // endOwnReviewRequest removes the submitting reviewer's review request, if
 // any, as the domain does (ReviewSubmitted.apply): a requested reviewer who
-// submits a review is no longer requested. A team's request stays.
+// submits a review is no longer requested. A team's request is runOnBehalf's.
 func endOwnReviewRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int) error {
 	pull, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {

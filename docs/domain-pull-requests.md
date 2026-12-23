@@ -313,12 +313,24 @@ What a review does to the request of a team asked to review, by hand or as a [co
 
 | Reviewer | Effect |
 | --- | --- |
+| In the team asked itself | The review, of any verdict, or the comment on its own, is made for the team (`onBehalfOf`) and ends its request, and that of every other team asked they are in. **No event or webhook says so** (**believed**) |
 | In no team asked: an outsider, a member of the team above the one asked, any App's bot | Recorded as with no team asked, and every team stays asked (**believed**) |
-| A member of a team asked, or of a team under it | **Not implemented**, by name (`reviewwrite.TeamAsked`): whether it ends the team's request isn't modelled ([P24](#open-questions)) |
+| Anyone in the team, or in one under it: a reply on its own, with no pending review to join | **Not implemented** ([P24](#open-questions)) |
+| In a team under the one asked, and not in it | **Not implemented** (P24) |
+| In a team asked that has review assignment on | **Not implemented** (P24) |
+| The pull request's author, in a team asked | **Not implemented** (P24) |
 
-Why the first is believed: GitHub documents that a requested reviewer who submits a review is no longer requested (REST's `pulls/list-requested-reviewers`), and only a member reviews for a team (`onBehalfOf`). So someone else's review has no request of the team's to end. Only users are in teams, so a bot never is. No capture has a review of a pull request while a team is asked.
+The refusals are by name, from one function, `reviewwrite.TeamAsked`. A seeded `review_submitted` of those four kinds is taken, and leaves the team asked.
 
-A seeded `review_submitted` by a member is taken, and leaves the team asked.
+After the end, `reviewRequests`, `requested_teams` and the `review-requested:` search no longer have the team, and it can be asked again (`team_reviewers`, `rerequestReviews`), as anyone who has reviewed. Whether a code owner approved is worked out from the review and not the request, so a member's approval still counts under [require review from code owners](domain-branch-protection.md#what-a-rule-does-to-a-merge). A request subscribes the team's members, one report says ([53163](https://github.com/orgs/community/discussions/53163)); the twin subscribes nobody, so `viewerSubscription` is refused, for a viewer with none of their own, on any pull request that ever asked a team.
+
+Why each is believed (no capture has a review of a pull request while a team is asked). These are third parties' reports, but for the first:
+
+- **It ends.** GitHub: a requested reviewer who submits a review is no longer requested (REST's `pulls/list-requested-reviewers`), and with review assignment on, "once the individual completes their review, the team is removed" ([code review settings](https://docs.github.com/en/organizations/organizing-members-into-teams/managing-code-review-settings-for-your-team)). Without assignment: [5289](https://github.com/orgs/community/discussions/5289), [16853](https://github.com/orgs/community/discussions/16853), and a tool's author on two live pull requests ([109](https://github.com/Alexandr-Kravchuk/github-pr-manager/pull/109); [111](https://github.com/Alexandr-Kravchuk/github-pr-manager/pull/111), an approval). None tells one verdict from another; the tool's author has "any member submits a review".
+- **A comment on its own ends it**: "I add a comment with the 'Add single comment' button. The PR says I have reviewed on behalf of the team, it removes the team reviewer" ([37994](https://github.com/orgs/community/discussions/37994)).
+- **Every team they are in**: GitHub "considers it as approved on behalf of all the teams that I am part of" ([143012](https://github.com/orgs/community/discussions/143012)). That each one's request then ends is inferred from the rule above.
+- **No event**: "no ReviewRequestRemovedEvent, the request just goes" ([a tool's author](https://github.com/Alexandr-Kravchuk/github-pr-manager/pull/109)), and a timeline printed in [another's pull request](https://github.com/canonical/charmed-kubeflow-workflows/pull/165) has a team asked, a review, and the team asked again with nothing between. A user's request is the same ([cli/cli#14858](https://github.com/ikuwow/dotfiles/pull/527), quoted there). Against it, [one report](https://github.com/baseten/agent-skills/issues/297) has a team's `review_request_removed` at the moment a review bot answered; it doesn't say who removed it, and a bot is in no team.
+- **Someone else's leaves the team asked**: only a member reviews for a team, so there is no request of the team's to end. Only users are in teams, so a bot never is.
 
 ### Review decision
 
@@ -692,4 +704,4 @@ Settled by captures, so not listed: P2 (reactions), P16 (changed files), and the
 
 **A team asked to review**
 
-- P24. Does a member's review end [the team's request](#a-teams-request)? For each verdict, a review comment alone and a reply; a member of a child team; two teams asked that share a member; a team with review assignment on; and whether a `review_request_removed` event shows it. Does a review by someone in none of the teams, or by an App, leave the team asked, as the twin has it?
+- P24. What is left of [a team's request](#a-teams-request), each refused by name. Does a member's reply on its own end it (it makes a `COMMENTED` review, as a single comment does, but reports disagree: [one](https://github.com/oronbz/pullfather/issues/25) says any does, for a user's request, and [one](https://github.com/vladsavelyev/skills/issues/424) that a team's stays, neither with a pull request to show)? Does a review by a member of a child team only (REST lists them as the parent's members, and GitHub's docs say they "are not direct members" of it)? By the author, in the team? With review assignment on? To confirm by capture: each verdict, a comment on its own, someone in two teams asked, no `review_request_removed` event or webhook, and that a review by someone in none of the teams, or by an App, leaves the team asked.

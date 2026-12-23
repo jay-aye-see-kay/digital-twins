@@ -47,7 +47,7 @@ import (
 //     RIGHT side's, a removed line the LEFT's; believed, not captured);
 //   - a file-level comment that also names a line, a range or a side
 //     (whether GitHub ignores them isn't captured);
-//   - a comment by a member of a team asked to review (as for create-review);
+//   - a comment whose effect on a team's request isn't known (as for create-review);
 //   - a reply to a reply, or to a comment of a pending review (see
 //     replySent);
 //   - every refusal: a locked pull request without write, a blank body, a
@@ -149,7 +149,11 @@ func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p p
 // body, of commit ("" for the head), and answers 201 with it as
 // pulls/get-review-comment shows it.
 func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, commit string, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
-	if err := s.noTeamAsked(ctx, x, v, p, "a review comment"); err != nil {
+	reply, what := comment.ReplyTo != 0, "a review comment"
+	if reply {
+		what = "a reply"
+	}
+	if err := s.teamAsked(ctx, x, v, p, reply, what); err != nil {
 		return nil, err
 	}
 	ev, err := s.commandEvent(x, v, prdomain.ReviewSubmitted{

@@ -295,12 +295,12 @@ func (pr pullRequestResolver) ViewerSubscription(ctx context.Context, obj *model
 		if err != nil {
 			return nil, err
 		}
-		team, err := pr.r.pulls.TeamReviewRequested(ctx, v, pull)
+		team, err := pr.r.pulls.TeamEverAsked(ctx, v, pull)
 		if err != nil {
 			return nil, fmt.Errorf("twin: team review requests: %w", err)
 		}
 		if team {
-			return nil, viewerNI(ctx, "while a team is asked to review (whether its members are subscribed isn't modelled)")
+			return nil, viewerNI(ctx, "once a team is asked to review (whether its members are subscribed, then and after the request ends, isn't modelled)")
 		}
 	}
 	return subscriptionState(sub), nil
@@ -834,7 +834,7 @@ func (tr threadResolver) appMayReply(ctx context.Context, k pullStanding, root p
 	}
 	_, joins, err := tr.r.replyPending(ctx, mutation, k.p, nil)
 	if err == nil && !joins {
-		err = tr.r.teamAsked(ctx, mutation, k.p, "a review comment")
+		err = tr.r.teamAsked(ctx, mutation, k.p, true, "a reply")
 	}
 	return err == nil, err
 }
@@ -852,8 +852,8 @@ func (tr threadResolver) ViewerCanUnresolve(ctx context.Context, obj *model.Pull
 // viewer's reply: anyone signed in who can read the pull request, a locked
 // one only with write (canComment). As the mutation, a thread of a pending
 // review, a reply into the viewer's pending review started on an earlier
-// head (reviewwrite.Draft), and a reply published by a member of a team asked
-// to review (reviewwrite.TeamAsked) are not implemented.
+// head (reviewwrite.Draft), and a reply published by someone in a team asked
+// to review, or in one under it (reviewwrite.TeamAsked), are not implemented.
 func (tr threadResolver) ViewerCanReply(ctx context.Context, obj *model.PullRequestReviewThread) (bool, error) {
 	k, _, root, err := tr.threadStanding(ctx, obj)
 	if err != nil {
@@ -881,12 +881,12 @@ func (tr threadResolver) ViewerCanReply(ctx context.Context, obj *model.PullRequ
 		}
 		return true, nil
 	}
-	member, err := tr.r.pulls.InTeamAsked(ctx, k.v, k.p.ID)
+	in, err := tr.r.pulls.InTeamsAsked(ctx, k.v, k.p.ID)
 	if err != nil {
 		return false, fmt.Errorf("twin: teams asked to review: %w", err)
 	}
-	if member {
-		return false, viewerNI(ctx, "while a team is asked to review, by a member of the team (whether a member's reply ends the team's request isn't modelled)")
+	if u := reviewwrite.TeamAsked(k.p, k.v, in, true, "a reply"); u != nil {
+		return false, viewerNI(ctx, "for "+u.What)
 	}
 	return true, nil
 }

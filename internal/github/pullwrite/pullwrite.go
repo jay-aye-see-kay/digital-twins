@@ -103,11 +103,10 @@ func Rerequest(login string, reviewed, asked bool) *reviewwrite.Unsupported {
 	return nil
 }
 
-// RerequestTeam refuses rerequesting a team's review: whether a member's
-// review ends a team's request isn't modelled (pulls/create-review refuses
-// theirs), so there is no team review to ask again.
-func RerequestTeam() *reviewwrite.Unsupported {
-	return &reviewwrite.Unsupported{What: "rerequesting a team's review (a team's review isn't modelled)"}
+// RerequestTeam is Rerequest for the team with the slug: reviewed says a review
+// was made on its behalf (prproj.Reader.TeamReviewed), which ended its request.
+func RerequestTeam(slug string, reviewed, asked bool) *reviewwrite.Unsupported {
+	return Rerequest("the team "+slug, reviewed, asked)
 }
 
 // AppPushesHead reports whether an App's installation token (g, nil for a

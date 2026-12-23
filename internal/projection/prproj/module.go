@@ -158,7 +158,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     names, recorded for the issue lists' mentioned filters (card 093).
 //  13. closing_refs: the issues a pull request's body says it closes
 //     (card 130b, apply_closing.go), and on_behalf_of: the asked teams a
-//     submitted review was made for (apply_on_behalf.go).
+//     submitted review was made for, whose requests it ends
+//     (apply_on_behalf.go).
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
