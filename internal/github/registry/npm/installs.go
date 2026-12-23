@@ -35,32 +35,46 @@ func (a asked) missing() registry.Answer {
 	return failure(http.StatusNotFound, fmt.Sprintf(`npm package "%s" does not exist under owner "%s"`, a.name, a.owner))
 }
 
-// entry is a request on a package that its caller may read.
+// entry is a request on a package that its caller may do.
 type entry struct {
 	ctx    context.Context //nolint:containedctx // the one request's, with its credential
+	cred   auth.Credential
 	viewer orgproj.Viewer
 	name   pkgdomain.Name
 	asked  asked
+}
+
+// enter is a request whose caller may do the action to the package, or the answer
+// if they may not. Call it in every Decide: nothing is kept from the one before.
+func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry, registry.Answer, error) {
+	cred, refused, err := h.bearer(r)
+	if err != nil || refused != nil {
+		return entry{}, refused, err
+	}
+	n, bad := a.parse()
+	if bad == nil {
+		err = h.twin.Packages().Authorise(r.Context(), cred, pkgproj.ViaRegistry, action, n)
+	} else if err = pkgproj.Allows(cred, pkgproj.ViaRegistry, action); err == nil { // a token is looked at first
+		if action == pkgproj.Publish {
+			return entry{}, badName(a), nil
+		}
+		err = pkgproj.ErrNotFound // no package has the name
+	}
+	if refused, err := refusal(err, a); err != nil || refused != nil {
+		return entry{}, refused, err
+	}
+	return entry{ctx: auth.WithCredential(r.Context(), cred), cred: cred, viewer: cred.Viewer, name: n, asked: a}, nil, nil
 }
 
 // read answers a request on a package with what decide says of it, or with the
 // refusal if its caller may not read it.
 func (h *handler) read(w http.ResponseWriter, r *http.Request, a asked, decide func(*http.Request, entry) (registry.Answer, error)) {
 	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
-		cred, refused, err := h.bearer(r)
+		on, refused, err := h.enter(r, a, pkgproj.Pull)
 		if err != nil || refused != nil {
 			return refused, err
 		}
-		n, err := a.parse()
-		if err != nil { // no package has the name, but a token is looked at first
-			err = errors.Join(pkgproj.Allows(cred, pkgproj.ViaRegistry, pkgproj.Pull), pkgproj.ErrNotFound)
-		} else {
-			err = h.twin.Packages().Authorise(r.Context(), cred, pkgproj.ViaRegistry, pkgproj.Pull, n)
-		}
-		if refused, err := refusal(err, a); err != nil || refused != nil {
-			return refused, err
-		}
-		return decide(r, entry{ctx: auth.WithCredential(r.Context(), cred), viewer: cred.Viewer, name: n, asked: a})
+		return decide(r, on)
 	})
 }
 
@@ -83,7 +97,7 @@ func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, err
 	return c, nil, nil
 }
 
-// refusal is how an answer of Authorise's to a read is said: nil if it allows it.
+// refusal is how an answer of Authorise's is said: nil if it allows it.
 func refusal(err error, a asked) (registry.Answer, error) {
 	switch {
 	case err == nil:
@@ -93,6 +107,11 @@ func refusal(err error, a asked) (registry.Answer, error) {
 	case errors.Is(err, pkgproj.ErrScope), errors.Is(err, pkgproj.ErrIntegration):
 		// Remembered, with no source read (K14).
 		return failure(http.StatusForbidden, "Permission permission_denied: The token provided does not match expected scopes."), nil
+	case errors.Is(err, pkgproj.ErrAnonymous):
+		// Remembered too. That a write needs a token is GitHub's guide's.
+		return failure(http.StatusUnauthorized, "authentication token not provided"), nil
+	case errors.Is(err, pkgproj.ErrRole):
+		return mayNotWrite, nil
 	case errors.Is(err, pkgproj.ErrNotFound):
 		return a.missing(), nil
 	}

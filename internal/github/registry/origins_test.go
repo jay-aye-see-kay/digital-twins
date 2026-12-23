@@ -33,7 +33,7 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		{"npm", http.MethodGet, "/-/ping", 200, "", ""},
 		{"npm", http.MethodPost, "/-/ping", 501, "text/plain", npmSays + `POST /-/ping"}`},
 		{"npm", http.MethodGet, "/-/whoami", 501, "text/plain", npmSays + `GET /-/whoami"}`},
-		{"npm", http.MethodPut, "/@acme%2fweb", 501, "text/plain", npmSays + `PUT /@acme%2fweb"}`},
+		{"npm", http.MethodDelete, "/@acme%2fweb", 501, "text/plain", npmSays + `DELETE /@acme%2fweb"}`},
 		{"npm", http.MethodGet, "/_twin/status", 501, "text/plain", npmSays + `GET /_twin/status"}`},
 	} {
 		w := httptest.NewRecorder()

@@ -398,15 +398,15 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 | --- | --- | --- |
 | `GET /@acme%2fweb`, full and abbreviated (`application/vnd.npm.install-v1+json`) | in, [built](#installing) | The packument, from [npm-registry]'s description. That GitHub serves the abbreviated form is [K13](#open-questions) |
 | `GET` a tarball | in, [built](#installing) | At `/download/@acme/web/<version>/<sha>` (believed, with no source read: [K13](#open-questions)), which the packument names, redirected as a blob is |
-| `PUT /@acme%2fweb` | in | One version and its tarball, as base64 in the JSON [npm-cli]. Read as a stream: the tarball goes to the store as it is decoded, never held. Its `integrity` and `shasum` are checked |
-| Publishing a version that exists | in | 409, whose words are [K14](#open-questions) |
+| `PUT /@acme%2fweb` | in, [built](#publishing) | One version and its tarball, as base64 in the JSON [npm-cli]. Read as a stream: the tarball goes to the store as it is decoded, never held. Its `integrity` and `shasum` are checked |
+| Publishing a version that exists | in, [built](#publishing) | 409, whose words are [K14](#open-questions) |
 | `GET /-/package/…/dist-tags` | in, [built](#installing) | [npm-cli] |
-| `PUT`, `DELETE /-/package/…/dist-tags/<tag>` | in | [npm-cli]. A `GET` of one tag, which npm's client doesn't send, is refused by name |
+| `PUT`, `DELETE /-/package/…/dist-tags/<tag>` | in, [built](#publishing) | [npm-cli]. A `GET` of one tag, which npm's client doesn't send, is refused by name |
 | `GET /-/ping` | in, built | 200, empty (observed) |
 | `GET /-/whoami`, `GET /-/package/…/visibility` | later |  |
-| `npm unpublish`, `npm deprecate` (a `PUT` or `DELETE` with `-rev`) | refused by name | [K15](#open-questions): REST deletes |
+| `npm unpublish` (a `PUT` or `DELETE` with `-rev`), `npm deprecate` (a `PUT` of the packument) | refused by name | [K15](#open-questions): REST deletes |
 | `GET /-/v1/search`, one version (`GET /@acme%2fweb/1.0.0`), audit, provenance, staged publishes, `POST` | refused by name |  |
-| A name with no scope, or with capitals; a tarball of 256 MB or more | refused | documented [npm]; the words are [K14](#open-questions) |
+| A name with no scope, or with capitals; a tarball of 256 MB or more | refused, [built](#publishing) | documented [npm]; the words are [K14](#open-questions) |
 
 ### npm's model
 
@@ -432,7 +432,7 @@ A publish moves the package's and the version's `updated_at`. So does a tag that
 
 **To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
 
-**The body of a publish**, `npm.ReadPublish(body, store)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). It checks both hashes, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). It checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
 
 ### Installing
 
@@ -460,6 +460,33 @@ Built (`registry/npm/installs.go`, `packument.go`). The bearer of each request i
 - **A tarball** is at `/download/@acme/web/<version>/<shasum>`, the SHA-1. It is a `307` to a [ticket](#where-blobs-come-from)'s URL, as a container's blob is (believed), which streams the open file as `application/octet-stream`, `Range` included. No page of GitHub's or npm's docs says that it redirects. Another version or hash is a 404 in the twin's words.
 - **A name** with a capital is no package's, so a 404, but a scope's case is ignored, as an owner's is. One with no scope is refused by name (K14).
 - **npm tries a 5xx again**, the twin's 501 included: with its defaults it waits over a minute before it says so. `--fetch-retries=0` says it at once. A tarball that is cut off it doesn't ask for again: the install fails with `ECONNRESET`.
+
+### Publishing
+
+Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one answer](#access-in-code) for `Publish` before it reads the body, reads that without the twin, and asks again as it appends its [one event](#events). npm's client reads the packument, or the dist-tags, first.
+
+| Request | Answer | Evidence |
+| --- | --- | --- |
+| `PUT /@acme%2fweb` of one version | 201 `{"ok":true}` | [K40](#open-questions) |
+| `PUT …/dist-tags/<tag>`, whose body is the version as a JSON string, and `DELETE` | 200 `{"ok":true}`. A tag set where it is, too | the requests [npm-cli]; the answer K40 |
+| Of a version that exists | 409 `Cannot publish over existing version` | remembered, with no source read ([K14](#open-questions)) |
+| A name with a capital, or that no package may have; one with no scope | 400, to a token that may publish anything. For the second: `GitHub Packages only supports scoped npm packages` | the rules [npm], and its sentence; that they are the answer is believed (K14) |
+| A tarball of 256 MB or more | 413, before the rest is read | the limit [npm]; the rest (twin) (K14) |
+| A body that isn't a publish of the package, or was cut; other bytes than its hashes; what can't be a version or a tag | 400, with the reason | (twin) (K14) |
+| A tag for a version that isn't there, or a `DELETE` of a tag that isn't | 404, naming it | (twin) (K14) |
+| A tag of a package that isn't there | The 404 of [installing](#installing) | believed |
+
+| Caller | Answer to any of them | Evidence |
+| --- | --- | --- |
+| No token | 401 `authentication token not provided` | "You need an access token to publish" [npm]; the words are remembered, with no source read (K14) |
+| A token without `write:packages`, or an App's without `packages: write` | 403 `Permission permission_denied: The token provided does not match expected scopes.` | remembered (K14) |
+| Who can read the package, and no more | 403 `Permission permission_denied: write_package` | remembered (K14) |
+| Who can't read it, or may not make it | The 404 of [installing](#installing) | believed |
+| A token nobody issued, or `Basic`; an App's, for a new package or one that doesn't inherit | refused by name | [K16](#open-questions), [K38](#open-questions); [K5](#open-questions) |
+
+- **`access`** in the body (`npm publish --access`, `publishConfig`) is refused by name where it isn't what the package is, a new one being private: [K39](#open-questions). npm sends `null` unless it is told.
+- **A refused publish** appends nothing. Its tarball isn't stored either, unless it was sound and the log's rules or the last look at the caller refused it: a version that exists, `access`, or an open question. Then it stays in the [store](#the-blob-store), and no package names it.
+- **`npm deprecate`** sends the whole packument back, with no tarball. **`npm unpublish`** sends it to `/-rev/<rev>` without the version, then a `DELETE` of the tarball, or a `DELETE` of the package [npm-cli]. GitHub's guides mention neither, and tell of deleting on the web, over REST and by GraphQL alone [npm], [delete]: refused by name ([K15](#open-questions)).
 
 ## Webhooks
 
@@ -590,8 +617,8 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K11 | `/v2/_catalog` | refused by name |
 | K12 | A layer too large, an upload too slow | refused by name; not timed |
 | K13 | npm's packument: whether GitHub has the abbreviated one, `_rev`, ETags, its times' format and what it adds to a version; a tarball's path and its redirect's status | [npm-registry]'s two forms, by `Accept`; no `_rev`, no ETag, nothing added; [the path and the 307](#installing) |
-| K14 | npm's words for an existing version, a bad name, a tarball too large or that isn't there, and no permission | the status [npm-registry] or HTTP gives, with a message that is the twin's; a missing scope's is [remembered](#installing); a read of a name with no scope is refused by name |
-| K15 | `npm unpublish` and `npm deprecate` | refused by name |
+| K14 | npm's words for an existing version, a bad name, a tarball too large or that isn't there, and no permission | the status [npm-registry] or HTTP gives, with a message that is the twin's; a missing scope's is [remembered](#installing); a missing token's, a role too low's and an existing version's [too](#publishing); a read of a name with no scope is refused by name |
+| K15 | `npm unpublish` and `npm deprecate`, which GitHub's guides don't mention | refused by name |
 | K16 | A public npm package asked for with no token, and a bad token | refused by name |
 | K17 | What sends `updated`; what a tag put on a version that was there sends; who hears of a package linked to nothing | `withheld` |
 | K18 | A registry's 429, 502 and 503: the body and its type, whether a 429 has `Retry-After`, and whether they have the constant headers | [distribution]'s words, as JSON; no body for the other two; it has; they do |
@@ -615,6 +642,8 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K36 | npm's `latest` when its version is deleted over REST, or the tag is removed. npm's client moves it to the highest version left as it unpublishes [npm-cli] | refused by name |
 | K37 | A publish npm's client doesn't send, or that nothing documents: build metadata in a version, a `dist` without both hashes or with others, a `description`, `license` or `repository` of another shape | refused by name |
 | K38 | Whether npm's registry takes a GitHub token as `Basic`, which npm sends for `_auth`, or for `username` and `_password` | refused by name |
+| K39 | What `npm publish --access public`, or `restricted`, does to a package that isn't so | refused by name |
+| K40 | What a publish and a dist-tag's change answer when they are done: the status and the body, which npm's client doesn't read | 201 for a version, 200 for a tag, `{"ok":true}` |
 
 ## Later
 
