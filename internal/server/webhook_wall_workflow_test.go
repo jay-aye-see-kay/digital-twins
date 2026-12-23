@@ -121,8 +121,8 @@ func TestWebhookTimesOut(t *testing.T) {
 }
 
 // TestFaultsOnAWallClock: the twin that sends by itself has the same faults, and
-// settles. A push owes a pull_request and then a check_suite in one tick, which
-// come the other way round. How it waits for one that is due later is
+// settles. A push owes a push, a pull_request and then a check_suite in one tick;
+// the first is held back until the next has gone. How it waits for one that is due later is
 // internal/twin's TestReorderedOnAWallClock.
 func TestFaultsOnAWallClock(t *testing.T) {
 	t.Parallel()
@@ -147,7 +147,7 @@ func TestFaultsOnAWallClock(t *testing.T) {
 	if out := waitFor(t, f.fixture, settled, http.StatusOK); !out.Settled || out.NextDue != nil {
 		t.Errorf("%+v", out)
 	}
-	if got, want := app.received(), []string{"check_suite requested", "pull_request synchronize", "check_suite requested", "issue_comment created"}; !slices.Equal(got, want) {
+	if got, want := app.received(), []string{"pull_request synchronize", "push", "check_suite requested", "check_suite requested", "issue_comment created"}; !slices.Equal(got, want) {
 		t.Errorf("the App got %q, want %q", got, want)
 	}
 	var statuses []string
