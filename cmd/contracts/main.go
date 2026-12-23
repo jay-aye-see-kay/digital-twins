@@ -90,7 +90,7 @@ func registry() []contract { //nolint:funlen // a list, one line each
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp())...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes(), reviewerApp(), wildcardRules())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -134,6 +134,14 @@ func protectedPushes() []contract {
 	}
 }
 
+// wildcardRules are branch rules written by pattern, over GraphQL
+// (docs/domain-branch-protection.md#reading-and-writing-rules).
+func wildcardRules() []contract {
+	return []contract{
+		{"Protect release branches over GraphQL", "TestConsumerProtectsReleases", "https://docs.github.com/en/graphql/reference/mutations#createbranchprotectionrule", "An owner makes a rule on release/* with an approval and a check, which holds a release branch made afterwards from its first moment; narrows the pattern, reads the conflict with a rule for one name, and deletes the wildcard. An App with administration:read is told of each. Believed, not captured. Not the settings the twin refuses by name (push restrictions, code owners, last push, dismissers), nor an App that writes the rule."},
+	}
+}
+
 // reviewGate is the App writers' example (docs/app-writers.md#a-review-gate):
 // the workflow's steps in order, then what it is refused.
 func reviewGate() []contract {
@@ -164,7 +172,7 @@ func reviewGate() []contract {
 		{"Review gate, refused: another App's check run", "TestAppReviewGateRefusals/anothers-check-run", docs + "rest/checks/runs#update-a-check-run", "The 404 is believed." + refused},
 		{"Review gate, refused: the rollup without statuses:read", "TestAppReviewGateRefusals/the-rollup-without-statuses", docs + "graphql/reference/objects#statuscheckrollup", "A read: what GitHub shows with one of the two permissions is unknown." + refused},
 		{"Review gate, refused: a merge or an update without contents:write", "TestAppReviewGateRefusals/a-merge-without-contents", docs + "rest/authentication/permissions-required-for-github-apps", "GitHub's refusal of the grant." + refused},
-		{"Review gate, refused: the branch's rule without administration", "TestAppReviewGateRefusals/the-rule-without-administration", docs + "rest/branches/branch-protection", "Reading, setting, changing and removing it over REST, and reading it over GraphQL, whose mutations of a rule aren't served. The grant is documented, the refusal's words inferred." + refused},
+		{"Review gate, refused: the branch's rule without administration", "TestAppReviewGateRefusals/the-rule-without-administration", docs + "rest/branches/branch-protection", "Reading, setting, changing and removing it, over REST and GraphQL. The grant is documented, the refusal's words inferred." + refused},
 		{"App merges a pull request", "TestAppMergesPull", docs + "rest/pulls/pulls#merge-a-pull-request", "An App with contents:write updates a branch, approves, reports the required check and merges, over both REST versions and GraphQL, held by the branch's rule until then; its bot is who merged, in both APIs and a clone. One without the grant does neither." + believed + " Not auto-merge, a head in a fork, or a rule an App with administration:write would get past, refused by name."},
 	}
 }

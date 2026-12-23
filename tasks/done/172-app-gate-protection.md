@@ -53,7 +53,7 @@ The ten steps and their names are as they were. What changed in them:
 - **bob dismisses `mender`'s approval at the end of step 7.** The twin refuses a change of base while an approval stands under a rule that dismisses stale ones, so step 8 needs it gone, and an App's dismissal under a review rule is refused by name.
 - **Approving comes before resolving in step 9.** Reviews are named before conversations, so in the other order nothing shows that resolving was needed.
 - **Every refused merge is tried by bob and by `mender`**, over both APIs, and the state is `BLOCKED` each time.
-- **GraphQL's read of the rule leaves out `requiresConversationResolution`**, which it doesn't serve until [176](176-graphql-protection-reads.md). An App's GraphQL mutations of a rule wait for [177](../ready/177-graphql-protection-mutations.md).
+- **GraphQL's read of the rule leaves out `requiresConversationResolution`**, which it doesn't serve until [176](176-graphql-protection-reads.md). An App's GraphQL mutations of a rule wait for [177](177-graphql-protection-mutations.md).
 
 **Expectations changed**, all in `app_review_gate_workflow_test.go`:
 
@@ -74,5 +74,5 @@ The ten steps and their names are as they were. What changed in them:
 **For later cards:**
 
 - [192](192-example-reviewer-app.md): `gateRule` is the rule as a `PUT` body, and `protectsMain` finds the App's ID as an owner would. The consumer's acts are each a method (`startRun`, `completes`, `marks`, `approves`, `startsThread`, `settlesThread`, `merges`), apart from what the steps assert. With an App that both approves and leaves a thread, a person must dismiss the approval before anyone changes the base.
-- [176](176-graphql-protection-reads.md) and [177](../ready/177-graphql-protection-mutations.md): `graphRule` can read the conversations setting, and `ruleRefusals` can try the mutations.
+- [176](176-graphql-protection-reads.md) and [177](177-graphql-protection-mutations.md): `graphRule` can read the conversations setting, and `ruleRefusals` can try the mutations.
 - 164, 168, 170 and 171 link this card in `ready/`.

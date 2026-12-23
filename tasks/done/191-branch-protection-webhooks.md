@@ -49,7 +49,7 @@ An App with Administration: read is told of a branch protection rule `created`, 
 
 **Withheld, by name**: an edit that changes nothing the payload shows, as of the bypass list (W62); a branch renamed with its rule (W63); a rule that lets only some force push (W64); one that says who may push, which the domain refuses today (W65). The new questions, W61 to W67, are in the [capture idea](../backlog/capture-app-webhooks.md).
 
-**Not tested**: a rule written over GraphQL. Its mutations aren't built ([177](../ready/177-graphql-protection-mutations.md)). They will record the same three events, so nothing is to be added here for them.
+**Not tested**: a rule written over GraphQL. Its mutations aren't built ([177](177-graphql-protection-mutations.md)). They will record the same three events, so nothing is to be added here for them.
 
 **Tests changed**: no existing expectation.
 

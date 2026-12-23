@@ -33,7 +33,9 @@ func (r *Resolver) RequiredStatusCheckDescription() exec.RequiredStatusCheckDesc
 	return requiredCheckResolver{r: r}
 }
 
-// branchRuleModel is a rule as GraphQL shows it. requiredApprovingReviewCount is
+// branchRuleModel is a rule as GraphQL shows it. requiresApprovingReviews is
+// whether the review part is on, with a count of 0 too, so that it reads back
+// as createBranchProtectionRule was sent it (B29). requiredApprovingReviewCount is
 // null without a review part (believed: the schema makes it nullable), and
 // requiresStatusChecks is whether the checks part is set, contexts or
 // strict. A required check's App holds only its node ID; its resolver reads
@@ -42,7 +44,7 @@ func (r *Resolver) RequiredStatusCheckDescription() exec.RequiredStatusCheckDesc
 func branchRuleModel(b prproj.BranchRule) *model.BranchProtectionRule {
 	m := &model.BranchProtectionRule{
 		ID: b.NodeID(), DatabaseID: intp(b.ID), Pattern: b.Pattern,
-		RequiresApprovingReviews: b.RequiresApprovingReviews(), DismissesStaleReviews: b.Reviews && b.DismissStale,
+		RequiresApprovingReviews: b.Reviews, DismissesStaleReviews: b.Reviews && b.DismissStale,
 		RequiresStatusChecks: b.Checks, RequiresStrictStatusChecks: b.Checks && b.Strict,
 		RequiredStatusCheckContexts: []*string{}, RequiredStatusChecks: []*model.RequiredStatusCheckDescription{},
 		Creator:         actorModel(b.Creator),

@@ -76,7 +76,7 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 | [174](174-protected-git-pushes.md) `git push`; lock, linear history, signatures | 173 | 177 |
 | [175](../ready/175-push-restriction-lists.md) push restrictions, block creations | 173, 174 | 179 |
 | [176](176-graphql-protection-reads.md) GraphQL reads | 166 | 169 |
-| [177](../ready/177-graphql-protection-mutations.md) GraphQL mutations | 168, 169, 176 | 173, 174 |
+| [177](177-graphql-protection-mutations.md) GraphQL mutations | 168, 169, 176 | 173, 174 |
 | [178](../ready/178-codeowners-review-requests.md) CODEOWNERS and its review requests | 166 | 171 |
 | [179](../ready/179-strict-review-rules.md) code owner and last push approval, dismissers | 169, 178 | 175 |
 

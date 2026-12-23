@@ -3,6 +3,7 @@ package agreement
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 // REST leaves a part that is off out, and GraphQL says it is off. Those
 // refUpdateRule repeats are compared there too.
 var protectionCols = []column{
+	{name: "reviews on", rest: "required_pull_request_reviews.url", gql: "branchProtectionRule.requiresApprovingReviews", restMap: func(_ any, present bool) (any, bool) { return present, true }}, // card 177
 	{name: "approvals", rest: "required_pull_request_reviews.required_approving_review_count", gql: "branchProtectionRule.requiredApprovingReviewCount", absentIsNull: true},
 	{name: "dismiss stale", rest: "required_pull_request_reviews.dismiss_stale_reviews", gql: "branchProtectionRule.dismissesStaleReviews", restMap: offIfAbsent},
 	{name: "checks on", rest: "required_status_checks.url", gql: "branchProtectionRule.requiresStatusChecks", restMap: func(_ any, present bool) (any, bool) { return present, true }},
@@ -191,4 +193,48 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 	send("PUT every switch on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null,
 		"required_linear_history":true,"allow_force_pushes":true,"allow_deletions":true,"required_conversation_resolution":true,"lock_branch":true,"allow_fork_syncing":true}`, http.StatusOK, true)
 	send("PUT nothing on", http.MethodPut, path, `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`, http.StatusOK, true)
+}
+
+// TestProtectionMutationsReadBackAcrossAPIs (card 177): a rule GraphQL writes on
+// a pattern reads back the same through both APIs on every branch it matches,
+// as the rule and as the branches' protected flag, and as the write meant.
+func TestProtectionMutationsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newSettingsWriter(t)
+	const repo = "acme/api"
+	read := w.cl.graphql(w.owen, `{ `+gqlRepoRoot(repo)+` { id } user(login: "bob") { id } organization(login: "acme") { team(slug: "platform") { id } } }`).data
+	bob, team := str(obj(read["user"])["id"]), str(obj(obj(read["organization"])["team"])["id"])
+	branches := branchEntities()[1]
+	send := func(step, mutation, input, selection string, protected ...string) map[string]any {
+		t.Helper()
+		g := w.cl.graphql(w.owen, `mutation { `+mutation+`(input: {`+input+`}) { `+selection+` } }`)
+		if len(g.errors) > 0 {
+			t.Fatalf("%s: %s", step, g.raw)
+		}
+		entityAgrees(t, w.en, branches, repo, "owen", "alice", "erin", "")
+		for _, branch := range []string{"rework-config", "rework-routes", "readme-badges"} {
+			entityAgrees(t, w.en, protectionEntity(), repo+"@"+branch, "owen")
+			w.want(step, "/repos/"+repo+"/branches/"+branch, map[string]any{"protected": slices.Contains(protected, branch)})
+		}
+		return obj(g.data[mutation])
+	}
+	const rework = "/repos/" + repo + "/branches/rework-config/protection"
+	made := send("create", "createBranchProtectionRule", `repositoryId: `+strconv.Quote(str(obj(read["repository"])["id"]))+`, pattern: "rework-*",
+		requiresApprovingReviews: true, requiredApprovingReviewCount: 2, dismissesStaleReviews: true, bypassPullRequestActorIds: ["`+bob+`", "`+team+`"],
+		requiresStatusChecks: true, requiresStrictStatusChecks: true, requiredStatusChecks: [{context: "unseen"}, {context: "ci/any", appId: "any"}], requiresCommitSignatures: true`,
+		`branchProtectionRule { id }`, "rework-config", "rework-routes")
+	w.want("create", rework+"/required_pull_request_reviews", map[string]any{"required_approving_review_count": 2, "dismiss_stale_reviews": true})
+	w.want("create", rework+"/required_status_checks", map[string]any{"strict": true, "contexts": []any{"unseen", "ci/any"}})
+	rule := `branchProtectionRuleId: ` + strconv.Quote(str(obj(made["branchProtectionRule"])["id"]))
+	update := func(step, input string, protected ...string) {
+		t.Helper()
+		send(step, "updateBranchProtectionRule", rule+", "+input, `clientMutationId`, protected...)
+	}
+	update("parts", `requiredApprovingReviewCount: 0, bypassPullRequestActorIds: [], requiresStatusChecks: false`, "rework-config", "rework-routes")
+	w.want("parts", rework+"/required_pull_request_reviews", map[string]any{"required_approving_review_count": 0, "dismiss_stale_reviews": true})
+	update("switches", `requiresApprovingReviews: false, requiresCommitSignatures: false, isAdminEnforced: true, lockBranch: true, lockAllowsFetchAndMerge: true,
+		requiresConversationResolution: true, requiresLinearHistory: true, allowsForcePushes: true, allowsDeletions: true`, "rework-config", "rework-routes")
+	w.want("switches", rework, map[string]any{"required_pull_request_reviews": nil, "lock_branch": map[string]any{"enabled": true}})
+	update("pattern", `pattern: "re*-c*"`, "rework-config")
+	send("delete", "deleteBranchProtectionRule", rule, `clientMutationId`)
 }

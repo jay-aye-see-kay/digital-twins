@@ -67,6 +67,6 @@ Moving, deleting or committing to a protected branch through the APIs is allowed
 
 - [174](174-protected-git-pushes.md): a push asks the function already (`checkUpdate` from `commits_pushed`, `checkDeletion` from `ref_deleted`), and the client reads the domain's error. Lock, linear history and signatures go in `Violations`, in the doc's order; `BranchChange` has the new commits' SHAs only, so it needs what each commit is. Its message for `git push` is one line per violation, so take the list, not `ProtectionWords`.
 - [175](../ready/175-push-restriction-lists.md): `Violations` allows every creation. A push that makes a branch asks it; `ref_created` and `commit_reverted` don't yet.
-- [177](../ready/177-graphql-protection-mutations.md): `force_pushers` works from a seed.
+- [177](177-graphql-protection-mutations.md): `force_pushers` works from a seed.
 - [192](192-example-reviewer-app.md): an App's token can't write contents or refs, so its attempt to get round the pull request is refused by name before the rule is asked. To show a refusal in GitHub's words, use a bot account, as `TestConsumerIsKeptOffMain` does, or the App's own refused merge.
 - 164, 167 and 169 link this card in `ready/`.

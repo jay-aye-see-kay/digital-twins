@@ -307,3 +307,9 @@ repos/delete-admin-branch-protection          | "" | - | administration=write | 
 repos/get-commit-signature-protection         | "" | - | administration=read
 repos/create-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/delete-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Card 177: the branch protection mutations, on the events REST's protection
+# writes append. No recording sends one.
+Mutation.createBranchProtectionRule | branch_protection_rule_created
+Mutation.updateBranchProtectionRule | branch_protection_rule_edited
+Mutation.deleteBranchProtectionRule | branch_protection_rule_deleted
