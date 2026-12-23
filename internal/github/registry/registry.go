@@ -16,8 +16,10 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -31,11 +33,14 @@ var ErrNoAnswer = errors.New("a registry decided on no answer")
 // holder is what an Origin needs of the twin: *twin.Twin.
 type holder interface {
 	Exclusive(fn func() error) error
+	twin.FaultMatcher
 	dated.Clock
 }
 
 // Config is how one registry differs from another.
 type Config struct {
+	// Name is what a fault rule calls the registry.
+	Name faultdomain.Registry
 	// Number tells the registry's request IDs from the API's, which has 0.
 	Number int
 	// URL is the origin that what a client follows is rooted at. Empty is the
@@ -45,6 +50,8 @@ type Config struct {
 	Header http.Header
 	// Fail writes the 500 of a twin that can't answer, in the registry's shape.
 	Fail func(w http.ResponseWriter, message string)
+	// TooMany writes the 429 a fault rule asks for, in the registry's shape.
+	TooMany func(w http.ResponseWriter)
 }
 
 // Origin is one registry's origin.
@@ -61,24 +68,36 @@ func New(t holder, cfg Config) *Origin { return &Origin{twin: t, cfg: cfg} }
 func (o *Origin) URL(r *http.Request) string { return urls.Origin(r, o.cfg.URL) }
 
 // Front is the first thing each request meets: it is counted, holding the twin,
-// and gets the registry's constant headers and its Date (dated.Handler). A broken twin answers here, whatever
-// was asked.
+// by the origin and by the fault rules that match it, and gets the registry's
+// constant headers and its Date (dated.Handler). A rule that fires answers here,
+// or cuts next off, and a broken twin answers here, whatever was asked.
 func (o *Origin) Front(next http.Handler) http.Handler {
 	return dated.Handler(o.twin, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		maps.Copy(w.Header(), o.cfg.Header.Clone())
-		var n int64
-		err := o.twin.Exclusive(func() error {
-			o.requests++
-			n = o.requests
-			return nil
-		})
+		n, rule, err := o.meet(r)
 		if err != nil {
 			o.fail(w, err)
 			return
 		}
 		w.Header().Set("X-Github-Request-Id", fmt.Sprintf("%04X:000000:0000000:0000000:%08X", o.cfg.Number, n))
+		if rule != nil {
+			o.faulted(w, r, rule.Rule, next)
+			return
+		}
 		next.ServeHTTP(w, r)
 	}))
+}
+
+// meet counts a request, holding the twin, and is its number and the fault rule
+// that fires on it, or nil.
+func (o *Origin) meet(r *http.Request) (n int64, rule *faultproj.Rule, err error) {
+	err = o.twin.Exclusive(func() error {
+		o.requests++
+		n = o.requests
+		rule, err = o.twin.MatchFault(r.Context(), faultdomain.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
+		return err //nolint:wrapcheck // it says it was matching faults
+	})
+	return n, rule, err //nolint:wrapcheck // Front answers with it
 }
 
 // Decide is the step that holds the twin: who is asking, whether they may, and

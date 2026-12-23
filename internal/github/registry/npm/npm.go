@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -15,11 +16,15 @@ import (
 // empty for the origin each request reached.
 func New(t *twin.Twin, url string) http.Handler {
 	o := registry.New(t, registry.Config{
+		Name:   faultdomain.RegistryNPM,
 		Number: 2,
 		URL:    url,
 		Header: http.Header{"Server": {"github.com"}},
 		Fail: func(w http.ResponseWriter, message string) {
 			writeError(w, http.StatusInternalServerError, message)
+		},
+		TooMany: func(w http.ResponseWriter) {
+			writeError(w, http.StatusTooManyRequests, "too many requests") // believed (K18)
 		},
 	})
 	return o.Front(http.HandlerFunc(route))

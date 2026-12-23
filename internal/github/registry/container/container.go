@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
@@ -37,6 +38,7 @@ const (
 	codeRangeInvalid        = "RANGE_INVALID"
 	codeUploadUnknown       = "BLOB_UPLOAD_UNKNOWN"
 	codeUploadInvalid       = "BLOB_UPLOAD_INVALID"
+	codeTooMany             = "TOOMANYREQUESTS"
 )
 
 const (
@@ -66,6 +68,7 @@ type handler struct {
 func New(t *twin.Twin, url string) http.Handler {
 	h := &handler{
 		origin: registry.New(t, registry.Config{
+			Name:   faultdomain.RegistryContainer,
 			Number: 1,
 			URL:    url,
 			Header: http.Header{
@@ -76,6 +79,11 @@ func New(t *twin.Twin, url string) http.Handler {
 			},
 			Fail: func(w http.ResponseWriter, message string) {
 				writeError(w, http.StatusInternalServerError, codeUnknown, message)
+			},
+			TooMany: func(w http.ResponseWriter) {
+				// believed: the code is the distribution spec's, the words
+				// distribution's (K18).
+				writeError(w, http.StatusTooManyRequests, codeTooMany, "too many requests")
 			},
 		}),
 		twin:    t,

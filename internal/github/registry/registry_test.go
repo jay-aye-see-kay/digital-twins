@@ -2,6 +2,7 @@ package registry_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -55,6 +58,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	}
 	f := &fixture{t: t, twin: tw, blobs: store}
 	f.origin = registry.New(tw, registry.Config{
+		Name:   faultdomain.RegistryContainer,
 		Number: 7,
 		Header: http.Header{"X-Constant": {"yes"}},
 		Fail: func(w http.ResponseWriter, message string) {
@@ -255,6 +259,10 @@ func TestADecisionThatFails(t *testing.T) {
 type brokenTwin struct{}
 
 func (brokenTwin) Exclusive(func() error) error { return twin.ErrBroken }
+
+func (brokenTwin) MatchFault(context.Context, faultdomain.Request) (*faultproj.Rule, error) {
+	return nil, twin.ErrBroken
+}
 
 func (brokenTwin) ReadClock() twin.ClockState {
 	return twin.ClockState{Now: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)}
