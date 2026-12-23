@@ -8,7 +8,7 @@ Milestone 6 is scoped and modelled, and its branch protection part is carded: sc
 
 ## Context
 
-Jack's target (2026-12-23): develop a GitHub App at work, an AI reviewer, against the twin. It must be able to block a merge, unblock it, and merge, under real protection rules set through GitHub's own API. Order agreed: branch protection (this card's cards), then the webhooks an App reviewer needs ([card 165](../ready/165-design-app-webhooks.md)), then the whole scenario, then release v0.0.6. Rulesets, auto-merge and the merge queue follow the release.
+Jack's target (2026-12-23): develop a GitHub App at work, an AI reviewer, against the twin. It must be able to block a merge, unblock it, and merge, under real protection rules set through GitHub's own API. Order agreed: branch protection (this card's cards), then the webhooks an App reviewer needs ([card 165](165-design-app-webhooks.md)), then the whole scenario, then release v0.0.6. Rulesets, auto-merge and the merge queue follow the release.
 
 Today a branch's rules are two seeded events, `review_rule_set` and `branch_checks_rule_set` ([events_rule.go](../../internal/eventlog/prdomain/events_rule.go)), per exact branch, from a story or `/_twin/events` only. `TestAppReviewGate` ([App writers](../../docs/app-writers.md#a-review-gate)) is the consumer that needs more: it sets its rules through `/_twin`, and "require conversation resolution" isn't modelled, so its thread blocks only because the consumer fails its own check.
 

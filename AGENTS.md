@@ -165,6 +165,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
+- [domain-branch-protection](docs/domain-branch-protection.md): the rule by pattern, what it does to merges and pushes, bypass, CODEOWNERS
 - [app-writers](docs/app-writers.md): what an App's token may write
 
 **APIs**: fields, operations, quirks, refusals
@@ -182,6 +183,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane
+- [webhooks](docs/webhooks.md): deliveries to an App, sending and settling (designed, being built)
 - [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
 - [base-world](docs/base-world.md): the world and stories
 - [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field

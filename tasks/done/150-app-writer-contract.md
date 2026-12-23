@@ -47,4 +47,4 @@ Public pull requests, read only, show that some bot approvals count towards `rev
 
 For later cards: 151's writer with `contents:read` can't have a verdict accepted, dismiss a review or resolve a thread under this contract, so 155 to 158 need a second writer with `contents:write`. 158's retarget is refused while an approval stands under a stale-dismissal rule. The order of the cards holds.
 
-New backlog idea: [the merge and update-branch App permissions](../backlog/graphql-merge-app-permission.md).
+New backlog idea: [the merge and update-branch App permissions](../ready/171-app-pull-merges.md).

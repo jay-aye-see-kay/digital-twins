@@ -42,7 +42,7 @@ Moving any other write. Changing any answer.
 
 **Differences kept**, each visible in an adapter: a merged pull request merged again (REST's first 200, captured, and a named 501 with a `sha` or a method; GraphQL refuses by name); the words for a conflict; and `merge-async`, which refuses by name what the background run would fail, and answers a closed pull request with the description's 400. No answer changed. What did change can't be reached: were the domain to refuse a merge as already existing, GraphQL would answer a twin error, as REST does, instead of words about opening a pull request.
 
-**Suspected, not fixed**: GraphQL's batch append doesn't answer `prdomain.ErrAppPermission` with the integration's `FORBIDDEN`, as its single append and both of REST's do. No mutation that appends a batch is open to Apps, so nothing shows it today; it must be settled before one is. The [permission the merge needs of an App](../backlog/graphql-merge-app-permission.md) differs between the APIs too, as already recorded.
+**Suspected, not fixed**: GraphQL's batch append doesn't answer `prdomain.ErrAppPermission` with the integration's `FORBIDDEN`, as its single append and both of REST's do. No mutation that appends a batch is open to Apps, so nothing shows it today; it must be settled before one is. The [permission the merge needs of an App](../ready/171-app-pull-merges.md) differs between the APIs too, as already recorded.
 
 **Lines** (code without comments and blanks): REST's merge 118 to 87, `merge-async` 171 to 149, GraphQL's file 237 to 212, `pullwrite` 155 to 294, the append plumbing 522 to 536. So 1,203 to 1,278: the command is not less code. About 55 of the lines added are the list of results and the table of reasons.
 
