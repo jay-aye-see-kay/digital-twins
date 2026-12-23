@@ -96,7 +96,7 @@ func (s *service) standing(ctx context.Context, u orgproj.Account, org string) (
 
 // overInvitationLimit reports whether the organisation has spent its
 // invitation rate limit: invitation-type changes in the last 24 hours on the
-// simulated clock (orgdomain.InvitationLimitSet), and the limit.
+// simulated clock (orgdomain.InvitationLimitsSet), and the limit.
 func (s *service) overInvitationLimit(ctx context.Context, o orgproj.Org) (bool, int, error) {
 	used, limit, err := s.reader.InvitationBudget(ctx, o.ID)
 	if err != nil {

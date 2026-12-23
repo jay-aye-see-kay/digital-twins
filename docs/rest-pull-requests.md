@@ -130,7 +130,7 @@ The caps of 250 commits and 3000 files; label order; the reactions lists' `Link`
 
 ## Decisions
 
-- **One read per list, shared with GraphQL.** `prproj.Reader` grew `PullIssueComments`, `RepoIssueComments`, `PullReviewComments` and `RepoReviewComments` (with `CommentQuery`: sort, direction, `since`), and the GraphQL connections use the same queries keyed on `created_at`; nothing is queried twice.
+- **One read per list, shared with GraphQL.** `prproj.Reader` has `IssueCommentsOf`, `RepoIssueComments`, `PullReviewComments` and `RepoReviewComments` (with `CommentQuery`: sort, direction, `since`), and the GraphQL connections use the same queries keyed on `created_at`; nothing is queried twice.
 - **A path ID that isn't under the path is a 404**, checked after the read, so a review or comment can't be reached through another pull request or repository.
 
 Issue comments carry `performed_via_github_app` (the App for a bot's comment, `null` for a person's: [App writers](app-writers.md#who-wrote-it)) and `minimized` (`null`: nothing minimises a comment), as GitHub sends them (observed). `pin` is sent always (null while unpinned), and `minimized` is `{reason}` once a comment is hidden ([issue comments](domain-issues.md#issue-comments)).

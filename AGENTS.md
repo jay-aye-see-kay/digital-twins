@@ -184,7 +184,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane
 - [webhooks](docs/webhooks.md): deliveries to an App
-- [packages](docs/packages.md): the package model, the blob store, and the registries (designed, not built)
+- [packages](docs/packages.md): the package model, the blob store, and the container and npm registries
 - [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
 - [base-world](docs/base-world.md): the world and stories
 - [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field

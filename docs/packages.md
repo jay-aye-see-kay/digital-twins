@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Each section says whether it is built or still a design (card 198), which the cards up to 220 in `tasks/` build.
+> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Built, and believed: a section names its code, and what nothing settles is an [open question](#open-questions).
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -195,7 +195,7 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 | **Streaming** | In and out through a fixed buffer, hashed on the way in, with the twin **unlocked** |
 | **Deleting** | Nothing in the twin deletes a blob. A replay needs a deleted version's, a restore too. The directory is the harness's to remove |
 | **Abandoned uploads** | In `<dir>/uploads/<process>/`: removed by a cancel and on exit. A crash leaves them, and no twin reads them |
-| **Access** | Never by digest alone in a registry: a blob will be served through a package that names it, to a viewer who can read that. The control plane has no viewer, and gives any |
+| **Access** | Never by digest alone in a registry: a blob is served through a package that names it, to a viewer who can read that. The control plane has no viewer, and gives any |
 
 **Moving a world.** `GET /_twin/events` stays the save. What isn't inline moves beside it: `GET /_twin/blobs` lists each digest the log names, with its size and whether it is inline, and `GET` and `PUT /_twin/blobs/{digest}` stream one. Or copy the directory. A blob is put before the log that names it is loaded, so a twin started with `-seed-file` needs `-blob-dir`.
 

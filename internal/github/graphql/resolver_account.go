@@ -163,7 +163,7 @@ func (u userResolver) AnyPinnableItems(ctx context.Context, obj *model.User, typ
 	})
 }
 
-// viewerCanChangeUserPins is whether the viewer may change the user's pins:
+// ViewerCanChangePinnedItems is whether the viewer may change the user's pins:
 // the user alone, never an App's bot (believed: "Can the viewer pin
 // repositories and gists to the profile?"; only you edit your profile).
 func (userResolver) ViewerCanChangePinnedItems(ctx context.Context, obj *model.User) (bool, error) {

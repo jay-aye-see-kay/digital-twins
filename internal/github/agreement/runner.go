@@ -152,7 +152,7 @@ type entity struct {
 	shard shard
 	// ops are the REST operations (optable) this compares.
 	ops []string
-	// gqlType and gqlCovers say which GraphQL fields it compares, besides the
+	// nodeType and gqlCovers say which GraphQL fields it compares, besides the
 	// roots of its columns, for the coverage check.
 	nodeType  string
 	gqlCovers []string

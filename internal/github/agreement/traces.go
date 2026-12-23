@@ -28,7 +28,7 @@ import (
 // answers, so its verdict is the one it had.
 //
 //   - check (-short) skips such a cell, but for a seeded canary of about 1
-//     in canaryOneIn of them (cellfile.Canary), which runs anyway and is
+//     in CanaryOneIn of them (cellfile.Canary), which runs anyway and is
 //     cross-checked.
 //   - verify runs every cell, and cross-checks each that check would skip:
 //     it must ask the same requests and get byte-identical responses. A

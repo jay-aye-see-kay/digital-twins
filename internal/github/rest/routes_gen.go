@@ -3,7 +3,7 @@
 package rest
 
 // operations is every operation in GitHub's REST API, the same in versions 2022-11-28 and 2026-03-10.
-// generated marks the ones ogen serves (operations.txt); the rest answer "not implemented".
+// generated marks the ones ogen serves (those with a row in internal/github/optable); the rest answer "not implemented".
 var operations = []operation{
 	{method: "GET", path: "/", id: "meta/root", docs: "https://docs.github.com/rest/meta/meta#github-api-root", generated: true},
 	{method: "GET", path: "/advisories", id: "security-advisories/list-global-advisories", docs: "https://docs.github.com/rest/security-advisories/global-advisories#list-global-security-advisories", generated: false},

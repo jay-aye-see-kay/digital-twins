@@ -30,8 +30,8 @@ var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gocheck
 	return t, nil
 })
 
-// checkCredentials refuses a row that disagrees with jwtOp and plainOp. An
-// operation that takes an App's JWT has no scopes: it never takes a user's
+// checkCredentials refuses a row whose scopes disagree with its credentials. An
+// operation that takes an App's JWT (jwt in the table) has no scopes: it never takes a user's
 // token, which it answers 401 with no OAuth headers (captured: org-apps 033).
 // The installation token's operations answer a user's token 403 with an empty
 // X-Accepted-OAuth-Scopes (captured: org-apps 035 and 036), so they have
@@ -39,10 +39,7 @@ var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gocheck
 func checkCredentials(t optable.Table) error {
 	for _, id := range t.REST() {
 		r := t[id]
-		if r.Permissions.JWT != jwtOp(id) {
-			return fmt.Errorf("%w: %s: its App permissions are jwt exactly when it takes only an App's JWT (jwtOp)", optable.ErrTable, id)
-		}
-		if (jwtOp(id) || plainOp(id)) && !r.Scopes.None {
+		if (r.Permissions.JWT || plainOp(id)) && !r.Scopes.None {
 			return fmt.Errorf("%w: %s: it sends no OAuth headers, so its scopes are (none)", optable.ErrTable, id)
 		}
 	}

@@ -56,7 +56,7 @@ func (r *Resolver) labelOfID(ctx context.Context, id string) (orgproj.Repo, prpr
 	return repo, l, nil
 }
 
-// labelRepoRefusals are what a label mutation answers the domain's
+// labelRefusals are what a label mutation answers the domain's
 // refusals: FORBIDDEN for who may not, NOT_FOUND for what isn't there, and
 // not implemented for an input the domain refuses beyond a taken name.
 func labelRefusals(ctx context.Context, mutation, id string) refusals {

@@ -37,7 +37,7 @@ const (
 	permPush = "push"
 )
 
-// addPermissions are add-collaborator's permission names (GitHub's
+// addPermission reads add-collaborator's permission names (GitHub's
 // description: pull, triage, moderate, push, maintain, admin, or a custom
 // role), as the list's permission filter reads them (collaboratorQuery).
 func addPermission(name string) (orgdomain.Permission, bool) {

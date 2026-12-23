@@ -126,9 +126,9 @@ func TestPullProjectItemsArguments(t *testing.T) {
 }
 
 // The empty connection holds only while nothing in the model can put an
-// issue or a pull request in a project, as TestNoAutoMergeCause guards
-// autoMergeRequest. When a cause appears, this fails, and projectItems
-// (resolver_pr_projects.go) must read the projection instead.
+// issue or a pull request in a project. When a cause appears, this fails,
+// and projectItems (resolver_pr_projects.go) must read the projection
+// instead.
 func TestNoProjectCause(t *testing.T) {
 	t.Parallel()
 	// The settings that show a Projects tab put nothing in a project.

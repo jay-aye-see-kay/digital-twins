@@ -52,10 +52,10 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh auth status --hostname github.localhost` | works (an App's bot: GitHub's refusal) |
 | `gh repo list [owner]`, `--json` | works |
 | `gh repo view --json …` | works |
-| `gh repo view` | not implemented: `repos/get-readme` ([repository contents](../tasks/backlog/repository-contents-api.md)) |
+| `gh repo view` | works: it renders the README |
 | `gh repo clone` | works, public and private |
 | `gh pr list`, `--state`, `--json` | works |
-| `gh pr list --author/--label/--search`, `gh search prs` | not implemented: `Query.search`, `search/issues` |
+| `gh pr list --author/--label/--search`, `gh search prs` | not implemented: gh's advanced issue search, `search(type: ISSUE_ADVANCED)` and `search/issues` with `advanced_search` |
 | `gh pr view`, `--comments`, `--json …` (except `projectCards`) | works for user tokens, including `statusCheckRollup`; `projectItems` is limited to [PRs in no project](graphql-pull-requests.md#derived-fields-and-constants). The base reader App lacks checks and statuses permissions |
 | `gh pr checks`, `--required` | works with user tokens for commit statuses, ordinary App check runs and Actions jobs, including pass (0), failure (1) and pending (8); `--json workflow,event` reports Actions metadata. The base reader App lacks checks and statuses permissions |
 | `gh pr diff`, `--patch` | works |
