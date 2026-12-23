@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -27,6 +32,17 @@ import (
 func newBlobFixture(t *testing.T) (f *fixture, dir string) {
 	t.Helper()
 	dir = t.TempDir()
+	f, err := loadBlobFixture(t, dir, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, dir
+}
+
+// loadBlobFixture is a twin of a saved world, with its blobs in dir, or why the
+// world can't be loaded.
+func loadBlobFixture(t *testing.T, dir, events string) (*fixture, error) {
+	t.Helper()
 	store, err := blob.New(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -35,9 +51,9 @@ func newBlobFixture(t *testing.T) (f *fixture, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed), Blobs: store})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(events), Blobs: store})
 	if err != nil {
-		t.Fatal(err)
+		return nil, errors.Join(err, store.Close())
 	}
 	h, err := New(tw)
 	if err != nil {
@@ -50,7 +66,125 @@ func newBlobFixture(t *testing.T) (f *fixture, dir string) {
 			t.Error(err)
 		}
 	})
-	return &fixture{t: t, twin: tw, srv: srv}, dir
+	return &fixture{t: t, twin: tw, srv: srv}, nil
+}
+
+// pushLine is a push as a line for /_twin/events, dated at, or now if it is "".
+func pushLine(t *testing.T, at string, p pkgdomain.ContainerManifestPushed) string {
+	t.Helper()
+	line, err := json.Marshal(struct {
+		At      string                            `json:"at,omitempty"`
+		Actor   string                            `json:"actor"`
+		Type    eventlog.Type                     `json:"type"`
+		Payload pkgdomain.ContainerManifestPushed `json:"payload"`
+	}{at, "alice", p.EventType(), p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(line) + "\n"
+}
+
+func (f *fixture) put(data []byte) {
+	f.t.Helper()
+	if r := f.do(http.MethodPut, blobPath+digest.FromBytes(data).String(), "", string(data)); r.status != http.StatusCreated {
+		f.t.Fatalf("put: %d %s", r.status, r.body)
+	}
+}
+
+// webTags is how many tags acme/web has.
+func (f *fixture) webTags() int {
+	f.t.Helper()
+	var tags []pkgproj.Tag
+	if err := f.twin.Exclusive(func() (err error) {
+		tags, _, err = f.twin.Packages().Tags(f.t.Context(), "alice", pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: "web"}, "", -1)
+		return err //nolint:wrapcheck // for the test to report
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return len(tags)
+}
+
+func TestEventsThatNameBlobs(t *testing.T) {
+	t.Parallel()
+	f, _ := newBlobFixture(t)
+	x, y, z := pkgtest.Large('x'), pkgtest.Large('y'), pkgtest.Large('z')
+	first := pkgtest.Image("acme/web", "1", nil, x, y, []byte("small"))
+	second := pkgtest.Image("acme/web", "2", nil, y, x)
+	later := pkgtest.Image("acme/web", "3", nil, z)
+
+	bad := first
+	bad.Manifest.Digest = "sha512:00"
+	for body, want := range map[string]string{
+		pushLine(t, "", first): "blob not found: " + digest.FromBytes(x).String(),
+		pushLine(t, "", bad):   "invalid digest",
+	} {
+		if r := f.do(http.MethodPost, "/_twin/events", "", body); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {
+			t.Errorf("%d %s, want %s", r.status, r.body, want)
+		}
+	}
+	for _, data := range [][]byte{x, y, z} {
+		f.put(data)
+	}
+	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, "", first)+pushLine(t, "", second)+pushLine(t, "2026-01-01T02:00:00Z", later)); r.status != http.StatusOK {
+		t.Fatalf("push: %d %s", r.status, r.body)
+	}
+
+	// Each blob once, where the log first names it, the scheduled event's last.
+	refs := []blob.Ref{first.Manifest, first.Layers[0], first.Layers[1], first.Layers[2], first.Layers[3], second.Manifest, later.Manifest, later.Layers[1]}
+	list := make([]string, 0, len(refs))
+	for _, r := range refs {
+		list = append(list, fmt.Sprintf(`{"digest":%q,"size":%d,"inline":%v}`, r.Digest, r.Size, r.Size <= blob.InlineMax))
+	}
+	if r := f.do(http.MethodGet, "/_twin/blobs", "", ""); r.body != `{"blobs":[`+strings.Join(list, ",")+`]}` {
+		t.Errorf("the log names %s, want %s", r.body, list)
+	}
+	if r := f.do(http.MethodGet, blobPath+first.Manifest.Digest.String(), "", ""); r.body != string(first.Manifest.Data) {
+		t.Errorf("a pushed manifest: %d %s", r.status, r.body)
+	}
+}
+
+// TestMoveAWorldWithBlobs: a world of packages is its log, which has the small
+// blobs, and the large ones the log names, which are put before it is loaded.
+func TestMoveAWorldWithBlobs(t *testing.T) {
+	t.Parallel()
+	f, _ := newBlobFixture(t)
+	x, y, z := pkgtest.Large('x'), pkgtest.Large('y'), pkgtest.Large('z')
+	for _, data := range [][]byte{x, y, z} {
+		f.put(data)
+	}
+	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, "", pkgtest.Image("acme/web", "1", nil, x, y))+
+		pushLine(t, "", pkgtest.Image("acme/web", "2", nil, y, x))+
+		pushLine(t, "2026-01-01T02:00:00Z", pkgtest.Image("acme/web", "3", nil, z))); r.status != http.StatusOK {
+		t.Fatalf("push: %d %s", r.status, r.body)
+	}
+	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
+
+	dir := t.TempDir()
+	_, err := loadBlobFixture(t, dir, saved)
+	lacks := fmt.Sprintf("The whole log lacks 3: %s (65537 bytes), %s (65537 bytes), %s (65537 bytes)", digest.FromBytes(x), digest.FromBytes(y), digest.FromBytes(z))
+	if !errors.Is(err, blob.ErrMissing) || !strings.Contains(err.Error(), "line 10: ") || !strings.HasSuffix(err.Error(), lacks) {
+		t.Fatalf("a load without its blobs: %v\nwant the line, and %s", err, lacks)
+	}
+	bare, err := loadBlobFixture(t, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, data := range [][]byte{x, y, z} {
+		bare.put(data)
+	}
+	moved, err := loadBlobFixture(t, dir, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := moved.do(http.MethodGet, "/_twin/events", "", "").body; again != saved {
+		t.Error("the moved world is saved to other bytes")
+	}
+	if n := moved.webTags(); n != 2 {
+		t.Errorf("%d tags, want the 2 pushed so far", n)
+	}
+	if r := moved.do(http.MethodPost, "/_twin/clock", "", `{"set":"2026-01-01T02:00:00Z"}`); r.status != http.StatusOK || moved.webTags() != 3 {
+		t.Errorf("the push that was due: %d %s", r.status, r.body)
+	}
 }
 
 // stream sends a request whose body, and answer, are streamed. size is the

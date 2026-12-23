@@ -524,3 +524,55 @@ func TestEventMarshalsAsItsSavedLine(t *testing.T) {
 		t.Errorf("json.Marshal(event) = %s, want the saved line %s", got, want)
 	}
 }
+
+// kept is a payload that names a thing beside the log.
+type kept struct {
+	Name string `json:"name"`
+}
+
+func (kept) EventType() eventlog.Type { return "kept" }
+
+// shelf is a Completer, whose things are there unless their name is "no" and
+// more.
+type shelf struct{ otherDomain }
+
+func (shelf) Payloads() []eventlog.Payload { return []eventlog.Payload{kept{}} }
+
+func (s shelf) Check(ev eventlog.Event) error {
+	if m := s.Missing(ev.Payload); len(m) > 0 {
+		return fmt.Errorf("%w: %s", eventlog.ErrReference, m[0])
+	}
+	return nil
+}
+
+func (shelf) Missing(p eventlog.Payload) []string {
+	if k, ok := p.(kept); ok && strings.HasPrefix(k.Name, "no") {
+		return []string{k.Name}
+	}
+	return nil
+}
+
+// A log that lacks what its events name fails on the first line that does, and
+// says all it lacks.
+func TestLoadListsWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	build := func() []eventlog.Domain { return []eventlog.Domain{&noteDomain{}, shelf{}} }
+	line := func(minute int, typ, payload string) string {
+		return fmt.Sprintf(`{"at":"2026-01-02T03:%02d:00Z","actor":"alice","type":%q,"payload":%s}`+"\n", minute, typ, payload)
+	}
+	name := func(minute int, n string) string { return line(minute, "kept", `{"name":"`+n+`"}`) }
+	const all = ". The whole log lacks 3: no1, no2, no3"
+	for title, tt := range map[string]struct{ seed, line, missing string }{
+		"recorded":              {name(1, "a") + name(2, "no1") + "\n" + name(2, "no2") + "not JSON\n" + name(3, "no1") + name(9, "no3"), "line 2: ", all},
+		"scheduled":             {name(1, "a") + name(6, "b") + name(7, "no1") + name(7, "no2") + strings.TrimSpace(name(9, "no3")), "line 3: ", all},
+		"refused for its words": {name(1, "a") + line(2, "note", `{"text":"banned"}`) + name(3, "no1"), "line 2: ", ""},
+	} {
+		_, err := eventlog.Load(strings.NewReader(tt.seed), &stepClock{next: time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC)}, build)
+		if err == nil || !strings.HasPrefix(err.Error(), tt.line) || !strings.HasSuffix(err.Error(), tt.missing) {
+			t.Errorf("%s: %v", title, err)
+		}
+		if missing := errors.Is(err, eventlog.ErrReference); missing != (tt.missing != "") || strings.Contains(err.Error(), "whole log") != missing {
+			t.Errorf("%s: %v", title, err)
+		}
+	}
+}

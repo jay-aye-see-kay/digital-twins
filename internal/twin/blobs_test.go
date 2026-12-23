@@ -1,7 +1,6 @@
 package twin
 
 import (
-	"bytes"
 	"errors"
 	"reflect"
 	"testing"
@@ -13,25 +12,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
-// pushed is a payload that names blobs, before a domain of the twin's has one
-// (card 201).
+// pushed is a payload that names blobs, which no domain has checked. The list of
+// what a log names, and a log's load, are tested in internal/server.
 type pushed []blob.Ref
 
 func (pushed) EventType() eventlog.Type { return "pushed" }
 
 func (p pushed) Blobs() []blob.Ref { return p }
-
-func TestNamedBlobs(t *testing.T) {
-	t.Parallel()
-	small, large := blob.NewRef([]byte("config")), blob.NewRef(bytes.Repeat([]byte("l"), blob.InlineMax+1))
-	later := blob.NewRef([]byte("later"))
-	got := namedBlobs([]eventlog.Event{
-		{Payload: orgdomain.UserCreated{Login: "alice"}}, {Payload: pushed{large, small}}, {Payload: pushed{small}},
-	}, []eventlog.Event{{Payload: pushed{later, large}}})
-	if want := []blob.Ref{large, small, later}; !reflect.DeepEqual(got, want) {
-		t.Errorf("%d blobs, want each once, where it is first named", len(got))
-	}
-}
 
 func TestKeeperStoresInlineBlobs(t *testing.T) {
 	t.Parallel()

@@ -17,6 +17,7 @@ import (
 // differ (a token narrowed to nothing) is omitzero instead.
 func emptyIsAbsent() []string {
 	return []string{
+		"blob.Ref.Data",
 		"orgdomain.AppInstallationChanged.Repos",
 		"orgdomain.AppInstalled.Repos",
 		"orgdomain.AppRegistered.Events",
@@ -24,6 +25,7 @@ func emptyIsAbsent() []string {
 		"orgdomain.TeamCreated.Maintainers",
 		"orgdomain.TeamCreated.Repos",
 		"orgdomain.TeamReviewAssignmentChanged.Excluded",
+		"pkgdomain.ContainerManifestPushed.Layers",
 		"prdomain.ActorList.Apps",
 		"prdomain.ActorList.Teams",
 		"prdomain.ActorList.Users",

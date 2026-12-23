@@ -105,7 +105,7 @@ func statusFor(err error) int {
 	case errors.Is(err, twin.ErrDeliveryStopped), errors.Is(err, twin.ErrWaitStopped):
 		return http.StatusServiceUnavailable // the caller has gone, or the twin is stopping
 	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, errBadRequest),
-		errors.Is(err, blob.ErrDigest), errors.Is(err, blob.ErrCut):
+		errors.Is(err, blob.ErrCut):
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock), errors.Is(err, eventlog.ErrClockFixed),
 		errors.Is(err, twin.ErrDelivering), errors.Is(err, twin.ErrWallClockDelivers), errors.Is(err, twin.ErrNeverSettles):
@@ -115,6 +115,8 @@ func statusFor(err error) int {
 		errors.Is(err, eventlog.ErrScheduled), errors.Is(err, eventlog.ErrNoClock), errors.Is(err, eventlog.ErrSequence),
 		errors.Is(err, blob.ErrMismatch):
 		return http.StatusUnprocessableEntity
+	case errors.Is(err, blob.ErrDigest):
+		return http.StatusBadRequest // likewise one in a path: a bad one in an event is ErrInvalid
 	case errors.Is(err, blob.ErrMissing):
 		return http.StatusNotFound // asked for by itself: a domain wraps what an event lacks as ErrReference
 	}

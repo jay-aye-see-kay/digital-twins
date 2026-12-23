@@ -67,6 +67,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -133,7 +134,9 @@ type Twin struct {
 	proj   *projection.Projection
 	reader *orgproj.Reader
 	pulls  *prproj.Reader
-	faults *faultproj.Reader
+	// packages reads the packages (card 201).
+	packages *pkgproj.Reader
+	faults   *faultproj.Reader
 	// consistency reads the consistency settings (card 023).
 	consistency *consistproj.Reader
 	logger      *slog.Logger
@@ -176,10 +179,11 @@ func New(cfg Config) (*Twin, error) {
 		logger = slog.New(slog.DiscardHandler)
 	}
 
-	build := domains.All
+	var blobs blob.Source = blob.InlineOnly{}
 	if cfg.Blobs != nil {
-		build = domains.With(cfg.Blobs)
+		blobs = cfg.Blobs
 	}
+	build := domains.With(blobs)
 	var (
 		l   *eventlog.Log
 		err error
@@ -193,7 +197,7 @@ func New(cfg Config) (*Twin, error) {
 		return nil, fmt.Errorf("event log: %w", err)
 	}
 
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs))
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
@@ -203,6 +207,7 @@ func New(cfg Config) (*Twin, error) {
 	}
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
+	t.packages = pkgproj.NewReader(p)
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
 	if err := t.follow(cfg.Webhooks); err != nil {
@@ -282,6 +287,9 @@ func (t *Twin) Reader() *orgproj.Reader { return t.reader }
 
 // Pulls reads the pull request projection. Only use it inside Exclusive.
 func (t *Twin) Pulls() *prproj.Reader { return t.pulls }
+
+// Packages reads the package projection. Only use it inside Exclusive.
+func (t *Twin) Packages() *pkgproj.Reader { return t.packages }
 
 // Clock is the simulated clock as API handlers read it, each read recorded in
 // the request's read trace (trace.go). Only read it inside Exclusive:

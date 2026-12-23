@@ -56,7 +56,7 @@ func (s *Store) path(d digest.Digest) string {
 
 // Stat is a blob's size, or ErrMissing.
 func (s *Store) Stat(d digest.Digest) (int64, error) {
-	if err := checkDigest(d); err != nil {
+	if err := CheckDigest(d); err != nil {
 		return 0, err
 	}
 	info, err := os.Stat(s.path(d))
@@ -68,7 +68,7 @@ func (s *Store) Stat(d digest.Digest) (int64, error) {
 
 // Open opens a blob to read, or fails with ErrMissing. The caller closes it.
 func (s *Store) Open(d digest.Digest) (*os.File, error) {
-	if err := checkDigest(d); err != nil {
+	if err := CheckDigest(d); err != nil {
 		return nil, err
 	}
 	f, err := os.Open(s.path(d))
@@ -102,7 +102,7 @@ func (s *Store) Ref(d digest.Digest) (Ref, error) {
 	return r, nil
 }
 
-// Check implements Checker.
+// Check implements Source.
 func (s *Store) Check(r Ref) error {
 	if err := r.checkForm(); err != nil || r.Inline() {
 		return err
@@ -115,6 +115,21 @@ func (s *Store) Check(r Ref) error {
 		return fmt.Errorf("%w: %s is %d bytes, not %d", ErrMismatch, r.Digest, size, r.Size)
 	}
 	return nil
+}
+
+// Bytes implements Source.
+func (s *Store) Bytes(r Ref) ([]byte, error) {
+	if r.Inline() {
+		return r.Data, nil
+	}
+	if err := CheckDigest(r.Digest); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(s.path(r.Digest))
+	if err != nil {
+		return nil, notThere(r.Digest, err)
+	}
+	return data, nil
 }
 
 // Keep stores an inline blob's bytes, if they aren't there yet. It does nothing
@@ -133,7 +148,7 @@ func (s *Store) Keep(r Ref) error {
 // store is as it was, and the error is ErrMismatch, or ErrCut if reading failed.
 // A size below 0 is one not known.
 func (s *Store) Put(d digest.Digest, size int64, r io.Reader) error {
-	if err := checkDigest(d); err != nil {
+	if err := CheckDigest(d); err != nil {
 		return err
 	}
 	u, err := s.Upload()
@@ -197,7 +212,7 @@ func (u *Upload) Digest() digest.Digest { return u.hash.Digest() }
 // digest, removes it and fails with ErrMismatch.
 func (u *Upload) Commit(d digest.Digest) error {
 	defer u.Cancel()
-	if err := checkDigest(d); err != nil {
+	if err := CheckDigest(d); err != nil {
 		return err
 	}
 	if got := u.Digest(); got != d {
