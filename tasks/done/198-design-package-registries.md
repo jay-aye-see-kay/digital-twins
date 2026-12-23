@@ -32,6 +32,25 @@ Any code. Maven, NuGet, RubyGems, the legacy Docker registry, GraphQL's package 
 
 ## Done when
 
-- [ ] `docs/packages.md` exists, linked from `AGENTS.md`'s index, every rule labelled with its source as the domain docs label theirs, with an open questions table.
-- [ ] The cards are in `tasks/backlog/` as one file, `package-cards.md`, in order.
-- [ ] `mise run check` passes (docs are formatted and linted).
+- [x] `docs/packages.md` exists, linked from `AGENTS.md`'s index, every rule labelled with its source as the domain docs label theirs, with an open questions table.
+- [x] The cards are in `tasks/backlog/` as one file, `package-cards.md`, in order.
+- [x] `mise run check` passes (docs are formatted and linted).
+
+## Outcome
+
+[Packages](../../docs/packages.md) is the design, and [21 cards](../backlog/package-cards.md) build it. No code changed; nothing is served, and nothing is captured.
+
+**Decided.** The manifest `PUT`, or npm's, is the event, and uploads are transport state. Blobs are files named by sha256, inline in their event up to 64 KiB, never deleted by the twin, and checked at load for presence and size. Each registry has a listener that is off unless given an address. A request decides under the lock and streams without it. A blob is redirected, as on GitHub, but to the same origin. The twin takes a TLS certificate and never makes one.
+
+**Libraries.** `go-digest` whole and `image-spec`'s types in the binary; go-containerregistry as the tests' client only; neither its `pkg/registry` nor `distribution/distribution` as the server. The doc has the reasons, from reading the code.
+
+**The card's premises that don't hold**
+
+- go-containerregistry isn't the builder's image maker: `image-spec`'s types are enough, and keep it out of the binary.
+- An App gets `registry_package` only. `package` is for repository and organisation hooks, which the twin doesn't have.
+- 24 operations are in, not 27: the other three are the Docker migration's, as 199 has them.
+- No `packages` operation is open to an App in GitHub's description, though GitHub's docs let `GITHUB_TOKEN` delete.
+
+**Observed**, anonymously: the challenge, `/token`, tags, a manifest, referrers and four errors from `ghcr.io`, and npm's 404. A blob's answer wasn't seen, so its redirect is believed. The command meant to look at it also asked for a push-scoped token and would have opened an upload on someone else's repository. That isn't read-only; it was blocked before it ran, and nothing was sent. Card 19 says never to.
+
+**Proposed for `AGENTS.md`**, not made: two additions to its determinism wording, [quoted in the doc](../../docs/packages.md#the-blob-store). Only its index changed here.

@@ -1,0 +1,355 @@
+# Packages
+
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. A design (card 198): nothing here is built. [The cards](../tasks/backlog/package-cards.md) build it.
+
+A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
+
+Each rule says how sure we are:
+
+- **observed**: seen on 2026-12-23 from public registries, anonymous and read-only ([what was seen](#observed)). Not a recording.
+- **documented**: a source in [brackets](#sources), read the same day. Believed until captured.
+- **(twin)**: the twin's own choice.
+
+What nothing settles is refused by name and numbered under [open questions](#open-questions), K1 onwards.
+
+```mermaid
+flowchart LR
+    docker["docker, crane"] -->|"/v2/, /token"| co["container origin"]
+    npm --> no["npm origin"]
+    rest["REST client"] --> api["API origin"]
+    co --> lock["Twin.Exclusive: who, what, append"]
+    no --> lock
+    api --> lock
+    lock --> log[(event log)] --> proj[(projection)]
+    co <-->|"bytes, streamed, no lock"| blobs[(blob store)]
+    no <-->|"bytes, streamed, no lock"| blobs
+    log -. "digest and size" .-> blobs
+```
+
+## The model
+
+| Thing | What it is | Evidence |
+| --- | --- | --- |
+| **Package** | An owner (an organisation or a user), a type (`container`, `npm`) and a name, unique together. A container's name may have slashes; npm's owner is its scope (`@acme/name`), which REST leaves out of the name | [spec]; the npm name from its examples |
+| **Version** | A container's is one **manifest**, named by its digest: an index and each platform's manifest are versions of their own. npm's is one semver version with one tarball | [spec] examples; that a platform's manifest counts is believed |
+| **Tag** | A container tag or an npm dist-tag points at one version and can move. A version it leaves stays, untagged | [oci], [npm-registry] |
+| **Linked repository** | None or one. It gives a package its `repository`, and access where it [inherits](#who-may-do-what) | [connect] |
+| **Visibility** | `private` at first; `public`, which can't be undone; `internal`, an organisation's members | [access] |
+
+Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring case.
+
+**Linking.** A container's `org.opencontainers.image.source` label [connect] and npm's `repository` field [npm] link a package as it is first published. The label is in the image's config blob, and an index has annotations instead [container]. Unlinking and linking later are done in settings, which no API has. A label that names no repository links nothing (twin); one that names another owner's, or one the publisher can't write to, is [K1](#open-questions).
+
+**What REST shows.** A `container` version's `name` is its digest and `metadata.container.tags` its tags; an `npm` version's `name` is its version and `metadata` has the type alone [spec]. Nothing shows a dist-tag, a size or a download count. `updated_at` moves with a publish or a tag (believed). `package.visibility` has only `private` and `public` in the schema: [K2](#open-questions).
+
+### Deleting and restoring
+
+- A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's: a read past them finds nothing, by the [read clock](projection.md#reads-see-only-what-is-visible).
+- `state=deleted` lists deleted versions [spec].
+- A public package or version with more than **5,000 downloads** can't be deleted [delete]. No API shows the count, and the twin doesn't count its own pulls, as a pull isn't an event: a story says so with `package_downloads_recorded` (twin).
+- Deleting the last version, or the last tagged one, is [K3](#open-questions). Deleting a platform's manifest leaves an index that can't be pulled there, as nothing documents a check.
+- A deleted version's bytes stay in the [blob store](#the-blob-store).
+
+## Who may do what
+
+A viewer's **role** on a package is `read`, `write` or `admin` [access], the highest of:
+
+| From | Role | Evidence |
+| --- | --- | --- |
+| Owning the organisation, or being the user it belongs to | admin | [permissions] |
+| Having published it first | admin | [permissions]; whether that outlives inheriting is [K4](#open-questions) |
+| A grant to the person, or to a team of theirs | the grant's. A user's package takes no teams; a private or internal organisation package only members | [access] |
+| Inheriting from the linked repository | the repository's: admin is admin | admin [delete]; that triage reads and maintain writes is believed |
+| `internal`, to an organisation's member | read | [access] |
+| `public`, to anyone | read | [permissions] |
+
+- **Inheriting** is of access, **not of visibility** [access]: a public repository's package starts private. It is on when the package is linked as it is first published, unless the organisation turned that off, and off when linked later. Turning it on overwrites the grants [access].
+- **Repository-scoped** packages, which always follow their repository, are Maven's and Gradle's [permissions], so neither registry here has them. Container and npm both have granular permissions.
+- **A new package** in a user's namespace is that user's to make. In an organisation, a member may, within the visibilities it allows [access]. Anyone else is refused (believed).
+- **A repository that is transferred** loses its link, and with it the access that was inherited [permissions]. One that is deleted does too (believed).
+
+**The credential narrows the role.** A classic token needs `read:packages` to pull, `write:packages` to publish or restore, and `read:packages` with `delete:packages` to delete [permissions], [spec]. `write:packages` includes `read:packages`, as in the twin's [scope table](server.md#token-scopes).
+
+| Credential | What it may do | Evidence |
+| --- | --- | --- |
+| None | Pull a public container. Not npm, whose installs need a token even when public | [permissions], [npm] |
+| Classic token | Role and scopes, over the registries and REST | documented |
+| Installation token | **Registries:** by its `packages` permission, a package linked to a repository it [reaches](server.md#apps). An unlinked package and a new one are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
+| Fine-grained token | Nothing: "only supports … (classic)" [permissions]. The twin has [none yet](../tasks/backlog/fine-grained-tokens.md) | documented |
+
+What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below.
+
+**REST** has 24 operations in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. Every one needs a token. A page past 10,000 results is a 400 [spec].
+
+## Events
+
+Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
+
+| Event | Payload | Caused by |
+| --- | --- | --- |
+| `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}` | `PUT /v2/…/manifests/…` |
+| `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
+| `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, `version` | the dist-tags endpoints |
+| `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`, `version` | REST |
+| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package, and what changed | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
+| `org_package_settings_changed` | visibilities members may publish; whether new packages inherit | an organisation's settings, likewise |
+| `package_downloads_recorded` | `package`, `version`, `downloads` | the harness |
+
+- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load.
+- **The projection derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick. That is still a function of the log, as the digest fixes the bytes.
+- **Publishing the same manifest again** under a tag that has it is recorded, as GitHub is asked again; it makes no version. Whether it moves `updated_at` is [K6](#open-questions).
+- **Uploads, mounts and registry tokens are transport state**, in memory and gone with the process. So a layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository until the twin stops, as a client expects between its uploads and its `PUT`.
+
+## The blob store
+
+The first state outside the log. The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
+
+**In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy costs nothing, and two twins can share a directory.
+
+| Rule |  |
+| --- | --- |
+| **Where** | `-blob-dir` (`GITHUB_TWIN_BLOB_DIR`): by default a temporary directory removed on exit, as [`-git-dir`](server.md#running-it) |
+| **Inline** | A blob of **64 KiB or less is in its event**, as base64 `data`, and a larger one never is (twin). The twin does it as it appends, so a world of small packages stays one file, whoever pushed them. 64 KiB holds the configs, manifests and tarballs a test makes, at under 90 KB a line |
+| **Missing at load** | Fails, on the line, with every missing digest of the log listed. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422) |
+| **Streaming** | In and out through a fixed buffer, hashed on the way in, with the twin **unlocked** |
+| **Deleting** | Nothing in the twin deletes a blob. A replay needs a deleted version's, a restore too. The directory is the harness's to remove |
+| **Abandoned uploads** | In `<dir>/uploads/<process>/`: removed by a cancel and on exit. A crash leaves them, and no twin reads them |
+| **Access** | Never by digest alone: a blob is served through a package that names it, to a viewer who can read that |
+
+**Moving a world.** `GET /_twin/events` stays the save. What isn't inline moves beside it: `GET /_twin/blobs` lists each digest the log names, with its size and whether it is inline, and `GET` and `PUT /_twin/blobs/{digest}` stream one. Or copy the directory. A blob is put before the log that names it is loaded, so a twin started with `-seed-file` needs `-blob-dir`.
+
+**What replay becomes.** The log names each byte by its digest, so a run is fixed by the seed and log as before, but needs the blobs to be there. Proposed for `AGENTS.md`, not made here:
+
+- Determinism: "Any run replays exactly from its seed and event log" gains ", and the blobs they name by digest", with a link to this section.
+- Vocabulary, seed and replay: "Any run reproduces exactly from seed + event log" gains " (+ the blobs it names)".
+
+### Rejected
+
+| Alternative | Why not |
+| --- | --- |
+| Every blob in the log | A 10 GB layer is a 13 GB line, held in memory by every load, save and rehearsal |
+| Every blob outside | Every small seed becomes a file and a directory, and the base world stops being one file |
+| Blobs in SQLite | `database/sql` reads a value whole, SQLite's limit is about 2 GB, and the projection is rebuilt from the log |
+| A large blob told by a recipe (a seed and a length) | Fixtures only: a real push has bytes. A test can make them and `PUT` them |
+
+## Origins
+
+Each registry is an origin of its own: a listener and a mux in the one binary, sharing the twin and its lock.
+
+| Flag | Environment | Default |
+| --- | --- | --- |
+| `-container-addr`, `-npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served, and the startup log says so. A second twin on a machine then never fails on a port it didn't ask for |
+| `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached, as [`-api-url`](server.md#running-it). What a client follows is rooted there: the token realm, `Location`, tarball URLs |
+| `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `…_KEY` | none: plain HTTP. One PEM pair for both registries |
+
+Bodies that name the registry without asking a client to follow it (a webhook's `package_url`) keep GitHub's names, as [`clone_url`](git.md#decisions) does. Neither origin has the API's rate-limit headers or version header (observed).
+
+**No lock over the network.** The API's wrapper buffers a whole response under the lock, which 10 GB can't be. A registry request takes the lock to find the caller, check access and choose an answer, lets go, and then streams. An upload takes it again at its end. An open file outlives a delete, so a pull that has begun finishes.
+
+### Reaching it
+
+| Client | What it needs |
+| --- | --- |
+| `docker`, `crane` on the twin's machine | Nothing: both use plain HTTP for `127.0.0.0/8` ([docker], [ggcr]). `docker pull 127.0.0.1:8082/acme/web` |
+| `docker` in a container beside the twin, using the host's daemon | Nothing: **the daemon pulls, not the container**. Publish the twin's port on the host's loopback and use the same name. On Docker Desktop the daemon is in a VM, so this is the way for the machine itself too: a twin outside a container isn't on that loopback (believed; the client card checks it) |
+| A client in a container that pulls by itself (`crane`, a build tool, a daemon of its own) | Sharing the twin's network namespace (`network_mode: service:twin`) needs nothing. Otherwise the twin's TLS and its CA trusted, or that client's own plain HTTP switch (`insecure-registries` for a Docker daemon) |
+| Anything that says `ghcr.io/acme/web`, unmodified | The name resolved to the twin, and TLS with a certificate for it. Or, git's [`insteadOf`](git.md#pointing-a-consumer-at-it) for images: containerd's `hosts.toml` [containerd] |
+| `npm` | A registry URL, plain HTTP anywhere: `@acme:registry=http://twin:8083/` |
+
+**The twin takes a certificate and never makes one (twin).** A test makes its CA with `openssl` or `mkcert`, which it has to install in the client anyway. One made by the twin would need a real clock for its dates and another source of keys, to save one command.
+
+### Where blobs come from
+
+GitHub answers a blob with a redirect to a signed URL on another host: its docs have runners allow `*.githubusercontent.com` beside `ghcr.io` [runners]. The redirect itself is believed, and its status is [K7](#open-questions).
+
+**The twin redirects too, to its own origin (twin)**: a `307` to `/_blobs/<digest>?ticket=…`, which needs no credential, as GitHub's doesn't. A client that can't follow a redirect, or loses its `Range` on the way, then fails here first. The ticket is an HMAC of the digest under a key from the seeded source, so nothing is stored; it doesn't expire. It can't show one thing: that a client drops its token when the host changes.
+
+## The container registry
+
+### Signing in
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant R as container origin
+    C->>R: GET /v2/acme/web/manifests/1
+    R-->>C: 401, WWW-Authenticate: Bearer realm=".../token",service="ghcr.io",scope="repository:acme/web:pull"
+    C->>R: GET /token?service=ghcr.io&scope=… (Basic: any name, the GitHub token)
+    R-->>C: 200 {"token": "…"}
+    C->>R: the same request, Bearer
+    R-->>C: 200
+```
+
+| Request | Answer | Evidence |
+| --- | --- | --- |
+| No credential, `/v2/` or any repository, public too | 401 `UNAUTHORIZED` `authentication required`, and the challenge above. `/v2/` itself challenges for `repository:user/image:pull` | observed |
+| `/token` with no credential, for a public package | 200 `{"token"}`: no `expires_in`, no `issued_at` | observed |
+| `/token` with no credential, for one that doesn't exist | 403 `DENIED` `requested access to the resource is denied` | observed; a private one the same, believed |
+| `/token` with a token that can read | 200; `push` as well with write | documented by [token-spec] |
+| `/token` with a bad credential, or for more than the caller may do | 403 `DENIED`, the words above. GitHub's own are [K8](#open-questions) | believed |
+| `/token` with a credential and no scope (`docker login`), then `/v2/` | 200 and 200 | [token-spec] |
+| `POST /token` (OAuth2) | 405: clients then use `GET` | believed ([K8](#open-questions)) |
+| A bearer nobody issued | 403, `text/plain`, `DENIED` `invalid token` | observed |
+| A bearer for another repository, or for less than it does | 403 `DENIED`, the usual words | believed |
+
+- `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
+- **A registry token is opaque and in memory (twin)**: made under the lock from the seeded source, it stands for its credential and scopes. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. How long GitHub's lasts is [K9](#open-questions); the twin's doesn't end by itself.
+
+### Protocol
+
+Paths are [oci]'s. Answers follow it but where ghcr was observed to differ.
+
+| Operation |  |  |
+| --- | --- | --- |
+| `GET`, `HEAD` a manifest by tag or digest | in | `Docker-Content-Digest`, a strong `ETag` of the digest, `Docker-Distribution-Api-Version` (observed). The bytes as pushed. What an `Accept` that lacks its type gets is [K10](#open-questions) |
+| `GET`, `HEAD` a blob, with `Range` | in | [redirected](#where-blobs-come-from) |
+| `GET …/tags/list`, with `n` and `last` | in | `Link: </v2/…?last=…&n=…>; rel="next"`, relative (observed). In byte order [oci] |
+| `POST …/blobs/uploads/`, then `PATCH`es and `PUT`, or one `PUT` | in | Chunks in order, else 416. `GET` for the offset, `DELETE` to cancel |
+| `POST …/uploads/?digest=` with the bytes | later | 202, as [oci] asks of a registry without it: clients go on with a `PUT` |
+| `POST …/uploads/?mount=&from=` | in | 201 if the caller can read `from` and it has the blob, else 202 |
+| `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. A blob or manifest it names that isn't there is `MANIFEST_BLOB_UNKNOWN`, which [oci] allows; the event couldn't name it. With `?tag=`: refused by name |
+| `subject`, `GET …/referrers/{digest}` | as ghcr | 404 `MANIFEST_UNKNOWN` for a manifest that exists (observed), and no `OCI-Subject`: clients fall back to a `sha256-…` tag, which is a tag like any other |
+| `DELETE` a tag, a manifest or a blob | refused | 405 `UNSUPPORTED` `The operation is unsupported.` (believed, [community]): deleting is REST's |
+| `GET /v2/_catalog` | refused by name | not in [oci] ([K11](#open-questions)) |
+| Digests but `sha256`, schema 1 manifests, foreign layers | refused by name |  |
+
+- **Errors** are `{"errors":[{"code","message"}]}`, with no `detail` (observed). The four seen have `distribution/distribution`'s words, all but `invalid token`, so what wasn't seen takes that project's text for its code: `BLOB_UNKNOWN` `blob unknown to registry`, `DIGEST_INVALID` `provided digest did not match uploaded content`, and so on (believed).
+- **What the twin declines** is a 501 in the same shape, with the code `UNSUPPORTED` and a message that says it is the twin.
+- **Limits**: a layer over 10 GB and an upload over 10 minutes fail on GitHub [container], in words nobody documents: over 10 GB is refused by name, and the minutes aren't timed ([K12](#open-questions)).
+
+## The npm registry
+
+A bearer token on each request (`_authToken`), no exchange. `npm login --auth-type=legacy` is documented [npm] and [later](#later).
+
+| Operation |  |  |
+| --- | --- | --- |
+| `GET /@acme%2fweb`, full and abbreviated (`application/vnd.npm.install-v1+json`) | in | The packument, from [npm-registry]'s description. That GitHub serves the abbreviated form is [K13](#open-questions) |
+| `GET` a tarball | in | At `/download/@acme/web/<version>/<sha>` (believed, with no source read: [K13](#open-questions)), which the packument names, redirected as a blob is |
+| `PUT /@acme%2fweb` | in | One version and its tarball, as base64 in the JSON [npm-cli]. Read as a stream: the tarball goes to the store as it is decoded, never held. Its `integrity` and `shasum` are checked |
+| Publishing a version that exists | in | 409, whose words are [K14](#open-questions) |
+| `GET`, `PUT`, `DELETE /-/package/…/dist-tags[/tag]` | in | [npm-cli] |
+| `GET /-/ping` | in | 200, empty (observed) |
+| `GET /-/whoami`, `GET /-/package/…/visibility` | later |  |
+| `npm unpublish`, `npm deprecate` (a `PUT` or `DELETE` with `-rev`) | refused by name | [K15](#open-questions): REST deletes |
+| `GET /-/v1/search`, audit, provenance, staged publishes, `POST` | refused by name |  |
+| A name with no scope, or with capitals; a tarball of 256 MB or more | refused | documented [npm]; the words are [K14](#open-questions) |
+
+- **Reads need a token, public packages too** [npm]. A name that doesn't exist, asked for without one, is a 404 `{"error":"npm package \"nothing-here\" does not exist under owner \"github\""}`, as `text/plain` (observed). One that can't be read answers the same, with or without a token (believed).
+- **A public package asked for without a token** is refused by name until it is [probed](#evidence): npm's own source says GitHub always answers 404 [npm-cli], people report 401s ([K16](#open-questions)).
+
+## Webhooks
+
+GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. The twin's hooks are Apps', so it sends `registry_package`, and `package` comes with the [other hooks](../tasks/backlog/webhooks.md).
+
+A version's first publish is `published`. What `updated` means (a moved tag, an edited description) isn't said: such a cause is `withheld` ([K17](#open-questions)). A package with no linked repository has no `repository`, which the schema allows; which installations hear of it is K17 too.
+
+## Faults and the clock
+
+A [fault rule](faults.md) gains `registry` (`container` or `npm`) beside `method` and `path`. Without it a rule still matches only the API, and with it only that registry.
+
+| Effect | What happens | Evidence |
+| --- | --- | --- |
+| `too_many_requests` (`retry_after`) | 429 `TOOMANYREQUESTS` and `Retry-After` | code [oci]; GitHub's words [K18](#open-questions) |
+| `bad_gateway`, `service_unavailable` | 502, 503 | believed |
+| `cut_off` (`bytes`) | The answer's headers, that many bytes, then the connection closes. On an upload, that many are read | the harness's |
+
+`/v2/**` and `/_blobs/**` are matched as any path, so a rule can fail the third layer of a pull. Everything is counted under the lock, before the caller is known, as for the API.
+
+**The clock** decides what a credential may do now, the restore window and every timestamp. It doesn't end an upload, a ticket or a registry token.
+
+## Libraries
+
+Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are on this module's code, so a dependency that reads a wall clock isn't caught by it, only by reading.
+
+| Library | Use | Why |
+| --- | --- | --- |
+| `opencontainers/go-digest` v1.0.0 | **Whole** | Parses and checks digests, and hashes a stream. No dependencies, no clock, no random source |
+| `opencontainers/image-spec` v1.1.1 | **Parts**: `specs-go/v1` | The manifest, index, config and descriptor types, media types and annotation keys. Its one dependency is go-digest. Docker's media types are constants of the twin's own |
+| `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule keeps it out of the binary |
+| its `pkg/registry` | **Not at all** | It is a test double. Uploads are a `map[string][]byte`, held whole in memory; upload names come from the global `math/rand`; manifests and tags are in a map with no interface to replace; it has no auth, and its errors are its own words from an unexported type. Only blobs can be plugged in, and its disk store hashes the whole file for each `HEAD` |
+| `distribution/distribution` v3.1.5 | **Not at all**, but its [error words](#protocol) | It streams, and speaks nearly as ghcr does. But its handlers build 36 modules, itself included, into the binary (Redis's, Prometheus's and OpenTelemetry's among them); it keeps tags, manifests and uploads as files through a storage driver, so every push would be state beside the log, to be turned back into events; it dates and names uploads from the wall clock and random UUIDs; and `NewApp` takes a configuration and panics on it. What would be left to use is its routing |
+
+So the server is the twin's own, over `net/http`: about ten routes, on types and digests it doesn't write itself. The hard parts (streaming, access, the log) are those no library has.
+
+**The story builder makes images with `image-spec`'s types** and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module. Layers are uncompressed tars with fixed dates, as Go's gzip output may change between versions and a digest with it. An npm tarball has to be gzip, so it is one with stored blocks.
+
+`w.Repo("acme/api").Package("web").By("alice").Image("1.0", files…)`, `.Index(…)`, `.Public()`, `.Grant("dana", "read")`, and `w.NPM("@acme/web").Publish("1.0.0", files…)`: each is one event, and the same files always have the same digests.
+
+npm has no Go library worth using. Its server is four JSON shapes.
+
+## Evidence
+
+- **Offline**: go-containerregistry's client in every run; `docker` and `npm` themselves as oracles, skipped where missing. A size test streams 1 GB with the memory in use bounded, and 10 GB on request.
+- **Public probes** need no credential and no state: a script of anonymous `GET`s and `HEAD`s of a public image and npm package, for K7, K9, K10, K11, K13 and K16.
+- **Private captures** wait for Jack: tokens with `read:`, `write:` and `delete:packages`, and an App with `packages`. Every other question.
+
+### Observed
+
+2026-12-23, `curl` with no credential, against `ghcr.io/homebrew/core/hello` and `npm.pkg.github.com`. The answers are quoted where a rule uses them. Also:
+
+- Every answer has `Server: github.com`, `X-GitHub-Request-Id` and `X-GitHub-Edge-Region`. ghcr's have `Docker-Distribution-Api-Version: registry/2.0` and `Strict-Transport-Security` too, but not a repository's 401, nor the bad bearer's 403.
+- The anonymous token was base64 of `v1:homebrew/core/hello:` and a number.
+- A tag that doesn't exist: 404 `MANIFEST_UNKNOWN` `manifest unknown`.
+- A path with no digest after `blobs/`: 404 `404 page not found`, as `text/plain`.
+- `GET` a platform's OCI manifest with `Accept: */*` didn't return a manifest; its body wasn't looked at (K10).
+- **Not seen**: a blob's answer, so its redirect.
+
+## Open questions
+
+|  | Question | Until then |
+| --- | --- | --- |
+| K1 | A source label or `repository` field that names another owner's repository, or one the publisher can't write to | refused by name |
+| K2 | What REST's `visibility` says of an `internal` package | refused by name |
+| K3 | Deleting the only version, or the last tagged one: allowed or not, and in what words. [delete] says only that a package with no versions "will no longer show" | refused by name |
+| K4 | Does the first publisher keep admin when the package inherits? | yes |
+| K5 | An installation's token on a package linked to nothing, and publishing a new one; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name |
+| K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
+| K7 | A blob's redirect: the status, whether `HEAD` redirects, how long its URL lasts | 307, `HEAD` answers itself, no end |
+| K8 | `/token`'s words for a bad credential, a missing scope and a role too low; its answer to a `POST` | `DENIED`, the usual words; 405 |
+| K9 | How long a registry token lasts, and what an expired one gets | as long as its credential |
+| K10 | A manifest whose type isn't in `Accept`, and `*/*` | `*/*` gets the manifest; an `Accept` that names others is refused by name |
+| K11 | `/v2/_catalog` | refused by name |
+| K12 | A layer too large, an upload too slow | refused by name; not timed |
+| K13 | npm's abbreviated packument, `_rev`, ETags, a tarball's path, and what GitHub adds to a version | the full one, but for a client that names the short type alone: refused by name. The path is as above |
+| K14 | npm's words for an existing version, a bad name, a tarball too large and no permission | the status [npm-registry] or HTTP gives, with a message that is the twin's |
+| K15 | `npm unpublish` and `npm deprecate` | refused by name |
+| K16 | A public npm package asked for with no token, and a bad token | refused by name |
+| K17 | What sends `updated`; who hears of a package linked to nothing; `package_version`'s undocumented members | `withheld` |
+| K18 | A registry's 429, 502 and 503 | [distribution]'s words; an empty body |
+| K19 | What REST answers when a restore's name is taken, 30 days have passed, or 5,000 downloads forbid a delete | refused by name |
+| K20 | A user's package: may an outside collaborator of an organisation publish there? | refused, `DENIED` |
+
+## Later
+
+| What | Why |
+| --- | --- |
+| Maven, Gradle | Repository-scoped, so another permission model |
+| NuGet, RubyGems | Protocols of their own (an XML and JSON feed, Ruby's marshalled indexes), on the same model |
+| `docker.pkg.github.com` | Replaced by the container registry, with its three `docker/conflicts` operations |
+| GraphQL's package objects | Its `PackageType` has every real type deprecated, and "You cannot use the GitHub Packages GraphQL API with registries that support granular permissions" [intro] |
+| Actions' `GITHUB_TOKEN` | Needs a workflow run to belong to, and the package's list of repositories whose workflows may use it |
+| `npm login`, `whoami` | A token in `.npmrc` is the usual way in, and what CI does |
+
+## Sources
+
+All read 2026-12-23. The names in brackets above are links to them. [spec] is the pinned REST descriptions, which are alike in both versions for these operations. [community] is what users report, not GitHub, and the weakest source here.
+
+[permissions]: https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages
+[access]: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
+[connect]: https://docs.github.com/en/packages/learn-github-packages/connecting-a-repository-to-a-package
+[delete]: https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package
+[intro]: https://docs.github.com/en/packages/learn-github-packages/introduction-to-github-packages
+[container]: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+[npm]: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry
+[webhooks]: https://docs.github.com/en/webhooks/webhook-events-and-payloads
+[runners]: https://docs.github.com/en/actions/reference/runners/self-hosted-runners
+[spec]: ../specs/github/pins.env
+[oci]: https://github.com/opencontainers/distribution-spec/blob/main/spec.md
+[token-spec]: https://github.com/distribution/distribution/blob/main/docs/content/spec/auth/token.md
+[distribution]: https://github.com/distribution/distribution/blob/v3.1.5/registry/api/errcode/register.go
+[ggcr]: https://github.com/google/go-containerregistry/blob/v0.22.1/pkg/name/registry.go
+[docker]: https://docs.docker.com/reference/cli/dockerd/
+[containerd]: https://github.com/containerd/containerd/blob/main/docs/hosts.md
+[npm-registry]: https://github.com/npm/registry/blob/main/docs/responses/package-metadata.md
+[npm-cli]: https://github.com/npm/cli/tree/latest/workspaces/libnpmpublish/lib
+[community]: https://github.com/orgs/community/discussions/26267
