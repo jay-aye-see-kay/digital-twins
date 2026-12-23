@@ -31,13 +31,14 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | --- | --- |
 | `path` | A pattern of the request's path, query string ignored. A segment `*` or `{name}` matches one segment, a final `**` any number (none included); other segments match their own text, ignoring case. A trailing slash is ignored. `/graphql` matches every GraphQL call |
 | `method` | An upper-case HTTP method, or left out for any |
+| `registry` | `container` or `npm`: requests to that [package registry](#registries) instead of the API, by `path`, with effects of their own |
 | `webhook` | Webhook deliveries instead of calls, with effects of their own: [webhooks](webhooks.md#faults-and-disorder) |
 | `operation` | A GraphQL operation name instead of `path`: the request's `operationName`, or the name of the document's only operation. Exact (GraphQL names are case-sensitive). Anonymous operations and documents that don't parse have no name |
 | `after` | Matching calls to let through first (default 0) |
 | `times` | Matching calls to fault after those; left out, every one after |
 | `effect` | `primary_rate_limit`, `secondary_rate_limit`, `content_creation_limit`, `repository_creation_limit` (GraphQL only), `timeout`, `bad_gateway` or `service_unavailable` |
 | `status` | The effect's other allowed status: 429 for a rate limit (default 403), 504 for a timeout (default 502) |
-| `retry_after` | A secondary limit's `Retry-After`, in seconds (default 60) |
+| `retry_after` | A secondary limit's `Retry-After`, or a registry's `too_many_requests`', in seconds (default 60) |
 | `reset_after` | How many seconds after the clock's now a primary limit's `X-RateLimit-Reset` is (default 3600) |
 | `at` | Optional: when the rule starts. A time after the clock's now schedules it, like any event |
 
@@ -76,6 +77,31 @@ Each shape names its source: **captured** is in `captures/`, **believed** is fro
 
 `X-RateLimit-Reset` is the clock's now plus `reset_after`, so it is simulated time like everything else.
 
+## Registries
+
+A rule with `registry` matches the requests to that [registry's origin](packages.md#origins), by `path` and `method`, and none of the API's. A rule without it matches only the API's. Neither counts the other's requests, though the path is the same or `/**`. Windows, clearing and scheduling are the same.
+
+```sh
+curl localhost:8080/_twin/faults -d '{
+  "registry": "container", "method": "GET", "path": "/_blobs/*",
+  "after": 2, "times": 1, "effect": "cut_off", "bytes": 1000
+}'
+```
+
+The third blob downloaded stops after 1,000 bytes, and the next try is whole.
+
+| Effect | What the client gets | Evidence |
+| --- | --- | --- |
+| `too_many_requests` | 429 with `Retry-After`. A container registry's body is `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}`, npm's `{"error":"too many requests"}` as `text/plain` | Believed ([K18](packages.md#open-questions)): the code is the OCI spec's and the words distribution's. That GitHub sends `Retry-After` isn't known |
+| `bad_gateway`, `service_unavailable` | 502 or 503, with no body | Believed (K18) |
+| `cut_off` (`bytes`, required) | Of an answer: its headers, with the full `Content-Length` if it has one, and that many bytes of its body. Of a request that has a body, an upload: the twin reads that many bytes, and there is no answer. Then the connection closes; over HTTP/2, the stream | The harness's own |
+
+- All of them have the registry's constant headers.
+- **A body no longer than `bytes` isn't cut**, though the rule has fired. So a rule that is to cut a layer names `/_blobs/<digest>` or `/_blobs/*`, where the [redirect](packages.md#where-blobs-come-from) leads: the `GET` of `/v2/<name>/blobs/<digest>` answers with that redirect, which has no body.
+- **An upload cut off is kept.** A client can ask its offset and go on, or begin another. A request the twin refuses before reading its body gets that refusal.
+- **`path` is matched decoded**, so npm's `/@acme%2fweb` is two segments, `/@acme/web`. A name with slashes is written out, as `**` is only ever last.
+- The rule is matched holding the twin and before the caller is known, as for the API. What it does then, it does without holding the twin.
+
 ## Rules are events
 
 **Decision:** a rule is an event (`fault_scripted`, `faults_cleared`) in its own domain, `internal/eventlog/faultdomain`, through the one append function, and projected into a `fault_rules` table (`internal/projection/faultproj`).
@@ -99,5 +125,5 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 - GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/backlog/graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
-- Git clone faults ([git-clone-serving](../tasks/backlog/git-clone-faults.md)), connections cut off mid-body, and real waits.
+- Git clone faults ([git-clone-serving](../tasks/backlog/git-clone-faults.md)), the API's connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.

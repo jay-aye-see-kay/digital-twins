@@ -1,7 +1,7 @@
-// Package faultdomain is the event-log domain of scripted faults (cards 021
-// and 190): the harness's rules for when the twin answers a request with one of
-// GitHub's failures instead of the real answer, and for when a webhook delivery
-// goes wrong. Its events are the twin's own, not GitHub's, so only the harness
+// Package faultdomain is the event-log domain of scripted faults: the harness's
+// rules for when the twin answers a request, the API's or a package registry's,
+// with one of GitHub's failures instead of the real answer, and for when a
+// webhook delivery goes wrong. Its events are the twin's own, not GitHub's, so only the harness
 // ("twin") causes them.
 //
 // A rule is an event so that it goes through the one append function: a seed
@@ -61,6 +61,25 @@ const (
 	ServiceUnavailable Effect = "service_unavailable"
 )
 
+// Effects on a registry's request alone. BadGateway and ServiceUnavailable are a
+// registry's too.
+const (
+	// TooManyRequests is a registry's rate limit: 429 with Retry-After.
+	TooManyRequests Effect = "too_many_requests"
+	// CutOff closes the connection after Rule.Bytes of the request's body, or
+	// of the answer's.
+	CutOff Effect = "cut_off"
+)
+
+// Registry is which package registry a request is to. The API is "".
+type Registry string
+
+// The registries, each an origin of its own.
+const (
+	RegistryContainer Registry = "container"
+	RegistryNPM       Registry = "npm"
+)
+
 // Effects on a webhook delivery: a webhook rule's, and no other's. They are the
 // harness's own (docs/webhooks.md#faults-and-disorder).
 const (
@@ -84,6 +103,10 @@ func apiEffects() []Effect {
 	return []Effect{PrimaryRateLimit, SecondaryRateLimit, ContentCreationLimit, RepositoryCreationLimit, Timeout, BadGateway, ServiceUnavailable}
 }
 
+func registryEffects() []Effect {
+	return []Effect{TooManyRequests, BadGateway, ServiceUnavailable, CutOff}
+}
+
 func webhookEffects() []Effect {
 	return []Effect{Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed}
 }
@@ -93,13 +116,15 @@ func webhookEffects() []Effect {
 const MaxDeliveryDelay = 7 * 24 * 60 * 60
 
 // statuses lists the effect's allowed statuses, the default first, or nil
-// for an unknown effect or a webhook's.
+// for an unknown effect, a webhook's, or CutOff, whose answer keeps its own.
 func (e Effect) statuses() []int {
 	switch e {
 	case PrimaryRateLimit, SecondaryRateLimit:
 		return []int{http.StatusForbidden, http.StatusTooManyRequests}
 	case ContentCreationLimit:
 		return []int{http.StatusForbidden}
+	case TooManyRequests:
+		return []int{http.StatusTooManyRequests}
 	case RepositoryCreationLimit:
 		return []int{http.StatusOK}
 	case Timeout:
@@ -108,14 +133,15 @@ func (e Effect) statuses() []int {
 		return []int{http.StatusBadGateway}
 	case ServiceUnavailable:
 		return []int{http.StatusServiceUnavailable}
-	case Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed:
+	case CutOff, Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed:
 	}
 	return nil
 }
 
 // Defaults for the rate-limit headers.
 const (
-	// DefaultRetryAfter is a secondary limit's Retry-After, in seconds.
+	// DefaultRetryAfter is a secondary limit's Retry-After, and a registry's, in
+	// seconds.
 	// believed: GitHub's docs say to wait at least a minute when it is absent.
 	DefaultRetryAfter = 60
 	// DefaultResetAfter is how far X-RateLimit-Reset is ahead of now, in
@@ -133,7 +159,13 @@ const (
 // unset). So the nth call is {after: n-1, times: 1}, the next N calls
 // {times: N}, and every call from the kth on {after: k-1}. Deliveries are
 // counted the same, as they are derived.
+//
+// With a Registry it matches that registry's requests, by Path, and none of the
+// API's; without, only the API's.
 type Rule struct {
+	// Registry is the package registry whose requests it matches, or empty for
+	// the API's.
+	Registry Registry `json:"registry,omitempty"`
 	// Method is an HTTP method, or empty for any.
 	Method string `json:"method,omitempty"`
 	// Path is a pattern of the request's path, without the query string:
@@ -153,7 +185,7 @@ type Rule struct {
 	// (403 or 429 for a rate limit on REST, 504 for a timeout). It is
 	// REST's: a GraphQL primary limit for a token is a 200.
 	Status int `json:"status,omitempty"`
-	// RetryAfter is a secondary limit's Retry-After, in seconds
+	// RetryAfter is a secondary limit's or a registry's Retry-After, in seconds
 	// (DefaultRetryAfter if unset).
 	RetryAfter *int `json:"retry_after,omitempty"`
 	// ResetAfter is how many seconds after now a primary limit's
@@ -161,6 +193,8 @@ type Rule struct {
 	ResetAfter *int `json:"reset_after,omitempty"`
 	// Seconds is how much later a delayed delivery is due.
 	Seconds int `json:"seconds,omitempty"`
+	// Bytes is how much of a body passes before a CutOff, which needs it.
+	Bytes *int64 `json:"bytes,omitempty"`
 }
 
 // WebhookMatch is which webhook deliveries a rule matches: every one, but for
@@ -243,10 +277,17 @@ func (r Rule) Validate() error {
 		}
 	}
 	effects, of := apiEffects(), "an API call"
-	if r.Webhook != nil {
+	switch {
+	case r.Webhook != nil:
 		effects, of = webhookEffects(), "a webhook delivery"
+	case r.Registry != "":
+		effects, of = registryEffects(), "a registry's request"
 	}
 	switch {
+	case r.Registry != "" && r.Registry != RegistryContainer && r.Registry != RegistryNPM:
+		return bad("registry %q is not one of %s and %s", r.Registry, RegistryContainer, RegistryNPM)
+	case r.Registry != "" && (r.Path == "" || given != 1):
+		return bad("a registry's requests are matched by path alone")
 	case given != 1:
 		return bad("give exactly one of path, operation and webhook")
 	case !slices.Contains(effects, r.Effect):
@@ -259,6 +300,10 @@ func (r Rule) Validate() error {
 		return bad("a delay needs seconds, from 1 to %d", MaxDeliveryDelay)
 	case r.Effect != Delay && r.Seconds != 0:
 		return bad("seconds is a delay's")
+	case r.Effect == CutOff && (r.Bytes == nil || *r.Bytes < 0):
+		return bad("a cut_off needs bytes, 0 or more")
+	case r.Effect != CutOff && r.Bytes != nil:
+		return bad("bytes is a cut_off's")
 	case r.Webhook != nil:
 		return r.validateWebhook(bad)
 	}
@@ -296,8 +341,8 @@ func (r Rule) validateCall(bad func(format string, args ...any) error) error {
 		return bad("path %q is matched without its query string", r.Path)
 	case r.Status != 0 && !slices.Contains(statuses, r.Status):
 		return bad("%s answers %v, not %d", r.Effect, statuses, r.Status)
-	case r.RetryAfter != nil && (r.Effect != SecondaryRateLimit || *r.RetryAfter < 0):
-		return bad("retry_after is a secondary_rate_limit's, 0 or more seconds")
+	case r.RetryAfter != nil && (r.Effect != SecondaryRateLimit && r.Effect != TooManyRequests || *r.RetryAfter < 0):
+		return bad("retry_after is a secondary_rate_limit's or a too_many_requests's, 0 or more seconds")
 	case r.ResetAfter != nil && (r.Effect != PrimaryRateLimit || *r.ResetAfter < 0):
 		return bad("reset_after is a primary_rate_limit's, 0 or more seconds")
 	}
@@ -326,6 +371,14 @@ func (r Rule) RetryAfterOr() int {
 	return DefaultRetryAfter
 }
 
+// BytesOr is how much passes before a cut_off, or 0.
+func (r Rule) BytesOr() int64 {
+	if r.Bytes != nil {
+		return *r.Bytes
+	}
+	return 0
+}
+
 // ResetAfterOr is the rule's reset delay in seconds, or the default.
 func (r Rule) ResetAfterOr() int {
 	if r.ResetAfter != nil {
@@ -336,8 +389,10 @@ func (r Rule) ResetAfterOr() int {
 
 // Request is what a rule matches a call by.
 type Request struct {
-	Method string
-	Path   string
+	// Registry is the one it was made to, or empty for the API.
+	Registry Registry
+	Method   string
+	Path     string
 	// Operation is the GraphQL operation's name, or empty (REST, an
 	// anonymous operation, or a query that doesn't parse).
 	Operation string
@@ -348,7 +403,7 @@ const GraphQLPath = "/graphql"
 
 // Matches reports whether the rule matches the call.
 func (r Rule) Matches(q Request) bool {
-	if r.Webhook != nil {
+	if r.Webhook != nil || r.Registry != q.Registry {
 		return false
 	}
 	if r.Method != "" && r.Method != q.Method {

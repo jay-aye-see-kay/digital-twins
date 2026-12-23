@@ -213,7 +213,7 @@ In code, a handler calls `Origin.Run(w, r, decide)`:
 | `Decide(r) (Answer, error)` | yes | Read and write the twin, open a blob. It has no `ResponseWriter`, and reading the body is an error, so it can't wait for the client. An error is the twin's own, a 500: a refusal is an `Answer` |
 | `Answer(w, r)` | no | Read the body and write the response, for as long as the client takes, and call `Run` again: an upload's end |
 
-`registry.Blob(store, digest, header)`, called in a `Decide`, opens a blob and is the `Answer` that streams it, `Range` included. A small body that the decision needs, such as a manifest, is read before `Run`. `Origin.URL(r)` is the root of what a client follows. `Origin.Front` meets each request first: it takes the lock to count it, which is where a [fault rule](#faults-and-the-clock) will be matched, and a broken twin's 500 comes from there.
+`registry.Blob(store, digest, header)`, called in a `Decide`, opens a blob and is the `Answer` that streams it, `Range` included. A small body that the decision needs, such as a manifest, is read before `Run`. `Origin.URL(r)` is the root of what a client follows. `Origin.Front` meets each request first: it takes the lock to count it, which is where a [fault rule](#faults-and-the-clock) is matched, and a broken twin's 500 comes from there.
 
 **Stopping** cuts a registry's transfers at once: they can take minutes, so any grace would only delay the stop. A client sees a body short of its length, and what was uploaded is removed. The twin is closed when the last handler has returned.
 
@@ -398,15 +398,9 @@ A version's first publish is `published`. What `updated` means (a moved tag, an 
 
 ## Faults and the clock
 
-A [fault rule](faults.md) gains `registry` (`container` or `npm`) beside `method` and `path`. Without it a rule still matches only the API, and with it only that registry.
+Built, for both origins (`registry/faults.go`, called by `Origin.Front`). A [fault rule](faults.md#registries) with `registry` (`container` or `npm`) matches that registry's requests and no others: `too_many_requests`, `bad_gateway`, `service_unavailable` and `cut_off`. Their shapes are there, and what is known of GitHub's is [K18](#open-questions). A rule can fail the third layer of a pull, as `/_blobs/**` is a path like any other.
 
-| Effect | What happens | Evidence |
-| --- | --- | --- |
-| `too_many_requests` (`retry_after`) | 429 `TOOMANYREQUESTS` and `Retry-After` | code [oci]; GitHub's words [K18](#open-questions) |
-| `bad_gateway`, `service_unavailable` | 502, 503 | believed |
-| `cut_off` (`bytes`) | The answer's headers, that many bytes, then the connection closes. On an upload, that many are read | the harness's |
-
-`/v2/**` and `/_blobs/**` are matched as any path, so a rule can fail the third layer of a pull. Everything is counted under the lock, before the caller is known, as for the API.
+`cut_off` fails the handler's read of the body, or its write of the answer, as a network that failed would. So what an upload keeps is as [pushing](#pushing) has it, and a registry's handlers know nothing of faults.
 
 **The clock** decides what a credential may do now, the restore window and every timestamp. It doesn't end an upload, a ticket or a registry token.
 
@@ -495,7 +489,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K15 | `npm unpublish` and `npm deprecate` | refused by name |
 | K16 | A public npm package asked for with no token, and a bad token | refused by name |
 | K17 | What sends `updated`; who hears of a package linked to nothing; `package_version`'s undocumented members | `withheld` |
-| K18 | A registry's 429, 502 and 503 | [distribution]'s words; an empty body |
+| K18 | A registry's 429, 502 and 503: the body and its type, whether a 429 has `Retry-After`, and whether they have the constant headers | [distribution]'s words, as JSON; no body for the other two; it has; they do |
 | K19 | What REST answers when a restore's name is taken, 30 days have passed, or 5,000 downloads forbid a delete | refused by name |
 | K20 | A user's package: may an outside collaborator of an organisation publish there? | refused, `DENIED` |
 | K21 | A member's first publish where the organisation lets members publish public or internal packages and not private ones, which every package is at first | refused by name |

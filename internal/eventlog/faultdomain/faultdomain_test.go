@@ -178,3 +178,49 @@ func TestCheckWebhookRules(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckRegistryRules: each rule of a registry's requests, that it takes none
+// of the API's effects nor the API its own, and that neither matches the other's.
+func TestCheckRegistryRules(t *testing.T) {
+	t.Parallel()
+	d, zero, neg, none, less := faultdomain.New(), 0, -1, int64(0), int64(-1)
+	docker, npm := faultdomain.RegistryContainer, faultdomain.RegistryNPM
+	for _, r := range []faultdomain.Rule{
+		{Registry: docker, Path: "/v2/**", Effect: faultdomain.TooManyRequests, RetryAfter: &zero},
+		{Registry: npm, Path: "/**", Method: http.MethodGet, Effect: faultdomain.BadGateway},
+		{Registry: docker, Path: "/_blobs/*", Effect: faultdomain.ServiceUnavailable, After: 2},
+		{Registry: docker, Path: "/_blobs/*", Effect: faultdomain.CutOff, Bytes: &none},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+			t.Errorf("%s: %v", r.Effect, err)
+		}
+	}
+	for name, r := range map[string]faultdomain.Rule{
+		"a registry there isn't":     {Registry: "maven", Path: "/**", Effect: faultdomain.BadGateway},
+		"no path":                    {Registry: docker, Effect: faultdomain.BadGateway},
+		"an operation":               {Registry: docker, Operation: "Q", Effect: faultdomain.BadGateway},
+		"a webhook":                  {Registry: docker, Webhook: &faultdomain.WebhookMatch{}, Effect: faultdomain.Drop},
+		"an effect of the API's":     {Registry: docker, Path: "/**", Effect: faultdomain.SecondaryRateLimit},
+		"the API with a registry's":  {Path: "/**", Effect: faultdomain.TooManyRequests},
+		"the API cut off":            {Path: "/**", Effect: faultdomain.CutOff, Bytes: &none},
+		"cut off with no bytes":      {Registry: docker, Path: "/**", Effect: faultdomain.CutOff},
+		"cut off below 0":            {Registry: docker, Path: "/**", Effect: faultdomain.CutOff, Bytes: &less},
+		"bytes of another":           {Registry: docker, Path: "/**", Effect: faultdomain.BadGateway, Bytes: &none},
+		"cut off with a status":      {Registry: docker, Path: "/**", Effect: faultdomain.CutOff, Bytes: &none, Status: 502},
+		"cut off with a retry":       {Registry: docker, Path: "/**", Effect: faultdomain.CutOff, Bytes: &none, RetryAfter: &zero},
+		"too many, a negative retry": {Registry: docker, Path: "/**", Effect: faultdomain.TooManyRequests, RetryAfter: &neg},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	origins := []faultdomain.Registry{"", docker, npm}
+	for _, of := range origins {
+		for _, to := range origins {
+			rule, q := faultdomain.Rule{Registry: of, Path: "/**"}, faultdomain.Request{Registry: to, Path: "/x"}
+			if rule.Matches(q) != (of == to) {
+				t.Errorf("a rule of %q matches a request to %q: %t", of, to, of != to)
+			}
+		}
+	}
+}

@@ -134,6 +134,9 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 	case faultdomain.Drop, faultdomain.Delay, faultdomain.Reorder, faultdomain.Duplicate, faultdomain.DeliveryTimeout, faultdomain.ConnectionFailed:
 		// Unreachable: a webhook rule matches no call (faultdomain's Matches).
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: " + string(rule.Effect) + " is a webhook delivery's"})
+	case faultdomain.TooManyRequests, faultdomain.CutOff:
+		// Unreachable: a registry's rule matches no call to the API.
+		writeBody(w, http.StatusInternalServerError, body{Message: "twin: " + string(rule.Effect) + " is a registry's"})
 	}
 }
 

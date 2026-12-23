@@ -14,9 +14,16 @@ type FaultRule struct {
 	faultproj.Hits
 }
 
+// FaultMatcher is what an origin needs of the twin for its fault rules.
+type FaultMatcher interface {
+	MatchFault(ctx context.Context, req faultdomain.Request) (*faultproj.Rule, error)
+}
+
+var _ FaultMatcher = (*Twin)(nil)
+
 // MatchFault counts a call against the fault rules in force and returns the
 // rule that faults it, if any (faultproj.Counts). Only call it inside Exclusive,
-// once per API request, before the handler: the counts are in the order the twin
+// once per request, the API's or a registry's, before the handler: the counts are in the order the twin
 // serialises requests, which is what makes a run replay exactly.
 func (t *Twin) MatchFault(ctx context.Context, req faultdomain.Request) (*faultproj.Rule, error) {
 	rules, err := t.faults.Rules(ctx)
