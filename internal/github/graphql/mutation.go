@@ -317,9 +317,11 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"addPullRequestReviewThreadReply": {auth.BotAllowed, pullsWrite},
 	"addPullRequestReviewComment":     {auth.BotAllowed, pullsWrite},
 	// Card 124: the merge mutations, as REST's pulls/merge and
-	// pulls/update-branch (a revert opens a pull request too).
-	"mergePullRequest":           {auth.BotUnmodelled, pullsWrite},
-	"updatePullRequestBranch":    {auth.BotUnmodelled, pullsWrite},
+	// pulls/update-branch (a revert opens a pull request too), which an App may
+	// make (card 171). An update needs contents=write on the head's repository
+	// besides (pullwrite.AppPushesHead).
+	"mergePullRequest":           {auth.BotAllowed, contentsWrite},
+	"updatePullRequestBranch":    {auth.BotAllowed, pullsWrite},
 	"revertPullRequest":          {auth.BotUnmodelled, pullsWrite},
 	"enablePullRequestAutoMerge": {auth.BotUnmodelled, pullsWrite},
 	// Card 123: the lifecycle and review request mutations, pull_requests=

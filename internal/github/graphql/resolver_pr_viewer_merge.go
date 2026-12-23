@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -34,6 +35,16 @@ func (pr pullRequestResolver) mergeBranches(ctx context.Context, k pullStanding)
 		return prproj.Branches{}, fmt.Errorf("twin: the repository's branches: %w", err)
 	}
 	return br, nil
+}
+
+// mayMerge is whether the viewer gets as far as the merge mutation's own rules:
+// for a person, signed in; for an App, past its gate and guards. The error is
+// theirs where the write isn't modelled.
+func (pr pullRequestResolver) mayMerge(ctx context.Context, k pullStanding, mutation string) (bool, error) {
+	if isBot(k.v) {
+		return pr.r.appMayWrite(ctx, mutation, k.p, false)
+	}
+	return k.SignedIn, k.gate(ctx)
 }
 
 // headGone says the pull request's head branch was deleted or isn't there.
@@ -73,7 +84,8 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	if err != nil {
 		return "", "", err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opMergePullRequest)
+	if err != nil {
 		return "", "", err
 	}
 	p := k.p
@@ -81,7 +93,7 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	switch {
 	case method == gitmodel.Rebase:
 		return "", "", viewerNI(ctx, "for REBASE")
-	case !k.SignedIn || !k.write():
+	case !may || !k.write():
 		return "", "", viewerNI(ctx, "for a viewer who can't merge it")
 	case p.State != prdomain.Open:
 		return "", "", viewerNI(ctx, "on a pull request that isn't open")
@@ -109,7 +121,8 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 // without a login, in an archived repository, without write (no push to
 // the head), on a pull request that isn't open, when the head branch is
 // gone and when the head already has the base's tip (prdomain.ErrNothingToMerge);
-// true when PlanBranchMerge makes the merge. Not implemented where the
+// true when PlanBranchMerge makes the merge. An App also needs the mutation's
+// grants (pullwrite.AppPushesHead). Not implemented where the
 // mutation is: a head in a fork, a base branch that is gone, a merge that
 // conflicts, and a head branch under a review rule.
 func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *model.PullRequest) (bool, error) {
@@ -117,12 +130,17 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	if err != nil {
 		return false, err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opUpdatePullRequestBranch)
+	if err != nil {
 		return false, err
 	}
 	p := k.p
+	pushes, err := pullwrite.AppPushesHead(ctx, pr.r.reader, auth.CredentialFrom(ctx).Installation, p)
+	if err != nil {
+		return false, fmt.Errorf("twin: %w", err)
+	}
 	switch {
-	case !k.writable() || !k.write() || p.State != prdomain.Open:
+	case !may || !pushes || k.Archived || !k.write() || p.State != prdomain.Open:
 		return false, nil
 	case p.IsCrossRepository:
 		return false, viewerNI(ctx, "for a head branch in a fork")
@@ -160,17 +178,19 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 // open pull request that isn't a draft, whose head branch is there and doesn't
 // conflict with its base (no one bypasses a conflict). False for everyone else, and in each of those cases. Not
 // implemented on a base branch without a rule: there is nothing to bypass,
-// and whether GitHub then answers true isn't known.
+// and whether GitHub then answers true isn't known; nor, where an admin would
+// get true, for an App with administration:write, whose merge isn't either.
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
 		return false, err
 	}
-	if err := k.gate(ctx); err != nil {
+	may, err := pr.mayMerge(ctx, k, opMergePullRequest)
+	if err != nil {
 		return false, err
 	}
 	p := k.p
-	if !k.writable() || !k.Perm.AtLeast(orgdomain.Admin) || p.State != prdomain.Open || p.IsDraft {
+	if !may || k.Archived || !k.Perm.AtLeast(orgdomain.Admin) || p.State != prdomain.Open || p.IsDraft {
 		return false, nil
 	}
 	br, err := pr.mergeBranches(ctx, k)
@@ -188,12 +208,16 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
-	if prdomain.WhoPasses(by, rule, prdomain.BlockChecks) != prdomain.Skipped {
+	passes := prdomain.WhoPasses(by, rule, prdomain.BlockChecks)
+	if passes != prdomain.Skipped && passes != prdomain.AdminApp {
 		return false, nil
 	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
+	}
+	if len(conflicts) == 0 && passes == prdomain.AdminApp {
+		return false, viewerNI(ctx, "for an App with administration:write (whether it gets past a rule as an admin isn't known)")
 	}
 	return len(conflicts) == 0, nil
 }

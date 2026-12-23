@@ -7,6 +7,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -37,6 +38,8 @@ func appWorld(t *testing.T) (log *eventlog.Log, thread, elsewhere int64) {
 	w.Do("alice", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: pulls})
 	w.Do("zed", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: pulls})
 
+	acme.App("keeper", "Keeper").Install(map[string]string{"administration": "write", "pull_requests": "write", "contents": "read"})
+
 	api := w.Repo("acme/api")
 	api.Branch("feature").From("main").By("bob").Push(story.Commit("Add a").File("a.txt", "one\ntwo\n"))
 	pr := api.OpenPR("bob", "Add a").Head("feature")
@@ -55,9 +58,9 @@ func appWorld(t *testing.T) (log *eventlog.Log, thread, elsewhere int64) {
 	return log, thread, elsewhere
 }
 
-// TestAppGrants: an App's bot comments, reviews and resolves by its
-// installation's own grants, not by the role contents gives it or the read
-// anyone has on a public repository (docs/app-writers.md#grants; believed).
+// TestAppGrants: an App's bot comments, reviews, resolves and merges by its
+// installation's own grants, not by the role contents or administration gives
+// it or the read anyone has on a public repository (docs/app-writers.md#grants; believed).
 func TestAppGrants(t *testing.T) {
 	t.Parallel()
 	log, thread, elsewhere := appWorld(t)
@@ -66,6 +69,9 @@ func TestAppGrants(t *testing.T) {
 	review := reviewOf(prdomain.Commented, "x")
 	resolve := prdomain.ReviewThreadResolved{Repo: "acme/api", Number: 1, Thread: thread}
 	unresolve := prdomain.ReviewThreadUnresolved{Repo: "acme/api", Number: 1, Thread: thread}
+	merge := prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}
+	update := prdomain.BranchesMerged{Repo: "acme/api", Base: "feature", Head: "main"}
+	remove := prdomain.HeadRefDeleted{Repo: "acme/api", Number: 1}
 	refused := prdomain.ErrAppPermission
 
 	for _, c := range []struct {
@@ -95,6 +101,17 @@ func TestAppGrants(t *testing.T) {
 		{"unresolving with contents read", "pulls[bot]", 0, unresolve, refused},
 
 		{"a person needs no grant", "carol", 0, comment, nil},
+
+		{"merging with contents read", "pulls[bot]", 0, merge, refused},
+		{"merging with administration write", "keeper[bot]", 0, merge, refused},
+		{"merging where it isn't installed", "away[bot]", 0, merge, refused},
+		{"merging through another organisation's installation", "roamer[bot]", elsewhere, merge, refused},
+		{"updating a branch with contents read", "pulls[bot]", 0, update, refused},
+		{"updating a branch with administration write", "keeper[bot]", 0, update, refused},
+		{"merging with contents write alone", "contents[bot]", 0, merge, nil},
+		{"updating a branch with contents write", "contents[bot]", 0, update, nil},
+		{"deleting the head branch with administration write", "keeper[bot]", 0, remove, refused},
+		{"deleting the head branch with contents write", "contents[bot]", 0, remove, nil},
 	} {
 		before := log.Len()
 		_, err := log.Append(eventlog.Draft{Actor: c.actor, Installation: c.installation, Payload: c.p, At: t0().AddDate(1, 0, 0)})

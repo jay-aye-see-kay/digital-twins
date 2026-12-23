@@ -2,13 +2,13 @@
 
 > What a GitHub App's installation token can write on a pull request in the twin: a worked example to run, the grants, what each write answers, what is refused by name, and how sure we are of each rule.
 
-An App can keep its own conversation comments ([marker comments](#marker-comments)), [review](#reviews), write [inline comments and answer threads](#inline-comments-and-threads), resolve the threads it started, and report [checks](#checks). It works over GraphQL and both REST versions, except that only GraphQL resolves threads. Whether its verdict counts depends on [its `contents` grant](#who-a-verdict-counts-for).
+An App can keep its own conversation comments ([marker comments](#marker-comments)), [review](#reviews), write [inline comments and answer threads](#inline-comments-and-threads), resolve the threads it started, report [checks](#checks), and [merge](#merges). It works over GraphQL and both REST versions, except that only GraphQL resolves threads. Whether its verdict counts depends on [its `contents` grant](#who-a-verdict-counts-for).
 
 What people answer, and what the App itself writes, reach it as [webhooks](webhooks.md#events): `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` and `issue_comment`, the last for an App with Issues.
 
 **All of it is offline and believed.** No recording of GitHub has an installation token writing any of this. Test a consumer against it, and don't take a pass as proof of what GitHub does.
 
-Not supported, and refused: an App merging, opening or editing a pull request, asking for reviewers, writing to plain issues, reacting, pinning, minimizing, marking files viewed, or using auto-merge; and user-to-server tokens. An App's own administration is out of scope here ([server](server.md#apps) has what there is).
+Not supported, and refused: an App opening, editing or reverting a pull request, asking for reviewers, writing to plain issues, reacting, pinning, minimizing, marking files viewed, or using auto-merge; and user-to-server tokens. An App's own administration is out of scope here ([server](server.md#apps) has what there is).
 
 ## A review gate
 
@@ -37,7 +37,7 @@ Not supported, and refused: an App merging, opening or editing a pull request, a
 - **`/_twin` is used twice**: to give `main` its rules, one approval that a push dismisses and the check `gate` (an admin could `PUT` the same [over REST](domain-branch-protection.md#reading-and-writing-rules)), and to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
 
-`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or a merge by an App, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, and another App's check run.
+`TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a review rule, resolving without `contents:write` or in another's thread, and another App's check run.
 
 **By hand**, or from a consumer in another language, run the same world and sign the App's JWT with its fixture key (`API` is any free port):
 
@@ -95,15 +95,16 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | --- | --- | --- |
 | `auth.MayWrite` ([write.go](../internal/github/auth/write.go)), from each API's write gate | Does the token hold the operation's permission? Without it, no-grant, even for an unmodelled write | The token, as narrowed |
 | `orgproj.Reader.GrantCovers` ([read_token.go](../internal/projection/orgproj/read_token.go)) | Is the repository one the token was narrowed to, and one its installation covers now, a **selected** one included? | The token and its installation |
-| … in REST: `installationGate` ([apps_auth.go](../internal/github/rest/apps_auth.go)) | For every operation in `conversationWrite`, before the handler runs |  |
-| … in GraphQL: `checkRepoReach` ([mutation_check.go](../internal/github/graphql/mutation_check.go)) | From `appMayComment` for comments, `reviewPull` for reviews, review comments and threads, once the subject is found. `nodeGate` asks it earlier, for a mutation that refuses some input or state of its own first |  |
+| … in REST: `installationGate` ([apps_auth.go](../internal/github/rest/apps_auth.go)) | For every operation in `conversationWrite` or `mergeWrite`, before the handler runs |  |
+| … in GraphQL: `checkRepoReach` ([mutation_check.go](../internal/github/graphql/mutation_check.go)) | From `appMayComment` for comments, `reviewPull` for reviews, review comments and threads, `lifecyclePull` for merges, once the subject is found. `nodeGate` asks it earlier, for a mutation that refuses some input or state of its own first |  |
 | … and if a mutation forgets: `requireReach` ([mutation.go](../internal/github/graphql/mutation.go)), as REST's `writeGated` | Was reach checked, in this request, on the repository each event names? If not, a twin error, and nothing is appended. The settings mutations are exempt by name (`reachUnchecked`) | The request |
-| `renderable` (REST: noted by `installationGate`, refused by `commandEvent` and `commandAll`), `checkCallerWritable` (GraphQL: from `appMayComment` and `reviewPull`) | Can REST serve the App, with a homepage and permissions? If not, unsupported, before anything is appended | The token's App |
+| `renderable` (REST: noted by `installationGate`, refused by `commandEvent` and `commandAll`), `checkCallerWritable` (GraphQL: from the same three) | Can REST serve the App, with a homepage and permissions? If not, unsupported, before anything is appended | The token's App |
 | `plainIssueComment` (REST), `appMayComment` (GraphQL) | Is it a plain issue? Without `issues:write`, no-grant; with it, unsupported | The token |
 | `reviewwrite.AppWrite` ([reviewwrite.go](../internal/github/reviewwrite/reviewwrite.go)), from both APIs once the subject is found | Is it another actor's comment or review comment, or a locked conversation? Then unsupported, for every App and token | The object |
 | `reviewwrite.AppVerdict`, `AppDismissal`, from both APIs before a review write appends | Is it a verdict whose effect isn't known, with threads or without, or a dismissal without `contents:write` or on a base with a review rule? Then unsupported | The token, as narrowed, its installation (`Grant.Installed`), and the base branch |
 | `reviewwrite.AppResolution` (GraphQL alone: REST resolves nothing) | Did another actor start the thread, by its first comment's author? Then unsupported | The object |
-| `commentAccess`, `reviewAccess`, `threadAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
+| `pullwrite.AppPushesHead` ([pullwrite.go](../internal/github/pullwrite/pullwrite.go)), from both APIs before a branch is updated | Does the token hold `contents:write`, and cover the head's repository? If not, no-grant | The token, as narrowed |
+| `commentAccess`, `reviewAccess`, `threadAccess`, `pushAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
 | `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, and is it the actor's App's? | The event |
 | `PermissionOf` and `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
 
@@ -118,6 +119,8 @@ Rules that still turn on the bot's role, and who checks the token for each:
 | Whether a verdict counts | `Voter.Counts`: the installation's `contents` now. `AppVerdict` asks the same of the installation, and refuses a token narrowed below it, before a verdict is appended |
 | Dismissing a review | `ReviewDismissed` needs write. `AppDismissal` asks the token's `contents` first, not its role, which `administration` raises too |
 | Resolving another actor's thread | `authorOrWrite` allows write. The token's `contents:write` is checked (`mutationWrites`), then whose thread it is (`AppResolution`) |
+| Merging, and updating a branch | `pushAccess` asks the installation's `contents`, not the role. The token's is asked by the write gate for a merge, and by `AppPushesHead` for an update |
+| Getting past a branch's rule | `WhoPasses`: the bypass list, and `administration:write` on the installation, refused by name (B13) even to a token narrowed off it |
 | `viewerCan*` on an issue comment, a review, a review comment and a thread | For an App each asks its mutation's own gate and guards |
 
 The domain's rule holds for seeded events too: a story's App needs the grant when it writes. The domain doesn't refuse a plain issue's comment by an App with `issues:write`: that is the APIs' unsupported case, not a rule of GitHub's. GitHub Actions' bot has no installation, so its grant isn't checked.
@@ -136,9 +139,12 @@ Not closed: a repository's settings answer as to a reader, not no-grant, on a pu
 | Dismissing a review | `pull_requests:write`; on a protected branch also an administrator or someone listed as able to dismiss | D for both. How an App meets the second is U |
 | The same writes, GraphQL | As REST's | I: GitHub publishes no permissions per mutation, and [says to test](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#choosing-permissions-for-graphql-api-access) |
 | Resolving and unresolving a thread | `pull_requests:write` **and** `contents:write` | I, from public reports ([threads](#inline-comments-and-threads)) |
+| Merging, now or asynchronously, and reading the asynchronous result, REST | `contents:write` alone | D ([permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), read 2026-12-23) |
+| Updating a pull request's branch, REST | `pull_requests:write`, **and** `contents:write` on the head's repository | D: the same table, and the operation's own note |
+| The same, GraphQL | As REST's | I |
 | Check runs and suites | `checks:write` | D for REST, I for GraphQL |
 
-**The reply conflict.** Both pinned REST descriptions mark `pulls/create-reply-for-review-comment` `enabledForGitHubApps: false`, alone among these operations. The endpoint's page and the permission table list installation tokens with `pull_requests:write`. The twin follows the two pages (I). `pulls/create-review-comment` with `in_reply_to` has no such conflict.
+**The reply conflict.** Both pinned REST descriptions mark `pulls/create-reply-for-review-comment` `enabledForGitHubApps: false`, alone among these operations. The endpoint's page and the permission table list installation tokens with `pull_requests:write`. The twin follows the two pages (I). `pulls/create-review-comment` with `in_reply_to` has no such conflict. `pulls/update-branch` is marked the same way, and contradicted by the table and by its own note about "a request on behalf of a GitHub App"; the twin lets an App make it (I).
 
 ## Refusals
 
@@ -161,7 +167,7 @@ An App's unsupported cases, each named in its refusal (those both APIs share are
 | Any plain issue comment, even with `issues:write` (without it: no-grant) | `plainIssueComment`, `appMayComment` |
 | Writing to a **locked** conversation. The domain asks for write, which for a bot means `contents:write`; whether GitHub does is U. Discarding or editing its own review there is refused too | `AppWrite` |
 | A verdict or dismissal outside [the supported cases](#who-a-verdict-counts-for) | `AppVerdict`, `AppDismissal` |
-| `reviewDecision`, and a **person's** merge, while they turn on an App's verdict whose effect [became unknown](#who-a-verdict-counts-for) | `UnknownDecision` |
+| `reviewDecision`, and a merge by anyone, while they turn on an App's verdict whose effect [became unknown](#who-a-verdict-counts-for) | `UnknownDecision` |
 | Submitting a review or a standalone comment or reply while a **team** is asked to review (also a person's refusal). Whether a bot's review ends a team's request is U | `TeamAsked` |
 | Resolving or unresolving a thread **another actor** started, one the App replied in included | `AppResolution` |
 | Any field of a thread's `resolvedBy` that a `Bot` hasn't, when a bot resolved it (not of a bot in `participants`) | `botAsUser` |
@@ -292,6 +298,23 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 
 [Checks](checks.md) describes them. They are tested offline and not recorded.
 
+### Merges
+
+| REST | GraphQL | Expected | Refused | Reads back |
+| --- | --- | --- | --- | --- |
+| `pulls/merge` | `mergePullRequest` | 200; the payload | no-grant, no-reach; what the base's rule holds, in a person's words | Merged by the bot, in both APIs and a clone |
+| `pulls/merge-async`, `pulls/get-merge-async-result` | none | 202, then `merged` | the same; another caller's result | As above |
+| `pulls/update-branch` | `updatePullRequestBranch` | 202; the payload | no-grant, no-reach; what is refused to people | The head is a merge commit by the bot |
+
+`TestAppMergesPull` ([app_merge_workflow_test.go](../internal/server/app_merge_workflow_test.go)) updates, approves, checks and merges a pull request over each API; `TestAppMergeAccess` and its GraphQL twin have the grants. All of it is I but the grants. To know:
+
+- **The base's rule** holds an App as [it does a writer](domain-branch-protection.md#who-gets-past), and its own approval counts like any other with `contents:write`. It gets past only by being on the bypass list. With `administration:write` it is refused by name where an admin would get past (B13).
+- **The bot** is `merged_by`, `mergedBy`, the actor of `merged`, `closed` and, under `delete_branch_on_merge`, `head_ref_deleted`. In git it is who a person who merges would be: a merge commit's author, a rebase's committer. A squash is its pull request's author's, whoever merges (R for people).
+- **With `contents:write` alone** `mergePullRequest` merges, and answers `pullRequest` as `FORBIDDEN` beside it, as [`addComment`](#marker-comments) does `subject`.
+- **A head in a fork** is no-grant for an update: a token covers one account's repositories, and a fork is in another's. Merging one is as for a person.
+- **A locked conversation** doesn't stop a merge or an update: a lock is on comments.
+- Auto-merge, a revert, `repos/merge` and the refs APIs stay closed to Apps.
+
 ## Who wrote it
 
 The App comes from the event's actor, never from whoever is reading.
@@ -312,7 +335,7 @@ The App comes from the event's actor, never from whoever is reading.
 - `github-actions[bot]` reads the same way with its own App (O). Don't derive other Apps' rules from it: whether Actions may approve is a setting of its own.
 - An installation isn't a member. What it sees as the association of a **private member** is U ([association](../tasks/backlog/installation-review-association.md)); leave the rule alone.
 
-**Viewer fields.** `viewerCan*` on pull requests, and `viewerCanReact` and `viewerCanMinimize` everywhere here, are `NOT_IMPLEMENTED` for a bot ([resolver_pr_viewer.go](../internal/github/graphql/resolver_pr_viewer.go)). On a review comment `viewerCanUpdate`, `viewerCannotUpdateReasons` and `viewerCanDelete`, and on a thread `viewerCanReply`, `viewerCanResolve` and `viewerCanUnresolve`, say what their mutations would do, from their own gate and guards: true, false where that is no-grant, or the mutation's `NOT_IMPLEMENTED`. Resolving a thread already resolved is false, as for a person. `TestAppThreadViewerCan` asks, then tries the write. A review's `viewerCanUpdate`, `viewerCannotUpdateReasons` and `viewerCanDelete` ask their mutations' own gate and guards (`appMayReview`), except that deleting a submitted review is false, as for a person, where the mutation is `NOT_IMPLEMENTED`; `TestAppReviewViewerCan` asks, then tries the write. No field speaks for submitting or dismissing. On an issue comment (`mayWrite`, [resolver_issue_comment.go](../internal/github/graphql/resolver_issue_comment.go)) each says to an App what its mutation would do, from the mutation's own gate and guards: true where it is accepted, false where it is no-grant, and the mutation's `NOT_IMPLEMENTED` where that is (another actor's comment, a locked conversation, a plain issue, and a pin, reaction or minimize with the grant). `viewerCannotUpdateReasons` follows `viewerCanUpdate`. `TestAppCommentViewerCan` asks, then tries the write.
+**Viewer fields.** `viewerCan*` on pull requests but the merge's below, and `viewerCanReact` and `viewerCanMinimize` everywhere here, are `NOT_IMPLEMENTED` for a bot ([resolver_pr_viewer.go](../internal/github/graphql/resolver_pr_viewer.go)). On a review comment `viewerCanUpdate`, `viewerCannotUpdateReasons` and `viewerCanDelete`, and on a thread `viewerCanReply`, `viewerCanResolve` and `viewerCanUnresolve`, say what their mutations would do, from their own gate and guards: true, false where that is no-grant, or the mutation's `NOT_IMPLEMENTED`. Resolving a thread already resolved is false, as for a person. `TestAppThreadViewerCan` asks, then tries the write. A review's `viewerCanUpdate`, `viewerCannotUpdateReasons` and `viewerCanDelete` ask their mutations' own gate and guards (`appMayReview`), except that deleting a submitted review is false, as for a person, where the mutation is `NOT_IMPLEMENTED`; `TestAppReviewViewerCan` asks, then tries the write. No field speaks for submitting or dismissing. On a pull request `viewerCanUpdateBranch` and `viewerMergeHeadlineText` and `viewerMergeBodyText` ask the merge mutations' gate and guards; `viewerCanMergeAsAdmin` is false, or `NOT_IMPLEMENTED` for an App with `administration:write` where an admin would get true (B13): `TestAppMergeViewerCan`. On an issue comment (`mayWrite`, [resolver_issue_comment.go](../internal/github/graphql/resolver_issue_comment.go)) each says to an App what its mutation would do, from the mutation's own gate and guards: true where it is accepted, false where it is no-grant, and the mutation's `NOT_IMPLEMENTED` where that is (another actor's comment, a locked conversation, a plain issue, and a pin, reaction or minimize with the grant). `viewerCannotUpdateReasons` follows `viewerCanUpdate`. `TestAppCommentViewerCan` asks, then tries the write.
 
 **Asking `viewerCan*` of a list loses nodes.** These fields are non-null, so a `NOT_IMPLEMENTED` on one nulls its whole node: `comments { nodes { body viewerCanUpdate } }`, asked by an App, answers `null` and an error for every comment by somebody else, and `reviews` the same. So does `reviewThreads { nodes { viewerCanResolve } }` for every thread another actor started, comments and all, to an App with `contents:write`, and `viewerCanUpdate` for a review comment. What GitHub answers there is unknown, so the twin keeps the refusal. Instead select `viewerDidAuthor`, `author` and `body`, which every node answers, find the App's own, then ask `viewerCan*` of that node alone by its ID. `TestAppFindsItsOwn` ([app_viewer_test.go](../internal/github/graphql/app_viewer_test.go)) does so for both lists. A thread has no `viewerDidAuthor`: ask its first comment's, `comments(first: 1) { nodes { viewerDidAuthor } }`. A list of threads that selects no `viewerCan*` returns every one (`TestAppReadsThreads`, [app_thread_test.go](../internal/github/graphql/app_thread_test.go)).
 

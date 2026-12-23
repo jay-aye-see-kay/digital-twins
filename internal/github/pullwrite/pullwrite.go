@@ -9,7 +9,8 @@
 // NOT_IMPLEMENTED).
 //
 // A merge is shared whole: Merge is the command every way of merging calls
-// (docs/event-log.md#commands).
+// (docs/event-log.md#commands). An App's grants and reach are each API's to
+// check before it (docs/app-writers.md#merges).
 package pullwrite
 
 import (
@@ -107,6 +108,28 @@ func Rerequest(login string, reviewed, asked bool) *reviewwrite.Unsupported {
 // refuses while a team is asked), so there is no team review to ask again.
 func RerequestTeam() *reviewwrite.Unsupported {
 	return &reviewwrite.Unsupported{What: "rerequesting a team's review (a team's review isn't modelled)"}
+}
+
+// AppPushesHead reports whether an App's installation token (g, nil for a
+// person's, which passes) may push to the branch p's head is in, as updating it
+// needs besides pull_requests:write: contents:write, on the head's repository
+// ("If making a request on behalf of a GitHub App you must also have
+// permissions to write the contents of the head repository", GitHub's
+// description of pulls/update-branch). A fork the token doesn't reach, can't
+// see, or that was deleted, is no grant (inferred): so every fork, as a token is
+// for one account's repositories and a fork is in another's.
+func AppPushesHead(ctx context.Context, reader *orgproj.Reader, g *orgproj.Grant, p prproj.Pull) (bool, error) {
+	if g == nil {
+		return true, nil
+	}
+	if orgdomain.LevelRank(g.Permissions["contents"]) < orgdomain.LevelRank("write") || p.HeadRepository == nil {
+		return false, nil
+	}
+	covers, err := reader.GrantCovers(ctx, g, *p.HeadRepository)
+	if err != nil {
+		return false, fmt.Errorf("the head's repository: %w", err)
+	}
+	return covers, nil
 }
 
 // UpdateBranch names each update of p's head branch (REST's

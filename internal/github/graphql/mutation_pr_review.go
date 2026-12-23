@@ -139,11 +139,17 @@ func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
 // write: an App's on a locked conversation (reviewwrite.AppWrite), an App REST
 // can't serve, an archived repository's, and a viewer the owner blocked.
 func (r *Resolver) reviewPull(ctx context.Context, field string, p prproj.Pull) error {
+	return r.writablePull(ctx, field, p, p.Locked)
+}
+
+// writablePull is reviewPull for any write to a pull request. locked says it is
+// to a conversation that is locked: a merge is to none.
+func (r *Resolver) writablePull(ctx context.Context, field string, p prproj.Pull, locked bool) error {
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		if err := r.checkRepoReach(ctx, g, p.Repository, p.NodeID()); err != nil {
 			return err
 		}
-		if err := appWrite(ctx, field, "", p.Locked); err != nil {
+		if err := appWrite(ctx, field, "", locked); err != nil {
 			return err
 		}
 		if err := r.checkCallerWritable(ctx, field, g); err != nil {

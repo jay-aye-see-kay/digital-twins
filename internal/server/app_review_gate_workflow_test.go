@@ -678,10 +678,13 @@ func (w *refusalWorld) pullRefusals() []refusedCase {
 	return []refusedCase{
 		{"a-new-base-under-a-standing-approval", kindUnsupported, "stale-approval rule", retarget(world.Token(world.Alice))},
 		{"a-new-base-by-an-app", kindUnsupported, "installation", retarget(w.mender)},
-		{"a-merge-by-an-app", kindUnsupported, "installation", []refusedTry{
-			w.overREST(w.mender, http.MethodPut, shopPull+"/merge", `{}`),
-			w.overGraphQL(w.mender, "mergePullRequest", id),
-			w.overGraphQL(w.mender, "enablePullRequestAutoMerge", id),
+		{"auto-merge-by-an-app", kindUnsupported, "installation", []refusedTry{w.overGraphQL(w.mender, "enablePullRequestAutoMerge", id)}},
+		{"a-merge-without-contents", kindNoGrant, "", []refusedTry{
+			w.overREST(w.gate, http.MethodPut, shopPull+"/merge", `{}`),
+			w.overREST(w.gate, http.MethodPut, shopPull+"/merge-async", `{}`),
+			w.overREST(w.gate, http.MethodPut, shopPull+"/update-branch", `{}`),
+			w.overGraphQL(w.gate, "mergePullRequest", id),
+			w.overGraphQL(w.gate, "updatePullRequestBranch", id),
 		}},
 	}
 }

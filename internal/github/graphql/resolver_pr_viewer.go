@@ -28,8 +28,9 @@ import (
 //   - an App's installation token is NOT_IMPLEMENTED: a bot's writes here
 //     aren't modelled (mutationWrites), so whether GitHub would accept one
 //     isn't known. Those that speak for a write it may make, on a review
-//     (card 155), a review comment or a thread (card 157), ask the mutation's
-//     own gate and guards (appMayReview);
+//     (card 155), a review comment or a thread (card 157), or a merge and an
+//     update of the branch (card 171), ask the mutation's own gate and guards
+//     (appMayReview, mayMerge);
 //   - a viewer the repository's owner blocked is NOT_IMPLEMENTED: the review
 //     and lifecycle mutations don't model them (reviewPull);
 //   - an anonymous viewer, and anyone in an archived repository, is false:
@@ -463,13 +464,19 @@ func (rr reviewResolver) ViewerDidAuthor(ctx context.Context, obj *model.PullReq
 // App (a locked conversation, an App REST can't serve). An archived repository
 // is false, as for a person.
 func (r *Resolver) appMayReview(ctx context.Context, mutation string, p prproj.Pull) (bool, error) {
+	return r.appMayWrite(ctx, mutation, p, p.Locked)
+}
+
+// appMayWrite is appMayReview for any mutation of a pull request, locked as
+// writablePull takes it.
+func (r *Resolver) appMayWrite(ctx context.Context, mutation string, p prproj.Pull, locked bool) (bool, error) {
 	if p.Repository.Archived {
 		return false, nil
 	}
 	err := r.writeGateOf(ctx, mutation)
 	if err == nil {
 		// Its own record of reach, as issueCommentResolver.mayWrite's.
-		err = r.reviewPull(withReached(ctx), mutation, p)
+		err = r.writablePull(withReached(ctx), mutation, p, locked)
 	}
 	if errors.Is(err, ErrForbidden) {
 		return false, nil

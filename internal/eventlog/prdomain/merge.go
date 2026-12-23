@@ -50,8 +50,8 @@ func GitHubIdentity() gitmodel.Identity {
 	return gitmodel.Identity{Name: "GitHub", Email: "noreply@github.com"}
 }
 
-// PRMerged is someone with write merging a pull request, by merge commit,
-// squash or rebase. The twin makes the merge in git: base moves to the commit
+// PRMerged is someone with write (an App with contents:write) merging a pull
+// request, by merge commit, squash or rebase. The twin makes the merge in git: base moves to the commit
 // (or commits) it makes, whose tree is git's three-way merge
 // (gitmodel.Store.PlanMerge), and the merge commit's SHA is the new tip.
 //
@@ -111,7 +111,7 @@ const (
 func (PRMerged) EventType() eventlog.Type { return TypePRMerged }
 
 func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
+	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}

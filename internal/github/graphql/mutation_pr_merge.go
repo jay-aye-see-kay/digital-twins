@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
@@ -41,6 +42,12 @@ const (
 	msgAutoMergeCleanPull = "Pull request Pull request is in clean status"
 )
 
+// The mutations whose gates the viewer's merge fields ask too.
+const (
+	opMergePullRequest        = "mergePullRequest"
+	opUpdatePullRequestBranch = "updatePullRequestBranch"
+)
+
 // mergeMethods are GraphQL's merge methods as the domain's.
 var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //nolint:gochecknoglobals // a constant table
 	model.PullRequestMergeMethodMerge:  gitmodel.MergeCommit,
@@ -54,7 +61,10 @@ var mergeMethods = map[model.PullRequestMergeMethod]gitmodel.MergeMethod{ //noli
 // merge is the one REST makes (pullwrite.Merge, card 162); mergeRefusal
 // answers what it refuses. Not implemented: authorEmail.
 func (m mutationResolver) MergePullRequest(ctx context.Context, input model.MergePullRequestInput) (*model.MergePullRequestPayload, error) {
-	const field = "mergePullRequest"
+	const field = opMergePullRequest
+	if err := m.r.nodeGate(ctx, &input.PullRequestID); err != nil {
+		return nil, err
+	}
 	if input.AuthorEmail != nil {
 		return nil, notImplementedArg("Mutation." + field + " with an authorEmail")
 	}
@@ -135,13 +145,19 @@ func (r *Resolver) pullAndActor(ctx context.Context, id int64) (*model.PullReque
 // (pullwrite.UpdateBranch, and the domain's refusals: up to date, a
 // conflict, a review rule on the head, a branch that is gone).
 func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input model.UpdatePullRequestBranchInput) (*model.UpdatePullRequestBranchPayload, error) {
-	const mutation, field = "UpdatePullRequestBranch", "updatePullRequestBranch"
-	if input.UpdateMethod != nil && *input.UpdateMethod == model.PullRequestBranchUpdateMethodRebase {
-		return nil, notImplementedArg("Mutation." + field + " with updateMethod REBASE")
-	}
+	const mutation, field = "UpdatePullRequestBranch", opUpdatePullRequestBranch
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
+	}
+	switch may, err := pullwrite.AppPushesHead(ctx, m.r.reader, auth.CredentialFrom(ctx).Installation, p); {
+	case err != nil:
+		return nil, fmt.Errorf("twin: %w", err)
+	case !may:
+		return nil, integrationForbidden()
+	}
+	if input.UpdateMethod != nil && *input.UpdateMethod == model.PullRequestBranchUpdateMethodRebase {
+		return nil, notImplementedArg("Mutation." + field + " with updateMethod REBASE")
 	}
 	if u := pullwrite.UpdateBranch(p); u != nil {
 		return nil, unsupportedArg(field, u)

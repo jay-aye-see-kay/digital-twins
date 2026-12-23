@@ -220,7 +220,7 @@ type HeadRefDeleted struct {
 func (HeadRefDeleted) EventType() eventlog.Type { return TypeHeadRefDeleted }
 
 func (p HeadRefDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
+	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
