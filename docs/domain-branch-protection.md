@@ -309,14 +309,14 @@ A renamed file is matched by its new name; whether the old one counts too is B17
 It is an effect of the event that does it (`pr_opened`, `pr_ready_for_review`, `pr_edited`, `pr_reopened`, or whatever moves the head: a git push, a contents write, a ref, a merge into it), computed in its tick, never a `pr_review_requested` event:
 
 - The owners of every changed file are asked, not only of those the push touched ("any of the files in the diff", T _pushes_), users and then teams, each in the order the files by path name them (B42), a team as a team. The author isn't asked, nor someone who is asked already.
-- **An owner is asked once.** One who has reviewed since isn't asked again by a push, a new base, a reopening or a draft made ready (T _reviewed_); nor is one whose request was withdrawn, by a push or a reopening (T _withdrawn_). After a withdrawal, a new base does as a push does (I). For a team only a withdrawal, then a reopening, is seen; the rest is I. Someone asked by hand and withdrawn was never asked as an owner, so a push that brings in their files asks them (T _by hand_).
+- **An owner is asked once.** One who has reviewed since isn't asked again by a push, a new base, a reopening or a draft made ready (T _reviewed_); nor is one whose request was withdrawn, by a push or a reopening (T _withdrawn_). After a withdrawal, a new base does as a push does (I). For a team only a withdrawal, then a reopening, is seen; the rest is I. So a team whose request [a member's review ended](domain-pull-requests.md#a-teams-request) isn't asked again by a push that touches more of its files, nor by a draft made ready: the end isn't a withdrawal (B40). A team never asked is asked even where a member has reviewed, as that review wasn't made for the team (I, B19). Someone asked by hand and withdrawn was never asked as an owner, so a push that brings in their files asks them (T _by hand_).
 - A request stays when a push takes the owner's files out again (T _kept_).
 - `ReviewRequest.asCodeOwner` is true, until someone asks the same owner by hand. The timeline's `review_requested` is by whoever caused it: who pushed, not the author (T _pushes_); for a new base or a reopening by someone else, I. `updatedAt` is the cause's own (I).
 - An App is told of each ([webhooks](webhooks.md#events)).
 
 Refused by name (`ErrOwnersUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` over GraphQL), from every source:
 
-- a change that would ask an owner who was never asked as one but has already reviewed the pull request, and a retarget that would bring in an owner (B19);
+- a change that would ask a user who was never asked as an owner but has already reviewed the pull request, and a retarget that would bring in an owner (B19);
 - marking ready a draft that asked an owner whose request was then withdrawn, and who hasn't reviewed it (B40), and one that has owners to ask while closed;
 - a file that has an App's bot as an owner of a changed file (B18), or a team with review assignment on;
 - a file that is a symlink or a submodule, or whose repository's plan isn't known.
@@ -486,7 +486,7 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B16 | A push of several refs of which one is protected | none is taken |
 | B17 | A renamed file's old name in CODEOWNERS matching | the new name only |
 | B18 | An App's bot as a code owner | refused by name, when a changed file is its |
-| B19 | Is someone who reviewed before they owned a changed file asked when a change makes them its owner? Does a retarget from a deleted base ask new owners, and as whom? Is an owner asked by their own push to someone else's pull request? | the first two refused by name; the third, yes |
+| B19 | Is someone who reviewed before they owned a changed file asked when a change makes them its owner? Does a retarget from a deleted base ask new owners, and as whom? Is an owner asked by their own push to someone else's pull request? Is a team asked for the first time where a member reviewed before? | the first two refused by name; the others, yes |
 | B20 | A writer's `PUT`: 403 or 404? | 403 where the repository is visible |
 | B21 | Which settings a `PUT` leaves alone; a GraphQL rule with reviews on and no count | as above |
 | B22 | How recent is "recently provided", which App when several did, and does an App's commit status count? | refused by name, but for one App's run within 7 days |

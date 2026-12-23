@@ -107,9 +107,11 @@ func askedLaterStory() *story.World { //nolint:funlen // one story
 	first := open("feature", "main")
 	open("feature", "release")
 	push("acme/api", "feature", "alice", "a.go", "b.md")
-	// Nobody is asked twice: reviewed, withdrawn, or asked still.
-	first.By("carol").Approve("")
+	// Nobody is asked twice: withdrawn (1's @core) or reviewed (1's carol), or
+	// asked still (both of 2's). Withdrawn first, as carol's review would end
+	// her team's request.
 	w.Do("bob", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 1, Team: "core"})
+	first.By("carol").Approve("")
 	push("acme/api", "feature", "bob", "a.go", "b.md", "c.js")
 
 	// 3 gets a base with a file, by someone else.
@@ -133,6 +135,15 @@ func askedLaterStory() *story.World { //nolint:funlen // one story
 	open("under", "main")
 	api.Branch("over").From("under").By("bob").Push(story.Commit("Over").File("over.js", "o\n"))
 	open("over", "under").By("carol").Merge(gitmodel.Squash)
+	// 8's team was asked, and a member's review ended the request. Neither a push
+	// to more of its files nor a draft made ready asks it again.
+	api.Branch("team").From("main").By("bob").Push(story.Commit("Team").File("f.md", "f\n"))
+	team := open("team", "main")
+	team.By("carol").ReviewComment("Hm.")
+	push("acme/api", "team", "bob", "f.md", "g.md", "g.js")
+	team.By("bob").ConvertToDraft()
+	push("acme/api", "team", "bob", "h.md")
+	team.Ready()
 	return w
 }
 
@@ -167,6 +178,8 @@ func TestOwnersAskedByLaterCauses(t *testing.T) {
 		"commits_pushed by dave: #5 carol",
 		"pr_opened by bob: #7 alice",
 		"pr_merged by carol: #6 alice",
+		"pr_opened by bob: #8 @core",
+		"commits_pushed by bob: #8 alice",
 	}
 	var got []string
 	w := newTwin(t)

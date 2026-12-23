@@ -1,6 +1,6 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries and [App writers](#app-writers) and [an App reviewer](#app-reviewer).
+> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries, [App writers](#app-writers), [an App reviewer](#app-reviewer) and [code owners](#code-owners).
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
@@ -216,6 +216,33 @@ Each call is a new token, good for an hour on the simulated clock. `apps.Token(w
 The seed has no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
 
 [`examples/reviewer`](webhooks.md#a-worked-example) is an App to run against it.
+
+## Code owners
+
+`code-owners` ([`codeowners.go`](../internal/world/codeowners.go)) shows [CODEOWNERS](domain-branch-protection.md#codeowners) end to end. Its seed is `internal/world/stories/code-owners.jsonl`.
+
+**`acme/checkout`** is public. alice, bob and dana have write, and so has the `engineering` team. `main` is protected: one approval, and a code owner's review. Its `.github/CODEOWNERS`:
+
+```
+# Who reviews what: the last line that matches a file wins.
+*           @acme/engineering
+/payments/  @dana @zoe
+/docs/      @alice
+```
+
+Nobody is called zoe, so `GET /repos/acme/checkout/codeowners/errors` has her as an unknown owner, and dana alone owns `/payments/`.
+
+The pull requests are all alice's, and each owner asked was asked by the file:
+
+| # | Changes | Asked now | Reviews | `reviewDecision`, `mergeStateStatus` | Shows |
+| --- | --- | --- | --- | --- | --- |
+| 1 | the root and `/payments/` | dana, `engineering` | none | `REVIEW_REQUIRED`, `BLOCKED` | A user and a team asked, and waiting |
+| 2 | the root | nobody | bob approved | `APPROVED`, `CLEAN` | A member's approval ends the team's request and is the owner's: it can merge |
+| 3 | the root, then `/payments/` | dana | bob approved, before the second push | `REVIEW_REQUIRED`, `BLOCKED` | A later push brings in a second owner. The team isn't asked again, and the merge waits for dana |
+| 4 | `/payments/` | nobody | none | `REVIEW_REQUIRED`, `BLOCKED` | A draft asks nobody. Marked ready, it asks dana |
+| 5 | `/docs/` | nobody | bob approved | `REVIEW_REQUIRED`, `BLOCKED` | Its only owner is its author, so no approval is enough |
+
+mia has write too, through `platform`, `engineering`'s child team. Her review of #1 is refused while `engineering` is asked ([P24](domain-pull-requests.md#a-teams-request)). [`TestCodeOwnersStory`](../internal/world/codeowners_test.go) reads each state over both APIs.
 
 ## Decisions
 
