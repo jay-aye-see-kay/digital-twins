@@ -65,7 +65,7 @@ The pull request module (`prproj`, [pull request events](pull-request-events.md)
 
 ## Packages
 
-The package module (`pkgproj`) holds the [packages, versions and tags](packages.md#as-built). Its applies read manifests and configs from the blob store, so it is made with one (`pkgproj.New`): a rebuild needs the log's blobs, which a digest fixes, to be there.
+The package module (`pkgproj`) holds the [packages, versions and tags](packages.md#as-built). Its applies read manifests and configs from the blob store, so it is made with one (`pkgproj.New`): a rebuild needs the log's blobs, which a digest fixes, to be there. Its system `package_roles` works out each user's [role on each package](packages.md#who-may-do-what) from the grants and `repo_permissions.granted`, so `pkgproj` is listed after `orgproj`. It runs for every event of the two domains, brute force.
 
 ## Consistency
 
@@ -104,7 +104,7 @@ Both APIs read these rows; REST's `snake_case` and GraphQL's `camelCase` fields 
 | `collaborations` | Direct grants | An outside collaborator is one whose user has no active membership |
 | `repo_invitations` | Pending repository invitations | Accepting moves the row into `collaborations`; `expired` is computed at the read clock |
 | `teams`, `team_members`, `team_repos`, `team_review_excluded` | Teams, their members and grants, and their review assignment settings (columns on `teams`, off with the input's defaults until set, and the members excluded) | Deleting a team cascades to its descendants and their rows; a member leaving the organisation leaves its teams |
-| `repo_permissions` | Effective permission of each user and bot on each repository, at least read, and each live installation token's own (under minus its `installation_tokens.id`) | Derived. The viewer join for every read (`ViewerJoin`, bound with `AccessKey`). A public repository gives everyone a row, so a row means "can read", not "is related": use `RepoFilter.Related` and `Installed` for that. A token's rows are only its installation's organisation's repositories that the installation covers and the token was narrowed to, at the role its permissions as they hold now give |
+| `repo_permissions` | Effective permission of each user and bot on each repository, at least read, and each live installation token's own (under minus its `installation_tokens.id`) | Derived. The viewer join for every read (`ViewerJoin`, bound with `AccessKey`). A public repository gives everyone a row, so a row means "can read", not "is related": use `RepoFilter.Related` and `Installed` for that. A token's rows are only its installation's organisation's repositories that the installation covers and the token was narrowed to, at the role its permissions as they hold now give. `granted` leaves out what a public repository gives anyone: what a linked package inherits |
 | `viewer_ids`, `viewer_installations` (views) | Who a read binds (`AccessKey`): a login, or `token <t>` for a read with an installation token; and the installations, organisations and permissions each acts through | A bot's login reaches every installation of its App; a token only its own, with its permissions capped at the installation's (`orgdomain.Capped`) |
 | `apps`, `installations`, `installation_repos`, `installation_permissions` | Apps and their installations |  |
 | `app_details`, `app_permissions` | An App's client ID, homepage, JWT public key and the permissions it asks for (`schema_app.go`) | No `public_key`: the App can't authenticate |

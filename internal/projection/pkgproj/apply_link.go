@@ -3,8 +3,6 @@ package pkgproj
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -14,8 +12,6 @@ import (
 
 // linkFeature is the link to a repository, as a package's settings change it.
 func linkFeature() projection.Feature[rule] {
-	none := rule{
-		Bumps: "nothing", Status: projection.Believed, Source: "docs/packages.md: a publish or a tag moves updated_at"}
 	return projection.Feature[rule]{
 		Name: "links",
 		Handlers: map[eventlog.Type]projection.Handler{
@@ -26,23 +22,12 @@ func linkFeature() projection.Feature[rule] {
 				return setRepo(ctx, tx, p.Kind, p.Package, "")
 			}),
 		},
-		Bumps: map[eventlog.Type]rule{pkgdomain.TypePackageLinked: none, pkgdomain.TypePackageUnlinked: none},
+		Bumps: map[eventlog.Type]rule{pkgdomain.TypePackageLinked: bumpsNothing(), pkgdomain.TypePackageUnlinked: bumpsNothing()},
 	}
 }
 
-// setRepo links a package to a repository, or to none for "".
+// setRepo links a package to a repository, or to none for "". Neither gives it
+// the repository's access.
 func setRepo(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, repo string) error {
-	n, err := parseName(kind, name)
-	if err != nil {
-		return err
-	}
-	changed, err := exec(ctx, tx, `UPDATE packages SET linked = 1, repo_id = (SELECT id FROM repos WHERE full_name_key = ?) WHERE id = `+packageIDOf,
-		slices.Concat([]any{orgdomain.Fold(repo)}, packageArgs(n))...)
-	if err != nil {
-		return err
-	}
-	if changed != 1 {
-		return fmt.Errorf("%w: package %s: changed %d rows, not 1", projection.ErrApply, n, changed)
-	}
-	return nil
+	return updatePackage(ctx, tx, kind, name, `linked = 1, inherits = 0, repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, orgdomain.Fold(repo))
 }

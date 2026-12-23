@@ -15,6 +15,9 @@ func packageTables() []string {
 		repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
 		-- whether it has ever been linked, after which a publish links nothing
 		linked INTEGER NOT NULL DEFAULT 0,
+		-- whether the linked repository's access is the package's, which means
+		-- nothing while there is none
+		inherits INTEGER NOT NULL DEFAULT 0,
 		-- who published it first
 		publisher_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL,
@@ -46,6 +49,47 @@ func packageTables() []string {
 		PRIMARY KEY (package_id, name)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX package_tags_by_version ON package_tags (version_id)`,
+	}
+}
+
+// accessTables are what a package's settings give, and what follows from them.
+func accessTables() []string {
+	return []string{
+		`CREATE TABLE package_user_grants (
+		package_id INTEGER NOT NULL REFERENCES packages (id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		role TEXT NOT NULL CHECK (role IN ('read', 'write', 'admin')),
+		PRIMARY KEY (package_id, user_id)
+	) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE package_team_grants (
+		package_id INTEGER NOT NULL REFERENCES packages (id) ON DELETE CASCADE,
+		team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+		role TEXT NOT NULL CHECK (role IN ('read', 'write', 'admin')),
+		PRIMARY KEY (package_id, team_id)
+	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX package_team_grants_by_team ON package_team_grants (team_id)`,
+
+		// An organisation's settings for its packages, once it changed one
+		// (pkgdomain.DefaultOrgSettings until then).
+		`CREATE TABLE org_package_settings (
+		org_id INTEGER PRIMARY KEY REFERENCES orgs (actor_id) ON DELETE NO ACTION,
+		publish_public INTEGER NOT NULL,
+		publish_private INTEGER NOT NULL,
+		publish_internal INTEGER NOT NULL,
+		inherit_access INTEGER NOT NULL
+	) STRICT`,
+
+		// Each user's role on each package, where they have one, by
+		// pkgdomain.Access.Role. Derived by the package_roles system. An App's
+		// installation has no row: what its credential reaches is asked as it
+		// reads (access.go).
+		`CREATE TABLE package_roles (
+		user_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		package_id INTEGER NOT NULL REFERENCES packages (id) ON DELETE CASCADE,
+		role TEXT NOT NULL CHECK (role IN ('read', 'write', 'admin')),
+		PRIMARY KEY (user_id, package_id)
+	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX package_roles_by_package ON package_roles (package_id)`,
 	}
 }
 

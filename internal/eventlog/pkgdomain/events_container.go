@@ -7,7 +7,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // ContainerManifestPushed is a manifest published to the container registry: the
@@ -106,16 +105,10 @@ func (d *Domain) checkSource(ev eventlog.Event, n Name, c Contents) error {
 	if !ok || !d.org.RepoExists(source) {
 		return nil
 	}
-	if !ownedBy(source, n.Owner) {
-		return declined("a source label that names another owner's repository, %s (K1)", source)
-	}
-	if role, _ := d.org.PermissionOf(ev, source); !role.AtLeast(orgdomain.Write) {
-		return declined("a source label that names %s, which %q can't write to (K1)", source, ev.Actor)
-	}
-	return nil
+	return d.checkRepo(ev, n, source)
 }
 
-func (p ContainerManifestPushed) apply(d *Domain) {
+func (p ContainerManifestPushed) apply(d *Domain, ev eventlog.Event) {
 	n, err := ParseName(Container, p.Package)
 	if err != nil {
 		return // Check refused it
@@ -123,7 +116,10 @@ func (p ContainerManifestPushed) apply(d *Domain) {
 	key, _ := d.keyOf(n)
 	pk := d.packages[key]
 	if pk == nil {
-		pk = &pkg{versions: map[digest.Digest]int64{}}
+		pk = &pkg{
+			versions: map[digest.Digest]int64{}, visibility: Private, publisher: ev.Actor,
+			users: map[int64]Role{}, teams: map[int64]Role{},
+		}
 		d.packages[key] = pk
 	}
 	pk.versions[p.Manifest.Digest] = p.Manifest.Size
@@ -133,7 +129,7 @@ func (p ContainerManifestPushed) apply(d *Domain) {
 	// Check read the same bytes, so this doesn't fail.
 	if c, err := Read(p, d.blobs); err == nil {
 		if source, ok := c.SourceRepo(); ok {
-			d.link(pk, source)
+			d.link(pk, source, len(pk.users)+len(pk.teams) == 0 && d.settingsOf(key.owner).InheritAccess)
 		}
 	}
 }

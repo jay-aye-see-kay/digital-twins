@@ -27,7 +27,12 @@ import (
 var ErrPayload = errors.New("unexpected payload type")
 
 // Module is the package domain's projection module. Create one with New.
-type Module struct{ wiring projection.Wiring[rule] }
+type Module struct {
+	wiring projection.Wiring[rule]
+	// roles are the event types a role may follow from: this module's and the
+	// organisation domain's.
+	roles map[eventlog.Type]bool
+}
 
 var _ projection.Module = (*Module)(nil)
 
@@ -35,11 +40,18 @@ var _ projection.Module = (*Module)(nil)
 // the log's domains check against. It panics on features that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
 func New(blobs blob.Source) *Module {
-	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), linkFeature()})
+	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), linkFeature(), accessFeature()})
 	if err != nil {
 		panic(fmt.Errorf("pkgproj: %w", err))
 	}
-	return &Module{wiring: w}
+	m := &Module{wiring: w, roles: map[eventlog.Type]bool{}}
+	for typ := range w.Handlers {
+		m.roles[typ] = true
+	}
+	for _, p := range orgdomain.New().Payloads() {
+		m.roles[p.EventType()] = true
+	}
+	return m
 }
 
 // Name implements projection.Module.
@@ -60,9 +72,17 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 	return h(ctx, tx, ev)
 }
 
-// Systems implements projection.Module: updated_at, by the features' bump rules.
+// Systems implements projection.Module: package_roles, which reads the
+// organisation module's permissions, so that one is listed first
+// (projection.New); and updated_at, by the features' bump rules.
 func (m *Module) Systems() []projection.System {
-	return []projection.System{{Name: "updated_at", Run: func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	roles := func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+		if !m.roles[ev.Type()] {
+			return nil
+		}
+		return runRoles(ctx, tx, ev)
+	}
+	return []projection.System{{Name: "package_roles", Run: roles}, {Name: "updated_at", Run: func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		r, ok := m.wiring.Bumps[ev.Type()]
 		if !ok || r.bump == nil {
 			return nil // another module's event, or one that bumps nothing

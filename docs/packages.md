@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. The blob store, the [container part of the model](#as-built), [images in stories](#seeding) and the two origins are built, though each origin answers every request but npm's `/-/ping` with "not implemented". The rest is a design (card 198), which cards 203 to 220 in `tasks/` build.
+> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Each section says whether it is built or still a design (card 198), which the cards up to 220 in `tasks/` build.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -48,13 +48,16 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 | Table | Holds |
 | --- | --- |
-| `packages` | Owner, type, name, visibility (`private` so far), linked repository and whether it was ever linked, first publisher. A deleted repository is let go |
+| `packages` | Owner, type, name, visibility, linked repository, whether its access is inherited and whether it was ever linked, first publisher. A deleted repository is let go |
 | `package_versions` | Name (the digest), description, licence, publisher. The package's and the first version's ID are both the first push's sequence |
 | `package_tags` | The version each tag is on, and the event that put it there |
 | `container_manifests` | A version's media type and size. Its bytes are in the blob store, by its name |
+| `package_user_grants`, `package_team_grants` | The role a person or a team was given |
+| `org_package_settings` | An organisation's settings, once it changed one |
+| `package_roles` | Each user's role on each package they have one on. Derived in every tick that could change one |
 | `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
 
-`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags` and `Blob`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can is one SQL condition, `readable`, and who may write is `pkgdomain`'s `writable`: so far both are the owner, the user or an organisation's owners, as [who may do what](#who-may-do-what) is card 203's.
+`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags` and `Blob`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
 
 ### Deleting and restoring
 
@@ -66,20 +69,21 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 ## Who may do what
 
-A viewer's **role** on a package is `read`, `write` or `admin` [access], the highest of:
+Built, for containers: [in code](#access-in-code). A viewer's **role** on a package is `read`, `write` or `admin` [access], the highest of:
 
 | From | Role | Evidence |
 | --- | --- | --- |
 | Owning the organisation, or being the user it belongs to | admin | [permissions] |
-| Having published it first | admin | [permissions]; whether that outlives inheriting is [K4](#open-questions) |
-| A grant to the person, or to a team of theirs | the grant's. A user's package takes no teams; a private or internal organisation package only members | [access] |
-| Inheriting from the linked repository | the repository's: admin is admin | admin [delete]; that triage reads and maintain writes is believed |
+| Having published it first | admin | [permissions]; whether that outlives inheriting is [K4](#open-questions). In an organisation, only while they are a member (believed) |
+| A grant to the person, or to a team of theirs | the grant's. A user's package takes no teams; a private or internal organisation package only members, and the grant counts only while they are one (believed). A team's goes to the teams below it too, as a repository's does (believed) | [access] |
+| Inheriting from the linked repository | the one they were given on it: admin is admin. What a public repository lets anyone read isn't inherited, as visibility isn't | admin [delete]; that triage reads and maintain writes is believed, and so is the last |
 | `internal`, to an organisation's member | read | [access] |
 | `public`, to anyone | read | [permissions] |
 
-- **Inheriting** is of access, **not of visibility** [access]: a public repository's package starts private. It is on when the package is linked as it is first published, unless the organisation turned that off, and off when linked later. Turning it on overwrites the grants [access].
+- **Inheriting** is of access, **not of visibility** [access]: a public repository's package starts private. It is on when the package is linked as it is first published, unless the organisation turned that off, and off when linked later. A first link by a later publish turns it on too, unless somebody was given access before (believed). Turning it on or off overwrites the permissions there were [access]: on, the grants; off, the inherited access. While it is on, the package takes no grants [access].
+- **Settings** (visibility, grants, inheriting, the link) are an administrator's [access]. Linking to a repository they can't write to is [K1](#open-questions), as a label is.
 - **Repository-scoped** packages, which always follow their repository, are Maven's and Gradle's [permissions], so neither registry here has them. Container and npm both have granular permissions.
-- **A new package** in a user's namespace is that user's to make. In an organisation, a member may, within the visibilities it allows [access]. Anyone else is refused (believed).
+- **A new package** in a user's namespace is that user's to make. In an organisation, a member may, within the visibilities it allows [access]; all of them until it says otherwise (believed). As a package starts private, a member who may publish only others is [K21](#open-questions), and one who makes a package a visibility members may not publish is [K22](#open-questions). An owner may do either (believed). Anyone else is refused (believed).
 - **A repository that is transferred** loses its link, and with it the access that was inherited [permissions]. One that is deleted does too (believed).
 
 **The credential narrows the role.** A classic token needs `read:packages` to pull, `write:packages` to publish or restore, and `read:packages` with `delete:packages` to delete [permissions], [spec]. `write:packages` includes `read:packages`, as in the twin's [scope table](server.md#token-scopes).
@@ -88,10 +92,24 @@ A viewer's **role** on a package is `read`, `write` or `admin` [access], the hig
 | --- | --- | --- |
 | None | Pull a public container. Not npm, whose installs need a token even when public | [permissions], [npm] |
 | Classic token | Role and scopes, over the registries and REST | documented |
-| Installation token | **Registries:** by its `packages` permission, a package linked to a repository it [reaches](server.md#apps). An unlinked package and a new one are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
+| Installation token | **Registries:** by its `packages` permission, a package that inherits from a repository it [reaches](server.md#apps), and any public one, to read (believed). A new package, one linked to nothing and one that is linked and doesn't inherit are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
 | Fine-grained token | Nothing: "only supports … (classic)" [permissions]. The twin has [none yet](../tasks/backlog/fine-grained-tokens.md) | documented |
 
-What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below.
+What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below. A credential without the scope or permission is refused before the package is looked at, so that says nothing of it either, a public one included (believed). One exception, the twin's: a K5 refusal says that the package is there.
+
+### Access in code
+
+`pkgproj.Reader.Authorise(ctx, credential, via, action, name)` is the one answer, for each registry (`ViaRegistry`) and REST (`ViaREST`), and `Allows` its first half, for a listing. The actions are `Pull`, `Publish`, `Delete` and `Restore`; each has its `Role()` and `Scopes()`.
+
+| Error                        | Means                                                      |
+| ---------------------------- | ---------------------------------------------------------- |
+| `ErrAnonymous`               | It needs a credential                                      |
+| `ErrScope`, `ErrIntegration` | The credential can't, whatever the package                 |
+| `ErrNotFound`                | They can't read it, there is none, or they may not make it |
+| `ErrRole`                    | They can read it, and no more                              |
+| `pkgdomain.ErrDeclined`      | An open question, named                                    |
+
+The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an installation, `Creator.Check` for a new package. The domain asks them from its index to admit an event, and the projection from its tables to fill `package_roles`; a test compares the two after every event. How far an installation's token was narrowed is the credential's, so only `Authorise` knows it: a write asks it before it appends. A read by the `Reader` needs the scope or permission too, so an origin that forgot to ask gives nothing away.
 
 **REST** has 24 operations in scope, twelve reads and twelve deletes and restores, each once for an organisation, a user and the caller. The three `docker/conflicts` lists are the legacy registry's and stay out. Every one needs a token. A page past 10,000 results is a 400 [spec].
 
@@ -105,8 +123,8 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
 | `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, `version` | the dist-tags endpoints |
 | `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`, `version` | REST |
-| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed (`repo`) | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
-| `org_package_settings_changed` | visibilities members may publish; whether new packages inherit | an organisation's settings, likewise |
+| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
+| `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
 | `package_downloads_recorded` | `package`, `version`, `downloads` | the harness |
 
 - **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
@@ -355,11 +373,11 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 
 |  | Question | Until then |
 | --- | --- | --- |
-| K1 | A source label or `repository` field that names another owner's repository, or one the publisher can't write to | refused by name |
+| K1 | A source label or `repository` field, or a link in settings, that names another owner's repository, or one the actor can't write to | refused by name |
 | K2 | What REST's `visibility` says of an `internal` package | refused by name |
 | K3 | Deleting the only version, or the last tagged one: allowed or not, and in what words. [delete] says only that a package with no versions "will no longer show" | refused by name |
 | K4 | Does the first publisher keep admin when the package inherits? | yes |
-| K5 | An installation's token on a package linked to nothing, and publishing a new one; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name |
+| K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name |
 | K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
 | K7 | A blob's redirect: the status, whether `HEAD` redirects, how long its URL lasts | 307, `HEAD` answers itself, no end |
 | K8 | `/token`'s words for a bad credential, a missing scope and a role too low; its answer to a `POST` | `DENIED`, the usual words; 405 |
@@ -375,6 +393,10 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K18 | A registry's 429, 502 and 503 | [distribution]'s words; an empty body |
 | K19 | What REST answers when a restore's name is taken, 30 days have passed, or 5,000 downloads forbid a delete | refused by name |
 | K20 | A user's package: may an outside collaborator of an organisation publish there? | refused, `DENIED` |
+| K21 | A member's first publish where the organisation lets members publish public or internal packages and not private ones, which every package is at first | refused by name |
+| K22 | Making a package a visibility its organisation's members may not publish, by an administrator who isn't an owner | refused by name |
+| K23 | Does deleting an organisation's package take owning the organisation? [spec] says so beside the package's admin, and [delete] asks for the package's alone | the package's admin |
+| K24 | Do a grant and a first publisher's admin come back with somebody who left the organisation and joined again? | yes |
 
 ## Later
 

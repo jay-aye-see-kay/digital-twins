@@ -11,15 +11,19 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// TeamAncestry is a recursive table for a WITH clause: each team with itself and
+// every team above it, whose grants its members have too.
+const TeamAncestry = `ancestry (team_id, ancestor_id) AS (
+		SELECT id, id FROM teams
+		UNION ALL
+		SELECT a.team_id, t.parent_id FROM ancestry a JOIN teams t ON t.id = a.ancestor_id WHERE t.parent_id IS NOT NULL
+	)`
+
 // teamGrants pairs each team member with every repository their teams grant,
 // and the team whose grant it is, through each team and every ancestor of it:
 // a child team inherits its parent's repositories (orgdomain.Access.Team,
 // docs/domain.md "Teams"). Collaborators reads it too.
-const teamGrants = `WITH RECURSIVE ancestry (team_id, ancestor_id) AS (
-		SELECT id, id FROM teams
-		UNION ALL
-		SELECT a.team_id, t.parent_id FROM ancestry a JOIN teams t ON t.id = a.ancestor_id WHERE t.parent_id IS NOT NULL
-	)
+const teamGrants = `WITH RECURSIVE ` + TeamAncestry + `
 	SELECT tr.repo_id, tm.user_id, tr.permission, tr.team_id
 	FROM team_members tm
 	JOIN ancestry a ON a.team_id = tm.team_id

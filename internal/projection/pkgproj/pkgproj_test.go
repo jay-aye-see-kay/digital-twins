@@ -27,13 +27,16 @@ import (
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-type world struct {
+// fixture is a log and its projection.
+type fixture struct {
 	t      *testing.T
 	log    *eventlog.Log
 	store  *blob.Store
 	proj   *projection.Projection
 	reader *pkgproj.Reader
 	now    time.Time
+	// owner is acme's, whom pkg reads as.
+	owner orgproj.Viewer
 }
 
 func newProjection(t *testing.T, store *blob.Store) *projection.Projection {
@@ -52,7 +55,7 @@ func newProjection(t *testing.T, store *blob.Store) *projection.Projection {
 
 // newWorld is alice, who owns acme, with bob a member and the repository api. An
 // event is a second after the one before.
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *fixture {
 	t.Helper()
 	store, err := blob.New(t.TempDir())
 	if err != nil {
@@ -64,7 +67,7 @@ func newWorld(t *testing.T) *world {
 	}
 	p := newProjection(t, store)
 	l.Subscribe(p)
-	w := &world{t: t, log: l, store: store, proj: p, reader: pkgproj.NewReader(p), now: start()}
+	w := &fixture{t: t, log: l, store: store, proj: p, reader: pkgproj.NewReader(p), now: start(), owner: "alice"}
 	p.Bind(func() (time.Time, error) { return w.now, nil })
 	w.do(orgdomain.UserCreated{Login: "alice"})
 	w.as("bob", orgdomain.UserCreated{Login: "bob"})
@@ -75,7 +78,7 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func (w *world) as(actor string, p eventlog.Payload) eventlog.Event {
+func (w *fixture) as(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
 	w.now = w.now.Add(time.Second)
 	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.now, Payload: p})
@@ -85,11 +88,11 @@ func (w *world) as(actor string, p eventlog.Payload) eventlog.Event {
 	return ev
 }
 
-func (w *world) do(p eventlog.Payload) eventlog.Event { w.t.Helper(); return w.as("alice", p) }
+func (w *fixture) do(p eventlog.Payload) eventlog.Event { w.t.Helper(); return w.as("alice", p) }
 
-func (w *world) pkg(name string) pkgproj.Package {
+func (w *fixture) pkg(name string) pkgproj.Package {
 	w.t.Helper()
-	p, err := w.reader.Package(w.t.Context(), "alice", container(name))
+	p, err := w.reader.Package(w.t.Context(), w.owner, container(name))
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -97,7 +100,7 @@ func (w *world) pkg(name string) pkgproj.Package {
 }
 
 // version is acme/api/web's with the digest.
-func (w *world) version(d digest.Digest) pkgproj.Version {
+func (w *fixture) version(d digest.Digest) pkgproj.Version {
 	w.t.Helper()
 	v, err := w.reader.VersionByName(w.t.Context(), "alice", container("api/web"), d.String())
 	if err != nil {
@@ -106,7 +109,7 @@ func (w *world) version(d digest.Digest) pkgproj.Version {
 	return v
 }
 
-func (w *world) dump(p *projection.Projection) string {
+func (w *fixture) dump(p *projection.Projection) string {
 	w.t.Helper()
 	s, err := p.Dump(w.t.Context())
 	if err != nil {
@@ -198,7 +201,7 @@ func TestStory(t *testing.T) {
 }
 
 // checkReplay rebuilds the projection, and saves the log and loads it.
-func (w *world) checkReplay() {
+func (w *fixture) checkReplay() {
 	w.t.Helper()
 	was := w.dump(w.proj)
 	rebuilt := newProjection(w.t, w.store)
@@ -270,7 +273,7 @@ func TestLinks(t *testing.T) {
 
 // pushed is acme/web, pushed as four images with one layer in common, each with a
 // tag, and their versions' IDs.
-func (w *world) pushed(layer []byte) (name pkgdomain.Name, ids [4]int64) {
+func (w *fixture) pushed(layer []byte) (name pkgdomain.Name, ids [4]int64) {
 	w.t.Helper()
 	for i, tag := range []string{"b", "a", "B", "c"} {
 		ids[i] = w.do(pkgtest.Image("acme/web", tag, nil, layer, []byte(tag))).Seq
