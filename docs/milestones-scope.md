@@ -2,7 +2,7 @@
 
 > What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (decided 2026-12-03).
 
-[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection, 7 webhooks**. Actions, packages, Copilot data and the Buildkite twin come later and aren't scoped here.
+[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages**. Actions, Copilot data and the Buildkite twin come later and aren't scoped here.
 
 ## The lists are generated
 
@@ -23,16 +23,17 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 262 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 472 | 7 | 72 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 34 | 0 | 19 | 83 | 0 | 120 | 3 | 0 | 5 |
 | 7 Webhooks | 5 | 0 | 32 | 0 | 0 | 0 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 675 | 0 | 0 | 0 | 0 | 0 | 132 |
+| 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
+| In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
 
-- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 675 operations in no milestone are the rest of Actions, Copilot, packages, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
+- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 648 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
 - Milestone 1 is large because its `in` list holds everything an organisation or a user is: the repository as a container (`repos/repos`, 33 operations, and all its fields), teams, collaborators and invitations, stars and watches, App installations, social accounts and keys.
 
@@ -167,6 +168,32 @@ The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's pa
 GraphQL has nothing here: no type, field or mutation for an App's webhook or its deliveries. So the block counts 0 fields and 0 mutations, and only REST and the scenarios' values can hold it back.
 
 **Deliveries aren't operations**, so the block doesn't count them: MET would say that the five operations are recorded and replay, and nothing about the [events](webhooks.md#events) an App is sent. The milestone isn't at 100% until those are recorded too. A payload is evidence only when a delivery recorded from GitHub, of the same cause, matched what the twin renders. Agreeing with GitHub's schema, with the published samples or with the twin's own `GET` isn't, so every payload is believed until [the captures](../tasks/backlog/capture-app-webhooks.md), which read deliveries back through `GET /app/hook/deliveries/{id}`.
+
+## Milestone 8: packages
+
+The model is [packages](packages.md); the cards are 198 to 220, the container registry first, then npm.
+
+| Group | Status | Why |
+| --- | --- | --- |
+| `packages/packages` (24 operations: list and get packages and their versions, delete and restore them, each for an organisation, a user and the caller) | in | the domain, for `container` and `npm` packages. An App is refused them all, and that refusal is recorded too |
+| the three `docker/conflicts` lists | later | what the legacy `docker.pkg.github.com` couldn't migrate to the container registry that replaced it |
+
+GraphQL: nothing in. `Package` and the types around it, the `packages` fields of `Organization`, `User` and `Repository`, and `deletePackageVersion` are later, because GitHub's GraphQL packages API [doesn't serve](packages.md#later) registries with granular permissions, as both of these have.
+
+### Registry protocols
+
+| Protocol | Status | Why |
+| --- | --- | --- |
+| The [container registry](packages.md#the-container-registry): signing in, pulls, pushes, tags | in | how a consumer publishes and installs an image; REST can do neither |
+| The [npm registry](packages.md#the-npm-registry): packuments, tarballs, publishes, dist-tags | in | the same, for npm |
+| Maven, Gradle, NuGet, RubyGems, the legacy Docker registry | [later](packages.md#later) | other permission models and protocols |
+
+**A registry's requests aren't operations** in GitHub's description, so the block doesn't count them, as it doesn't count git's. MET would say that the 24 REST operations are recorded and replay, and nothing about a pull or a publish. The milestone isn't at 100% until these hold too:
+
+- Each request the design has `in` is recorded from `ghcr.io` or `npm.pkg.github.com`, as a viewer who may and one who may not, and the twin answers the same.
+- The [`registry_package`](packages.md#webhooks) deliveries are recorded, as [milestone 7](#milestone-7-webhooks) asks of any payload.
+
+Until then the protocols are believed. `docker`, `crane` or `npm` working against the twin isn't evidence: it shows that the client accepts the answers, not that GitHub gives them. An anonymous probe of a public package is evidence only of what such a caller sees.
 
 ## Who each operation is recorded as
 

@@ -817,7 +817,38 @@ later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks
 later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
 later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
 
-## In no milestone yet (675 operations, later), by category
+## Milestone 8: Packages (24 in, 0 out, 3 later)
+
+### packages/packages
+later  read   packages/list-docker-migration-conflicting-packages-for-organization  GET /orgs/{org}/docker/conflicts  # the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
+in     read   packages/list-packages-for-organization  GET /orgs/{org}/packages
+in     write  packages/delete-package-for-org  DELETE /orgs/{org}/packages/{package_type}/{package_name}
+in     read   packages/get-package-for-organization  GET /orgs/{org}/packages/{package_type}/{package_name}
+in     write  packages/restore-package-for-org  POST /orgs/{org}/packages/{package_type}/{package_name}/restore
+in     read   packages/get-all-package-versions-for-package-owned-by-org  GET /orgs/{org}/packages/{package_type}/{package_name}/versions
+in     write  packages/delete-package-version-for-org  DELETE /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     read   packages/get-package-version-for-organization  GET /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     write  packages/restore-package-version-for-org  POST /orgs/{org}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+later  self   packages/list-docker-migration-conflicting-packages-for-authenticated-user  GET /user/docker/conflicts  # the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
+in     self   packages/list-packages-for-authenticated-user  GET /user/packages
+in     self   packages/delete-package-for-authenticated-user  DELETE /user/packages/{package_type}/{package_name}
+in     self   packages/get-package-for-authenticated-user  GET /user/packages/{package_type}/{package_name}
+in     self   packages/restore-package-for-authenticated-user  POST /user/packages/{package_type}/{package_name}/restore
+in     self   packages/get-all-package-versions-for-package-owned-by-authenticated-user  GET /user/packages/{package_type}/{package_name}/versions
+in     self   packages/delete-package-version-for-authenticated-user  DELETE /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     self   packages/get-package-version-for-authenticated-user  GET /user/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     self   packages/restore-package-version-for-authenticated-user  POST /user/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+later  read   packages/list-docker-migration-conflicting-packages-for-user  GET /users/{username}/docker/conflicts  # the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
+in     read   packages/list-packages-for-user  GET /users/{username}/packages
+in     write  packages/delete-package-for-user  DELETE /users/{username}/packages/{package_type}/{package_name}
+in     read   packages/get-package-for-user  GET /users/{username}/packages/{package_type}/{package_name}
+in     write  packages/restore-package-for-user  POST /users/{username}/packages/{package_type}/{package_name}/restore
+in     read   packages/get-all-package-versions-for-package-owned-by-user  GET /users/{username}/packages/{package_type}/{package_name}/versions
+in     write  packages/delete-package-version-for-user  DELETE /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     read   packages/get-package-version-for-user  GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
+in     write  packages/restore-package-version-for-user  POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
+
+## In no milestone yet (648 operations, later), by category
 
 actions                178
 agent-automations      12
@@ -846,7 +877,6 @@ licenses               3
 markdown               2
 metrics                10
 migrations             22
-packages               27
 pages                  12
 private-registries     6
 projects               26

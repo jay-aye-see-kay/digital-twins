@@ -15,11 +15,11 @@ A milestone is at 100% when its block in `mise run fidelity` reads MET ([how it 
 | 4–5 | [App writers](../docs/app-writers.md): pull request automation by an installation | Implemented, all believed | Captures, which need the writer App ([open questions](../docs/app-writers.md#open-questions)) | [046](ready/046-test-org-personas.md) |
 | 6 | [Branch protection](../docs/milestones-scope.md#milestone-6-branch-protection), then rulesets and the merge queue | Implemented, all believed, not MET | Captures, which need admin ([idea](backlog/capture-branch-protection.md)) | [166](done/166-branch-rule-model.md) to [179](done/179-strict-review-rules.md); backlog [rulesets](backlog/repository-rulesets.md), [merge queue](backlog/merge-queue.md), [auto-merge](backlog/auto-merge.md) |
 | 7 | [Webhooks](../docs/milestones-scope.md#milestone-7-webhooks): deliveries to Apps, then to repository and organisation hooks | Implemented for Apps, all believed, not MET | The other domains' payloads, other hooks, and captures | [180](done/180-scope-webhooks-milestone.md) to [192](done/192-example-reviewer-app.md); backlog [webhooks](backlog/webhooks.md) |
-| 8 | Package registries: the REST `packages` category and the registries, container registry first | Not carded | Scope | backlog [package registries](backlog/package-registries.md) |
+| 8 | [Packages](../docs/milestones-scope.md#milestone-8-packages): REST and the registries, container first, then npm | Carded, [designed](../docs/packages.md), not built | All of it | [198](done/198-design-package-registries.md) to [220](ready/220-milestone-eight-check.md); backlog [package registries](backlog/package-registries.md) |
 
 Later, not planned yet: Actions (running workflows; whether to bundle or link a runner such as nektos/act, which needs Docker, is to be planned carefully), Copilot data, the Buildkite twin.
 
-**Order now (Jack, 2026-12-23).** To develop a reviewer App against the twin: 6's branch protection and 7's App slice together, ending with [the example reviewer](done/192-example-reviewer-app.md), then v0.0.6. The capture and check cards of 1 to 5 wait on the lab's admin.
+**Order now (Jack, 2026-12-23).** The CODEOWNERS follow-up (194 to 197), then milestone 8's container slice and npm, with [auto-merge](backlog/auto-merge.md) and [rulesets](backlog/repository-rulesets.md) alongside.
 
 **Decisions.** Jack set the plan and the order of 1 to 4 on 2026-12-03 ([writes now](../docs/writes-now.md)). 6 was decided on 2026-12-20. 7 and 8 were decided on 2026-12-21: webhooks before packages, since they cut across every domain.
 

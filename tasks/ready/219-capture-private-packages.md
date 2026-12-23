@@ -21,4 +21,3 @@ Every question 218 can't settle, in a run that makes, reads, deletes and restore
 What the design gives to another card.
 
 ## Done when
-

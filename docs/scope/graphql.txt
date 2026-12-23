@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 262 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 259 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -403,7 +403,6 @@ in     Organization.newTeamUrl
 in     Organization.notificationDeliveryRestrictionEnabledSetting
 in     Organization.organizationBillingEmail
 later  Organization.organizationCopilotCodeReviewPolicy  # returns OrganizationCopilotCodeReviewPolicy, which no milestone models
-later  Organization.packages  # returns PackageConnection, which no milestone models
 in     Organization.pendingMembers
 later  Organization.pinnableItems  # returns PinnableItemConnection, which no milestone models
 later  Organization.pinnedIssueFields  # returns IssueFieldsConnection, which no milestone models
@@ -650,7 +649,6 @@ in     Repository.name
 in     Repository.nameWithOwner
 in     Repository.openGraphImageUrl
 in     Repository.owner
-later  Repository.packages  # returns PackageConnection, which no milestone models
 in     Repository.parent
 later  Repository.pinnedDiscussions  # returns PinnedDiscussionConnection, which no milestone models
 later  Repository.pinnedEnvironments  # returns PinnedEnvironmentConnection, which no milestone models
@@ -998,7 +996,6 @@ in     User.name
 in     User.organization
 in     User.organizationVerifiedDomainEmails
 in     User.organizations
-later  User.packages  # returns PackageConnection, which no milestone models
 later  User.pinnableItems  # returns PinnableItemConnection, which no milestone models
 later  User.pinnedIssueFields  # returns IssueFieldsConnection, which no milestone models
 later  User.pinnedItems  # returns PinnableItemConnection, which no milestone models
@@ -3577,4 +3574,96 @@ later  UpdateRepositoryRulesetPayload.ruleset  # rulesets, after branch protecti
 
 ## Milestone 7: Webhooks (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
 
-## In no milestone yet (mutations 132 later, fields of types no rule names are not listed)
+## Milestone 8: Packages (fields 0 in, 0 out, 55 later; mutations 0 in, 0 out, 1 later)
+
+### DeletePackageVersionPayload
+later  DeletePackageVersionPayload.clientMutationId  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  DeletePackageVersionPayload.success  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### Mutation
+later  Mutation.deletePackageVersion  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### Organization
+later  Organization.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### Package
+later  Package.id  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.latestVersion  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.name  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.packageType  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.repository  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.statistics  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.version  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  Package.versions  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageConnection
+later  PackageConnection.edges  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageConnection.nodes  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageConnection.pageInfo  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageConnection.totalCount  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageEdge
+later  PackageEdge.cursor  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageEdge.node  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageFile
+later  PackageFile.id  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.md5  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.name  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.packageVersion  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.sha1  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.sha256  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.size  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.updatedAt  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFile.url  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageFileConnection
+later  PackageFileConnection.edges  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFileConnection.nodes  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFileConnection.pageInfo  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFileConnection.totalCount  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageFileEdge
+later  PackageFileEdge.cursor  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageFileEdge.node  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageStatistics
+later  PackageStatistics.downloadsTotalCount  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageTag
+later  PackageTag.id  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageTag.name  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageTag.version  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageVersion
+later  PackageVersion.files  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.id  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.package  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.platform  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.preRelease  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.readme  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.release  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.statistics  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.summary  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersion.version  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageVersionConnection
+later  PackageVersionConnection.edges  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersionConnection.nodes  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersionConnection.pageInfo  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersionConnection.totalCount  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageVersionEdge
+later  PackageVersionEdge.cursor  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+later  PackageVersionEdge.node  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### PackageVersionStatistics
+later  PackageVersionStatistics.downloadsTotalCount  # GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### Repository
+later  Repository.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+### User
+later  User.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+## In no milestone yet (mutations 131 later, fields of types no rule names are not listed)

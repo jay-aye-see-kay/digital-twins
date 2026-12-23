@@ -19,4 +19,3 @@ As [148](../ready/148-milestone-five-check.md): what still diverges, each with a
 What the design gives to another card.
 
 ## Done when
-
