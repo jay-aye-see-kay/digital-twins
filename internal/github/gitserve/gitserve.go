@@ -222,12 +222,13 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 	if h.git == "" {
 		return ErrNoGit
 	}
-	repoDir := filepath.Join(h.dir, strconv.FormatInt(snap.Repo.ID, 10)+".git")
+	name := strconv.FormatInt(snap.Repo.ID, 10) + ".git"
+	repoDir := filepath.Join(h.dir, name)
 	if err := gitrepo.Write(repoDir, toGitrepo(snap)); err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrServe, req.Repo, err)
 	}
 	if service != receivePack {
-		h.backend(w, r, snap.Repo.ID, req.Rest, body, nil)
+		h.backend(w, r, name, req.Rest, body, nil)
 		return nil
 	}
 	if !gitPushes(ctx, h.git) {
@@ -237,10 +238,10 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return err
 	}
 	if req.Rest == infoRefs {
-		h.backend(w, r, snap.Repo.ID, req.Rest, body, h.receiveEnv("refuse"))
+		h.backend(w, r, name, req.Rest, body, h.receiveEnv("refuse"))
 		return nil
 	}
-	return h.push(ctx, w, r, c, snap, repoDir, body)
+	return h.push(ctx, w, r, c, snap, name, body)
 }
 
 // viewer is who the request's credentials name: git sends a token as Basic's
@@ -306,13 +307,14 @@ func notFound(w *buffer, v auth.Viewer, service, rest string) {
 	writeText(w, status, contentType, "Repository not found.")
 }
 
-// backend runs git http-backend on the repository. The request is rewritten
+// backend runs git http-backend on the repository in the directory of that
+// name under h.dir. The request is rewritten
 // to the repository's directory, and the body is the one read before the
 // twin was held. Its cache headers are made GitHub's (observed: no-store,
 // no-cache, nosniff, and no Expires).
-func (h *Handler) backend(w *buffer, r *http.Request, repoID int64, rest string, body []byte, env []string) {
+func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []byte, env []string) {
 	inner := r.Clone(r.Context())
-	inner.URL = &url.URL{Path: "/" + strconv.FormatInt(repoID, 10) + ".git/" + rest, RawQuery: r.URL.RawQuery}
+	inner.URL = &url.URL{Path: "/" + name + "/" + rest, RawQuery: r.URL.RawQuery}
 	inner.RequestURI = inner.URL.RequestURI()
 	inner.Body = io.NopCloser(bytes.NewReader(body))
 	inner.ContentLength = int64(len(body))

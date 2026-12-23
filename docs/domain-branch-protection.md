@@ -139,9 +139,11 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 
 **The plan.** Protection exists for public repositories on every plan, and for private ones when the organisation is on Team or Enterprise (D _plans_). The domain keeps `org_plan_set` for this. A rule event on a private repository of a `free` organisation is `ErrProtectionPlan`; a private repository owned by a user, or by an organisation whose plan was never set or isn't one of GitHub's, is refused by name (the twin doesn't know users' plans). Making a repository private, or lowering the plan, while a rule would be stranded is refused by name (`orgdomain.ErrRulesStranded`, B5).
 
+**Linear history needs a method that keeps one**: the repository "must allow squash merging or rebase merging" first (D _about_). Asking for it where neither is allowed, and turning both off while a rule asks (`orgdomain.ErrLinearHistoryStranded`), are refused by name (B3).
+
 `ErrProtectionUnmodelled` also covers: the same context twice or more than 100 contexts, an actor listed twice, a repository owned by a user with an actor list, and [every case a B question names](#open-questions).
 
-**A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_); a writer's is refused by name (`ErrProtectedBranchNeedsAdmin`), as no document gives the answer. A rule for a branch that isn't there doesn't hold the contents write that makes it (I). A rename onto a name that has its own exact rule stays refused.
+**A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_); a writer's is refused by name (`ErrProtectedBranchNeedsAdmin`), as no document gives the answer. So is renaming a locked branch, by anyone the lock holds (B27). A rule for a branch that isn't there doesn't hold the contents write that makes it (I). A rename onto a name that has its own exact rule stays refused.
 
 **In the projection** ([apply_rule.go](../internal/projection/prproj/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says, the settings refused today included. The `effective_rules` system keeps the rule of every branch there is, and of every pull request's base, in the table of that name, before the systems that read it; SQL asks a branch for its rule through the view `branch_protection`.
 
@@ -171,7 +173,18 @@ A refused merge is REST's 405 (D spec: "Method Not Allowed if merge cannot be pe
 - **Someone with write who asked for changes** holds the merge until they approve or the review is dismissed (D _about_, _reviews_; C `review-decision`), as `Decide` has it. Another open pull request with the same head and a blocking review also holds it (D _about_): refused by name (B8).
 - **Last push** (D _about_): an approval by someone other than the person who made the most recent push to the head, submitted after it. Earlier approvals still count toward the number; they aren't dismissed. Someone who approved before may approve again. The last pusher is the push's actor, whichever way the head moved. A push that leaves the diff as it was (Update branch) is refused by name in `reviewDecision` and the merge, as an App's unknown verdict is: the docs say "reviewable push" (B9).
 - **Conversations** (D spec: "all conversations on code"): every review thread the pull request has, on a line or on a file, whoever started it, **outdated ones included** (the literal reading, B10). A thread in a pending review isn't there yet. Conversation comments and a review's own body have nothing to resolve. Resolving unblocks at once, in the tick, and so do deleting the thread's only comment and moving to a base that doesn't ask; answering a thread or outdating it doesn't. Any App with `pull_requests:write` can hold a merge this way, and lets it go by [resolving its own thread](app-writers.md#inline-comments-and-threads). The one function is `prdomain.ConversationsOpen` ([conversations.go](../internal/eventlog/prdomain/conversations.go)). A closed pull request keeps its last state, as for [checks](checks.md#the-merge-gate) (I).
-- **Signatures** (D _about_): the pull request's own commits are checked even for a squash. The twin has no signature it can verify, so an unsigned commit blocks and a commit carrying a signature is refused by name.
+- **The lock** makes the branch read-only (D _about_): no merge by any method, and `prdomain.Violations` has the rest.
+- **A linear history** holds the `merge` method alone. What the head holds doesn't matter to a squash or a rebase, merges included (I).
+- **Signatures** (D _about_: "unsigned commits on the head branch can block a squash merge, even though GitHub would sign the final squash commit"): the pull request's own commits are checked, whatever the method. The one function is `prdomain.SignaturesOf` ([signatures.go](../internal/eventlog/prdomain/signatures.go)):
+
+  | Commit | Counts as |
+  | --- | --- |
+  | One GitHub made and committed: a merge, a squash, `createCommitOnBranch`, the first commit | verified (C `git-rest` 660, `merge-ok` 055; D schema for `createCommitOnBranch`). The twin has no key, so it still serves these as `unsigned` |
+  | A person's without a signature: a push, the contents API, a rebase | unsigned (C for contents; D _signatures_ for a rebase) |
+  | One pushed with a signature (`gpgsig`), or pushed as if GitHub had committed it | not known: the twin can't verify it. The merge is refused by name and the merge state is `UNKNOWN`, unless another commit is unsigned or something else blocks |
+
+  A rebase of commits that are all verified makes ones GitHub can't sign (D _signatures_): refused by name (B26).
+
 - **Stale approvals** are dismissed when the head moves, as today. GitHub goes by the diff (D _about_), so a push that leaves the diff alone, or a base that brings the change in, would differ (B9).
 - **Dismissing a review** takes write (D _about_). With dismissers named, it takes admin or being on the list, as a user, a team's member or an App (D spec); anyone else is refused by name, as no document gives the status (B24). Whether `enforce_admins` takes the admins' right away is B24 too. An App on an unrestricted base needs `contents:write`, as a person needs write (I).
 - **Deleting the head branch** with the merge (`delete_branch_on_merge`) when a rule protects the head branch from deletion: the merge is refused by name (B11). A rule that allows deletions lets it go.
@@ -219,6 +232,8 @@ Every way of moving a protected branch other than a merge of a pull request is a
 - **To whom.** Each violation is asked of [who gets past](#who-gets-past), so a bypasser needs no pull request but is held by the checks, which the rule then names to them alone. Where that isn't known (B12, B13) the change is refused by name, whatever else is wrong with it.
 - **The checks** are those reported on the new tip. A commit the write itself makes (contents, `createCommitOnBranch`, a merge of branches) has none, so a required check always holds it: `Required status check "ci" is expected.` (I).
 - **What comes first** (I): what is wrong with the request (a file's `sha`, a branch that isn't there, a move that isn't a fast-forward without `force`, a conflict) is answered before the rule is asked, since GitHub asks it when the ref moves. A deletion is the other way round: a branch that can't be deleted says so before what deleting it would do to a pull request. Deleting the default branch stays refused by name, protected or not ([refs](domain-git.md#refs)).
+- **The commits it brings** are those the new tip has and the old one hasn't. `POST /merges` and the two update-branches make a merge commit, which GitHub signs, so a linear history always refuses them and required signatures ask about the commits merged in.
+- **A commit the twin can't verify**, where signatures are required, makes the whole answer a refusal by name, but for someone past the signatures.
 - **Creating** a branch a pattern matches is checked only against `block_creations` with push restrictions (T _BloodHound_, five cases; D _rules_ for signatures). Everything else starts once it exists.
 - **A push that lands an approved pull request.** Pushing a pull request's head, or its merge, to the base is accepted when the pull request meets the rule, and marks it merged (D _troubleshooting_, _merges_). An update under "pull request required" whose new commits hold an open pull request's head into this branch is refused by name (B14), not told to open one, unless the person needs none.
 
@@ -239,9 +254,10 @@ Of these an App's token may only update a pull request's branch ([App writers](a
 ```
 remote: error: GH006: Protected branch update failed for refs/heads/main.
 remote: error: Changes must be made through a pull request.
+! [remote rejected] main -> main (protected branch hook declined)
 ```
 
-with one `remote: error:` line per violation (I) and the ref rejected. GitHub's reason reads `protected branch hook declined` (W); a `pre-receive` hook alone makes git say `pre-receive hook declined`. The twin's push stays all or nothing across refs ([git](git.md#pushes)); whether GitHub takes the others is B16.
+with one `remote: error:` line per violation (I), and GitHub's reason beside the ref (W). It is the same for a person and for an App's installation token. The twin's push stays all or nothing across refs ([how](git.md#pushes)); whether GitHub takes the others is B16.
 
 ## CODEOWNERS
 
@@ -366,7 +382,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Build state
 
-What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list. `git push` is held to the rule, but the client reads the twin's own error, not GitHub's GH006 lines.
+What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch's own from REST, whole and by its review and checks parts; pull request reviews (`approvals`, `dismiss_stale`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and, from a seed, the force push list (`force_pushers`); the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and the reads in [checks](checks.md#required-checks). Every other setting is refused by name: `ProtectionRule.unbuilt` in [protection.go](../internal/eventlog/prdomain/protection.go) is the list: push restrictions (`pushers`, `block_creations`), and of the reviews `code_owners`, `last_push` and `dismissers`.
 
 | Card | Builds |
 | --- | --- |
@@ -378,7 +394,7 @@ What runs today: rules by pattern, from a seed or `/_twin/events`, and a branch'
 | [171](../tasks/done/171-app-pull-merges.md) | **Built**: an App merging, and updating a branch |
 | [172](../tasks/done/172-app-gate-protection.md) | **Built**: [the review gate](app-writers.md#a-review-gate) on GitHub's own API |
 | [173](../tasks/done/173-protected-branch-updates.md) | **Built**: updates and deletions of a protected branch over the APIs; force pushes and deletions allowed |
-| [174](../tasks/ready/174-protected-git-pushes.md) | `git push`'s answer; lock, linear history and signatures, for merges and updates |
+| [174](../tasks/done/174-protected-git-pushes.md) | **Built**: `git push`'s answer; lock, linear history and signatures, for merges and updates |
 | [175](../tasks/ready/175-push-restriction-lists.md) | push restrictions and block creations |
 | [176](../tasks/ready/176-graphql-protection-reads.md), [177](../tasks/ready/177-graphql-protection-mutations.md) | GraphQL |
 | [178](../tasks/ready/178-codeowners-review-requests.md), [179](../tasks/ready/179-strict-review-rules.md) | CODEOWNERS; code owner approval, last push, dismissers |
@@ -414,6 +430,8 @@ Each keeps its refusal, or the rule served as said, until a capture ([capture-br
 | B23 | REST on a branch whose rule is a wildcard | reads and `PUT` as above; the rest refused by name |
 | B24 | Dismissing a review without being listed: the status and words; may an admin always, under `enforce_admins` too? | refused by name; an admin may, unless `enforce_admins` is on, when it is refused by name |
 | B25 | Removing a required context that isn't there: an error, or the list as it is? | refused by name |
+| B26 | Rebasing verified commits where signatures are required: refused, or merged unsigned? | refused by name |
+| B27 | Renaming a locked branch | refused by name, but for someone past the lock |
 
 **Which matter most to an App that reviews and merges**: B13 (an App that also manages rules), B10 (an outdated thread left open), B22 (a check required before or after its first run), B7 (the words it matches on), and [P21](domain-pull-requests.md#open-questions) (whether a bot's approval counts).
 
@@ -430,6 +448,7 @@ GitHub's docs, under `docs.github.com/en/`, read 2026-12-23. The branch pages ar
 | _codeowners_ | [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) |
 | _renaming_ | [Renaming a branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/renaming-a-branch) |
 | _rules_, _rulesets_ | [Available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets), [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) |
+| _signatures_ | [About commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) |
 | _merges_ | [Pull request merges](https://docs.github.com/en/pull-requests/reference/pull-request-merges) |
 | _permissions_ | [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) |
 | _plans_ | [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) |

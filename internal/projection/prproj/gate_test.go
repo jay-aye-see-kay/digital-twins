@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -216,6 +217,56 @@ func TestMergeStateGateOrder(t *testing.T) {
 		{"a conflict: dirty", func(*story.World) {
 			api.By("alice").Branch("main").Push(story.Commit("Clash").File("a.txt", "clash\n"))
 		}, prproj.MergeStateDirty},
+	})
+}
+
+// TestMergeStateLockSignaturesLinear: a locked base and an unsigned commit
+// under a rule that asks for signatures are BLOCKED, whoever reads; a linear
+// history required changes nothing (card 174). GitHub's own commits aren't
+// unsigned, and a signature the twin can't check is UNKNOWN.
+func TestMergeStateLockSignaturesLinear(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	rule := func(r prdomain.ProtectionRule) func(*story.World) {
+		return func(*story.World) { api.By("alice").Protect("main", r) }
+	}
+	edit := func(r prdomain.ProtectionRule) func(*story.World) {
+		return func(w *story.World) {
+			w.Do("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: r})
+		}
+	}
+	const feature = "refs/heads/feature"
+	base := func(to string) func(*story.World) {
+		return func(w *story.World) {
+			w.Do("bob", prdomain.PREdited{Repo: "acme/api", Number: 1, Base: &to})
+		}
+	}
+	checkGateSteps(t, w, []gateStep{
+		{"no rule", func(*story.World) {}, prproj.MergeStateClean},
+		{"a linear history", rule(prdomain.ProtectionRule{LinearHistory: true}), prproj.MergeStateClean},
+		{"a lock", edit(prdomain.ProtectionRule{Lock: true}), prproj.MergeStateBlocked},
+		{"off", edit(prdomain.ProtectionRule{}), prproj.MergeStateClean},
+		{"signatures", edit(prdomain.ProtectionRule{Signatures: true}), prproj.MergeStateBlocked},
+		{"signatures, for a base that isn't protected", func(w *story.World) {
+			api.By("bob").CreateRef("refs/heads/other", "main")
+			base("other")(w)
+		}, prproj.MergeStateClean},
+		{"back again", base("main"), prproj.MergeStateBlocked},
+		{"a head of GitHub's own", func(w *story.World) {
+			w.Do("bob", prdomain.BranchCommitted{Repo: "acme/api", Branch: "other", ExpectedHeadID: api.RefSHA("other"), Headline: "Commit", Additions: []prdomain.File{{Path: "g.txt", ContentBase64: "aGkK"}}})
+			w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: feature, SHA: api.RefSHA("other"), Force: true})
+		}, prproj.MergeStateClean},
+		{"a signed head", func(w *story.World) {
+			tree := gitmodel.NewObject("tree", nil)
+			by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
+			c := gitmodel.NewObject("commit", gitmodel.CommitObject{
+				Tree: tree.SHA, Parents: []string{api.RefSHA("main")}, Author: by, Committer: by, Message: "Signed\n",
+				Extra: []gitmodel.Header{{Key: "gpgsig", Value: "-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----"}},
+			}.Encode())
+			w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: feature, SHA: c.SHA, Force: true, Objects: []prdomain.PushedObject{prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}})
+		}, prproj.MergeStateUnknown},
+		{"signed, and locked", edit(prdomain.ProtectionRule{Signatures: true, Lock: true}), prproj.MergeStateBlocked},
 	})
 }
 

@@ -26,6 +26,7 @@ type Domain struct {
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
 	hasBranch     func(repo, branch string) bool        // KnowBranches
 	hasRules      func(repo string) bool                // KnowRules
+	linear        func(repo string) bool                // KnowRules
 
 	// blocks is each blocker's blocked users, lowercase (card 078).
 	blocks        map[string]map[string]bool

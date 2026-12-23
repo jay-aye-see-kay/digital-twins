@@ -36,11 +36,27 @@ func PlanProtectsPrivate(plan string) bool {
 // is the twin's refusal, not GitHub's.
 var ErrRulesStranded = errors.New("branch protection on a private repository whose plan doesn't have it isn't modelled")
 
+// ErrLinearHistoryStranded is a change that would leave a repository whose
+// protection rules ask for a linear history with no merge method that keeps
+// one: neither squash nor rebase. What GitHub does isn't known (B3). It is
+// wrapped with eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
+var ErrLinearHistoryStranded = errors.New("a linear history required with neither squash nor rebase merges allowed isn't modelled")
+
 // KnowRules registers has, which says whether a repository has protection
-// rules, so a change of plan or visibility can refuse to strand them. The
+// rules, and linear, whether one of them asks for a linear history, so a change
+// of plan, visibility or merge methods can refuse to strand them. The
 // rules are the pull request domain's (prdomain.New registers it); without
 // it no repository has any.
-func (d *Domain) KnowRules(has func(repo string) bool) { d.hasRules = has }
+func (d *Domain) KnowRules(has, linear func(repo string) bool) { d.hasRules, d.linear = has, linear }
+
+// checkMethodsKeepRules refuses settings under which nothing could be merged
+// into a branch whose rule asks for a linear history.
+func (d *Domain) checkMethodsKeepRules(r *repo, s RepoSettings) error {
+	if s.AllowSquashMerge || s.AllowRebaseMerge || d.linear == nil || !d.linear(r.fullName()) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrLinearHistoryStranded, r.fullName())
+}
 
 // checkVisibilityKeepsRules refuses making a repository private over rules
 // its plan wouldn't have.

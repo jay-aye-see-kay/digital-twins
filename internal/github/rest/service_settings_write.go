@@ -289,6 +289,8 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			},
 			cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {err: orgdomain.ErrRulesStranded, answer: func() error {
 				return x.notImplemented("making a repository private whose protection rules its plan doesn't have there")
+			}}, {err: orgdomain.ErrLinearHistoryStranded, answer: func() error {
+				return x.notImplemented("allowing neither squash nor rebase merges where a protection rule requires a linear history")
 			}}},
 			// GitHub's 422 for a default branch that doesn't exist (captured:
 			// org-writes repo-2 006).

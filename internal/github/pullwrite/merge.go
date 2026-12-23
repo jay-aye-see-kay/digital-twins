@@ -50,6 +50,8 @@ const (
 	MergeConflicts
 	// MergeNotRebaseable is a rebase that can't be made.
 	MergeNotRebaseable
+	// MergeBaseLocked is a base branch its rule locks.
+	MergeBaseLocked
 	// MergeReviewRequired is the base branch's review rule unmet.
 	MergeReviewRequired
 	// MergeReviewUnmodelled is a review rule that turns on an App's verdict
@@ -60,8 +62,14 @@ const (
 	MergeConversationsOpen
 	// MergeChecksRequired is a required check that hasn't passed.
 	MergeChecksRequired
+	// MergeUnsigned is an unsigned commit where the base branch's rule asks
+	// for verified signatures.
+	MergeUnsigned
 	// MergeBehind is a strict checks rule's head without the base's tip.
 	MergeBehind
+	// MergeNotLinear is a merge commit where the base branch's rule asks for a
+	// linear history.
+	MergeNotLinear
 	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the domain's
 	// refusals for none of the reasons above, by kind
 	// (orgdomain.RefusalOf): what is decided before them leaves none the
@@ -81,11 +89,14 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrHeadModified, MergeHeadModified},
 	{prdomain.ErrMergeConflicts, MergeConflicts},
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
+	{prdomain.ErrBaseLocked, MergeBaseLocked},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
 	{prdomain.ErrReviewUnmodelled, MergeReviewUnmodelled},
 	{prdomain.ErrConversationsOpen, MergeConversationsOpen},
 	{prdomain.ErrChecksRequired, MergeChecksRequired},
+	{prdomain.ErrUnsignedCommits, MergeUnsigned},
 	{prdomain.ErrBehind, MergeBehind},
+	{prdomain.ErrMergeCommitRefused, MergeNotLinear},
 }
 
 // MergeOutcome is a merge's result, with what an API needs to answer it.
@@ -105,7 +116,7 @@ type MergeOutcome struct {
 
 // RESTAnswer is GitHub's status and message over REST for a refusal of the
 // domain's that has them (prdomain.MergeRefusal): MergeMethodUnknown to
-// MergeBehind, but for MergeReviewUnmodelled. GraphQL borrows some messages.
+// MergeNotLinear, but for MergeReviewUnmodelled. GraphQL borrows some messages.
 func (o MergeOutcome) RESTAnswer() (status int, message string) {
 	status, message, _ = prdomain.MergeRefusal(o.refusal, o.method, o.required)
 	return status, message
@@ -138,7 +149,7 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if err != nil {
 		return MergeOutcome{}, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
 	}
-	u, err := asyncBypass(ctx, reader, v, p, ask.Async, required)
+	u, err := asyncBypass(ctx, reader, v, p, ask, required)
 	if err != nil {
 		return MergeOutcome{}, err
 	}
@@ -212,14 +223,13 @@ func mergeRefused(err error) (MergeResult, bool) {
 	return 0, false
 }
 
-// asyncBypass refuses an asynchronous merge without bypass_rules past an
-// unmet review rule, an unresolved thread or an unmet checks rule (cards 145
-// and 170) by someone the rule lets past it (prdomain.WhoPasses: an admin, or
-// a bypasser of the reviews): the domain lets them past, as pulls/merge does,
-// but whether GitHub's background run does unasked isn't known. nil for any
-// other merge.
-func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, async *prdomain.AsyncMerge, required int) (*reviewwrite.Unsupported, error) {
-	if async == nil || async.BypassRules {
+// asyncBypass refuses an asynchronous merge without bypass_rules past
+// anything the base branch's rule holds it for (cards 145, 170 and 174) by
+// someone the rule lets past it (prdomain.WhoPasses: an admin, or a bypasser of
+// the reviews): the domain lets them past, as pulls/merge does, but whether
+// GitHub's background run does unasked isn't known. nil for any other merge.
+func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged, required int) (*reviewwrite.Unsupported, error) {
+	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
 	by, rule, on, err := reader.RuleFor(ctx, v, p.Repository, p.BaseBranch)
@@ -230,6 +240,12 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 		return nil, nil //nolint:nilnil // not refused
 	}
 	passes := func(b prdomain.Block) bool { return prdomain.WhoPasses(by, rule, b) == prdomain.Skipped }
+	past := func(what string) (*reviewwrite.Unsupported, error) {
+		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past " + what + " without bypass_rules", Unrecorded: true}, nil
+	}
+	if rule.Lock && passes(prdomain.BlockLock) {
+		return past("a locked base branch")
+	}
 	if required > 0 && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews) {
 		who := "an admin's"
 		if !p.Repository.Permission.AtLeast(orgdomain.Admin) {
@@ -245,14 +261,26 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 		return nil, fmt.Errorf("the conversations rule on %s: %w", p.BaseBranch, err)
 	}
 	if open && passes(prdomain.BlockConversations) {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unresolved review thread without bypass_rules", Unrecorded: true}, nil
+		return past("an unresolved review thread")
 	}
 	checks, err := reader.MergeChecks(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
 	}
 	if checks.Gate.Blocked() && passes(prdomain.BlockChecks) || checks.Behind && passes(prdomain.BlockBehind) {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past an unmet checks rule without bypass_rules", Unrecorded: true}, nil
+		return past("an unmet checks rule")
+	}
+	if rule.Signatures && passes(prdomain.BlockSignatures) {
+		signatures, err := reader.PullSignatures(ctx, v, p)
+		if err != nil {
+			return nil, fmt.Errorf("the signatures rule on %s: %w", p.BaseBranch, err)
+		}
+		if prdomain.SignaturesHold(signatures, ask.Method) {
+			return past("required signatures")
+		}
+	}
+	if rule.LinearHistory && ask.Method == gitmodel.MergeCommit && passes(prdomain.BlockLinearHistory) {
+		return past("a required linear history")
 	}
 	return nil, nil //nolint:nilnil // not refused
 }

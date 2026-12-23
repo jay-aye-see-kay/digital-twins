@@ -22,12 +22,17 @@ type ProtectionRule struct {
 	// Conversations is every review thread resolved before a merge
 	// (ConversationsOpen).
 	Conversations bool `json:"conversations,omitempty"`
+	// Signatures is every commit brought in signed and verified
+	// (SignaturesOf), and LinearHistory no merge commit brought in or made.
 	Signatures    bool `json:"signatures,omitempty"`
 	LinearHistory bool `json:"linear_history,omitempty"`
 	// EnforceAdmins holds admins to the rule too (WhoPasses).
 	EnforceAdmins bool `json:"enforce_admins,omitempty"`
-	Lock          bool `json:"lock,omitempty"`
-	ForkSyncing   bool `json:"fork_syncing,omitempty"`
+	// Lock makes the branch read-only. ForkSyncing, a fork's locked branch
+	// taking its upstream's commits, is kept and shown alone: merge-upstream,
+	// the one operation it would let through, isn't served.
+	Lock        bool `json:"lock,omitempty"`
+	ForkSyncing bool `json:"fork_syncing,omitempty"`
 	// Pushers is who may push, nil for no restriction. A list that names
 	// nobody lets nobody in.
 	Pushers        *ActorList `json:"pushers,omitempty"`
@@ -134,10 +139,6 @@ func (r ProtectionRule) unbuilt() []string {
 		name string
 		on   bool
 	}{
-		{"signatures", r.Signatures},
-		{"linear_history", r.LinearHistory},
-		{"lock", r.Lock},
-		{"fork_syncing", r.ForkSyncing},
 		{ListPushers, r.Pushers != nil},
 		{"block_creations", r.BlockCreations},
 		{"reviews.code_owners", rv.CodeOwners},
@@ -185,11 +186,18 @@ func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule) error {
 			return fmt.Errorf("%s: %w", l.Name, err)
 		}
 	}
+	if r.LinearHistory && !allowsLinear(info.Settings) {
+		return unmodelledRule("linear_history where %s allows neither squash nor rebase merges", info.FullName) // B3
+	}
 	if on := r.unbuilt(); len(on) > 0 {
 		return unmodelledRule("%s", strings.Join(on, ", "))
 	}
 	return nil
 }
+
+// allowsLinear says the repository allows a merge method that makes no merge
+// commit, which a rule for a linear history needs.
+func allowsLinear(s orgdomain.RepoSettings) bool { return s.AllowSquashMerge || s.AllowRebaseMerge }
 
 func (d *Domain) checkRequired(required []RequiredCheck) error {
 	if len(required) > MaxRequiredChecks {

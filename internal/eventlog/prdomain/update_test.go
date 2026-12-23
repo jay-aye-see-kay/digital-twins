@@ -16,10 +16,13 @@ import (
 // "?" last where it is refused by name, checking each violation's words.
 func violated(t *testing.T, a prdomain.RuleActor, r prdomain.ProtectionRule, c prdomain.BranchChange) string {
 	t.Helper()
-	letters := map[prdomain.Block]byte{prdomain.BlockReviews: 'P', prdomain.BlockChecks: 'C', prdomain.BlockForcePush: 'F', prdomain.BlockDeletion: 'D'}
+	letters := map[prdomain.Block]byte{prdomain.BlockReviews: 'P', prdomain.BlockChecks: 'C', prdomain.BlockForcePush: 'F', prdomain.BlockDeletion: 'D',
+		prdomain.BlockLock: 'L', prdomain.BlockSignatures: 'S', prdomain.BlockLinearHistory: 'M'}
 	words := map[prdomain.Block]string{
 		prdomain.BlockReviews: "Changes must be made through a pull request.", prdomain.BlockChecks: `Required status check "build" is expected.`,
 		prdomain.BlockForcePush: "Cannot force-push to this branch", prdomain.BlockDeletion: "Cannot delete this branch",
+		prdomain.BlockLock: "Cannot change this locked branch", prdomain.BlockSignatures: "Commits must have verified signatures.",
+		prdomain.BlockLinearHistory: "This branch must not contain merge commits.",
 	}
 	vs, err := prdomain.Violations(a, r, c)
 	var got []byte
@@ -40,8 +43,9 @@ func violated(t *testing.T, a prdomain.RuleActor, r prdomain.ProtectionRule, c p
 // What a rule refuses a change for (docs/domain-branch-protection.md#what-a-rule-does-to-a-branch):
 // a row per rule and change, a column per actor, a letter per violation in
 // GitHub's order. P is a pull request required, C a required check, F a force
-// push, D a deletion; "?" is refused by name and "" allowed.
-func TestViolations(t *testing.T) {
+// push, D a deletion, L a lock, M a merge commit, S an unsigned one; "?" is
+// refused by name and "" allowed.
+func TestViolations(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	listed, forcers := &prdomain.ActorList{Users: []string{"carol"}}, &prdomain.ActorList{Users: []string{"fred"}}
 	build := checking("build")
@@ -59,6 +63,10 @@ func TestViolations(t *testing.T) {
 	landing := passed
 	landing.Commits, landing.Pulls = []string{"a", "b"}, map[string]int{"b": 7}
 	remove := prdomain.BranchChange{Kind: prdomain.BranchDeletion}
+	merge, unsigned, signed := passed, passed, passed
+	merge.MergeCommit, unsigned.Signatures, signed.Signatures = true, prdomain.SignaturesUnsigned, prdomain.SignaturesUnverifiable
+	everything := prdomain.ProtectionRule{Lock: true, Reviews: pull.Reviews, LinearHistory: true, Signatures: true}
+	worst := prdomain.BranchChange{Kind: prdomain.BranchUpdate, MergeCommit: true, Signatures: prdomain.SignaturesUnsigned}
 	actors := []prdomain.RuleActor{
 		{Login: "bob", Role: orgdomain.Write},
 		{Login: "alice", Role: orgdomain.Admin},
@@ -88,6 +96,17 @@ func TestViolations(t *testing.T) {
 		{"a pull request and checks", with(func(r *prdomain.ProtectionRule) { r.Checks = build.Checks }), prdomain.NewCommit(build), row{"P", "", "C", "P", "?"}, row{"P", "P", "?", "P", "P"}},
 		{"a deletion", pull, remove, row{"D", "D", "D", "D", "D"}, row{"D", "D", "D", "D", "D"}},
 		{"deletions allowed", with(func(r *prdomain.ProtectionRule) { r.Deletions = true }), remove, row{}, row{}},
+		{"a lock", prdomain.ProtectionRule{Lock: true}, passed, row{"L", "", "L", "L", "?"}, row{"L", "L", "L", "L", "L"}},
+		{"a lock, deletions allowed", prdomain.ProtectionRule{Lock: true, Deletions: true}, remove, row{"L", "", "L", "L", "?"}, row{"L", "L", "L", "L", "L"}},
+		{"a lock, a deletion", prdomain.ProtectionRule{Lock: true}, remove, row{"LD", "D", "LD", "LD", "?"}, row{"LD", "LD", "LD", "LD", "LD"}},
+		{"a lock, a creation", prdomain.ProtectionRule{Lock: true}, prdomain.BranchChange{Kind: prdomain.BranchCreation}, row{}, row{}},
+		{"a linear history, a merge", prdomain.ProtectionRule{LinearHistory: true}, merge, row{"M", "", "M", "M", "?"}, row{"M", "M", "M", "M", "M"}},
+		{"a linear history, no merge", prdomain.ProtectionRule{LinearHistory: true}, passed, row{}, row{}},
+		{"signatures, none", prdomain.ProtectionRule{Signatures: true}, unsigned, row{"S", "", "S", "S", "?"}, row{"S", "S", "S", "S", "S"}},
+		{"signatures, one unverifiable", prdomain.ProtectionRule{Signatures: true}, signed, row{"?", "", "?", "?", "?"}, row{"?", "?", "?", "?", "?"}},
+		{"signatures, GitHub's", prdomain.ProtectionRule{Signatures: true}, passed, row{}, row{}},
+		{"all at once", everything, worst, row{"LPMSF", "F", "LMSF", "LPMSF", "?"}, row{"LPMSF", "LPMSF", "?", "LPMSF", "LPMSF"}},
+		{"fork syncing", prdomain.ProtectionRule{ForkSyncing: true}, passed, row{}, row{}},
 		{"a creation", pull, prdomain.BranchChange{Kind: prdomain.BranchCreation}, row{}, row{}},
 	} {
 		for enforced, want := range map[bool]row{false: c.off, true: c.enforced} {

@@ -565,6 +565,10 @@ type ReposCompareCommitsRes interface {
 	reposCompareCommitsRes()
 }
 
+type ReposCreateCommitSignatureProtectionRes interface {
+	reposCreateCommitSignatureProtectionRes()
+}
+
 type ReposCreateForAuthenticatedUserRes interface {
 	reposCreateForAuthenticatedUserRes()
 }
@@ -591,6 +595,10 @@ type ReposDeleteAdminBranchProtectionRes interface {
 
 type ReposDeleteBranchProtectionRes interface {
 	reposDeleteBranchProtectionRes()
+}
+
+type ReposDeleteCommitSignatureProtectionRes interface {
+	reposDeleteCommitSignatureProtectionRes()
 }
 
 type ReposDeleteFileRes interface {
@@ -631,6 +639,10 @@ type ReposGetCombinedStatusForRefRes interface {
 
 type ReposGetCommitRes interface {
 	reposGetCommitRes()
+}
+
+type ReposGetCommitSignatureProtectionRes interface {
+	reposGetCommitSignatureProtectionRes()
 }
 
 type ReposGetContentRes interface {

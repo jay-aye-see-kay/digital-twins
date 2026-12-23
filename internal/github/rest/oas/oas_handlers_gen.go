@@ -19976,6 +19976,106 @@ func (s *Server) handleReposCompareCommitsRequest(args [3]string, argsEscaped bo
 	}
 }
 
+// handleReposCreateCommitSignatureProtectionRequest handles repos/create-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// require signed commits on a branch. You must enable branch protection to require signed commits.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposCreateCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateCommitSignatureProtectionOperation,
+			ID:   "repos/create-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposCreateCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposCreateCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateCommitSignatureProtectionOperation,
+			OperationSummary: "Create commit signature protection",
+			OperationID:      "repos/create-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposCreateCommitSignatureProtectionParams
+			Response = ReposCreateCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateCommitSignatureProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCreateCommitStatusRequest handles repos/create-commit-status operation.
 //
 // Users with push access in a repository can create commit statuses for a given SHA.
@@ -20983,6 +21083,107 @@ func (s *Server) handleReposDeleteBranchProtectionRequest(args [3]string, argsEs
 	}
 
 	if err := encodeReposDeleteBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteCommitSignatureProtectionRequest handles repos/delete-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// disable required signed commits on a branch. You must enable branch protection to require signed
+// commits.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (s *Server) handleReposDeleteCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteCommitSignatureProtectionOperation,
+			ID:   "repos/delete-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposDeleteCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteCommitSignatureProtectionOperation,
+			OperationSummary: "Delete commit signature protection",
+			OperationID:      "repos/delete-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteCommitSignatureProtectionParams
+			Response = ReposDeleteCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteCommitSignatureProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -22432,6 +22633,110 @@ func (s *Server) handleReposGetCommitRequest(args [3]string, argsEscaped bool, w
 	}
 
 	if err := encodeReposGetCommitResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetCommitSignatureProtectionRequest handles repos/get-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// check whether a branch requires signed commits. An enabled status of `true` indicates you must sign
+// commits on this branch. For more information, see [Signing commits with GPG] in GitHub Help.
+//
+//	[!NOTE] You must enable branch protection to require signed commits.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+// [Signing commits with GPG]: https://docs.github.com/articles/signing-commits-with-gpg
+func (s *Server) handleReposGetCommitSignatureProtectionRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetCommitSignatureProtectionOperation,
+			ID:   "repos/get-commit-signature-protection",
+		}
+	)
+	params, err := decodeReposGetCommitSignatureProtectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetCommitSignatureProtectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetCommitSignatureProtectionOperation,
+			OperationSummary: "Get commit signature protection",
+			OperationID:      "repos/get-commit-signature-protection",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetCommitSignatureProtectionParams
+			Response = ReposGetCommitSignatureProtectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetCommitSignatureProtectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetCommitSignatureProtection(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetCommitSignatureProtection(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetCommitSignatureProtectionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

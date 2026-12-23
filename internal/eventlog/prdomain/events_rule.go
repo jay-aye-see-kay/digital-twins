@@ -251,14 +251,14 @@ func (rs *repoState) reviewRule(branch string) ReviewRule {
 	return ReviewRule{}
 }
 
-// checksRule is what a branch's effective rule asks of status checks, and
-// whether it asks any.
-func (rs *repoState) checksRule(branch string) (ChecksRule, bool) {
+// checksRule is what a branch's effective rule asks of status checks,
+// nothing without one.
+func (rs *repoState) checksRule(branch string) ChecksRule {
 	r := rs.effectiveRule(branch)
 	if r == nil || r.set.Checks == nil {
-		return ChecksRule{}, false
+		return ChecksRule{}
 	}
-	return *r.set.Checks, true
+	return *r.set.Checks
 }
 
 // RuleInfo is a rule as the index has it, its actors as they are called now:

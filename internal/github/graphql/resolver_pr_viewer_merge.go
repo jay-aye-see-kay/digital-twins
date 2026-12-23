@@ -155,7 +155,7 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	// Only the refusal is read: the commit's identity and date don't decide
 	// whether the merge can be made.
 	merger := gitmodel.Identity{Name: string(k.v), Email: string(k.v)}
-	_, err = prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, eventlog.Event{})
+	merged, err := prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, eventlog.Event{})
 	switch {
 	case errors.Is(err, prdomain.ErrNothingToMerge):
 		return false, nil
@@ -168,7 +168,11 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	}
 	// Where the head branch's rule refuses it the mutation's answer isn't
 	// known (B15).
-	switch may, err := pr.maySetHead(ctx, k); {
+	store := br.Store.Clone()
+	store.Add(merged)
+	switch may, err := pr.headRuleLets(ctx, k, func(r prdomain.ProtectionRule) prdomain.BranchChange {
+		return prdomain.NewCommit(r).Brings(store, p.HeadSHA, merged.SHA)
+	}); {
 	case err != nil:
 		return false, err
 	case !may:

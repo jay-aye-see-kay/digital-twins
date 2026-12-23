@@ -202,7 +202,10 @@ func (p RepoSettingsChanged) check(d *Domain, ev eventlog.Event) error {
 	}
 	s := r.settings
 	p.Change(&s)
-	return s.valid()
+	if err := s.valid(); err != nil {
+		return err
+	}
+	return d.checkMethodsKeepRules(r, s)
 }
 
 func (p RepoSettingsChanged) apply(d *Domain, _ eventlog.Event) {

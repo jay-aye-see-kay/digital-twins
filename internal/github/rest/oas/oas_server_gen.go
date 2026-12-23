@@ -2790,6 +2790,20 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/compare/{basehead}
 	ReposCompareCommits(ctx context.Context, params ReposCompareCommitsParams) (ReposCompareCommitsRes, error)
+	// ReposCreateCommitSignatureProtection implements repos/create-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// require signed commits on a branch. You must enable branch protection to require signed commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposCreateCommitSignatureProtection(ctx context.Context, params ReposCreateCommitSignatureProtectionParams) (ReposCreateCommitSignatureProtectionRes, error)
 	// ReposCreateCommitStatus implements repos/create-commit-status operation.
 	//
 	// Users with push access in a repository can create commit statuses for a given SHA.
@@ -2906,6 +2920,21 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection
 	ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (ReposDeleteBranchProtectionRes, error)
+	// ReposDeleteCommitSignatureProtection implements repos/delete-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// disable required signed commits on a branch. You must enable branch protection to require signed
+	// commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	//
+	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposDeleteCommitSignatureProtection(ctx context.Context, params ReposDeleteCommitSignatureProtectionParams) (ReposDeleteCommitSignatureProtectionRes, error)
 	// ReposDeleteFile implements repos/delete-file operation.
 	//
 	// Deletes a file in a repository.
@@ -3120,6 +3149,24 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/commits/{ref}
 	ReposGetCommit(ctx context.Context, params ReposGetCommitParams) (ReposGetCommitRes, error)
+	// ReposGetCommitSignatureProtection implements repos/get-commit-signature-protection operation.
+	//
+	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+	// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+	// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+	// GitHub Help documentation.
+	//
+	// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+	// check whether a branch requires signed commits. An enabled status of `true` indicates you must sign
+	// commits on this branch. For more information, see [Signing commits with GPG] in GitHub Help.
+	//
+	// 	[!NOTE] You must enable branch protection to require signed commits.
+	//
+	// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+	// [Signing commits with GPG]: https://docs.github.com/articles/signing-commits-with-gpg
+	//
+	// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+	ReposGetCommitSignatureProtection(ctx context.Context, params ReposGetCommitSignatureProtectionParams) (ReposGetCommitSignatureProtectionRes, error)
 	// ReposGetContent implements repos/get-content operation.
 	//
 	// Gets the contents of a file or directory in a repository. Specify the file path or directory with

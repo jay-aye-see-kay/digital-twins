@@ -109,7 +109,8 @@ func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
 	case pullwrite.MergeConflicts: // REST says "Pull Request has merge conflicts" (captured)
 		return unprocessable("%s", msgGQLNotMergeable)
 	case pullwrite.MergeMethodOff, pullwrite.MergeNotRebaseable,
-		pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired, pullwrite.MergeBehind:
+		pullwrite.MergeBaseLocked, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
+		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
 	case pullwrite.MergeReviewUnmodelled:

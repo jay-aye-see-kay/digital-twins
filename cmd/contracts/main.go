@@ -89,7 +89,7 @@ func registry() []contract {
 		{"Local downloads using request origin", "TestLocalDownloads/request-origin", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"Local downloads using configured origin", "TestLocalDownloads/api-url", "https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-zip", "Local redirect routing is a twin guarantee, not a claim about GitHub's redirect host."},
 		{"App webhook configuration", "TestAppWebhookConfiguration", "https://docs.github.com/en/rest/apps/webhooks#update-a-webhook-configuration-for-an-app", "An App with its JWT reads its webhook, changes its URL and secret and reads them back in both versions; a token, a user and another App are refused. Believed, no capture: GitHub documents only the 200."},
-	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate())...)
+	}, slices.Concat(webhookDeliveries(), resolvedConversations(), reviewGate(), protectedPushes())...)
 }
 
 // webhookDeliveries are an App's webhook as it is called (docs/webhooks.md).
@@ -118,6 +118,14 @@ func resolvedConversations() []contract {
 	return []contract{
 		{"Resolve conversations to merge", "TestConsumerResolvesToMerge", source, "An admin's PUT of one approval and required_conversation_resolution on main; an approved pull request is BLOCKED and its merge refused over both APIs while either of two threads is unresolved, and merges once both are resolved over GraphQL. Believed, not captured, and the refusal's words are a guess. Not a minimized comment."},
 		{"Hold a merge with an App's thread", "TestConsumerAppHoldsMerge", source, "An App's inline comment alone holds a person's merge under required_conversation_resolution, also once a push outdates it, until the App resolves it. Believed, not captured: whether an outdated thread counts isn't documented (B10). A person merges, not the App."},
+	}
+}
+
+// protectedPushes are git pushes a branch's rule refuses
+// (docs/domain-branch-protection.md#what-a-rule-does-to-a-branch).
+func protectedPushes() []contract {
+	return []contract{
+		{"Push to a protected branch", "TestConsumerPushIsProtected", "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks", "A person's and an App's real git push to a main that needs a pull request is refused with GH006; the same commit lands by a branch, a pull request, an approval and a merge, and is pulled. Offline: no capture has a refused push. The GH006 line is documented, the violation's words are captured for the refs API, and the reason beside the ref is a guess."},
 	}
 }
 

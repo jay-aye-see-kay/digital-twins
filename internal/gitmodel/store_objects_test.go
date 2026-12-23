@@ -125,6 +125,9 @@ func TestCommitFromObject(t *testing.T) {
 	if c.Files["bin/run.sh"] != "#!/bin/sh\n" || c.ModeOf("bin/run.sh") != gitmodel.ModeExec || c.ModeOf("README.md") != gitmodel.ModeFile || len(c.Files) != 2 {
 		t.Errorf("files %v modes %v", c.Files, c.Modes)
 	}
+	if !c.HasSignature() || base.HasSignature() {
+		t.Errorf("signed: %t, and its parent: %t", c.HasSignature(), base.HasSignature())
+	}
 	if c.Message != "signed" || c.Tree != root {
 		t.Errorf("message %q tree %s", c.Message, c.Tree)
 	}

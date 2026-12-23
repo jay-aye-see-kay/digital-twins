@@ -3378,6 +3378,23 @@ func (UnimplementedHandler) ReposCompareCommits(ctx context.Context, params Repo
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateCommitSignatureProtection implements repos/create-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// require signed commits on a branch. You must enable branch protection to require signed commits.
+//
+// POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposCreateCommitSignatureProtection(ctx context.Context, params ReposCreateCommitSignatureProtectionParams) (r ReposCreateCommitSignatureProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateCommitStatus implements repos/create-commit-status operation.
 //
 // Users with push access in a repository can create commit statuses for a given SHA.
@@ -3521,6 +3538,24 @@ func (UnimplementedHandler) ReposDeleteAdminBranchProtection(ctx context.Context
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (r ReposDeleteBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteCommitSignatureProtection implements repos/delete-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// disable required signed commits on a branch. You must enable branch protection to require signed
+// commits.
+//
+// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+func (UnimplementedHandler) ReposDeleteCommitSignatureProtection(ctx context.Context, params ReposDeleteCommitSignatureProtectionParams) (r ReposDeleteCommitSignatureProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3777,6 +3812,27 @@ func (UnimplementedHandler) ReposGetCombinedStatusForRef(ctx context.Context, pa
 //
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 func (UnimplementedHandler) ReposGetCommit(ctx context.Context, params ReposGetCommitParams) (r ReposGetCommitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetCommitSignatureProtection implements repos/get-commit-signature-protection operation.
+//
+// Protected branches are available in public repositories with GitHub Free and GitHub Free for
+// organizations, and in public and private repositories with GitHub Pro, GitHub Team, GitHub
+// Enterprise Cloud, and GitHub Enterprise Server. For more information, see [GitHub's products] in the
+// GitHub Help documentation.
+//
+// When authenticated with admin or owner permissions to the repository, you can use this endpoint to
+// check whether a branch requires signed commits. An enabled status of `true` indicates you must sign
+// commits on this branch. For more information, see [Signing commits with GPG] in GitHub Help.
+//
+//	[!NOTE] You must enable branch protection to require signed commits.
+//
+// GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures
+//
+// [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
+// [Signing commits with GPG]: https://docs.github.com/articles/signing-commits-with-gpg
+func (UnimplementedHandler) ReposGetCommitSignatureProtection(ctx context.Context, params ReposGetCommitSignatureProtectionParams) (r ReposGetCommitSignatureProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

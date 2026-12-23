@@ -257,7 +257,7 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 // gateRequirements are the branch's required contexts, in the rule's
 // order.
 func (d *Domain) gateRequirements(rs *repoState, branch string) []GateRequirement {
-	rule, _ := rs.checksRule(branch)
+	rule := rs.checksRule(branch)
 	out := make([]GateRequirement, len(rule.Required))
 	for i, c := range rule.Required {
 		out[i].Context = c.Context
@@ -290,21 +290,20 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 	return g.IsAncestor(base.SHA, head)
 }
 
-// mergeChecks refuses a merge the base branch's checks rule blocks: a
-// required context that hasn't passed on the head, then a strict rule's
-// head without the base's tip, unless the merger gets past them (held).
-func (d *Domain) mergeChecks(ev eventlog.Event, a access, pr *pull) error {
-	rule, ok := a.rs.checksRule(pr.base)
-	if !ok {
+// checksPass refuses a merge while a context the base branch's checks rule
+// requires hasn't passed on the head, unless the merger gets past it (held).
+func (d *Domain) checksPass(ev eventlog.Event, a access, pr *pull) error {
+	message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ev.At))
+	if !blocked {
 		return nil
 	}
-	if message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ev.At)); blocked {
-		refusal := fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
-		if err := d.held(ev, a, pr.base, BlockChecks, refusal); err != nil {
-			return err
-		}
-	}
-	if rule.Strict && !d.baseInHead(a.rs, pr) {
+	return d.held(ev, a, pr.base, BlockChecks, fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message}))
+}
+
+// upToDate refuses a merge of a head without the base's tip where the base
+// branch's checks rule is strict, unless the merger gets past it (held).
+func (d *Domain) upToDate(ev eventlog.Event, a access, pr *pull) error {
+	if a.rs.checksRule(pr.base).Strict && !d.baseInHead(a.rs, pr) {
 		return d.held(ev, a, pr.base, BlockBehind, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number))
 	}
 	return nil

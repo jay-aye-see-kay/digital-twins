@@ -24,6 +24,7 @@ const (
 	checksPart     = "/required_status_checks"
 	contextsPart   = checksPart + "/contexts"
 	enforcePart    = "/enforce_admins"
+	signedPart     = "/required_signatures"
 	unimplemented  = "not implemented: "
 	noAppGrant     = "Resource not accessible by integration"
 	onTeam         = `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`
@@ -39,8 +40,8 @@ func protectionPath(repo, branch string) string {
 func putWith(field string) string { return strings.TrimSuffix(noProtection, "}") + "," + field + "}" }
 
 // protectionCalls are the operations served, with a body each takes: the
-// whole rule, its review part, its checks part (card 168), and whether it
-// includes admins (card 169).
+// whole rule, its review part, its checks part (card 168), whether it includes
+// admins (card 169), and whether it asks for signatures (card 174).
 func protectionCalls() []struct{ method, part, body string } {
 	return []struct{ method, part, body string }{
 		{http.MethodGet, "", ""},
@@ -59,6 +60,9 @@ func protectionCalls() []struct{ method, part, body string } {
 		{http.MethodGet, enforcePart, ""},
 		{http.MethodPost, enforcePart, ""},
 		{http.MethodDelete, enforcePart, ""},
+		{http.MethodGet, signedPart, ""},
+		{http.MethodPost, signedPart, ""},
+		{http.MethodDelete, signedPart, ""},
 	}
 }
 
@@ -324,10 +328,7 @@ func TestProtectionUnbuilt(t *testing.T) {
 	main := protectionPath("acme/api", "main")
 	before := f.get(world.Owner, main).Raw
 	for _, c := range []struct{ body, names string }{
-		{putWith(`"required_linear_history":true`), "linear_history"},
 		{putWith(`"block_creations":true`), "block_creations"},
-		{putWith(`"lock_branch":true`), "lock"},
-		{putWith(`"allow_fork_syncing":true`), "fork_syncing"},
 		{strings.Replace(noProtection, `"restrictions":null`, `"restrictions":{"users":[],"teams":[]}`, 1), prdomain.ListPushers},
 		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"require_code_owner_reviews":true,"require_last_push_approval":true}`, 1), "reviews.code_owners, reviews.last_push"},
 		{strings.Replace(noProtection, `"required_pull_request_reviews":null`, `"required_pull_request_reviews":{"dismissal_restrictions":{"users":["bob"]}}`, 1), prdomain.ListDismissers},

@@ -65,10 +65,10 @@ func protectionEntity() entity {
 	}
 }
 
-// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169): each REST write of a
+// TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169 and 174): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
-func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
+func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
 	t.Parallel()
 	w := newSettingsWriter(t)
 	const (
@@ -77,6 +77,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 		reviews = path + "/required_pull_request_reviews"
 		checked = path + "/required_status_checks"
 		admins  = path + "/enforce_admins"
+		signing = path + "/required_signatures"
 	)
 	branches := branchEntities()[1]
 	send := func(step, method, to, body string, status int, protected bool) {
@@ -98,6 +99,7 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 			{checked, whole["required_status_checks"]},
 			{checked + "/contexts", obj(whole["required_status_checks"])["contexts"]},
 			{admins, whole["enforce_admins"]},
+			{signing, whole["required_signatures"]},
 		} {
 			part := w.cl.get(w.owen, p.at)
 			if p.want == nil && part.status != http.StatusNotFound || p.want != nil && !reflect.DeepEqual(part.body, p.want) {
@@ -123,9 +125,11 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	w.want("DELETE contexts", checked, map[string]any{"contexts": []any{"pinned", "late"}})
 	send("PUT contexts", http.MethodPut, checked+"/contexts", `{"contexts":["late"]}`, http.StatusOK, true)
 	w.want("PUT contexts", checked, map[string]any{"contexts": []any{"late"}})
-	for i, method := range []string{http.MethodPost, http.MethodDelete} { // card 169
-		send(method+" enforce_admins", method, admins, "", []int{http.StatusOK, http.StatusNoContent}[i], true)
-		w.want(method+" enforce_admins", admins, map[string]any{"enabled": method == http.MethodPost})
+	for _, part := range []string{admins, signing} { // cards 169 and 174
+		send("POST "+part, http.MethodPost, part, "", http.StatusOK, true)
+		w.want("POST "+part, part, map[string]any{"enabled": true})
+		send("DELETE "+part, http.MethodDelete, part, "", http.StatusNoContent, true)
+		w.want("DELETE "+part, part, map[string]any{"enabled": false})
 	}
 	send("PATCH the bypass list", http.MethodPatch, reviews, `{"bypass_pull_request_allowances":{"users":["bob"],"teams":["platform"]}}`, http.StatusOK, true)
 	for _, at := range []string{checked, reviews, path} { // the parts, then the rule

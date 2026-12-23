@@ -22,6 +22,8 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/get-all-status-check-contexts", "a part of repos/get-status-checks-protection; the same test compares the two"},
 	// card 169
 	{"repos/get-admin-branch-protection", "a part of repos/get-branch-protection; the same test compares the two"},
+	// card 174
+	{"repos/get-commit-signature-protection", "a part of repos/get-branch-protection; the same test compares the two"},
 }
 
 // gitGQLUnmatched are the git domain's lines of gqlUnmatched

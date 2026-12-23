@@ -435,9 +435,9 @@ func (s *service) ReposDeletePullRequestReviewProtection(ctx context.Context, pa
 	return &oas.ReposDeletePullRequestReviewProtectionNoContent{}, nil
 }
 
-// setAdmins makes the branch's own rule include admins, or not, and keeps the
-// rest of it.
-func (s *service) setAdmins(ctx context.Context, owner, repo, branch string, on bool) (protected, error) {
+// setSwitch changes one switch of the branch's own rule and keeps the rest of
+// it.
+func (s *service) setSwitch(ctx context.Context, owner, repo, branch string, set func(*prdomain.ProtectionRule)) (protected, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
 		return protected{}, err
@@ -447,14 +447,14 @@ func (s *service) setAdmins(ctx context.Context, owner, repo, branch string, on 
 		return protected{}, err
 	}
 	rule := p.rule.Rule
-	rule.EnforceAdmins = on
+	set(&rule)
 	return p, s.writeRule(x, v, p, rule)
 }
 
 // ReposSetAdminBranchProtection is POST …/protection/enforce_admins: 200 with
 // the switch, on. It has no body.
 func (s *service) ReposSetAdminBranchProtection(ctx context.Context, params oas.ReposSetAdminBranchProtectionParams) (*oas.ProtectedBranchAdminEnforced, error) {
-	p, err := s.setAdmins(ctx, params.Owner, params.Repo, params.Branch, true)
+	p, err := s.setSwitch(ctx, params.Owner, params.Repo, params.Branch, func(r *prdomain.ProtectionRule) { r.EnforceAdmins = true })
 	if err != nil {
 		return nil, err
 	}
@@ -465,10 +465,30 @@ func (s *service) ReposSetAdminBranchProtection(ctx context.Context, params oas.
 // ReposDeleteAdminBranchProtection is DELETE …/protection/enforce_admins: 204,
 // the switch off, as it is for one that was off already.
 func (s *service) ReposDeleteAdminBranchProtection(ctx context.Context, params oas.ReposDeleteAdminBranchProtectionParams) (oas.ReposDeleteAdminBranchProtectionRes, error) {
-	if _, err := s.setAdmins(ctx, params.Owner, params.Repo, params.Branch, false); err != nil {
+	if _, err := s.setSwitch(ctx, params.Owner, params.Repo, params.Branch, func(r *prdomain.ProtectionRule) { r.EnforceAdmins = false }); err != nil {
 		return nil, err
 	}
 	return &oas.ReposDeleteAdminBranchProtectionNoContent{}, nil
+}
+
+// ReposCreateCommitSignatureProtection is POST …/protection/required_signatures:
+// 200 with the switch, on. It has no body.
+func (s *service) ReposCreateCommitSignatureProtection(ctx context.Context, params oas.ReposCreateCommitSignatureProtectionParams) (oas.ReposCreateCommitSignatureProtectionRes, error) {
+	p, err := s.setSwitch(ctx, params.Owner, params.Repo, params.Branch, func(r *prdomain.ProtectionRule) { r.Signatures = true })
+	if err != nil {
+		return nil, err
+	}
+	x := exchangeFrom(ctx)
+	return nil, x.writeObj(linkedSwitch(x.protectionURL(p), signaturesPart, true), nil)
+}
+
+// ReposDeleteCommitSignatureProtection is DELETE
+// …/protection/required_signatures: 204, as for enforce_admins.
+func (s *service) ReposDeleteCommitSignatureProtection(ctx context.Context, params oas.ReposDeleteCommitSignatureProtectionParams) (oas.ReposDeleteCommitSignatureProtectionRes, error) {
+	if _, err := s.setSwitch(ctx, params.Owner, params.Repo, params.Branch, func(r *prdomain.ProtectionRule) { r.Signatures = false }); err != nil {
+		return nil, err
+	}
+	return &oas.ReposDeleteCommitSignatureProtectionNoContent{}, nil
 }
 
 // wrongType answers a body that isn't the shape an operation of branch

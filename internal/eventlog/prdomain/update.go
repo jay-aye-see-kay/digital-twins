@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -43,6 +44,22 @@ type BranchChange struct {
 	Checks ChecksGate
 	// Pulls are the open pull requests into the branch, by their head.
 	Pulls map[string]int
+	// MergeCommit says one of the commits is a merge, and Signatures what they
+	// are to a rule that asks for verified ones (Brings).
+	MergeCommit bool
+	Signatures  Signatures
+}
+
+// Brings is the change moving a branch from one commit of the store to
+// another.
+func (c BranchChange) Brings(store *gitmodel.Store, from, to string) BranchChange {
+	c.Commits, c.FastForward = store.Between(from, to), store.IsAncestor(from, to)
+	c.MergeCommit = slices.ContainsFunc(c.Commits, func(sha string) bool {
+		commit, ok := store.Commit(sha)
+		return ok && len(commit.Parents) > 1
+	})
+	c.Signatures = SignaturesOf(store, c.Commits)
+	return c
 }
 
 // Violation is one thing a rule refuses a change for, in GitHub's words.
@@ -51,7 +68,8 @@ type Violation struct {
 	Words string
 }
 
-// GitHub's words for each violation; a required check's are ChecksBlocked's.
+// GitHub's words for each violation; a required check's are ChecksBlocked's,
+// and those a merge is refused with too are in signatures.go.
 // Captured: git-rest 255, 257 and 258.
 const (
 	msgPullRequired = "Changes must be made through a pull request."
@@ -64,59 +82,76 @@ const (
 // ErrProtectionUnmodelled where GitHub's answer isn't known.
 //
 // Required checks are named only to someone the rule doesn't send to a pull
-// request, where they would be asked again. Nothing refuses a creation yet
-// (block_creations is card 175's).
+// request, where they would be asked again.
 func Violations(a RuleActor, r ProtectionRule, c BranchChange) ([]Violation, error) {
 	var out []Violation
-	// hold adds a block that holds, unless the actor gets past it.
-	hold := func(b Block, words string) error {
-		p := WhoPasses(a, r, b)
-		if err := p.unknown(b); err != nil {
-			return err
+	needsPull := false
+	for _, v := range c.against(r) {
+		if v.Block == BlockChecks && needsPull {
+			continue
 		}
-		if p == Applies {
-			out = append(out, Violation{Block: b, Words: words})
-		}
-		return nil
-	}
-	switch c.Kind {
-	case BranchCreation:
-		return nil, nil
-	case BranchDeletion:
-		if r.Deletions {
-			return nil, nil
-		}
-		err := hold(BlockDeletion, msgNoDeletion)
-		return out, err
-	case BranchUpdate:
-	}
-	if r.Reviews != nil {
-		if err := hold(BlockReviews, msgPullRequired); err != nil {
+		p := WhoPasses(a, r, v.Block)
+		if err := p.unknown(v.Block); err != nil {
 			return nil, err
 		}
-	}
-	if len(out) > 0 {
-		for _, sha := range c.Commits {
-			if n, ok := c.Pulls[sha]; ok {
-				// GitHub takes it when the pull request meets the rule (B14).
-				return nil, unmodelledRule("an update that brings in the head of open pull request #%d", n)
+		if p != Applies {
+			continue
+		}
+		switch {
+		case v.Block == BlockReviews:
+			needsPull = true
+			if err := c.landsPull(); err != nil {
+				return nil, err
 			}
+		case v.Block == BlockSignatures && c.Signatures == SignaturesUnverifiable:
+			return nil, unverifiable()
 		}
-	} else if words, blocked := ChecksBlocked(c.Checks); blocked {
-		if err := hold(BlockChecks, words); err != nil {
-			return nil, err
-		}
-	}
-	if !c.FastForward && !r.ForcePushes {
-		if err := hold(BlockForcePush, msgNoForcePush); err != nil {
-			return nil, err
-		}
+		out = append(out, v)
 	}
 	return out, nil
 }
 
-// NewCommit is the update that puts a commit made now on a branch under the
-// rule: nothing has reported on it yet.
+// against is what the change goes against in the rule, whoever makes it, in
+// GitHub's order. A lock holds a deletion that the rule allows, too. Nothing
+// goes against a creation yet (block_creations is card 175's).
+func (c BranchChange) against(r ProtectionRule) []Violation {
+	var out []Violation
+	add := func(on bool, b Block, words string) {
+		if on {
+			out = append(out, Violation{Block: b, Words: words})
+		}
+	}
+	if c.Kind == BranchCreation {
+		return nil
+	}
+	add(r.Lock, BlockLock, MsgLocked)
+	if c.Kind == BranchDeletion {
+		add(!r.Deletions, BlockDeletion, msgNoDeletion)
+		return out
+	}
+	add(r.Reviews != nil, BlockReviews, msgPullRequired)
+	words, blocked := ChecksBlocked(c.Checks)
+	add(blocked, BlockChecks, words)
+	add(r.LinearHistory && c.MergeCommit, BlockLinearHistory, MsgNoMergeCommits)
+	add(r.Signatures && c.Signatures != SignaturesVerified, BlockSignatures, MsgUnsigned)
+	add(!c.FastForward && !r.ForcePushes, BlockForcePush, msgNoForcePush)
+	return out
+}
+
+// landsPull refuses by name an update that brings in an open pull request's
+// head: GitHub takes it when the pull request meets the rule (B14).
+func (c BranchChange) landsPull() error {
+	for _, sha := range c.Commits {
+		if n, ok := c.Pulls[sha]; ok {
+			return unmodelledRule("an update that brings in the head of open pull request #%d", n)
+		}
+	}
+	return nil
+}
+
+// NewCommit is the update that puts a commit GitHub makes now on a branch under
+// the rule: nothing has reported on it yet, it has one parent, and GitHub signs
+// it.
 func NewCommit(r ProtectionRule) BranchChange {
 	var required []GateRequirement
 	if r.Checks != nil {
@@ -152,6 +187,15 @@ func ProtectionWords(err error) string {
 	return ErrBranchProtected.Error()
 }
 
+// ProtectionViolations are the violations of a change refused with
+// ErrBranchProtected, for an API that answers with one at a time.
+func ProtectionViolations(err error) []Violation {
+	if e, ok := errors.AsType[*protectedError](err); ok {
+		return e.violations
+	}
+	return nil
+}
+
 // refuseChange refuses the event's change of a branch if the branch's rule
 // does.
 func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, r *protection, c BranchChange) error {
@@ -181,9 +225,8 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 		}
 	}
 	c := BranchChange{
-		Kind: BranchUpdate, Commits: store.Between(old.SHA, tip), FastForward: store.IsAncestor(old.SHA, tip),
-		Checks: Gate(d.gateRequirements(a.rs, branch), a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
-	}
+		Kind: BranchUpdate, Checks: Gate(d.gateRequirements(a.rs, branch), a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
+	}.Brings(store, old.SHA, tip)
 	for n, pr := range a.rs.prs {
 		if head, _, ok := d.span(a.rs, pr); ok && pr.state == Open && pr.base == branch {
 			if other, taken := c.Pulls[head]; !taken || n < other {

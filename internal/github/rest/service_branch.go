@@ -226,7 +226,7 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
 		}}, {err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming a protected branch without admin")
-		}}},
+		}}, {err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection}},
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
 		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
 		exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },

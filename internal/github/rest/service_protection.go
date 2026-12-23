@@ -356,3 +356,14 @@ func (s *service) ReposGetAdminBranchProtection(ctx context.Context, params oas.
 	}
 	return nil, x.writeObj(linkedSwitch(x.protectionURL(p), adminsPart, p.rule.Rule.EnforceAdmins), nil)
 }
+
+// ReposGetCommitSignatureProtection is GET …/protection/required_signatures:
+// whether the rule asks for signed commits, on or off.
+func (s *service) ReposGetCommitSignatureProtection(ctx context.Context, params oas.ReposGetCommitSignatureProtectionParams) (oas.ReposGetCommitSignatureProtectionRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	p, err := s.mustHaveRule(ctx, x, v, params.Owner, params.Repo, params.Branch, false)
+	if err != nil {
+		return nil, err
+	}
+	return nil, x.writeObj(linkedSwitch(x.protectionURL(p), signaturesPart, p.rule.Rule.Signatures), nil)
+}

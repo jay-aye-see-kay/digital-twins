@@ -168,6 +168,10 @@ type Pull struct {
 	// conversationsOpen says the base branch's rule holds a merge for a
 	// review thread left unresolved (card 170).
 	conversationsOpen bool
+	// baseLocked says the base branch's rule locks it, and signatures what the
+	// commits are to one that asks for verified signatures (card 174).
+	baseLocked bool
+	signatures prdomain.Signatures
 }
 
 // Mergeable says what GitHub's mergeable reads: known is false for UNKNOWN,
@@ -217,6 +221,11 @@ const (
 // Card 170 (believed): BLOCKED too while a review thread is unresolved under a
 // rule that asks for them resolved (prdomain.ConversationsOpen).
 //
+// Card 174 (believed): BLOCKED too while the base is locked, and while a commit
+// is unsigned under a rule that asks for signatures; UNKNOWN, as for a decision,
+// where that turns on a signature the twin can't verify. A linear history
+// required changes nothing: a squash still works.
+//
 // Card 145 (believed, docs/domain-checks.md C7): BLOCKED too while a context
 // the base's checks rule requires hasn't passed on the head (missing,
 // pending or failing); then BEHIND under a strict rule while the head
@@ -232,12 +241,11 @@ func (p Pull) MergeState() string {
 		return MergeStateUnknown
 	case !ok:
 		return MergeStateDirty
-	case p.checksGate == "blocked", p.conversationsOpen:
+	case p.baseLocked, p.checksGate == "blocked", p.conversationsOpen, p.signatures == prdomain.SignaturesUnsigned,
+		p.RequiresReview && p.Decision != DecisionApproved && p.Decision != DecisionUnmodelled:
 		return MergeStateBlocked
-	case p.RequiresReview && p.Decision == DecisionUnmodelled:
+	case p.RequiresReview && p.Decision == DecisionUnmodelled, p.signatures == prdomain.SignaturesUnverifiable:
 		return MergeStateUnknown
-	case p.RequiresReview && p.Decision != DecisionApproved:
-		return MergeStateBlocked
 	case p.behind:
 		return MergeStateBehind
 	case p.checksGate == "unstable":
@@ -347,7 +355,8 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = p.repo_id AND bp.branch = p.base_branch AND bp.approvals > 0),
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
-	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen
+	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen + `,
+	` + shownBaseLocked + `, ` + shownSignatures
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -395,7 +404,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
-		&x.checksGate, &x.behind, &x.conversationsOpen); err != nil {
+		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0

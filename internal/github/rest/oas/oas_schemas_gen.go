@@ -7482,15 +7482,18 @@ func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
+func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
+func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
 func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
+func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
@@ -47213,6 +47216,9 @@ func (s *ProtectedBranchAdminEnforced) SetEnabled(val bool) {
 	s.Enabled = val
 }
 
+func (*ProtectedBranchAdminEnforced) reposCreateCommitSignatureProtectionRes() {}
+func (*ProtectedBranchAdminEnforced) reposGetCommitSignatureProtectionRes()    {}
+
 // Protected Branch Required Status Check.
 // Ref: #/components/schemas/protected-branch-required-status-check
 type ProtectedBranchRequiredStatusCheck struct {
@@ -55851,6 +55857,11 @@ func (*ReposDeleteAdminBranchProtectionNoContent) reposDeleteAdminBranchProtecti
 type ReposDeleteBranchProtectionNoContent struct{}
 
 func (*ReposDeleteBranchProtectionNoContent) reposDeleteBranchProtectionRes() {}
+
+// ReposDeleteCommitSignatureProtectionNoContent is response for ReposDeleteCommitSignatureProtection operation.
+type ReposDeleteCommitSignatureProtectionNoContent struct{}
+
+func (*ReposDeleteCommitSignatureProtectionNoContent) reposDeleteCommitSignatureProtectionRes() {}
 
 type ReposDeleteConflict BasicError
 

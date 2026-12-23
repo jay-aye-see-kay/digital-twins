@@ -298,3 +298,12 @@ repos/remove-status-check-contexts            | "" | - | administration=write | 
 repos/get-admin-branch-protection             | "" | - | administration=read
 repos/set-admin-branch-protection             | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/delete-admin-branch-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
+
+# Whether a branch's protection asks for signed commits (card 174)
+# Scopes: believed, as the rest of branch protection's: no recording has one.
+# Permissions: documented, as above.
+# App: as above.
+# Events: the rule as it stands after.
+repos/get-commit-signature-protection         | "" | - | administration=read
+repos/create-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
+repos/delete-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited

@@ -35,31 +35,31 @@ var (
 	rn152AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn235AllowedHeaders = map[string]string{
+	rn237AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn297AllowedHeaders = map[string]string{
+	rn299AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
-	}
-	rn289AllowedHeaders = map[string]string{
-		"PATCH": "Content-Type",
 	}
 	rn291AllowedHeaders = map[string]string{
+		"PATCH": "Content-Type",
+	}
+	rn293AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn296AllowedHeaders = map[string]string{
+	rn298AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn9AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn242AllowedHeaders = map[string]string{
+	rn244AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn247AllowedHeaders = map[string]string{
+	rn249AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn261AllowedHeaders = map[string]string{
+	rn263AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
 	rn226AllowedHeaders = map[string]string{
@@ -67,7 +67,7 @@ var (
 		"POST":   "Content-Type",
 		"PUT":    "Content-Type",
 	}
-	rn281AllowedHeaders = map[string]string{
+	rn283AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn46AllowedHeaders = map[string]string{
@@ -85,14 +85,14 @@ var (
 	rn223AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn237AllowedHeaders = map[string]string{
+	rn239AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"PUT":    "Content-Type",
 	}
-	rn234AllowedHeaders = map[string]string{
+	rn236AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn239AllowedHeaders = map[string]string{
+	rn241AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn66AllowedHeaders = map[string]string{
@@ -113,7 +113,7 @@ var (
 	rn72AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn245AllowedHeaders = map[string]string{
+	rn247AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
 	rn100AllowedHeaders = map[string]string{
@@ -163,7 +163,7 @@ var (
 	rn107AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn279AllowedHeaders = map[string]string{
+	rn281AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn103AllowedHeaders = map[string]string{
@@ -218,35 +218,35 @@ var (
 	rn206AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn232AllowedHeaders = map[string]string{
+	rn234AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn10AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn253AllowedHeaders = map[string]string{
+	rn255AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn16AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn334AllowedHeaders = map[string]string{
+	rn336AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn310AllowedHeaders = map[string]string{
+	rn312AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn159AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn233AllowedHeaders = map[string]string{
+	rn235AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn303AllowedHeaders = map[string]string{
+	rn305AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
-	rn311AllowedHeaders = map[string]string{
+	rn313AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 )
@@ -1521,7 +1521,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn235AllowedHeaders,
+											allowedHeaders: rn237AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1551,7 +1551,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn297AllowedHeaders,
+											allowedHeaders: rn299AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1597,7 +1597,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn289AllowedHeaders,
+												allowedHeaders: rn291AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "application/json",
 											})
@@ -1714,7 +1714,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn291AllowedHeaders,
+															allowedHeaders: rn293AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -1817,7 +1817,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														default:
 															s.notAllowed(w, r, notAllowedParams{
 																allowedMethods: "DELETE,GET,PUT",
-																allowedHeaders: rn296AllowedHeaders,
+																allowedHeaders: rn298AllowedHeaders,
 																acceptPost:     "",
 																acceptPatch:    "",
 															})
@@ -2162,7 +2162,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "DELETE,GET,PUT",
-														allowedHeaders: rn242AllowedHeaders,
+														allowedHeaders: rn244AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -2268,7 +2268,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															default:
 																s.notAllowed(w, r, notAllowedParams{
 																	allowedMethods: "DELETE,GET,PATCH",
-																	allowedHeaders: rn247AllowedHeaders,
+																	allowedHeaders: rn249AllowedHeaders,
 																	acceptPost:     "",
 																	acceptPatch:    "application/json",
 																})
@@ -2277,49 +2277,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															return
 														}
 
-													case 's': // Prefix: "status_checks"
+													case 's': // Prefix: "s"
 
-														if l := len("status_checks"); len(elem) >= l && elem[0:l] == "status_checks" {
+														if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 															elem = elem[l:]
 														} else {
 															break
 														}
 
 														if len(elem) == 0 {
-															switch r.Method {
-															case "DELETE":
-																s.handleReposRemoveStatusCheckProtectionRequest([3]string{
-																	args[0],
-																	args[1],
-																	args[2],
-																}, elemIsEscaped, w, r)
-															case "GET":
-																s.handleReposGetStatusChecksProtectionRequest([3]string{
-																	args[0],
-																	args[1],
-																	args[2],
-																}, elemIsEscaped, w, r)
-															case "PATCH":
-																s.handleReposUpdateStatusCheckProtectionRequest([3]string{
-																	args[0],
-																	args[1],
-																	args[2],
-																}, elemIsEscaped, w, r)
-															default:
-																s.notAllowed(w, r, notAllowedParams{
-																	allowedMethods: "DELETE,GET,PATCH",
-																	allowedHeaders: rn261AllowedHeaders,
-																	acceptPost:     "",
-																	acceptPatch:    "application/json",
-																})
-															}
-
-															return
+															break
 														}
 														switch elem[0] {
-														case '/': // Prefix: "/contexts"
+														case 'i': // Prefix: "ignatures"
 
-															if l := len("/contexts"); len(elem) >= l && elem[0:l] == "/contexts" {
+															if l := len("ignatures"); len(elem) >= l && elem[0:l] == "ignatures" {
 																elem = elem[l:]
 															} else {
 																break
@@ -2329,39 +2301,122 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 																// Leaf node.
 																switch r.Method {
 																case "DELETE":
-																	s.handleReposRemoveStatusCheckContextsRequest([3]string{
+																	s.handleReposDeleteCommitSignatureProtectionRequest([3]string{
 																		args[0],
 																		args[1],
 																		args[2],
 																	}, elemIsEscaped, w, r)
 																case "GET":
-																	s.handleReposGetAllStatusCheckContextsRequest([3]string{
+																	s.handleReposGetCommitSignatureProtectionRequest([3]string{
 																		args[0],
 																		args[1],
 																		args[2],
 																	}, elemIsEscaped, w, r)
 																case "POST":
-																	s.handleReposAddStatusCheckContextsRequest([3]string{
-																		args[0],
-																		args[1],
-																		args[2],
-																	}, elemIsEscaped, w, r)
-																case "PUT":
-																	s.handleReposSetStatusCheckContextsRequest([3]string{
+																	s.handleReposCreateCommitSignatureProtectionRequest([3]string{
 																		args[0],
 																		args[1],
 																		args[2],
 																	}, elemIsEscaped, w, r)
 																default:
 																	s.notAllowed(w, r, notAllowedParams{
-																		allowedMethods: "DELETE,GET,POST,PUT",
-																		allowedHeaders: rn226AllowedHeaders,
-																		acceptPost:     "application/json",
+																		allowedMethods: "DELETE,GET,POST",
+																		allowedHeaders: nil,
+																		acceptPost:     "",
 																		acceptPatch:    "",
 																	})
 																}
 
 																return
+															}
+
+														case 't': // Prefix: "tatus_checks"
+
+															if l := len("tatus_checks"); len(elem) >= l && elem[0:l] == "tatus_checks" {
+																elem = elem[l:]
+															} else {
+																break
+															}
+
+															if len(elem) == 0 {
+																switch r.Method {
+																case "DELETE":
+																	s.handleReposRemoveStatusCheckProtectionRequest([3]string{
+																		args[0],
+																		args[1],
+																		args[2],
+																	}, elemIsEscaped, w, r)
+																case "GET":
+																	s.handleReposGetStatusChecksProtectionRequest([3]string{
+																		args[0],
+																		args[1],
+																		args[2],
+																	}, elemIsEscaped, w, r)
+																case "PATCH":
+																	s.handleReposUpdateStatusCheckProtectionRequest([3]string{
+																		args[0],
+																		args[1],
+																		args[2],
+																	}, elemIsEscaped, w, r)
+																default:
+																	s.notAllowed(w, r, notAllowedParams{
+																		allowedMethods: "DELETE,GET,PATCH",
+																		allowedHeaders: rn263AllowedHeaders,
+																		acceptPost:     "",
+																		acceptPatch:    "application/json",
+																	})
+																}
+
+																return
+															}
+															switch elem[0] {
+															case '/': // Prefix: "/contexts"
+
+																if l := len("/contexts"); len(elem) >= l && elem[0:l] == "/contexts" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch r.Method {
+																	case "DELETE":
+																		s.handleReposRemoveStatusCheckContextsRequest([3]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																		}, elemIsEscaped, w, r)
+																	case "GET":
+																		s.handleReposGetAllStatusCheckContextsRequest([3]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																		}, elemIsEscaped, w, r)
+																	case "POST":
+																		s.handleReposAddStatusCheckContextsRequest([3]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																		}, elemIsEscaped, w, r)
+																	case "PUT":
+																		s.handleReposSetStatusCheckContextsRequest([3]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																		}, elemIsEscaped, w, r)
+																	default:
+																		s.notAllowed(w, r, notAllowedParams{
+																			allowedMethods: "DELETE,GET,POST,PUT",
+																			allowedHeaders: rn226AllowedHeaders,
+																			acceptPost:     "application/json",
+																			acceptPatch:    "",
+																		})
+																	}
+
+																	return
+																}
+
 															}
 
 														}
@@ -2392,7 +2447,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
-														allowedHeaders: rn281AllowedHeaders,
+														allowedHeaders: rn283AllowedHeaders,
 														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
@@ -3250,7 +3305,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "DELETE,GET,PUT",
-														allowedHeaders: rn237AllowedHeaders,
+														allowedHeaders: rn239AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -3317,7 +3372,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn234AllowedHeaders,
+											allowedHeaders: rn236AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -3357,7 +3412,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn239AllowedHeaders,
+												allowedHeaders: rn241AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -3969,7 +4024,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "DELETE,PATCH",
-														allowedHeaders: rn245AllowedHeaders,
+														allowedHeaders: rn247AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "application/json",
 													})
@@ -5133,7 +5188,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn279AllowedHeaders,
+												allowedHeaders: rn281AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -6305,7 +6360,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn232AllowedHeaders,
+													allowedHeaders: rn234AllowedHeaders,
 													acceptPost:     "application/json",
 													acceptPatch:    "",
 												})
@@ -6542,7 +6597,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "GET,PUT",
-												allowedHeaders: rn253AllowedHeaders,
+												allowedHeaders: rn255AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -6875,7 +6930,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "PATCH",
-										allowedHeaders: rn334AllowedHeaders,
+										allowedHeaders: rn336AllowedHeaders,
 										acceptPost:     "",
 										acceptPatch:    "application/json",
 									})
@@ -7104,7 +7159,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn310AllowedHeaders,
+									allowedHeaders: rn312AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -7292,7 +7347,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn233AllowedHeaders,
+									allowedHeaders: rn235AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -7402,7 +7457,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "DELETE,GET,POST",
-										allowedHeaders: rn303AllowedHeaders,
+										allowedHeaders: rn305AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -7428,7 +7483,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "GET,POST",
-										allowedHeaders: rn311AllowedHeaders,
+										allowedHeaders: rn313AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -10223,51 +10278,21 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 															}
 														}
 
-													case 's': // Prefix: "status_checks"
+													case 's': // Prefix: "s"
 
-														if l := len("status_checks"); len(elem) >= l && elem[0:l] == "status_checks" {
+														if l := len("s"); len(elem) >= l && elem[0:l] == "s" {
 															elem = elem[l:]
 														} else {
 															break
 														}
 
 														if len(elem) == 0 {
-															switch method {
-															case "DELETE":
-																r.name = ReposRemoveStatusCheckProtectionOperation
-																r.summary = "Remove status check protection"
-																r.operationID = "repos/remove-status-check-protection"
-																r.operationGroup = ""
-																r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
-																r.args = args
-																r.count = 3
-																return r, true
-															case "GET":
-																r.name = ReposGetStatusChecksProtectionOperation
-																r.summary = "Get status checks protection"
-																r.operationID = "repos/get-status-checks-protection"
-																r.operationGroup = ""
-																r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
-																r.args = args
-																r.count = 3
-																return r, true
-															case "PATCH":
-																r.name = ReposUpdateStatusCheckProtectionOperation
-																r.summary = "Update status check protection"
-																r.operationID = "repos/update-status-check-protection"
-																r.operationGroup = ""
-																r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
-																r.args = args
-																r.count = 3
-																return r, true
-															default:
-																return
-															}
+															break
 														}
 														switch elem[0] {
-														case '/': // Prefix: "/contexts"
+														case 'i': // Prefix: "ignatures"
 
-															if l := len("/contexts"); len(elem) >= l && elem[0:l] == "/contexts" {
+															if l := len("ignatures"); len(elem) >= l && elem[0:l] == "ignatures" {
 																elem = elem[l:]
 															} else {
 																break
@@ -10277,44 +10302,131 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 																// Leaf node.
 																switch method {
 																case "DELETE":
-																	r.name = ReposRemoveStatusCheckContextsOperation
-																	r.summary = "Remove status check contexts"
-																	r.operationID = "repos/remove-status-check-contexts"
+																	r.name = ReposDeleteCommitSignatureProtectionOperation
+																	r.summary = "Delete commit signature protection"
+																	r.operationID = "repos/delete-commit-signature-protection"
 																	r.operationGroup = ""
-																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_signatures"
 																	r.args = args
 																	r.count = 3
 																	return r, true
 																case "GET":
-																	r.name = ReposGetAllStatusCheckContextsOperation
-																	r.summary = "Get all status check contexts"
-																	r.operationID = "repos/get-all-status-check-contexts"
+																	r.name = ReposGetCommitSignatureProtectionOperation
+																	r.summary = "Get commit signature protection"
+																	r.operationID = "repos/get-commit-signature-protection"
 																	r.operationGroup = ""
-																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_signatures"
 																	r.args = args
 																	r.count = 3
 																	return r, true
 																case "POST":
-																	r.name = ReposAddStatusCheckContextsOperation
-																	r.summary = "Add status check contexts"
-																	r.operationID = "repos/add-status-check-contexts"
+																	r.name = ReposCreateCommitSignatureProtectionOperation
+																	r.summary = "Create commit signature protection"
+																	r.operationID = "repos/create-commit-signature-protection"
 																	r.operationGroup = ""
-																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
-																	r.args = args
-																	r.count = 3
-																	return r, true
-																case "PUT":
-																	r.name = ReposSetStatusCheckContextsOperation
-																	r.summary = "Set status check contexts"
-																	r.operationID = "repos/set-status-check-contexts"
-																	r.operationGroup = ""
-																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_signatures"
 																	r.args = args
 																	r.count = 3
 																	return r, true
 																default:
 																	return
 																}
+															}
+
+														case 't': // Prefix: "tatus_checks"
+
+															if l := len("tatus_checks"); len(elem) >= l && elem[0:l] == "tatus_checks" {
+																elem = elem[l:]
+															} else {
+																break
+															}
+
+															if len(elem) == 0 {
+																switch method {
+																case "DELETE":
+																	r.name = ReposRemoveStatusCheckProtectionOperation
+																	r.summary = "Remove status check protection"
+																	r.operationID = "repos/remove-status-check-protection"
+																	r.operationGroup = ""
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
+																	r.args = args
+																	r.count = 3
+																	return r, true
+																case "GET":
+																	r.name = ReposGetStatusChecksProtectionOperation
+																	r.summary = "Get status checks protection"
+																	r.operationID = "repos/get-status-checks-protection"
+																	r.operationGroup = ""
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
+																	r.args = args
+																	r.count = 3
+																	return r, true
+																case "PATCH":
+																	r.name = ReposUpdateStatusCheckProtectionOperation
+																	r.summary = "Update status check protection"
+																	r.operationID = "repos/update-status-check-protection"
+																	r.operationGroup = ""
+																	r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks"
+																	r.args = args
+																	r.count = 3
+																	return r, true
+																default:
+																	return
+																}
+															}
+															switch elem[0] {
+															case '/': // Prefix: "/contexts"
+
+																if l := len("/contexts"); len(elem) >= l && elem[0:l] == "/contexts" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch method {
+																	case "DELETE":
+																		r.name = ReposRemoveStatusCheckContextsOperation
+																		r.summary = "Remove status check contexts"
+																		r.operationID = "repos/remove-status-check-contexts"
+																		r.operationGroup = ""
+																		r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																		r.args = args
+																		r.count = 3
+																		return r, true
+																	case "GET":
+																		r.name = ReposGetAllStatusCheckContextsOperation
+																		r.summary = "Get all status check contexts"
+																		r.operationID = "repos/get-all-status-check-contexts"
+																		r.operationGroup = ""
+																		r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																		r.args = args
+																		r.count = 3
+																		return r, true
+																	case "POST":
+																		r.name = ReposAddStatusCheckContextsOperation
+																		r.summary = "Add status check contexts"
+																		r.operationID = "repos/add-status-check-contexts"
+																		r.operationGroup = ""
+																		r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																		r.args = args
+																		r.count = 3
+																		return r, true
+																	case "PUT":
+																		r.name = ReposSetStatusCheckContextsOperation
+																		r.summary = "Set status check contexts"
+																		r.operationID = "repos/set-status-check-contexts"
+																		r.operationGroup = ""
+																		r.pathPattern = "/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts"
+																		r.args = args
+																		r.count = 3
+																		return r, true
+																	default:
+																		return
+																	}
+																}
+
 															}
 
 														}

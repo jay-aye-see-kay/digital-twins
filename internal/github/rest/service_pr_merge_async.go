@@ -164,6 +164,9 @@ func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out 
 		return x.unrecorded("an asynchronous merge of a pull request whose head branch is gone")()
 	case pullwrite.MergeConversationsOpen:
 		return x.unrecorded("an asynchronous merge the background run would fail (an unresolved review thread the base branch's rule asks to be resolved)")()
+	case pullwrite.MergeBaseLocked, pullwrite.MergeUnsigned, pullwrite.MergeNotLinear:
+		_, words := out.RESTAnswer()
+		return x.unrecorded("an asynchronous merge the background run would fail (" + words + ")")()
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeInvalid:
 		return x.unrecorded("an asynchronous merge the domain refuses as invalid")()
 	case pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable,
