@@ -16,6 +16,7 @@
 | `-clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | Step per recorded event, `0s` for same-second ties |
 | `-api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
 | `-random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup |
+| `-webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
 | `-git-dir` | `GITHUB_TWIN_GIT_DIR` | a temporary directory, removed on exit | Where the bare repositories that [git clones](git.md) are served from are written; made if need be and kept when given |
 
 A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
@@ -77,6 +78,7 @@ flowchart TD
     gx --> gq["graphql: authenticate, then the field gate"]
     rx --> rt["rest: route table, authenticate, version, handler"]
     ctl --> tw
+    ctl -->|"deliver: no lock held"| app["the App's webhook"]
     git --> tw
     gq --> tw
     rt --> tw
@@ -95,6 +97,7 @@ flowchart TD
 
 - An API request runs inside `Twin.Exclusive`: it takes the mutex, makes the twin current (releases what the clock has reached) and refuses if the twin is broken, counts the request against the [fault rules](faults.md) (one that fires answers instead of the handler), then runs the handler. The handler may use the reader, the clock and the random source freely, and sees one consistent state for the whole request: nothing can land between its reads.
 - Each control-plane operation (`Append`, `SetClock`, `AdvanceClock`, `Status`, `Save`, `Dropped`) takes the same mutex.
+- **Nothing holds it over the network.** `POST /_twin/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
 - The response is buffered while the lock is held and written to the client after it is released, so a slow client can't hold the twin.
 
 The alternative, one goroutine owning the twin and serving requests over a channel, would make the rule structural, but handlers would have to be written as messages. A mutex lets a handler read the twin directly, and running requests one at a time is what a deterministic simulation wants anyway at test scale. The cost is that a slow handler delays everyone; if that matters, the answer is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` run many goroutines against the twin and fail under `go test -race` if any part is touched outside the lock.
@@ -228,7 +231,8 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `POST /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
 | `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (default 50) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#organisation-invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/webhooks` | The deliveries Apps' webhooks are owed, each with its request, or why the twin can't make it ([webhooks](webhooks.md#driving-it)) |
+| `GET /_twin/webhooks` | The deliveries Apps' webhooks are owed, each with its request, or why the twin can't make it, and what the App answered ([webhooks](webhooks.md#driving-it)) |
+| `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
 
 `POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time, 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB, 500 for a twin fault.
 
@@ -239,7 +243,7 @@ If the projection fails on an event, the log is broken for good (`eventlog.ErrBr
 ## Decisions
 
 - **The binary is `github-twin`**, flags with environment fallbacks. The environment is a convenience for containers; every flag is documented above.
-- **One mutex**, over a goroutine that owns the twin (above).
+- **One mutex**, over a goroutine that owns the twin (above), and never held while the twin calls an App.
 - **Tokens are `token_issued` events** in the organisation domain, not a side table or flag, so they replay, can be future-dated, can be issued mid-run, and a log is the whole fixture. The alternative, a `-tokens` flag or file, would be state outside the log.
 - **The default clock start comes from the seed**, so a seed is fully visible unless the harness asks otherwise. A fixed default would silently schedule a seed dated after it.
 - **A broken twin answers 500, not 503**, so a consumer's retry logic doesn't treat it as a transient fault and hide it.

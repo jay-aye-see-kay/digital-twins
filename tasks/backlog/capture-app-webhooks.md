@@ -9,7 +9,7 @@ Needs test org: yes, all of it. An installed App whose webhook is on, with its k
 1. **A push to an open pull request** under a rule that dismisses stale approvals, with one: which events come, in what order and how far apart, and is there a `pull_request_review` `dismissed` (W5, W11)?
 2. **Check runs**: one created already complete (W6), a suite the App makes itself (W13), and the App's own runs and comments coming back to it (W12).
 3. **The headers** of any App delivery: `X-GitHub-Hook-Installation-Target-Type` (W1), the user agent, the GUID's version.
-4. **Failures**: `status` and `status_code` for a refused connection, a timeout, a redirect, a 500; is a redirect followed (W3, W4)?
+4. **Failures**: `status` and `status_code` for a refused connection, a timeout, a redirect, a 500; is a redirect followed (W3, W4)? And for an endpoint that hangs up without answering (W20)?
 5. **The payload's version**: is `merge_commit_sha` there (W2)? Keep whole payloads for each event served, as the first real evidence for the schemas.
 6. **`issue_comment`** on a pull request, to an App with Pull requests and not Issues (W8).
 7. A base branch deleted under a stacked pull request (W7); `ping` after changing the URL and reactivating (W9); redelivering after 3 days, and after changing the URL (W10); a run left for 14 days (W14).

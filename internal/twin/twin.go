@@ -13,7 +13,10 @@
 //     Save, Dropped) takes it itself;
 //   - an API request runs inside Exclusive, so a handler may use Reader,
 //     Clock and Rand freely and sees one consistent state for the whole
-//     request: no event or clock move can land between two reads of it.
+//     request: no event or clock move can land between two reads of it;
+//   - Deliver, which calls an App's webhook, takes it before and after each
+//     call and never holds it during one (deliver.go): the App may use the twin
+//     before it answers, and would wait for ever otherwise.
 //
 // A single goroutine that owns the twin and takes requests over a channel
 // would be the other way to do this. A mutex is chosen because handlers are
@@ -51,6 +54,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -90,6 +94,9 @@ type Config struct {
 	// docs/webhooks.md). Nil derives no deliveries, and Webhooks then refuses:
 	// for a test that needs none. The command always gives one.
 	Webhooks webhook.Renderer
+	// WebhookAllow are the targets deliveries may be sent to besides loopback
+	// (docs/webhooks.md#outbound-access).
+	WebhookAllow []webhook.Target
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -112,6 +119,10 @@ type Twin struct {
 	logger      *slog.Logger
 	// outbox holds the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
+	// sender posts them, and is used without the lock. delivering is whether
+	// Deliver is running: it is the one that sends.
+	sender     *webhook.Sender
+	delivering bool
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
@@ -151,11 +162,11 @@ func New(cfg Config) (*Twin, error) {
 		return nil, fmt.Errorf("event log: %w", err)
 	}
 
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New())
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...)}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: map[int64]*FaultHits{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow)}
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
 	t.faults = faultproj.NewReader(p)
@@ -382,8 +393,11 @@ func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, e
 		}
 		if len(bytes.TrimSpace(raw)) > 0 {
 			draft, derr := t.log.DecodeDraft(raw)
+			if derr == nil {
+				derr = recordedOnly(draft)
+			}
 			if derr != nil {
-				return nil, line, derr //nolint:wrapcheck // the error already says what is wrong with the line
+				return nil, line, derr
 			}
 			drafts = append(drafts, draft)
 			lines = append(lines, line)

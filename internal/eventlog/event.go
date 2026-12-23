@@ -63,6 +63,14 @@ type Unstepped interface {
 	Unstepped()
 }
 
+// Unscheduled is a Payload that can't be dated after the clock's now: what it
+// records comes from outside the twin as it happens (a consumer's answer to a
+// webhook delivery), so a future one has nothing to be about.
+type Unscheduled interface {
+	Payload
+	Unscheduled()
+}
+
 // Event is the envelope around one cause.
 type Event struct {
 	// Seq is the sequence number, assigned by the log. It starts at 1 and rises

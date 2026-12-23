@@ -4,6 +4,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
@@ -146,6 +147,9 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			faultdomain.TypeFaultsCleared,
 			consistdomain.TypeConsistencySet,
 			orgdomain.TypeInvitationLimitsSet,
+		}},
+		{"what an App answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
+			hookdomain.TypeDeliveryAttempted,
 		}},
 	} {
 		for _, typ := range g.types {

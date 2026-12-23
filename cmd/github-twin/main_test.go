@@ -43,13 +43,13 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	e := env(map[string]string{
 		"GITHUB_TWIN_ADDR": ":9999", "GITHUB_TWIN_SEED_FILE": "/env/seed.jsonl", "GITHUB_TWIN_CLOCK": "manual",
 		"GITHUB_TWIN_CLOCK_START": "2030-01-01T00:00:00Z", "GITHUB_TWIN_CLOCK_STEP": "0s", "GITHUB_TWIN_RANDOM_SEED": "42",
-		"GITHUB_TWIN_GIT_DIR": "/env/git",
+		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
 	})
 	o, err := parseOptions([]string{"-addr", ":1234", "-random-seed", "7"}, e, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git"}
+	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", hookAllow: "app:3000"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
 	}
@@ -60,6 +60,7 @@ func TestBadOptions(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"-clock-step", "soon"}, {"-random-seed", "-1"}, {"-random-seed", "x"}, {"-nope"}, {"extra"},
+		{"-webhook-allow", "http://app:3000"},
 	} {
 		if _, err := parseOptions(args, env(nil), io.Discard); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: error = %v, want ErrUsage", args, err)
