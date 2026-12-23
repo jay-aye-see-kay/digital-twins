@@ -7,6 +7,7 @@ import (
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
 )
@@ -151,4 +152,61 @@ func (p *Package) push(pushed pkgdomain.ContainerManifestPushed, err error) {
 		return
 	}
 	p.w.emit(p.actor, pushed)
+}
+
+// Public makes the package public, in its settings, which can't be undone.
+func (p *Package) Public() *Package { return p.visibility(pkgdomain.Public) }
+
+// Internal makes an organisation's package its members' to read.
+func (p *Package) Internal() *Package { return p.visibility(pkgdomain.Internal) }
+
+// Private makes an internal package private again. A package is private when it
+// is first published.
+func (p *Package) Private() *Package { return p.visibility(pkgdomain.Private) }
+
+func (p *Package) visibility(v pkgdomain.Visibility) *Package {
+	return p.set(pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: p.name, Visibility: v})
+}
+
+// Grant gives a person a role on the package, "read", "write" or "admin", or
+// another one than they have. A package that inherits its access takes none.
+func (p *Package) Grant(login string, role pkgdomain.Role) *Package {
+	return p.set(pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: p.name, User: login, Role: role})
+}
+
+// GrantTeam is Grant for a team of the package's organisation, by its slug.
+func (p *Package) GrantTeam(slug string, role pkgdomain.Role) *Package {
+	return p.set(pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: p.name, Team: slug, Role: role})
+}
+
+// Revoke takes a person's grant away.
+func (p *Package) Revoke(login string) *Package {
+	return p.set(pkgdomain.PackageAccessRemoved{Kind: pkgdomain.Container, Package: p.name, User: login})
+}
+
+// RevokeTeam takes a team's grant away.
+func (p *Package) RevokeTeam(slug string) *Package {
+	return p.set(pkgdomain.PackageAccessRemoved{Kind: pkgdomain.Container, Package: p.name, Team: slug})
+}
+
+// Inherit turns on or off that the package takes its access from its linked
+// repository. Either way the access it had is gone.
+func (p *Package) Inherit(on bool) *Package {
+	return p.set(pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: p.name, Inherits: on})
+}
+
+// set emits a change of the package's settings, an administrator's to make.
+func (p *Package) set(change eventlog.Payload) *Package {
+	p.w.settle()
+	p.w.emit(p.actor, change)
+	return p
+}
+
+// PackageSettings changes the organisation's settings for its packages: the
+// fields that are set, but for Org, which is this one.
+func (o *Org) PackageSettings(change pkgdomain.OrgPackageSettingsChanged) *Org {
+	o.w.settle()
+	change.Org = o.login
+	o.w.emit(o.actor, change)
+	return o
 }

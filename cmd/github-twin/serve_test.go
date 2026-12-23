@@ -81,7 +81,7 @@ func TestRunServesTheRegistries(t *testing.T) {
 		{"https", trusting, []string{"-registry-tls-cert", certFile, "-registry-tls-key", keyFile}},
 	} {
 		at, stderr, stop := runOrigins(t, append(c.args, "-container-addr", "127.0.0.1:0", "-npm-addr", "127.0.0.1:0")...)
-		if status, body := fetch(t, c.client, c.scheme+"://"+at.container+"/v2/"); status != http.StatusNotImplemented || !strings.Contains(body, `"UNSUPPORTED"`) {
+		if status, body := fetch(t, c.client, c.scheme+"://"+at.container+"/v2/"); status != http.StatusUnauthorized || !strings.Contains(body, `"UNAUTHORIZED"`) {
 			t.Errorf("%s: the container registry: %d %s", c.scheme, status, body)
 		}
 		if status, body := fetch(t, c.client, c.scheme+"://"+at.npm+"/-/ping"); status != http.StatusOK || body != "" {

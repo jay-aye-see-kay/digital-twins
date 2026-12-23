@@ -95,7 +95,7 @@ Built, for containers: [in code](#access-in-code). A viewer's **role** on a pack
 | Installation token | **Registries:** by its `packages` permission, a package that inherits from a repository it [reaches](server.md#apps), and any public one, to read (believed). A new package, one linked to nothing and one that is linked and doesn't inherit are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
 | Fine-grained token | Nothing: "only supports … (classic)" [permissions]. The twin has [none yet](../tasks/backlog/fine-grained-tokens.md) | documented |
 
-What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below. A credential without the scope or permission is refused before the package is looked at, so that says nothing of it either, a public one included (believed). One exception, the twin's: a K5 refusal says that the package is there.
+What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below. A credential without the scope or permission is refused before the package is looked at, so that says nothing of it either, a public one included (believed). Two exceptions. A K5 refusal says that the package is there, which is the twin's. And whoever may publish a new package learns that a name is taken, by being refused it: asking for less, they learn nothing.
 
 ### Access in code
 
@@ -220,6 +220,8 @@ GitHub answers a blob with a redirect to a signed URL on another host: its docs 
 
 ### Signing in
 
+Built (`container/signin.go`). A request that is signed in and may go on is a 501 until the [operations](#protocol) are.
+
 ```mermaid
 sequenceDiagram
     participant C as client
@@ -234,18 +236,34 @@ sequenceDiagram
 
 | Request | Answer | Evidence |
 | --- | --- | --- |
-| No credential, `/v2/` or any repository, public too | 401 `UNAUTHORIZED` `authentication required`, and the challenge above. `/v2/` itself challenges for `repository:user/image:pull` | observed |
+| No bearer, `/v2/` or any repository, public too | 401 `UNAUTHORIZED` `authentication required`, and the challenge above. `/v2/` itself challenges for `repository:user/image:pull` | observed for a `GET`; that a write's challenge is for `pull,push` is [token-spec]'s |
 | `/token` with no credential, for a public package | 200 `{"token"}`: no `expires_in`, no `issued_at` | observed |
 | `/token` with no credential, for one that doesn't exist | 403 `DENIED` `requested access to the resource is denied` | observed; a private one the same, believed |
 | `/token` with a token that can read | 200; `push` as well with write | documented by [token-spec] |
 | `/token` with a bad credential, or for more than the caller may do | 403 `DENIED`, the words above. GitHub's own are [K8](#open-questions) | believed |
-| `/token` with a credential and no scope (`docker login`), then `/v2/` | 200 and 200 | [token-spec] |
+| `/token` with a credential and no scope (`docker login`), then `/v2/` | 200 and 200, whatever the credential's scopes. `/v2/`'s body is [distribution]'s `{}` | [token-spec]; the body believed |
+| `/token` with a credential, for `repository:user/image:pull`, then `/v2/` | The same: a client that signs in by following the challenge gets a token for no package | believed |
+| `/token` for another kind of scope or action (`registry:catalog:*`, `delete`) | refused by name | [K8](#open-questions), [K11](#open-questions) |
 | `POST /token` (OAuth2) | 405: clients then use `GET` | believed ([K8](#open-questions)) |
 | A bearer nobody issued | 403, `text/plain`, `DENIED` `invalid token` | observed |
 | A bearer for another repository, or for less than it does | 403 `DENIED`, the usual words | believed |
+| A bearer whose GitHub token was revoked or has expired | As one nobody issued | believed ([K9](#open-questions)) |
+| A bearer whose holder can no longer read the package | 403 `DENIED`, the usual words | believed |
+
+So `/token` gives each viewer, for a pull and for a push (`push,pull`):
+
+| Viewer | Private | Public | Internal | Inherited | Missing |
+| --- | --- | --- | --- | --- | --- |
+| Nobody, or a stranger's token | 403, 403 | 200, 403 | 403, 403 | 403, 403 | 403, 403 |
+| A member, who has read on the linked repository | 403, 403 | 200, 403 | 200, 403 | 200, 403 | 403, 200: it is theirs to make |
+| A member with write on the linked repository | 403, 403 | 200, 403 | 200, 403 | 200, 200 | 403, 200 |
+| The organisation's owner | 200, 200 | 200, 200 | 200, 200 | 200, 200 | 403, 200 |
+| An App's installation with `packages: write` | K5 | 200, K5 | K5 | 200, 200 | 403, K5 |
+| A token without the scope or permission, or that nobody issued | 403, 403 | 403, 403 | 403, 403 | 403, 403 | 403, 403 |
 
 - `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
-- **A registry token is opaque and in memory (twin)**: made under the lock from the seeded source, it stands for its credential and scopes. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. How long GitHub's lasts is [K9](#open-questions); the twin's doesn't end by itself.
+- The scopes are given all together or not at all (believed, K8). Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
+- **A registry token is opaque and in memory (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, it is no event, and one from a process that has stopped is one nobody issued. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. How long GitHub's lasts is [K9](#open-questions); the twin's doesn't end by itself.
 
 ### Protocol
 
@@ -317,7 +335,7 @@ Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are 
 | --- | --- | --- |
 | `opencontainers/go-digest` v1.0.0 | **Whole** | Parses and checks digests, and hashes a stream. No dependencies, no clock, no random source |
 | `opencontainers/image-spec` v1.1.1 | **Parts**: `specs-go/v1` | The manifest, index, config and descriptor types, media types and annotation keys. Its one dependency is go-digest. Docker's media types are constants of the twin's own |
-| `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule keeps it out of the binary |
+| `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule (`registry-client`) keeps it out of code that isn't a test's. So far it signs in |
 | its `pkg/registry` | **Not at all** | It is a test double. Uploads are a `map[string][]byte`, held whole in memory; upload names come from the global `math/rand`; manifests and tags are in a map with no interface to replace; it has no auth, and its errors are its own words from an unexported type. Only blobs can be plugged in, and its disk store hashes the whole file for each `HEAD` |
 | `distribution/distribution` v3.1.5 | **Not at all**, but its [error words](#protocol) | It streams, and speaks nearly as ghcr does. But its handlers build 36 modules, itself included, into the binary (Redis's, Prometheus's and OpenTelemetry's among them); it keeps tags, manifests and uploads as files through a storage driver, so every push would be state beside the log, to be turned back into events; it dates and names uploads from the wall clock and random UUIDs; and `NewApp` takes a configuration and panics on it. What would be left to use is its routing |
 
@@ -343,12 +361,16 @@ web.Tag("latest", all) // the same manifest again, under another tag
 | `.Image(tag, parts…)` | Builds an image and pushes it, by its digest if the tag is `""`. The parts are `File` (each a layer of its own), `Label` and `Platform` (`linux/amd64` if not said) |
 | `.Index(tag, images…)` | Pushes an index of images the package has |
 | `.Tag(tag, image)` | Tags one it has, moving the tag if it is on another version |
+| `.Public()`, `.Internal()`, `.Private()` | Changes its visibility |
+| `.Grant("dana", "read")`, `.GrantTeam("engineering", "write")`, `.Revoke`, `.RevokeTeam` | Gives a person or a team a role, or takes it away |
+| `.Inherit(false)` | Turns inheriting from its repository off or on |
+| `w.Org(…).PackageSettings(…)` | Changes the organisation's settings for its packages |
 
 - **The same parts always have the same digest**, whenever they are pushed: every date in an image is the Unix epoch, and layers are uncompressed tars, as Go's gzip output may change between versions and a digest with it. Tests hold some digests as literals.
 - **A blob has to fit in its event**: a file and its tar's headers, in 64 KiB. A larger one fails the story, as the builder has no store.
 - The images are made by `pkgimage`, with `image-spec`'s types and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module.
 
-`Public()` and `Grant("dana", "read")` will follow with [access](#who-may-do-what), and `w.NPM("@acme/web").Publish("1.0.0", files…)` with npm. An npm tarball has to be gzip, so it will be one with stored blocks.
+`w.NPM("@acme/web").Publish("1.0.0", files…)` will follow with npm. An npm tarball has to be gzip, so it will be one with stored blocks.
 
 The [`packages` story](base-world.md#packages) has a package of each kind.
 
@@ -380,8 +402,8 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name |
 | K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
 | K7 | A blob's redirect: the status, whether `HEAD` redirects, how long its URL lasts | 307, `HEAD` answers itself, no end |
-| K8 | `/token`'s words for a bad credential, a missing scope and a role too low; its answer to a `POST` | `DENIED`, the usual words; 405 |
-| K9 | How long a registry token lasts, and what an expired one gets | as long as its credential |
+| K8 | `/token`'s words for a bad credential, a missing scope and a role too low, and whether it gives a token for less than was asked instead; its answer to a `POST`, and to the action `delete` | `DENIED`, the usual words; 405; `delete` is refused by name |
+| K9 | How long a registry token lasts, and what an expired one gets | as long as its credential, then `invalid token` |
 | K10 | A manifest whose type isn't in `Accept`, and `*/*` | `*/*` gets the manifest; an `Accept` that names others is refused by name |
 | K11 | `/v2/_catalog` | refused by name |
 | K12 | A layer too large, an upload too slow | refused by name; not timed |
