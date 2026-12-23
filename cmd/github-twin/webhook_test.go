@@ -109,7 +109,7 @@ func (a *reviewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	name := r.Header.Get("X-GitHub-Event") + " " + e.Action //nolint:canonicalheader // as GitHub spells it
+	name := strings.TrimSpace(r.Header.Get("X-GitHub-Event") + " " + e.Action) //nolint:canonicalheader // as GitHub spells it
 	a.mu.Lock()
 	a.heard = append(a.heard, name)
 	a.mu.Unlock()
@@ -179,7 +179,7 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 	app.mu.Lock()
 	heard := slices.Clone(app.heard)
 	app.mu.Unlock()
-	if want := []string{"pull_request synchronize", "check_suite requested", "check_run created", "check_run completed", "check_suite completed"}; !slices.Equal(heard, want) {
+	if want := []string{"push", "pull_request synchronize", "check_suite requested", "check_run created", "check_run completed", "check_suite completed"}; !slices.Equal(heard, want) {
 		t.Errorf("the App heard %q, want %q", heard, want)
 	}
 	var checks struct {

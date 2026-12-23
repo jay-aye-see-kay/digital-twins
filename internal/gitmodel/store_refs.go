@@ -16,6 +16,9 @@ import (
 // HeadsPrefix is where a branch's ref lives.
 const HeadsPrefix = "refs/heads/"
 
+// TagsPrefix is a tag's: refs/tags/<name>.
+const TagsPrefix = "refs/tags/"
+
 // ErrRefName is wrapped by CheckRefName's refusal.
 var ErrRefName = errors.New("not a valid ref name")
 

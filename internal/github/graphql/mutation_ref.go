@@ -231,6 +231,7 @@ func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefs
 			rfs = append(rfs, refRefusals(ctx, mutation, u.Name))
 		}
 	}
+	prdomain.WriteTogether(ps, true)
 	if err := m.r.commandAll(ctx, "Mutation.updateRefs", ps, rfs); err != nil {
 		return nil, err
 	}

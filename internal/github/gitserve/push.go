@@ -375,7 +375,7 @@ func parseCommands(data []byte) ([]command, error) {
 
 // pushEvents are a push's events: one per ref, in the client's order, the
 // objects the twin doesn't have yet riding on the first that isn't a
-// deletion.
+// deletion, and each saying how many came together.
 func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []command, objs []prdomain.PushedObject) []eventlog.Payload {
 	out := make([]eventlog.Payload, 0, len(cmds))
 	for _, c := range cmds {
@@ -395,6 +395,7 @@ func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []c
 			out = append(out, prdomain.RefUpdated{Repo: repo, Ref: c.ref, SHA: c.new, Force: force, Objects: carried})
 		}
 	}
+	prdomain.WriteTogether(out, false)
 	return out
 }
 

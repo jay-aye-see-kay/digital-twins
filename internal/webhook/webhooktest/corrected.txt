@@ -39,3 +39,5 @@ webhook-issue-comment-*.issue.pinned_comment extra every recorded GET of a plain
 webhook-issue-comment-*.issue.labels[].archived_at extra every recorded issue's labels have it
 webhook-issue-comment-*.issue.labels[].archived_by extra every recorded issue's labels have it
 webhook-pull-request-*.pull_request.assignees[].user_view_type extra every recorded account has it, and the schema's other accounts do
+webhook-status.commit.author.user_view_type extra every recorded account has it, and the schema's other accounts do
+webhook-status.commit.committer.user_view_type extra every recorded account has it, and the schema's other accounts do

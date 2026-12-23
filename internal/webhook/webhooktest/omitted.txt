@@ -176,3 +176,39 @@ webhook-check-suite-*.check_suite.app.owner.name not sent for an account inside 
 webhook-check-suite-*.check_suite.app.owner.email not sent for an account inside another object, as over REST
 webhook-check-suite-*.check_suite.app.owner.deleted REST doesn't serve it: no capture has shown it
 ?webhook-check-suite-*.check_suite.app.permissions.* only the permissions the App asks for
+webhook-push.enterprise the twin has no enterprises
+webhook-push.base_ref no document says when it is null and when another branch, and every published sample has null (docs/webhooks.md, open question W50)
+?webhook-push.compare the URL of a new ref's several commits, with no default branch to compare to, isn't documented (docs/webhooks.md, open question W51)
+webhook-push.pusher.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-push.pusher.date no published sample has it
+webhook-push.pusher.username no published sample has it
+?webhook-push.commits[].distinct whether a commit that no ref reached had been pushed before isn't always known (docs/webhooks.md, open question W56)
+webhook-push.commits[].author.date no published sample has it
+?webhook-push.commits[].author.username only for an email that is an account's
+webhook-push.commits[].committer.date no published sample has it
+?webhook-push.commits[].committer.username only for an email that is an account's
+?webhook-push.head_commit.distinct the schema's description and a published sample contradict each other for a commit pushed before (docs/webhooks.md, open question W56)
+webhook-push.head_commit.author.date no published sample has it
+?webhook-push.head_commit.author.username only for an email that is an account's
+webhook-push.head_commit.committer.date no published sample has it
+?webhook-push.head_commit.committer.username only for an email that is an account's
+webhook-push.repository.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-push.repository.permissions a payload has no viewer whose permissions they would be, and the published samples have none
+webhook-push.repository.role_name a payload has no viewer whose role it would be, and the published samples have none
+webhook-push.repository.public no published sample has it: private and visibility say it
+webhook-push.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-push.repository.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-status.enterprise the twin has no enterprises
+webhook-status.commit.commit.author.username REST's commit doesn't have it
+webhook-status.commit.commit.committer.username REST's commit doesn't have it
+webhook-status.commit.author.name not sent for an account inside another object, as over REST
+webhook-status.commit.author.email not sent for an account inside another object, as over REST
+webhook-status.commit.author.deleted REST doesn't serve it: no capture has shown it
+webhook-status.commit.committer.name not sent for an account inside another object, as over REST
+webhook-status.commit.committer.email not sent for an account inside another object, as over REST
+webhook-status.commit.committer.deleted REST doesn't serve it: no capture has shown it

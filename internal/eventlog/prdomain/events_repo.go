@@ -392,6 +392,8 @@ type CommitsPushed struct {
 	// the branch moves to SHA, made from the objects the client sent.
 	SHA     string         `json:"sha,omitempty"`
 	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -440,6 +442,9 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if err := validBranch(p.Branch); err != nil {
+		return err
+	}
+	if err := p.Together.check(gitmodel.HeadsPrefix + p.Branch); err != nil {
 		return err
 	}
 	if p.SHA != "" {

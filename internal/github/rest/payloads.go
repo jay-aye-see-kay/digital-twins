@@ -56,7 +56,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"check_run": checkRunPayload,
 		// check_suite: the suite, without the repository it is beside.
 		"check_suite": checkSuitePayload,
-		// push, status: card 187.
+		// push: a ref, and the commits it moved over, in a shape of its own.
+		"push": pushPayload,
+		// status: the status, with its commit and the branches that have it.
+		"status": commitStatusPayload,
 		// branch_protection_rule: card 191.
 	}
 }
@@ -122,7 +125,7 @@ func (s *service) payload(ctx context.Context, x *exchange, p webhook.Payload, b
 	if p.Repo == 0 {
 		return o.set("sender", sender), nil
 	}
-	if err := s.payloadRepo(ctx, x, p.Repo, o); err != nil {
+	if err := s.payloadRepo(ctx, x, p, o); err != nil {
 		return nil, err
 	}
 	o.set("sender", sender)
@@ -131,9 +134,9 @@ func (s *service) payload(ctx context.Context, x *exchange, p webhook.Payload, b
 
 // payloadRepo sets a payload's repository, and its organisation if it is one's.
 // The repository is REST's as a list shows it, without the viewer's
-// permissions, as a payload has no viewer.
-func (s *service) payloadRepo(ctx context.Context, x *exchange, id int64, o *obj) error {
-	r, err := s.reader.RepoByID(ctx, x.viewer, id)
+// permissions, as a payload has no viewer; a push has its own variant.
+func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payload, o *obj) error {
+	r, err := s.reader.RepoByID(ctx, x.viewer, p.Repo)
 	if err != nil {
 		return fmt.Errorf("payload repository: %w", err)
 	}
@@ -142,6 +145,9 @@ func (s *service) payloadRepo(ctx context.Context, x *exchange, id int64, o *obj
 		return err
 	}
 	repo.without("permissions")
+	if _, push := p.About.(webhook.AboutPush); push {
+		x.pushRepository(repo, r)
+	}
 	o.set("repository", repo)
 	if r.Owner.Kind != orgproj.KindOrganization {
 		return nil

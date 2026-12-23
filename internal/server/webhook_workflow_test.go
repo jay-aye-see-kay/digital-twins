@@ -259,7 +259,7 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 		{"a new secret", `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","secret":"other"}}`, nil},
 		{"no change", reviewer(onLedger, string(permissions)), nil},
 		{"every repository", reviewer(onAll, string(permissions)), []string{"installation_repositories added"}},
-		{"a repository made", `{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"fresh","visibility":"private"}}`, []string{"installation_repositories: W19", "push: not built"}},
+		{"a repository made", `{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"fresh","visibility":"private"}}`, []string{"installation_repositories: W19"}},
 		{"a repository deleted", `{"actor":"owen","type":"repo_deleted","payload":{"repo":"acme/fresh"}}`, []string{"installation_repositories: W19"}},
 		{"one repository again", reviewer(onLedger, string(permissions)), []string{"installation_repositories: W18"}},
 		{"fewer permissions", reviewer(onLedger, `{"metadata":"read"}`), []string{"installation: W17"}},

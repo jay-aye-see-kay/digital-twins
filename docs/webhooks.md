@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run` and `check_suite`, [sending](#sending-and-settling) on every clock, and the [deliveries API](#the-deliveries-api) with redelivery. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push` and `status`, [sending](#sending-and-settling) on every clock, and the [deliveries API](#the-deliveries-api) with redelivery. The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -227,6 +227,14 @@ An installation event goes to its App whatever that subscribed to.
 - **A deleted comment's payload is of the moment before**: the comment as it was, and an issue that still counts it, as in the published samples (W30).
 - **A check run** is its own `GET`'s object, but for two members: its `check_suite`, of which REST has only the ID, is the suite without `head_commit`, `latest_check_runs_count` and `check_runs_url`; and an `external_id` its App didn't give is an empty string, where REST's is null (W37). **A check suite** is its `GET`'s without `repository`, which is beside it. A fork's head has no branch and no pull request in the base repository, so a run there has a null `head_branch` and an empty `pull_requests` [S1].
 - **`rerequested` is of the moment before**: the suite is still `completed`, with its conclusion, as in all four published samples (W34).
+- **A push** has a shape of its own, which REST has nowhere: it is the schema's, and where the schema doesn't settle a value, the published samples' [S12] (W57).
+  - `before` and `after` are the ref's commits, forty zeros for none. `forced` is that both are there and the old one isn't in the new one's history, whether or not the client forced it.
+  - `commits` are those of REST's compare from `before` to `after`, oldest first; for a new ref, from the default branch's head, and with no history in common with it, every commit; for a deleted one, none. `head_commit` is the commit `after` names, null for a deletion.
+  - `compare` is a github.com URL: `/compare/<12 digits>...<12 digits>`, with zeros for a deletion; `/compare/<name>` for a new ref based on the default branch; `/commit/<sha>` for one commit with no such base.
+  - `added`, `removed` and `modified` are against the commit's first parent, a rename being one removed and one added. `distinct` is left out where the twin can't know it (W56).
+  - `pusher` is the actor's login as `name`, an App's as `<slug>[bot]`. `base_ref` is left out (W50).
+  - Its `repository` differs from every other payload's: `url` is github.com's, `created_at` and `pushed_at` are seconds since 1970, `owner` has a `name`, and there are `master_branch`, `stargazers` and, in an organisation, `organization`, its login.
+- **A status** is REST's, with `name` (the repository's full name), the commit as REST lists it, and up to ten `branches` that have the commit in their history. Its times are written `2026-12-01T00:00:00+00:00` (W59).
 - **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -256,8 +264,11 @@ An installation event goes to its App whatever that subscribed to.
 | `check_suite` (built) | `requested` | A push that made the App's suite, to that App. One the App made itself is [W13](#open-questions), a branch the twin makes no suite for [W36](#open-questions) |
 |  | `completed` | The run event after which the derived status becomes `completed`, to every App with Checks: read. One that was so already is [W35](#open-questions) |
 |  | `rerequested` | `check_suite_rerequested`, to its App |
-| `status` | (no action) | `status_posted` |
-| `push` | (no action) | Any event that moves, makes or deletes a branch or tag |
+| `status` (built) | (no action) | `status_posted`, whoever posted it and whatever the state |
+| `push` (built) | (no action) | One per branch and tag that the event moved, made or deleted, whatever the event: the repository's refs are compared before and after. `prdomain.MovesRefs` says which types can, and a test holds it to what happens |
+|  | (no action) | A repository made from a template: its default branch [S1]. Its other branches, a fork, and a repository made with a first commit are [W55](#open-questions) |
+|  | (no action) | Refs a git push had together (`together` on [its events](git.md#pushes)): over three tags, none for its tags; over 5000 branches, none at all [S1]. Over a cap by GraphQL's `updateRefs` is [W58](#open-questions) |
+|  | `withheld` | An annotated tag [W52](#open-questions), a ref that is neither branch nor tag [W53](#open-questions), a renamed branch [W54](#open-questions), a new ref with commits another ref had [W51](#open-questions), a move between unrelated histories [W60](#open-questions) |
 | `installation` (built) | `created`, `deleted` | `app_installed`, `app_uninstalled`. `repositories` is every one it covers, for a selection of all too |
 |  | `new_permissions_accepted` | An `app_installation_changed` that adds a permission or raises one. One that only takes some away is [W17](#open-questions) |
 | `installation_repositories` (built) | `added`, `removed` | An `app_installation_changed`, by the repositories covered before and after: a notice for each that isn't empty. A change of the selection that adds none is [W18](#open-questions); a repository made or deleted is [W19](#open-questions) |
@@ -331,6 +342,17 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W38 | What is a `cursor` of the deliveries list, and what is in its `Link`? The description says that the cursor is the page's first delivery and that there are a next and a previous one. What answers a cursor GitHub didn't give, or another `status`? | The delivery's ID. `next` and `prev`, where there is such a page; a `prev` near the start is the newest page, whole. The rest is a 501, by name |
 | W39 | What do the deliveries API's `GET` and redelivery answer for a delivery that hasn't been sent, and `GET` for one over 3 days old? | 501, by name; a `past` delivery can be redelivered |
 | W40 | What are a delivery's `response.headers` and `payload` when nothing answered? The schema allows null for each. And `payload`, for an empty body, one over the twin's 1 MiB, one broken off, or one that isn't text? | Null for both; an empty string for an empty body. The rest is a 501, by name |
+| W50 | When is a push's `base_ref` another branch, and which? The schema has no description, and every published sample has null | Left out |
+| W51 | A new branch or tag at commits that another ref had already, and the default branch hadn't: are they its `commits`? The description of `compare` says so, and `distinct` hints at it. And what is `compare` for several commits with no history in common with the default branch? | The first is `withheld`; the second's `compare` is left out |
+| W52 | For an annotated tag, are `before` and `after` the tag's own object or the commit it names? | `withheld` |
+| W53 | Is a ref that is neither a branch nor a tag (`refs/notes/x`) announced? | `withheld` |
+| W54 | What does a renamed branch send: a push that deletes and one that makes, or none? | One `withheld` |
+| W55 | Is a push sent for a fork's branches, the first commit of a repository made with one, or a template's branches beyond the default one? | `withheld`, one for all of them |
+| W56 | What is `distinct` for a commit that the repository had and no ref reached, or that came by another ref of the same push? And for the `head_commit` of a ref made at a known commit: a published sample has true, the description says false | Left out. It is true for a commit new with the event, or made over the Git Data API and not reached before; false for one a ref reached before |
+| W57 | Are the shapes of the published samples, some years old, still right: the push's own `repository`, the commit's github.com `url` (the description says the API's), its `timestamp` in UTC (git has the committer's zone), `username` only for a known email? Which address is `pusher.email` and the owner's? What are the file lists of a merge and of a rename? | As [the payload](#payloads) says; the emails are left out |
+| W58 | Over 2048 commits in a push, or 3000 files in a commit, which are listed? Do the caps on refs count those of one `updateRefs`? | `withheld` |
+| W59 | Are a status's `branches` the default one first and then by name, and which ten when there are more? Is `updated_at` ever another time than `created_at`? | The default one, then by name, the first ten; the same time |
+| W60 | What are `commits` for a ref forced onto a history with nothing in common with the old one? The twin's compare refuses the two as well | `withheld` |
 
 ## Sources
 
