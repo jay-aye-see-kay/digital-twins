@@ -1,6 +1,7 @@
 package agreement
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -54,6 +55,22 @@ type bumpRun struct {
 	watch []string
 	// ids found while running, for later cases.
 	ids map[string]int64
+}
+
+// emptyRuleset is a ruleset without rules, the one kind the twin takes yet.
+const emptyRuleset = `{"name":"trunk","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{}}`
+
+// lastSeq is the sequence of the last event, as JSON.
+func (b *bumpRun) lastSeq() string {
+	b.t.Helper()
+	lines := strings.Split(strings.TrimSpace(b.en.control(http.MethodGet, "/_twin/events", "").raw), "\n")
+	var last struct {
+		Seq json.Number `json:"seq"`
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil {
+		b.t.Fatal(err)
+	}
+	return last.Seq.String()
 }
 
 func fixed(s string) func(*bumpRun) string         { return func(*bumpRun) string { return s } }
@@ -731,6 +748,15 @@ func repoCases() []bumpCase {
 		{name: "branch protection rule's checks edited", typ: "branch_protection_rule_edited", event: fixed(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}`), want: nothing},
 		{name: "branch protection rule created", typ: "branch_protection_rule_created", event: fixed(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"release/*","rule":{"reviews":{"approvals":1}}}}`), want: nothing},
 		{name: "branch protection rule deleted", typ: "branch_protection_rule_deleted", event: fixed(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"release/*"}}`), want: nothing},
+		// A ruleset changes nothing's but its own, which no API serves yet (believed).
+		{name: "ruleset created", typ: "repository_ruleset_created", event: fixed(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":` + emptyRuleset + `}}`), want: nothing},
+		{name: "ruleset edited", typ: "repository_ruleset_edited", event: func(b *bumpRun) string {
+			return `{"actor":"owen","type":"repository_ruleset_edited","payload":{"repo":"acme/api","id":` + b.lastSeq() + `,"ruleset":` + emptyRuleset + `}}`
+		}, want: nothing},
+		{name: "ruleset deleted", typ: "repository_ruleset_deleted", setup: `{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":` + strings.Replace(emptyRuleset, "trunk", "brief", 1) + `}}`,
+			event: func(b *bumpRun) string {
+				return `{"actor":"owen","type":"repository_ruleset_deleted","payload":{"repo":"acme/api","id":` + b.lastSeq() + `}}`
+			}, want: nothing},
 	}
 }
 

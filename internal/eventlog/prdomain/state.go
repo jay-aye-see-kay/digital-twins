@@ -41,6 +41,8 @@ type repoState struct {
 	// rules are the branch protection rules, one per pattern, in the order
 	// they were made (card 166, events_rule.go).
 	rules []*protection
+	// rulesets are its rulesets, by ID (events_ruleset.go).
+	rulesets []*ruleset
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
@@ -209,8 +211,11 @@ func New(org *orgdomain.Domain) *Domain {
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.KnowBranches(d.hasBranch)
-	org.KnowRules(func(repo string) bool { return len(d.Rules(repo)) > 0 }, func(repo string) bool {
-		return slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.LinearHistory })
+	org.KnowRules(func(repo string) bool {
+		return len(d.Rules(repo)) > 0 || d.anyRuleset(repo, func(Ruleset) bool { return true })
+	}, func(repo string) bool {
+		return slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.LinearHistory }) ||
+			d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.LinearHistory })
 	})
 	org.KnowAutoMerges(d.strandsAutoMerge)
 	return d
@@ -304,6 +309,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 	return slices.Concat(
 		repoPayloads(),
 		rulePayloads(),
+		rulesetPayloads(),
 		refPayloads(),
 		branchPayloads(),
 		revertPayloads(),

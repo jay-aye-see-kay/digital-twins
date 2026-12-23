@@ -1,0 +1,219 @@
+package prproj
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+)
+
+// Ruleset is a repository's ruleset with all that its events gave it, who it
+// names as they are called now (docs/rulesets.md). What of it a viewer may see
+// is the API's to ask.
+type Ruleset struct {
+	ID, RepoID           int64
+	CreatedAt, UpdatedAt time.Time
+	Says                 prdomain.Ruleset
+	// BypassIDs are Says.Bypass's database IDs, in its order: a team's, an App's
+	// or a user's, 0 for a role or the organisation's owners.
+	BypassIDs []int64
+}
+
+// Rulesets are the rulesets of a repository the viewer can see, disabled ones
+// included, by ID.
+func (r *Reader) Rulesets(ctx context.Context, v Viewer, repoID int64) ([]Ruleset, error) {
+	return r.rulesets(ctx, v, repoID, ``)
+}
+
+// RulesetByID is a ruleset of a repository the viewer can see; false when the
+// repository has no such ruleset now.
+func (r *Reader) RulesetByID(ctx context.Context, v Viewer, repoID, id int64) (Ruleset, bool, error) {
+	out, err := r.rulesets(ctx, v, repoID, ` AND id = ?`, id)
+	if err != nil || len(out) == 0 {
+		return Ruleset{}, false, err
+	}
+	return out[0], true, nil
+}
+
+// MatchingRulesets are the active rulesets that match a branch, existing or not,
+// of a repository the viewer can see, by ID.
+func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, branch string) ([]Ruleset, error) {
+	all, err := r.rulesets(ctx, v, repoID, ``)
+	if err != nil || len(all) == 0 {
+		return nil, err
+	}
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := e.repo(ctx, repoID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Ruleset
+	for _, x := range all {
+		if x.Says.AppliesTo(repo.DefaultBranch, branch) {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where string, args ...any) ([]Ruleset, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := e.repo(ctx, repoID); err != nil {
+		return nil, err
+	}
+	out, err := queryAll(ctx, e.db, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
+			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
+			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge
+		FROM rulesets WHERE repo_id = ?`+where+` ORDER BY id`, append([]any{repoID}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := e.rulesetLists(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// scanRuleset is a ruleset's row. Who may dismiss a review is an empty list
+// where that is restricted, for rulesetLists to fill.
+func scanRuleset(rows *sql.Rows) (Ruleset, error) {
+	var (
+		x                                Ruleset
+		created, updated                 string
+		isPull, isChecks, isUpdate, only bool
+		pull                             prdomain.PullRequestRule
+		checks                           prdomain.RulesetChecks
+		update                           prdomain.UpdateRule
+		methods                          sql.NullString
+	)
+	s, rv := &x.Says, &pull.Reviews
+	if err := scanErr(rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, &created, &updated,
+		&isPull, &rv.Approvals, &rv.DismissStale, &rv.CodeOwners, &rv.LastPush, &only, &pull.Conversations, &methods, &pull.ExtraApproval,
+		&isChecks, &checks.Strict, &checks.NotOnCreate, &s.Rules.Deletion, &s.Rules.NonFastForward, &s.Rules.LinearHistory, &s.Rules.Signatures, &s.Rules.Creation,
+		&isUpdate, &update.FetchAndMerge)); err != nil {
+		return x, err
+	}
+	if methods.Valid {
+		for m := range strings.SplitSeq(methods.String, ",") {
+			pull.Methods = append(pull.Methods, gitmodel.MergeMethod(m))
+		}
+	}
+	if only {
+		rv.Dismissers = &prdomain.ActorList{}
+	}
+	if isPull {
+		s.Rules.PullRequest = &pull
+	}
+	if isChecks {
+		s.Rules.Checks = &checks
+	}
+	if isUpdate {
+		s.Rules.Update = &update
+	}
+	var err error
+	if x.CreatedAt, err = parseTime(created, "ruleset created_at", x.ID); err != nil {
+		return x, err
+	}
+	x.UpdatedAt, err = parseTime(updated, "ruleset updated_at", x.ID)
+	return x, err
+}
+
+// rulesetLists reads what a ruleset's row doesn't hold.
+func (e *env) rulesetLists(ctx context.Context, x *Ruleset) error {
+	s := &x.Says
+	patterns := func(exclude int) ([]string, error) {
+		return queryAll(ctx, e.db, scanOne[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, x.ID, exclude)
+	}
+	var err error
+	if s.Include, err = patterns(0); err != nil {
+		return err
+	}
+	if s.Include == nil {
+		s.Include = []string{} // empty, not absent, which is refused (R1)
+	}
+	if s.Exclude, err = patterns(1); err != nil {
+		return err
+	}
+	if c := s.Rules.Checks; c != nil {
+		c.Required, err = queryAll(ctx, e.db, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
+			var c prdomain.RequiredCheck
+			return c, scanErr(rows.Scan(&c.Context, &c.AppID))
+		}, `SELECT context, app_id FROM ruleset_checks WHERE ruleset_id = ? ORDER BY position`, x.ID)
+		if err != nil {
+			return err
+		}
+	}
+	if p := s.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
+		listed, err := e.rulesetActors(ctx, `SELECT NULL, a.login, t.slug, COALESCE(l.actor_id, l.team_id), '' FROM ruleset_dismissers l`, x.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range listed {
+			who := p.Reviews.Dismissers
+			switch {
+			case l.Team != "":
+				who.Teams = append(who.Teams, l.Team)
+			case l.App != "":
+				who.Apps = append(who.Apps, l.App)
+			default:
+				who.Users = append(who.Users, l.User)
+			}
+		}
+	}
+	listed, err := e.rulesetActors(ctx, `SELECT l.role, a.login, t.slug, COALESCE(l.actor_id, l.team_id, 0), l.mode FROM ruleset_bypass l`, x.ID)
+	for _, l := range listed {
+		s.Bypass, x.BypassIDs = append(s.Bypass, l.BypassActor), append(x.BypassIDs, l.id)
+	}
+	return err
+}
+
+// rulesetActor is someone a ruleset names, with their ID.
+type rulesetActor struct {
+	prdomain.BypassActor
+
+	id int64
+}
+
+// rulesetActors are who one of a ruleset's lists, l in the query, names.
+func (e *env) rulesetActors(ctx context.Context, query string, id int64) ([]rulesetActor, error) {
+	out, err := queryAll(ctx, e.db, func(rows *sql.Rows) (rulesetActor, error) {
+		var (
+			x                 rulesetActor
+			role, login, team sql.NullString
+		)
+		if err := scanErr(rows.Scan(&role, &login, &team, &x.id, &x.Mode)); err != nil {
+			return x, err
+		}
+		slug, bot := strings.CutSuffix(login.String, orgdomain.BotSuffix)
+		switch {
+		case role.Valid:
+			x.Role = orgdomain.Permission(role.String)
+		case team.Valid:
+			x.Team = team.String
+		case bot:
+			x.App = slug
+		case login.Valid:
+			x.User = login.String
+		default:
+			x.OrgAdmins = true
+		}
+		return x, nil
+	}, query+` LEFT JOIN actors a ON a.id = l.actor_id LEFT JOIN teams t ON t.id = l.team_id WHERE l.ruleset_id = ? ORDER BY l.position`, id)
+	if err != nil {
+		return nil, fmt.Errorf("ruleset %d: %w", id, err)
+	}
+	return out, nil
+}
