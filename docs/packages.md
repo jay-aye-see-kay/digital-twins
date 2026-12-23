@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. A design (card 198): nothing here is built. [The cards](../tasks/backlog/package-cards.md) build it.
+> How the twin will serve GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. A design (card 198): nothing here is built. Cards 200 to 220 in `tasks/` build it.
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 

@@ -17,4 +17,6 @@ Milestone 8 (decided 2026-12-21: after webhooks). GitHub Packages: the REST `pac
 - **Evidence**: read-only probes of public `ghcr.io` images need no lab state; private captures need tokens with `write:packages`, which Jack makes.
 - The `package` and `registry_package` webhooks and the registry faults (a pull that fails or is cut off, a 429) come with it.
 
-Next: [the design](../../docs/packages.md) and [its cards](package-cards.md).
+Next: [the design](../../docs/packages.md).
+
+The design's cards 1 to 21 are `ready/` cards 200 to 220 (its number plus 199).

@@ -38,7 +38,7 @@ Any code. Maven, NuGet, RubyGems, the legacy Docker registry, GraphQL's package 
 
 ## Outcome
 
-[Packages](../../docs/packages.md) is the design, and [21 cards](../backlog/package-cards.md) build it. No code changed; nothing is served, and nothing is captured.
+[Packages](../../docs/packages.md) is the design, and 21 cards build it (since numbered 200 to 220). No code changed; nothing is served, and nothing is captured.
 
 **Decided.** The manifest `PUT`, or npm's, is the event, and uploads are transport state. Blobs are files named by sha256, inline in their event up to 64 KiB, never deleted by the twin, and checked at load for presence and size. Each registry has a listener that is off unless given an address. A request decides under the lock and streams without it. A blob is redirected, as on GitHub, but to the same origin. The twin takes a TLS certificate and never makes one.
 
