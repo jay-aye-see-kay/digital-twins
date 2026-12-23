@@ -60,16 +60,22 @@ func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fi
 // bytes only with the first one's.
 func serveEventsAs(t *testing.T, origin string, events []byte, now time.Time, opts ...Option) *fixture {
 	t.Helper()
-	srv := httptest.NewUnstartedServer(nil) // it has its address, which the payloads need
-	if origin == "" {
-		origin = "http://" + srv.Listener.Addr().String()
-	}
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(events),
-		Webhooks: webhooktest.Checked(t, rest.NewPayloads(origin))})
+	return serveTwin(t, origin, events, twin.Config{Clock: clk}, opts...)
+}
+
+// serveTwin is serveEventsAs with the clock, and timers if any, of cfg.
+func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts ...Option) *fixture {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(nil) // it has its address, which the payloads need
+	if origin == "" {
+		origin = "http://" + srv.Listener.Addr().String()
+	}
+	cfg.Rand, cfg.Seed, cfg.Webhooks = rng.New(1), bytes.NewReader(events), webhooktest.Checked(t, rest.NewPayloads(origin))
+	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

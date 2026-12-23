@@ -307,21 +307,50 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	}
 
 	logStartup(ctx, stderr, ln.Addr(), t)
+	errc := make(chan error, 2) // the server's and the sender's
+	stopWebhooks := keepDelivering(ctx, t, errc)
+	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ln.Addr().String())
 	}
+	return serve(ctx, ln, handler, stderr, errc)
+}
 
+// keepDelivering has a twin on a wall clock call Apps' webhooks by itself, as
+// GitHub does, until ctx ends or stop is called, which waits for the end. On
+// another clock the harness asks for each round, and nothing is started. A twin
+// that breaks ends it and is still served, to say so.
+func keepDelivering(ctx context.Context, t *twin.Twin, errc chan<- error) (stop func()) {
+	if t.ReadClock().Mode != clock.Wall {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := t.KeepDelivering(ctx); err != nil && !errors.Is(err, twin.ErrBroken) {
+			errc <- fmt.Errorf("send webhooks: %w", err)
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// serve serves on ln until ctx is cancelled, which ends every request's context
+// too, or something fails.
+func serve(ctx context.Context, ln net.Listener, handler http.Handler, stderr io.Writer, errc chan error) error {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	go func() { errc <- fmt.Errorf("serve: %w", srv.Serve(ln)) }()
 	select {
 	case err := <-errc:
-		return fmt.Errorf("serve: %w", err)
+		return err
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	err = srv.Shutdown(shutdown)
+	err := srv.Shutdown(shutdown)
 	if errors.Is(err, context.DeadlineExceeded) {
 		// net/http counts a connection that hasn't sent a request yet as busy
 		// until it is 5 s old, so a client that opened one and went away (gh

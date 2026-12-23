@@ -37,7 +37,14 @@ const (
 	StatusCertificate Status = "peer certificate cannot be authenticated with given CA certificates"
 	// StatusInvalid is a 4xx or a 5xx.
 	StatusInvalid Status = "invalid HTTP response"
+	// StatusTimedOut is no whole answer within TimeoutSeconds.
+	StatusTimedOut Status = "timed out"
 )
+
+// TimeoutSeconds is how long GitHub waits for an answer, and so the duration of
+// every attempt that timed out: not the clock's difference, which can be a
+// second more, or none if the timeout was scripted.
+const TimeoutSeconds = 10
 
 // CodeNoConnection is the status code of an attempt that never connected, from
 // the example of GitHub's hook-delivery schema (believed, W3).
@@ -54,6 +61,12 @@ func Answered(code int) Status {
 		return StatusInvalid
 	}
 	return ""
+}
+
+// TimedOut is the attempt at a delivery that got no answer in time. No document
+// says what its status code is (W3), so it has none.
+func TimedOut(delivery int64) DeliveryAttempted {
+	return DeliveryAttempted{Delivery: delivery, Status: StatusTimedOut, Duration: TimeoutSeconds}
 }
 
 // Header is one header of a response.
@@ -99,7 +112,8 @@ type DeliveryAttempted struct {
 	// StatusCode is the consumer's, CodeNoConnection when it was never
 	// connected to, and left out when no document says.
 	StatusCode int `json:"status_code,omitempty"`
-	// Duration is how far the twin's clock moved meanwhile, in seconds.
+	// Duration is how far the twin's clock moved meanwhile, in seconds, and
+	// TimeoutSeconds for one that timed out.
 	Duration int64 `json:"duration"`
 	// Response is nil if the consumer didn't answer.
 	Response *Response `json:"response,omitempty"`
@@ -177,6 +191,10 @@ func (p DeliveryAttempted) validate() error {
 	case StatusRefused, StatusUnresolved, StatusCertificate:
 		if p.StatusCode != CodeNoConnection {
 			return bad("status_code %d for %q, want %d", p.StatusCode, p.Status, CodeNoConnection)
+		}
+	case StatusTimedOut:
+		if p.StatusCode != 0 || p.Duration != TimeoutSeconds {
+			return bad("status_code %d and duration %d for %q, want none and %d", p.StatusCode, p.Duration, p.Status, TimeoutSeconds)
 		}
 	case "":
 		if p.StatusCode != 0 {
