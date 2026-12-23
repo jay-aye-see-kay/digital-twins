@@ -175,6 +175,8 @@ const (
 // Operations the body rules and the headers name.
 const (
 	opReposUpdate            = "repos/update"
+	opReposGetRuleset        = "repos/get-repo-ruleset"
+	opReposListRulesets      = "repos/get-repo-rulesets"
 	opUsersUpdateSelf        = "users/update-authenticated"
 	opUpdateOwnMembership    = "orgs/update-membership-for-authenticated-user"
 	opSetEmailVisibility     = "users/set-primary-email-visibility-for-authenticated-user"

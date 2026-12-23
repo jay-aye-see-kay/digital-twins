@@ -308,6 +308,7 @@ func jsonBody(r *http.Request) {
 // Body fields the refusals below name.
 const (
 	fieldName        = "name"
+	fieldApprovals   = "required_approving_review_count"
 	fieldPermissions = "permissions"
 	fieldRole        = "role"
 )

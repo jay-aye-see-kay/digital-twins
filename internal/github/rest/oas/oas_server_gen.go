@@ -3318,6 +3318,12 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/contents/{path}
 	ReposCreateOrUpdateFileContents(ctx context.Context, req *ReposCreateOrUpdateFileContentsReq, params ReposCreateOrUpdateFileContentsParams) (ReposCreateOrUpdateFileContentsRes, error)
+	// ReposCreateRepoRuleset implements repos/create-repo-ruleset operation.
+	//
+	// Create a ruleset for a repository.
+	//
+	// POST /repos/{owner}/{repo}/rulesets
+	ReposCreateRepoRuleset(ctx context.Context, req jx.Raw, params ReposCreateRepoRulesetParams) (ReposCreateRepoRulesetRes, error)
 	// ReposCreateUsingTemplate implements repos/create-using-template operation.
 	//
 	// Creates a new repository using a repository template. Use the `template_owner` and `template_repo`
@@ -3443,6 +3449,12 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
 	ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (ReposDeletePullRequestReviewProtectionRes, error)
+	// ReposDeleteRepoRuleset implements repos/delete-repo-ruleset operation.
+	//
+	// Delete a ruleset for a repository.
+	//
+	// DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}
+	ReposDeleteRepoRuleset(ctx context.Context, params ReposDeleteRepoRulesetParams) (ReposDeleteRepoRulesetRes, error)
 	// ReposDownloadTarballArchive implements repos/download-tarball-archive operation.
 	//
 	// Gets a redirect URL to download a tar archive for a repository. If you omit `:ref`, the
@@ -3772,6 +3784,21 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/readme/{dir}
 	ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (ReposGetReadmeInDirectoryRes, error)
+	// ReposGetRepoRuleset implements repos/get-repo-ruleset operation.
+	//
+	// Get a ruleset for a repository.
+	//
+	// Note: To prevent leaking sensitive information, the `bypass_actors` property is only returned if the
+	// user making the API request has write access to the ruleset.
+	//
+	// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}
+	ReposGetRepoRuleset(ctx context.Context, params ReposGetRepoRulesetParams) (ReposGetRepoRulesetRes, error)
+	// ReposGetRepoRulesets implements repos/get-repo-rulesets operation.
+	//
+	// Get all the rulesets for a repository.
+	//
+	// GET /repos/{owner}/{repo}/rulesets
+	ReposGetRepoRulesets(ctx context.Context, params ReposGetRepoRulesetsParams) (ReposGetRepoRulesetsRes, error)
 	// ReposGetStatusChecksProtection implements repos/get-status-checks-protection operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4247,6 +4274,12 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews
 	ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (ReposUpdatePullRequestReviewProtectionRes, error)
+	// ReposUpdateRepoRuleset implements repos/update-repo-ruleset operation.
+	//
+	// Update a ruleset for a repository.
+	//
+	// PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}
+	ReposUpdateRepoRuleset(ctx context.Context, req jx.Raw, params ReposUpdateRepoRulesetParams) (ReposUpdateRepoRulesetRes, error)
 	// ReposUpdateStatusCheckProtection implements repos/update-status-check-protection operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for

@@ -57964,6 +57964,18 @@ func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetDate(val OptString) {
 	s.Date = val
 }
 
+type ReposCreateRepoRulesetCreatedApplicationJSON jx.Raw
+
+func (*ReposCreateRepoRulesetCreatedApplicationJSON) reposCreateRepoRulesetRes() {}
+
+type ReposCreateRepoRulesetInternalServerError BasicError
+
+func (*ReposCreateRepoRulesetInternalServerError) reposCreateRepoRulesetRes() {}
+
+type ReposCreateRepoRulesetNotFound BasicError
+
+func (*ReposCreateRepoRulesetNotFound) reposCreateRepoRulesetRes() {}
+
 type ReposCreateUsingTemplateReq struct {
 	// The organization or person who will own the new repository. To create a new repository in an
 	// organization, the authenticated user must be a member of the specified organization.
@@ -58273,6 +58285,19 @@ type ReposDeletePullRequestReviewProtectionNoContent struct{}
 
 func (*ReposDeletePullRequestReviewProtectionNoContent) reposDeletePullRequestReviewProtectionRes() {}
 
+type ReposDeleteRepoRulesetInternalServerError BasicError
+
+func (*ReposDeleteRepoRulesetInternalServerError) reposDeleteRepoRulesetRes() {}
+
+// ReposDeleteRepoRulesetNoContent is response for ReposDeleteRepoRuleset operation.
+type ReposDeleteRepoRulesetNoContent struct{}
+
+func (*ReposDeleteRepoRulesetNoContent) reposDeleteRepoRulesetRes() {}
+
+type ReposDeleteRepoRulesetNotFound BasicError
+
+func (*ReposDeleteRepoRulesetNotFound) reposDeleteRepoRulesetRes() {}
+
 type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
@@ -58443,6 +58468,30 @@ func (*ReposGetMovedPermanently) reposGetRes() {}
 type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
+
+type ReposGetRepoRulesetInternalServerError BasicError
+
+func (*ReposGetRepoRulesetInternalServerError) reposGetRepoRulesetRes() {}
+
+type ReposGetRepoRulesetNotFound BasicError
+
+func (*ReposGetRepoRulesetNotFound) reposGetRepoRulesetRes() {}
+
+type ReposGetRepoRulesetOKApplicationJSON jx.Raw
+
+func (*ReposGetRepoRulesetOKApplicationJSON) reposGetRepoRulesetRes() {}
+
+type ReposGetRepoRulesetsInternalServerError BasicError
+
+func (*ReposGetRepoRulesetsInternalServerError) reposGetRepoRulesetsRes() {}
+
+type ReposGetRepoRulesetsNotFound BasicError
+
+func (*ReposGetRepoRulesetsNotFound) reposGetRepoRulesetsRes() {}
+
+type ReposGetRepoRulesetsOKApplicationJSON jx.Raw
+
+func (*ReposGetRepoRulesetsOKApplicationJSON) reposGetRepoRulesetsRes() {}
 
 type ReposGetStatusChecksProtectionOKApplicationJSON jx.Raw
 
@@ -59754,6 +59803,18 @@ func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTeam
 func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetApps(val []string) {
 	s.Apps = val
 }
+
+type ReposUpdateRepoRulesetInternalServerError BasicError
+
+func (*ReposUpdateRepoRulesetInternalServerError) reposUpdateRepoRulesetRes() {}
+
+type ReposUpdateRepoRulesetNotFound BasicError
+
+func (*ReposUpdateRepoRulesetNotFound) reposUpdateRepoRulesetRes() {}
+
+type ReposUpdateRepoRulesetOKApplicationJSON jx.Raw
+
+func (*ReposUpdateRepoRulesetOKApplicationJSON) reposUpdateRepoRulesetRes() {}
 
 type ReposUpdateReq struct {
 	// The name of the repository.
@@ -69069,6 +69130,7 @@ func (*ValidationError) reposCreateForAuthenticatedUserRes()                    
 func (*ValidationError) reposCreateForkRes()                                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
 func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
+func (*ValidationError) reposCreateRepoRulesetRes()                             {}
 func (*ValidationError) reposDeleteFileRes()                                    {}
 func (*ValidationError) reposGetCommitRes()                                     {}
 func (*ValidationError) reposGetReadmeInDirectoryRes()                          {}
@@ -69088,6 +69150,7 @@ func (*ValidationError) reposSetStatusCheckContextsRes()                        
 func (*ValidationError) reposSetTeamAccessRestrictionsRes()                     {}
 func (*ValidationError) reposSetUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
+func (*ValidationError) reposUpdateRepoRulesetRes()                             {}
 func (*ValidationError) reposUpdateRes()                                        {}
 func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
