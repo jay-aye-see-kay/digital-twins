@@ -4,10 +4,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -35,12 +35,7 @@ type scope struct {
 
 // newTokens draws a key of its own from the seed.
 func newTokens(random *rng.Source) *tokens {
-	draws := random.Fork("container registry tokens")
-	var key []byte
-	for range sha256.Size / 8 {
-		key = binary.BigEndian.AppendUint64(key, draws.Uint64())
-	}
-	return &tokens{key: key, grants: map[string]grant{}}
+	return &tokens{key: registry.Key(random, "container registry tokens"), grants: map[string]grant{}}
 }
 
 // issue is the token for a grant: an HMAC of it, so the same seed and the same

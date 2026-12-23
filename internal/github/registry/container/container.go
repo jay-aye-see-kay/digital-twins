@@ -1,14 +1,16 @@
 // Package container is the container registry's origin, ghcr.io's
-// (docs/packages.md#the-container-registry). Signing in is built (signin.go):
-// the challenge, /token, and who may do what on each request. What a request
-// that may go on asks for isn't yet: it is a 501, in the registry's own shape,
-// as every other path is.
+// (docs/packages.md#the-container-registry): signing in, which is the challenge,
+// /token, and who may do what on each request (signin.go), and pulling
+// (pulls.go). A push that may go on is a 501 yet, in the registry's own shape, as
+// every other path is.
 package container
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
@@ -18,15 +20,22 @@ import (
 
 // The codes of ghcr's error bodies.
 const (
-	codeUnauthorized = "UNAUTHORIZED"
-	codeDenied       = "DENIED"
-	codeUnsupported  = "UNSUPPORTED"
-	codeUnknown      = "UNKNOWN" // distribution's, for an error of the server's
+	codeUnauthorized    = "UNAUTHORIZED"
+	codeDenied          = "DENIED"
+	codeManifestUnknown = "MANIFEST_UNKNOWN"
+	codeUnsupported     = "UNSUPPORTED"
+	// distribution's, whose words go with them (believed).
+	codeBlobUnknown   = "BLOB_UNKNOWN"
+	codeDigestInvalid = "DIGEST_INVALID"
+	codeNameUnknown   = "NAME_UNKNOWN"
+	codePageInvalid   = "PAGINATION_NUMBER_INVALID"
+	codeUnknown       = "UNKNOWN" // for an error of the server's
 )
 
 const (
-	mediaJSON = "application/json"
-	mediaText = "text/plain"
+	mediaJSON  = "application/json"
+	mediaText  = "text/plain"
+	mediaBytes = "application/octet-stream" // a blob's, whatever it is (believed)
 )
 
 // Two of the constant headers, which a repository's 401 and the 403 of a bearer
@@ -37,10 +46,11 @@ const (
 )
 
 type handler struct {
-	origin *registry.Origin
-	twin   *twin.Twin
-	authn  *auth.Authenticator
-	tokens *tokens
+	origin  *registry.Origin
+	twin    *twin.Twin
+	authn   *auth.Authenticator
+	tokens  *tokens
+	tickets registry.Tickets
 }
 
 // New is the registry's handler. url is what a client follows is rooted at, or
@@ -60,39 +70,77 @@ func New(t *twin.Twin, url string) http.Handler {
 				writeError(w, http.StatusInternalServerError, codeUnknown, message)
 			},
 		}),
-		twin:   t,
-		authn:  auth.New(t.Reader(), t.Clock()),
-		tokens: newTokens(t.Rand()),
+		twin:    t,
+		authn:   auth.New(t.Reader(), t.Clock()),
+		tokens:  newTokens(t.Rand()),
+		tickets: registry.NewTickets(t.Rand(), "container"),
 	}
 	return h.origin.Front(http.HandlerFunc(h.route))
 }
 
+// What a path on a repository is of.
+const (
+	uploads   = "blobs/uploads"
+	manifests = "manifests"
+	blobs     = "blobs"
+	referrers = "referrers"
+	tags      = "tags"
+)
+
 // repositoryPath is a path of the distribution spec that is on a repository,
 // whose name may have slashes, and even be another path's words.
-var repositoryPath = regexp.MustCompile(`^/v2/(.+)/(?:blobs/uploads/[^/]*|(?:manifests|blobs|referrers)/[^/]+|tags/list)$`)
+var repositoryPath = regexp.MustCompile(`^/v2/(.+)/(?:(blobs/uploads)/([^/]*)|(manifests|blobs|referrers)/([^/]+)|(tags)/list)$`)
+
+// noDigestPath is a blob's path without its digest.
+var noDigestPath = regexp.MustCompile(`^/v2/.+/blobs/$`)
+
+// target is what a path on a repository names.
+type target struct {
+	repository string
+	kind       string
+	reference  string // a tag, a digest or an upload's name; "" for the tags
+}
+
+func parseTarget(path string) (on target, ok bool) {
+	m := repositoryPath.FindStringSubmatch(path)
+	if m == nil {
+		return target{}, false
+	}
+	return target{repository: m[1], kind: m[2] + m[4] + m[6], reference: m[3] + m[5]}, true // one of the three
+}
 
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case "/token":
-		h.tokenRoute(w, r)
-		return
-	case "/v2/":
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			h.origin.Run(w, r, h.base)
-			return
-		}
-	}
+	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
+	on, onRepository := parseTarget(r.URL.Path)
 	action, known := actionOf(r.Method)
-	if m := repositoryPath.FindStringSubmatch(r.URL.Path); m != nil && known {
+	switch {
+	case r.URL.Path == "/token":
+		h.tokenRoute(w, r)
+	case r.URL.Path == "/v2/" && reads:
+		h.origin.Run(w, r, h.base)
+	case strings.HasPrefix(r.URL.Path, registry.BlobsPath) && reads:
+		h.origin.Run(w, r, h.ticketed)
+	case noDigestPath.MatchString(r.URL.Path) && reads:
+		notFoundPage(w)
+	case onRepository && reads:
+		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.pull(r, on) })
+	case onRepository && known:
 		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
-			if _, refused, err := h.access(r, m[1], action); err != nil || refused != nil {
+			if _, refused, err := h.access(r, on.repository, action); err != nil || refused != nil {
 				return refused, err
 			}
 			return notImplemented, nil
 		})
-		return
+	default:
+		notImplemented(w, r)
 	}
-	notImplemented(w, r)
+}
+
+// notFoundPage is ghcr's answer to a path its router doesn't have (observed).
+func notFoundPage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", mediaText)
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = io.WriteString(w, "404 page not found") // the client is gone
 }
 
 // actionOf is what a method does to a repository. A DELETE cancels an upload, or
