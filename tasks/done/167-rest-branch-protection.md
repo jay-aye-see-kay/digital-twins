@@ -44,7 +44,7 @@ The other 27 operations (168, 169, 174, 175). Any new effect.
 
 **The replay.** `merge-gate`, `merge-ok` and `review-decision` now send their protection writes, and all eight match GitHub in full. The total stays 95.8%, of 562,809 values instead of 562,834 (a 501's extra keys are gone), with 122 fewer diverging and 0 unexplained.
 
-**`git-rest`'s second halves are sent but don't match, though this card expected them to.** GitHub refused the deletion at 258 and 585. The twin makes it, because the refs API doesn't ask about protection until [173](../ready/173-protected-branch-updates.md), so 260 to 263 and 587 to 590 find no branch. 169 alone won't fix them: they need 169 and 173. `causeBranchProtection` now covers 255 to 263 and 582 to 590 and says so. 253, 254, 580 and 581 have a cause of their own, `causeEnforceAdmins`, which goes with 169.
+**`git-rest`'s second halves are sent but don't match, though this card expected them to.** GitHub refused the deletion at 258 and 585. The twin makes it, because the refs API doesn't ask about protection until [173](173-protected-branch-updates.md), so 260 to 263 and 587 to 590 find no branch. 169 alone won't fix them: they need 169 and 173. `causeBranchProtection` now covers 255 to 263 and 582 to 590 and says so. 253, 254, 580 and 581 have a cause of their own, `causeEnforceAdmins`, which goes with 169.
 
 **A step where a served write still refuses.** The replay failed on any 501 from an operation in the table, and 252 and 579 ask for `enforce_admins`. `RefusedWrites` in `writes.go` lists such steps with why, and fails once the twin answers one, so 169 has to take them out ([the replay's writes](../../docs/fidelity.md#writes)).
 
@@ -64,5 +64,5 @@ The other 27 operations (168, 169, 174, 175). Any new effect.
 
 - [168](168-rest-required-checks.md): `checkApp` is the refusal to replace, `AppReported` the read behind it. It counts commit statuses by a bot as well as check runs.
 - [169](169-admin-merge-bypass.md): `reviewsObj` refuses to render `bypassers` (`unshown`) and `ruleFrom` already refuses a `PUT` that leaves a list out. Take 252 and 579 out of `RefusedWrites` and `unsupported.txt`.
-- [173](../ready/173-protected-branch-updates.md), [175](../ready/175-push-restriction-lists.md), [179](../ready/179-strict-review-rules.md): every switch is read, written and rendered already. Taking one off `ProtectionRule.unbuilt` is enough; a list also needs its objects in place of `unshown`.
+- [173](173-protected-branch-updates.md), [175](../ready/175-push-restriction-lists.md), [179](../ready/179-strict-review-rules.md): every switch is read, written and rendered already. Taking one off `ProtectionRule.unbuilt` is enough; a list also needs its objects in place of `unshown`.
 - [164](164-scope-branch-protection.md) links to this card in `ready/`.

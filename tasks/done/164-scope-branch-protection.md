@@ -72,7 +72,7 @@ Not everything was unrecorded, as the card assumed: `PUT`, `PATCH` and `DELETE` 
 | [170](170-conversation-resolution-gate.md) conversation resolution | 167 | 168 |
 | [171](171-app-pull-merges.md) an App merges | 169 | 178 |
 | [172](172-app-gate-protection.md) `TestAppReviewGate` on GitHub's API | 168, 170, 171 | 173 |
-| [173](../ready/173-protected-branch-updates.md) updates over the APIs | 169 | 172, 177 |
+| [173](173-protected-branch-updates.md) updates over the APIs | 169 | 172, 177 |
 | [174](../ready/174-protected-git-pushes.md) `git push`; lock, linear history, signatures | 173 | 177 |
 | [175](../ready/175-push-restriction-lists.md) push restrictions, block creations | 173, 174 | 179 |
 | [176](../ready/176-graphql-protection-reads.md) GraphQL reads | 166 | 169 |
