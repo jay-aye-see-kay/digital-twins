@@ -32,7 +32,7 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		{"container", http.MethodGet, "/_twin/status", 501, "application/json", containerSays + `GET /_twin/status"}]}`},
 		{"npm", http.MethodGet, "/-/ping", 200, "", ""},
 		{"npm", http.MethodPost, "/-/ping", 501, "text/plain", npmSays + `POST /-/ping"}`},
-		{"npm", http.MethodGet, "/@acme%2fweb", 501, "text/plain", npmSays + `GET /@acme%2fweb"}`},
+		{"npm", http.MethodGet, "/-/whoami", 501, "text/plain", npmSays + `GET /-/whoami"}`},
 		{"npm", http.MethodPut, "/@acme%2fweb", 501, "text/plain", npmSays + `PUT /@acme%2fweb"}`},
 		{"npm", http.MethodGet, "/_twin/status", 501, "text/plain", npmSays + `GET /_twin/status"}`},
 	} {
