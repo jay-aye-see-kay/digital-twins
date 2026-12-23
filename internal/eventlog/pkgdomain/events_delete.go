@@ -5,8 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/opencontainers/go-digest"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
@@ -37,7 +35,7 @@ type deletedPackage struct {
 type deletedVersion struct {
 	deletion
 
-	digest digest.Digest
+	name string
 	version
 	// tags are the ones it had.
 	tags []string
@@ -144,7 +142,7 @@ func (p PackageRestored) apply(d *Domain, ev eventlog.Event) {
 type PackageVersionDeleted struct {
 	Kind    Kind   `json:"type"`
 	Package string `json:"package"`
-	// Version is its name: a container's digest.
+	// Version is its name: a container's digest, or npm's version.
 	Version string `json:"version"`
 }
 
@@ -156,25 +154,27 @@ func (p PackageVersionDeleted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	v, ok := pk.versions[digest.Digest(p.Version)]
+	v, ok := pk.versions[p.Version]
 	if !ok {
 		return noVersion(p.Package, p.Version)
 	}
 	if err := pk.checkDownloads(p.Package, v); err != nil {
 		return err
 	}
-	tags := pk.tagsOf(digest.Digest(p.Version))
+	tags := pk.tagsOf(p.Version)
 	switch {
 	case len(pk.versions) == 1:
 		return declined("deleting the only version of %s (K3): delete the package", p.Package)
-	case len(tags) > 0 && len(tags) == len(pk.tags):
+	case p.Kind == NPM && slices.Contains(tags, LatestTag):
+		return declined("deleting version %s of %s, which %s is on (K36)", p.Version, p.Package, LatestTag)
+	case p.Kind == Container && len(tags) > 0 && len(tags) == len(pk.tags):
 		return declined("deleting the last tagged version of %s (K3)", p.Package)
 	}
 	return nil
 }
 
 func (p PackageVersionDeleted) apply(d *Domain, ev eventlog.Event) {
-	pk, name := d.find(p.Kind, p.Package), digest.Digest(p.Version)
+	pk, name := d.find(p.Kind, p.Package), p.Version
 	if pk == nil {
 		return
 	}
@@ -201,7 +201,7 @@ func (PackageVersionRestored) EventType() eventlog.Type { return TypePackageVers
 
 // match is whether it is the deleted version the event names.
 func (p PackageVersionRestored) match(x deletedVersion) bool {
-	return x.digest == digest.Digest(p.Version) && (p.VersionID == 0 || p.VersionID == x.id)
+	return x.name == p.Version && (p.VersionID == 0 || p.VersionID == x.id)
 }
 
 func (p PackageVersionRestored) check(d *Domain, ev eventlog.Event) error {
@@ -209,7 +209,7 @@ func (p PackageVersionRestored) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	live, taken := pk.versions[digest.Digest(p.Version)]
+	live, taken := pk.versions[p.Version]
 	var found []deletedVersion
 	for _, x := range pk.deleted {
 		if p.match(x) {
@@ -247,9 +247,9 @@ func (p PackageVersionRestored) apply(d *Domain, _ eventlog.Event) {
 	}
 	x := pk.deleted[i]
 	pk.deleted = slices.Delete(pk.deleted, i, i+1)
-	pk.versions[x.digest] = x.version
+	pk.versions[x.name] = x.version
 	for _, tag := range x.tags {
-		pk.tags[tag] = x.digest
+		pk.tags[tag] = x.name
 	}
 }
 
@@ -278,7 +278,7 @@ func (p PackageDownloadsRecorded) check(d *Domain, ev eventlog.Event) error {
 	if pk == nil {
 		return noPackage(p.Kind, p.Package)
 	}
-	v, ok := pk.versions[digest.Digest(p.Version)]
+	v, ok := pk.versions[p.Version]
 	if !ok {
 		return noVersion(p.Package, p.Version)
 	}
@@ -290,14 +290,14 @@ func (p PackageDownloadsRecorded) check(d *Domain, ev eventlog.Event) error {
 
 func (p PackageDownloadsRecorded) apply(d *Domain, _ eventlog.Event) {
 	if pk := d.find(p.Kind, p.Package); pk != nil {
-		v := pk.versions[digest.Digest(p.Version)]
+		v := pk.versions[p.Version]
 		v.downloads = p.Downloads
-		pk.versions[digest.Digest(p.Version)] = v
+		pk.versions[p.Version] = v
 	}
 }
 
 // tagsOf are the tags on a version, in byte order.
-func (p *pkg) tagsOf(name digest.Digest) []string {
+func (p *pkg) tagsOf(name string) []string {
 	var out []string
 	for tag, on := range p.tags {
 		if on == name {

@@ -6,14 +6,18 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Kind is a package's type, as REST's package_type.
 type Kind string
 
-// Container is an image, or anything else pushed to the container registry. npm
-// is card 212's.
-const Container Kind = "container"
+const (
+	// Container is an image, or anything else pushed to the container registry.
+	Container Kind = "container"
+	// NPM is a package of npm's registry.
+	NPM Kind = "npm"
+)
 
 // Name is a package's identity: the account it belongs to, its kind, and its
 // name as REST has it, without the owner.
@@ -23,8 +27,14 @@ type Name struct {
 	Name  string
 }
 
-// String is the name as its registry has it: "acme/api/web".
-func (n Name) String() string { return n.Owner + "/" + n.Name }
+// String is the name as its registry has it, and an event: "acme/api/web", or
+// "@acme/web" for npm, whose scopes are lowercase whatever the owner's login is.
+func (n Name) String() string {
+	if n.Kind == NPM {
+		return "@" + orgdomain.Fold(n.Owner) + "/" + n.Name
+	}
+	return n.Owner + "/" + n.Name
+}
 
 // The distribution spec's grammar of a repository's name, which has the owner as
 // its first part, and of a tag.
@@ -36,8 +46,12 @@ var (
 // ParseName reads a package's name as an event, and its registry, has it. An
 // owner is matched ignoring case; the rest is lowercase.
 func ParseName(kind Kind, s string) (Name, error) {
-	if kind != Container {
-		return Name{}, fmt.Errorf("%w: package type %q (want container)", eventlog.ErrInvalid, kind)
+	switch kind {
+	case Container:
+	case NPM:
+		return parseNPMName(s)
+	default:
+		return Name{}, fmt.Errorf("%w: package type %q (want container or npm)", eventlog.ErrInvalid, kind)
 	}
 	owner, name, ok := strings.Cut(s, "/")
 	if !ok || owner == "" || !containerName.MatchString(name) {

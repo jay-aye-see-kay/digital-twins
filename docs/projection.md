@@ -65,7 +65,7 @@ The pull request module (`prproj`, [pull request events](pull-request-events.md)
 
 ## Packages
 
-The package module (`pkgproj`) holds the [packages, versions and tags](packages.md#as-built). Its applies read manifests and configs from the blob store, so it is made with one (`pkgproj.New`): a rebuild needs the log's blobs, which a digest fixes, to be there. Its system `package_roles` works out each user's [role on each package](packages.md#who-may-do-what) from the grants and `repo_permissions.granted`, so `pkgproj` is listed after `orgproj`. It runs for every event of the two domains, brute force.
+The package module (`pkgproj`) holds the [packages, versions and tags](packages.md#as-built). Its applies read containers' manifests and configs from the blob store, so it is made with one (`pkgproj.New`): a rebuild needs the log's blobs, which a digest fixes, to be there. Its system `package_roles` works out each user's [role on each package](packages.md#who-may-do-what) from the grants and `repo_permissions.granted`, so `pkgproj` is listed after `orgproj`. It runs for every event of the two domains, brute force.
 
 ## Consistency
 

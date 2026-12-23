@@ -46,33 +46,18 @@ func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	if err != nil {
 		return err
 	}
-	id := packageArgs(n)
-	publisher := orgdomain.Fold(ev.Actor)
-	if _, err := exec(ctx, tx, `INSERT INTO packages (id, owner_id, type, name, publisher_id, created_at, updated_at)
-		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, (SELECT id FROM actors WHERE login_key = ?), ?, ?)
-		ON CONFLICT (owner_id, type, name) WHERE deleted_at IS NULL DO NOTHING`,
-		ev.Seq, id[0], id[1], id[2], publisher, ts(ev), ts(ev)); err != nil {
-		return err
-	}
-	digest := p.Manifest.Digest.String()
-	created, err := exec(ctx, tx, `INSERT INTO package_versions (id, package_id, name, description, license, publisher_id, created_at, updated_at)
-		VALUES (?, `+packageIDOf+`, ?, NULLIF(?, ''), NULLIF(?, ''), (SELECT id FROM actors WHERE login_key = ?), ?, ?)
-		ON CONFLICT (package_id, name) WHERE deleted_at IS NULL DO NOTHING`,
-		slices.Concat([]any{ev.Seq}, id, []any{digest, contents.Labels[v1.AnnotationDescription], contents.Labels[v1.AnnotationLicenses], publisher, ts(ev), ts(ev)})...)
+	name := p.Manifest.Digest.String()
+	created, err := insertVersion(ctx, tx, ev, n, name, contents.Labels[v1.AnnotationDescription], contents.Labels[v1.AnnotationLicenses])
 	if err != nil {
 		return err
 	}
-	if created == 1 {
+	if created {
 		if err := insertManifest(ctx, tx, ev.Seq, p, contents); err != nil {
 			return err
 		}
 	}
 	if p.Tag != "" {
-		if _, err := exec(ctx, tx, `INSERT INTO package_tags (package_id, name, version_id, set_by)
-			SELECT package_id, ?, id, ? FROM package_versions WHERE package_id = `+packageIDOf+` AND name = ? AND deleted_at IS NULL
-			ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id, set_by = excluded.set_by
-				WHERE version_id != excluded.version_id`,
-			slices.Concat([]any{p.Tag, ev.Seq}, id, []any{digest})...); err != nil {
+		if err := setTag(ctx, tx, ev, n, p.Tag, name); err != nil {
 			return err
 		}
 	}
@@ -81,6 +66,34 @@ func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 		return linkPublished(ctx, tx, n, source)
 	}
 	return nil
+}
+
+// insertVersion adds a version that isn't there, and the package if it is the
+// first, which is private. created is whether it wasn't.
+func insertVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, name, description, license string) (created bool, err error) {
+	id := packageArgs(n)
+	publisher := orgdomain.Fold(ev.Actor)
+	if _, err := exec(ctx, tx, `INSERT INTO packages (id, owner_id, type, name, publisher_id, created_at, updated_at)
+		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, (SELECT id FROM actors WHERE login_key = ?), ?, ?)
+		ON CONFLICT (owner_id, type, name) WHERE deleted_at IS NULL DO NOTHING`,
+		ev.Seq, id[0], id[1], id[2], publisher, ts(ev), ts(ev)); err != nil {
+		return false, err
+	}
+	rows, err := exec(ctx, tx, `INSERT INTO package_versions (id, package_id, name, description, license, publisher_id, created_at, updated_at)
+		VALUES (?, `+packageIDOf+`, ?, NULLIF(?, ''), NULLIF(?, ''), (SELECT id FROM actors WHERE login_key = ?), ?, ?)
+		ON CONFLICT (package_id, name) WHERE deleted_at IS NULL DO NOTHING`,
+		slices.Concat([]any{ev.Seq}, id, []any{name, description, license, publisher, ts(ev), ts(ev)})...)
+	return rows == 1, err
+}
+
+// setTag puts a tag on a version, and does nothing to one that is there already.
+func setTag(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, tag, version string) error {
+	_, err := exec(ctx, tx, `INSERT INTO package_tags (package_id, name, version_id, set_by)
+		SELECT package_id, ?, id, ? FROM package_versions WHERE package_id = `+packageIDOf+` AND name = ? AND deleted_at IS NULL
+		ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id, set_by = excluded.set_by
+			WHERE version_id != excluded.version_id`,
+		slices.Concat([]any{tag, ev.Seq}, packageArgs(n), []any{version})...)
+	return err
 }
 
 // linkPublished links a package that never was to the repository its publish

@@ -10,8 +10,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
-// The packages story (cards 204 and 205): container packages of an organisation
-// and of a user, one for each way of being read (docs/base-world.md#packages).
+// The packages story (cards 204, 205 and 212): container packages of an
+// organisation and of a user, one for each way of being read, and npm packages of
+// the organisation (docs/base-world.md#packages).
 const (
 	StoryPackages = "packages"
 
@@ -23,6 +24,9 @@ const (
 	PackageShell  = Frank + "/shell"      // a user's own, linked to nothing
 
 	PackageHandbook = Org + "/handbook" // linked to nothing, and internal
+
+	NPMLabel  = "@" + Org + "/label"  // linked to nothing, and public
+	NPMPallet = "@" + Org + "/pallet" // linked to acme/depot, and depends on the label
 )
 
 func tellPackages(w *story.World) {
@@ -64,4 +68,25 @@ func tellPackages(w *story.World) {
 	handbook := w.Package(PackageHandbook).By(Owner)
 	handbook.Image("1.0", story.File("handbook.md", "How acme works\n"))
 	handbook.Internal()
+
+	// npm packages, told last, so that what is above keeps its IDs.
+	w.Wait(time.Hour)
+	mit, module := story.NPMField("license", "MIT"), story.NPMField("main", "index.js")
+	label := w.NPM(NPMLabel).By(Owner)
+	prints := func(version string) story.NPMPart {
+		return story.NPMFile("bin.js", "#!/usr/bin/env node\nconsole.log(require('./index.js')('"+version+"'))\n")
+	}
+	purpose, bin := story.NPMField("description", "Labels for what acme ships"), story.NPMField("bin", map[string]string{"label": "bin.js"})
+	index := story.NPMFile("index.js", "module.exports = (name) => `[${name}]`\n")
+	label.Publish("1.0.0", purpose, mit, module, bin, index, prints("1.0.0"))
+	label.Publish("1.1.0", purpose, mit, module, bin, index, prints("1.1.0"))
+	label.Publish("2.0.0-beta.1", purpose, mit, module, bin, index, prints("2.0.0-beta.1"), story.NPMTag("next"))
+	label.Tag("stable", "1.0.0")
+	label.Public()
+	depot.NPM("pallet").By(Owner).Publish(
+		"0.1.0",
+		story.NPMField("description", "Stacks of labels"), mit, module,
+		story.NPMField("dependencies", map[string]string{NPMLabel: "^1.0.0"}),
+		story.NPMFile("index.js", "const label = require('"+NPMLabel+"')\nmodule.exports = (names) => names.map(label).join('\\n')\n"),
+	)
 }

@@ -111,12 +111,12 @@ func repoSafe() []string {
 	return slices.Concat(orgSafe(), teamSafe(), prSafe(), packageSafe(), faultSafe())
 }
 
-// packageSafe are the package domain's events (cards 201 and 208), reviewed for both
-// groups: a package is no account's or repository's field, and its link to a
+// packageSafe are the package domain's events (cards 201, 208 and 212), reviewed for
+// both groups: a package is no account's or repository's field, and its link to a
 // repository is the package's.
 func packageSafe() []string {
 	return []string{
-		"container_manifest_pushed", "package_linked", "package_unlinked", "package_visibility_changed",
+		"container_manifest_pushed", "npm_version_published", "npm_tag_set", "npm_tag_removed", "package_linked", "package_unlinked", "package_visibility_changed",
 		"package_access_granted", "package_access_removed", "package_inheritance_changed", "org_package_settings_changed",
 		"package_deleted", "package_restored", "package_version_deleted", "package_version_restored", "package_downloads_recorded",
 	}

@@ -3,8 +3,6 @@ package pkgdomain
 import (
 	"fmt"
 
-	"github.com/opencontainers/go-digest"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -59,7 +57,8 @@ func (p ContainerManifestPushed) check(d *Domain, ev eventlog.Event) error {
 	if pk != nil && pk.linked {
 		return nil
 	}
-	return d.checkSource(ev, n, c)
+	source, _ := c.SourceRepo()
+	return d.checkSource(ev, n, source)
 }
 
 // checkNames is whether the event has the blobs its manifest names, and pk (nil
@@ -85,7 +84,7 @@ func (p ContainerManifestPushed) checkNames(c Contents, pk *pkg) error {
 			ok    bool
 		)
 		if pk != nil {
-			named, ok = pk.versions[want.Digest]
+			named, ok = pk.versions[want.Digest.String()]
 		}
 		if !ok {
 			return fmt.Errorf("%w: %w: %s, which the index names, isn't a version of %s", eventlog.ErrReference, ErrManifestUnknown, want.Digest, p.Package)
@@ -97,44 +96,24 @@ func (p ContainerManifestPushed) checkNames(c Contents, pk *pkg) error {
 	return nil
 }
 
-// checkSource refuses a source label that would link the package to a repository
-// in a way nothing documents (docs/packages.md#open-questions, K1). One that names
-// no repository there is links nothing.
-func (d *Domain) checkSource(ev eventlog.Event, n Name, c Contents) error {
-	source, ok := c.SourceRepo()
-	if !ok || !d.org.RepoExists(source) {
-		return nil
-	}
-	return d.checkRepo(ev, n, source)
-}
-
 func (p ContainerManifestPushed) apply(d *Domain, ev eventlog.Event) {
-	n, err := ParseName(Container, p.Package)
-	if err != nil {
+	pk, owner := d.published(ev, Container, p.Package)
+	if pk == nil {
 		return // Check refused it
 	}
-	key, _ := d.keyOf(n)
-	pk := d.packages[key]
-	if pk == nil {
-		pk = &pkg{
-			versions: map[digest.Digest]version{}, tags: map[string]digest.Digest{}, visibility: Private, publisher: ev.Actor,
-			users: map[int64]Role{}, teams: map[int64]Role{},
-		}
-		d.packages[key] = pk
-	}
-	if _, there := pk.versions[p.Manifest.Digest]; !there {
-		pk.versions[p.Manifest.Digest] = version{id: ev.Seq, size: p.Manifest.Size}
+	name := p.Manifest.Digest.String()
+	if _, there := pk.versions[name]; !there {
+		pk.versions[name] = version{id: ev.Seq, size: p.Manifest.Size}
 	}
 	if p.Tag != "" {
-		pk.tags[p.Tag] = p.Manifest.Digest
+		pk.tags[p.Tag] = name
 	}
 	if pk.linked {
 		return
 	}
 	// Check read the same bytes, so this doesn't fail.
 	if c, err := Read(p, d.blobs); err == nil {
-		if source, ok := c.SourceRepo(); ok {
-			d.link(pk, source, len(pk.users)+len(pk.teams) == 0 && d.settingsOf(key.owner).InheritAccess)
-		}
+		source, _ := c.SourceRepo()
+		d.linkPublished(pk, owner, source)
 	}
 }

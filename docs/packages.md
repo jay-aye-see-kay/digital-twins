@@ -44,20 +44,21 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 ### As built
 
-`pkgdomain` checks and `pkgproj` projects what [events](#events) say of containers. Both read a manifest and its config through `pkgdomain.Read`.
+`pkgdomain` checks and `pkgproj` projects what [events](#events) say. Both read a container's manifest and its config through `pkgdomain.Read`, and [npm's](#npms-model) manifest through `ReadNPM`.
 
 | Table | Holds |
 | --- | --- |
 | `packages` | Owner, type, name, visibility, linked repository, whether its access is inherited and whether it was ever linked, first publisher. A deleted repository is let go. A deleted package keeps its row, with `deleted_at` and `restorable_until`, and so do its versions theirs |
-| `package_versions` | Name (the digest), description, licence, publisher. The package's and the first version's ID are both the first push's sequence. `downloads` is what the harness said |
+| `package_versions` | Name (the digest, or npm's version), description, licence, publisher. The package's and the first version's ID are both the first push's sequence. `downloads` is what the harness said |
 | `package_tags`, `deleted_package_tags` | The version each tag is on, and the event that put it there; the tags a deleted version had, for its restore |
 | `container_manifests` | A version's media type and size. Its bytes are in the blob store, by its name |
 | `package_user_grants`, `package_team_grants` | The role a person or a team was given |
 | `org_package_settings` | An organisation's settings, once it changed one |
 | `package_roles` | Each user's role on each package they have one on. Derived in every tick that could change one |
 | `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
+| `npm_versions` | A version's manifest, as published, and its tarball: digest, size, `shasum` and `integrity` |
 
-`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName` (a digest), `VersionByTag`, `Tags`, `Blob` and `Role`, and for what is deleted `DeletedVersions` and `DeletedVersionByID`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
+`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName`, `VersionByTag`, `Tags`, `Blob` and `Role`, `Packument` for npm, and for what is deleted `DeletedVersions` and `DeletedVersionByID`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
 
 ### Deleting and restoring
 
@@ -70,12 +71,12 @@ Built (`pkgdomain/events_delete.go`), over [REST](#over-rest) and by events.
 - A version whose **tag has moved** to another one meanwhile can't be restored: [K32](#open-questions).
 - A deleted package's versions aren't deleted themselves: those that were before it keep their own 30 days.
 - A public package or version with more than **5,000 downloads** can't be deleted [delete]; for a package, any of its versions that aren't deleted (believed). No API shows the count, and the twin doesn't count its own pulls, as a pull isn't an event: the harness says the total so far with `package_downloads_recorded` (twin).
-- Deleting the last version, or the last tagged one, is [K3](#open-questions). Deleting a platform's manifest leaves an index that can't be pulled there, as nothing documents a check.
+- Deleting the last version, or a container's last tagged one, is [K3](#open-questions); npm's `latest` is [K36](#npms-model). Deleting a platform's manifest leaves an index that can't be pulled there, as nothing documents a check.
 - A deleted version's bytes stay in the [blob store](#the-blob-store).
 
 ## Who may do what
 
-Built, for containers: [in code](#access-in-code). A viewer's **role** on a package is `read`, `write` or `admin` [access], the highest of:
+Built, and the same for containers and npm but where the table says: [in code](#access-in-code). A viewer's **role** on a package is `read`, `write` or `admin` [access], the highest of:
 
 | From | Role | Evidence |
 | --- | --- | --- |
@@ -148,7 +149,7 @@ What GitHub refuses in words nothing documents ([K3, K19](#open-questions)), and
 - **URLs** are as in [spec]'s examples: those of `/user/packages` have `/users/<login>`. A name's slashes are `%2F` in a request and in every URL (believed).
 - **`repository`** has the 46 fields [spec]'s example has. It is left out for a package linked to nothing, as in the examples, and for a viewer who can't read the repository (believed, [K29](#open-questions)).
 - **Not served**: `metadata.docker`, the legacy registry's. `description` and `license` are there only if the version was published with them.
-- **Refused by name** (501): an internal package, and a list with one on its page ([K2](#open-questions)), so list with `visibility=private` or `public` where there is one; any type but `container`, as the twin holds no others; a list with no `package_type`, and a type, `visibility` or `state` the description doesn't have ([K30](#open-questions)).
+- **Refused by name** (501): an internal package, and a list with one on its page ([K2](#open-questions)), so list with `visibility=private` or `public` where there is one; any type but `container`, npm's until card 216, and the rest as the twin holds none; a list with no `package_type`, and a type, `visibility` or `state` the description doesn't have ([K30](#open-questions)).
 
 ## Events
 
@@ -158,7 +159,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | --- | --- | --- |
 | `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}`. `blobs` are an image's config and layers, each once, in the manifest's order | `PUT /v2/…/manifests/…` |
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
-| `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, `version` | the dist-tags endpoints |
+| `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, and to set `version` | the dist-tags endpoints |
 | `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`; `version` (its name), and to restore `version_id` where two deleted ones have it | REST |
 | `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
@@ -406,6 +407,32 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 | `GET /-/v1/search`, audit, provenance, staged publishes, `POST` | refused by name |  |
 | A name with no scope, or with capitals; a tarball of 256 MB or more | refused | documented [npm]; the words are [K14](#open-questions) |
 
+### npm's model
+
+Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgproj/apply_npm.go`); no route serves it yet.
+
+| Rule | Evidence |
+| --- | --- |
+| **A name** is `@scope/name`: the scope is the owner, and must exist. Lowercase | [npm] |
+| The rest of its grammar: 214 characters at most, of `a-z`, `0-9`, `-`, `_` and `.`, with no leading period (npm's docs allow one after a scope, its client doesn't) | [npm-name]; that GitHub checks it is believed |
+| **A version** is a semantic version of 256 characters at most, with no `v`. Build metadata is [K37](#open-questions): npm's client takes it off first | [semver], [npm-cli]; believed |
+| A version that is there is refused (`ErrExists`) | the 409 is [K14](#open-questions) |
+| One that was there and is **deleted**, by itself or with its package, is [K35](#open-questions). A new package may take a deleted one's name, with versions that one never had | [delete] for the name |
+| **The manifest** has the `name` and `version` it is published as, and a `dist` with the `shasum` (SHA-1) and `integrity` (one SHA-512) that npm's client always sends. Other hashes, or none, are K37 | [npm-cli], [npm-registry] |
+| **The tarball** is under 256 MB (2²⁸ bytes, believed), and is the one `dist` names. An event checks the bytes it has in it; a larger one's are checked as they arrive, by the reader below, and not again at a load | the size [npm] |
+| **A publish's tags** are those asked for, or `latest` if none is | [npm-dist-tag] |
+| `latest` is on the first version too, whatever tag that asks for, as every package has it. Later it moves only when asked | [npm-registry]; that GitHub's does is believed |
+| So `latest` can't be removed, nor its version deleted: [K36](#open-questions) |  |
+| **A dist-tag** is of URL-safe characters, and nothing that reads as a range of versions (`1.x`, `v1.4`) | [npm-dist-tag], [npm-cli]; that GitHub checks it is believed |
+| **`repository`** links as a container's label [does](#the-model), until the package was linked once. It is an address on `github.com` in any form npm takes: `https`, `git+https`, `ssh`, `git`, `git@github.com:`, or the short `owner/name`. Anything else links nothing | [npm] for the link; the forms [npm-package-json] |
+| `description` and `license` are the version's, if they are strings; else K37 | believed |
+
+A publish moves the package's and the version's `updated_at`. So does a tag that moves, and one that is removed the package's alone (believed). One set where it is does neither (K6).
+
+**To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
+
+**The body of a publish**, `npm.ReadPublish(body, store)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). It checks both hashes, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+
 - **Reads need a token, public packages too** [npm]. A name that doesn't exist, asked for without one, is a 404 `{"error":"npm package \"nothing-here\" does not exist under owner \"github\""}`, as `text/plain` (observed). One that can't be read answers the same, with or without a token (believed).
 - **A public package asked for without a token** is refused by name until it is [probed](#evidence): npm's own source says GitHub always answers 404 [npm-cli], people report 401s ([K16](#open-questions)).
 
@@ -460,7 +487,7 @@ Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are 
 
 So the server is the twin's own, over `net/http`: about ten routes, on types and digests it doesn't write itself. The hard parts (streaming, access, the log) are those no library has.
 
-npm has no Go library worth using. Its server is four JSON shapes.
+npm has no Go library worth using. Its server is four JSON shapes. Its versions need only their grammar checked, which is node-semver's as a regular expression: `golang.org/x/mod/semver` wants a `v` in front, and nothing here compares two.
 
 ## Seeding
 
@@ -491,7 +518,16 @@ web.Tag("latest", all) // the same manifest again, under another tag
 - **A blob has to fit in its event**: a file and its tar's headers, in 64 KiB. A larger one fails the story, as the builder has no store.
 - The images are made by `pkgimage`, with `image-spec`'s types and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module.
 
-`w.NPM("@acme/web").Publish("1.0.0", files…)` will follow with npm. An npm tarball has to be gzip, so it will be one with stored blocks.
+npm packages are the same, with the steps of the settings above:
+
+```go
+web := w.Repo("acme/api").NPM("web").By("alice") // @acme/web, whose repository is acme/api
+web.Publish("1.0.0", story.NPMField("main", "index.js"), story.NPMFile("index.js", "module.exports = 1\n"))
+web.Publish("2.0.0-rc.1", story.NPMTag("next"))
+web.Tag("stable", "1.0.0").Untag("next")
+```
+
+`w.NPM("@acme/web")` names any, and `.Source("acme/api")` its repository. `DeleteVersion`, `RestoreVersion` and `Downloads` take the version's number. `pkgnpm` makes the tarballs: `package.json` first, every file dated as `npm pack` does, in a gzip of stored blocks that it writes itself, for the reason layers aren't compressed. `tar` and npm unpack them.
 
 The [`packages` story](base-world.md#packages) has a package of each kind.
 
@@ -550,6 +586,9 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K32 | Restoring a version whose tag is on another one now: refused, restored without it, or the tag moved back | refused by name |
 | K33 | Whether somebody who isn't an administrator of a package may list its deleted versions, and what a deleted version's own URL answers | refused by name |
 | K34 | What fills `registry_package`'s members that the schema names and nothing describes: is `package_type` REST's `container` or in capitals, `ecosystem`, `registry`, `summary`, `body`, `metadata`, `package_files`, `container_metadata`'s `labels` and `manifest`? What `description` and `tag` are for a version with neither | [left out](#webhooks) |
+| K35 | Publishing an npm version that was deleted, by itself or with its package. npm's own registry never takes a version twice [npm-unpublish]; GitHub's guide [delete] has a restore need the version "not reused", as if it could be | refused by name |
+| K36 | npm's `latest` when its version is deleted over REST, or the tag is removed. npm's client moves it to the highest version left as it unpublishes [npm-cli] | refused by name |
+| K37 | A publish npm's client doesn't send, or that nothing documents: build metadata in a version, a `dist` without both hashes or with others, a `description`, `license` or `repository` of another shape | refused by name |
 
 ## Later
 
@@ -564,7 +603,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 
 ## Sources
 
-All read 2026-12-23. The names in brackets above are links to them. [spec] is the pinned REST descriptions, which are alike in both versions for these operations. [community] is what users report, not GitHub, and the weakest source here.
+All read 2026-12-23, and for [npm's model](#npms-model) the day after: [npm-cli], [npm-name] and [semver] there as the code in npm 11.19.1. The names in brackets above are links to them. [spec] is the pinned REST descriptions, which are alike in both versions for these operations. [community] is what users report, not GitHub, and the weakest source here.
 
 [permissions]: https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages
 [access]: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
@@ -584,4 +623,9 @@ All read 2026-12-23. The names in brackets above are links to them. [spec] is th
 [containerd]: https://github.com/containerd/containerd/blob/main/docs/hosts.md
 [npm-registry]: https://github.com/npm/registry/blob/main/docs/responses/package-metadata.md
 [npm-cli]: https://github.com/npm/cli/tree/latest/workspaces/libnpmpublish/lib
+[npm-name]: https://github.com/npm/validate-npm-package-name#naming-rules
+[npm-dist-tag]: https://docs.npmjs.com/cli/v11/commands/npm-dist-tag
+[npm-unpublish]: https://docs.npmjs.com/policies/unpublish
+[npm-package-json]: https://docs.npmjs.com/cli/v11/configuring-npm/package-json#repository
+[semver]: https://github.com/npm/node-semver#versions
 [community]: https://github.com/orgs/community/discussions/26267
