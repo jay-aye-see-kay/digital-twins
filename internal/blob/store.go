@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/opencontainers/go-digest"
@@ -22,6 +23,10 @@ type Store struct {
 	// uploads is this store's own directory for what isn't whole yet.
 	uploads string
 	next    atomic.Int64
+
+	mu sync.Mutex
+	// offered are the documents of events being appended (Offer).
+	offered map[digest.Digest][]byte
 }
 
 // New opens the store at dir, making the directory if need be. Close it to
@@ -37,7 +42,7 @@ func New(dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrStore, err)
 	}
-	return &Store{dir: dir, uploads: uploads}, nil
+	return &Store{dir: dir, uploads: uploads, offered: map[digest.Digest][]byte{}}, nil
 }
 
 // Close removes the uploads that weren't committed. An upload still being
@@ -108,6 +113,9 @@ func (s *Store) Check(r Ref) error {
 		return err
 	}
 	size, err := s.Stat(r.Digest)
+	if data, ok := s.offer(r.Digest); ok && errors.Is(err, ErrMissing) {
+		size, err = int64(len(data)), nil
+	}
 	if err != nil {
 		return err
 	}
@@ -125,6 +133,9 @@ func (s *Store) Bytes(r Ref) ([]byte, error) {
 	if err := CheckDigest(r.Digest); err != nil {
 		return nil, err
 	}
+	if data, ok := s.offer(r.Digest); ok {
+		return data, nil
+	}
 	data, err := os.ReadFile(s.path(r.Digest))
 	if err != nil {
 		return nil, notThere(r.Digest, err)
@@ -132,16 +143,47 @@ func (s *Store) Bytes(r Ref) ([]byte, error) {
 	return data, nil
 }
 
-// Keep stores an inline blob's bytes, if they aren't there yet. It does nothing
-// for a larger one, whose event has none.
+// Offer names data for an event that is about to be appended, and until withdraw
+// is called has Check and Bytes answer for it as if it were stored, and Keep
+// store it. So a document too large for its event is stored if the event is
+// recorded, and if it is refused was never there. It is held in memory: a
+// manifest's few megabytes.
+func (s *Store) Offer(data []byte) (r Ref, withdraw func()) {
+	r = NewRef(data)
+	if r.Inline() {
+		return r, func() {}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.offered[r.Digest] = data
+	return r, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.offered, r.Digest)
+	}
+}
+
+func (s *Store) offer(d digest.Digest) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, ok := s.offered[d]
+	return data, ok
+}
+
+// Keep stores the bytes of a recorded event's blob, if they aren't there yet: an
+// inline one's, or one's that is on offer. Any other was stored before.
 func (s *Store) Keep(r Ref) error {
+	data := r.Data
 	if !r.Inline() {
-		return nil
+		var ok bool
+		if data, ok = s.offer(r.Digest); !ok {
+			return nil
+		}
 	}
 	if _, err := s.Stat(r.Digest); !errors.Is(err, ErrMissing) {
 		return err
 	}
-	return s.Put(r.Digest, r.Size, bytes.NewReader(r.Data))
+	return s.Put(r.Digest, r.Size, bytes.NewReader(data))
 }
 
 // Put streams a blob in. Unless all of r is read and is what d and size say, the

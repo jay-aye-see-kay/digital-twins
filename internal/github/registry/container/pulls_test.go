@@ -444,7 +444,7 @@ func TestLookingBeforeAPush(t *testing.T) {
 			t.Errorf("%s: %s", path, a)
 		}
 	}
-	if a := f.with(bearer, http.MethodGet, "/v2/acme/new/blobs/uploads/7"); a.status != http.StatusNotImplemented {
+	if a := f.with(bearer, http.MethodGet, "/v2/acme/new/blobs/uploads/7"); a.status != http.StatusNotFound || a.body != saysNoUpload {
 		t.Errorf("an upload's offset: %s", a)
 	}
 }

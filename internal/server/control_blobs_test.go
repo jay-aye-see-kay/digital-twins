@@ -1,24 +1,21 @@
 package server
 
 import (
-	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -190,12 +187,12 @@ func TestMoveAWorldWithBlobs(t *testing.T) {
 // stream sends a request whose body, and answer, are streamed. size is the
 // Content-Length, or -1 to send chunks.
 func (f *fixture) stream(method string, d digest.Digest, body io.Reader, size int64) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(f.t.Context(), method, f.srv.URL+blobPath+d.String(), body) //nolint:gosec // G704: the test's own server
+	req, err := http.NewRequestWithContext(f.t.Context(), method, f.srv.URL+blobPath+d.String(), body)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	req.ContentLength = size
-	return f.srv.Client().Do(req) //nolint:gosec,wrapcheck // G704: the test's own server, and its caller looks at the error
+	return f.srv.Client().Do(req) //nolint:wrapcheck // its caller looks at the error
 }
 
 func storedBlobs(t *testing.T, dir string) int {
@@ -265,7 +262,7 @@ func TestBlobPutCutOff(t *testing.T) {
 	t.Parallel()
 	f, dir := newBlobFixture(t)
 	for _, size := range []int64{1 << 20, -1} {
-		body := io.MultiReader(newPattern(1<<19), brokenReader{})
+		body := io.MultiReader(blobtest.NewPattern(1<<19), brokenReader{})
 		res, err := f.stream(http.MethodPut, digest.FromString("whole"), body, size)
 		if err == nil {
 			closeBody(t, res)
@@ -294,7 +291,7 @@ func TestBlobsAreStreamedWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	f, _ := newBlobFixture(t)
 	const size = 32 << 20 // far more than the sockets hold
-	d := patternDigest(t, size)
+	d := blobtest.PatternDigest(t, size)
 	others := func(when string) {
 		if r := f.do(http.MethodGet, "/users/alice", "alice-token", ""); r.status != http.StatusOK {
 			t.Errorf("%s: a read is %d %s", when, r.status, r.body)
@@ -304,7 +301,7 @@ func TestBlobsAreStreamedWithoutTheLock(t *testing.T) {
 		}
 	}
 
-	in := newPattern(size)
+	in := blobtest.NewPattern(size)
 	body := io.MultiReader(io.LimitReader(in, size/2), hook(func() { others("half way in") }), in)
 	res, err := f.stream(http.MethodPut, d, body, size)
 	if err != nil {
@@ -320,7 +317,7 @@ func TestBlobsAreStreamedWithoutTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeBody(t, res)
-	out := newPattern(size)
+	out := blobtest.NewPattern(size)
 	if _, err := io.CopyN(out, res.Body, 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -336,28 +333,16 @@ type hook func()
 func (h hook) Read([]byte) (int, error) { h(); return 0, io.EOF }
 
 // TestBlobMemoryIsBounded puts a blob and gets it over HTTP, and bounds all that
-// is allocated on the way, by the twin and the client together. It is 1 GiB, or
-// 64 MiB with -short, or as many GiB as TWIN_BLOB_GIB says, which can be more
-// than memory holds: 10 is the largest layer GitHub takes.
+// is allocated on the way, by the twin and the client together.
 //
 // It isn't parallel: a test beside it would be measured too.
 func TestBlobMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measures the process
-	size := int64(1 << 30)
-	if testing.Short() {
-		size = 64 << 20
-	}
-	if gib := os.Getenv("TWIN_BLOB_GIB"); gib != "" {
-		n, err := strconv.ParseInt(gib, 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		size = n << 30
-	}
+	size := blobtest.LargeSize(t)
 	const bound = 4 << 20
 
 	f, _ := newBlobFixture(t)
-	d := patternDigest(t, size)
-	in, out := newPattern(size), newPattern(size)
+	d := blobtest.PatternDigest(t, size)
+	in, out := blobtest.NewPattern(size), blobtest.NewPattern(size)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 
@@ -384,63 +369,4 @@ func TestBlobMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measure
 	if allocated > bound {
 		t.Errorf("%d bytes allocated for a blob of %d, want %d at most", allocated, size, bound)
 	}
-}
-
-// pattern is a stream of bytes that takes no room: blocks of noise, each with
-// its number. Read it to send it, or write to it to check what came back.
-type pattern struct {
-	block     []byte
-	off, size int64
-}
-
-func newPattern(size int64) *pattern {
-	p := &pattern{block: make([]byte, 64<<10), size: size}
-	r := rng.New(1)
-	for i := 0; i < len(p.block); i += 8 {
-		binary.LittleEndian.PutUint64(p.block[i:], r.Uint64())
-	}
-	return p
-}
-
-// rest is what follows of the current block.
-func (p *pattern) rest() []byte {
-	n := int64(len(p.block))
-	binary.LittleEndian.PutUint64(p.block, uint64(p.off/n)) //nolint:gosec // G115: an offset isn't negative
-	from := p.off % n
-	return p.block[from:min(n, from+p.size-p.off)]
-}
-
-func (p *pattern) Read(b []byte) (int, error) {
-	if p.off == p.size {
-		return 0, io.EOF
-	}
-	n := copy(b, p.rest())
-	p.off += int64(n)
-	return n, nil
-}
-
-var errPattern = errors.New("not the pattern's bytes")
-
-func (p *pattern) Write(b []byte) (int, error) {
-	written := 0
-	for len(b) > 0 {
-		want := p.rest()
-		n := min(len(want), len(b))
-		if n == 0 || !bytes.Equal(b[:n], want[:n]) {
-			return written, fmt.Errorf("%w: at %d", errPattern, p.off)
-		}
-		p.off += int64(n)
-		written += n
-		b = b[n:]
-	}
-	return written, nil
-}
-
-func patternDigest(t *testing.T, size int64) digest.Digest {
-	t.Helper()
-	d, err := digest.FromReader(newPattern(size))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
 }

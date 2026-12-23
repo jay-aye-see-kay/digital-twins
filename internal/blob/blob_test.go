@@ -339,3 +339,39 @@ func TestNewFailsWhereItCannotWrite(t *testing.T) {
 		t.Errorf("error = %v, want ErrStore", err)
 	}
 }
+
+// A document on offer is there for an event to name, and in the store only once
+// the event is recorded.
+func TestOffer(t *testing.T) {
+	t.Parallel()
+	s, dir := newStore(t)
+	data := bytes.Repeat([]byte("m"), blob.InlineMax+1)
+	ref, withdraw := s.Offer(data)
+	if err := s.Check(ref); err != nil {
+		t.Errorf("on offer: %v", err)
+	}
+	if got, err := s.Bytes(ref); err != nil || !bytes.Equal(got, data) {
+		t.Errorf("on offer: %d bytes, %v", len(got), err)
+	}
+	if _, err := s.Stat(ref.Digest); !errors.Is(err, blob.ErrMissing) {
+		t.Errorf("on offer it is stored: %v", err)
+	}
+	withdraw()
+	if err := errors.Join(s.Check(ref), s.Keep(ref)); !errors.Is(err, blob.ErrMissing) || len(files(t, dir)) != 0 {
+		t.Errorf("withdrawn: %v, %v", err, files(t, dir))
+	}
+
+	ref, withdraw = s.Offer(data)
+	if err := s.Keep(ref); err != nil {
+		t.Fatal(err)
+	}
+	withdraw()
+	if err := s.Check(ref); err != nil || !bytes.Equal(read(t, s, ref.Digest), data) {
+		t.Errorf("kept: %v", err)
+	}
+	small, withdraw := s.Offer([]byte("small"))
+	withdraw()
+	if err := s.Check(small); err != nil || string(small.Data) != "small" {
+		t.Errorf("a small one is %+v, %v", small, err)
+	}
+}

@@ -54,8 +54,8 @@ func namedBlobs(logs ...[]eventlog.Event) []blob.Ref {
 	return refs
 }
 
-// keeper stores the inline blobs of each event, before the projection sees it,
-// so that whoever reads a blob need not know which kind it is.
+// keeper stores the inline blobs of each event, and a document on offer
+// (blob.Store.Offer), before the projection sees it, so that whoever reads a blob need not know which kind it is.
 type keeper struct{ store *blob.Store }
 
 // Observe implements eventlog.Observer.
@@ -66,7 +66,7 @@ func (k keeper) Observe(ev eventlog.Event) error {
 	}
 	for _, r := range n.Blobs() {
 		if err := k.store.Keep(r); err != nil {
-			return fmt.Errorf("keep an inline blob: %w", err)
+			return fmt.Errorf("keep an event's blob: %w", err)
 		}
 	}
 	return nil
