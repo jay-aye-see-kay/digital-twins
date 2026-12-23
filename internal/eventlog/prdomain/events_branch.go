@@ -101,11 +101,10 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrProtectedBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}
-	if r := a.rs.effectiveRule(p.Branch); r != nil && r.set.Lock {
-		// It moves no commit, but what a lock does to it isn't documented.
-		if err := d.held(ev, a, p.Branch, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
-			return err
-		}
+	// It moves no commit, but what a lock, which is protection's alone, does to
+	// it isn't documented.
+	if err := d.heldIf(ev, a, d.layers(a.rs, p.Branch), BlockLock, func(asks Asks) bool { return asks.Lock }, unmodelledRule("renaming a locked branch")); err != nil {
+		return err
 	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)

@@ -14,7 +14,7 @@ type HeadBranchUse struct {
 	// is the same branch of the same repository: here, or upstream when the
 	// repository is a fork.
 	OtherHeads int
-	// Undeletable says the branch's rule refuses the viewer its deletion, or
+	// Undeletable says the branch's layers refuse the viewer its deletion, or
 	// may (prdomain.Violations): one that doesn't allow deletions, for anyone,
 	// or a lock they don't get past.
 	Undeletable bool
@@ -43,11 +43,11 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 		p.RepoID, p.HeadBranch, p.ID); err != nil {
 		return HeadBranchUse{}, err
 	}
-	by, rule, on, err := r.RuleFor(ctx, v, p.Repository, p.HeadBranch)
-	if err != nil || !on {
+	by, layers, err := r.LayersFor(ctx, v, p.Repository, p.HeadBranch)
+	if err != nil {
 		return u, err
 	}
-	held, err := prdomain.Violations(by, rule, prdomain.BranchChange{Kind: prdomain.BranchDeletion})
+	held, err := prdomain.Violations(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion})
 	if err != nil {
 		u.Undeletable = true
 		return u, nil //nolint:nilerr // whether they get past the rule isn't modelled: it may refuse them

@@ -22,7 +22,8 @@ import (
 // sequence. Which rule a branch gets is derived: the effective_rules system
 // keeps it in the table of that name for every branch the module knows, and
 // the view branch_protection joins the two, so SQL asks a branch for its rule
-// by repository and name.
+// by repository and name. That is for what is protection's alone: what holds a
+// branch is its layers (apply_layers.go).
 
 func ruleTables() []string {
 	return []string{

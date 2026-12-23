@@ -26,7 +26,7 @@ const (
 // runReviews is the reviews system (card 014), by the rules of
 // docs/domain-pull-requests.md "Review decision". A push first dismisses the
 // approvals it makes stale; then every pull request's reviewDecision is worked
-// out again from its reviews, its base branch's rule and its reviewers'
+// out again from its reviews, what its base branch's layers ask and its reviewers'
 // permissions and teams. It runs for every event, the organisation domain's too,
 // because a reviewer losing write or leaving a team, or an App's installation
 // changing, changes what their review counts for.
@@ -50,7 +50,7 @@ func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return writeDecisions(ctx, tx)
 }
 
-// dismissStale is rule 7: under a rule that dismisses stale approvals, a move
+// dismissStale is rule 7: under a layer that dismisses stale approvals, a move
 // of an open pull request's head dismisses its approvals (captured for a
 // push: their updatedAt becomes the moment the push reached the pull request,
 // the push's time plus the push lag, and submittedAt stays). A change request
@@ -72,8 +72,8 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 		var x stale
 		return x, scanErr(r.Scan(&x.review, &x.issue))
 	}, `SELECT r.id, i.id FROM reviews r JOIN pulls p ON p.id = r.pull_id JOIN issues i ON i.pull_id = p.id
-		JOIN branch_protection bp ON bp.repo_id = p.repo_id AND bp.branch = p.base_branch
-		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND bp.dismiss_stale = 1
+		JOIN branch_asks ba ON ba.repo_id = p.repo_id AND ba.branch = p.base_branch
+		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND ba.dismiss_stale = 1
 			AND p.head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
 		ORDER BY r.id`, branch, key(repo))
 	if err != nil || len(reviews) == 0 {
@@ -151,7 +151,7 @@ func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
 
 // writeDecisions recomputes reviewDecision for every pull request (brute
 // force: the twin runs at test scale) by prdomain.Decide, and writes the ones
-// that changed, with whether its base's rule asks for an approval at all and,
+// that changed, with whether its base's layers ask for an approval at all and,
 // where it isn't known, what it turns on.
 func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 	votes, err := votesOf(ctx, tx)
@@ -161,9 +161,9 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (askedPull, error) {
 		var x askedPull
 		return x, scanErr(r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush))
-	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(bp.approvals, 0), coalesce(bp.code_owners, 0), coalesce(bp.last_push, 0)
+	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(ba.approvals, 0), coalesce(ba.code_owners, 0), coalesce(ba.last_push, 0)
 		FROM pulls p JOIN repos r ON r.id = p.repo_id
-		LEFT JOIN branch_protection bp ON bp.repo_id = p.repo_id AND bp.branch = p.base_branch ORDER BY p.id`)
+		LEFT JOIN branch_asks ba ON ba.repo_id = p.repo_id AND ba.branch = p.base_branch ORDER BY p.id`)
 	if err != nil {
 		return err
 	}

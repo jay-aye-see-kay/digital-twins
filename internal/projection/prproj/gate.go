@@ -14,7 +14,7 @@ import (
 )
 
 // Card 145: the checks merge gate. The gate system works out, in the tick,
-// what the checks the base branch's rule requires (required_checks) say of
+// what the checks the base branch's layers require (branch_layer_checks) say of
 // each open pull request's head: pulls.checks_gate is "blocked" (a
 // required context hasn't passed), "unstable" (a report the rule doesn't
 // require isn't passing) or NULL, by prdomain.Gate, the rule the domain's
@@ -185,16 +185,16 @@ func ruleVerdicts(ctx context.Context, tx *sql.Tx, pullID, repoID int64, base, h
 	return []any{null(g.GateKind()), b2i(open), string(signatures)}, err
 }
 
-// strictChecksRule is the strictness of the rule on a pulls row's base,
+// strictChecksRule is the strictness of the layers on a pulls row's base,
 // with the table alias and the current or before base column named by the caller.
 func strictChecksRule(alias, branchCol string) string {
-	return `EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = ` + alias + `.repo_id AND bp.branch = ` + alias + `.` + branchCol + ` AND bp.strict = 1)`
+	return `EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = ` + alias + `.repo_id AND ba.branch = ` + alias + `.` + branchCol + ` AND ba.strict = 1)`
 }
 
-// lockRule is whether the rule on a pulls row's base locks it, as
+// lockRule is whether a layer on a pulls row's base locks it, as
 // strictChecksRule.
 func lockRule(alias, branchCol string) string {
-	return `EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = ` + alias + `.repo_id AND bp.branch = ` + alias + `.` + branchCol + ` AND bp.lock = 1)`
+	return `EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = ` + alias + `.repo_id AND ba.branch = ` + alias + `.` + branchCol + ` AND ba.lock = 1)`
 }
 
 // pullSignatures is what a pull request's commits, in table, are to a base
@@ -204,7 +204,7 @@ func pullSignatures(ctx context.Context, q projection.Querier, pullID, repoID in
 	shas, err := queryAll(ctx, q, func(rows *sql.Rows) (string, error) {
 		var sha string
 		return sha, scanErr(rows.Scan(&sha))
-	}, `SELECT c.sha FROM `+table+` c JOIN branch_protection bp ON bp.repo_id = ? AND bp.branch = ? AND bp.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
+	}, `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
 	if err != nil || len(shas) == 0 {
 		return prdomain.SignaturesVerified, err
 	}
@@ -235,7 +235,7 @@ func conversationsOpen(ctx context.Context, q projection.Querier, pullID, repoID
 	required, err := queryAll(ctx, q, func(rows *sql.Rows) (bool, error) {
 		var on bool
 		return on, scanErr(rows.Scan(&on))
-	}, `SELECT conversations FROM branch_protection WHERE repo_id = ? AND branch = ?`, repoID, branch)
+	}, `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
 	if err != nil {
 		return false, err
 	}
@@ -264,8 +264,8 @@ func (r *Reader) ConversationsOpen(ctx context.Context, v Viewer, p Pull) (bool,
 	return conversationsOpen(ctx, e.db, p.ID, p.RepoID, p.BaseBranch)
 }
 
-// gateOf is the gate on a commit of a repository under a branch's rule, as
-// read at now (a run left incomplete until then reads stale): the rule's
+// gateOf is the gate on a commit of a repository under a branch's layers, as
+// read at now (a run left incomplete until then reads stale): the layers'
 // required contexts, each context's latest status and each suite's latest
 // run of each name, as the rollup takes them (read_rollup.go).
 func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha, now string) (prdomain.ChecksGate, error) {
@@ -274,8 +274,8 @@ func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha
 		err := rows.Scan(&x.Context, &x.App)
 		x.App = strings.ToLower(x.App)
 		return x, scanErr(err)
-	}, `SELECT rc.context, COALESCE(a.slug, '') FROM required_checks rc JOIN effective_rules e ON e.rule_id = rc.rule_id LEFT JOIN apps a ON a.id = rc.app_id
-		WHERE e.repo_id = ? AND e.branch = ? ORDER BY rc.position`, repoID, branch)
+	}, `SELECT c.context, COALESCE(a.slug, '') FROM branch_layer_checks c LEFT JOIN apps a ON a.id = c.app_id
+		WHERE c.repo_id = ? AND c.branch = ? ORDER BY c.ruleset_id, c.rule_id, c.position`, repoID, branch)
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
@@ -287,7 +287,7 @@ func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
-	return prdomain.Gate(required, append(reports, runs...)), nil
+	return prdomain.Gate(prdomain.RequiredOnce(required), append(reports, runs...)), nil
 }
 
 // gateStatuses are each context's latest status on a commit, for the gate.
@@ -396,7 +396,7 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull) (MergeChecks
 		rule, strct int
 	)
 	if err := e.db.QueryRowContext(ctx, `SELECT p.head_sha, `+projection.ReadNow+`, p.base_in_head,
-			EXISTS (SELECT 1 FROM branch_protection bp WHERE bp.repo_id = p.repo_id AND bp.branch = p.base_branch AND bp.checks = 1),
+			EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = p.repo_id AND ba.branch = p.base_branch AND ba.checks = 1),
 			`+strictChecksRule("p", "base_branch")+`
 		FROM pulls p WHERE p.id = ?`, p.ID).Scan(&head, &now, &inHead, &rule, &strct); err != nil {
 		return MergeChecks{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)

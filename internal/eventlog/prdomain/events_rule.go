@@ -227,8 +227,8 @@ func (rs *repoState) ruleFor(pattern string) *protection {
 }
 
 // effectiveRule is the one rule that applies to a branch, existing or not, or
-// nil: what every question about a branch's protection is asked of. rules are
-// in the order they were made, as EffectivePattern needs.
+// nil: what a question about protection alone is asked of (what holds a branch is
+// its layers). rules are in the order they were made, as EffectivePattern needs.
 func (rs *repoState) effectiveRule(branch string) *protection {
 	patterns := make([]string, len(rs.rules))
 	for i, r := range rs.rules {
@@ -242,25 +242,6 @@ func (rs *repoState) effectiveRule(branch string) *protection {
 
 // protected says whether a branch has a rule (GitHub's protected branch).
 func (rs *repoState) protected(branch string) bool { return rs.effectiveRule(branch) != nil }
-
-// reviewRule is what a branch's effective rule asks of reviews, zero for
-// nothing.
-func (rs *repoState) reviewRule(branch string) ReviewRule {
-	if r := rs.effectiveRule(branch); r != nil {
-		return r.set.reviews()
-	}
-	return ReviewRule{}
-}
-
-// checksRule is what a branch's effective rule asks of status checks,
-// nothing without one.
-func (rs *repoState) checksRule(branch string) ChecksRule {
-	r := rs.effectiveRule(branch)
-	if r == nil || r.set.Checks == nil {
-		return ChecksRule{}
-	}
-	return *r.set.Checks
-}
 
 // RuleInfo is a rule as the index has it, its actors as they are called now:
 // what a command that changes part of a rule starts from, and what tests

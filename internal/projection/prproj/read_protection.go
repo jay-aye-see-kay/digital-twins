@@ -11,7 +11,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Protection is a branch's effective rule with every setting the events gave
@@ -19,6 +18,8 @@ import (
 // protection operations show, and what a write that changes part of a rule
 // starts from (docs/domain-branch-protection.md#reading-and-writing-rules).
 type Protection struct {
+	// ID is the rule's database ID.
+	ID int64
 	// Pattern is the rule's: the branch's own name, or a wildcard.
 	Pattern string
 	Rule    prdomain.ProtectionRule
@@ -51,7 +52,6 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 	}
 	type row struct {
 		Protection
-		id                                  int64
 		reviews, checks, dismissals, pushes bool
 		review                              prdomain.ReviewRule
 		check                               prdomain.ChecksRule
@@ -59,7 +59,7 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		p := &x.Rule
-		return x, scanErr(rows.Scan(&x.id, &x.Pattern,
+		return x, scanErr(rows.Scan(&x.ID, &x.Pattern,
 			&x.reviews, &x.review.Approvals, &x.review.DismissStale, &x.review.CodeOwners, &x.review.LastPush, &x.dismissals,
 			&x.checks, &x.check.Strict,
 			&p.Conversations, &p.Signatures, &p.LinearHistory, &p.EnforceAdmins, &p.Lock, &p.ForkSyncing,
@@ -77,12 +77,12 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		out.Rule.Reviews = &x.review
 	}
 	if x.checks {
-		if x.check.Required, err = e.requiredContexts(ctx, x.id); err != nil {
+		if x.check.Required, err = e.requiredContexts(ctx, x.ID); err != nil {
 			return Protection{}, false, err
 		}
 		out.Rule.Checks = &x.check
 	}
-	listed, err := e.ruleActors(ctx, x.id)
+	listed, err := e.ruleActors(ctx, x.ID)
 	if err != nil {
 		return Protection{}, false, err
 	}
@@ -98,24 +98,6 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		out.Rule.Reviews.Dismissers, out.Rule.Reviews.Bypassers = listed[prdomain.ListDismissers], listed[prdomain.ListBypassers]
 	}
 	return out, true, nil
-}
-
-// RuleFor is a branch's rule and the viewer as it is asked about them
-// (prdomain.WhoPasses), as the domain asks when they merge or commit; false
-// when the branch has none. repo is as the viewer sees it.
-func (r *Reader) RuleFor(ctx context.Context, v Viewer, repo orgproj.Repo, branch string) (prdomain.RuleActor, prdomain.ProtectionRule, bool, error) {
-	p, on, err := r.Protection(ctx, v, repo.ID, branch)
-	if err != nil || !on {
-		return prdomain.RuleActor{}, prdomain.ProtectionRule{}, false, err
-	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return prdomain.RuleActor{}, prdomain.ProtectionRule{}, false, err
-	}
-	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
-	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}
-	a.Teams, err = teamsOf(ctx, e.db, repo.Owner.ID, key(string(v)))
-	return a, p.Rule, true, err
 }
 
 // teamsOf is orgdomain.TeamsOf: the slugs of the organisation's teams the login

@@ -28,12 +28,6 @@ const MsgRestricted = "You're not authorized to push to this branch."
 // documented (B31).
 const MaxPushers = 100
 
-// restricts says the rule says who may push. Who is in listed.
-func (r *protection) restricts() bool {
-	_, on := r.listed[ListPushers]
-	return on
-}
-
 // checkWriters refuses by name a list of who may push that GitHub wouldn't
 // take: too long, or naming someone new who can't write to the repository. Only
 // "users, teams, or installed GitHub Apps with write access" can be let push
@@ -76,9 +70,6 @@ func (d *Domain) checkWriters(info orgdomain.RepoInfo, list string, who ActorLis
 // restrictedGate refuses a merge into a branch whose rule says who may push, by
 // someone it doesn't let: a merge pushes to the base. It says nothing of the
 // pull request, so it moves no merge state (B6).
-func (d *Domain) restrictedGate(ev eventlog.Event, a access, pr *pull) error {
-	if r := a.rs.effectiveRule(pr.base); r == nil || !r.restricts() {
-		return nil
-	}
-	return d.held(ev, a, pr.base, BlockRestricted, fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, pr.number, pr.base))
+func (d *Domain) restrictedGate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
+	return d.heldIf(ev, a, layers, BlockRestricted, func(asks Asks) bool { return asks.Restricted }, fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, pr.number, pr.base))
 }

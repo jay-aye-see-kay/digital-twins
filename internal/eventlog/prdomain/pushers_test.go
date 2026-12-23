@@ -60,7 +60,7 @@ func TestRestrictedChanges(t *testing.T) {
 		return r
 	}
 	held := row{"R", "R", "", "", "", "R", "R", "", ""}
-	update := prdomain.NewCommit(prdomain.ProtectionRule{})
+	update := prdomain.NewCommit(nil)
 	forced := update
 	forced.FastForward = false
 	creation, deletion := prdomain.BranchChange{Kind: prdomain.BranchCreation}, prdomain.BranchChange{Kind: prdomain.BranchDeletion}
@@ -84,7 +84,7 @@ func TestRestrictedChanges(t *testing.T) {
 		{"an update, with nobody listed", prdomain.ProtectionRule{Pushers: &prdomain.ActorList{}}, update, row{"R", "R", "R", "R", "R", "R", "R", "", ""}, row{"R", "R", "R", "R", "R", "R", "R", "", ""}},
 		// Being listed is no way round the pull request, the checks or a lock.
 		{"an update, a pull request required", pull, update, row{"RP", "RP", "P", "P", "P", "RP", "RP", "", "?"}, row{"RP", "RP", "P", "P", "P", "RP", "RP", "P", "P"}},
-		{"an update, a check required", build, prdomain.NewCommit(build), row{"RC", "RC", "C", "C", "C", "RC", "RC", "", "?"}, row{"RC", "RC", "C", "C", "C", "RC", "RC", "C", "C"}},
+		{"an update, a check required", build, prdomain.NewCommit(alone(build)), row{"RC", "RC", "C", "C", "C", "RC", "RC", "", "?"}, row{"RC", "RC", "C", "C", "C", "RC", "RC", "C", "C"}},
 		{"an update, locked", with(func(r *prdomain.ProtectionRule) { r.Lock = true }), update, row{"LR", "LR", "L", "L", "L", "LR", "LR", "", "?"}, row{"LR", "LR", "L", "L", "L", "LR", "LR", "L", "L"}},
 		{"a force push, allowed to all", with(func(r *prdomain.ProtectionRule) { r.ForcePushes = true }), forced, held, held},
 		{"a force push", restricted, forced, row{"RF", "RF", "F", "F", "F", "RF", "RF", "F", "F"}, row{"RF", "RF", "F", "F", "F", "RF", "RF", "F", "F"}},

@@ -48,21 +48,22 @@ func ConversationsOpen(required bool, threads []GateThread) bool {
 	return false
 }
 
-// conversationsOpen is the block on the pull request now.
-func (rs *repoState) conversationsOpen(pr *pull) bool {
-	r := rs.effectiveRule(pr.base)
+// conversationsOpen is the block on the pull request now, under these layers.
+func (*repoState) conversationsOpen(pr *pull, layers []Layer) bool {
 	threads := make([]GateThread, 0, len(pr.threads))
 	for id, t := range pr.threads { // a thread's ID is its first comment's
 		threads = append(threads, GateThread{Resolved: t.resolved, Pending: pr.pendingComment(id)})
 	}
-	return ConversationsOpen(r != nil && r.set.Conversations, threads)
+	return ConversationsOpen(AsksOf(layers).Conversations, threads)
 }
 
 // conversationsGate refuses a merge the conversations block holds, unless the
 // merger gets past it (held).
-func (d *Domain) conversationsGate(ev eventlog.Event, a access, pr *pull) error {
-	if !a.rs.conversationsOpen(pr) {
-		return nil
-	}
-	return d.held(ev, a, pr.base, BlockConversations, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrConversationsOpen, pr.number))
+func (d *Domain) conversationsGate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
+	return d.held(ev, a, layers, BlockConversations, func(ls []Layer) error {
+		if !a.rs.conversationsOpen(pr, ls) {
+			return nil
+		}
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrConversationsOpen, pr.number)
+	})
 }

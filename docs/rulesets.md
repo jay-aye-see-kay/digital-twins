@@ -4,7 +4,7 @@
 
 It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
 
-**Built so far**: [the model](#the-model) (the events, conditions, limits, the plan, the refused list and the projection's tables). It takes a ruleset without rules, and refuses one with any by name until their effects are built. The rest of this doc is the design.
+**Built so far**: [the model](#the-model) (the events, conditions, limits, the plan, the refused list and the projection's tables). It takes a ruleset without rules, and refuses one with any by name until their effects are built. And [the layers](#what-the-decision-functions-need), which every gate and check asks, with no ruleset among them yet. The rest of this doc is the design.
 
 ## The ruleset
 
@@ -91,27 +91,33 @@ GitHub's rule (D _about_): "A ruleset does not have a priority. Instead, if mult
 
 ### What the decision functions need
 
-The rule functions take one `ProtectionRule` today. They take the layers instead, and one new type carries what a ruleset adds:
+The rule functions take a branch's layers ([layers.go](../internal/eventlog/prdomain/layers.go)). Protection's is the only one yet, since a ruleset without rules asks nothing; what several do together is built and tested with made-up ones.
 
 ```go
 // Layer is one source's requirements of a branch.
 type Layer struct {
-	Source  RuleSource     // the protection rule, or a ruleset by ID and name
+	Source  RuleSource     // SourceProtection or SourceRuleset, with its ID and its pattern or name
 	Rule    ProtectionRule // in the settings protection already has
 	Ruleset *RulesetExtras // nil for protection: Creation, Update, Methods, ChecksNotOnCreate, Bypass
 }
 ```
 
-- `effectiveRule(branch)` stays, for what is protection's alone (the rule an API reads, renames, conflicts). `layers(branch)` is new, and every gate and check asks it. `prproj.Reader.RuleFor` becomes `LayersFor`.
-- **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A protection layer answers as it does now. A ruleset layer looks at its bypass actors only: no admin, `enforce_admins` or list of protection's counts there.
-- **A merge gate** works in this order: does the block hold over all the layers? If so, does it over those that hold this actor? That one's refusal is the answer. If only layers whose passage isn't known make the difference, it is refused by name.
-- **`Decide` doesn't change.** `reviewAsks` builds its `ReviewAsks` from a list of layers, taking the highest and the union above. `Gate` doesn't either: `gateRequirements` returns the union.
-- **`Violations`** goes through the layers and gains a source: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation from two sources (R3). `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)).
-- Two blocks are new: `BlockUpdate` and `BlockCreation`. The merge methods aren't a block: they join `MethodAllowed`, which comes before them.
+- **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prproj.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
+- **`AsksOf(layers)`** is the strictest of each setting: the highest number, and whether any asks. A gate asks it of all the layers, or of some.
+- **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass` only: no admin, `enforce_admins` or list of protection's counts there. `Bypass` has two lists, who gets past always and who at a merge alone; roles and organisation owners aren't in it yet.
+- **A merge gate** (`held`) works in this order: does the block hold over all the layers? If so, does it over those that hold this actor (`Holding`)? That one's refusal is the answer. If only layers whose passage isn't known make the difference, it is refused by name. `BlockUpdate` has no merge gate yet.
+- **`Decide` and `Gate` know no layers.** `reviewAsks` and `gateRequirements` give them what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
+- **`Violations`** goes through the layers: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation, in the first's words, from two sources (R3). Which layer's checks haven't passed matters here, so `BranchChange.Checks` is a verdict for each source. Where passage of any layer isn't known the whole change is refused by name, though another refuses it too: the answer names every violation, and one of them would be a guess.
+- `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)), and hides protection's own checks only.
+- **`BlockUpdate` and `BlockCreation`** are a ruleset's. The merge methods aren't a block: `MethodAllowed` takes the layers, and comes before them.
+- **`MayDismiss`** wants a yes from every layer that restricts dismissals. An admin is held like anyone by a ruleset's; a bypass actor is R30.
+- **`merge-async` without `bypass_rules`** is refused by name where the viewer gets past any layer that asks for what isn't met, though another may hold them too.
 
 `reviewDecision`, `mergeStateStatus` and auto-merge ask all the layers, whoever looks: a bypass actor still reads `REVIEW_REQUIRED` and `BLOCKED`, and auto-merge doesn't use a bypass (T _bypass by API_), as [protection](domain-branch-protection.md#who-gets-past) has it. Exempt is [the exception](#exempt).
 
-In SQL the readers want one row per branch. `branch_layers` is a system's table, one row per branch and source, and the view `branch_asks` its strictest (`MAX` of each column). `branch_protection` stays protection's own.
+The number in a merge's refusal (`At least 2 approving reviews…`) is still the highest of all the layers (`Reader.RequiredApprovals`), whoever merges. Bypasses need it to be that of the layers that hold the merger.
+
+**In SQL** ([apply_layers.go](../internal/projection/prproj/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
 
 ## Who gets past
 
@@ -327,6 +333,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R19 | The webhook of an edit that changes only the bypass actors | withheld |
 | R20 | A linear history required where the repository allows neither squash nor rebase merges, or stops allowing them under it, as [protection's B3](domain-branch-protection.md#open-questions) | refused by name |
 | R21 | Whether two rulesets' names may differ only in case | refused by name |
+| R30 | Does a ruleset's bypass let its actor dismiss a review, where the ruleset says who may and doesn't name them? | refused by name |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

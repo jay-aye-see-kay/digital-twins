@@ -51,9 +51,9 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	return b, nil
 }
 
-// RequiredApprovals is the number of approving reviews the rule on the base
-// branch of p, a pull request the viewer has read, requires: 0 when
-// the branch has no rule. pulls/merge words its refusal by it.
+// RequiredApprovals is the number of approving reviews the layers on the base
+// branch of p, a pull request the viewer has read, require: the most any does,
+// 0 when it has none. pulls/merge words its refusal by it.
 func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -62,7 +62,7 @@ func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, 
 	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
 		var n int
 		return n, scanErr(rows.Scan(&n))
-	}, `SELECT approvals FROM branch_protection WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
+	}, `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
 	if err != nil || len(n) == 0 {
 		return 0, err
 	}

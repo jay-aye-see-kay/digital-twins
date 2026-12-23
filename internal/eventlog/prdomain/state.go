@@ -632,6 +632,15 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 	if rs == nil || rs.prs[number] == nil {
 		return PullInfo{}, false
 	}
+	return d.PullUnder(repo, number, d.layers(rs, rs.prs[number].base))
+}
+
+// PullUnder is Pull with other layers on the base than it has.
+func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, bool) {
+	rs := d.current(repo)
+	if rs == nil || rs.prs[number] == nil {
+		return PullInfo{}, false
+	}
 	pr := rs.prs[number]
 	info := PullInfo{
 		Number: pr.number, Author: pr.author, State: pr.state, Draft: pr.draft, Locked: pr.locked,
@@ -649,14 +658,14 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 		}
 	}
 	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
-	info.Decision = d.decision(rs, pr, repo)
+	info.Decision = d.decision(rs, pr, repo, layers)
 	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
 	// Read with no run stale: a stale run fails where an incomplete one
 	// waits, which doesn't change the kind (RunGateState).
-	info.ChecksGate = d.checksGate(rs, pr, time.Time{}).GateKind()
+	info.ChecksGate = d.checksGate(rs, pr, layers, time.Time{}).GateKind()
 	info.BaseInHead = d.baseInHead(rs, pr)
-	info.ConversationsOpen = rs.conversationsOpen(pr)
-	info.BaseLocked, info.Signatures = rs.baseLocked(pr), d.pullSignatures(rs, pr)
+	info.ConversationsOpen = rs.conversationsOpen(pr, layers)
+	info.BaseLocked, info.Signatures = AsksOf(layers).Lock, d.pullSignatures(rs, pr, layers)
 	return info, true
 }
 

@@ -254,28 +254,43 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 	return out
 }
 
-// gateRequirements are the branch's required contexts, in the rule's
-// order.
-func (d *Domain) gateRequirements(rs *repoState, branch string) []GateRequirement {
-	rule := rs.checksRule(branch)
-	out := make([]GateRequirement, len(rule.Required))
-	for i, c := range rule.Required {
-		out[i].Context = c.Context
-		if c.AppID != nil {
-			slug, _ := d.org.AppSlug(*c.AppID)
-			out[i].App = fold(slug)
+// gateRequirements are every context the layers require, in their order and
+// each rule's.
+func (d *Domain) gateRequirements(layers []Layer) []GateRequirement {
+	var out []GateRequirement
+	for _, l := range layers {
+		if l.Rule.Checks == nil {
+			continue
 		}
+		for _, c := range l.Rule.Checks.Required {
+			q := GateRequirement{Context: c.Context}
+			if c.AppID != nil {
+				slug, _ := d.org.AppSlug(*c.AppID)
+				q.App = fold(slug)
+			}
+			out = append(out, q)
+		}
+	}
+	return RequiredOnce(out)
+}
+
+// layerChecks is what each layer's required checks make of a commit's reports
+// (BranchChange.Checks).
+func (d *Domain) layerChecks(layers []Layer, reports []GateReport) map[RuleSource]ChecksGate {
+	out := map[RuleSource]ChecksGate{}
+	for _, l := range layers {
+		out[l.Source] = Gate(d.gateRequirements([]Layer{l}), reports)
 	}
 	return out
 }
 
-// checksGate is the gate on the pull request's head at at.
-func (d *Domain) checksGate(rs *repoState, pr *pull, at time.Time) ChecksGate {
+// checksGate is the gate on the pull request's head at at, under some layers.
+func (d *Domain) checksGate(rs *repoState, pr *pull, layers []Layer, at time.Time) ChecksGate {
 	head, _, ok := d.span(rs, pr)
 	if !ok {
 		return ChecksGate{}
 	}
-	return Gate(d.gateRequirements(rs, pr.base), rs.gateReports(head, at))
+	return Gate(d.gateRequirements(layers), rs.gateReports(head, at))
 }
 
 // baseInHead says the pull request's head contains its base branch's tip:
@@ -292,19 +307,21 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 
 // checksPass refuses a merge while a context the base branch's checks rule
 // requires hasn't passed on the head, unless the merger gets past it (held).
-func (d *Domain) checksPass(ev eventlog.Event, a access, pr *pull) error {
-	message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ev.At))
-	if !blocked {
-		return nil
-	}
-	return d.held(ev, a, pr.base, BlockChecks, fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message}))
+func (d *Domain) checksPass(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
+	return d.held(ev, a, layers, BlockChecks, func(ls []Layer) error {
+		message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ls, ev.At))
+		if !blocked {
+			return nil
+		}
+		return fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
+	})
 }
 
 // upToDate refuses a merge of a head without the base's tip where the base
 // branch's checks rule is strict, unless the merger gets past it (held).
-func (d *Domain) upToDate(ev eventlog.Event, a access, pr *pull) error {
-	if a.rs.checksRule(pr.base).Strict && !d.baseInHead(a.rs, pr) {
-		return d.held(ev, a, pr.base, BlockBehind, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number))
+func (d *Domain) upToDate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
+	if AsksOf(layers).Strict && !d.baseInHead(a.rs, pr) {
+		return d.heldIf(ev, a, layers, BlockBehind, func(asks Asks) bool { return asks.Strict }, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number))
 	}
 	return nil
 }

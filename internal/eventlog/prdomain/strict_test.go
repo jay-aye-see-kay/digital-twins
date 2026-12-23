@@ -145,7 +145,7 @@ func TestMayDismiss(t *testing.T) {
 	} {
 		got := ""
 		for _, r := range []prdomain.ProtectionRule{{}, rule(false, &prdomain.ActorList{}), rule(false, pushersListed()), rule(true, pushersListed())} {
-			may, err := prdomain.MayDismiss(c.actor, r)
+			may, err := prdomain.MayDismiss(c.actor, alone(r))
 			switch {
 			case errors.Is(err, prdomain.ErrProtectionUnmodelled):
 				got += "?"

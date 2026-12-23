@@ -10,7 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
-// What a branch's rule does to a change of the branch that no pull request's
+// What a branch's layers do to a change of the branch that no pull request's
 // merge makes (card 173, docs/domain-branch-protection.md#what-a-rule-does-to-a-branch).
 // Violations is the one function that says so: the domain asks it for every
 // event that moves, makes or deletes a branch, and an API to say beforehand
@@ -40,8 +40,9 @@ type BranchChange struct {
 	Commits []string
 	// FastForward says the new tip has the old one in its history.
 	FastForward bool
-	// Checks is the rule's required checks on the new tip.
-	Checks ChecksGate
+	// Checks is each layer's required checks on the new tip, or, for a creation,
+	// on the commit the branch is made at.
+	Checks map[RuleSource]ChecksGate
 	// Pulls are the open pull requests into the branch, by their head.
 	Pulls map[string]int
 	// MergeCommit says one of the commits is a merge, and Signatures what they
@@ -62,35 +63,62 @@ func (c BranchChange) Brings(store *gitmodel.Store, from, to string) BranchChang
 	return c
 }
 
-// Violation is one thing a rule refuses a change for, in GitHub's words.
+// Violation is one thing a branch's layers refuse a change for, in GitHub's
+// words.
 type Violation struct {
 	Block Block
 	Words string
+	// From are the layers that do, in their order.
+	From []RuleSource
 }
 
 // GitHub's words for each violation; a required check's are ChecksBlocked's,
 // and those a merge is refused with too are in signatures.go.
-// Captured: git-rest 255, 257 and 258.
+// Captured: git-rest 255, 257 and 258. The last two are a ruleset's, from third
+// parties' reports (docs/rulesets.md#the-words).
 const (
 	msgPullRequired = "Changes must be made through a pull request."
 	msgNoForcePush  = "Cannot force-push to this branch"
 	msgNoDeletion   = "Cannot delete this branch"
+	msgNoUpdate     = "Cannot update this protected ref."
+	msgNoCreation   = "Cannot create ref due to creations being restricted."
 )
 
-// Violations are what a rule refuses the actor's change of a branch for, in
-// the order GitHub names them, none where it is allowed, or
-// ErrProtectionUnmodelled where GitHub's answer isn't known.
+// Violations are what a branch's layers refuse the actor's change of it for,
+// none where it is allowed, or ErrProtectionUnmodelled where GitHub's answer for
+// one of them isn't known: what the others say would be part of the answer.
 //
-// Required checks are named only to someone the rule doesn't send to a pull
-// request, where they would be asked again.
-func Violations(a RuleActor, r ProtectionRule, c BranchChange) ([]Violation, error) {
+// They are in the layers' order, and in each layer's as GitHub names them. One
+// block that several name is one violation, in the first's words, from each (R3).
+func Violations(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) {
+	var out []Violation
+	for _, l := range layers {
+		vs, err := c.refusedBy(a, l)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range vs {
+			if i := slices.IndexFunc(out, func(was Violation) bool { return was.Block == v.Block }); i >= 0 {
+				out[i].From = append(out[i].From, v.From...)
+				continue
+			}
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// refusedBy is Violations for one layer. Protection names its required checks
+// only to someone it doesn't send to a pull request, where they would be asked
+// again; a ruleset names both.
+func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 	var out []Violation
 	needsPull := false
-	for _, v := range c.against(r) {
+	for _, v := range c.against(l) {
 		if v.Block == BlockChecks && needsPull {
 			continue
 		}
-		p := WhoPasses(a, r, v.Block)
+		p := WhoPasses(a, l, v.Block, false)
 		if err := p.unknown(v.Block); err != nil {
 			return nil, err
 		}
@@ -99,7 +127,7 @@ func Violations(a RuleActor, r ProtectionRule, c BranchChange) ([]Violation, err
 		}
 		switch {
 		case v.Block == BlockReviews:
-			needsPull = true
+			needsPull = l.Ruleset == nil
 			if err := c.landsPull(); err != nil {
 				return nil, err
 			}
@@ -111,20 +139,32 @@ func Violations(a RuleActor, r ProtectionRule, c BranchChange) ([]Violation, err
 	return out, nil
 }
 
-// against is what the change goes against in the rule, whoever makes it, in
-// GitHub's order. A lock holds a deletion that the rule allows, too; a
+// against is what the change goes against in the layer, whoever makes it, in
+// GitHub's order, which has a force push last for protection and near the front
+// for a ruleset. A lock holds a deletion that the rule allows, too; a
 // restriction of who may push doesn't, since anyone with write may delete then
-// ("About protected branches"). Only block_creations goes against a creation,
-// and only with a restriction.
-func (c BranchChange) against(r ProtectionRule) []Violation {
-	var out []Violation
+// ("About protected branches"). Of protection, only block_creations goes against
+// a creation, and only with a restriction.
+func (c BranchChange) against(l Layer) []Violation {
+	var (
+		out []Violation
+		r   = l.Rule
+		x   RulesetExtras
+	)
+	ruleset := l.Ruleset != nil
+	if ruleset {
+		x = *l.Ruleset
+	}
 	add := func(on bool, b Block, words string) {
 		if on {
-			out = append(out, Violation{Block: b, Words: words})
+			out = append(out, Violation{Block: b, Words: words, From: []RuleSource{l.Source}})
 		}
 	}
+	words, blocked := ChecksBlocked(c.Checks[l.Source])
 	if c.Kind == BranchCreation {
+		add(x.Creation, BlockCreation, msgNoCreation)
 		add(r.Kept().BlockCreations, BlockRestricted, MsgRestricted)
+		add(ruleset && blocked && !x.ChecksNotOnCreate, BlockChecks, words)
 		return out
 	}
 	add(r.Lock, BlockLock, MsgLocked)
@@ -132,13 +172,15 @@ func (c BranchChange) against(r ProtectionRule) []Violation {
 		add(!r.Deletions, BlockDeletion, msgNoDeletion)
 		return out
 	}
+	forced := !c.FastForward && !r.ForcePushes
+	add(x.Update, BlockUpdate, msgNoUpdate)
+	add(ruleset && forced, BlockForcePush, msgNoForcePush)
 	add(r.Pushers != nil, BlockRestricted, MsgRestricted)
 	add(r.Reviews != nil, BlockReviews, msgPullRequired)
-	words, blocked := ChecksBlocked(c.Checks)
 	add(blocked, BlockChecks, words)
 	add(r.LinearHistory && c.MergeCommit, BlockLinearHistory, MsgNoMergeCommits)
 	add(r.Signatures && c.Signatures != SignaturesVerified, BlockSignatures, MsgUnsigned)
-	add(!c.FastForward && !r.ForcePushes, BlockForcePush, msgNoForcePush)
+	add(!ruleset && forced, BlockForcePush, msgNoForcePush)
 	return out
 }
 
@@ -154,16 +196,20 @@ func (c BranchChange) landsPull() error {
 }
 
 // NewCommit is the update that puts a commit GitHub makes now on a branch under
-// the rule: nothing has reported on it yet, it has one parent, and GitHub signs
+// the layers: nothing has reported on it yet, it has one parent, and GitHub signs
 // it.
-func NewCommit(r ProtectionRule) BranchChange {
-	var required []GateRequirement
-	if r.Checks != nil {
-		for _, c := range r.Checks.Required {
-			required = append(required, GateRequirement{Context: c.Context})
+func NewCommit(layers []Layer) BranchChange {
+	checks := map[RuleSource]ChecksGate{}
+	for _, l := range layers {
+		var required []GateRequirement
+		if l.Rule.Checks != nil {
+			for _, c := range l.Rule.Checks.Required {
+				required = append(required, GateRequirement{Context: c.Context})
+			}
 		}
+		checks[l.Source] = Gate(required, nil)
 	}
-	return BranchChange{Kind: BranchUpdate, FastForward: true, Checks: Gate(required, nil)}
+	return BranchChange{Kind: BranchUpdate, FastForward: true, Checks: checks}
 }
 
 // protectedError is a change refused, with every violation: the answer an API
@@ -211,22 +257,22 @@ func CreationRefused(err error) bool {
 	return ok && e.kind == BranchCreation
 }
 
-// refuseChange refuses the event's change of a branch if the branch's rule
-// does.
-func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, r *protection, c BranchChange) error {
-	vs, err := Violations(d.ruleActor(ev, a), d.ruleInfo(r).Rule, c)
+// refuseChange refuses the event's change of a branch if the branch's layers
+// do.
+func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, layers []Layer, c BranchChange) error {
+	vs, err := Violations(d.ruleActor(ev, a), layers, c)
 	if err != nil || len(vs) == 0 {
 		return err
 	}
 	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, branch, a.rs.fullName, &protectedError{kind: c.Kind, violations: vs})
 }
 
-// checkUpdate refuses a move of a branch to a commit its rule doesn't let the
+// checkUpdate refuses a move of a branch to a commit its layers don't let the
 // event's actor make. store has the commit, or planned does: those the event
 // would make. A branch that isn't there yet is created.
 func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	r := a.rs.effectiveRule(branch)
-	if r == nil {
+	layers := d.layers(a.rs, branch)
+	if len(layers) == 0 {
 		return nil
 	}
 	old, ok := store.Tip(branch)
@@ -240,7 +286,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 		}
 	}
 	c := BranchChange{
-		Kind: BranchUpdate, Checks: Gate(d.gateRequirements(a.rs, branch), a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
+		Kind: BranchUpdate, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
 	}.Brings(store, old.SHA, tip)
 	for n, pr := range a.rs.prs {
 		if head, _, ok := d.span(a.rs, pr); ok && pr.state == Open && pr.base == branch {
@@ -249,25 +295,17 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 			}
 		}
 	}
-	return d.refuseChange(ev, a, branch, r, c)
+	return d.refuseChange(ev, a, branch, layers, c)
 }
 
-// checkCreation refuses the making of a branch whose name a rule matches and
-// keeps the event's actor from making, by whatever event makes it: a push, a
+// checkCreation refuses the making of a branch that a layer of its name keeps
+// the event's actor from making, by whatever event makes it: a push, a
 // ref, a revert's branch or a branch renamed to it.
 func (d *Domain) checkCreation(ev eventlog.Event, a access, branch string) error {
-	r := a.rs.effectiveRule(branch)
-	if r == nil {
-		return nil
-	}
-	return d.refuseChange(ev, a, branch, r, BranchChange{Kind: BranchCreation})
+	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchCreation})
 }
 
-// checkDeletion refuses the deletion of a branch whose rule doesn't allow it.
+// checkDeletion refuses the deletion of a branch whose layers don't allow it.
 func (d *Domain) checkDeletion(ev eventlog.Event, a access, branch string) error {
-	r := a.rs.effectiveRule(branch)
-	if r == nil {
-		return nil
-	}
-	return d.refuseChange(ev, a, branch, r, BranchChange{Kind: BranchDeletion})
+	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchDeletion})
 }

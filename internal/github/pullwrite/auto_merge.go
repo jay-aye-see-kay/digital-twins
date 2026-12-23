@@ -53,21 +53,23 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 	case p.AutoMerge != nil:
 		return AutoMergeAnswer{On: true}, nil
 	}
-	by, rule, on, err := reader.RuleFor(ctx, v, p.Repository, p.BaseBranch)
+	by, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return AutoMergeAnswer{}, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
+	holding, _, _ := prdomain.Holding(by, layers, prdomain.BlockRestricted, true)
+	asks := prdomain.AsksOf(layers)
 	switch {
-	case !on:
+	case len(layers) == 0:
 		return refused(msgAutoMergeNoRule)
-	case rule.Pushers != nil && prdomain.WhoPasses(by, rule, prdomain.BlockRestricted) != prdomain.Skipped:
+	case prdomain.AsksOf(holding).Restricted:
 		return refused(msgAutoMergeRestricted)
-	case !prdomain.MethodAllowed(settings, method):
+	case !prdomain.MethodAllowed(settings, layers, method):
 		if method == gitmodel.MergeCommit {
 			return refused(msgAutoMergeMethodOff)
 		}
 		return unknown("with a method the repository doesn't allow (" + string(method) + ")")
-	case rule.LinearHistory && method == gitmodel.MergeCommit:
+	case asks.LinearHistory && method == gitmodel.MergeCommit:
 		return unknown("with a merge commit where the base branch's rule asks for a linear history")
 	case p.HeadDeleted:
 		return unknown("on a pull request whose head branch is gone")
@@ -99,16 +101,16 @@ func autoMergeState(p prproj.Pull, method gitmodel.MergeMethod) AutoMergeAnswer 
 }
 
 // AutoMergeMethod is a method auto-merge could be enabled with on p, for a viewer
-// asking whether it can at all: the first the settings and the base branch's rule
-// both allow, else a merge commit.
+// asking whether it can at all: the first the settings and the base branch's layers
+// all allow, else a merge commit.
 func AutoMergeMethod(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull) (gitmodel.MergeMethod, error) {
-	_, rule, on, err := reader.RuleFor(ctx, v, p.Repository, p.BaseBranch)
+	_, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return "", fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
 	methods := []gitmodel.MergeMethod{gitmodel.MergeCommit, gitmodel.Squash, gitmodel.Rebase}
 	i := slices.IndexFunc(methods, func(m gitmodel.MergeMethod) bool {
-		return prdomain.MethodAllowed(p.Repository.Settings, m) && (!on || !rule.LinearHistory || m != gitmodel.MergeCommit)
+		return prdomain.MethodAllowed(p.Repository.Settings, layers, m) && (!prdomain.AsksOf(layers).LinearHistory || m != gitmodel.MergeCommit)
 	})
 	return methods[max(i, 0)], nil
 }
