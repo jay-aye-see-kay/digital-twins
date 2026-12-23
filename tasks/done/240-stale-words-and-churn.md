@@ -36,7 +36,7 @@ Found with three throwaway scripts: links and anchors in the docs and backlog (n
 
 | File | Commits | Kind | Done or proposed |
 | --- | --- | --- | --- |
-| `cmd/contracts/main.go` | 64 | A list meant to grow, but as Go at the ends of functions, so it conflicts | Backlog: [a union-merged table](../backlog/contract-registry-table.md) |
+| `cmd/contracts/main.go` | 64 | A list meant to grow, but as Go at the ends of functions, so it conflicts | Backlog: [a union-merged table](../ready/243-contract-registry-table.md) |
 | `tasks/milestones.md` | 54 | Accidental, mostly before card 163's rule. Since then nine commits, several only to point a link at a card that moved from `ready/` to `done/` | Left for Jack: name next cards by number without a link, or accept it |
 | The domain and API docs (`rest-pull-requests`, `graphql-pull-requests`, `domain-pull-requests`, ...) | 20 to 36 each | Legitimate: a card updates one domain doc | Nothing |
 | `internal/fidelity/writes.go` | 18 | Was accidental; card 159 moved the write effects to the operations table. Three commits since | Nothing |
