@@ -155,6 +155,7 @@ func TestWholeRulesetIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	tw.checkRulesets("whole", rulesetRepo, "main")
+	tw.checkLayers("whole") // what each rule asks, before it can be asked
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	for id, want := range map[int64]prdomain.Ruleset{seq - 1: whole, seq: bare} {
 		got, ok, err := r.RulesetByID(t.Context(), "alice", repoID(t, tw, rulesetRepo), id)

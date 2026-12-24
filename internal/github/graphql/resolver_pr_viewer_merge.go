@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -244,6 +245,8 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
+	// A ruleset about creations, deletions and force pushes holds no merge.
+	layers = slices.DeleteFunc(layers, func(l prdomain.Layer) bool { return !l.AsksOfMerge() })
 	holding, _, doubt := prdomain.Holding(by, layers, prdomain.BlockChecks, true)
 	if len(holding) > 0 {
 		return false, nil

@@ -90,7 +90,8 @@ type Rule struct {
 type Hits struct {
 	// Matched is how many calls or deliveries the rule matched, faulted or not.
 	Matched int64
-	// Fired is how many of them it faulted.
+	// Fired is how many of them it faulted. Count doesn't add a graphql_error's,
+	// as only the answer shows whether the query reached its field.
 	Fired int64
 }
 
@@ -110,7 +111,9 @@ func (c Counts) Count(rules []Rule, matches func(Rule) bool) (fired *Rule) {
 		h := c[r.ID]
 		h.Matched++
 		if fired == nil && r.InWindow(h.Matched) {
-			h.Fired++
+			if r.Effect != faultdomain.GraphQLError {
+				h.Fired++
+			}
 			fired = r
 		}
 		c[r.ID] = h

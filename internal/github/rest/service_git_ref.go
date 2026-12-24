@@ -215,7 +215,7 @@ func (s *service) GitCreateRef(ctx context.Context, req *oas.GitCreateRefReq, pa
 		return func() error { return x.fail(http.StatusUnprocessableEntity, msg) }
 	}
 	err = s.command(x, v, prdomain.RefCreated{Repo: r.FullName(), Ref: req.Ref, SHA: req.Sha}, refusals{
-		cases:      append(x.protectedMerge("making a branch"), x.refUnmodelled()),
+		cases:      append(x.protectedCreation(failed(msgRefFailed)), x.refUnmodelled()),
 		notAllowed: x.notFound,
 		exists:     failed(msgRefExists),
 		invalid:    failed(msgRefFailed),

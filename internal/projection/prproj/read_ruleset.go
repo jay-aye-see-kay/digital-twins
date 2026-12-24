@@ -154,17 +154,14 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 // rulesetLists reads what a ruleset's row doesn't hold.
 func (e *env) rulesetLists(ctx context.Context, x *Ruleset) error {
 	s := &x.Says
-	patterns := func(exclude int) ([]string, error) {
-		return queryAll(ctx, e.db, scanOne[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, x.ID, exclude)
-	}
 	var err error
-	if s.Include, err = patterns(0); err != nil {
+	if s.Include, err = conditionsOf(ctx, e.db, x.ID, false); err != nil {
 		return err
 	}
 	if s.Include == nil {
 		s.Include = []string{} // empty, not absent, which is refused (R1)
 	}
-	if s.Exclude, err = patterns(1); err != nil {
+	if s.Exclude, err = conditionsOf(ctx, e.db, x.ID, true); err != nil {
 		return err
 	}
 	if c := s.Rules.Checks; c != nil {

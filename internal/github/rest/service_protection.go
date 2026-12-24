@@ -155,12 +155,16 @@ func (x *exchange) unmodelledProtection(err error) error {
 // protectedChange are the answers to a change of a branch that its rule
 // refuses, in GitHub's words after prefix (captured: git-rest 255 to 259),
 // and to one GitHub's answer to isn't known: a branch it may not make is one
-// (B15).
+// (B15, and R50 for a contents write a ruleset refuses). A ruleset's words are
+// its own, with none of the prefix (docs/rulesets.md#the-words, believed).
 func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
 	return []refusalCase{
 		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
-			if prdomain.CreationRefused(err) {
+			switch {
+			case prdomain.CreationRefused(err):
 				return x.notImplemented("GitHub's answer to making a branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")
+			case prdomain.RulesetRefused(err):
+				return x.fail(status, prdomain.RulesetWords(err))
 			}
 			return x.failDocs(status, prefix+prdomain.ProtectionWords(err), docsProtectedBranches)
 		}},
@@ -177,6 +181,19 @@ func (x *exchange) protectedMerge(what string) []refusalCase {
 		}},
 		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
 	}
+}
+
+// protectedCreation are the same for a branch made as a ref: what a rule
+// refuses is named, and a ruleset has an answer, which names nothing
+// (docs/rulesets.md#the-words, believed).
+func (x *exchange) protectedCreation(byRuleset func() error) []refusalCase {
+	named := x.protectedMerge("making a branch")
+	return append([]refusalCase{{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+		if prdomain.RulesetRefused(err) {
+			return byRuleset()
+		}
+		return named[0].detail(err)
+	}}}, named[1:]...)
 }
 
 // protectionURL is where a branch's protection is read; its parts are under it.

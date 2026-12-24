@@ -24,23 +24,32 @@ func (r *Reader) LayersFor(ctx context.Context, v Viewer, repo orgproj.Repo, bra
 	if _, err := e.repo(ctx, repo.ID); err != nil {
 		return none(err)
 	}
-	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (sql.NullInt64, error) {
-		var id sql.NullInt64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT rule_id FROM branch_layers WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id`, repo.ID, branch)
-	if err != nil || len(rules) == 0 {
+	type source struct{ rule, ruleset sql.NullInt64 } // one of them
+	from, err := queryAll(ctx, e.db, func(rows *sql.Rows) (source, error) {
+		var s source
+		return s, scanErr(rows.Scan(&s.rule, &s.ruleset))
+	}, `SELECT rule_id, ruleset_id FROM branch_layers WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id`, repo.ID, branch)
+	if err != nil || len(from) == 0 {
 		return none(err)
 	}
-	layers := make([]prdomain.Layer, len(rules))
-	for i, id := range rules {
-		p, ok, err := r.ProtectionByRule(ctx, v, repo.ID, id.Int64)
+	layers := make([]prdomain.Layer, len(from))
+	for i, s := range from {
+		var ok bool
+		if s.ruleset.Valid {
+			var x Ruleset
+			x, ok, err = r.RulesetByID(ctx, v, repo.ID, s.ruleset.Int64)
+			layers[i] = prdomain.RulesetLayer(x.ID, x.Says)
+		} else {
+			var p Protection
+			p, ok, err = r.ProtectionByRule(ctx, v, repo.ID, s.rule.Int64)
+			layers[i] = prdomain.ProtectionLayer(p.ID, p.Pattern, p.Rule)
+		}
 		if err != nil {
 			return none(err)
 		}
-		if !ok { // a ruleset's, which nothing makes yet
-			return none(fmt.Errorf("%w: layer %d of %s has no protection rule", ErrInconsistent, i+1, branch))
+		if !ok {
+			return none(fmt.Errorf("%w: layer %d of %s has no source", ErrInconsistent, i+1, branch))
 		}
-		layers[i] = prdomain.ProtectionLayer(p.ID, p.Pattern, p.Rule)
 	}
 	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
 	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}

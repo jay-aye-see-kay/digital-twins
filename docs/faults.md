@@ -37,10 +37,12 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | `operation` | A GraphQL operation name instead of `path`: the request's `operationName`, or the name of the document's only operation. Exact (GraphQL names are case-sensitive). Anonymous operations and documents that don't parse have no name |
 | `after` | Matching calls to let through first (default 0) |
 | `times` | Matching calls to fault after those; left out, every one after |
-| `effect` | `primary_rate_limit`, `secondary_rate_limit`, `content_creation_limit`, `repository_creation_limit` (GraphQL only), `timeout`, `bad_gateway` or `service_unavailable` |
-| `status` | The effect's other allowed status: 429 for a rate limit (default 403), 504 for a timeout (default 502) |
+| `effect` | `primary_rate_limit`, `secondary_rate_limit`, `content_creation_limit`, `repository_creation_limit` (GraphQL only), `timeout`, `bad_gateway`, `service_unavailable`, or GraphQL's [`graphql_error` and `query_timeout`](#graphql-errors) |
+| `status` | The effect's other allowed status: 429 for a rate limit (default 403), 504 for a timeout (default 502), 502 for a `query_timeout` (default 200) |
 | `retry_after` | A secondary limit's `Retry-After`, or a registry's `too_many_requests`', in seconds (default 60) |
 | `reset_after` | How many seconds after the clock's now a primary limit's `X-RateLimit-Reset` is (default 3600) |
+| `error` | A `graphql_error`'s [`path`, `type` and `message`](#graphql-errors) |
+| `over_nodes` | Makes a `query_timeout` the [size rule](#the-size-rule) |
 | `at` | Optional: when the rule starts. A time after the clock's now schedules it, like any event |
 
 So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`, and every call from the kth on `{"after": k-1}`.
@@ -59,6 +61,7 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 - **Every** matching rule counts a call, whether or not it faults it, so one rule's window doesn't depend on another. Of the rules whose window holds the call, the **oldest** (lowest ID) fires. Rules come from SQL in ID order, so nothing depends on map order.
 - A fault **replaces** the request: the handler doesn't run, so nothing it would read or do happens. The response still gets GitHub's constant headers and the next `X-GitHub-Request-Id`.
 - The fault is matched **before authentication**. A rate limit names the caller; a token the twin refuses is treated as no token, since the fault answers instead of the 401 (a choice, not observed).
+- Two of [GraphQL's effects](#graphql-errors) differ: a `graphql_error` runs the query, and a size rule is matched once the query has run.
 - The GraphQL body is read before the lock is taken, to find the operation name, and handed on to the handler unchanged.
 
 ## Effects and their evidence
@@ -77,6 +80,48 @@ Each shape names its source: **captured** is in `captures/`, **believed** is fro
 | `service_unavailable` | 503, `No server is currently available to service your request. ...` | the same | Believed: the edge's wording |
 
 `X-RateLimit-Reset` is the clock's now plus `reset_after`, so it is simulated time like everything else.
+
+## GraphQL errors
+
+These effects are GraphQL's alone: the rule names an `operation`, or the path `/graphql` for any. On another path, or with a `method` other than `POST`, it is refused (422).
+
+| Effect | Answer | Evidence |
+| --- | --- | --- |
+| `graphql_error` | A 200 with an entry in `errors` at a field, and the rest of `data` | The shape, `type`, `path`, `locations` and `message` beside a null field, is **captured** (`org-writes-graphql` 044, a `RATE_LIMITED`). At any other field it is believed, as are the messages the twin supplies |
+| `query_timeout` | A 200, or 502 by `status`, answered at once: ``{"data":null,"errors":[{"message":"Something went wrong while executing your query. This may be the result of a timeout, or it could be a GitHub bug. Please include `<request ID>` when reporting this issue."}]}`` | Believed, from public client issues. GitHub's docs give only the 502 or 504 that `timeout` answers ([capture](../tasks/backlog/capture-graphql-timeouts.md)) |
+
+### An error beside partial data
+
+```sh
+curl localhost:8080/_twin/faults -d '{
+  "operation": "Pulls", "after": 1, "times": 1, "effect": "graphql_error",
+  "error": {"path": "repository.pullRequests.nodes[3].title", "type": "RATE_LIMITED"}
+}'
+```
+
+| Field of `error` | Meaning |
+| --- | --- |
+| `path` | The field in the answer, by the names it has there (aliases), with list items by index. It ends in a field, not an item |
+| `type` | `RATE_LIMITED`, `NOT_FOUND`, `FORBIDDEN`, `UNPROCESSABLE` or `RESOURCE_LIMITS_EXCEEDED` (believed, from GitHub's docs on resource limits; the others are captured). Left out, the error has none |
+| `message` | Its words. `RATE_LIMITED` has the primary limit's by default, and no type the timeout's; the other types need one |
+
+- **Null goes up as GraphQL's spec says.** The field is `null` if the schema lets it be. If not, the nearest parent that may be is: an error at `nodes[3].title` makes the fourth item `null`, and one at `repository.pullRequests` makes `repository` `null`. `path` still names the field.
+- The query spends its budget as usual, and the headers show what is left, as in the capture: a `RATE_LIMITED` here doesn't mean `X-RateLimit-Remaining: 0`.
+- **The field's resolver doesn't run.** So an error at a mutation's own field, such as `createRepository`, writes nothing. One under it, such as `createRepository.repository`, comes after the write.
+- **A query may not reach the field**: it doesn't select it, the list is shorter, a parent is `null`, or the twin doesn't implement it. The answer is then the usual one. The call is in the rule's `matched` and its window, but not in `fired`.
+
+### The size rule
+
+```sh
+curl localhost:8080/_twin/faults -d '{"path": "/graphql", "effect": "query_timeout", "over_nodes": 1000}'
+```
+
+Any query whose answer has more than 1,000 nodes gets the timeout instead. A client that asks for smaller pages gets through.
+
+- **Nodes are the items of connections**, summed over the whole answer, as `rateLimit`'s [`nodeCount`](rate-limits.md#graphql-cost-observed) counts them, but those that came back and not those asked for. A connection's `nodes` and `edges` are the same items, counted once. A `null` item, a connection with neither selected, and lists that aren't connections count nothing.
+- **It matches only the queries over the size**, so `matched`, `after` and `times` count those: `"times": 1` times out the first one, and its retry is answered. It never keeps another rule from firing, and a call that another rule answered in place of the query isn't counted.
+- **The query has run**, and spent its budget. A mutation that is timed out so has written. Without `over_nodes`, the timeout replaces the query, as other effects do, and nothing runs.
+- GitHub's own limit is on time, not nodes: the rule is the harness's.
 
 ## Registries
 
@@ -162,7 +207,7 @@ The alternative, rules as control-plane state outside the log, would make `GET /
 
 ## Not yet
 
-- GraphQL `errors` inside a 200 with partial `data`, and a size rule ([graphql-error-faults](../tasks/ready/244-graphql-error-faults.md)). The whole-request `RATE_LIMITED` above, with no data, is the primary limit.
+- A GraphQL error at every item of a list, or more than one in an answer: a path names one field, and one rule fires for a call ([card 244](../tasks/done/244-graphql-error-faults.md)).
 - A REST `search` resource for rate limits: every REST limit reports `Resource: core`.
 - The API's connections cut off mid-body, and real waits.
 - Matching on the viewer or query parameters.

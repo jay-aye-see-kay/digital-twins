@@ -46,7 +46,7 @@ func commitStatusPayload(ctx context.Context, s *service, x *exchange, p webhook
 	}
 	branches := []*obj{}
 	for _, name := range statusBranches(b, about.SHA, r.DefaultBranch) {
-		o, err := s.shortBranch(ctx, x.viewer, b, x.repoAPI(r.FullName()), name, false)
+		o, err := s.shortBranch(ctx, x, x.viewer, b, x.repoAPI(r.FullName()), name, false)
 		if err != nil {
 			return nil, err
 		}

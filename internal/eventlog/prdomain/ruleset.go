@@ -219,11 +219,8 @@ func refusedParts() []refusedPart {
 	}
 	rule("pull_request", func(r RulesetRules) bool { return r.PullRequest != nil })
 	rule("required_status_checks", func(r RulesetRules) bool { return r.Checks != nil })
-	rule("deletion", func(r RulesetRules) bool { return r.Deletion })
-	rule("non_fast_forward", func(r RulesetRules) bool { return r.NonFastForward })
 	rule("required_linear_history", func(r RulesetRules) bool { return r.LinearHistory })
 	rule("required_signatures", func(r RulesetRules) bool { return r.Signatures })
-	rule("creation", func(r RulesetRules) bool { return r.Creation })
 	rule("update", func(r RulesetRules) bool { return r.Update != nil })
 	return append(out, refusedPart{"bypass actors on a ruleset with rules", func(r Ruleset) bool {
 		return len(r.Bypass) > 0 && !r.Rules.none()

@@ -116,10 +116,10 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 		condition(`refs/heads/a\*`), condition("refs/heads/[^a]"), condition("refs/heads/a b"), condition("refs/heads/"),
 		rule("pull_request", `{"reviews":{"approvals":1}}`),
 		{`"rules":{"checks":{"required":[{"context":"ci"}]}}`, "required_status_checks"},
-		rule("deletion", "true"), rule("non_fast_forward", "true"),
 		{`"rules":{"linear_history":true}`, "required_linear_history"},
 		{`"rules":{"signatures":true}`, "required_signatures"},
-		rule("creation", "true"), rule("update", "{}"),
+		rule("update", "{}"),
+		{`"rules":{"deletion":true},"bypass":[{"role":"admin","mode":"always"}]`, "bypass actors on a ruleset with rules"},
 	}
 	cases = slices.Grow(cases, len(prdomain.UnmodelledRuleTypes()))
 	for _, typ := range prdomain.UnmodelledRuleTypes() {
@@ -189,6 +189,110 @@ func TestRepositoryRulesetEvents(t *testing.T) {
 		{"deleted, not there", nil, "alice", prdomain.RepositoryRulesetDeleted{Repo: rulesetRepo, ID: 1}, eventlog.ErrReference},
 	} {
 		c.run(t)
+	}
+}
+
+// What the rulesets about creations, deletions and force pushes refuse, whoever
+// asks: none of them has a bypass yet. Those with a protection rule beside them
+// are refused with both's violations (R10).
+func TestUnderRulesets(t *testing.T) { //nolint:funlen // a table
+	t.Parallel()
+	on := func(rules prdomain.RulesetRules, include ...string) prdomain.Ruleset {
+		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: include, Rules: rules}
+	}
+	off := on(prdomain.RulesetRules{Deletion: true}, prdomain.RefAll)
+	off.Enforcement = prdomain.EnforcementDisabled
+	spared := on(prdomain.RulesetRules{Deletion: true}, prdomain.RefAll)
+	spared.Exclude = []string{"refs/heads/loose"}
+	kept, made, still := prdomain.RulesetRules{Deletion: true}, prdomain.RulesetRules{Creation: true}, prdomain.RulesetRules{NonFastForward: true}
+	under := func(sets ...prdomain.Ruleset) func(*story.World) {
+		return func(w *story.World) {
+			for i, r := range sets {
+				w.Repo(rulesetRepo).By("alice").Ruleset(fmt.Sprintf("r%d", i), r)
+			}
+		}
+	}
+	protected := func(r prdomain.ProtectionRule, sets ...prdomain.Ruleset) func(*story.World) {
+		return func(w *story.World) {
+			w.Repo(rulesetRepo).By("alice").Protect("loose", r)
+			under(sets...)(w)
+		}
+	}
+	// loose has a commit main hasn't.
+	world := func(setup func(*story.World)) *story.World {
+		w := base()
+		w.Repo(rulesetRepo).Branch("loose").From("main").By("bob").Push(story.Commit("Loose").File("l.txt", "l\n"))
+		if setup != nil {
+			setup(w)
+		}
+		return w
+	}
+	sha := func(branch string) string { return world(nil).Repo(rulesetRepo).RefSHA(branch) }
+	main, loose := sha("main"), sha("loose")
+	const ref = "refs/heads/loose"
+	remove := prdomain.RefDeleted{Repo: rulesetRepo, Ref: ref}
+	create := prdomain.RefCreated{Repo: rulesetRepo, Ref: "refs/heads/new", SHA: main}
+	force := prdomain.RefUpdated{Repo: rulesetRepo, Ref: ref, SHA: main, Force: true}
+	forward := prdomain.RefUpdated{Repo: rulesetRepo, Ref: "refs/heads/main", SHA: loose}
+	rename := prdomain.BranchRenamed{Repo: rulesetRepo, Branch: "loose", NewName: "new"}
+	const noDeletion, noCreation, noForce = "Cannot delete this branch", "Cannot create ref due to creations being restricted.", "Cannot force-push to this branch"
+	header := func(words ...string) string {
+		return strings.Join(append([]string{"Repository rule violations found"}, words...), "\n\n")
+	}
+	for _, c := range []struct {
+		name  string
+		setup func(*story.World)
+		p     eventlog.Payload
+		want  string // RulesetWords, "" for taken, "R9" for refused by name
+	}{
+		{"a deletion", under(on(kept, prdomain.RefAll)), remove, header(noDeletion)},
+		{"a deletion, the ruleset off", under(off), remove, ""},
+		{"a deletion, the branch excluded", under(spared), remove, ""},
+		{"a deletion, another rule", under(on(still, prdomain.RefAll), on(made, prdomain.RefAll)), remove, ""},
+		{"a deletion, twice", under(on(kept, prdomain.RefAll), on(kept, ref)), remove, header(noDeletion)},
+		{"a deletion, only the ruleset", protected(prdomain.ProtectionRule{Deletions: true}, on(kept, ref)), remove, header(noDeletion)},
+		{"a deletion, both", protected(prdomain.ProtectionRule{Lock: true}, on(kept, ref)), remove, header(prdomain.MsgLocked, noDeletion)},
+		{"a creation", under(on(made, "refs/heads/n*")), create, header(noCreation)},
+		{"a creation, another name", under(on(made, ref)), create, ""},
+		{"a creation, another rule", under(on(kept, prdomain.RefAll), on(still, prdomain.RefAll)), create, ""},
+		{"a force push", under(on(still, ref)), force, header(noForce)},
+		{"a force push, allowed by protection", protected(prdomain.ProtectionRule{ForcePushes: true}, on(still, ref)), force, header(noForce)},
+		{"a force push, both", protected(reviewing(1), on(still, ref)), force, header("Changes must be made through a pull request.", noForce)},
+		{"a force push, another rule", under(on(made, prdomain.RefAll), on(kept, prdomain.RefAll)), force, ""},
+		{"a fast-forward", under(on(prdomain.RulesetRules{Creation: true, Deletion: true, NonFastForward: true}, prdomain.RefAll)), forward, ""},
+		{"a rename", under(on(still, ref)), rename, "R9"},
+		{"a rename onto a name", under(on(still, "refs/heads/new")), rename, "R9"},
+		{"a rename, another branch's", under(on(still, "refs/heads/main")), rename, ""},
+		{"a rename, no rules", under(on(prdomain.RulesetRules{}, prdomain.RefAll)), rename, ""},
+	} {
+		for _, actor := range []string{"alice", "bob"} { // an admin, a writer
+			w := world(c.setup)
+			w.Do(actor, c.p)
+			err := w.Err()
+			switch c.want {
+			case "":
+				if err != nil {
+					t.Errorf("%s by %s: %v", c.name, actor, err)
+				}
+				continue
+			case "R9":
+				if !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.Contains(prdomain.RulesetCase(err), "(R9)") {
+					t.Errorf("%s by %s: %v, want it refused as R9", c.name, actor, err)
+				}
+				continue
+			}
+			if actor == "alice" && strings.Contains(c.name, "both") {
+				continue // past the protection rule
+			}
+			if !errors.Is(err, prdomain.ErrBranchProtected) || !prdomain.RulesetRefused(err) || prdomain.RulesetWords(err) != c.want {
+				t.Errorf("%s by %s: %q (%v)\nwant %q", c.name, actor, prdomain.RulesetWords(err), err, c.want)
+			}
+		}
+	}
+	w := world(protected(reviewing(1), on(kept, ref)))
+	w.Do("bob", force)
+	if err := w.Err(); !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.RulesetRefused(err) {
+		t.Errorf("a force push that protection alone refuses: %v, blamed on a ruleset", err)
 	}
 }
 

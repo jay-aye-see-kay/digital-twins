@@ -32,7 +32,7 @@ An App with `administration:read` that subscribed to `repository_ruleset` is tol
 
 - `internal/webhook/family_repository_ruleset.go`, on `prproj.Reader.RulesetState` (a ruleset read for no viewer, before the edit), and `internal/github/rest/payload_repository_ruleset.go`, which shows the ruleset with card 227's `rulesetObj`.
 - The schemas' `minimum` and `maximum`, which a rule's parameters have, are checked by the payload validator, where the generator refused them.
-- Tests: `webhook_ruleset_workflow_test.go` over HTTP (name, enforcement, conditions, bypass actors, who is told, a replay), and `payload_repository_ruleset_test.go` beneath the domain's gate: each type of rule added, deleted, changed if it has parameters, and left alone, each payload against GitHub's schema.
+- Tests: `webhook_ruleset_workflow_test.go` over HTTP (name, enforcement, conditions, bypass actors, card 226's three rules, who is told, a replay), and `payload_repository_ruleset_test.go` beneath the domain's gate: each type of rule added, deleted, changed if it has parameters, and left alone, each payload against GitHub's schema.
 
 **Decided, or found otherwise than the design had it**
 

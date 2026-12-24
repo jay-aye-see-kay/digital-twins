@@ -91,6 +91,9 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		g.implemented[fc.Object+"."+fc.Field.Name] {
 		g.mu.Lock()
 		defer g.mu.Unlock()
+		if err := scriptedError(ctx, fc); err != nil {
+			return nil, err
+		}
 		if err := installationGate(ctx, fc.Object+"."+fc.Field.Name); err != nil {
 			return nil, err
 		}

@@ -287,3 +287,61 @@ func TestCheckGitRules(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckGraphQLRules: each rule that is GraphQL's alone, what is refused of
+// one, and that a size rule matches only an answer, and only one over its size.
+func TestCheckGraphQLRules(t *testing.T) {
+	t.Parallel()
+	d, none, less := faultdomain.New(), int64(0), int64(-1)
+	at := func(path string) *faultdomain.FieldError { return &faultdomain.FieldError{Path: path} }
+	typed := func(typ, message string) *faultdomain.FieldError {
+		return &faultdomain.FieldError{Path: "viewer", Type: typ, Message: message}
+	}
+	const put, timeout = faultdomain.GraphQLError, faultdomain.QueryTimeout
+	for _, r := range []faultdomain.Rule{
+		{Operation: "Q", Effect: put, Error: at("repository.pullRequests.nodes[10].title")},
+		{Operation: "Q", Effect: put, Error: typed("RATE_LIMITED", "")},
+		{Path: "/graphql", Method: http.MethodPost, Effect: put, Error: typed("NOT_FOUND", "No.")},
+		{Operation: "Q", Effect: timeout, Status: http.StatusBadGateway},
+		{Path: "/graphql", Effect: timeout, OverNodes: &none},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+			t.Errorf("%+v: %v", r, err)
+		}
+	}
+	for name, r := range map[string]faultdomain.Rule{
+		"an error on REST":            {Path: "/user", Effect: put, Error: at("viewer")},
+		"an error on GET":             {Path: "/graphql", Method: http.MethodGet, Effect: put, Error: at("viewer")},
+		"an error with a status":      {Operation: "Q", Effect: put, Error: at("viewer"), Status: 502},
+		"no error":                    {Operation: "Q", Effect: put},
+		"no path":                     {Operation: "Q", Effect: put, Error: at("")},
+		"a path to an item":           {Operation: "Q", Effect: put, Error: at("nodes[0]")},
+		"a path with a slash":         {Operation: "Q", Effect: put, Error: at("repository/name")},
+		"a path with a wildcard":      {Operation: "Q", Effect: put, Error: at("nodes[*].id")},
+		"a type there isn't":          {Operation: "Q", Effect: put, Error: typed("BROKEN", "No.")},
+		"a type with no message":      {Operation: "Q", Effect: put, Error: typed("FORBIDDEN", "")},
+		"an error of another effect":  {Operation: "Q", Effect: timeout, Error: at("viewer")},
+		"an error of a webhook":       {Webhook: &faultdomain.WebhookMatch{}, Effect: faultdomain.Drop, Error: at("viewer")},
+		"an error of git":             {Git: &faultdomain.GitMatch{}, Effect: faultdomain.BadGateway, Error: at("viewer")},
+		"a query timeout on REST":     {Path: "/**", Effect: timeout},
+		"a query timeout with 504":    {Operation: "Q", Effect: timeout, Status: 504},
+		"a size below 0":              {Operation: "Q", Effect: timeout, OverNodes: &less},
+		"a size of another effect":    {Operation: "Q", Effect: faultdomain.Timeout, OverNodes: &none},
+		"a size of a registry's rule": {Registry: faultdomain.RegistryNPM, Path: "/**", Effect: faultdomain.BadGateway, OverNodes: &none},
+	} {
+		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	two, three := int64(2), int64(3)
+	answer := faultdomain.Request{Method: http.MethodPost, Path: "/graphql", Operation: "Q"}
+	for _, tc := range []struct {
+		over, nodes *int64
+		want        bool
+	}{{nil, nil, true}, {nil, &two, false}, {&two, nil, false}, {&two, &two, false}, {&two, &three, true}} {
+		answer.Nodes = tc.nodes
+		if got := (faultdomain.Rule{Operation: "Q", OverNodes: tc.over}).Matches(answer); got != tc.want {
+			t.Errorf("over %v matches %v: %v, want %v", tc.over, tc.nodes, got, tc.want)
+		}
+	}
+}

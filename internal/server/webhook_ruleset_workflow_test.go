@@ -123,6 +123,8 @@ func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by st
 			tell(t, h.f, ownerEvent("repository_ruleset_edited", fmt.Sprintf(`{"repo":"acme/ledger","id":%.0f,"ruleset":{"name":"main line","enforcement":"disabled","include":["~DEFAULT_BRANCH","refs/heads/rel/*"],"exclude":["refs/heads/rel/0"],"rules":{},"bypass":[{"role":"write","mode":"always"}]}}`, ruleset["id"])))
 		}, "R19"},
 		{"all at once", put(`{"name":"trunk","enforcement":"active",` + refs(`"~ALL"`, "") + `,"bypass_actors":[]}`), `{"name":{"from":"main line"},"enforcement":{"from":"disabled"},"conditions":{"updated":[{"condition":{"ref_name":{"include":["~ALL"],"exclude":[]}},"changes":{"include":{"from":["~DEFAULT_BRANCH","refs/heads/rel/*"]},"exclude":{"from":["refs/heads/rel/0"]}}}]}}`},
+		{"two rules", put(`{"rules":[{"type":"deletion"},{"type":"creation"}]}`), `{"rules":{"added":[{"type":"deletion"},{"type":"creation"}]}}`},
+		{"one for another", put(`{"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}`), `{"rules":{"added":[{"type":"non_fast_forward"}],"deleted":[{"type":"creation"}]}}`},
 	} {
 		got := h.toldOf(step.do)
 		all = append(all, h.checkEdit(step.name, step.want, got, func() map[string]any { return h.reading(admin, path) })...)

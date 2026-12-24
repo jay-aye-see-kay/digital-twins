@@ -25,6 +25,8 @@ var (
 	// ErrRateLimited is wrapped by a field's RATE_LIMITED error: a
 	// scripted limit (faults.InApp), not the query's budget.
 	ErrRateLimited = errors.New("rate limited")
+	// ErrScripted is wrapped by the error a graphql_error rule puts at a field.
+	ErrScripted = errors.New("scripted error")
 )
 
 // extType is the key gqlgen carries an error's type under, in its extensions;

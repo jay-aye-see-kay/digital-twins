@@ -17,7 +17,7 @@ import (
 // what the domain would. The words are the same for every caller, and each
 // API wraps them its own way.
 
-// ErrBranchProtected means a branch's rule refuses a change to it. It is
+// ErrBranchProtected means a branch's layers refuse a change to it. It is
 // wrapped with eventlog.ErrNotAllowed and carries the violations
 // (ProtectionWords).
 var ErrBranchProtected = errors.New("the branch is protected")
@@ -238,6 +238,26 @@ func ProtectionWords(err error) string {
 		return e.Error()
 	}
 	return ErrBranchProtected.Error()
+}
+
+// RulesetRefused says whether a ruleset is among what refused a change with
+// ErrBranchProtected. The answer then has a ruleset's shape at every door, with
+// every violation, protection's too (R10).
+func RulesetRefused(err error) bool {
+	return slices.ContainsFunc(ProtectionViolations(err), func(v Violation) bool {
+		return slices.ContainsFunc(v.From, func(s RuleSource) bool { return s.Kind == SourceRuleset })
+	})
+}
+
+// RulesetWords is GitHub's message for such a change, over both APIs: a header,
+// then each violation after a blank line. What parts several isn't known (R3).
+func RulesetWords(err error) string {
+	violations := ProtectionViolations(err)
+	words := append(make([]string, 0, 1+len(violations)), "Repository rule violations found")
+	for _, v := range violations {
+		words = append(words, v.Words)
+	}
+	return strings.Join(words, "\n\n")
 }
 
 // ProtectionViolations are the violations of a change refused with

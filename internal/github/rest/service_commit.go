@@ -257,6 +257,9 @@ func (s *service) ReposListBranchesForHeadCommit(ctx context.Context, params oas
 		return nil, x.fail(http.StatusUnprocessableEntity, msgNoCommitFound+params.CommitSha)
 	}
 	names := g.BranchesAt(c.SHA)
+	if err := x.protectedKnown(g, names...); err != nil {
+		return nil, err
+	}
 	objs := make([]*obj, len(names))
 	for i, name := range names {
 		objs[i] = newObj().set("name", name).
