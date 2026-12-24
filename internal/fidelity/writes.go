@@ -40,7 +40,8 @@ var RefusedWrites = map[string]map[int]string{} //nolint:gochecknoglobals // a c
 // GraphQL write whose query doesn't parse keeps every mutation's line, as
 // before the narrowing (card 092: an event type a mutation makes, like
 // issue_locked, is also told by captures that lock with REST, which the twin
-// may not implement).
+// may not implement). A registry's write is no operation of the table, so what it
+// causes is beside it (protocolRequests).
 func sent(rec *Recording, effects map[string][]eventlog.Type, m *scope.Matcher) map[string][]eventlog.Type {
 	out := map[string][]eventlog.Type{}
 	keep := func(op string) {
@@ -50,6 +51,12 @@ func sent(rec *Recording, effects map[string][]eventlog.Type, m *scope.Matcher) 
 	}
 	for _, st := range rec.Steps {
 		if st.Kind != KindWrite {
+			continue
+		}
+		if st.Origin != OriginAPI {
+			if p, ok := protocolRequestOf(rec, st); ok && len(p.appends) > 0 {
+				out[p.origin+"/"+p.id] = p.appends
+			}
 			continue
 		}
 		if !strings.HasPrefix(st.Request.Path, "/graphql") {

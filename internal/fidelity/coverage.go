@@ -3,7 +3,6 @@ package fidelity
 import (
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -56,12 +55,7 @@ func RecordedCalls(root string) ([]Call, error) {
 		if s.Skip != "" {
 			continue
 		}
-		f, err := os.Open(s.RecordingPath(root))
-		if err != nil {
-			return nil, fmt.Errorf("coverage: %w", err)
-		}
-		rec, err := ReadRecording(f)
-		_ = f.Close()
+		rec, err := loadRecording(root, s)
 		if err != nil {
 			return nil, err
 		}

@@ -19,6 +19,7 @@ type Report struct {
 	Used      []bool // per declaration: did it explain anything
 
 	Calls      []Call            // every REST request in every recording, writes included
+	Protocol   []ProtocolCall    // every request to a registry in every recording
 	Milestones []MilestoneResult // where each milestone stands against its scope
 }
 

@@ -75,7 +75,7 @@ func TestCallsReadTheVersion(t *testing.T) {
 func TestMilestonesFromTheRepository(t *testing.T) {
 	t.Parallel()
 
-	rep, err := milestones(root, []Call{{"GET", "/orgs/ghtwin-lab/members?per_page=1", "2026-03-10"}}, nil)
+	rep, err := milestones(root, []Call{{"GET", "/orgs/ghtwin-lab/members?per_page=1", "2026-03-10"}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

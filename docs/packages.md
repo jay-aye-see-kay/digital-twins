@@ -652,6 +652,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 - **Offline**: go-containerregistry's client in every run; `npm` itself, [pinned](tools-and-shipping.md#after-nix-flake-update), and `docker` as oracles, skipped where missing. A size test streams 1 GB with the memory in use bounded, and 10 GB on request.
 - **Public probes** need no credential and no state: a script of anonymous `GET`s and `HEAD`s of a public image and npm package, for K7, K9, K10, K11, K13 and K16.
 - **Private captures** wait for Jack: tokens with `read:`, `write:` and `delete:packages`, and an App with `packages`. Every other question.
+- **How a capture is replayed**: [a registry's exchanges](fidelity.md#a-registrys-exchanges).
 
 ### Observed
 

@@ -34,14 +34,18 @@ func Normalise(c *Capture, dir string) (*Recording, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Base, err)
 		}
-		n.collect("", body)
-		if lm := f.Response.Header("last-modified"); lm != "" {
+		if onAPI(f) {
+			n.collect("", body)
+		} else {
+			n.collectStamps(f, body)
+		}
+		if lm := f.Response.Header(headerLastModified); lm != "" {
 			n.collect("", lm)
 		}
 	}
 	n.rankTimes()
 
-	r := &Recording{Header: RecordingHeader{Recording: c.Name, Capture: dir, Version: RecordingVersion}}
+	r := &Recording{Header: RecordingHeader{Recording: c.Name, Capture: dir, Version: RecordingVersion, Synthetic: c.Synthetic}}
 	cause := ""
 	for _, f := range c.Files {
 		if f.Kind == "note" {
@@ -53,6 +57,9 @@ func Normalise(c *Capture, dir string) (*Recording, error) {
 			return nil, fmt.Errorf("%s: %w", f.Base, err)
 		}
 		r.Steps = append(r.Steps, s)
+		if s.Origin != OriginAPI {
+			continue // it remembers what it gave as it is normalised
+		}
 		// What this answer gave, a later request may send back.
 		body, err := decodeBody(f.Response.Body)
 		if err != nil {
@@ -104,12 +111,22 @@ type normaliser struct {
 	// quote them ("tree.sha 0123... is not a valid blob"), so the twin is
 	// asked about the same SHA. Recording version 14.
 	own map[string]bool
+	// What the registries gave (normalise_registry.go): upload sessions,
+	// numbered, the exchanges that gave a registry token, and the URLs a
+	// client can only follow, in order.
+	uploads     map[string]int
+	tokens      map[int]bool
+	followables []followable
 }
+
+// onAPI is whether an exchange was sent to the API, not to a registry.
+func onAPI(f CaptureFile) bool { return strings.HasPrefix(f.Request.URL, githubAPI) }
 
 func newNormaliser() *normaliser {
 	return &normaliser{
 		ids: map[string]int{}, nodes: map[string]int{}, shas: map[string]int{}, cursors: map[string]int{}, etags: map[string]int{},
 		moments: map[int64]bool{}, ranks: map[int64]int{}, given: map[string]bool{}, own: map[string]bool{},
+		uploads: map[string]int{}, tokens: map[int]bool{},
 	}
 }
 
@@ -311,6 +328,8 @@ func (n *normaliser) embedIDs(s string, bindable func(string) bool) (string, err
 	// /organizations it is one.
 	s = sinceRE.ReplaceAllStringFunc(s, n.sinceBefore)
 	keep := pageParamRE.FindAllStringIndex(s, -1)
+	// A digest is content, though its digits may spell an ID.
+	keep = append(keep, digestRE.FindAllStringIndex(s, -1)...)
 	for _, m := range sinceRE.FindAllStringIndex(s, -1) {
 		if isTimestamp(s[m[0]+len("?since=") : m[1]]) {
 			keep = append(keep, m)
@@ -392,6 +411,16 @@ func (n *normaliser) step(f CaptureFile, cause string) (Step, error) {
 		return s, err
 	}
 	s.At = at.Format(time.RFC3339)
+	if !onAPI(f) {
+		if s.Origin, s.Request, err = n.registryRequest(f); err != nil {
+			return s, err
+		}
+		if isWrite(f.Request.Method, "", nil) {
+			s.Kind = KindWrite
+		}
+		s.Response, err = n.registryResponse(f, s.Origin)
+		return s, err
+	}
 	if s.Request, err = n.request(f.Request); err != nil {
 		return s, err
 	}
@@ -587,7 +616,7 @@ func (n *normaliser) headers(hs [][2]string) ([][2]string, error) {
 
 func (n *normaliser) header(name, v string) (string, bool, error) {
 	switch name {
-	case "content-length", "x-github-edge-region":
+	case headerContentLength, "x-github-edge-region":
 		return "", false, nil
 	case "date":
 		return placeholder{class: clsDate}.String(), true, nil
@@ -595,16 +624,16 @@ func (n *normaliser) header(name, v string) (string, bool, error) {
 		return placeholder{class: clsRequestID}.String(), true, nil
 	case "x-ratelimit-remaining", "x-ratelimit-used", "x-ratelimit-reset":
 		return placeholder{class: clsInt}.String(), true, nil
-	case "etag":
+	case headerETag:
 		tag := "strong"
 		if strings.HasPrefix(v, "W/") {
 			tag = "weak"
 		}
 		return placeholder{class: clsETag, key: number(n.etags, opaqueTag(v)), tag: tag}.String(), true, nil
-	case "last-modified":
+	case headerLastModified:
 		s, err := n.moment(v)
 		return s, true, err
-	case "link", "location":
+	case "link", headerLocation:
 		s, err := n.embed(v)
 		return s, true, err
 	}

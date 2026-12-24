@@ -50,6 +50,9 @@ func compareResponse(c *comparison, rec StepResponse, got answer, raw, first []b
 		return
 	}
 	ni, body := notImplemented(got.status, body, rec.Body)
+	if c.step.Origin != OriginAPI && got.status == http.StatusNotImplemented {
+		ni.rest = declinedBy(c.step, raw)
+	}
 	if first != nil {
 		if fb, err := decodeBody(first); err == nil {
 			pruned, _ := notImplemented(http.StatusOK, fb, rec.Body)

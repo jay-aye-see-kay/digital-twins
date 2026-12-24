@@ -11,7 +11,7 @@ import (
 func TestReplayStaysOffline(t *testing.T) {
 	t.Parallel()
 	called := false
-	tr := twinOnly{host: "127.0.0.1:1", next: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	tr := twinOnly{hosts: []string{"127.0.0.1:1"}, next: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		called = true
 		return nil, nil //nolint:nilnil // never reached
 	})}

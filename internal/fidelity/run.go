@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -101,6 +102,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		return nil, err
 	}
 	matcher := scope.NewMatcher(sf.ops)
+	packages := sync.OnceValues(lab.NewPackagesPlan)
 	decls := Declarations()
 	rep := &Report{Declared: decls, Used: make([]bool, len(decls))}
 	for _, s := range Scenarios() {
@@ -108,12 +110,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 			rep.Skipped = append(rep.Skipped, s)
 			continue
 		}
-		f, err := os.Open(s.RecordingPath(root))
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrReplay, err)
-		}
-		rec, err := ReadRecording(f)
-		_ = f.Close()
+		rec, err := loadRecording(root, s)
 		if err != nil {
 			return nil, err
 		}
@@ -124,14 +121,22 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		// the writes this capture sends claim their events, so a write
 		// implemented in one API doesn't take the acts another capture
 		// tells with the other API's unimplemented write.
+		plan, tokens := plan, personas(rec)
+		if s.Packages {
+			if plan, err = packages(); err != nil {
+				return nil, fmt.Errorf("%w: lab world with packages: %w", ErrReplay, err)
+			}
+			tokens = lab.PackagesPersonas()
+		}
 		seed, left := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
 		world := World{
-			Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
+			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
 			Refused:    RefusedWrites[s.Name],
 		}
 		rec.Header.Recording = s.Name
 		rep.Calls = append(rep.Calls, calls(rec)...)
+		rep.Protocol = append(rep.Protocol, protocolCalls(rec)...)
 		skipped := skipSteps(rec, s)
 		results, err := Replay(ctx, rec, world, Area)
 		if err != nil {
@@ -145,7 +150,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		inherit(results)
 		rep.Scenarios = append(rep.Scenarios, ScenarioResult{Scenario: s, Steps: results, SkippedReads: skipped})
 	}
-	rep.Milestones, err = milestones(root, rep.Calls, rep.Scenarios)
+	rep.Milestones, err = milestones(root, rep.Calls, rep.Protocol, rep.Scenarios)
 	if err != nil {
 		return nil, err
 	}
