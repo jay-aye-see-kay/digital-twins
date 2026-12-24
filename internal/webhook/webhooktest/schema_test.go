@@ -8,7 +8,7 @@ import (
 
 const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 "thing-made": {"type": "object", "required": ["action", "thing", "count"], "properties": {
-	"action": {"type": "string", "enum": ["made"]}, "count": {"type": "integer"}, "note": {"type": "string"},
+	"action": {"type": "string", "enum": ["made"]}, "count": {"type": "integer", "minimum": 0, "maximum": 10}, "note": {"type": "string"},
 	"at": {"type": "string", "format": "date-time", "nullable": true}, "thing": {"$ref": "thing"},
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
@@ -47,6 +47,8 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 		{`"when":1,`, ``, "when: is in GitHub's schema and missing"},
 		{`"when":1`, `"when":true`, "when: is true, not of type"},
 		{`"count":1`, `"count":1.5`, "count: is 1.5, not of type integer"},
+		{`"count":1`, `"count":-1`, "count: is -1, out of the range"},
+		{`"count":1`, `"count":11`, "count: is 11, out of the range"},
 		{`"count":1`, `"count":null`, "count: is null"},
 		{`"count":1`, `"count":1,"more":2`, "more: isn't in GitHub's schema"},
 		{`"count":1`, `"count":1,"note":"n"`, "note: is in omitted.txt as left out, and is rendered"},

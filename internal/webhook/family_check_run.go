@@ -20,6 +20,7 @@ type AboutCheck struct {
 // Actions that more than one event has.
 const (
 	created     = "created"
+	deleted     = "deleted"
 	completed   = "completed"
 	rerequested = "rerequested"
 )

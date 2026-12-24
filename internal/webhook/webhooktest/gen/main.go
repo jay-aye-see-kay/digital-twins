@@ -162,7 +162,7 @@ func schema(v any, ref func(name string) error) (any, error) {
 		switch k {
 		case "description", "example", "examples", "title", "default", "deprecated", "externalDocs":
 			continue
-		case "type", "nullable", "required", "enum", "format":
+		case "type", "nullable", "required", "enum", "format", "minimum", "maximum":
 			out[k] = m[k]
 		case "$ref":
 			name, _ := m[k].(string)

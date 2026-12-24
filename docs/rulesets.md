@@ -324,7 +324,16 @@ Later: they need Team or Enterprise (D _organisation_), which the test org hasn'
 
 ## Webhooks
 
-`repository_ruleset`, with `created`, `edited` and `deleted`, for Apps with `administration:read` (D _webhooks_). One delivery per event. The payload has the ruleset as REST shows it (D spec), its bypass actors as a writer sees them (I), and `changes` on an edit: the name and enforcement `from`, and conditions and rules `added`, `deleted` and `updated` (D spec). A change to the bypass actors alone has no place in `changes`, and what is delivered then isn't known (R19): withheld by name, as [W62](webhooks.md#open-questions).
+Built: `repository_ruleset`, with `created`, `edited` and `deleted`, for Apps with `administration:read` (D _webhooks_). One delivery per event, whichever way it came. All believed.
+
+- **`repository_ruleset`** is the ruleset as REST shows it (D spec), read by the same code as the installation reads the rest, but with its bypass actors as a writer sees them (I), though the App may only read (R72), and disabled ones too. `current_user_can_bypass` is left out: a payload has no one who asks. A `deleted` one is as it was.
+- **`changes`**, on an edit alone, has only what changed (D spec):
+  - `name` and `enforcement`, each with the old value as `from`.
+  - `conditions.updated`, one entry: the `condition` as it now is, and in `changes` the old list, `from`, of `include`, `exclude` or both. A repository's ruleset always has the one condition, `ref_name`, so none is ever `added` or `deleted`. The same patterns in another order are a change, as they read back so (I).
+  - `rules`, matched by type, as a ruleset has one of each (R12): `added` as they are now, `deleted` as they were, and `updated`, each a `rule` as it is now. What an updated one was isn't there (R71): compare it with the ruleset as last told.
+- **Withheld**: an edit that leaves `changes` empty, which is one of the bypass actors alone, or of nothing at all, as a seed can write one (R19), as [W62](webhooks.md#open-questions). Changed beside something else, the new bypass actors are in the ruleset and nothing says they changed. So is a delivery whose ruleset REST refuses to that installation by name, as an App (R42), or a team it can't see, among who may dismiss.
+
+A rule reaches it once the domain takes it; until then its changes are tested beneath the refusal, as every type's are, against GitHub's schema (`payload_repository_ruleset_test.go`).
 
 ## Open questions
 
@@ -350,7 +359,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R16 | What the optional parameters read back as when they weren't sent | left out over REST; not implemented over GraphQL where not null |
 | R17 | `viewerCanMergeAsAdmin` for an `always` bypass, and for an admin past protection but held by a ruleset | refused by name |
 | R18 | `protected` on a branch, and `refUpdateRule`, where only a ruleset matches | refused by name |
-| R19 | The webhook of an edit that changes only the bypass actors | withheld |
+| R19 | The webhook of an edit that changes only the bypass actors, or nothing | withheld |
 | R20 | A linear history required where the repository allows neither squash nor rebase merges, or stops allowing them under it, as [protection's B3](domain-branch-protection.md#open-questions) | refused by name |
 | R21 | Whether two rulesets' names may differ only in case | refused by name |
 | R30 | Does a ruleset's bypass let its actor dismiss a review, where the ruleset says who may and doesn't name them? | refused by name |
@@ -363,6 +372,9 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R50 | The answer to a contents write that would make the first branch of an empty repository, where `creation` forbids it | refused by name |
 | R51 | The words for enabling auto-merge where the base has only a ruleset that asks nothing of a merge: no rule, or a clean status? | refused by name; `viewerCanEnableAutoMerge` is false |
 | R52 | Whether an API's message, or a push's, ends with an empty line, and what `documentation_url` a ruleset's refusal has | no; the operation's |
+| R70 | In the webhook's `changes`, is a list with nothing in it (`rules.added`, `conditions.deleted`) empty, or left out? And what is a condition's `target` there, whose old value the schema has room for? | left out, both |
+| R71 | What string `changes.rules.updated[].changes.configuration.from` is: the schema gives its type alone, and a rule's parameters are an object | left out, and `changes` with it |
+| R72 | Does the webhook tell an App that can't write the ruleset who gets past it, which REST doesn't? And of a disabled one, as R14? | yes to both |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

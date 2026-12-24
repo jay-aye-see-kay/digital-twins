@@ -27,6 +27,8 @@ type node struct {
 	Nullable             bool             `json:"nullable"`
 	Enum                 []any            `json:"enum"`
 	Format               string           `json:"format"`
+	Minimum              *float64         `json:"minimum"`
+	Maximum              *float64         `json:"maximum"`
 	Required             []string         `json:"required"`
 	Properties           map[string]*node `json:"properties"`
 	AdditionalProperties json.RawMessage  `json:"additionalProperties"`
@@ -318,6 +320,9 @@ func (v *Validator) check(s *node, value any, p place) result {
 	if text, ok := value.(string); ok && !isFormat(s.Format, text) {
 		r.problemf(p, "is %q, not a %s", text, s.Format)
 	}
+	if n, ok := value.(json.Number); ok && !s.inRange(n) {
+		r.problemf(p, "is %v, out of the range the schema gives", n)
+	}
 	switch value := value.(type) {
 	case []any:
 		if s.Items != nil {
@@ -436,6 +441,12 @@ func (v *Validator) nullable(s *node) bool {
 		return !slices.ContainsFunc(s.AllOf, func(s *node) bool { return !allows(s) })
 	}
 	return s.Type == ""
+}
+
+// inRange reports whether a number is within the schema's bounds, if it has any.
+func (n *node) inRange(value json.Number) bool {
+	f, err := value.Float64()
+	return err == nil && (n.Minimum == nil || f >= *n.Minimum) && (n.Maximum == nil || f <= *n.Maximum)
 }
 
 func isType(want string, value any) bool {

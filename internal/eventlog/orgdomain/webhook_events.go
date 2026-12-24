@@ -41,6 +41,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "pull_request_review_thread", Permission: pulls},
 		{Name: "push", Permission: "contents"},
 		{Name: "registry_package", Permission: "packages"},
+		{Name: "repository_ruleset", Permission: "administration"},
 		{Name: "status", Permission: "statuses"},
 	}
 }
