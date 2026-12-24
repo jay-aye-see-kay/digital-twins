@@ -69,10 +69,11 @@ func (p CommitReverted) check(d *Domain, ev eventlog.Event) error {
 	if err := d.unmodelledBranch(a, p.Branch); err != nil {
 		return err
 	}
-	if _, err := d.planRevert(a.rs, p, ev); err != nil {
+	c, err := d.planRevert(a.rs, p, ev)
+	if err != nil {
 		return err
 	}
-	return d.checkCreation(ev, a, p.Branch)
+	return d.checkCreation(ev, a, p.Branch, c.SHA)
 }
 
 func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {

@@ -125,5 +125,24 @@ func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Laye
 			}
 		}
 	}
+	if i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockChecks }); i >= 0 {
+		var err error
+		if out[i].Words, err = d.mergeChecksWords(ev, a, pr, layers); err != nil {
+			return err
+		}
+	}
 	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: out})
+}
+
+// mergeChecksWords is what a ruleset's refusal of a merge says of the checks the
+// layers that hold the event's actor require, where one hasn't passed.
+func (d *Domain) mergeChecksWords(ev eventlog.Event, a access, pr *pull, layers []Layer) (string, error) {
+	head, _, _ := d.span(a.rs, pr) // there is one: a check of it hasn't passed
+	return checksTogether(layers, d.layerChecks(layers, a.rs.gateReports(head, ev.At)), func(l Layer) (bool, error) {
+		err := d.held(ev, a, l, BlockChecks, ErrChecksRequired)
+		if errors.Is(err, ErrChecksRequired) {
+			return true, nil
+		}
+		return false, err
+	})
 }

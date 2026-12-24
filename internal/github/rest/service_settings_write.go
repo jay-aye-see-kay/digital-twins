@@ -290,7 +290,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {err: orgdomain.ErrRulesStranded, answer: func() error {
 				return x.notImplemented("making a repository private whose protection rules its plan doesn't have there")
 			}}, {err: orgdomain.ErrLinearHistoryStranded, answer: func() error {
-				return x.notImplemented("allowing neither squash nor rebase merges where a protection rule requires a linear history")
+				return x.notImplemented("allowing neither squash nor rebase merges where a protection rule or a ruleset requires a linear history")
 			}}, {err: orgdomain.ErrAutoMergeStranded, answer: func() error {
 				return x.notImplemented("turning off auto-merge, or a merge method, that an open pull request waits to be merged with")
 			}}},

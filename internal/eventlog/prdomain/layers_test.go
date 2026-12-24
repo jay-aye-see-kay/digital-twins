@@ -197,6 +197,88 @@ func TestViolationsOfTwoLayers(t *testing.T) {
 	}
 }
 
+// What a refusal in a ruleset's shape says of the checks: those of every layer that
+// holds the actor, each once, by name where one hasn't passed and else by number.
+// Protection's alone are in its own words.
+func TestWordsOfTwoLayersChecks(t *testing.T) { //nolint:funlen // a table
+	t.Parallel()
+	bob, alice := prdomain.RuleActor{Login: "bob", Role: orgdomain.Write}, prdomain.RuleActor{Login: "alice", Role: orgdomain.Admin}
+	carol, ruler := prdomain.RuleActor{Login: "carol", Role: orgdomain.Write}, prdomain.RuleActor{Login: "ruler", Bot: true, Role: orgdomain.Admin}
+	const passing, pending, failing = prdomain.GatePassing, prdomain.GatePending, prdomain.GateFailing
+	type reports map[string]prdomain.GateState
+	set := func(id int64, x prdomain.RulesetExtras, contexts ...string) prdomain.Layer {
+		return ruleset(id, checking(contexts...), x)
+	}
+	none := prdomain.RulesetExtras{}
+	past := prdomain.RulesetExtras{Bypass: prdomain.LayerBypass{Always: &prdomain.ActorList{Users: []string{"carol"}}}}
+	reviewed := prdomain.ProtectionRule{Reviews: reviewing(1).Reviews, Checks: checking("a").Checks}
+	update, creation := prdomain.BranchUpdate, prdomain.BranchCreation
+	for _, c := range []struct {
+		name    string
+		layers  []prdomain.Layer
+		kind    prdomain.ChangeKind
+		actor   prdomain.RuleActor
+		reports reports
+		want    string
+	}{
+		{"protection alone, failing", alone(checking("a", "b")), update, bob, reports{"a": failing}, `Required status check "a" has failed.`},
+		{"protection's, a ruleset's met", append(alone(checking("a")), set(2, none, "b")), update, bob, reports{"a": failing, "b": passing}, `Required status check "a" has failed.`},
+		{"one expected", []prdomain.Layer{set(2, none, "a", "b")}, update, bob, reports{"a": passing}, `Required status check "b" is expected.`},
+		{"one in progress", []prdomain.Layer{set(2, none, "a", "b")}, update, bob, reports{"a": passing, "b": pending}, `Required status check "b" is in progress.`},
+		{"one failing", []prdomain.Layer{set(2, none, "a", "b")}, update, bob, reports{"a": passing, "b": failing}, `Required status check "b" is failing.`},
+		{"all failing", []prdomain.Layer{set(2, none, "a", "b")}, update, bob, reports{"a": failing, "b": failing}, "2 of 2 required status checks are failing."},
+		{"two of three, a layer met", []prdomain.Layer{set(2, none, "a"), set(3, none, "b", "c")}, update, bob, reports{"a": passing}, "2 of 3 required status checks are expected."},
+		{"a mix", append(alone(checking("a")), set(2, none, "b", "c"), set(3, none, "a", "d")), update, bob, reports{"a": pending, "b": passing, "c": failing}, "3 of 4 required status checks have not succeeded: 1 expected, 1 in progress, 1 failing."},
+		{"an admin is past protection's", append(alone(checking("a", "z")), set(2, none, "b", "c")), update, alice, nil, "2 of 2 required status checks are expected."},
+		{"a bypass is past its ruleset's", []prdomain.Layer{set(2, past, "a"), set(3, none, "b", "c")}, update, carol, nil, "2 of 2 required status checks are expected."},
+		{"protection's hidden behind a pull request", append(alone(reviewed), set(2, none, "b", "c")), update, bob, nil, "2 of 2 required status checks are expected."},
+		{"a number that isn't known", append(alone(checking("a")), set(2, none, "b", "c")), update, ruler, reports{"a": passing}, "?"},
+		{"one, whoever else asks", append(alone(checking("a")), set(2, none, "b")), update, ruler, reports{"a": passing}, `Required status check "b" is expected.`},
+		{"a creation, protection's aside", append(alone(checking("a")), set(2, none, "b", "c")), creation, bob, nil, "2 of 2 required status checks are expected."},
+		{"a creation, one ruleset's aside", []prdomain.Layer{set(2, prdomain.RulesetExtras{ChecksNotOnCreate: true}, "a"), set(3, none, "b", "c")}, creation, bob, nil, "2 of 2 required status checks are expected."},
+	} {
+		change := prdomain.BranchChange{Kind: c.kind, FastForward: true, Checks: map[prdomain.RuleSource]prdomain.ChecksGate{}}
+		all := make([]prdomain.GateReport, 0, len(c.reports))
+		for context, state := range c.reports {
+			all = append(all, prdomain.GateReport{Context: context, State: state})
+		}
+		for _, l := range c.layers {
+			required := make([]prdomain.GateRequirement, 0, len(l.Rule.Checks.Required))
+			for _, r := range l.Rule.Checks.Required {
+				required = append(required, prdomain.GateRequirement{Context: r.Context})
+			}
+			change.Checks[l.Source] = prdomain.Gate(required, all)
+		}
+		got := ""
+		vs, err := prdomain.Violations(c.actor, c.layers, change)
+		for _, v := range vs {
+			if v.Block == prdomain.BlockChecks {
+				got = v.Words
+			}
+		}
+		if errors.Is(err, prdomain.ErrProtectionUnmodelled) {
+			got = "?"
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A context that one ruleset pins to an App and another doesn't is two (R2).
+func TestPinnedCheckIsAnother(t *testing.T) {
+	t.Parallel()
+	id := int64(7)
+	pinned := prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "a", AppID: &id}}}}
+	layers := []prdomain.Layer{ruleset(2, checking("a"), prdomain.RulesetExtras{}), ruleset(3, pinned, prdomain.RulesetExtras{})}
+	vs, err := prdomain.Violations(prdomain.RuleActor{Login: "bob", Role: orgdomain.Write}, layers, prdomain.NewCommit(layers))
+	if err != nil || len(vs) != 1 || vs[0].Words != "2 of 2 required status checks are expected." || len(vs[0].From) != 2 {
+		t.Errorf("%+v, %v", vs, err)
+	}
+}
+
 // Everyone who restricts dismissals has to let them.
 func TestMayDismissUnderTwoLayers(t *testing.T) {
 	t.Parallel()
@@ -276,8 +358,10 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 		{"a lock and a thread", locked, threads, set(prdomain.MsgLocked, conversations), set(conversations), prdomain.MsgLocked, "?"},
 		{"a thread in both", threads, threads, set(conversations), set(conversations), conversations, "?"},
 		{"who may push", restricted, prdomain.ProtectionRule{}, prdomain.MsgRestricted, "", prdomain.MsgRestricted, ""},
-		{"a check of each", checking("a"), checking("b"), set(need("a")), set(need("b")), need("a"), "?"},
+		{"a check of each", checking("a"), checking("b"), set("2 of 2 required status checks are expected."), set(need("b")), need("a"), "?"},
 		{"signatures", prdomain.ProtectionRule{}, signed, set(prdomain.MsgUnsigned), set(prdomain.MsgUnsigned), "", set(prdomain.MsgUnsigned)},
+		{"the same check of each", checking("a"), checking("a"), set(need("a")), set(need("a")), need("a"), "?"},
+		{"one check, and something else", threads, checking("b"), set(conversations, need("b")), set(need("b")), conversations, "?"},
 		{"behind, one of the two strict", strict(), strict(), prdomain.MsgBehind, "", prdomain.MsgBehind, "?"},
 		{"a linear history", linear, linear, set(prdomain.MsgNoMergeCommits), set(prdomain.MsgNoMergeCommits), prdomain.MsgNoMergeCommits, "?"},
 	} {

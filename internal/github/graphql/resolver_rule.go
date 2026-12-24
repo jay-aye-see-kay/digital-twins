@@ -289,35 +289,35 @@ func (rr repositoryResolver) BranchProtectionRules(ctx context.Context, obj *mod
 		plainConn[model.BranchProtectionRuleEdge, model.BranchProtectionRuleConnection](infallible(branchRuleModel)))
 }
 
-// requiredRule is the rule isRequired asks: that of the base branch of the
-// pull request pullRequestId or pullRequestNumber names, in the context's
-// repository. Neither given is no rule (isRequired false, believed); both,
+// requiredBy is what isRequired asks: the checks the layers of the base branch
+// require, its protection rule and rulesets, of the pull request pullRequestId or
+// pullRequestNumber names, in the context's repository. Neither given is none
+// (isRequired false, believed); both,
 // or a pull request of another repository, is not implemented; one that
 // doesn't exist is NOT_FOUND.
-func (r *Resolver) requiredRule(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.BranchRule, bool, error) {
+func (r *Resolver) requiredBy(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.RequiredChecks, error) {
 	switch {
 	case pullID == nil && pullNumber == nil:
-		return prproj.BranchRule{}, false, nil
+		return nil, nil
 	case pullID != nil && pullNumber != nil:
-		return prproj.BranchRule{}, false, notImplementedArg(coord + " with both pullRequestId and pullRequestNumber")
+		return nil, notImplementedArg(coord + " with both pullRequestId and pullRequestNumber")
 	}
 	if err := requireInstallationPermissions(ctx, needPulls); err != nil {
-		return prproj.BranchRule{}, false, err
+		return nil, err
 	}
-	v := viewerOf(ctx)
-	p, err := r.requiredRulePull(ctx, coord, repo, pullID, pullNumber)
+	p, err := r.requiredByPull(ctx, coord, repo, pullID, pullNumber)
 	if err != nil {
-		return prproj.BranchRule{}, false, err
+		return nil, err
 	}
-	b, ok, err := r.pulls.PullBaseRule(ctx, v, p)
+	checks, _, err := r.pulls.RequiredChecks(ctx, viewerOf(ctx), p.RepoID, p.BaseBranch)
 	if err != nil {
-		return prproj.BranchRule{}, false, fail(err, "Could not resolve to a Repository.")
+		return nil, fail(err, "Could not resolve to a Repository.")
 	}
-	return b, ok, nil
+	return checks, nil
 }
 
-// requiredRulePull resolves the one selector that requiredRule accepted.
-func (r *Resolver) requiredRulePull(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.Pull, error) {
+// requiredByPull resolves the one selector that requiredBy accepted.
+func (r *Resolver) requiredByPull(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.Pull, error) {
 	v := viewerOf(ctx)
 	if pullNumber != nil {
 		p, err := r.pulls.Pull(ctx, v, repo.FullName(), *pullNumber)
@@ -344,8 +344,8 @@ func (r *Resolver) requiredRulePull(ctx context.Context, coord string, repo orgp
 	return p, nil
 }
 
-// IsRequired says whether the pull request's base branch rule requires
-// this status (prproj.BranchRule.RequiresStatus).
+// IsRequired says whether the pull request's base branch requires
+// this status (prproj.RequiredChecks).
 func (sr statusContextResolver) IsRequired(ctx context.Context, obj *model.StatusContext, pullRequestID *string, pullRequestNumber *int) (bool, error) {
 	k, repoID, id, err := ids.ParseRepoNode(obj.ID)
 	if err != nil || k != ids.StatusContext {
@@ -360,15 +360,12 @@ func (sr statusContextResolver) IsRequired(ctx context.Context, obj *model.Statu
 	if err != nil {
 		return false, fail(err, "Could not resolve to a StatusContext.")
 	}
-	b, ok, err := sr.r.requiredRule(ctx, "StatusContext.isRequired", repo, pullRequestID, pullRequestNumber)
-	if err != nil || !ok {
-		return false, err
-	}
-	return b.RequiresStatus(st), nil
+	required, err := sr.r.requiredBy(ctx, "StatusContext.isRequired", repo, pullRequestID, pullRequestNumber)
+	return required.HasStatus(st), err
 }
 
-// IsRequired says whether the pull request's base branch rule requires
-// this run (prproj.BranchRule.RequiresRun).
+// IsRequired says whether the pull request's base branch requires
+// this run (prproj.RequiredChecks).
 func (cr checkRunResolver) IsRequired(ctx context.Context, obj *model.CheckRun, pullRequestID *string, pullRequestNumber *int) (bool, error) {
 	run, _, err := cr.r.checkRunOf(ctx, obj.ID)
 	if err != nil {
@@ -378,9 +375,6 @@ func (cr checkRunResolver) IsRequired(ctx context.Context, obj *model.CheckRun, 
 	if err != nil {
 		return false, fail(err, "Could not resolve to a Repository.")
 	}
-	b, ok, err := cr.r.requiredRule(ctx, "CheckRun.isRequired", repo, pullRequestID, pullRequestNumber)
-	if err != nil || !ok {
-		return false, err
-	}
-	return b.RequiresRun(run), nil
+	required, err := cr.r.requiredBy(ctx, "CheckRun.isRequired", repo, pullRequestID, pullRequestNumber)
+	return required.HasRun(run), err
 }

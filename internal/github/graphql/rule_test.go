@@ -126,8 +126,9 @@ func TestBranchProtectionRuleInstallationPermissions(t *testing.T) {
 
 // TestIsRequired: gh pr checks' isRequired on acme/api#3's statuses and
 // runs, by number and by ID, against main's rule: ci/build from anyone,
-// build from acme-ci, ci/lint only from acme-ci (Bob's status isn't); and
-// false without a pull request.
+// build from acme-ci, ci/lint only from acme-ci (Bob's status isn't); false
+// without a pull request; and against a ruleset's checks, beside the rule and
+// alone.
 func TestIsRequired(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -139,23 +140,30 @@ func TestIsRequired(t *testing.T) {
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } }`)
 	prID := str(obj(obj(obj(pr.Data)["repository"])["pullRequest"])["id"])
 
-	r := f.ask("dana", `{ `+rollupOf3+`statusCheckRollup { contexts(first: 100) { nodes {
+	required := func(when, want string) {
+		t.Helper()
+		r := f.ask("dana", `{ `+rollupOf3+`statusCheckRollup { contexts(first: 100) { nodes {
 		... on StatusContext { context byNumber: isRequired(pullRequestNumber: 3) byID: isRequired(pullRequestId: "`+prID+`") none: isRequired }
 		... on CheckRun { name byNumber: isRequired(pullRequestNumber: 3) byID: isRequired(pullRequestId: "`+prID+`") none: isRequired } } } } } } }`)
-	if len(r.Errors) != 0 {
-		t.Fatalf("errors: %s", r.Raw)
+		if len(r.Errors) != 0 {
+			t.Fatalf("errors: %s", r.Raw)
+		}
+		nodes := arr(obj(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["statusCheckRollup"])["contexts"])["nodes"])
+		got := make([]string, 0, len(nodes))
+		for _, n := range nodes {
+			n := obj(n)
+			name := str(n["context"]) + str(n["name"])
+			got = append(got, fmt.Sprintf("%s=%v/%v/%v", name, n["byNumber"], n["byID"], n["none"]))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("isRequired by %s\n got %s\nwant %s", when, strings.Join(got, " "), want)
+		}
 	}
-	nodes := arr(obj(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["statusCheckRollup"])["contexts"])["nodes"])
-	got := make([]string, 0, len(nodes))
-	for _, n := range nodes {
-		n := obj(n)
-		name := str(n["context"]) + str(n["name"])
-		got = append(got, fmt.Sprintf("%s=%v/%v/%v", name, n["byNumber"], n["byID"], n["none"]))
-	}
-	want := "ci/build=true/true/false ci/lint=false/false/false test=false/false/false build=true/true/false"
-	if strings.Join(got, " ") != want {
-		t.Errorf("isRequired\n got %s\nwant %s", strings.Join(got, " "), want)
-	}
+	required("the rule", "ci/build=true/true/false ci/lint=false/false/false test=false/false/false build=true/true/false")
+	f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"checks","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"CI/lint"},{"context":"test","app_id":%d}]}}}}}`, app))
+	required("both", "ci/build=true/true/false ci/lint=true/true/false test=true/true/false build=true/true/false")
+	f.append(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"main"}}`)
+	required("the ruleset", "ci/build=false/false/false ci/lint=true/true/false test=true/true/false build=false/false/false")
 
 	for _, tc := range []struct{ name, args, want string }{
 		{"a missing pull request", "pullRequestNumber: 999", `"Could not resolve to a PullRequest with the number of 999."`},

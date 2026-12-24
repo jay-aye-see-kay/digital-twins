@@ -86,7 +86,8 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	store := d.git(a.rs)
-	if _, ok := store.Tip(p.Branch); !ok {
+	tip, ok := store.Tip(p.Branch)
+	if !ok {
 		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
 	}
 	if err := validBranch(p.NewName); err != nil {
@@ -125,7 +126,7 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if err := d.renameUnderRuleset(a.rs, p); err != nil {
 		return err
 	}
-	return d.checkCreation(ev, a, p.NewName)
+	return d.checkCreation(ev, a, p.NewName, tip.SHA)
 }
 
 // renameUnderRuleset refuses by name the renaming of a branch that a ruleset

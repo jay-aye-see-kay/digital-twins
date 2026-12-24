@@ -294,16 +294,20 @@ func TestFirstFileUnderARuleset(t *testing.T) {
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
 	c.token = world.Token(world.Owner)
-	if _, _, err := tw.Append(strings.NewReader(ownerEvent("repo_created", `{"owner":"acme","name":"bare","visibility":"public"}`))); err != nil {
-		t.Fatal(err)
-	}
-	ruleset(t, tw, "acme/bare", "keep", "~DEFAULT_BRANCH", refRules)
-	twintest.WantNothingAppended(t, tw, func() {
-		r := c.do(http.MethodPut, "/repos/acme/bare/contents/README.md", `{"message":"Begin","content":"aGkK"}`)
-		if want := "GitHub's answer to making a branch its rule refuses (" + cannotCreate + ")"; r.status != http.StatusNotImplemented || !strings.Contains(r.body, want) {
-			t.Errorf("the first file: %d %s, want %q", r.status, r.body, want)
+	for name, held := range map[string]struct{ rules, words string }{
+		"bare": {refRules, cannotCreate}, "checked": {`{"checks":{"required":[{"context":"build"}]}}`, `Required status check \"build\" is expected.`},
+	} {
+		if _, _, err := tw.Append(strings.NewReader(ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"public"}`, name)))); err != nil {
+			t.Fatal(err)
 		}
-	})
+		ruleset(t, tw, "acme/"+name, "keep", "~DEFAULT_BRANCH", held.rules)
+		twintest.WantNothingAppended(t, tw, func() {
+			r := c.do(http.MethodPut, "/repos/acme/"+name+"/contents/README.md", `{"message":"Begin","content":"aGkK"}`)
+			if want := "GitHub's answer to making a branch its rule refuses (" + held.words + ")"; r.status != http.StatusNotImplemented || !strings.Contains(r.body, want) {
+				t.Errorf("the first file: %d %s, want %q", r.status, r.body, want)
+			}
+		})
+	}
 }
 
 // TestStatusWebhookUnderARuleset: a status's payload says whether each branch
