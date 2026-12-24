@@ -27,6 +27,14 @@ npm is another consumer the twin is checked against (`TestNPM…` in `internal/g
 
 Without the pinned gh or npm the tests that need it are skipped, and say why; `TWIN_GH_REQUIRED`, which `check`, `verify` and the release gate set, makes them fail for either.
 
+### Docker
+
+`TestRealDockerPushesAndPulls` (`internal/server`) runs the machine's own `docker` against the twin's container registry. It isn't in the flake: most of what it sends is the daemon's, which a flake can't pin, and `nix develop` keeps the `docker` that is on `PATH`. So the test names no version, and logs both.
+
+- **Skipped, with the reason**, without a `docker`, without a daemon that answers, or where the daemon can't reach this machine's loopback, under `TWIN_GH_REQUIRED` too: `check`, `verify` and the release gate pass without one. To have it fail instead: `TWIN_DOCKER_REQUIRED=1 mise run t -- ./internal/server -run TestRealDocker -v`.
+- **It isn't in the [contract registry](contracts.md)**, whose rows can't be skipped.
+- **It fetches nothing and leaves nothing.** Its images are made from nothing with `docker import`, named by the twin's address and `twin-test-`, and removed; its logins are in a [configuration of its own](packages.md#a-real-docker). A test that is killed can leave images: `docker images | grep twin-test-`.
+
 ## How the checks run
 
 Measured on 2026-12-23, on a 10-core laptop, after agents' test runs were seen to keep every core busy.

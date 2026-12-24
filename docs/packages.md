@@ -241,8 +241,8 @@ In code, a handler calls `Origin.Run(w, r, decide)`:
 
 | Client | What it needs |
 | --- | --- |
-| `docker`, `crane` on the twin's machine | Nothing: both use plain HTTP for `127.0.0.0/8` ([docker], [ggcr]). `docker pull 127.0.0.1:8082/acme/web` |
-| `docker` in a container beside the twin, using the host's daemon | Nothing: **the daemon pulls, not the container**. Publish the twin's port on the host's loopback and use the same name. On Docker Desktop the daemon is in a VM, so this is the way for the machine itself too: a twin outside a container isn't on that loopback (believed; the client card checks it) |
+| `docker`, `crane` on the twin's machine | Nothing: both use plain HTTP for `127.0.0.0/8` ([docker], [ggcr]). `docker pull 127.0.0.1:8082/acme/web`. Where the daemon is in a VM, it depends [which](#a-real-docker) |
+| `docker` in a container beside the twin, using the host's daemon | Nothing: **the daemon pulls, not the container**. Publish the twin's port on the host's loopback and use the same name |
 | A client in a container that pulls by itself (`crane`, a build tool, a daemon of its own) | Sharing the twin's network namespace (`network_mode: service:twin`) needs nothing. Otherwise the twin's TLS and its CA trusted, or that client's own plain HTTP switch (`insecure-registries` for a Docker daemon) |
 | Anything that says `ghcr.io/acme/web`, unmodified | The name resolved to the twin, and TLS with a certificate for it. Or, git's [`insteadOf`](git.md#pointing-a-consumer-at-it) for images: containerd's `hosts.toml` [containerd] |
 | `npm` | A registry URL, plain HTTP anywhere: `@acme:registry=http://twin:8083/` |
@@ -259,6 +259,45 @@ In code, a handler calls `Origin.Run(w, r, decide)`:
 - `--fetch-retries=0` has a refusal said at once: npm tries a 501 [again](#installing) first, for over a minute.
 
 **The twin takes a certificate and never makes one (twin).** A test makes its CA with `openssl` or `mkcert`, which it has to install in the client anyway. One made by the twin would need a real clock for its dates and another source of keys, to save one command.
+
+### A real docker
+
+`docker login`, `push`, `pull`, `manifest` and `buildx imagetools` all work against the twin (`TestRealDockerPushesAndPulls`; [how it is run and required](tools-and-shipping.md#docker)):
+
+```sh
+github-twin -seed-file world.jsonl -container-addr 127.0.0.1:8082
+echo "$TOKEN" | docker login 127.0.0.1:8082 -u alice --password-stdin
+docker tag web 127.0.0.1:8082/acme/web:1 && docker push 127.0.0.1:8082/acme/web:1
+```
+
+`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: seed one, or post a `token_issued` to `/_twin/events`.
+
+**The daemon signs in, pushes and pulls**, so it is the daemon that has to reach the twin, by the image's name. `docker manifest` and `buildx imagetools` are the command's own requests, so from a container `127.0.0.1` is that container.
+
+Tried with docker 29.10.1 and its daemon 29.8.2, on OrbStack on a Mac, with no `-container-url`: every address follows the name the client used.
+
+| Way | Tried |
+| --- | --- |
+| The twin on a Mac, OrbStack's daemon in its VM | Yes: `127.0.0.1` in the VM reaches the Mac's loopback, so nothing is needed |
+| The twin in a container, its port published on `127.0.0.1`, the daemon beside it | Yes, on another port than the twin's own too. This is also all that a daemon on a Linux machine sees |
+| A daemon on a Linux machine, the twin outside a container | **No**: believed to need nothing, from the row above |
+| Docker Desktop, the twin outside a container | **No**. Its VM's loopback isn't the machine's (believed), so publish the port of a twin in a container, as above |
+| `docker` in a container, with the host's daemon | **No** `docker` for Linux was at hand; the daemon's side is the second row's |
+| A client in a container that pulls by itself, sharing the twin's network namespace | Yes, with go-containerregistry, which `crane` is made of, over plain HTTP |
+| The same client by the twin's name on a network | Yes, over plain HTTP, and it fails: it insists on HTTPS, so it needs the twin's TLS, as the `ghcr.io` way below |
+| `host.docker.internal:8082`, from the daemon | Yes, and it fails: only loopback may be plain HTTP. `insecure-registries` would allow it: **not tried**, as it changes the daemon's settings |
+| `ghcr.io/…` from a client in a container | Yes, with go-containerregistry: `--add-host ghcr.io:<the twin's address>`, the twin's TLS on port 443, and its CA in `SSL_CERT_FILE`. curl does the same with `--resolve` and `--cacert` (`TestCurlReachesGhcrOverTLS`) |
+| `ghcr.io/…` from a daemon | **No**: the daemon's name resolution and trust, or its `hosts.toml`, have to be changed |
+
+- **A login is for the name it was made with**: one for `127.0.0.1:8082` isn't one for `localhost:8082`.
+- **`docker login` in a test writes to the machine's keychain**, though `DOCKER_CONFIG` is an empty directory: with no login there, docker looks for a credential helper and uses it. A `config.json` that has any, such as `{"auths":{"nowhere.invalid":{}}}`, keeps the token in that directory. An empty `DOCKER_CONFIG` also loses the user's context, so set `DOCKER_HOST`.
+- **A certificate** for the `ghcr.io` ways, which signs itself:
+
+  ```sh
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=twin \
+    -addext subjectAltName=DNS:ghcr.io -keyout key.pem -out cert.pem
+  github-twin -container-addr 0.0.0.0:443 -registry-tls-cert cert.pem -registry-tls-key key.pem
+  ```
 
 ### Where blobs come from
 
@@ -296,7 +335,7 @@ sequenceDiagram
 | `/token` with a credential and no scope (`docker login`), then `/v2/` | 200 and 200, whatever the credential's scopes. `/v2/`'s body is [distribution]'s `{}` | [token-spec]; the body believed |
 | `/token` with a credential, for `repository:user/image:pull`, then `/v2/` | The same: a client that signs in by following the challenge gets a token for no package | believed |
 | `/token` for another kind of scope or action (`registry:catalog:*`, `delete`) | refused by name | [K8](#open-questions), [K11](#open-questions) |
-| `POST /token` (OAuth2) | 405: clients then use `GET` | believed ([K8](#open-questions)) |
+| `POST /token` (OAuth2) | 405: clients then use `GET`, as docker's daemon and buildx do | believed ([K8](#open-questions)) |
 | A bearer nobody issued | 403, `text/plain`, `DENIED` `invalid token` | observed |
 | A bearer for another repository, or for less than it does | 403 `DENIED`, the usual words | believed |
 | A bearer whose GitHub token was revoked or has expired | As one nobody issued | believed ([K9](#open-questions)) |
@@ -314,7 +353,7 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 | A token without the scope or permission, or that nobody issued | 403, 403 | 403, 403 | 403, 403 | 403, 403 | 403, 403 |
 
 - `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
-- The scopes are given all together or not at all (believed, K8). Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
+- The scopes are given all together or not at all (believed, K8). Those of one package count as one: docker's daemon asks for `pull` and for `pull,push` of what it pushes in the same request, and its push of a new package would fail if the first were refused. Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
 - **A registry token is opaque and in memory (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, it is no event, and one from a process that has stopped is one nobody issued. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. How long GitHub's lasts is [K9](#open-questions); the twin's doesn't end by itself.
 
 ### Protocol

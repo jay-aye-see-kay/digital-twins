@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -50,25 +51,26 @@ func (h *handler) token(r *http.Request) (registry.Answer, error) {
 		return nil, err
 	}
 	g := grant{credential: secret}
-	for _, asked := range scopesOf(r.URL.Query()) {
-		name, s, ok := parseScope(asked)
-		if !ok {
-			return declined("a token for the scope " + asked), nil
-		}
+	asked, unknown := repositoriesOf(scopesOf(r.URL.Query()))
+	if unknown != "" {
+		return declined("a token for the scope " + unknown), nil
+	}
+	for _, a := range asked {
 		refused, err := registry.Answer(denied), error(nil) // what can't be a package's name is no package's
-		if s.name, ok = packageName(name); ok {
-			refused, err = h.may(r.Context(), cred, s)
+		var ok bool
+		if a.name, ok = packageName(a.repository); ok {
+			refused, err = h.may(r.Context(), cred, a.scope)
 		}
 		if err != nil {
 			return nil, err
 		}
 		if refused != nil {
-			if name == anyRepository && cred.Viewer != "" {
+			if a.repository == anyRepository && cred.Viewer != "" {
 				continue // a client signing in, that asks for what /v2/ challenged it for
 			}
 			return refused, nil
 		}
-		g.scopes = append(g.scopes, s)
+		g.scopes = append(g.scopes, a.scope)
 	}
 	body := struct {
 		Token string `json:"token"`
@@ -97,6 +99,31 @@ func (h *handler) signIn(r *http.Request) (secret string, c auth.Credential, err
 // spaces between them.
 func scopesOf(q url.Values) []string {
 	return strings.Fields(strings.Join(q["scope"], " "))
+}
+
+// asking is what a client asks to do with one repository.
+type asking struct {
+	repository string // as it was asked
+	scope
+}
+
+// repositoriesOf puts together what is asked of each repository. docker's push
+// asks for one twice at once, pull and then pull,push: read apart, the first is of
+// a package that isn't there yet. unknown is the first scope parseScope refuses.
+func repositoriesOf(scopes []string) (asked []asking, unknown string) {
+	for _, one := range scopes {
+		repository, s, ok := parseScope(one)
+		if !ok {
+			return nil, one
+		}
+		i := slices.IndexFunc(asked, func(a asking) bool { return a.repository == repository })
+		if i < 0 {
+			asked = append(asked, asking{repository: repository, scope: s})
+			continue
+		}
+		asked[i].pull, asked[i].push = asked[i].pull || s.pull, asked[i].push || s.push
+	}
+	return asked, ""
 }
 
 // parseScope reads "repository:acme/web:pull,push". It isn't ok for another kind
