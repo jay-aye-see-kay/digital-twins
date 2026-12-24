@@ -146,6 +146,10 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.createBranchProtectionRule": repoScopes,
 		"Mutation.updateBranchProtectionRule": repoScopes,
 		"Mutation.deleteBranchProtectionRule": repoScopes,
+		// Card 233: its rulesets, the same (believed).
+		"Mutation.createRepositoryRuleset": repoScopes,
+		"Mutation.updateRepositoryRuleset": repoScopes,
+		"Mutation.deleteRepositoryRuleset": repoScopes,
 	}
 	return withScopes(m, issueMutationScopes(), issueLinkAndDraftScopes(), projectFieldScopes())
 }

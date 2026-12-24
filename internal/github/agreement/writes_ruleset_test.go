@@ -6,9 +6,11 @@ import (
 	"testing"
 )
 
-// TestRulesetWritesReadBack (card 227): each REST write of a ruleset reads back
-// as it was meant, over both APIs.
-func TestRulesetWritesReadBack(t *testing.T) {
+// TestRulesetWritesReadBack (cards 227 and 233): each write of a ruleset, over
+// REST and then by its mutation, reads back as it was meant, over both APIs.
+// That the two make the same events is TestRulesetWritesAreTheSameEvent in
+// internal/server.
+func TestRulesetWritesReadBack(t *testing.T) { //nolint:funlen // one ruleset over each API, step by step
 	t.Parallel()
 	w := newSettingsWriter(t)
 	const path = "/repos/acme/api/rulesets"
@@ -44,4 +46,25 @@ func TestRulesetWritesReadBack(t *testing.T) {
 	if r := w.cl.get(w.owen, one); r.status != http.StatusNotFound {
 		t.Errorf("after the DELETE: %d %s", r.status, r.raw)
 	}
+
+	mutate := func(mutation, input, selection string) map[string]any {
+		t.Helper()
+		g := w.cl.graphql(w.owen, `mutation { `+mutation+`(input: {`+input+`}) { `+selection+` } }`)
+		if len(g.errors) > 0 {
+			t.Fatalf("%s: %s", mutation, g.raw)
+		}
+		return obj(g.data[mutation])
+	}
+	repo := str(obj(w.cl.graphql(w.owen, `{ `+gqlRepoRoot("acme/api")+` { id } }`).data["repository"])["id"])
+	kept := obj(mutate("createRepositoryRuleset", fmt.Sprintf(`sourceId: %q, name: "kept", enforcement: ACTIVE, conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}, rules: [{type: DELETION}, {type: CREATION}]`, repo),
+		`ruleset { id databaseId }`)["ruleset"])
+	id = fmt.Sprintf("%.0f", num(kept["databaseId"]))
+	one, named := path+"/"+id, fmt.Sprintf(`repositoryRulesetId: %q`, kept["id"])
+	w.want("the creation", one, map[string]any{"name": "kept", "enforcement": "active", "node_id": kept["id"]})
+	agree(id)
+	mutate("updateRepositoryRuleset", named+`, name: "still kept", rules: [], bypassActors: [{repositoryRoleDatabaseId: 5, bypassMode: ALWAYS}, {organizationAdmin: true, bypassMode: PULL_REQUEST}]`, `clientMutationId`)
+	w.want("the update", one, map[string]any{"name": "still kept", "enforcement": "active", "rules": []any{}})
+	agree(id)
+	mutate("deleteRepositoryRuleset", named, `clientMutationId`)
+	agree(id)
 }

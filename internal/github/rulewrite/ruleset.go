@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -152,4 +154,28 @@ func EditRuleset(repo string, was prproj.Ruleset, c RulesetChange) (eventlog.Pay
 		return nil, nil //nolint:nilnil // no event and no error: nothing changes
 	}
 	return prdomain.RepositoryRulesetEdited{Repo: repo, ID: was.ID, Ruleset: now}, nil
+}
+
+// GitHub's words for a ruleset it refuses, which both APIs answer in.
+const (
+	MsgRulesetName     = "Name must be unique"                        // T duplicate name, over REST; over GraphQL believed the same
+	MsgTooManyRulesets = "A repository can have at most 75 rulesets." // W
+)
+
+// MsgBypassApp refuses a bypass actor that is an App nobody installed on the
+// repository's owner (T orbital). name is the App's.
+func MsgBypassApp(name string) string {
+	return "Actor " + name + " integration must be part of the ruleset source or owner organization"
+}
+
+// BypassAppOf is the slug of the App that a prdomain.ErrBypassAppNotInstalled is
+// about, false when it is none of the ruleset's.
+func BypassAppOf(err error, set prdomain.Ruleset) (string, bool) {
+	i := slices.IndexFunc(set.Bypass, func(b prdomain.BypassActor) bool {
+		return b.App != "" && strings.Contains(err.Error(), fmt.Sprintf("%q on ", b.App))
+	})
+	if i < 0 {
+		return "", false
+	}
+	return set.Bypass[i].App, true
 }
