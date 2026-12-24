@@ -87,6 +87,23 @@ func (o *Outbox) before(ev eventlog.Event) error {
 	return o.pass.before(&Tick{Event: ev, World: o.world, renderer: o.renderer}, o.catalogue.rules[ev.Type()])
 }
 
+// Quiet reports whether an outbox that has seen these events and no other is as
+// New made it: none of them gives anyone a webhook, before which an event
+// causes nothing, and none is about a delivery, which there then isn't. It is
+// how a twin knows that events it doesn't show its outbox (twin.Image) are
+// events the outbox would have made nothing of.
+func Quiet(events []eventlog.Event) bool {
+	for _, ev := range events {
+		if _, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok || makesWebhook(ev.Payload) {
+			return false
+		}
+		if _, ok := AskingOf(ev.Actor, ev.Payload); ok {
+			return false
+		}
+	}
+	return true
+}
+
 // makesWebhook reports whether an event gives an App, a repository or an
 // organisation a webhook.
 func makesWebhook(p eventlog.Payload) bool {
