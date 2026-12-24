@@ -7,6 +7,7 @@
 | `ready/`   | Numbered cards, ready to work on, in order                               |
 | `done/`    | Finished cards, with their outcome                                       |
 | `backlog/` | Unnumbered ideas, not yet specified; the human promotes them to `ready/` |
+| `ideas/`   | Explorations with their options, pros and cons, and nothing decided      |
 
 [Milestones](milestones.md) group the cards by domain. A card doesn't edit that file when it finishes, only when a milestone's status changes.
 
