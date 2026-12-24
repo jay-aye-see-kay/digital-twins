@@ -67,9 +67,12 @@ func (d *Domain) checkWriters(info orgdomain.RepoInfo, list string, who ActorLis
 	return nil
 }
 
-// restrictedGate refuses a merge into a branch whose rule says who may push, by
-// someone it doesn't let: a merge pushes to the base. It says nothing of the
-// pull request, so it moves no merge state (B6).
-func (d *Domain) restrictedGate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
-	return d.heldIf(ev, a, layers, BlockRestricted, func(asks Asks) bool { return asks.Restricted }, fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, pr.number, pr.base))
+// restrictedRefusal refuses a merge into a branch whose rule says who may push:
+// a merge pushes to the base. It says nothing of the pull request, so it moves no
+// merge state (B6).
+func restrictedRefusal(pr *pull, l Layer) error {
+	if l.Rule.Pushers == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, pr.number, pr.base)
 }

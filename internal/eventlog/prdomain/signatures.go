@@ -83,10 +83,12 @@ func unverifiable() error {
 	return unmodelledRule("a signed commit where signatures are required, as the twin can't verify it")
 }
 
-// lockGate refuses a merge into a locked branch, unless the merger gets past
-// the lock (held).
-func (d *Domain) lockGate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
-	return d.heldIf(ev, a, layers, BlockLock, func(asks Asks) bool { return asks.Lock }, fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrBaseLocked, pr.number, pr.base))
+// lockRefusal refuses a merge into a branch the layer locks.
+func lockRefusal(pr *pull, l Layer) error {
+	if !l.Rule.Lock {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrBaseLocked, pr.number, pr.base)
 }
 
 // pullSignatures is what the pull request's commits are to its base's layers,
@@ -100,36 +102,34 @@ func (d *Domain) pullSignatures(rs *repoState, pr *pull, layers []Layer) Signatu
 	return SignaturesOf(g, g.Between(mergeBase, head))
 }
 
-// signaturesGate refuses a merge that would bring in an unsigned commit where
-// the base's rule asks for signatures, whatever the method: GitHub checks the
+// signaturesRefusal refuses a merge that would bring in an unsigned commit where
+// the layer asks for signatures, whatever the method: GitHub checks the
 // head's own commits, though it would sign a squash of them. One that turns on
 // a signature the twin can't check, or that rebases commits which are all
 // verified, is refused by name (B26).
-func (d *Domain) signaturesGate(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
-	if !AsksOf(layers).Signatures {
+func (d *Domain) signaturesRefusal(rs *repoState, pr *pull, l Layer, method gitmodel.MergeMethod) error {
+	if !l.Rule.Signatures {
 		return nil
 	}
-	s := d.pullSignatures(a.rs, pr, layers)
+	s := d.pullSignatures(rs, pr, []Layer{l})
 	if !SignaturesHold(s, method) {
 		return nil
 	}
-	var refusal error
 	switch s {
-	case SignaturesUnsigned:
-		refusal = fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrUnsignedCommits, pr.number)
 	case SignaturesUnverifiable:
-		refusal = unverifiable()
+		return unverifiable()
 	case SignaturesVerified:
-		refusal = unmodelledRule("a rebase merge where signatures are required, as GitHub can't sign the commits it makes")
+		return unmodelledRule("a rebase merge where signatures are required, as GitHub can't sign the commits it makes")
+	case SignaturesUnsigned:
 	}
-	return d.heldIf(ev, a, layers, BlockSignatures, func(asks Asks) bool { return asks.Signatures }, refusal)
+	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrUnsignedCommits, pr.number)
 }
 
-// linearGate refuses a merge that makes a merge commit where the base's rule
+// linearRefusal refuses a merge that makes a merge commit where the layer
 // asks for a linear history. A squash and a rebase make none.
-func (d *Domain) linearGate(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
-	if method != gitmodel.MergeCommit {
+func linearRefusal(pr *pull, l Layer, method gitmodel.MergeMethod) error {
+	if method != gitmodel.MergeCommit || !l.Rule.LinearHistory {
 		return nil
 	}
-	return d.heldIf(ev, a, layers, BlockLinearHistory, func(asks Asks) bool { return asks.LinearHistory }, fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeCommitRefused, pr.number, pr.base))
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeCommitRefused, pr.number, pr.base)
 }

@@ -57,13 +57,10 @@ func (*repoState) conversationsOpen(pr *pull, layers []Layer) bool {
 	return ConversationsOpen(AsksOf(layers).Conversations, threads)
 }
 
-// conversationsGate refuses a merge the conversations block holds, unless the
-// merger gets past it (held).
-func (d *Domain) conversationsGate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
-	return d.held(ev, a, layers, BlockConversations, func(ls []Layer) error {
-		if !a.rs.conversationsOpen(pr, ls) {
-			return nil
-		}
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrConversationsOpen, pr.number)
-	})
+// conversationsRefusal refuses a merge the conversations block holds.
+func (rs *repoState) conversationsRefusal(pr *pull, l Layer) error {
+	if !rs.conversationsOpen(pr, []Layer{l}) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrConversationsOpen, pr.number)
 }

@@ -240,8 +240,8 @@ func TestMayDismissUnderTwoLayers(t *testing.T) {
 	}
 }
 
-// A merge under two layers: the block has to hold over those that hold the
-// merger, whose refusal is the answer.
+// A merge under two layers: those that hold the merger say what they hold it for,
+// protection alone in its own shape and with a ruleset in the ruleset's.
 func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	const ship = "fleet/ship"
@@ -259,7 +259,8 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	threads, signed, linear := prdomain.ProtectionRule{Conversations: true}, prdomain.ProtectionRule{Signatures: true}, prdomain.ProtectionRule{LinearHistory: true}
 	locked, restricted := prdomain.ProtectionRule{Lock: true}, prdomain.ProtectionRule{Pushers: &prdomain.ActorList{}}
 	need := func(context string) string { return fmt.Sprintf("Required status check %q is expected.", context) }
-	const reviews, conversations = "At least 1 approving review is required by reviewers with write access.", prdomain.MsgConversationsOpen
+	const reviews, two, conversations = "At least 1 approving review is required by reviewers with write access.", "At least 2 approving reviews are required by reviewers with write access.", prdomain.MsgConversationsOpen
+	set := violationsFound
 	for _, c := range []struct {
 		name            string
 		protection, set prdomain.ProtectionRule
@@ -268,16 +269,17 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 		bob, alice, carol, ruler string
 	}{
 		{"nothing", prdomain.ProtectionRule{}, prdomain.ProtectionRule{}, "", "", "", ""},
-		{"approvals, protection's met", reviewing(1), reviewing(2), reviews, reviews, "", reviews},
+		{"approvals, protection's met", reviewing(1), reviewing(2), set(two), set(two), "", set(two)},
 		{"approvals, the ruleset's met", reviewing(2), reviewing(1), reviews, "", reviews, "?"},
 		{"approvals, both met", reviewing(1), reviewing(1), "", "", "", ""},
-		{"a lock and a thread", locked, threads, prdomain.MsgLocked, conversations, prdomain.MsgLocked, "?"},
-		{"a thread in both", threads, threads, conversations, conversations, conversations, conversations},
+		{"approvals, neither met", reviewing(3), reviewing(2), set("At least 3 approving reviews are required by reviewers with write access."), set(two), reviews, "?"},
+		{"a lock and a thread", locked, threads, set(prdomain.MsgLocked, conversations), set(conversations), prdomain.MsgLocked, "?"},
+		{"a thread in both", threads, threads, set(conversations), set(conversations), conversations, "?"},
 		{"who may push", restricted, prdomain.ProtectionRule{}, prdomain.MsgRestricted, "", prdomain.MsgRestricted, ""},
-		{"a check of each", checking("a"), checking("b"), need("a"), need("b"), need("a"), need("b")},
-		{"signatures", prdomain.ProtectionRule{}, signed, prdomain.MsgUnsigned, prdomain.MsgUnsigned, "", prdomain.MsgUnsigned},
+		{"a check of each", checking("a"), checking("b"), set(need("a")), set(need("b")), need("a"), "?"},
+		{"signatures", prdomain.ProtectionRule{}, signed, set(prdomain.MsgUnsigned), set(prdomain.MsgUnsigned), "", set(prdomain.MsgUnsigned)},
 		{"behind, one of the two strict", strict(), strict(), prdomain.MsgBehind, "", prdomain.MsgBehind, "?"},
-		{"a linear history", linear, linear, prdomain.MsgNoMergeCommits, prdomain.MsgNoMergeCommits, prdomain.MsgNoMergeCommits, prdomain.MsgNoMergeCommits},
+		{"a linear history", linear, linear, set(prdomain.MsgNoMergeCommits), set(prdomain.MsgNoMergeCommits), prdomain.MsgNoMergeCommits, "?"},
 	} {
 		layers := append(alone(c.protection), ruleset(2, c.set, past))
 		merge := prdomain.PRMerged{Repo: ship, Number: 1, Method: gitmodel.MergeCommit}
@@ -309,8 +311,17 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	}
 }
 
+// violationsFound is a ruleset's refusal over the APIs, for these.
+func violationsFound(words ...string) string {
+	return strings.Join(append([]string{"Repository rule violations found"}, words...), "\n\n")
+}
+
 // refusalOf is a merge's refusal in GitHub's words.
 func refusalOf(err error) (message string, status int, ok bool) {
-	status, message, ok = prdomain.MergeRefusal(err, gitmodel.MergeCommit, 1)
+	return refusalBy(err, gitmodel.MergeCommit)
+}
+
+func refusalBy(err error, method gitmodel.MergeMethod) (message string, status int, ok bool) {
+	status, message, ok = prdomain.MergeRefusal(err, method, 1)
 	return message, status, ok
 }

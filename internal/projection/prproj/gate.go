@@ -29,7 +29,8 @@ import (
 // holds a merge for a review thread left unresolved, by
 // prdomain.ConversationsOpen, kept the same way.
 //
-// Card 174: and pulls.base_locked is whether that rule locks the base, and
+// Card 174: and pulls.base_locked is whether that rule locks the base, or a
+// ruleset lets nobody update it (card 228), and
 // pulls.signatures what the pull request's commits are to it, by
 // prdomain.SignaturesOf ("" where it asks for none).
 //
@@ -208,10 +209,10 @@ func strictChecksRule(alias, branchCol string) string {
 	return `EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = ` + alias + `.repo_id AND ba.branch = ` + alias + `.` + branchCol + ` AND ba.strict = 1)`
 }
 
-// lockRule is whether a layer on a pulls row's base locks it, as
-// strictChecksRule.
+// lockRule is whether a layer on a pulls row's base locks it, or lets nobody
+// update it, as strictChecksRule.
 func lockRule(alias, branchCol string) string {
-	return `EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = ` + alias + `.repo_id AND ba.branch = ` + alias + `.` + branchCol + ` AND ba.lock = 1)`
+	return `EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = ` + alias + `.repo_id AND ba.branch = ` + alias + `.` + branchCol + ` AND (ba.lock = 1 OR ba.updates = 1))`
 }
 
 // pullSignatures is what a pull request's commits, in table, are to a base

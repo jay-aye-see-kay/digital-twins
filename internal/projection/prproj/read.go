@@ -171,7 +171,8 @@ type Pull struct {
 	// conversationsOpen says the base branch's rule holds a merge for a
 	// review thread left unresolved (card 170).
 	conversationsOpen bool
-	// baseLocked says the base branch's rule locks it, and signatures what the
+	// baseLocked says a layer of the base branch locks it or lets nobody update
+	// it, and signatures what the
 	// commits are to one that asks for verified signatures (card 174).
 	baseLocked bool
 	signatures prdomain.Signatures
@@ -226,7 +227,8 @@ const (
 // Card 170 (believed): BLOCKED too while a review thread is unresolved under a
 // rule that asks for them resolved (prdomain.ConversationsOpen).
 //
-// Card 174 (believed): BLOCKED too while the base is locked, and while a commit
+// Card 174 (believed): BLOCKED too while the base is locked, or a ruleset lets
+// nobody update it (card 228), and while a commit
 // is unsigned under a rule that asks for signatures; UNKNOWN, as for a decision,
 // where that turns on a signature the twin can't verify. A linear history
 // required changes nothing: a squash still works.

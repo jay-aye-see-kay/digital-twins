@@ -130,8 +130,10 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	if len(layers) == 0 {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrAutoMergeNoRule, pr.base)
 	}
-	if err := d.restrictedGate(ev, a, pr, layers); err != nil {
-		return err
+	for _, l := range layers {
+		if err := d.held(ev, a, l, BlockRestricted, restrictedRefusal(pr, l)); err != nil {
+			return err
+		}
 	}
 	if p.Method == gitmodel.MergeCommit && AsksOf(layers).LinearHistory {
 		return unmodelledAutoMerge("a merge commit where the rule asks for a linear history")
@@ -150,10 +152,11 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 }
 
 // canWait says a merge refused with err is one auto-merge waits for: something
-// the rule holds it for, which a review, a check or a push can meet.
+// the rule holds it for, which a review, a check or a push can meet. ErrBranchProtected
+// is that of a ruleset (mergeRules).
 func canWait(err error) bool {
 	return slices.ContainsFunc([]error{
-		ErrBaseLocked, ErrReviewRequired, ErrOwnerReview, ErrLastPushApproval, ErrConversationsOpen, ErrChecksRequired, ErrUnsignedCommits, ErrBehind,
+		ErrBaseLocked, ErrReviewRequired, ErrOwnerReview, ErrLastPushApproval, ErrConversationsOpen, ErrChecksRequired, ErrUnsignedCommits, ErrBehind, ErrBranchProtected,
 	}, func(held error) bool { return errors.Is(err, held) })
 }
 

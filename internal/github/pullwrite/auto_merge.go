@@ -60,7 +60,7 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 	if err != nil {
 		return AutoMergeAnswer{}, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
-	holding, _, _ := prdomain.Holding(by, layers, prdomain.BlockRestricted, true)
+	holding, _ := prdomain.Holding(by, layers, prdomain.BlockRestricted, true)
 	asks := prdomain.AsksOf(layers)
 	switch {
 	case len(layers) == 0:

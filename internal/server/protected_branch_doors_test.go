@@ -71,7 +71,7 @@ func (d *doors) aside() (name, tip string) {
 
 // rest is a REST write's answer: "" when it is made, else its status and
 // message, which cites the protected branches article unless it is the twin's
-// own.
+// own or a ruleset's, which cites the operation.
 func (d *doors) rest(method, path, body string) string {
 	d.who.t.Helper()
 	r := d.who.do(method, path, body)
@@ -85,7 +85,8 @@ func (d *doors) rest(method, path, body string) string {
 	if err := json.Unmarshal([]byte(r.body), &got); err != nil {
 		d.who.t.Fatal(err)
 	}
-	if r.status != http.StatusNotImplemented && got.Docs != "https://docs.github.com/articles/about-protected-branches" {
+	article := got.Docs == "https://docs.github.com/articles/about-protected-branches"
+	if r.status != http.StatusNotImplemented && article == strings.HasPrefix(got.Message, violations) {
 		d.who.t.Errorf("%s %s cites %s", method, path, got.Docs)
 	}
 	return fmt.Sprintf("%d %s", r.status, got.Message)

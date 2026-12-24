@@ -217,11 +217,9 @@ func refusedParts() []refusedPart {
 	rule := func(typ string, in func(RulesetRules) bool) {
 		out = append(out, refusedPart{"the rule " + typ, func(r Ruleset) bool { return in(r.Rules) }})
 	}
-	rule("pull_request", func(r RulesetRules) bool { return r.PullRequest != nil })
 	rule("required_status_checks", func(r RulesetRules) bool { return r.Checks != nil })
 	rule("required_linear_history", func(r RulesetRules) bool { return r.LinearHistory })
 	rule("required_signatures", func(r RulesetRules) bool { return r.Signatures })
-	rule("update", func(r RulesetRules) bool { return r.Update != nil })
 	return append(out, refusedPart{"bypass actors on a ruleset with rules", func(r Ruleset) bool {
 		return len(r.Bypass) > 0 && !r.Rules.none()
 	}})
