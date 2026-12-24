@@ -49,7 +49,7 @@ func IsBinary(content string) bool {
 // a regular file, and only regular files are renamed by similarity (a
 // symlink or submodule renames only exactly).
 func detectRenames(removed, added []string, oldSide, newSide treeSide) (from map[string]string, scores map[string]int) {
-	r := &renames{out: map[string]string{}, scores: map[string]int{}, used: map[string]bool{}, similar: newSimilarity(oldSide, newSide)}
+	r := newRenames(oldSide, newSide, renameLimit)
 	if len(removed) == 0 || len(added) == 0 {
 		return r.out, r.scores
 	}
@@ -71,12 +71,19 @@ type renames struct {
 	scores  map[string]int
 	used    map[string]bool
 	similar *similarity
+	limit   int      // renameLimit, or a merge's own
+	order   []string // the destinations, in the order they were paired
+}
+
+func newRenames(oldSide, newSide treeSide, limit int) *renames {
+	return &renames{out: map[string]string{}, scores: map[string]int{}, used: map[string]bool{}, similar: newSimilarity(oldSide, newSide), limit: limit}
 }
 
 func (r *renames) record(dst, src string, score int) {
 	r.out[dst] = src
 	r.scores[dst] = score
 	r.used[src] = true
+	r.order = append(r.order, dst)
 }
 
 // exact pairs each destination with the first unused source with the same
@@ -129,7 +136,7 @@ func (r *renames) byBasename(sources, dsts []string) {
 // all the pairs are sorted best first, and each is taken while both ends are
 // free and it is at least 50% similar.
 func (r *renames) bySimilarity(sources, dsts []string) {
-	if len(sources) == 0 || len(dsts) == 0 || len(sources)*len(dsts) > renameLimit*renameLimit {
+	if len(sources) == 0 || len(dsts) == 0 || len(sources)*len(dsts) > r.limit*r.limit {
 		return
 	}
 	all := make([]candidate, 0, len(dsts)*candidatesPerDst)

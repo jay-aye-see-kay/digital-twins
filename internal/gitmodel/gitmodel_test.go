@@ -3,6 +3,7 @@ package gitmodel_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -329,6 +330,44 @@ func TestMergeConflicts(t *testing.T) {
 	c, conflicts, err := s.TestMergeCommit(main.SHA, topic.SHA, sig("bob", day(4)).Identity, sig("GitHub", day(4)).Identity, day(4))
 	if err != nil || c != nil || len(conflicts) != 1 || conflicts[0] != "a" {
 		t.Errorf("test merge: %v, %v, %v", c, conflicts, err)
+	}
+}
+
+// TestMergesFollowRenames: every kind of merge, and a revert, takes a change
+// on one side to the name the other side gave the file.
+func TestMergesFollowRenames(t *testing.T) {
+	t.Parallel()
+
+	const old, edited = "one\ntwo\nthree\nfour\n", "one\ntwo\n3\nfour\n"
+	s := gitmodel.NewStore()
+	who := func(d int) gitmodel.Signature { return sig("alice", day(d)) }
+	root := gitmodel.NewTestCommit(nil, map[string]string{"a": old}, nil, who(1), who(1), "root")
+	renamed := gitmodel.NewTestCommit([]string{root.SHA}, map[string]string{"b": old}, nil, who(2), who(2), "rename")
+	main := gitmodel.NewTestCommit([]string{root.SHA}, map[string]string{"a": edited}, nil, who(3), who(3), "edit")
+	for _, c := range []*gitmodel.Commit{root, renamed, main} {
+		s.Add(c)
+	}
+	for _, method := range []gitmodel.MergeMethod{gitmodel.MergeCommit, gitmodel.Squash, gitmodel.Rebase} {
+		cs, err := s.PlanMerge(gitmodel.MergeSpec{
+			Method: method, Base: main.SHA, Head: renamed.SHA, Message: "m",
+			Author: who(4).Identity, Committer: who(4).Identity, Merger: who(4),
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		if files := cs[len(cs)-1].Files; !maps.Equal(files, map[string]string{"b": edited}) {
+			t.Errorf("%s: %q", method, files)
+		}
+	}
+	if ok, err := s.TestRebase(main.SHA, renamed.SHA); err != nil || !ok {
+		t.Errorf("rebaseable: %v, %v", ok, err)
+	}
+	// Reverting the edit where the file has its new name.
+	onto := gitmodel.NewTestCommit([]string{main.SHA}, map[string]string{"b": edited}, nil, who(5), who(5), "rename")
+	s.Add(onto)
+	back, err := s.PlanRevert(gitmodel.RevertSpec{Commit: main.SHA, Onto: onto.SHA, Message: "r", Author: who(6), Committer: who(6)})
+	if err != nil || !maps.Equal(back.Files, map[string]string{"b": old}) {
+		t.Errorf("revert: %v, %v", back, err)
 	}
 }
 
