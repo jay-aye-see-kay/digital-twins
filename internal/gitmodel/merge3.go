@@ -51,34 +51,57 @@ func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content:
 //   - a file left where the merged tree has a directory conflicts
 //     (fileInTheWay).
 //
-// Not done: git's rename detection in a merge, so a file renamed on one side
-// and changed on the other conflicts as a delete and a change (declared,
-// docs/git.md "Decisions"). believed: two submodules that differ always
-// conflict (git takes the one that contains the other). Where a path conflicts the result keeps
-// ours, or the changed side of one deleted on the other, as git leaves it.
+// Each side's renames are followed first (mergeRenames), which only a
+// path of the base that a side doesn't have can start.
+//
+// believed: two submodules that differ always conflict (git takes the one
+// that contains the other). Where a path conflicts the result keeps ours, or
+// the changed side of one deleted on the other, as git leaves it.
 func mergeSides(base, ours, theirs treeSide) (map[string]string, map[string]Mode, []string) {
-	out, modes := map[string]string{}, map[string]Mode{}
-	var conflicts []string
-	paths := map[string]bool{}
-	for _, m := range []map[string]string{base.files, ours.files, theirs.files} {
-		for p := range m {
-			paths[p] = true
+	for p := range base.files {
+		_, inOurs := ours.files[p]
+		_, inTheirs := theirs.files[p]
+		if !inOurs || !inTheirs {
+			return mergeRenames(base, ours, theirs)
 		}
 	}
-	for _, p := range slices.Sorted(maps.Keys(paths)) {
-		e, ok := mergeEntry(base.entry(p), ours.entry(p), theirs.entry(p))
-		if !ok {
-			conflicts = append(conflicts, p)
-		}
-		if e.mode == "" {
-			continue
-		}
-		out[p] = e.content
-		if e.mode != ModeFile {
-			modes[p] = e.mode
+	out := newMergedTree()
+	for _, side := range []treeSide{ours, theirs} { // which hold every path of the base
+		for p := range side.files {
+			if _, done := out.files[p]; done {
+				continue
+			}
+			e, ok := mergeEntry(base.entry(p), ours.entry(p), theirs.entry(p))
+			out.put(p, e)
+			if !ok {
+				out.conflicts = append(out.conflicts, p)
+			}
 		}
 	}
-	return out, modes, fileInTheWay(out, conflicts)
+	return out.files, out.modes, fileInTheWay(out.files, out.conflicts)
+}
+
+// mergedTree is what a merge makes: the files, the modes of those that
+// aren't regular ones, and the paths that conflict.
+type mergedTree struct {
+	files     map[string]string
+	modes     map[string]Mode
+	conflicts []string
+}
+
+func newMergedTree() *mergedTree {
+	return &mergedTree{files: map[string]string{}, modes: map[string]Mode{}}
+}
+
+// put adds a path, unless the entry is none.
+func (m *mergedTree) put(p string, e entry) {
+	if e.mode == "" {
+		return
+	}
+	m.files[p] = e.content
+	if e.mode != ModeFile {
+		m.modes[p] = e.mode
+	}
 }
 
 // mergeEntry merges one path of a three-way merge: what the merged tree
@@ -134,17 +157,7 @@ func mergeEntry(b, o, t entry) (entry, bool) {
 // moves the file aside and reports it; without this the tree would hold
 // both, which no tree can).
 func fileInTheWay(files map[string]string, conflicts []string) []string {
-	dirs := map[string]bool{}
-	for p := range files {
-		for i := strings.IndexByte(p, '/'); i >= 0; {
-			dirs[p[:i]] = true
-			next := strings.IndexByte(p[i+1:], '/')
-			if next < 0 {
-				break
-			}
-			i += 1 + next
-		}
-	}
+	dirs := directories(files)
 	for p := range files {
 		if dirs[p] && !slices.Contains(conflicts, p) {
 			conflicts = append(conflicts, p)
@@ -152,6 +165,17 @@ func fileInTheWay(files map[string]string, conflicts []string) []string {
 	}
 	slices.Sort(conflicts)
 	return conflicts
+}
+
+// directories are the directories of a tree.
+func directories(files map[string]string) map[string]bool {
+	dirs := map[string]bool{}
+	for p := range files {
+		for d := dirname(p); d != "" && !dirs[d]; d = dirname(d) {
+			dirs[d] = true
+		}
+	}
+	return dirs
 }
 
 // side is one side's change to the base, from xdiff: base lines [i1, i1+chg1)
