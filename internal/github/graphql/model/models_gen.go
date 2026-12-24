@@ -20771,6 +20771,8 @@ type PullRequestParameters struct {
 	// A collection of reviewers and associated file patterns. Each reviewer has a
 	// list of file patterns which determine the files that reviewer is required to review.
 	RequiredReviewers []*RequiredReviewerConfiguration `json:"requiredReviewers,omitempty"`
+	// requireExtraApprovalForUnattributedChanges, nil where it was left out.
+	ExtraApproval *bool `json:"-"`
 }
 
 func (PullRequestParameters) IsRuleParameters() {}
@@ -27145,6 +27147,8 @@ type RequiredStatusChecksParameters struct {
 	// latest code. This setting will not take effect unless at least one status
 	// check is enabled.
 	StrictRequiredStatusChecksPolicy bool `json:"strictRequiredStatusChecksPolicy"`
+	// doNotEnforceOnCreate, nil where it was left out.
+	NotOnCreate *bool `json:"-"`
 }
 
 func (RequiredStatusChecksParameters) IsRuleParameters() {}

@@ -55,9 +55,10 @@ const (
 	// biggest entity, a repository's pull requests, with a commit's pull
 	// requests (card 130) and statuses (card 139).
 	shardPulls shard = "pulls"
-	// shardChecks: not yet measured. Check runs, suites and rollups, and the
-	// required statuses: the entities that need the check fixture, which no
-	// other shard's worlds have (check_run_fixture.go).
+	// shardChecks: not yet measured. Check runs, suites and rollups, the
+	// required statuses, and rulesets (card 231): the entities that need a
+	// fixture, which no other shard's worlds have (check_run_fixture.go,
+	// tellRulesets).
 	shardChecks shard = "checks"
 	// shardPull: 6.5 s full, 3.0 s -short. They read GET /pulls/{n}.
 	shardPull shard = "pull"

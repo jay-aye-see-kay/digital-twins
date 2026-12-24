@@ -35,6 +35,12 @@ func (r *Resolver) checkNode(ctx context.Context, id string) (found model.Node, 
 		found, err = r.ruleNode(ctx, id)
 	case ids.PushAllowance, ids.BypassForcePushAllowance, ids.BypassPullRequestAllowance, ids.ReviewDismissalAllowance: // card 176
 		found, err = r.allowanceNode(ctx, id)
+	case ids.Ruleset: // card 231
+		found, err = r.rulesetNode(ctx, id)
+	case ids.RepositoryRule:
+		found, err = r.rulesetRuleNode(ctx, id)
+	case ids.RulesetBypassActor:
+		found, err = r.rulesetBypassNode(ctx, id)
 	default:
 		return nil, false, nil
 	}

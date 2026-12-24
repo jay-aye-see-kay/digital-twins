@@ -36,9 +36,13 @@ type cast struct {
 	// checkSuites are "owner/name@ref#id", from fixture writes and Actions
 	// suite events, even when the viewer cannot read the ref's runs.
 	checkSuites []string
+	// rulesets are "owner/name#id", each ruleset made (card 231), a deleted one
+	// too, which reads as missing, with one missing number.
+	rulesets []string
 }
 
-// missingCheckID is outside the IDs assigned by the agreement fixtures.
+// missingCheckID is outside the IDs assigned by the agreement fixtures, a
+// ruleset's too.
 const (
 	missingCheckID        = "999999999"
 	missingCheckRun       = world.RepoAPI + "#" + missingCheckID
@@ -53,7 +57,8 @@ func readCast(e *env) cast {
 	e.t.Helper()
 	c := cast{users: []string{missingUser}, orgs: []string{missingOrg}, repos: []string{missingRepo},
 		teams: []string{missingTeam}, pulls: append([]string{}, missingPulls...),
-		checkRuns: []string{missingCheckRun, checkRunInMissingRepo}, checkSuites: e.checks.suiteSubjects()}
+		checkRuns: []string{missingCheckRun, checkRunInMissingRepo}, checkSuites: e.checks.suiteSubjects(),
+		rulesets: []string{world.RepoAPI + "#" + missingCheckID}}
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
 	for line := range strings.SplitSeq(e.control("GET", "/_twin/events", "").raw, "\n") {
@@ -104,6 +109,8 @@ func readCast(e *env) cast {
 				// A suite belongs to the triggering commit, even if its branch moves.
 				c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.HeadSHA, ids.Child(ev.Seq, 1)))
 			}
+		case "repository_ruleset_created":
+			c.rulesets = append(c.rulesets, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
 		case "issue_transferred":
 			numbers[ev.Payload.To]++
 			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.To, numbers[ev.Payload.To]))

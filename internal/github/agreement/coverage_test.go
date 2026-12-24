@@ -51,11 +51,12 @@ var gqlChecked = []string{
 	"CheckAnnotation", "CheckAnnotationConnection", "CheckAnnotationEdge", "CheckAnnotationSpan", "CheckAnnotationPosition",
 	"CheckStep", "CheckStepConnection", "CheckStepEdge",
 	"Status", "StatusContext", "StatusContextStateCount", "StatusCheckRollup", "StatusCheckRollupContextConnection", "StatusCheckRollupContextEdge",
+	"RepositoryRuleset", "RepositoryRule",
 }
 
 func checkedGraphQLField(coord string) bool {
 	typ, _, _ := strings.Cut(coord, ".")
-	return slices.Contains(gqlChecked, typ) || coord == "Commit.checkSuites" || coord == "Commit.statusCheckRollup" || coord == "Ref.branchProtectionRule"
+	return slices.Contains(gqlChecked, typ) || coord == "Commit.checkSuites" || coord == "Commit.statusCheckRollup" || coord == "Ref.branchProtectionRule" || coord == "Ref.rules"
 }
 
 func readList(t *testing.T, path string) []string {

@@ -31,11 +31,7 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/get-users-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-teams-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-apps-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
-	// card 227
-	{"repos/get-repo-rulesets", "GraphQL's Repository.rulesets isn't served yet (card 231, which compares the two); tested by TestRulesetViewers in internal/github/rest"},
-	{"repos/get-repo-ruleset", "GraphQL's Repository.ruleset isn't served yet (card 231, which compares the two); tested by TestRulesetViewers in internal/github/rest"},
 	// card 229
-	{"repos/get-branch-rules", "GraphQL's Ref.rules isn't served yet (card 231, which compares the two); tested by TestBranchRules and TestBranchRulesOfEveryType in internal/github/rest"},
 	{"repos/get-repo-ruleset-history", "GraphQL has no history of a ruleset; tested by TestRulesetHistory in internal/github/rest"},
 	{"repos/get-repo-ruleset-version", "GraphQL has no history of a ruleset; tested by TestRulesetHistory in internal/github/rest"},
 }
@@ -45,4 +41,7 @@ var gitRESTUnmatched = []reasoned{
 var gitGQLUnmatched = []reasoned{
 	// card 113
 	{"Repository.submodules", "GraphQL only: REST has no list of submodules (its contents read shows one gitlink at a time); parsed from the default branch's .gitmodules, checked against git config by TestGitmodulesMatchGit in internal/gitmodel and tested by TestGitExtrasReads in internal/github/graphql"},
+	// card 231
+	{"RepositoryRule.id", "REST's rules have no IDs; tested by TestRefRules in internal/github/graphql"},
+	{"RepositoryRule.parameters", "null for every rule the domain takes yet, where REST leaves them out; each type's are tested by TestRuleParameters in internal/github/graphql"},
 }

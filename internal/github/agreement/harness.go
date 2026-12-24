@@ -100,6 +100,7 @@ func newEnvFor(t, owner *testing.T, webhooks ...webhook.Renderer) *env {
 	if running == shardChecks {
 		en.checks = tellCheckRuns(t, en)
 		tellRequiredStatuses(en)
+		tellRulesets(en)
 	}
 	return en
 }

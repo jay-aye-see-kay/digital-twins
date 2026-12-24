@@ -262,7 +262,7 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 
 ## Reading and writing
 
-Built: all four rows, over REST. GraphQL is the design.
+Built: all four rows over REST, and the first two [over GraphQL](#graphql).
 
 | Operation | Who | Notes |
 | --- | --- | --- |
@@ -311,7 +311,15 @@ Built: all four rows, over REST. GraphQL is the design.
 
 ### GraphQL
 
-**GraphQL** will serve the same rulesets: `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and the three mutations. `bypassActors` is null for whoever can't write (I, R14). There is no `currentUserCanBypass`. The schema has two spellings to translate: the mode and rule type enums, and `actorId` as a node ID. `createRepositoryRuleset` with an organisation or enterprise as `sourceId` is refused by name.
+Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and `node(id:)` for a ruleset, a rule and a bypass actor (`resolver_ruleset*.go`), to the viewers REST serves. All believed; each line here is inferred unless it says otherwise. The three mutations will come with a card of their own, and `createRepositoryRuleset` with an organisation or enterprise as `sourceId` will be refused by name.
+
+- **Who reads.** As REST: `NOT_FOUND`, then the plan's `FORBIDDEN` in REST's words (R90), then R14. An App without `administration:read` is refused by name (R13), but for `Ref.rules`, which needs what every App has; `RepositoryRule.repositoryRuleset` is refused to it.
+- **`bypassActors`** is null for whoever can't write the ruleset (R14), and one asked for as a node is not found. `actor` is the team, the App or the user, and null for a role or the owners, which have fields of their own. A team the viewer can't see is refused by name.
+- **There is no `currentUserCanBypass`.**
+- **No ruleset by that ID** is null (R91). `includeParents` changes nothing. `targets` filters, before R14 is asked; an empty list is refused by name.
+- **`rules(type:)`** filters. `parameters` is null for a type without any, and for an `update` written without its one. `dismissalRestriction` is null where nobody is named, and `allowedActors` are node IDs, users then teams; an App there is refused by name (R42). `requiredReviewers` isn't served.
+- **`Ref.rules`** is `GET …/rules/branches/{branch}` in another order: the schema's default is the latest updated first (D schema), which goes by the ruleset's times, ties and one ruleset's rules in REST's order. `TYPE` is refused by name (R93). A tag has none, since no ruleset can be about one yet.
+- **Node IDs.** A rule's (`RRU_`) and a bypass actor's (`RRBA_`) are over the ruleset's and the rule's type, or who is let past, so an edit that keeps them keeps the ID (R92).
 
 **Fields that say what protection does**, on a branch that a ruleset matches:
 
@@ -391,6 +399,11 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R70 | In the webhook's `changes`, is a list with nothing in it (`rules.added`, `conditions.deleted`) empty, or left out? And what is a condition's `target` there, whose old value the schema has room for? | left out, both |
 | R71 | What string `changes.rules.updated[].changes.configuration.from` is: the schema gives its type alone, and a rule's parameters are an object | left out, and `changes` with it |
 | R72 | Does the webhook tell an App that can't write the ruleset who gets past it, which REST doesn't? And of a disabled one, as R14? | yes to both |
+| R90 | What GraphQL answers for the rulesets of a private repository whose plan has none | `FORBIDDEN`, in REST's words |
+| R91 | `Repository.ruleset` for an ID that isn't there: null alone, or with a `NOT_FOUND`? | null alone |
+| R92 | The node IDs of a rule and a bypass actor: their prefixes and parts, and whether an edit keeps them | the twin's own |
+| R93 | `Ref.rules`: whether `CREATED_AT` and `UPDATED_AT` are a rule's own times, and whether `TYPE` goes by name or by the enum's order | the ruleset's; refused by name |
+| R94 | How `repositoryRoleName` is spelled: `admin`, `maintain` and `write`, or as the website has them | in lower case |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

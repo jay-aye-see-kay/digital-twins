@@ -119,6 +119,10 @@ func typePermissions(typeName string) auth.Permissions {
 		strings.HasPrefix(typeName, "PushAllowance"), strings.HasPrefix(typeName, "BypassForcePushAllowance"),
 		strings.HasPrefix(typeName, "BypassPullRequestAllowance"), strings.HasPrefix(typeName, "ReviewDismissalAllowance"):
 		return needAdministration
+	// Card 231: a ruleset's rule about pull requests is no pull request. What
+	// rulesets need is asked where they are read (readsRulesets, R13).
+	case typeName == "PullRequestParameters":
+		return nil
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers
 	case strings.HasPrefix(typeName, "PullRequest"):

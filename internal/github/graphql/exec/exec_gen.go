@@ -51,6 +51,7 @@ type ResolverRoot interface {
 	Organization() OrganizationResolver
 	OrganizationInvitation() OrganizationInvitationResolver
 	PullRequest() PullRequestResolver
+	PullRequestParameters() PullRequestParametersResolver
 	PullRequestReview() PullRequestReviewResolver
 	PullRequestReviewComment() PullRequestReviewCommentResolver
 	PullRequestReviewThread() PullRequestReviewThreadResolver
@@ -61,9 +62,13 @@ type ResolverRoot interface {
 	RefUpdateRule() RefUpdateRuleResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
+	RepositoryRule() RepositoryRuleResolver
+	RepositoryRuleset() RepositoryRulesetResolver
+	RepositoryRulesetBypassActor() RepositoryRulesetBypassActorResolver
 	RequestReviewsByLoginPayload() RequestReviewsByLoginPayloadResolver
 	RequestReviewsPayload() RequestReviewsPayloadResolver
 	RequiredStatusCheckDescription() RequiredStatusCheckDescriptionResolver
+	RequiredStatusChecksParameters() RequiredStatusChecksParametersResolver
 	RerequestReviewsPayload() RerequestReviewsPayloadResolver
 	ReviewDismissalAllowance() ReviewDismissalAllowanceResolver
 	ReviewDismissedEvent() ReviewDismissedEventResolver
@@ -10528,6 +10533,9 @@ type PullRequestResolver interface {
 	ViewerMergeHeadlineText(ctx context.Context, obj *model.PullRequest, mergeType *model.PullRequestMergeMethod) (string, error)
 	ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error)
 }
+type PullRequestParametersResolver interface {
+	RequireExtraApprovalForUnattributedChanges(ctx context.Context, obj *model.PullRequestParameters) (bool, error)
+}
 type PullRequestReviewResolver interface {
 	BodyHTML(ctx context.Context, obj *model.PullRequestReview) (string, error)
 	BodyText(ctx context.Context, obj *model.PullRequestReview) (string, error)
@@ -10629,7 +10637,7 @@ type RefResolver interface {
 
 	RefUpdateRule(ctx context.Context, obj *model.Ref) (*model.RefUpdateRule, error)
 	Repository(ctx context.Context, obj *model.Ref) (*model.Repository, error)
-
+	Rules(ctx context.Context, obj *model.Ref, after *string, before *string, first *int, last *int, orderBy *model.RepositoryRuleOrder) (*model.RepositoryRuleConnection, error)
 	Target(ctx context.Context, obj *model.Ref) (model.GitObject, error)
 }
 type RefUpdateRuleResolver interface {
@@ -10689,6 +10697,8 @@ type RepositoryResolver interface {
 
 	RepositoryTopics(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.RepositoryTopicConnection, error)
 
+	Ruleset(ctx context.Context, obj *model.Repository, databaseID int, includeParents *bool) (*model.RepositoryRuleset, error)
+	Rulesets(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, includeParents *bool, last *int, targets []model.RepositoryRulesetTarget) (*model.RepositoryRulesetConnection, error)
 	SecurityPolicyURL(ctx context.Context, obj *model.Repository) (*string, error)
 	ShortDescriptionHTML(ctx context.Context, obj *model.Repository, limit *int) (string, error)
 
@@ -10713,6 +10723,19 @@ type RepositoryResolver interface {
 type RepositoryInvitationResolver interface {
 	Inviter(ctx context.Context, obj *model.RepositoryInvitation) (*model.User, error)
 }
+type RepositoryRuleResolver interface {
+	Parameters(ctx context.Context, obj *model.RepositoryRule) (model.RuleParameters, error)
+	RepositoryRuleset(ctx context.Context, obj *model.RepositoryRule) (*model.RepositoryRuleset, error)
+}
+type RepositoryRulesetResolver interface {
+	BypassActors(ctx context.Context, obj *model.RepositoryRuleset, after *string, before *string, first *int, last *int) (*model.RepositoryRulesetBypassActorConnection, error)
+
+	Rules(ctx context.Context, obj *model.RepositoryRuleset, after *string, before *string, first *int, last *int, typeArg *model.RepositoryRuleType) (*model.RepositoryRuleConnection, error)
+	Source(ctx context.Context, obj *model.RepositoryRuleset) (model.RuleSource, error)
+}
+type RepositoryRulesetBypassActorResolver interface {
+	Actor(ctx context.Context, obj *model.RepositoryRulesetBypassActor) (model.BypassActor, error)
+}
 type RequestReviewsByLoginPayloadResolver interface {
 	RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsByLoginPayload) (*model.UserEdge, error)
 }
@@ -10721,6 +10744,9 @@ type RequestReviewsPayloadResolver interface {
 }
 type RequiredStatusCheckDescriptionResolver interface {
 	App(ctx context.Context, obj *model.RequiredStatusCheckDescription) (*model.App, error)
+}
+type RequiredStatusChecksParametersResolver interface {
+	DoNotEnforceOnCreate(ctx context.Context, obj *model.RequiredStatusChecksParameters) (bool, error)
 }
 type RerequestReviewsPayloadResolver interface {
 	RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error)
@@ -292926,7 +292952,7 @@ func (ec *executionContext) _PullRequestParameters_requireExtraApprovalForUnattr
 			return ec.fieldContext_PullRequestParameters_requireExtraApprovalForUnattributedChanges(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RequireExtraApprovalForUnattributedChanges, nil
+			return ec.Resolvers.PullRequestParameters().RequireExtraApprovalForUnattributedChanges(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -292937,7 +292963,7 @@ func (ec *executionContext) _PullRequestParameters_requireExtraApprovalForUnattr
 	)
 }
 func (ec *executionContext) fieldContext_PullRequestParameters_requireExtraApprovalForUnattributedChanges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PullRequestParameters", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("PullRequestParameters", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _PullRequestParameters_requireLastPushApproval(ctx context.Context, field graphql.CollectedField, obj *model.PullRequestParameters) (ret graphql.Marshaler) {
@@ -301103,7 +301129,8 @@ func (ec *executionContext) _Ref_rules(ctx context.Context, field graphql.Collec
 			return ec.fieldContext_Ref_rules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Rules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Ref().Rules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.RepositoryRuleOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRuleConnection) graphql.Marshaler {
@@ -301117,8 +301144,8 @@ func (ec *executionContext) fieldContext_Ref_rules(ctx context.Context, field gr
 	fc = &graphql.FieldContext{
 		Object:     "Ref",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRuleConnection(ctx, field)
 		},
@@ -320295,7 +320322,8 @@ func (ec *executionContext) _Repository_ruleset(ctx context.Context, field graph
 			return ec.fieldContext_Repository_ruleset(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Ruleset, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Ruleset(ctx, obj, fc.Args["databaseId"].(int), fc.Args["includeParents"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRuleset) graphql.Marshaler {
@@ -320309,8 +320337,8 @@ func (ec *executionContext) fieldContext_Repository_ruleset(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRuleset(ctx, field)
 		},
@@ -320338,7 +320366,8 @@ func (ec *executionContext) _Repository_rulesets(ctx context.Context, field grap
 			return ec.fieldContext_Repository_rulesets(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Rulesets, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Rulesets(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["includeParents"].(*bool), fc.Args["last"].(*int), fc.Args["targets"].([]model.RepositoryRulesetTarget))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRulesetConnection) graphql.Marshaler {
@@ -320352,8 +320381,8 @@ func (ec *executionContext) fieldContext_Repository_rulesets(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRulesetConnection(ctx, field)
 		},
@@ -324015,7 +324044,7 @@ func (ec *executionContext) _RepositoryRule_parameters(ctx context.Context, fiel
 			return ec.fieldContext_RepositoryRule_parameters(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Parameters, nil
+			return ec.Resolvers.RepositoryRule().Parameters(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.RuleParameters) graphql.Marshaler {
@@ -324026,7 +324055,7 @@ func (ec *executionContext) _RepositoryRule_parameters(ctx context.Context, fiel
 	)
 }
 func (ec *executionContext) fieldContext_RepositoryRule_parameters(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RepositoryRule", field, false, false, "RuleParameters")
+	return graphql.NewScalarFieldContext("RepositoryRule", field, true, true, "RuleParameters")
 }
 
 func (ec *executionContext) _RepositoryRule_repositoryRuleset(ctx context.Context, field graphql.CollectedField, obj *model.RepositoryRule) (ret graphql.Marshaler) {
@@ -324038,7 +324067,7 @@ func (ec *executionContext) _RepositoryRule_repositoryRuleset(ctx context.Contex
 			return ec.fieldContext_RepositoryRule_repositoryRuleset(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.RepositoryRuleset, nil
+			return ec.Resolvers.RepositoryRule().RepositoryRuleset(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRuleset) graphql.Marshaler {
@@ -324052,8 +324081,8 @@ func (ec *executionContext) fieldContext_RepositoryRule_repositoryRuleset(_ cont
 	fc = &graphql.FieldContext{
 		Object:     "RepositoryRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRuleset(ctx, field)
 		},
@@ -324427,7 +324456,8 @@ func (ec *executionContext) _RepositoryRuleset_bypassActors(ctx context.Context,
 			return ec.fieldContext_RepositoryRuleset_bypassActors(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BypassActors, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.RepositoryRuleset().BypassActors(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRulesetBypassActorConnection) graphql.Marshaler {
@@ -324441,8 +324471,8 @@ func (ec *executionContext) fieldContext_RepositoryRuleset_bypassActors(ctx cont
 	fc = &graphql.FieldContext{
 		Object:     "RepositoryRuleset",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRulesetBypassActorConnection(ctx, field)
 		},
@@ -324617,7 +324647,8 @@ func (ec *executionContext) _RepositoryRuleset_rules(ctx context.Context, field 
 			return ec.fieldContext_RepositoryRuleset_rules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Rules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.RepositoryRuleset().Rules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["type"].(*model.RepositoryRuleType))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.RepositoryRuleConnection) graphql.Marshaler {
@@ -324631,8 +324662,8 @@ func (ec *executionContext) fieldContext_RepositoryRuleset_rules(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "RepositoryRuleset",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RepositoryRuleConnection(ctx, field)
 		},
@@ -324660,7 +324691,7 @@ func (ec *executionContext) _RepositoryRuleset_source(ctx context.Context, field
 			return ec.fieldContext_RepositoryRuleset_source(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Source, nil
+			return ec.Resolvers.RepositoryRuleset().Source(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.RuleSource) graphql.Marshaler {
@@ -324671,7 +324702,7 @@ func (ec *executionContext) _RepositoryRuleset_source(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_RepositoryRuleset_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RepositoryRuleset", field, false, false, "RuleSource")
+	return graphql.NewScalarFieldContext("RepositoryRuleset", field, true, true, "RuleSource")
 }
 
 func (ec *executionContext) _RepositoryRuleset_target(ctx context.Context, field graphql.CollectedField, obj *model.RepositoryRuleset) (ret graphql.Marshaler) {
@@ -324729,7 +324760,7 @@ func (ec *executionContext) _RepositoryRulesetBypassActor_actor(ctx context.Cont
 			return ec.fieldContext_RepositoryRulesetBypassActor_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Actor, nil
+			return ec.Resolvers.RepositoryRulesetBypassActor().Actor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v model.BypassActor) graphql.Marshaler {
@@ -324740,7 +324771,7 @@ func (ec *executionContext) _RepositoryRulesetBypassActor_actor(ctx context.Cont
 	)
 }
 func (ec *executionContext) fieldContext_RepositoryRulesetBypassActor_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RepositoryRulesetBypassActor", field, false, false, "BypassActor")
+	return graphql.NewScalarFieldContext("RepositoryRulesetBypassActor", field, true, true, "BypassActor")
 }
 
 func (ec *executionContext) _RepositoryRulesetBypassActor_bypassMode(ctx context.Context, field graphql.CollectedField, obj *model.RepositoryRulesetBypassActor) (ret graphql.Marshaler) {
@@ -328051,7 +328082,7 @@ func (ec *executionContext) _RequiredStatusChecksParameters_doNotEnforceOnCreate
 			return ec.fieldContext_RequiredStatusChecksParameters_doNotEnforceOnCreate(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.DoNotEnforceOnCreate, nil
+			return ec.Resolvers.RequiredStatusChecksParameters().DoNotEnforceOnCreate(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -328062,7 +328093,7 @@ func (ec *executionContext) _RequiredStatusChecksParameters_doNotEnforceOnCreate
 	)
 }
 func (ec *executionContext) fieldContext_RequiredStatusChecksParameters_doNotEnforceOnCreate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RequiredStatusChecksParameters", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("RequiredStatusChecksParameters", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _RequiredStatusChecksParameters_requiredStatusChecks(ctx context.Context, field graphql.CollectedField, obj *model.RequiredStatusChecksParameters) (ret graphql.Marshaler) {
@@ -447653,47 +447684,48 @@ func (ec *executionContext) _PullRequestParameters(ctx context.Context, sel ast.
 		case "allowedMergeMethods":
 			out.Values[i] = ec._PullRequestParameters_allowedMergeMethods(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dismissStaleReviewsOnPush":
 			out.Values[i] = ec._PullRequestParameters_dismissStaleReviewsOnPush(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "dismissalRestriction":
 			out.Values[i] = ec._PullRequestParameters_dismissalRestriction(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requireCodeOwnerReview":
 			out.Values[i] = ec._PullRequestParameters_requireCodeOwnerReview(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requireExtraApprovalForUnattributedChanges":
-			out.Values[i] = ec._PullRequestParameters_requireExtraApprovalForUnattributedChanges(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequestParameters_requireExtraApprovalForUnattributedChanges(ctx, field, obj)
+				})
 		case "requireLastPushApproval":
 			out.Values[i] = ec._PullRequestParameters_requireLastPushApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredApprovingReviewCount":
 			out.Values[i] = ec._PullRequestParameters_requiredApprovingReviewCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredReviewThreadResolution":
 			out.Values[i] = ec._PullRequestParameters_requiredReviewThreadResolution(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "requiredReviewers":
 			out.Values[i] = ec._PullRequestParameters_requiredReviewers(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -450238,10 +450270,11 @@ func (ec *executionContext) _Ref(ctx context.Context, sel ast.SelectionSet, obj 
 					return ec._Ref_repository(ctx, field, obj)
 				})
 		case "rules":
-			out.Values[i] = ec._Ref_rules(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Ref_rules(ctx, field, obj)
+				})
 		case "target":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -455616,15 +455649,17 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ruleset":
-			out.Values[i] = ec._Repository_ruleset(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_ruleset(ctx, field, obj)
+				})
 		case "rulesets":
-			out.Values[i] = ec._Repository_rulesets(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_rulesets(ctx, field, obj)
+				})
 		case "securityPolicyUrl":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -457084,22 +457119,24 @@ func (ec *executionContext) _RepositoryRule(ctx context.Context, sel ast.Selecti
 		case "id":
 			out.Values[i] = ec._RepositoryRule_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "parameters":
-			out.Values[i] = ec._RepositoryRule_parameters(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRule_parameters(ctx, field, obj)
+				})
 		case "repositoryRuleset":
-			out.Values[i] = ec._RepositoryRule_repositoryRuleset(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRule_repositoryRuleset(ctx, field, obj)
+				})
 		case "type":
 			out.Values[i] = ec._RepositoryRule_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -457269,59 +457306,62 @@ func (ec *executionContext) _RepositoryRuleset(ctx context.Context, sel ast.Sele
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("RepositoryRuleset")
 		case "bypassActors":
-			out.Values[i] = ec._RepositoryRuleset_bypassActors(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRuleset_bypassActors(ctx, field, obj)
+				})
 		case "conditions":
 			out.Values[i] = ec._RepositoryRuleset_conditions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._RepositoryRuleset_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._RepositoryRuleset_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enforcement":
 			out.Values[i] = ec._RepositoryRuleset_enforcement(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._RepositoryRuleset_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._RepositoryRuleset_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "rules":
-			out.Values[i] = ec._RepositoryRuleset_rules(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRuleset_rules(ctx, field, obj)
+				})
 		case "source":
-			out.Values[i] = ec._RepositoryRuleset_source(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRuleset_source(ctx, field, obj)
+				})
 		case "target":
 			out.Values[i] = ec._RepositoryRuleset_target(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._RepositoryRuleset_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -457352,59 +457392,60 @@ func (ec *executionContext) _RepositoryRulesetBypassActor(ctx context.Context, s
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("RepositoryRulesetBypassActor")
 		case "actor":
-			out.Values[i] = ec._RepositoryRulesetBypassActor_actor(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RepositoryRulesetBypassActor_actor(ctx, field, obj)
+				})
 		case "bypassMode":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_bypassMode(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deployKey":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_deployKey(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enterpriseOwner":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_enterpriseOwner(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enterpriseRole":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_enterpriseRole(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enterpriseRoleDatabaseId":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_enterpriseRoleDatabaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "organizationAdmin":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_organizationAdmin(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repositoryRoleDatabaseId":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_repositoryRoleDatabaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repositoryRoleName":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_repositoryRoleName(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repositoryRuleset":
 			out.Values[i] = ec._RepositoryRulesetBypassActor_repositoryRuleset(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -458611,19 +458652,20 @@ func (ec *executionContext) _RequiredStatusChecksParameters(ctx context.Context,
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("RequiredStatusChecksParameters")
 		case "doNotEnforceOnCreate":
-			out.Values[i] = ec._RequiredStatusChecksParameters_doNotEnforceOnCreate(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RequiredStatusChecksParameters_doNotEnforceOnCreate(ctx, field, obj)
+				})
 		case "requiredStatusChecks":
 			out.Values[i] = ec._RequiredStatusChecksParameters_requiredStatusChecks(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "strictRequiredStatusChecksPolicy":
 			out.Values[i] = ec._RequiredStatusChecksParameters_strictRequiredStatusChecksPolicy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
