@@ -82,6 +82,7 @@ func randomMoveCase(r *rng.Source) mergeCase {
 
 // fixedRenameCases are fixedMergeCases that renames decide.
 func fixedRenameCases() []fixedMergeCase {
+	long := strings.Repeat("long ", 24) + "8\n"
 	return []fixedMergeCase{
 		{name: "a file renamed on one side and changed on the other", c: mergeCase{Ours: 2, Theirs: 1, Commits: []histCommit{
 			{At: 0, Files: map[string]string{"n/x": "moved\n"}},
@@ -124,6 +125,11 @@ func fixedRenameCases() []fixedMergeCase {
 			{At: 0, Files: map[string]string{"d": "one\n"}},
 			{Parents: []int{0}, At: 1, Files: map[string]string{"e": "}\none\n"}},
 			{Parents: []int{0}, At: 2, Files: map[string]string{"d": "", "e": "}\none\n"}},
+		}}},
+		{name: "a file renamed and changed on one side, changed on the other, which added an empty file at its new name", class: classMarkers, c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
+			{At: 0, Files: map[string]string{"x": "}\n" + long + "}\n"}},
+			{Parents: []int{0}, At: 1, Files: map[string]string{"d/s/x": "", "x": "}\n}\n}\n"}},
+			{Parents: []int{0}, At: 2, Files: map[string]string{"d/s/x": long}},
 		}}},
 	}
 }
