@@ -30,10 +30,10 @@ No class had to be declared.
 
 **The oracle.** `histogram` is no longer declared, and its fixed case agrees with git. `TWIN_MERGE_ORACLE_SEED` sets another seed. `TWIN_MERGE_ORACLE=8000`, only declared classes:
 
-| Class | Seed 20261224 (67,750 merges) | Seed 71 (67,680) |
-| --- | --- | --- |
-| `criss-cross` | 1044 | 1053 |
-| `markers in a clean merge` | 3 | 3 |
+| Class                      | Seed 20261224 (67,750 merges) | Seed 71 (67,680) |
+| -------------------------- | ----------------------------- | ---------------- |
+| `criss-cross`              | 1044                          | 1053             |
+| `markers in a clean merge` | 3                             | 3                |
 
 **Two more differences**, found by the second seed and not about the diff, both older than this card. Each is kept as a fixed case:
 
