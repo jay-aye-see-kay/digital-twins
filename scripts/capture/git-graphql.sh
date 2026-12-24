@@ -134,7 +134,7 @@ COMMIT="... on Commit { messageHeadline messageBody messageBodyHTML messageHeadl
   parents(first: 5) { totalCount nodes { oid } pageInfo { hasNextPage endCursor } }
   tree { oid entries { name } } url resourcePath treeUrl treeResourcePath tarballUrl zipballUrl
   onBehalfOf { login } viewerCanSubscribe viewerSubscription
-  signature { __typename isValid state wasSignedByGitHub email keyId payload signature verifiedAt signer { login } }
+  signature { __typename isValid state wasSignedByGitHub email payload signature verifiedAt signer { login } ... on GpgSignature { keyId } ... on SshSignature { keyFingerprint } }
   submodules(first: 5) { totalCount nodes { name path gitUrl branch subprojectCommitOid } }
   history(first: 3) { totalCount nodes { oid messageHeadline } pageInfo { hasNextPage endCursor } } }"
 TREE="... on Tree { entries { name nameRaw path pathRaw type mode oid size isGenerated lineCount extension language { name } submodule { name } object { __typename oid } } }"
@@ -165,8 +165,9 @@ for e in "main" "work" "merged:src/main.go" "main:README.md" "merged:data" "v1" 
 done
 gq anon ok "query Expr(\$o: String!, \$n: String!, \$e: String!) { repository(owner: \$o, name: \$n) { object(expression: \$e) { $OBJQ } } }" "$(j --arg o "$O" --arg n "$NAME" '{o:$o, n:$n, e:"main"}')"
 gq charlie ok "query Expr(\$o: String!, \$n: String!, \$e: String!) { repository(owner: \$o, name: \$n) { object(expression: \$e) { $OBJQ } } }" "$(j --arg o "$O" --arg n "$NAME" '{o:$o, n:$n, e:"merged:src/main.go"}')"
+# charlie can't see the private repository: NOT_FOUND
 for p in admin bravo charlie; do
-  gq $p ok 'query Priv($o: String!, $n: String!, $oid: GitObjectID!) { repository(owner: $o, name: $n) { object(oid: $oid) { __typename oid } object(expression: "main") { __typename oid } } }' "$(j --arg o "$O" --arg n "private-sandbox" --arg oid "$PBASE" '{o:$o, n:$n, oid:$oid}')"
+  gq $p "$([ $p = charlie ] && echo err || echo ok)" 'query Priv($o: String!, $n: String!, $oid: GitObjectID!) { repository(owner: $o, name: $n) { byOid: object(oid: $oid) { __typename oid } byExpression: object(expression: "main") { __typename oid } } }' "$(j --arg o "$O" --arg n "private-sandbox" --arg oid "$PBASE" '{o:$o, n:$n, oid:$oid}')"
 done
 
 note "reads: refs, as each viewer"
@@ -227,7 +228,8 @@ gm admin err updateRef "ref { name }" "$(j --arg s "$C1" '{refId:"REF_nope", oid
 gm charlie err updateRef "ref { name }" "$(j --arg r "$GQL_REF" --arg s "$C1" '{refId:$r, oid:$s, force:true}')"
 gm admin ok updateRefs "clientMutationId" "$(j --arg r "$RID" --arg a "$C2" --arg b "$C1" '{repositoryId:$r, refUpdates:[{name:"refs/heads/gql-branch", beforeOid:$a, afterOid:$b, force:true}]}')"
 gm admin err updateRefs "clientMutationId" "$(j --arg r "$RID" --arg a "$C3" --arg b "$C1" '{repositoryId:$r, refUpdates:[{name:"refs/heads/gql-branch", beforeOid:$a, afterOid:$b, force:true}]}')"
-gm admin err updateRefs "clientMutationId" "$(j --arg r "$RID" --arg b "$C1" '{repositoryId:$r, refUpdates:[{name:"refs/heads/no-such", afterOid:$b}]}')"
+# a name of its own: if this makes the branch, the later steps' "no-such" is still no branch
+gm admin err updateRefs "clientMutationId" "$(j --arg r "$RID" --arg b "$C1" '{repositoryId:$r, refUpdates:[{name:"refs/heads/not-yet", afterOid:$b}]}')"
 gm charlie err updateRefs "clientMutationId" "$(j --arg r "$RID" --arg b "$C1" '{repositoryId:$r, refUpdates:[{name:"refs/heads/gql-branch", afterOid:$b, force:true}]}')"
 
 note "mutations: createCommitOnBranch (signed by GitHub), mergeBranch"
