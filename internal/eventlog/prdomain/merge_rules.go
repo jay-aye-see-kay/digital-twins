@@ -18,9 +18,9 @@ import (
 // is only ever one of mergeRules' violations.
 var errMergeUpdate = errors.New("the base branch takes no updates")
 
-// errMergeQueue is a merge by hand into a branch that has a merge queue. It too is
-// only ever one of mergeRules' violations.
-var errMergeQueue = errors.New("the base branch has a merge queue")
+// ErrMergeQueue is a merge by hand into a branch that has a merge queue. Where a
+// ruleset is among what holds it, it is one of mergeRules' violations.
+var ErrMergeQueue = errors.New("the base branch has a merge queue")
 
 // mergeGate is one block of a layer, asked about a merge: refusal is why it holds
 // the merge, whoever makes it, nil where it doesn't.
@@ -50,10 +50,10 @@ func (d *Domain) mergeGates(ev eventlog.Event, a access, pr *pull, l Layer, p PR
 // queueRefusal refuses any merge by hand into a branch the layer gives a merge queue
 // (docs/merge-queue.md#what-the-rule-holds).
 func queueRefusal(pr *pull, l Layer) error {
-	if l.Ruleset == nil || l.Ruleset.MergeQueue == nil {
+	if l.Rule.MergeQueue == nil {
 		return nil
 	}
-	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, errMergeQueue, pr.number, pr.base)
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeQueue, pr.number, pr.base)
 }
 
 // updateRefusal refuses any merge into a branch the layer lets nobody update.
@@ -94,7 +94,8 @@ func (d *Domain) heldBy(ev eventlog.Event, a access, pr *pull, l Layer, p PRMerg
 }
 
 // mergeRules refuses a merge the base branch's layers hold. Protection alone names
-// the first block in its order. Where a ruleset is among what holds it, the refusal
+// the first block in its order, which is that it is queued already where it is and the
+// queue holds the merger. Where a ruleset is among what holds it, the refusal
 // is ErrBranchProtected with every violation in the layers' order, protection's
 // first (R10), as any other update's is (RulesetWords); and by name where one of
 // them isn't known.
@@ -111,16 +112,23 @@ func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Laye
 		if len(held) == 0 {
 			return nil
 		}
-		return held[0].gates[0].refusal
+		if first := held[0].gates[0]; pr.queued == nil || !errors.Is(first.refusal, ErrMergeQueue) {
+			return first.refusal
+		}
+		return inMergeQueue(pr)
 	}
 	out, err := mergeViolations(held, p.Method, func() (string, error) { return d.mergeChecksWords(ev, a, pr, layers) })
 	if err != nil {
 		return err
 	}
 	if pr.queued != nil && slices.ContainsFunc(out, func(v Violation) bool { return v.Block == BlockMergeQueue }) {
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrInMergeQueue, pr.number)
+		return inMergeQueue(pr)
 	}
 	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: out})
+}
+
+func inMergeQueue(pr *pull) error {
+	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrInMergeQueue, pr.number)
 }
 
 // mergeChecksWords is what a ruleset's refusal of a merge says of the checks the

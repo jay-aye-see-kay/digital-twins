@@ -253,6 +253,9 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 		return s.command(x, v, prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: p.branch, Rule: rule}, x.ruleRefusals())
 	}
 	edit, err := rulewrite.Edit(repo, p.rule, p.rule.Pattern, rule)
+	if errors.Is(err, prdomain.ErrProtectionUnmodelled) {
+		return x.unmodelledProtection(err)
+	}
 	if err != nil || edit == nil {
 		return err //nolint:wrapcheck // a twin fault, or nil
 	}

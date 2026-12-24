@@ -95,7 +95,7 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 		if err := scanErr(rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, &created, &updated,
 			&b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.CodeOwners, &b.LastPush, &b.RestrictDismissals,
 			&b.Checks, &b.Strict, &b.EnforceAdmins, &b.Conversations, &b.Signatures, &b.LinearHistory, &b.Lock, &b.ForkSyncing,
-			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions)); err != nil {
+			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions, &b.MergeQueue)); err != nil {
 			return b, err
 		}
 		var err error
@@ -108,7 +108,7 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 		return b, nil
 	}, `SELECT id, repo_id, pattern, creator_id, created_at, updated_at, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals,
 			checks, strict, enforce_admins, conversations, signatures, linear_history, lock, fork_syncing,
-			restrict_pushes, block_creations, force_pushes, deletions
+			restrict_pushes, block_creations, force_pushes, deletions, queue_method IS NOT NULL
 		FROM branch_rules WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err

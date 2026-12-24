@@ -89,6 +89,7 @@ What Ruby 2.6 answers, for the matcher's test table:
 | **Force pushes allowed** to everyone who can push | `allow_force_pushes` | `allowsForcePushes` |
 | … or only to some | none: GraphQL only | `bypassForcePushAllowances`; `bypassForcePushActorIds` |
 | **Deletion allowed** | `allow_deletions` | `allowsDeletions` |
+| **Merge queue required** | none: the [web page only](merge-queue.md#turning-it-on) | none |
 | Deployments required | none: GraphQL only | `requiresDeployments`: always false here, and refused when set (no milestone models deployments) |
 
 Limits: an App must be installed on the repository with `contents:write` to be allowed to push (D spec); users, teams and Apps in `restrictions` total 100 at most (D spec); the actor lists need an organisation's repository (D _about_, spec); `block_creations` acts only with push restrictions, and without them is accepted and reads back false, over both APIs, so it goes when they are turned off (T _BloodHound_, for GraphQL); linear history needs a repository that allows squash or rebase merges (D _about_; how the refusal reads is B3).
@@ -126,7 +127,8 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
   "block_creations": false,
   "force_pushes": false,
   "force_pushers": null,
-  "deletions": false
+  "deletions": false,
+  "merge_queue": null
 }
 ```
 
@@ -233,6 +235,7 @@ Every way of moving a protected branch other than a merge of a pull request is a
 | --- | --- | --- |
 | Locked | an update or a deletion (even with deletions allowed, D _about_) | `Cannot change this locked branch` (T) |
 | Restricted | an update, or a creation under `block_creations`, by someone not listed; not a deletion the rule allows (D _about_: a restriction is on pushes) | `You're not authorized to push to this branch.` (T) |
+| Merge queue | an update; a creation is refused by name ([Q110](merge-queue.md#open-questions)) | `Changes must be made through the merge queue` ([I](merge-queue.md#what-the-rule-holds)), before the others |
 | Pull request required | an update, whatever the number of approvals | `Changes must be made through a pull request.` (C `git-rest` 255) |
 | Required checks | without a pull request required: an update to a commit whose required checks haven't passed | as for a merge. The docs show a failed one as `Required status check "ci-build" is failing` on a push (D _troubleshooting_) where the merge says `has failed.` (B7) |
 | Merge commit | linear history, and the update brings one in | `This branch must not contain merge commits.` (W) |
@@ -246,7 +249,7 @@ Every way of moving a protected branch other than a merge of a pull request is a
 - **What comes first** (I): what is wrong with the request (a file's `sha`, a branch that isn't there, a move that isn't a fast-forward without `force`, a conflict) is answered before the rule is asked, since GitHub asks it when the ref moves. A deletion is the other way round: a branch that can't be deleted says so before what deleting it would do to a pull request. Deleting the default branch stays refused by name, protected or not ([refs](domain-git.md#refs)).
 - **The commits it brings** are those the new tip has and the old one hasn't. `POST /merges` and the two update-branches make a merge commit, which GitHub signs, so a linear history always refuses them and required signatures ask about the commits merged in.
 - **A commit the twin can't verify**, where signatures are required, makes the whole answer a refusal by name, but for someone past the signatures.
-- **Creating** a branch a pattern matches is checked only against `block_creations` with push restrictions (T _BloodHound_, five cases; D _rules_ for signatures). Everything else starts once it exists. It is asked of every way to make one: a ref, a first push, a revert's branch, and a rename's new name (I), each by the wildcard or the rule that name gets.
+- **Creating** a branch a pattern matches is checked only against `block_creations` with push restrictions (T _BloodHound_, five cases; D _rules_ for signatures), but for a [merge queue](merge-queue.md#open-questions), whose answer isn't known (Q110). Everything else starts once it exists. It is asked of every way to make one: a ref, a first push, a revert's branch, and a rename's new name (I), each by the wildcard or the rule that name gets.
 - **A push that lands an approved pull request.** Pushing a pull request's head, or its merge, to the base is accepted when the pull request meets the rule, and marks it merged (D _troubleshooting_, _merges_). An update under "pull request required" whose new commits hold an open pull request's head into this branch is refused by name (B14), not told to open one, unless the person needs none.
 
 The doors:
@@ -353,6 +356,8 @@ Refused by name (`ErrOwnersUnmodelled`, a 501 over REST and `NOT_IMPLEMENTED` ov
 
 They are asked in this order (I): the token (401), the repository, who, archived, the plan, the branch, the rule, the part; then the body. A malformed body is answered before any of them.
 
+**A rule with a [merge queue](merge-queue.md#turning-it-on)** reads as if it had none, over both APIs, and can be deleted. Every other write of it is refused by name, as neither API can name that setting (Q4 there).
+
 **REST is per branch.** Its 33 operations are the whole rule (`GET`, `PUT`, `DELETE`) and each part of it.
 
 - **`PUT`** replaces the rule: four keys are required, each null to turn it off (`required_status_checks`, `enforce_admins`, `required_pull_request_reviews`, `restrictions`), and a switch left out takes its documented default, false. It says nothing of what it can't express, so `required_signatures` and the force push list stay as they were (I, B21). An actor list left out of a `PUT` over a rule that has one is refused by name (B21); an empty object turns it off (D spec). `required_pull_request_reviews: {}` requires one approval (I, from "require at least one"). A `PUT` or `PATCH` that leaves the rule as it is records nothing (I). The answer (C `merge-gate` 002): `url`, `required_pull_request_reviews`, `required_signatures`, `enforce_admins`, `required_linear_history`, `allow_force_pushes`, `allow_deletions`, `block_creations`, `required_conversation_resolution`, `lock_branch`, `allow_fork_syncing`, each switch as `{enabled}`, the null parts absent. `required_status_checks` (`url`, `strict`, `contexts`, `contexts_url`, `checks`) comes after `url`, as in the spec's example (D); its `enforcement_level`, in `GET`'s schema alone, is left out. `X-Accepted-OAuth-Scopes: ""` (C for the writes but `DELETE` of the review part, I for the rest).
@@ -439,11 +444,11 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Not modelled
 
-[Rulesets](rulesets.md), which apply beside the rule, the strictest winning, are a model of their own. The [merge queue](merge-queue.md), which waits on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does: a ruleset's is built, protection's own isn't. Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). `allow_fork_syncing` is stored and has no effect until [merge-upstream](../tasks/backlog/merge-upstream.md) is served. The past-week rule on which contexts the settings page offers isn't an API rule.
+[Rulesets](rulesets.md), which apply beside the rule, the strictest winning, are a model of their own. The [merge queue](merge-queue.md), which waits on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does, is a model of its own too, for a ruleset's and for [protection's own](merge-queue.md#turning-it-on). Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). `allow_fork_syncing` is stored and has no effect until [merge-upstream](../tasks/backlog/merge-upstream.md) is served. The past-week rule on which contexts the settings page offers isn't an API rule.
 
 ## Build state
 
-What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and a branch's own from REST, whole and by its parts; pull request reviews (`approvals`, `dismiss_stale`, `code_owners`, `last_push`, and who may dismiss one, `dismissers`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and the force push list (`force_pushers`), which REST can't write; push restrictions and blocked creations (`pushers`, `block_creations`), at the merge, an update and a creation; the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and GraphQL, to read and to write ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)). That is every setting of [the rule](#the-rule): none is refused whole any more.
+What runs today: rules by pattern, from GraphQL, a seed or `/_twin/events`, and a branch's own from REST, whole and by its parts; pull request reviews (`approvals`, `dismiss_stale`, `code_owners`, `last_push`, and who may dismiss one, `dismissers`) and status checks (`checks`), with their blocks and the up-to-date one; conversations resolved (`conversations`); admins included and the bypass list ([who gets past](#who-gets-past)); updates and deletions of a protected branch from every source, `git push` included, with force pushes and deletions allowed (`force_pushes`, `deletions`) and the force push list (`force_pushers`), which REST can't write; push restrictions and blocked creations (`pushers`, `block_creations`), at the merge, an update and a creation; the lock (`lock`), a linear history (`linear_history`) and signatures (`signatures`), at the merge and at an update; and GraphQL, to read and to write ([per rule](#reading-and-writing-rules), and [checks](checks.md#required-checks)); and the merge queue (`merge_queue`), from a seed or `/_twin/events` alone. That is every setting of [the rule](#the-rule): none is refused whole any more.
 
 | Card | Builds |
 | --- | --- |

@@ -185,6 +185,7 @@ func TestWholeRuleIsStored(t *testing.T) {
 		Checks:        &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "b"}, {Context: "a"}}},
 		Conversations: true, Signatures: true, LinearHistory: true, EnforceAdmins: true, Lock: true, ForkSyncing: true,
 		Pushers: &prdomain.ActorList{}, BlockCreations: true, ForcePushes: true, Deletions: true,
+		MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Rebase, Grouping: prdomain.HeadGreen, MaxBuild: 1, MinMerge: 2, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 5},
 	}
 	events = append(events, eventlog.Event{
 		Seq: int64(len(events) + 1), At: w.Now(), Actor: "alice",

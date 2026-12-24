@@ -70,6 +70,11 @@ func (w ruleWrite) refuse(format string, args ...any) error {
 	return notImplementedArg("Mutation." + w.field + " " + fmt.Sprintf(format, args...))
 }
 
+// unmodelled names what the twin doesn't model of a rule.
+func (w ruleWrite) unmodelled(err error) error {
+	return notImplementedArg("Mutation." + w.field + ": " + prdomain.ProtectionCase(err))
+}
+
 // ruleWith is a rule with what the input sends changed and the rest kept. A
 // list sent is the whole list. The review and checks parts, and who may push or
 // dismiss, hang off a switch of their own: turned off, it takes what hangs off
@@ -287,9 +292,7 @@ func (w ruleWrite) refusals(ctx context.Context, mutation, pattern string) refus
 		exists:     func() error { return unprocessable("Name already protected: %s", pattern) }, // T (B2)
 		cases: []refusalCase{
 			{err: prdomain.ErrProtectionPlan, answer: func() error { return forbidden(msgProtectionPlan) }},
-			{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
-				return notImplementedArg("Mutation." + w.field + ": " + prdomain.ProtectionCase(err))
-			}},
+			{err: prdomain.ErrProtectionUnmodelled, detail: w.unmodelled},
 			{err: eventlog.ErrInvalid, detail: named},   // a pattern, a count or a context GitHub's answer to isn't known (B29)
 			{err: eventlog.ErrReference, detail: named}, // nothing the input named by ID
 		},
@@ -382,7 +385,10 @@ func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input 
 		return nil, err
 	}
 	edit, err := rulewrite.Edit(w.repo.FullName(), was, pattern, rule)
-	if err != nil {
+	switch {
+	case errors.Is(err, prdomain.ErrProtectionUnmodelled):
+		return nil, w.unmodelled(err)
+	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	if edit != nil {

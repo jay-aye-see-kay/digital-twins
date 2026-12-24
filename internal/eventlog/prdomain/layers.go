@@ -53,8 +53,6 @@ type RulesetExtras struct {
 	ChecksNotOnCreate bool
 	// Bypass is who gets past it, and when (WhoPasses).
 	Bypass []BypassActor
-	// MergeQueue is the queue it asks for, nil for none (QueueOf).
-	MergeQueue *MergeQueueRule
 }
 
 // ProtectionLayer is the layer of a protection rule.
@@ -70,9 +68,9 @@ func RulesetLayer(id int64, r Ruleset) Layer {
 		Source: RuleSource{Kind: SourceRuleset, ID: id, Name: r.Name},
 		Rule: ProtectionRule{
 			LinearHistory: rules.LinearHistory, Signatures: rules.Signatures,
-			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion,
+			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion, MergeQueue: rules.MergeQueue,
 		},
-		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass, MergeQueue: rules.MergeQueue},
+		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass},
 	}
 	if p := rules.PullRequest; p != nil {
 		out.Rule.Reviews, out.Rule.Conversations, out.Ruleset.Methods = &p.Reviews, p.Conversations, p.Methods
@@ -95,28 +93,39 @@ func (r Ruleset) Holds(defaultBranch, ref string) bool {
 // ruleset may be about creations, deletions and force pushes alone.
 func (l Layer) AsksOfMerge() bool {
 	r, x := l.Rule, l.Ruleset
-	return x == nil || x.Update || x.MergeQueue != nil || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
+	return x == nil || x.Update || r.MergeQueue != nil || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
 }
 
 // layers are a branch's, there or not: its protection rule, then its rulesets
 // by ID. Every gate and check asks them; effectiveRule is for what is
 // protection's alone.
 func (d *Domain) layers(rs *repoState, branch string) []Layer {
+	info, _ := d.org.Repo(rs.fullName)
+	return d.layersWith(rs, info.DefaultBranch, branch)
+}
+
+// layersWith is layers if the repository had this default branch.
+func (d *Domain) layersWith(rs *repoState, defaultBranch, branch string) []Layer {
 	var out []Layer
 	if r := rs.effectiveRule(branch); r != nil {
 		info := d.ruleInfo(r)
 		out = append(out, ProtectionLayer(info.ID, info.Pattern, info.Rule))
 	}
-	return append(out, d.rulesetLayers(rs, gitmodel.HeadsPrefix+branch)...)
+	return append(out, d.rulesetLayersWith(rs, defaultBranch, gitmodel.HeadsPrefix+branch)...)
 }
 
 // rulesetLayers are the layers that rulesets make of a branch or a tag, named in
 // full: all that a tag has.
 func (d *Domain) rulesetLayers(rs *repoState, ref string) []Layer {
-	var out []Layer
 	info, _ := d.org.Repo(rs.fullName)
+	return d.rulesetLayersWith(rs, info.DefaultBranch, ref)
+}
+
+// rulesetLayersWith is rulesetLayers if the repository had this default branch.
+func (d *Domain) rulesetLayersWith(rs *repoState, defaultBranch, ref string) []Layer {
+	var out []Layer
 	for _, r := range rs.rulesets {
-		if r.set.Holds(info.DefaultBranch, ref) {
+		if r.set.Holds(defaultBranch, ref) {
 			out = append(out, RulesetLayer(r.id, d.rulesetInfo(r).Ruleset))
 		}
 	}

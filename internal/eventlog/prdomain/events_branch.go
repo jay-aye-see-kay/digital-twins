@@ -129,6 +129,11 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if a.rs.ruleFor(p.NewName) != nil {
 		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, ErrRefUnmodelled, p.NewName)
 	}
+	if rule := a.rs.ruleFor(p.Branch); rule != nil { // its queue goes along
+		if err := d.checkRuleQueue(a.rs, p.NewName, rule.set.MergeQueue, nil); err != nil {
+			return err
+		}
+	}
 	// Someone who isn't an admin renames only a branch without a rule, so none
 	// moves with it: the new name's is a wildcard.
 	if err := d.renameUnderRuleset(ev, a, p); err != nil {

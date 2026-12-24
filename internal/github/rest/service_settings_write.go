@@ -294,7 +294,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			}}, {err: orgdomain.ErrAutoMergeStranded, answer: func() error {
 				return x.notImplemented("turning off auto-merge, or a merge method, that an open pull request waits to be merged with")
 			}}, {err: orgdomain.ErrQueueStranded, answer: func() error {
-				return x.notImplemented("another default branch while pull requests are in a merge queue (Q40)")
+				return x.notImplemented("another default branch while pull requests are in a merge queue (Q40), or one that would have two (Q3)")
 			}}},
 			// GitHub's 422 for a default branch that doesn't exist (captured:
 			// org-writes repo-2 006).

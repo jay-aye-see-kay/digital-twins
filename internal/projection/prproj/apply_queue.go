@@ -368,9 +368,9 @@ func queueRule(ctx context.Context, q projection.Querier, repo int64, branch str
 	layers, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.Layer, error) {
 		var rule prdomain.MergeQueueRule
 		err := rows.Scan(&rule.Method, &rule.Grouping, &rule.MaxBuild, &rule.MinMerge, &rule.MinMergeWait, &rule.MaxMerge, &rule.CheckTimeout)
-		return prdomain.Layer{Ruleset: &prdomain.RulesetExtras{MergeQueue: &rule}}, scanErr(err)
-	}, `SELECT s.queue_method, s.queue_grouping, s.queue_max_build, s.queue_min_merge, s.queue_min_merge_wait, s.queue_max_merge, s.queue_check_timeout
-		FROM branch_layers l JOIN rulesets s ON s.id = l.ruleset_id WHERE l.repo_id = ? AND l.branch = ? AND s.queue_method IS NOT NULL ORDER BY s.id`, repo, branch)
+		return prdomain.Layer{Rule: prdomain.ProtectionRule{MergeQueue: &rule}}, scanErr(err)
+	}, `SELECT queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
+		FROM branch_layer_queues WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id`, repo, branch)
 	if err != nil {
 		return nil, err
 	}
