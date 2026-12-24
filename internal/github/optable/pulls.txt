@@ -335,6 +335,19 @@ repos/add-app-access-restrictions                 | "" | - | administration=writ
 repos/set-app-access-restrictions                 | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/remove-app-access-restrictions              | "" | - | administration=write | allowed | branch_protection_rule_edited
 
+# A repository's rulesets (card 227, docs/rulesets.md#reading-and-writing)
+# Scopes: believed, as branch protection's: no recording has one.
+# Permissions: documented for the writes ("Permissions required for GitHub
+# Apps"). Believed for the two reads, which an App with less is refused by name
+# rather than with GitHub's 403 (R13, installationGate).
+# App: an installation with administration:write is an admin of what it covers.
+# Events: the ruleset as it stands after.
+repos/get-repo-rulesets   | "" | - | administration=read
+repos/get-repo-ruleset    | "" | - | administration=read
+repos/create-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_created
+repos/update-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_edited
+repos/delete-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_deleted
+
 # Card 222: auto-merge, which no recording sends. The merge it leads to is the
 # twin's own event, not the mutation's.
 Mutation.enablePullRequestAutoMerge  | auto_merge_enabled

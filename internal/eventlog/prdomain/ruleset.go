@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -22,16 +21,6 @@ import (
 // or hasn't built: it is refused whole. It is wrapped with
 // eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
 var ErrRulesetUnmodelled = errors.New("ruleset not modelled")
-
-// RulesetCase is what an ErrRulesetUnmodelled is about, for an API to name in
-// its own refusal, as ProtectionCase is.
-func RulesetCase(err error) string {
-	what := err.Error()
-	if _, named, ok := strings.Cut(what, ErrRulesetUnmodelled.Error()+": "); ok {
-		what = named
-	}
-	return "rulesets: " + what
-}
 
 func unmodelledRuleset(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrRulesetUnmodelled, fmt.Sprintf(format, args...))

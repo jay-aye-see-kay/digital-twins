@@ -57,7 +57,7 @@ type bumpRun struct {
 	ids map[string]int64
 }
 
-// emptyRuleset is a ruleset without rules, the one kind the twin takes yet.
+// emptyRuleset is a ruleset without rules.
 const emptyRuleset = `{"name":"trunk","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{}}`
 
 // lastSeq is the sequence of the last event, as JSON.

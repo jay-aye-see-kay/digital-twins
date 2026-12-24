@@ -12,6 +12,7 @@
 package webhooktest
 
 import (
+	"bytes"
 	"context"
 	_ "embed" // the schemas and the lists of omitted and corrected fields
 	"encoding/json"
@@ -64,4 +65,30 @@ func (c checked) Render(ctx context.Context, w webhook.World, p webhook.Payload)
 		c.tb.Errorf("the webhook payload %q breaks GitHub's schema: %s", name, problem)
 	}
 	return body, "", nil
+}
+
+// FromDescription is the validator of a whole REST description, for a body the
+// REST encoder doesn't check (docs/rest-codegen.md#bodies-written-past-the-encoder).
+// omitted is as omitted.txt, for that body's schemas.
+func FromDescription(tb testing.TB, description []byte, omitted string) *Validator {
+	tb.Helper()
+	var doc struct {
+		Components struct {
+			Schemas map[string]*node `json:"schemas"`
+		} `json:"components"`
+	}
+	const ref = `"#/components/schemas/`
+	if err := json.Unmarshal(bytes.ReplaceAll(description, []byte(ref), []byte(`"`)), &doc); err != nil {
+		tb.Fatalf("the description's schemas: %v", err)
+	}
+	// Through newValidator's own form, which has only the keywords it checks.
+	schemas, err := json.Marshal(map[string]any{"schemas": doc.Components.Schemas})
+	if err != nil {
+		tb.Fatalf("the description's schemas: %v", err)
+	}
+	v, err := newValidator(schemas, omitted, "")
+	if err != nil {
+		tb.Fatalf("the description's schemas: %v", err)
+	}
+	return v
 }

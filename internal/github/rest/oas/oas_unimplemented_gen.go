@@ -4017,6 +4017,15 @@ func (UnimplementedHandler) ReposCreateOrUpdateFileContents(ctx context.Context,
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateRepoRuleset implements repos/create-repo-ruleset operation.
+//
+// Create a ruleset for a repository.
+//
+// POST /repos/{owner}/{repo}/rulesets
+func (UnimplementedHandler) ReposCreateRepoRuleset(ctx context.Context, req jx.Raw, params ReposCreateRepoRulesetParams) (r ReposCreateRepoRulesetRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateUsingTemplate implements repos/create-using-template operation.
 //
 // Creates a new repository using a repository template. Use the `template_owner` and `template_repo`
@@ -4169,6 +4178,15 @@ func (UnimplementedHandler) ReposDeleteInvitation(ctx context.Context, params Re
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (r ReposDeletePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteRepoRuleset implements repos/delete-repo-ruleset operation.
+//
+// Delete a ruleset for a repository.
+//
+// DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}
+func (UnimplementedHandler) ReposDeleteRepoRuleset(ctx context.Context, params ReposDeleteRepoRulesetParams) (r ReposDeleteRepoRulesetRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4560,6 +4578,27 @@ func (UnimplementedHandler) ReposGetReadme(ctx context.Context, params ReposGetR
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 // [Markup library]: https://github.com/github/markup
 func (UnimplementedHandler) ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (r ReposGetReadmeInDirectoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetRepoRuleset implements repos/get-repo-ruleset operation.
+//
+// Get a ruleset for a repository.
+//
+// Note: To prevent leaking sensitive information, the `bypass_actors` property is only returned if the
+// user making the API request has write access to the ruleset.
+//
+// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}
+func (UnimplementedHandler) ReposGetRepoRuleset(ctx context.Context, params ReposGetRepoRulesetParams) (r ReposGetRepoRulesetRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetRepoRulesets implements repos/get-repo-rulesets operation.
+//
+// Get all the rulesets for a repository.
+//
+// GET /repos/{owner}/{repo}/rulesets
+func (UnimplementedHandler) ReposGetRepoRulesets(ctx context.Context, params ReposGetRepoRulesetsParams) (r ReposGetRepoRulesetsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5148,6 +5187,15 @@ func (UnimplementedHandler) ReposUpdateInvitation(ctx context.Context, req OptRe
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (r ReposUpdatePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateRepoRuleset implements repos/update-repo-ruleset operation.
+//
+// Update a ruleset for a repository.
+//
+// PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}
+func (UnimplementedHandler) ReposUpdateRepoRuleset(ctx context.Context, req jx.Raw, params ReposUpdateRepoRulesetParams) (r ReposUpdateRepoRulesetRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

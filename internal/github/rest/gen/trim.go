@@ -277,6 +277,9 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	"repos/add-user-access-restrictions", "repos/set-user-access-restrictions", "repos/remove-user-access-restrictions",
 	"repos/add-team-access-restrictions", "repos/set-team-access-restrictions", "repos/remove-team-access-restrictions",
 	"repos/add-app-access-restrictions", "repos/set-app-access-restrictions", "repos/remove-app-access-restrictions",
+	// A ruleset (card 227), whose rules are a oneOf of some twenty-five
+	// objects, and whose keys differ by who asks.
+	"repos/get-repo-rulesets", "repos/get-repo-ruleset", "repos/create-repo-ruleset", "repos/update-repo-ruleset",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies
@@ -337,6 +340,9 @@ var anyBodies = []string{ //nolint:gochecknoglobals // a constant list
 	"repos/add-user-access-restrictions", "repos/set-user-access-restrictions", "repos/remove-user-access-restrictions",
 	"repos/add-team-access-restrictions", "repos/set-team-access-restrictions", "repos/remove-team-access-restrictions",
 	"repos/add-app-access-restrictions", "repos/set-app-access-restrictions", "repos/remove-app-access-restrictions",
+	// A ruleset (card 227): the handler has to refuse by name a rule or a
+	// parameter it doesn't know, which the decoder would drop or call a type error.
+	"repos/create-repo-ruleset", "repos/update-repo-ruleset",
 }
 
 // anyBody makes the request body of one of anyBodies any JSON.

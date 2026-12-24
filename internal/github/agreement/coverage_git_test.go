@@ -31,6 +31,9 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/get-users-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-teams-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-apps-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
+	// card 227
+	{"repos/get-repo-rulesets", "GraphQL's Repository.rulesets isn't served yet (card 231, which compares the two); tested by TestRulesetViewers in internal/github/rest"},
+	{"repos/get-repo-ruleset", "GraphQL's Repository.ruleset isn't served yet (card 231, which compares the two); tested by TestRulesetViewers in internal/github/rest"},
 }
 
 // gitGQLUnmatched are the git domain's lines of gqlUnmatched

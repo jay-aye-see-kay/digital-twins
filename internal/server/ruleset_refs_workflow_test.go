@@ -56,7 +56,15 @@ func TestConsumerRefsUnderARuleset(t *testing.T) { //nolint:funlen // one workfl
 	git("clone", "--quiet", "--branch", "main", strings.Replace(f.srv.URL, "://", "://x-access-token:"+owner+"@", 1)+"/"+world.RepoShop+".git", ".")
 	was := git("rev-parse", "HEAD")
 	git("push", "--quiet", "origin", "main:stable/1.0")
-	ruleset(t, f.twin, world.RepoShop, "releases", "refs/heads/stable/*", refRules)
+	var made struct {
+		ID    int64
+		Rules []struct{ Type string }
+	}
+	readerDecode(t, f.do(http.MethodPost, repo+"/rulesets", owner,
+		`{"name":"releases","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/stable/*"],"exclude":[]}},"rules":[{"type":"creation"},{"type":"deletion"},{"type":"non_fast_forward"}]}`), http.StatusCreated, &made)
+	if len(made.Rules) != 3 {
+		t.Errorf("made with %v, want the three rules", made.Rules)
+	}
 
 	if err := os.WriteFile(filepath.Join(dir, "NOTES.md"), []byte("1.0.1\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -93,13 +101,9 @@ func TestConsumerRefsUnderARuleset(t *testing.T) { //nolint:funlen // one workfl
 	says(http.MethodPatch, "/git/refs/heads/stable/1.0", fmt.Sprintf(`{"sha":%q,"force":true}`, was), http.StatusUnprocessableEntity, violations+cannotForce)
 	says(http.MethodDelete, "/git/refs/heads/stable/1.0", "", http.StatusUnprocessableEntity, violations+cannotDelete)
 
-	var shop struct{ ID int64 }
-	readerDecode(t, f.do(http.MethodGet, repo, owner, ""), http.StatusOK, &shop)
-	kept, err := f.twin.Pulls().Rulesets(t.Context(), world.Owner, shop.ID)
-	if err != nil || len(kept) != 1 {
-		t.Fatalf("the rulesets: %v, %v", kept, err)
+	if r := f.do(http.MethodDelete, fmt.Sprintf("%s/rulesets/%d", repo, made.ID), owner, ""); r.status != http.StatusNoContent {
+		t.Fatalf("deleting the ruleset: %d %s", r.status, r.body)
 	}
-	tell(t, f, ownerEvent("repository_ruleset_deleted", fmt.Sprintf(`{"repo":%q,"id":%d}`, world.RepoShop, kept[0].ID)))
 	if r := f.do(http.MethodPost, repo+"/git/refs", owner, create); r.status != http.StatusCreated {
 		t.Errorf("made once the ruleset is gone: %d %s", r.status, r.body)
 	}
@@ -143,7 +147,7 @@ func TestDoorsUnderARuleset(t *testing.T) { //nolint:funlen // a table, a row pe
 			id := d.refID("steady")
 			ruleset(t, d.tw, world.RepoAPI, "keep", "refs/heads/[srn]*", refRules) // steady, revert-… and new
 			const gql = "UNPROCESSABLE " + violations
-			const steady, renamed = doorsRepo + "/git/refs/heads/steady", `501 not implemented: rulesets: renaming "steady" to `
+			const steady, renamed = doorsRepo + "/git/refs/heads/steady", `501 not implemented: a ruleset: renaming "steady" to `
 			for _, c := range []struct {
 				name, want string
 				try        func() string

@@ -128,7 +128,7 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 		set("id", r.ID).set("repository_id", r.RepoID).set("name", r.Pattern).
 		set("created_at", created).set(ruleUpdated, updated).
 		set("pull_request_reviews_enforcement_level", level(r.Reviews)).
-		set("required_approving_review_count", approvals).
+		set(fieldApprovals, approvals).
 		set("dismiss_stale_reviews_on_push", r.DismissStale).
 		set("require_code_owner_review", r.CodeOwners).
 		set("authorized_dismissal_actors_only", r.RestrictDismissals).
