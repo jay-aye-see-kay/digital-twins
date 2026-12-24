@@ -9,19 +9,32 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// TestRepoWebhookReadsBack: a repository's own webhook made, changed, pinged,
-// asked to deliver again and deleted (card 251). GraphQL has no webhooks, so each
-// is read back over REST alone.
-func TestRepoWebhookReadsBack(t *testing.T) {
+// TestOwnWebhookReadsBack: a repository's own webhook (card 251), and an
+// organisation's (card 263), made, changed, pinged, asked to deliver again and
+// deleted. GraphQL has no webhooks, so each is read back over REST alone.
+func TestOwnWebhookReadsBack(t *testing.T) {
 	t.Parallel()
+	t.Run("a repository's", func(t *testing.T) {
+		t.Parallel()
+		ownWebhookReadsBack(t, "/repos/acme/api/hooks", `{"add_events":["pull_request"]}`)
+	})
+	t.Run("an organisation's", func(t *testing.T) {
+		t.Parallel()
+		ownWebhookReadsBack(t, "/orgs/acme/hooks", `{"events":["push","pull_request"]}`)
+	})
+}
+
+func ownWebhookReadsBack(t *testing.T, hooks, subscribe string) {
+	t.Helper()
 	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
+	const token = "owen-hooks"
+	en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"` + token + `","login":"owen","scopes":["repo","admin:org_hook"]}}`)
 	cl := en.client(t, "", 100)
 	send := func(method, path, body string, want int) string {
 		t.Helper()
-		r := cl.send(method, "/repos/acme/api/hooks"+path, world.Token("owen"), "", body)
+		r := cl.send(method, hooks+path, token, "", body)
 		if r.status != want {
 			t.Fatalf("%s %s: %d %s, want %d", method, path, r.status, r.raw, want)
 		}
@@ -30,7 +43,7 @@ func TestRepoWebhookReadsBack(t *testing.T) {
 	var hook struct {
 		ID int64 `json:"id"`
 	}
-	made := send(http.MethodPost, "", `{"config":{"url":"http://127.0.0.1:1/hook","content_type":"json"}}`, http.StatusCreated)
+	made := send(http.MethodPost, "", `{"name":"web","config":{"url":"http://127.0.0.1:1/hook","content_type":"json"}}`, http.StatusCreated)
 	if err := json.Unmarshal([]byte(made), &hook); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +51,7 @@ func TestRepoWebhookReadsBack(t *testing.T) {
 	if got := send(http.MethodGet, one, "", http.StatusOK); got != made {
 		t.Errorf("made %s, read %s", made, got)
 	}
-	wrote := send(http.MethodPatch, one, `{"add_events":["pull_request"]}`, http.StatusOK)
+	wrote := send(http.MethodPatch, one, subscribe, http.StatusOK)
 	if got := send(http.MethodGet, one, "", http.StatusOK); got != wrote || got == made {
 		t.Errorf("changed %s, read %s", wrote, got)
 	}

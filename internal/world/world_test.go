@@ -228,7 +228,7 @@ func TestBaseWorldIsServed(t *testing.T) {
 
 	status := func(token string) int {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/orgs/"+world.Org+"/hooks", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/orgs/"+world.Org+"/interaction-limits", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

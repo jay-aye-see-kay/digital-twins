@@ -73,7 +73,7 @@ type Writer interface {
 
 // Deliveries are the twin's webhook deliveries (twin.Deliveries), which the
 // projection doesn't hold: those of the webhook with the ID, an App's or a
-// repository's own, oldest first, whatever their state. ok is
+// repository's or an organisation's own, oldest first, whatever their state. ok is
 // false for a twin that derives none.
 type Deliveries interface {
 	Of(hook int64) (of []webhook.Delivery, ok bool)

@@ -9,7 +9,7 @@ import (
 
 // WebhookEvent is a webhook event the twin serves
 // (docs/webhooks.md#who-gets-a-delivery) and what an App needs to get it. A
-// repository's own webhook needs nothing but to subscribe.
+// repository's or an organisation's own webhook needs nothing but to subscribe.
 type WebhookEvent struct {
 	Name string
 	// Permission is the App permission it needs, at read or above; "" for none.
@@ -31,8 +31,9 @@ type WebhookEvent struct {
 // name. Believed, each row: GitHub's "Webhook events and payloads" (read
 // 2026-12-23), which gives each event's least permission. An event not here
 // can't be subscribed to, so nobody waits for one the twin never sends. Those
-// that can be are a repository's webhook's too (documented: the descriptions'
-// supported-webhook-types), but for those marked Organizations.
+// that can be are an organisation's webhook's too, and but for those marked
+// Organizations a repository's (documented: the descriptions'
+// supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
 	const checks, pulls, issues, contents, metadata, members = "checks", "pull_requests", "issues", "contents", "metadata", "members"
 	return []WebhookEvent{

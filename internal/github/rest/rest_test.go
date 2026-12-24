@@ -83,14 +83,14 @@ func serveRaw(t *testing.T, h *Handler, f *fixture, method, path string, header 
 }
 
 func TestUnservedOperationIsNotImplemented(t *testing.T) {
-	got := call(t, today(), http.MethodGet, "/orgs/acme/hooks", nil)
+	got := call(t, today(), http.MethodGet, "/orgs/acme/interaction-limits", nil)
 	if got.status != http.StatusNotImplemented || got.selected != "2022-11-28" {
 		t.Fatalf("status %d, selected %q", got.status, got.selected)
 	}
 	want := map[string]string{
 		"message":           "not implemented",
-		"documentation_url": "https://docs.github.com/rest/orgs/webhooks#list-organization-webhooks",
-		"operation":         "orgs/list-webhooks",
+		"documentation_url": "https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization",
+		"operation":         "interactions/get-restrictions-for-org",
 		"status":            "501",
 	}
 	assertBody(t, got.body, want)
@@ -190,7 +190,7 @@ func TestVersionSelection(t *testing.T) {
 		{"2026-03-10 after 2022-11-28 retires", retire2022, "2026-03-10", 501, "2026-03-10", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := call(t, tc.now, http.MethodGet, "/orgs/acme/hooks", map[string]string{"X-GitHub-Api-Version": tc.header})
+			got := call(t, tc.now, http.MethodGet, "/orgs/acme/interaction-limits", map[string]string{"X-GitHub-Api-Version": tc.header})
 			if got.status != tc.status || got.selected != tc.selected {
 				t.Fatalf("status %d, selected %q; want %d, %q", got.status, got.selected, tc.status, tc.selected)
 			}
@@ -262,18 +262,18 @@ func TestCredentialsComeAfterTheRouteAndBeforeTheVersion(t *testing.T) {
 		t.Errorf("a bad token on an unknown route: status %d, want 404", got.status)
 	}
 
-	got = call(t, today(), http.MethodGet, "/orgs/acme/hooks", bad)
+	got = call(t, today(), http.MethodGet, "/orgs/acme/interaction-limits", bad)
 	if got.status != http.StatusUnauthorized || got.selected != "" {
 		t.Errorf("a bad token: status %d, selected %q; want 401 and no version header", got.status, got.selected)
 	}
 	assertBody(t, got.body, map[string]string{"message": "Bad credentials", "documentation_url": "https://docs.github.com/rest", "status": "401"})
 
-	got = call(t, today(), http.MethodGet, "/orgs/acme/hooks", map[string]string{"Authorization": "Bearer bogus", versionHeader: "1999-01-01"})
+	got = call(t, today(), http.MethodGet, "/orgs/acme/interaction-limits", map[string]string{"Authorization": "Bearer bogus", versionHeader: "1999-01-01"})
 	if got.status != http.StatusUnauthorized {
 		t.Errorf("a bad token and a bad version: status %d, want 401", got.status)
 	}
 
-	got = call(t, today(), http.MethodGet, "/orgs/acme/hooks", map[string]string{"Authorization": "Bearer fake-token-alice", versionHeader: "1999-01-01"})
+	got = call(t, today(), http.MethodGet, "/orgs/acme/interaction-limits", map[string]string{"Authorization": "Bearer fake-token-alice", versionHeader: "1999-01-01"})
 	if got.status != http.StatusBadRequest {
 		t.Errorf("a good token and a bad version: status %d, want 400", got.status)
 	}
@@ -281,7 +281,7 @@ func TestCredentialsComeAfterTheRouteAndBeforeTheVersion(t *testing.T) {
 
 func TestIssuedTokenAndAnonymousReachTheOperation(t *testing.T) {
 	for _, header := range []map[string]string{nil, {"Authorization": "Bearer fake-token-alice"}, {"Authorization": "token fake-token-alice"}} {
-		got := call(t, today(), http.MethodGet, "/orgs/acme/hooks", header)
+		got := call(t, today(), http.MethodGet, "/orgs/acme/interaction-limits", header)
 		if got.status != http.StatusNotImplemented || got.selected != "2022-11-28" {
 			t.Errorf("headers %v: status %d, selected %q; want 501 from the operation", header, got.status, got.selected)
 		}

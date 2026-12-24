@@ -29,16 +29,22 @@ const (
 	repoBranchNow = "whether renaming the default branch is announced as an edit of the repository isn't documented (open question W115)"
 )
 
-// repository is the repository event. A deletion owes nothing here: "GitHub Apps
-// and repository webhooks will not receive this event", only an organisation's
-// own webhooks. No event renames a repository or transfers one.
+// repository is the repository event. A deletion is an organisation's own webhooks'
+// alone: "GitHub Apps and repository webhooks will not receive this event". No event renames a repository or transfers one.
 func repository() Family {
 	return Family{Event: "repository", Causes: map[eventlog.Type]Rule{
-		orgdomain.TypeRepoCreated:         onRepo(created),
-		orgdomain.TypeRepoGenerated:       onRepo(created),
-		orgdomain.TypeRepoForked:          withheld(created, repoForked),
-		orgdomain.TypeRepoArchived:        onRepo("archived"),
-		orgdomain.TypeRepoUnarchived:      onRepo("unarchived"),
+		orgdomain.TypeRepoCreated:    onRepo(created),
+		orgdomain.TypeRepoGenerated:  onRepo(created),
+		orgdomain.TypeRepoForked:     withheld(created, repoForked),
+		orgdomain.TypeRepoArchived:   onRepo("archived"),
+		orgdomain.TypeRepoUnarchived: onRepo("unarchived"),
+		orgdomain.TypeRepoDeleted: before(func(ctx context.Context, t *Tick, p orgdomain.RepoDeleted) (After, error) {
+			id, err := t.Orgs.RepoID(ctx, p.Repo)
+			if err != nil {
+				return nil, fmt.Errorf("repository: %w", err)
+			}
+			return nil, t.Owe(ctx, Notice{Action: deleted, To: Repository(id).OrgHooks()})
+		}),
 		orgdomain.TypeRepoSettingsChanged: repoEdited(""),
 		orgdomain.TypeRepoTopicsReplaced:  repoEdited(""),
 		prdomain.TypeBranchRenamed:        repoEdited(repoBranchNow),

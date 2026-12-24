@@ -364,6 +364,27 @@ repos/list-webhook-deliveries         | read:repo_hook, repo           | - | rep
 repos/get-webhook-delivery            | read:repo_hook, repo           | - | repository_hooks=read
 repos/redeliver-webhook-delivery      | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_redelivery_requested
 
+# An organisation's own webhooks (card 263,
+# docs/webhooks.md#an-organisations-own-webhooks)
+# Scopes: the description's: every operation "need[s] admin:org_hook scope". That
+# X-Accepted-OAuth-Scopes says the same is believed: no recording has one.
+# Permissions: believed: the permission is the description's organization_hooks;
+# that a read needs read and every write write is inferred (W130).
+# App: an installation on the organisation with that permission, whichever
+# repositories it covers.
+# Events: the webhook as it stands after.
+orgs/list-webhooks                 | admin:org_hook | - | organization_hooks=read
+orgs/get-webhook                   | admin:org_hook | - | organization_hooks=read
+orgs/create-webhook                | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_created
+orgs/update-webhook                | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_edited
+orgs/delete-webhook                | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_deleted
+orgs/get-webhook-config-for-org    | admin:org_hook | - | organization_hooks=read
+orgs/update-webhook-config-for-org | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_edited
+orgs/ping-webhook                  | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_pinged
+orgs/list-webhook-deliveries       | admin:org_hook | - | organization_hooks=read
+orgs/get-webhook-delivery          | admin:org_hook | - | organization_hooks=read
+orgs/redeliver-webhook-delivery    | admin:org_hook | - | organization_hooks=write | allowed | organization_webhook_redelivery_requested
+
 # Issue types (card 090): an organisation's, listed and written by its owners;
 # a repository's, inherited from its owner; and the viewer's own, GitHub's
 # recorded 403

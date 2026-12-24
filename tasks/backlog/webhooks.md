@@ -2,8 +2,8 @@
 
 Milestone 7 (decided 2026-12-21: before package registries, because webhooks cut across every domain). Cards 180 to 192 build delivery and what a pull request reviewer App needs ([the design](../../docs/webhooks.md)). What is left:
 
-- **Organisation hooks**: `orgs/webhooks`, on [a repository's](../../docs/webhooks.md#a-repositorys-own-webhooks) recipients, and a repository's test push (W94).
-- **The other domains' payloads**, each a file in the catalogue: `issues`, `label`, `milestone`, `sub_issues` and `issue_dependencies`; `create`, `delete`, `repository`, `fork`, `public`; `member`, `membership`, `organization`, `team`, `team_add`, `org_block`; `star`, `watch`; `workflow_run`, `workflow_job`. And `pull_request`'s remaining actions. Until then an App can't subscribe to them.
+- **A repository's test push** (W94).
+- **The other domains' payloads**, each a file in the catalogue: `issues`, `label`, `milestone`, `sub_issues` and `issue_dependencies`; `create`, `delete`, `repository`, `fork`, `public`; `member`, `membership`, `organization`, `team`, `team_add`, `org_block`; `star`, `watch`; `workflow_run`, `workflow_job`; `package`, for repositories' and organisations' own webhooks alone. And `pull_request`'s remaining actions. Until then an App can't subscribe to them.
 - `enqueued`, `merge_group` and the like come with the [merge queue](merge-queue-cards.md).
 - **The events feed** (`activity/events`), which is another view of the same stream.
 - **Suspended installations**, which the twin doesn't model, with their `suspend` and `unsuspend`.

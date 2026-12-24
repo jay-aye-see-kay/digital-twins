@@ -37,8 +37,8 @@ type deliveryJSON struct {
 	// Fault what a rule does to it.
 	DuplicateOf int64      `json:"duplicate_of,omitempty"`
 	Fault       *faultJSON `json:"fault,omitempty"`
-	// App and AppID are left out for a repository's own webhook, whose hook has
-	// the repository.
+	// App and AppID are left out for a repository's or an organisation's own
+	// webhook, whose hook has which.
 	App     string `json:"app,omitempty"`
 	AppID   int64  `json:"app_id,omitempty"`
 	Event   string `json:"event"`
@@ -97,6 +97,8 @@ type hookJSON struct {
 	// Repo is the ID of the repository whose own webhook it is, left out for an
 	// App's.
 	Repo int64 `json:"repository_id,omitempty"`
+	// Org is likewise the ID of the organisation whose own it is.
+	Org int64 `json:"organization_id,omitempty"`
 }
 
 func (c *control) webhooks(w http.ResponseWriter, _ *http.Request) {
@@ -295,7 +297,7 @@ func deliveryBody(d webhook.Delivery) deliveryJSON {
 	out := deliveryJSON{
 		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, DuplicateOf: d.DuplicateOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
 		State: string(d.State), Reason: d.Reason, Due: projection.FormatTime(d.Due), Body: string(d.Body), Attempt: attemptBody(d.Attempt),
-		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL, Repo: d.HookRepo},
+		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL, Repo: d.HookRepo, Org: d.HookOrg},
 	}
 	if d.Fault != nil {
 		out.Fault = &faultJSON{Rule: d.Fault.ID, Effect: d.Fault.Effect}

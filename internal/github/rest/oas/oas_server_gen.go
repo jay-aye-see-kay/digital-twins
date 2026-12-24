@@ -1559,6 +1559,18 @@ type Handler interface {
 	//
 	// POST /orgs/{org}/issue-types
 	OrgsCreateIssueType(ctx context.Context, req *IssueTypeRequest, params OrgsCreateIssueTypeParams) (OrgsCreateIssueTypeRes, error)
+	// OrgsCreateWebhook implements orgs/create-webhook operation.
+	//
+	// Create a hook that posts payloads in JSON format.
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// POST /orgs/{org}/hooks
+	OrgsCreateWebhook(ctx context.Context, req *OrgsCreateWebhookReq, params OrgsCreateWebhookParams) (OrgsCreateWebhookRes, error)
 	// OrgsDeleteIssueType implements orgs/delete-issue-type operation.
 	//
 	// Deletes an issue type for an organization.
@@ -1572,6 +1584,18 @@ type Handler interface {
 	//
 	// DELETE /orgs/{org}/issue-types/{issue_type_id}
 	OrgsDeleteIssueType(ctx context.Context, params OrgsDeleteIssueTypeParams) (OrgsDeleteIssueTypeRes, error)
+	// OrgsDeleteWebhook implements orgs/delete-webhook operation.
+	//
+	// Delete a webhook for an organization.
+	//
+	// The authenticated user must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// DELETE /orgs/{org}/hooks/{hook_id}
+	OrgsDeleteWebhook(ctx context.Context, params OrgsDeleteWebhookParams) (OrgsDeleteWebhookRes, error)
 	// OrgsGet implements orgs/get operation.
 	//
 	// Gets information about an organization.
@@ -1629,6 +1653,48 @@ type Handler interface {
 	//
 	// GET /orgs/{org}/organization-roles/{role_id}
 	OrgsGetOrgRole(ctx context.Context, params OrgsGetOrgRoleParams) (OrgsGetOrgRoleRes, error)
+	// OrgsGetWebhook implements orgs/get-webhook operation.
+	//
+	// Returns a webhook configured in an organization. To get only the webhook `config` properties, see
+	// "[Get a webhook configuration for an organization].
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// [Get a webhook configuration for an organization]: /rest/orgs/webhooks#get-a-webhook-configuration-for-an-organization
+	//
+	// GET /orgs/{org}/hooks/{hook_id}
+	OrgsGetWebhook(ctx context.Context, params OrgsGetWebhookParams) (OrgsGetWebhookRes, error)
+	// OrgsGetWebhookConfigForOrg implements orgs/get-webhook-config-for-org operation.
+	//
+	// Returns the webhook configuration for an organization. To get more information about the webhook,
+	// including the `active` state and `events`, use "[Get an organization webhook]."
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// [Get an organization webhook]: /rest/orgs/webhooks#get-an-organization-webhook
+	//
+	// GET /orgs/{org}/hooks/{hook_id}/config
+	OrgsGetWebhookConfigForOrg(ctx context.Context, params OrgsGetWebhookConfigForOrgParams) (*WebhookConfig, error)
+	// OrgsGetWebhookDelivery implements orgs/get-webhook-delivery operation.
+	//
+	// Returns a delivery for a webhook configured in an organization.
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}
+	OrgsGetWebhookDelivery(ctx context.Context, params OrgsGetWebhookDeliveryParams) (OrgsGetWebhookDeliveryRes, error)
 	// OrgsList implements orgs/list operation.
 	//
 	// Lists all organizations, in the order that they were created.
@@ -1760,6 +1826,56 @@ type Handler interface {
 	//
 	// GET /orgs/{org}/public_members
 	OrgsListPublicMembers(ctx context.Context, params OrgsListPublicMembersParams) (*OrgsListPublicMembersOKHeaders, error)
+	// OrgsListWebhookDeliveries implements orgs/list-webhook-deliveries operation.
+	//
+	// Returns a list of webhook deliveries for a webhook configured in an organization.
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// GET /orgs/{org}/hooks/{hook_id}/deliveries
+	OrgsListWebhookDeliveries(ctx context.Context, params OrgsListWebhookDeliveriesParams) (OrgsListWebhookDeliveriesRes, error)
+	// OrgsListWebhooks implements orgs/list-webhooks operation.
+	//
+	// List webhooks for an organization.
+	//
+	// The authenticated user must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// GET /orgs/{org}/hooks
+	OrgsListWebhooks(ctx context.Context, params OrgsListWebhooksParams) (OrgsListWebhooksRes, error)
+	// OrgsPingWebhook implements orgs/ping-webhook operation.
+	//
+	// This will trigger a [ping event] to be sent to the hook.
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// [ping event]: https://docs.github.com/webhooks/#ping-event
+	//
+	// POST /orgs/{org}/hooks/{hook_id}/pings
+	OrgsPingWebhook(ctx context.Context, params OrgsPingWebhookParams) (OrgsPingWebhookRes, error)
+	// OrgsRedeliverWebhookDelivery implements orgs/redeliver-webhook-delivery operation.
+	//
+	// Redeliver a delivery for a webhook configured in an organization.
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+	OrgsRedeliverWebhookDelivery(ctx context.Context, params OrgsRedeliverWebhookDeliveryParams) (OrgsRedeliverWebhookDeliveryRes, error)
 	// OrgsRemoveMember implements orgs/remove-member operation.
 	//
 	// Removing a user from this list will remove them from all teams and they will no longer have any
@@ -1886,6 +2002,38 @@ type Handler interface {
 	//
 	// PATCH /user/memberships/orgs/{org}
 	OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, req *OrgsUpdateMembershipForAuthenticatedUserReq, params OrgsUpdateMembershipForAuthenticatedUserParams) (OrgsUpdateMembershipForAuthenticatedUserRes, error)
+	// OrgsUpdateWebhook implements orgs/update-webhook operation.
+	//
+	// Updates a webhook configured in an organization. When you update a webhook, the `secret` will be
+	// overwritten. If you previously had a `secret` set, you must provide the same `secret` or set a new
+	// `secret` or the secret will be removed. If you are only updating individual webhook `config`
+	// properties, use "[Update a webhookconfiguration for an organization]".
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// [Update a webhookconfiguration for an organization]: /rest/orgs/webhooks#update-a-webhook-configuration-for-an-organization
+	//
+	// PATCH /orgs/{org}/hooks/{hook_id}
+	OrgsUpdateWebhook(ctx context.Context, req OptOrgsUpdateWebhookReq, params OrgsUpdateWebhookParams) (OrgsUpdateWebhookRes, error)
+	// OrgsUpdateWebhookConfigForOrg implements orgs/update-webhook-config-for-org operation.
+	//
+	// Updates the webhook configuration for an organization. To update more information about the webhook,
+	// including the `active` state and `events`, use "[Update an organization webhook]."
+	//
+	// You must be an organization owner to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+	// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+	// that were created by OAuth apps.
+	//
+	// [Update an organization webhook]: /rest/orgs/webhooks#update-an-organization-webhook
+	//
+	// PATCH /orgs/{org}/hooks/{hook_id}/config
+	OrgsUpdateWebhookConfigForOrg(ctx context.Context, req OptOrgsUpdateWebhookConfigForOrgReq, params OrgsUpdateWebhookConfigForOrgParams) (*WebhookConfig, error)
 	// PackagesDeletePackageForAuthenticatedUser implements packages/delete-package-for-authenticated-user operation.
 	//
 	// Deletes a package owned by the authenticated user. You cannot delete a public package if any version

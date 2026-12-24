@@ -15,6 +15,12 @@ import (
 // userAgent is GitHub's prefix, documented, and the suffix of its example.
 const userAgent = "GitHub-Hookshot/044aadd"
 
+// The resource the webhook was created on (documented).
+const (
+	targetID   = "X-GitHub-Hook-Installation-Target-ID"
+	targetType = "X-GitHub-Hook-Installation-Target-Type"
+)
+
 // maxPayload is GitHub's cap, 25 MB: a larger payload isn't delivered.
 const maxPayload = 25_000_000
 
@@ -42,13 +48,18 @@ func requestHeaders(to Recipient, event, guid string, body []byte) []Header {
 		{"X-GitHub-Event", event},
 		{"X-GitHub-Hook-ID", strconv.FormatInt(to.Hook.ID, 10)},
 	}
-	if to.RepoID != 0 {
+	switch {
+	case to.RepoID != 0:
 		headers = append(headers,
-			Header{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(to.RepoID, 10)},
-			Header{"X-GitHub-Hook-Installation-Target-Type", "repository"})
-	} else {
+			Header{targetID, strconv.FormatInt(to.RepoID, 10)},
+			Header{targetType, "repository"})
+	case to.OrgID != 0:
+		headers = append(headers,
+			Header{targetID, strconv.FormatInt(to.OrgID, 10)},
+			Header{targetType, "organization"})
+	default:
 		// What its companion, the Target-Type, is for an App is open question W1.
-		headers = append(headers, Header{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(to.AppID, 10)})
+		headers = append(headers, Header{targetID, strconv.FormatInt(to.AppID, 10)})
 	}
 	if to.Hook.Secret != nil {
 		headers = append(headers,

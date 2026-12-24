@@ -32,6 +32,7 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		}},
 		{outside + "`meta`", []eventlog.Type{
 			orgdomain.TypeRepoWebhookDeleted,
+			orgdomain.TypeOrgWebhookDeleted,
 		}},
 		{"whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)", []eventlog.Type{
 			pkgdomain.TypeNPMTagSet,
@@ -121,6 +122,7 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		{"it makes a delivery of its own, of the event it names, and is announced to nobody", []eventlog.Type{
 			hookdomain.TypeRedeliveryRequested,
 			orgdomain.TypeRepoWebhookRedeliveryRequested,
+			orgdomain.TypeOrgWebhookRedeliveryRequested,
 		}},
 	} {
 		for _, typ := range g.types {

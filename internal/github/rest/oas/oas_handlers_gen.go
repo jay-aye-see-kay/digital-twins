@@ -12187,6 +12187,111 @@ func (s *Server) handleOrgsCreateIssueTypeRequest(args [1]string, argsEscaped bo
 	}
 }
 
+// handleOrgsCreateWebhookRequest handles orgs/create-webhook operation.
+//
+// Create a hook that posts payloads in JSON format.
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// POST /orgs/{org}/hooks
+func (s *Server) handleOrgsCreateWebhookRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsCreateWebhookOperation,
+			ID:   "orgs/create-webhook",
+		}
+	)
+	params, err := decodeOrgsCreateWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeOrgsCreateWebhookRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response OrgsCreateWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsCreateWebhookOperation,
+			OperationSummary: "Create an organization webhook",
+			OperationID:      "orgs/create-webhook",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *OrgsCreateWebhookReq
+			Params   = OrgsCreateWebhookParams
+			Response = OrgsCreateWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsCreateWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsCreateWebhook(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsCreateWebhook(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsCreateWebhookResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleOrgsDeleteIssueTypeRequest handles orgs/delete-issue-type operation.
 //
 // Deletes an issue type for an organization.
@@ -12274,6 +12379,100 @@ func (s *Server) handleOrgsDeleteIssueTypeRequest(args [2]string, argsEscaped bo
 	}
 
 	if err := encodeOrgsDeleteIssueTypeResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsDeleteWebhookRequest handles orgs/delete-webhook operation.
+//
+// Delete a webhook for an organization.
+//
+// The authenticated user must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// DELETE /orgs/{org}/hooks/{hook_id}
+func (s *Server) handleOrgsDeleteWebhookRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsDeleteWebhookOperation,
+			ID:   "orgs/delete-webhook",
+		}
+	)
+	params, err := decodeOrgsDeleteWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsDeleteWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsDeleteWebhookOperation,
+			OperationSummary: "Delete an organization webhook",
+			OperationID:      "orgs/delete-webhook",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsDeleteWebhookParams
+			Response = OrgsDeleteWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsDeleteWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsDeleteWebhook(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsDeleteWebhook(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsDeleteWebhookResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -12651,6 +12850,298 @@ func (s *Server) handleOrgsGetOrgRoleRequest(args [2]string, argsEscaped bool, w
 	}
 
 	if err := encodeOrgsGetOrgRoleResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsGetWebhookRequest handles orgs/get-webhook operation.
+//
+// Returns a webhook configured in an organization. To get only the webhook `config` properties, see
+// "[Get a webhook configuration for an organization].
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// [Get a webhook configuration for an organization]: /rest/orgs/webhooks#get-a-webhook-configuration-for-an-organization
+//
+// GET /orgs/{org}/hooks/{hook_id}
+func (s *Server) handleOrgsGetWebhookRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsGetWebhookOperation,
+			ID:   "orgs/get-webhook",
+		}
+	)
+	params, err := decodeOrgsGetWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsGetWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsGetWebhookOperation,
+			OperationSummary: "Get an organization webhook",
+			OperationID:      "orgs/get-webhook",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsGetWebhookParams
+			Response = OrgsGetWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsGetWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsGetWebhook(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsGetWebhook(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsGetWebhookResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsGetWebhookConfigForOrgRequest handles orgs/get-webhook-config-for-org operation.
+//
+// Returns the webhook configuration for an organization. To get more information about the webhook,
+// including the `active` state and `events`, use "[Get an organization webhook]."
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// [Get an organization webhook]: /rest/orgs/webhooks#get-an-organization-webhook
+//
+// GET /orgs/{org}/hooks/{hook_id}/config
+func (s *Server) handleOrgsGetWebhookConfigForOrgRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsGetWebhookConfigForOrgOperation,
+			ID:   "orgs/get-webhook-config-for-org",
+		}
+	)
+	params, err := decodeOrgsGetWebhookConfigForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsGetWebhookConfigForOrgOperation,
+			OperationSummary: "Get a webhook configuration for an organization",
+			OperationID:      "orgs/get-webhook-config-for-org",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsGetWebhookConfigForOrgParams
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsGetWebhookConfigForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsGetWebhookConfigForOrg(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsGetWebhookConfigForOrg(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsGetWebhookConfigForOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsGetWebhookDeliveryRequest handles orgs/get-webhook-delivery operation.
+//
+// Returns a delivery for a webhook configured in an organization.
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}
+func (s *Server) handleOrgsGetWebhookDeliveryRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsGetWebhookDeliveryOperation,
+			ID:   "orgs/get-webhook-delivery",
+		}
+	)
+	params, err := decodeOrgsGetWebhookDeliveryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsGetWebhookDeliveryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsGetWebhookDeliveryOperation,
+			OperationSummary: "Get a webhook delivery for an organization webhook",
+			OperationID:      "orgs/get-webhook-delivery",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+				{
+					Name: "delivery_id",
+					In:   "path",
+				}: params.DeliveryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsGetWebhookDeliveryParams
+			Response = OrgsGetWebhookDeliveryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsGetWebhookDeliveryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsGetWebhookDelivery(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsGetWebhookDelivery(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsGetWebhookDeliveryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -13994,6 +14485,404 @@ func (s *Server) handleOrgsListPublicMembersRequest(args [1]string, argsEscaped 
 	}
 }
 
+// handleOrgsListWebhookDeliveriesRequest handles orgs/list-webhook-deliveries operation.
+//
+// Returns a list of webhook deliveries for a webhook configured in an organization.
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// GET /orgs/{org}/hooks/{hook_id}/deliveries
+func (s *Server) handleOrgsListWebhookDeliveriesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsListWebhookDeliveriesOperation,
+			ID:   "orgs/list-webhook-deliveries",
+		}
+	)
+	params, err := decodeOrgsListWebhookDeliveriesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsListWebhookDeliveriesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsListWebhookDeliveriesOperation,
+			OperationSummary: "List deliveries for an organization webhook",
+			OperationID:      "orgs/list-webhook-deliveries",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "cursor",
+					In:   "query",
+				}: params.Cursor,
+				{
+					Name: "status",
+					In:   "query",
+				}: params.Status,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsListWebhookDeliveriesParams
+			Response = OrgsListWebhookDeliveriesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsListWebhookDeliveriesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsListWebhookDeliveries(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsListWebhookDeliveries(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsListWebhookDeliveriesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsListWebhooksRequest handles orgs/list-webhooks operation.
+//
+// List webhooks for an organization.
+//
+// The authenticated user must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// GET /orgs/{org}/hooks
+func (s *Server) handleOrgsListWebhooksRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsListWebhooksOperation,
+			ID:   "orgs/list-webhooks",
+		}
+	)
+	params, err := decodeOrgsListWebhooksParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsListWebhooksRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsListWebhooksOperation,
+			OperationSummary: "List organization webhooks",
+			OperationID:      "orgs/list-webhooks",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsListWebhooksParams
+			Response = OrgsListWebhooksRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsListWebhooksParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsListWebhooks(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsListWebhooks(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsListWebhooksResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsPingWebhookRequest handles orgs/ping-webhook operation.
+//
+// This will trigger a [ping event] to be sent to the hook.
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// POST /orgs/{org}/hooks/{hook_id}/pings
+//
+// [ping event]: https://docs.github.com/webhooks/#ping-event
+func (s *Server) handleOrgsPingWebhookRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsPingWebhookOperation,
+			ID:   "orgs/ping-webhook",
+		}
+	)
+	params, err := decodeOrgsPingWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsPingWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsPingWebhookOperation,
+			OperationSummary: "Ping an organization webhook",
+			OperationID:      "orgs/ping-webhook",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsPingWebhookParams
+			Response = OrgsPingWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsPingWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsPingWebhook(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsPingWebhook(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsPingWebhookResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsRedeliverWebhookDeliveryRequest handles orgs/redeliver-webhook-delivery operation.
+//
+// Redeliver a delivery for a webhook configured in an organization.
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+func (s *Server) handleOrgsRedeliverWebhookDeliveryRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsRedeliverWebhookDeliveryOperation,
+			ID:   "orgs/redeliver-webhook-delivery",
+		}
+	)
+	params, err := decodeOrgsRedeliverWebhookDeliveryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response OrgsRedeliverWebhookDeliveryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsRedeliverWebhookDeliveryOperation,
+			OperationSummary: "Redeliver a delivery for an organization webhook",
+			OperationID:      "orgs/redeliver-webhook-delivery",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+				{
+					Name: "delivery_id",
+					In:   "path",
+				}: params.DeliveryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = OrgsRedeliverWebhookDeliveryParams
+			Response = OrgsRedeliverWebhookDeliveryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsRedeliverWebhookDeliveryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsRedeliverWebhookDelivery(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsRedeliverWebhookDelivery(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsRedeliverWebhookDeliveryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleOrgsRemoveMemberRequest handles orgs/remove-member operation.
 //
 // Removing a user from this list will remove them from all teams and they will no longer have any
@@ -14984,6 +15873,232 @@ func (s *Server) handleOrgsUpdateMembershipForAuthenticatedUserRequest(args [1]s
 	}
 
 	if err := encodeOrgsUpdateMembershipForAuthenticatedUserResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsUpdateWebhookRequest handles orgs/update-webhook operation.
+//
+// Updates a webhook configured in an organization. When you update a webhook, the `secret` will be
+// overwritten. If you previously had a `secret` set, you must provide the same `secret` or set a new
+// `secret` or the secret will be removed. If you are only updating individual webhook `config`
+// properties, use "[Update a webhookconfiguration for an organization]".
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// [Update a webhookconfiguration for an organization]: /rest/orgs/webhooks#update-a-webhook-configuration-for-an-organization
+//
+// PATCH /orgs/{org}/hooks/{hook_id}
+func (s *Server) handleOrgsUpdateWebhookRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsUpdateWebhookOperation,
+			ID:   "orgs/update-webhook",
+		}
+	)
+	params, err := decodeOrgsUpdateWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeOrgsUpdateWebhookRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response OrgsUpdateWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsUpdateWebhookOperation,
+			OperationSummary: "Update an organization webhook",
+			OperationID:      "orgs/update-webhook",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptOrgsUpdateWebhookReq
+			Params   = OrgsUpdateWebhookParams
+			Response = OrgsUpdateWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsUpdateWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsUpdateWebhook(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsUpdateWebhook(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsUpdateWebhookResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleOrgsUpdateWebhookConfigForOrgRequest handles orgs/update-webhook-config-for-org operation.
+//
+// Updates the webhook configuration for an organization. To update more information about the webhook,
+// including the `active` state and `events`, use "[Update an organization webhook]."
+//
+// You must be an organization owner to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot
+// list, view, or edit webhooks that they did not create and users cannot list, view, or edit webhooks
+// that were created by OAuth apps.
+//
+// [Update an organization webhook]: /rest/orgs/webhooks#update-an-organization-webhook
+//
+// PATCH /orgs/{org}/hooks/{hook_id}/config
+func (s *Server) handleOrgsUpdateWebhookConfigForOrgRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: OrgsUpdateWebhookConfigForOrgOperation,
+			ID:   "orgs/update-webhook-config-for-org",
+		}
+	)
+	params, err := decodeOrgsUpdateWebhookConfigForOrgParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeOrgsUpdateWebhookConfigForOrgRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *WebhookConfig
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    OrgsUpdateWebhookConfigForOrgOperation,
+			OperationSummary: "Update a webhook configuration for an organization",
+			OperationID:      "orgs/update-webhook-config-for-org",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptOrgsUpdateWebhookConfigForOrgReq
+			Params   = OrgsUpdateWebhookConfigForOrgParams
+			Response = *WebhookConfig
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackOrgsUpdateWebhookConfigForOrgParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.OrgsUpdateWebhookConfigForOrg(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.OrgsUpdateWebhookConfigForOrg(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeOrgsUpdateWebhookConfigForOrgResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

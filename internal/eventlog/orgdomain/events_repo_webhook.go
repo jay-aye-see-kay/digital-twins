@@ -27,11 +27,12 @@ func repoWebhookPayloads() []eventlog.Payload {
 	return []eventlog.Payload{RepoWebhookCreated{}, RepoWebhookEdited{}, RepoWebhookDeleted{}, RepoWebhookPinged{}, RepoWebhookRedeliveryRequested{}}
 }
 
-// AnyWebhookEvent subscribes a repository's webhook to every event.
+// AnyWebhookEvent subscribes a repository's or an organisation's webhook to every
+// event.
 const AnyWebhookEvent = "*"
 
-// DefaultWebhookEvent is what a repository's webhook is subscribed to unless told
-// (documented).
+// DefaultWebhookEvent is what a repository's or an organisation's webhook is
+// subscribed to unless told (documented).
 const DefaultWebhookEvent = "push"
 
 // ErrWebhookArchived means a webhook of an archived repository was to change
@@ -105,8 +106,10 @@ func (RepoWebhookRedeliveryRequested) EventType() eventlog.Type {
 // again depends on what has become of it by then, which the log can't say.
 func (RepoWebhookRedeliveryRequested) Unscheduled() {}
 
-// repoWebhook is one of a repository's webhooks.
-type repoWebhook struct {
+// ownWebhooks are a repository's or an organisation's own webhooks, by ID.
+type ownWebhooks map[int64]ownWebhook
+
+type ownWebhook struct {
 	set    Webhook
 	events []string
 }
@@ -116,11 +119,11 @@ func (p RepoWebhookCreated) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	return r.checkWebhook(0, p.Webhook, p.Events)
+	return r.webhooks.check("a repository's webhook", 0, p.Webhook, p.Events)
 }
 
 func (p RepoWebhookCreated) apply(d *Domain, ev eventlog.Event) {
-	d.setRepoWebhook(p.Repo, RepoWebhookID(ev.Seq), p.Webhook, p.Events)
+	d.repos[fold(p.Repo)].webhooks.set(RepoWebhookID(ev.Seq), p.Webhook, p.Events)
 }
 
 func (p RepoWebhookEdited) check(d *Domain, ev eventlog.Event) error {
@@ -128,11 +131,11 @@ func (p RepoWebhookEdited) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	return r.checkWebhook(p.ID, p.Webhook, p.Events)
+	return r.webhooks.check("a repository's webhook", p.ID, p.Webhook, p.Events)
 }
 
 func (p RepoWebhookEdited) apply(d *Domain, _ eventlog.Event) {
-	d.setRepoWebhook(p.Repo, p.ID, p.Webhook, p.Events)
+	d.repos[fold(p.Repo)].webhooks.set(p.ID, p.Webhook, p.Events)
 }
 
 func (p RepoWebhookDeleted) check(d *Domain, ev eventlog.Event) error {
@@ -171,12 +174,11 @@ func CausedBefore(delivery int64, ev eventlog.Event) error {
 	return nil
 }
 
-func (d *Domain) setRepoWebhook(repo string, id int64, set Webhook, events []string) {
-	r := d.repos[fold(repo)]
-	if r.webhooks == nil {
-		r.webhooks = map[int64]repoWebhook{}
+func (w *ownWebhooks) set(id int64, set Webhook, events []string) {
+	if *w == nil {
+		*w = ownWebhooks{}
 	}
-	r.webhooks[id] = repoWebhook{set: set, events: slices.Clone(events)}
+	(*w)[id] = ownWebhook{set: set, events: slices.Clone(events)}
 }
 
 // requireWebhookAdmin returns the repository, if ev's actor may change its
@@ -212,19 +214,20 @@ func (d *Domain) requireWebhook(fullName string, id int64, ev eventlog.Event) (*
 	return r, nil
 }
 
-// checkWebhook refuses a webhook as it is to stand, its ID 0 for a new one.
-// Documented: several can share a configuration only if their events don't
-// overlap.
-func (r *repo) checkWebhook(id int64, set Webhook, events []string) error {
+// check refuses a webhook as it is to stand beside the others, its ID 0 for a new
+// one. what is the kind, as "a repository's webhook". Documented for a
+// repository's: several can share a configuration only if their events don't
+// overlap. Whether an organisation's can is open question W132.
+func (w *ownWebhooks) check(what string, id int64, set Webhook, events []string) error {
 	if err := set.check(); err != nil {
 		return err
 	}
-	if err := checkRepoSubscriptions(events); err != nil {
+	if err := checkOwnSubscriptions(what, events); err != nil {
 		return err
 	}
-	for other, h := range r.webhooks {
+	for other, h := range *w {
 		if other != id && h.set.sameConfig(set) && overlap(h.events, events) {
-			return fmt.Errorf("%w: a webhook of %s with the same configuration and an event in common", eventlog.ErrExists, r.fullName())
+			return fmt.Errorf("%w: %s with the same configuration as another and an event in common", eventlog.ErrExists, what)
 		}
 	}
 	return nil
@@ -242,11 +245,11 @@ func overlap(a, b []string) bool {
 		slices.ContainsFunc(a, func(name string) bool { return slices.Contains(b, name) })
 }
 
-// checkRepoSubscriptions refuses, by name, what a repository's webhook can't be
-// subscribed to.
-func checkRepoSubscriptions(events []string) error {
+// checkOwnSubscriptions refuses, by name, what a repository's or an organisation's
+// webhook can't be subscribed to.
+func checkOwnSubscriptions(what string, events []string) error {
 	if len(events) == 0 {
-		return fmt.Errorf("%w: a repository's webhook subscribed to no event (open question W92)", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: %s subscribed to no event (open question W92)", eventlog.ErrInvalid, what)
 	}
 	if slices.Equal(events, []string{AnyWebhookEvent}) {
 		return nil
@@ -261,8 +264,8 @@ func checkRepoSubscriptions(events []string) error {
 			return fmt.Errorf("%w: a webhook subscribed to %q and to others too (open question W92)", eventlog.ErrInvalid, name)
 		case i < 0:
 			return fmt.Errorf("%w: the twin doesn't send the webhook event %q", eventlog.ErrInvalid, name)
-		case table[i].Unsubscribable, table[i].Organizations:
-			return fmt.Errorf("%w: a repository's webhook can't subscribe to the webhook event %q", eventlog.ErrInvalid, name)
+		case table[i].Unsubscribable, table[i].Organizations && what != orgWebhookKind:
+			return fmt.Errorf("%w: %s can't subscribe to the webhook event %q", eventlog.ErrInvalid, what, name)
 		}
 		seen[name] = true
 	}

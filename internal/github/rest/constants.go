@@ -83,6 +83,9 @@ func orgSafe() []string {
 		// Card 251: and so is a repository's own.
 		"repository_webhook_created", "repository_webhook_edited", "repository_webhook_deleted",
 		"repository_webhook_pinged", "repository_webhook_redelivery_requested",
+		// Card 263: and an organisation's.
+		"organization_webhook_created", "organization_webhook_edited", "organization_webhook_deleted",
+		"organization_webhook_pinged", "organization_webhook_redelivery_requested",
 	}
 }
 

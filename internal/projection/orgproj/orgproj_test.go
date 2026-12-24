@@ -170,13 +170,14 @@ func story() []step {
 		{"alice", orgdomain.UserUnblocked{Blocker: "acme", User: "dave"}},
 	})
 	// The issue type steps' creation's sequence, after base's and head's.
-	return slices.Concat(head, issueTypeSteps(int64(len(baseSteps())+len(head)+1)), repoWebhookSteps(int64(len(baseSteps())+len(head)+5)), membershipSteps(), []step{
-		// Tokens: a user's own, one the harness issues for a user, and a bot's.
-		{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
-		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
-		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},
-		{orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "bob-token"}},
-	}, profileSteps())
+	return slices.Concat(head, issueTypeSteps(int64(len(baseSteps())+len(head)+1)), repoWebhookSteps(int64(len(baseSteps())+len(head)+5)),
+		orgWebhookSteps(int64(len(baseSteps())+len(head)+10)), membershipSteps(), []step{
+			// Tokens: a user's own, one the harness issues for a user, and a bot's.
+			{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
+			{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
+			{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},
+			{orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "bob-token"}},
+		}, profileSteps())
 }
 
 // membershipSteps are story's invitation and membership writes (card 076):
@@ -944,6 +945,20 @@ func repoWebhookSteps(seq int64) []step {
 		{"alice", orgdomain.RepoWebhookPinged{Repo: repo, ID: id}},
 		{"alice", orgdomain.RepoWebhookRedeliveryRequested{Repo: repo, ID: id, Delivery: ids.Child(seq, 1)}},
 		{"alice", orgdomain.RepoWebhookDeleted{Repo: repo, ID: id}},
+	}
+}
+
+// orgWebhookSteps are story's organisation webhook (card 263), likewise.
+func orgWebhookSteps(seq int64) []step {
+	const org = "acme"
+	id := orgdomain.OrgWebhookID(seq)
+	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"}
+	return []step{
+		{"alice", orgdomain.OrgWebhookCreated{Org: org, Webhook: hook, Events: []string{"push", "pull_request"}}},
+		{"alice", orgdomain.OrgWebhookEdited{Org: org, ID: id, Webhook: hook, Events: []string{orgdomain.AnyWebhookEvent}}},
+		{"alice", orgdomain.OrgWebhookPinged{Org: org, ID: id}},
+		{"alice", orgdomain.OrgWebhookRedeliveryRequested{Org: org, ID: id, Delivery: ids.Child(seq, 1)}},
+		{"alice", orgdomain.OrgWebhookDeleted{Org: org, ID: id}},
 	}
 }
 

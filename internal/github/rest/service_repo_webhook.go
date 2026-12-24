@@ -54,7 +54,7 @@ func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name s
 }
 
 // webhookOf is a repository's webhook, or the 404.
-func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id int64) (orgproj.RepoWebhook, error) {
+func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id int64) (orgproj.OwnWebhook, error) {
 	h, err := s.reader.RepoWebhook(ctx, r.ID, id)
 	if errors.Is(err, orgproj.ErrNotFound) {
 		return h, x.notFound()
@@ -66,20 +66,20 @@ func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id
 }
 
 // readsWebhook is readsWebhooks for one of them.
-func (s *service) readsWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.RepoWebhook, error) {
+func (s *service) readsWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.OwnWebhook, error) {
 	r, err := s.readsWebhooks(ctx, x, owner, name, scopeReadHooks)
 	if err != nil {
-		return r, orgproj.RepoWebhook{}, err
+		return r, orgproj.OwnWebhook{}, err
 	}
 	h, err := s.webhookOf(ctx, x, r, int64(id))
 	return r, h, err
 }
 
 // writesWebhook is writesWebhooks for one of them.
-func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.RepoWebhook, error) {
+func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.OwnWebhook, error) {
 	r, err := s.writesWebhooks(ctx, x, owner, name)
 	if err != nil {
-		return r, orgproj.RepoWebhook{}, err
+		return r, orgproj.OwnWebhook{}, err
 	}
 	h, err := s.webhookOf(ctx, x, r, int64(id))
 	return r, h, err
@@ -87,19 +87,25 @@ func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name st
 
 // repoWebhookObj is a repository's own webhook: here, and in its ping's payload.
 // last_response is left out (W91).
-func (x *exchange) repoWebhookObj(r orgproj.Repo, h orgproj.RepoWebhook) *obj {
+func (x *exchange) repoWebhookObj(r orgproj.Repo, h orgproj.OwnWebhook) *obj {
 	api := x.repoAPI(r.FullName()) + webhookPath(h.ID)
+	return ownWebhookObj("Repository", api, h).set("test_url", api+"/test")
+}
+
+// ownWebhookObj is what a repository's and an organisation's webhook have alike.
+// api is its URL.
+func ownWebhookObj(kind, api string, h orgproj.OwnWebhook) *obj {
 	return newObj().
-		set("type", "Repository").set("id", h.ID).set("name", webhookName).set("active", h.Active).
+		set("type", kind).set("id", h.ID).set("name", webhookName).set("active", h.Active).
 		set("events", h.Events).set("config", hookConfigObj(h.Webhook)).
 		set("updated_at", timestamp(h.UpdatedAt)).set("created_at", timestamp(h.CreatedAt)).
-		set("url", api).set("test_url", api+"/test").set("ping_url", api+"/pings").set("deliveries_url", api+"/deliveries")
+		set("url", api).set("ping_url", api+"/pings").set("deliveries_url", api+"/deliveries")
 }
 
 func webhookPath(id int64) string { return fmt.Sprintf("/hooks/%d", id) }
 
 // repoWebhookBody is the webhook as an answer.
-func (x *exchange) repoWebhookBody(r orgproj.Repo, h orgproj.RepoWebhook) (*oas.Hook, error) {
+func (x *exchange) repoWebhookBody(r orgproj.Repo, h orgproj.OwnWebhook) (*oas.Hook, error) {
 	var out oas.Hook
 	if err := decodeInto(x.repoWebhookObj(r, h), &out); err != nil {
 		return nil, err
@@ -179,12 +185,44 @@ func (x *exchange) configured(h orgdomain.Webhook, c oas.WebhookConfig) (orgdoma
 }
 
 // webhookRefusals answer the domain refusing a webhook: with its own words, as no
-// document gives GitHub's. Who, where and which webhook are answered before.
-func (x *exchange) webhookRefusals() refusals {
+// document gives GitHub's; alike is one like another. Who, where and which webhook
+// are answered before.
+func (x *exchange) webhookRefusals(alike string) refusals {
 	return refusals{cases: []refusalCase{
-		{err: eventlog.ErrExists, answer: x.unrecorded("a webhook with the same config as another and an event in common (open question W92)")},
+		{err: eventlog.ErrExists, answer: x.unrecorded(alike)},
 		x.named(eventlog.ErrInvalid),
 	}}
+}
+
+func (x *exchange) repoWebhookRefusals() refusals {
+	return x.webhookRefusals("a webhook with the same config as another and an event in common (open question W92)")
+}
+
+// What a repository's and an organisation's webhook are refused alike.
+
+func (x *exchange) misnamedWebhook() error {
+	return x.unrecorded(fmt.Sprintf("a webhook called other than %q (open question W92)", webhookName))()
+}
+
+func (x *exchange) idleWebhookChange() error {
+	return x.unrecorded("a change of a webhook that changes nothing (open question W93)")()
+}
+
+func (x *exchange) inactivePinged() error {
+	return x.unrecorded("a ping of an inactive webhook (open question W95)")()
+}
+
+// newWebhook is a webhook with GitHub's documented defaults: its content type is
+// form, the certificate checked, and it is active.
+func newWebhook() orgdomain.Webhook { return orgdomain.Webhook{ContentType: orgdomain.HookForm} }
+
+// newWebhookEvents are what a new webhook is subscribed to: push, unless told
+// (documented).
+func newWebhookEvents(told []string) []string {
+	if told == nil {
+		return []string{orgdomain.DefaultWebhookEvent}
+	}
+	return told
 }
 
 // ReposCreateWebhook is POST /repos/{owner}/{repo}/hooks: 201 with the webhook,
@@ -198,24 +236,18 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 	body := req.Value
 	switch {
 	case body.Name.Set && body.Name.Value != webhookName:
-		return nil, x.unrecorded(fmt.Sprintf("a webhook called other than %q (open question W92)", webhookName))()
+		return nil, x.misnamedWebhook()
 	case !body.Config.Value.URL.Set:
 		return nil, x.unrecorded("a webhook without a URL (open question W92)")()
 	}
-	// Documented: the content type is form, the certificate checked, and the hook
-	// active and subscribed to push, unless told.
-	h, err := x.configured(orgdomain.Webhook{ContentType: orgdomain.HookForm}, oas.WebhookConfig(body.Config.Value))
+	h, err := x.configured(newWebhook(), oas.WebhookConfig(body.Config.Value))
 	if err != nil {
 		return nil, err
 	}
 	if body.Active.Set {
 		h.Active = &body.Active.Value
 	}
-	events := body.Events
-	if events == nil {
-		events = []string{orgdomain.DefaultWebhookEvent}
-	}
-	ev, err := s.commandEvent(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookCreated{Repo: r.FullName(), Webhook: h, Events: events}, x.webhookRefusals())
+	ev, err := s.commandEvent(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookCreated{Repo: r.FullName(), Webhook: h, Events: newWebhookEvents(body.Events)}, x.repoWebhookRefusals())
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +263,7 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 }
 
 // asSet is a webhook as an event would set it up.
-func asSet(h orgproj.RepoWebhook) orgdomain.Webhook {
+func asSet(h orgproj.OwnWebhook) orgdomain.Webhook {
 	out := orgdomain.Webhook{URL: h.URL, ContentType: h.ContentType, InsecureSSL: h.InsecureSSL, Active: &h.Active}
 	if h.Secret != nil {
 		out.Secret = *h.Secret
@@ -240,10 +272,10 @@ func asSet(h orgproj.RepoWebhook) orgdomain.Webhook {
 }
 
 // editWebhook appends the change of a webhook and reads it back.
-func (s *service) editWebhook(ctx context.Context, x *exchange, r orgproj.Repo, id int64, h orgdomain.Webhook, events []string) (orgproj.RepoWebhook, error) {
+func (s *service) editWebhook(ctx context.Context, x *exchange, r orgproj.Repo, id int64, h orgdomain.Webhook, events []string) (orgproj.OwnWebhook, error) {
 	p := orgdomain.RepoWebhookEdited{Repo: r.FullName(), ID: id, Webhook: h, Events: events}
-	if err := s.command(x, auth.ViewerFrom(ctx), p, x.webhookRefusals()); err != nil {
-		return orgproj.RepoWebhook{}, err
+	if err := s.command(x, auth.ViewerFrom(ctx), p, x.repoWebhookRefusals()); err != nil {
+		return orgproj.OwnWebhook{}, err
 	}
 	return s.webhookOf(ctx, x, r, id)
 }
@@ -271,7 +303,7 @@ func (s *service) ReposUpdateWebhook(ctx context.Context, req *oas.ReposUpdateWe
 		return nil, err
 	}
 	if !req.Config.Set && !req.Active.Set && events == nil {
-		return nil, x.unrecorded("a change of a webhook that changes nothing (open question W93)")()
+		return nil, x.idleWebhookChange()
 	}
 	if events == nil {
 		events = was.Events
@@ -292,6 +324,14 @@ func (x *exchange) reconfigured(was orgdomain.Webhook, c oas.WebhookConfig) (org
 		return was, x.unrecorded("a webhook's config without its url, or without a content_type or insecure_ssl that isn't the default (open question W93)")()
 	}
 	was.Secret = ""
+	return x.configured(was, c)
+}
+
+// partlyConfigured is a webhook with the settings given changed, at least one.
+func (x *exchange) partlyConfigured(was orgdomain.Webhook, c oas.WebhookConfig) (orgdomain.Webhook, error) {
+	if !c.URL.Set && !c.ContentType.Set && !c.Secret.Set && !c.InsecureSsl.Set {
+		return was, x.idleWebhookChange()
+	}
 	return x.configured(was, c)
 }
 
@@ -325,11 +365,7 @@ func (s *service) ReposUpdateWebhookConfigForRepo(ctx context.Context, req oas.O
 	if err != nil {
 		return nil, err
 	}
-	c := oas.WebhookConfig(req.Value)
-	if !c.URL.Set && !c.ContentType.Set && !c.Secret.Set && !c.InsecureSsl.Set {
-		return nil, x.unrecorded("a change of a webhook that changes nothing (open question W93)")()
-	}
-	h, err := x.configured(asSet(was), c)
+	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig(req.Value))
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +383,7 @@ func (s *service) ReposDeleteWebhook(ctx context.Context, params oas.ReposDelete
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookDeleted{Repo: r.FullName(), ID: h.ID}, x.webhookRefusals()); err != nil {
+	if err := s.command(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookDeleted{Repo: r.FullName(), ID: h.ID}, x.repoWebhookRefusals()); err != nil {
 		return nil, err
 	}
 	return &oas.ReposDeleteWebhookNoContent{}, nil
@@ -362,9 +398,9 @@ func (s *service) ReposPingWebhook(ctx context.Context, params oas.ReposPingWebh
 		return nil, err
 	}
 	if !h.Active {
-		return nil, x.unrecorded("a ping of an inactive webhook (open question W95)")()
+		return nil, x.inactivePinged()
 	}
-	if err := s.command(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookPinged{Repo: r.FullName(), ID: h.ID}, x.webhookRefusals()); err != nil {
+	if err := s.command(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookPinged{Repo: r.FullName(), ID: h.ID}, x.repoWebhookRefusals()); err != nil {
 		return nil, err
 	}
 	return &oas.ReposPingWebhookNoContent{}, nil

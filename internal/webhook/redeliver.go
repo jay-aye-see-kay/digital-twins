@@ -29,11 +29,12 @@ func (d Delivery) Recent(now time.Time) bool {
 }
 
 // Asking is someone asking for a delivery to be sent again: an App, by its bot,
-// or whoever administers a repository, for one of its own webhooks.
+// or whoever administers a repository or owns an organisation, for one of its own
+// webhooks.
 type Asking struct {
 	delivery int64
 	bot      string // of an App's webhook
-	webhook  int64  // the ID of a repository's own, 0 for an App's
+	webhook  int64  // the ID of a repository's or an organisation's own, 0 for an App's
 }
 
 // AskingOf is what an event by actor asks for; ok is false for one that asks for
@@ -43,6 +44,8 @@ func AskingOf(actor string, p eventlog.Payload) (a Asking, ok bool) {
 	case hookdomain.RedeliveryRequested:
 		return Asking{delivery: p.Delivery, bot: actor}, true
 	case orgdomain.RepoWebhookRedeliveryRequested:
+		return Asking{delivery: p.Delivery, webhook: p.ID}, true
+	case orgdomain.OrgWebhookRedeliveryRequested:
 		return Asking{delivery: p.Delivery, webhook: p.ID}, true
 	}
 	return Asking{}, false
@@ -86,8 +89,8 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	switch {
 	case a.webhook != 0 && d.Hook.ID != a.webhook:
 		return nil, fmt.Errorf("%w: webhook %d has no delivery %d: %w", ErrRedelivery, a.webhook, id, eventlog.ErrReference)
-	case a.webhook == 0 && d.HookRepo != 0:
-		return nil, fmt.Errorf("%w: delivery %d is a repository's webhook's, not %s's: %w", ErrRedelivery, id, a.bot, eventlog.ErrNotAllowed)
+	case a.webhook == 0 && d.App == 0:
+		return nil, fmt.Errorf("%w: delivery %d is a repository's or an organisation's webhook's, not %s's: %w", ErrRedelivery, id, a.bot, eventlog.ErrNotAllowed)
 	case a.webhook == 0 && !strings.EqualFold(a.bot, d.AppSlug+orgdomain.BotSuffix):
 		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, a.bot, eventlog.ErrNotAllowed)
 	case d.State == Attempted, d.State == Past && d.Reason == "":
@@ -106,23 +109,30 @@ func undocumented(id int64, why string) error {
 // same request at the same URL: its secret, which a delivery doesn't keep, shows
 // in the signatures.
 func (o *Outbox) sameHook(ctx context.Context, d Delivery) (bool, error) {
-	to := Recipient{AppID: d.App, AppSlug: d.AppSlug, RepoID: d.HookRepo}
-	if d.HookRepo != 0 {
-		h, err := o.world.Orgs.RepoWebhook(ctx, d.HookRepo, d.Hook.ID)
-		if errors.Is(err, orgproj.ErrNotFound) {
-			return false, fmt.Errorf("%w: webhook %d is gone: %w", ErrRedelivery, d.Hook.ID, eventlog.ErrReference)
-		}
-		if err != nil {
-			return false, fmt.Errorf("redelivery: %w", err)
-		}
-		to.Hook = h.Webhook
-	} else {
-		var err error
-		if to.Hook, err = o.world.Orgs.AppWebhook(ctx, d.AppSlug); err != nil {
-			return false, fmt.Errorf("redelivery: %w", err)
-		}
+	hook, err := o.hookOf(ctx, d)
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return false, fmt.Errorf("%w: webhook %d is gone: %w", ErrRedelivery, d.Hook.ID, eventlog.ErrReference)
 	}
+	if err != nil {
+		return false, fmt.Errorf("redelivery: %w", err)
+	}
+	to := Recipient{AppID: d.App, AppSlug: d.AppSlug, RepoID: d.HookRepo, OrgID: d.HookOrg, Hook: hook}
 	return to.Hook.Active && hookConfig(to.Hook) == d.Hook && slices.Equal(requestHeaders(to, d.Event, d.GUID, d.Body), d.Headers), nil
+}
+
+// hookOf is the webhook a delivery went to, as it is now.
+func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error) {
+	var h orgproj.OwnWebhook
+	var err error
+	switch {
+	case d.HookRepo != 0:
+		h, err = o.world.Orgs.RepoWebhook(ctx, d.HookRepo, d.Hook.ID)
+	case d.HookOrg != 0:
+		h, err = o.world.Orgs.OrgWebhook(ctx, d.HookOrg, d.Hook.ID)
+	default:
+		return o.world.Orgs.AppWebhook(ctx, d.AppSlug) //nolint:wrapcheck // sameHook wraps it
+	}
+	return h.Webhook, err //nolint:wrapcheck // sameHook wraps it
 }
 
 // redeliver makes the delivery that was asked for: the one it names, with an ID

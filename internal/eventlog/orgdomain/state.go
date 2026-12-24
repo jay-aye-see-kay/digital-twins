@@ -69,6 +69,8 @@ type org struct {
 	emailInvites map[string]*orgInvitation
 	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
 	plan string
+	// webhooks are its own (events_org_webhook.go).
+	webhooks ownWebhooks
 
 	Settings
 }
@@ -194,8 +196,8 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetupTime); zero for a fork
 	settings      RepoSettings
-	isTemplate    bool                  // a template repository (is_template), which RepoGenerated copies
-	webhooks      map[int64]repoWebhook // its own, by ID (events_repo_webhook.go)
+	isTemplate    bool        // a template repository (is_template), which RepoGenerated copies
+	webhooks      ownWebhooks // its own (events_repo_webhook.go)
 }
 
 type app struct {
@@ -287,6 +289,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		appPayloads(),
 		appWebhookPayloads(),
 		repoWebhookPayloads(),
+		orgWebhookPayloads(),
 		tokenPayloads(),
 		teamPayloads(),
 		blockPayloads(),

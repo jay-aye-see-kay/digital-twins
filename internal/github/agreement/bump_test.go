@@ -806,7 +806,7 @@ func orgCases() []bumpCase {
 		{name: "repository invitation accepted", typ: "collaborator_invitation_accepted",
 			setup: `{"actor":"owen","type":"collaborator_invited","payload":{"repo":"acme/web","user":"frank","permission":"write"}}`,
 			event: fixed(`{"actor":"frank","type":"collaborator_invitation_accepted","payload":{"repo":"acme/web","user":"frank"}}`), want: nothing},
-	}, appCases(), repoWebhookCases(), []bumpCase{
+	}, appCases(), ownWebhookCases("repository", `"repo":"acme/api"`), ownWebhookCases("organization", `"org":"acme"`), []bumpCase{
 		{name: "two-factor set", typ: "user_two_factor_set", event: fixed(`{"actor":"zed","type":"user_two_factor_set","payload":{"login":"zed","method":"sms"}}`), watch: []string{"user zed"}, want: nothing},
 		// Flagging zed would refuse his later accepts: yan joins only to be flagged.
 		{name: "flagged", typ: "user_flagged", setup: `{"actor":"yan","type":"user_created","payload":{"login":"yan","name":"Yan"}}`,
@@ -837,31 +837,34 @@ func orgCases() []bumpCase {
 	})
 }
 
-// repoWebhookCases are a repository's own webhooks' events (card 251): none moves
-// what both APIs serve; the webhook's own updated_at is REST's alone
-// (TestRepoWebhook in internal/projection/orgproj).
-func repoWebhookCases() []bumpCase {
+// ownWebhookCases are the events of a repository's own webhooks (card 251) and an
+// organisation's (card 263): none moves what both APIs serve; the webhook's own
+// updated_at is REST's alone (TestRepoWebhook and TestOrgWebhook in
+// internal/projection/orgproj). kind begins their types, and owner is the member
+// that says whose it is.
+func ownWebhookCases(kind, owner string) []bumpCase {
 	const hook = `{"url":"http://localhost:8182/hook","content_type":"json"}`
 	of := func(typ, more string) func(*bumpRun) string {
 		return func(b *bumpRun) string {
-			if b.ids[hook] == 0 { // just made
+			if b.ids[kind] == 0 { // just made
 				seq, err := strconv.ParseInt(b.lastSeq(), 10, 64)
 				if err != nil {
 					b.t.Fatal(err)
 				}
-				b.ids[hook] = orgdomain.RepoWebhookID(seq)
+				b.ids[kind] = orgdomain.RepoWebhookID(seq) // an organisation's is made alike
 			}
 			// Its first delivery, the ping, has its own ID.
-			return fmt.Sprintf(`{"actor":"owen","type":"repository_webhook_%s","payload":{"repo":"acme/api","id":%d%s}}`,
-				typ, b.ids[hook], strings.ReplaceAll(more, "ID", strconv.FormatInt(b.ids[hook], 10)))
+			return fmt.Sprintf(`{"actor":"owen","type":"%s_webhook_%s","payload":{%s,"id":%d%s}}`,
+				kind, typ, owner, b.ids[kind], strings.ReplaceAll(more, "ID", strconv.FormatInt(b.ids[kind], 10)))
 		}
 	}
+	created := fmt.Sprintf(`{"actor":"owen","type":"%s_webhook_created","payload":{%s,"webhook":%s,"events":["push"]}}`, kind, owner, hook)
 	return []bumpCase{
-		{name: "repository webhook created", typ: "repository_webhook_created", event: fixed(`{"actor":"owen","type":"repository_webhook_created","payload":{"repo":"acme/api","webhook":` + hook + `,"events":["push"]}}`), want: nothing},
-		{name: "repository webhook edited", typ: "repository_webhook_edited", event: of("edited", `,"webhook":`+hook+`,"events":["*"]`), want: nothing},
-		{name: "repository webhook pinged", typ: "repository_webhook_pinged", event: of("pinged", ""), want: nothing},
-		{name: "repository webhook redelivery requested", typ: "repository_webhook_redelivery_requested", event: of("redelivery_requested", `,"delivery":ID`), want: nothing},
-		{name: "repository webhook deleted", typ: "repository_webhook_deleted", event: of("deleted", ""), want: nothing},
+		{name: kind + " webhook created", typ: eventlog.Type(kind + "_webhook_created"), event: fixed(created), want: nothing},
+		{name: kind + " webhook edited", typ: eventlog.Type(kind + "_webhook_edited"), event: of("edited", `,"webhook":`+hook+`,"events":["*"]`), want: nothing},
+		{name: kind + " webhook pinged", typ: eventlog.Type(kind + "_webhook_pinged"), event: of("pinged", ""), want: nothing},
+		{name: kind + " webhook redelivery requested", typ: eventlog.Type(kind + "_webhook_redelivery_requested"), event: of("redelivery_requested", `,"delivery":ID`), want: nothing},
+		{name: kind + " webhook deleted", typ: eventlog.Type(kind + "_webhook_deleted"), event: of("deleted", ""), want: nothing},
 	}
 }
 

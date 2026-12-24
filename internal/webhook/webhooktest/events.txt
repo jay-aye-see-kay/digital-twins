@@ -81,6 +81,7 @@ milestone closed
 milestone opened
 milestone deleted
 repository created
+repository deleted
 repository edited
 repository archived
 repository unarchived

@@ -30,7 +30,7 @@ type Outbox struct {
 	settings *consistproj.Reader
 	hits     faultproj.Counts
 
-	// hooked is false until the log has a webhook, an App's or a repository's. Until
+	// hooked is false until the log has a webhook, whosever. Until
 	// then an event costs a few type assertions.
 	hooked bool
 	// loading is true until Loaded: what an event causes meanwhile is past.
@@ -112,12 +112,13 @@ func (o *Outbox) before(ev eventlog.Event) error {
 	})
 }
 
-// makesWebhook reports whether an event gives an App or a repository a webhook.
+// makesWebhook reports whether an event gives an App, a repository or an
+// organisation a webhook.
 func makesWebhook(p eventlog.Payload) bool {
 	switch p := p.(type) {
 	case orgdomain.AppRegistered:
 		return p.Webhook != nil
-	case orgdomain.RepoWebhookCreated:
+	case orgdomain.RepoWebhookCreated, orgdomain.OrgWebhookCreated:
 		return true
 	}
 	return false
@@ -188,7 +189,7 @@ func hookConfig(h orgproj.Webhook) HookConfig {
 func (o *Outbox) delivery(id int64, guid string, d draft) Delivery {
 	p := d.payload
 	out := Delivery{
-		ID: id, GUID: guid, Seq: p.Seq, App: p.To.AppID, AppSlug: p.To.AppSlug, HookRepo: p.To.RepoID, Repo: p.Repo, Event: p.Event, Action: p.Action,
+		ID: id, GUID: guid, Seq: p.Seq, App: p.To.AppID, AppSlug: p.To.AppSlug, HookRepo: p.To.RepoID, HookOrg: p.To.OrgID, Repo: p.Repo, Event: p.Event, Action: p.Action,
 		Hook: hookConfig(p.To.Hook),
 		Due:  p.At, State: Owed, Reason: d.withheld,
 	}

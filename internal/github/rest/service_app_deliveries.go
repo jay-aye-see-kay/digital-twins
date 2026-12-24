@@ -19,8 +19,8 @@ import (
 )
 
 // A webhook's deliveries (cards 189 and 251, docs/webhooks.md#the-deliveries-api):
-// an App's, with its JWT, and as every webhook's are shown. A repository's own are
-// in service_repo_webhook.go. Believed, from GitHub's description, which says no
+// an App's, with its JWT, and as every webhook's are shown. A repository's and an
+// organisation's own are in service_repo_webhook.go and service_org_webhook.go. Believed, from GitHub's description, which says no
 // more than each operation's success: what it doesn't say is a 501 by name.
 
 const (
@@ -44,8 +44,7 @@ func (s *service) appDeliveries(ctx context.Context, x *exchange) ([]webhook.Del
 	return s.deliveriesOf(x, h.ID)
 }
 
-// deliveriesOf are the deliveries of the webhook with the ID, an App's or a
-// repository's own.
+// deliveriesOf are the deliveries of the webhook with the ID, whosever it is.
 func (s *service) deliveriesOf(x *exchange, hook int64) ([]webhook.Delivery, error) {
 	if s.deliveries != nil {
 		if ds, ok := s.deliveries.Of(hook); ok {
