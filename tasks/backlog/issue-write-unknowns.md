@@ -11,3 +11,5 @@ Card 091 declared what `issues-rest` showed of GitHub's issue writes that no cap
 
 - On a plain issue GitHub's `updated_at` moved for a comment's creation and for admin's edit of its own comment, but not for bravo's edit of its own comment (issues-rest 103, read at 104) nor bravo's delete of admin's (129, read at 131). Late bump, or no bump when the issue's author acts? A capture that edits and deletes as a non-author, reading a minute later, would tell.
 - GitHub's comment lists and counts hid charlie's and admin's comments from every other viewer (issues-rest 111 to 124, 451 to 464): admin's account looks flagged too. Do the other captures' admin-authored lists show it?
+
+Card [273](../done/273-pull-request-and-search-extras.md) changed none of these: each is something GitHub was recorded doing that its documents don't explain, or is served already and only wants evidence, so there is nothing to build before a capture.

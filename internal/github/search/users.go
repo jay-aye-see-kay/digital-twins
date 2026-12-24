@@ -20,14 +20,16 @@ type Users struct {
 	negated []bool
 	in      []string
 	filters []func(orgproj.SearchAccount) bool
+	sorting // followers, repositories or joined
 }
 
 // ParseUsers reads a user search. The qualifiers modelled are
 // in:login,name,email, type:user|org, repos: (public repositories),
-// followers:, created:, location: and fullname:, each negatable with "-"
-// but in: and type: (whose negation GitHub ignores). language: (the languages of a user's repositories, which the
-// twin doesn't detect), is:sponsorable and GitHub's other qualifiers are not
-// implemented.
+// followers:, created:, location:, fullname: and
+// sort:followers|repositories|joined, each negatable with "-" but in:, sort:
+// and type: (whose negation GitHub ignores). language: (the languages of a
+// user's repositories, which the twin doesn't detect), is:sponsorable and
+// GitHub's other qualifiers are not implemented.
 func ParseUsers(q string) (Users, error) {
 	p, err := parse(q)
 	if err != nil {
@@ -41,6 +43,12 @@ func ParseUsers(q string) (Users, error) {
 				return Users{}, err
 			}
 			out.in = append(out.in, f...)
+			continue
+		}
+		if t.key == qualSort {
+			if err := out.read(t, SortFollowers, SortRepositories, SortJoined); err != nil {
+				return Users{}, err
+			}
 			continue
 		}
 		f, err := userFilter(t)

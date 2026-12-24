@@ -1,9 +1,15 @@
 # Search extras
 
-What card 071 left of user and repository search (`internal/github/search`, `service_search.go`):
+What cards 071 and [273](../done/273-pull-request-and-search-extras.md) left of user and repository search (`internal/github/search`, `service_search.go`), and why each is still refused:
 
 - **Search lag.** Card [098](../done/098-issue-label-search.md) models it for new issues (`search_delay`; `issues-rest`'s issue searches turned out to show hidden issues, not a lag, so its length is for the test org); what is left here is whether user and repository search lag too. AGENTS.md lists search lagging writes as a consistency toggle, and `docs/milestones-scope.md` a declared cause, but no recording shows it (`org-users` writes nothing). `scripts/capture/search.sh` stars a repository and searches `stars:>=1` at once, 5 s and 35 s later. If GitHub lags, add a `search_delay` to `/_twin/consistency` ([consistency](../../docs/consistency.md)): a search sees the projection as it was that many seconds ago, as `updated_at_delay` hides a bump.
 - **Flagged accounts.** GitHub hides a flagged account (`ghtwin-charlie`) from user search and answers its own repository searches 422 "User flagged as spammy." (captured, declared `causeFlagged`). Modelling flagging (an event, and its other effects: a 404 profile, hidden stars) would remove that and the other `causeFlagged` declarations.
 - **Language.** `language:` is 501 because the twin doesn't detect a repository's language (REST's `language` is null). Detecting it from the files' extensions, as GitHub's linguist does, would serve both.
-- **Matching.** Whether a keyword matches a longer word by its prefix (`ghtwin-al`), how a full name `owner/name` keyword matches, and the README (`in:readme`). `search.sh` asks the first.
-- **The rest of the syntax.** `AND`, `OR`, `NOT`, `license:`, `mirror:`, `template:`, `good-first-issues:`, `help-wanted-issues:` (and the sort), `is:sponsorable`, the `text-match` media type, and GraphQL's `Query.search` for types but issues (card 098 did `ISSUE`).
+- **Matching.** Whether a keyword matches a longer word by its prefix anywhere but in a login (captured there: search 067), and how a full name `owner/name` keyword matches.
+- **The README.** Whether the index holds the file's text or what it renders to isn't documented, so `in:readme` stays refused, and a search without `in:` doesn't look there, though the description says it does.
+- **`AND` and `OR`.** No document says how they group with each other, with a space and with the qualifiers. Nor what `NOT` does before a qualifier, a number or a date (the docs say only that it doesn't work for the last two), or the words of the 422 past five operators.
+- **`good-first-issues:`, `help-wanted-issues:`** and the sort. The docs count issues "labeled `help-wanted` or `good-first-issue`", where a new repository's labels are `help wanted` and `good first issue`; and don't say whether closed issues or pull requests count.
+- **`license:`**: the twin detects no licence (REST's `license` is null). **`is:sponsorable`**: it has no sponsorships.
+- **`text-match`** and GraphQL's `textMatches`: how a fragment is cut from a longer text isn't documented.
+- **GraphQL's `DISCUSSION` and `ISSUE_*` types**: discussions aren't modelled, and the advanced, semantic and hybrid searches have rules of their own.
+- **GraphQL's refusals**: [the open questions](../../docs/rest-organisation.md#search-over-graphql). A capture of `search(type: REPOSITORY)` and `(type: USER)` as a persona that isn't flagged would settle them, with `NOT`, `template:` and each `sort:`.

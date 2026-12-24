@@ -17,7 +17,7 @@ func TestTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []token{
-		{key: "org", value: "acme"}, {value: "two words"}, {negated: true, key: "topic", value: "go"},
+		{key: "org", value: "acme"}, {value: "two words", quoted: true}, {negated: true, key: "topic", value: "go"},
 		{key: "in", value: "name"}, {value: "plain"},
 	}
 	if !slices.Equal(got, want) {
@@ -119,24 +119,37 @@ func TestDateRanges(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	for q, want := range map[string]error{
-		"":                       ErrMissing,
-		"   ":                    ErrMissing,
-		strings.Repeat("a", 257): ErrTooLong,
-		"a AND b":                ErrNotImplemented,
-		"language:go":            ErrNotImplemented,
-		"mirror:true":            ErrNotImplemented,
-		"in:readme a":            ErrNotImplemented,
-		"is:internal":            ErrNotImplemented,
-		"fork:false":             ErrNotImplemented,
-		"-repo:a/b":              ErrNotImplemented,
-		"repo:noslash":           ErrNotImplemented,
-		"-in:name a":             ErrNotImplemented,
+		"":                                    ErrMissing,
+		"   ":                                 ErrMissing,
+		strings.Repeat("a", 257):              ErrTooLong,
+		"a AND b":                             ErrNotImplemented,
+		"language:go":                         ErrNotImplemented,
+		"a OR b":                              ErrNotImplemented,
+		"a NOT":                               ErrNotImplemented,
+		"NOT stars:1":                         ErrNotImplemented,
+		"NOT -a":                              ErrNotImplemented,
+		"NOT ":                                ErrNotImplemented,
+		"NOT 42":                              ErrNotImplemented,
+		"NOT a NOT b NOT c NOT d NOT e NOT f": ErrNotImplemented,
+		"mirror:maybe":                        ErrNotImplemented,
+		"good-first-issues:>1":                ErrNotImplemented,
+		"user:@me":                            ErrNotImplemented,
+		"sort:followers":                      ErrNotImplemented,
+		"sort:stars-down":                     ErrNotImplemented,
+		"sort:stars sort:forks":               ErrNotImplemented,
+		"-sort:stars":                         ErrNotImplemented,
+		"in:readme a":                         ErrNotImplemented,
+		"is:internal":                         ErrNotImplemented,
+		"fork:false":                          ErrNotImplemented,
+		"-repo:a/b":                           ErrNotImplemented,
+		"repo:noslash":                        ErrNotImplemented,
+		"-in:name a":                          ErrNotImplemented,
 	} {
 		if _, err := ParseRepos(q); !errors.Is(err, want) {
 			t.Errorf("repositories %q: %v, want %v", q, err, want)
 		}
 	}
-	for _, q := range []string{"is:sponsorable", "language:go", "type:bot", "in:readme x", "user:alice", "org:acme"} {
+	for _, q := range []string{"is:sponsorable", "language:go", "type:bot", "in:readme x", "user:alice", "org:acme", "sort:stars"} {
 		if _, err := ParseUsers(q); !errors.Is(err, ErrNotImplemented) {
 			t.Errorf("users %q: %v", q, err)
 		}
@@ -165,6 +178,51 @@ func TestForksAreLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := [2]bool{p.Match(src), p.Match(fork)}; got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
+		}
+	}
+}
+
+// TestNotNegatesAWord: NOT is "-" before a word (GitHub's docs), and in
+// quotes, or lower case, a word itself.
+func TestNotNegatesAWord(t *testing.T) {
+	plain, both := repo(1, "acme", "api", false), repo(2, "acme", "not-api-docs", false)
+	for q, want := range map[string][2]bool{
+		"api":                  {true, true},
+		"api NOT docs":         {true, false},
+		"api -docs":            {true, false},
+		`api NOT "api docs"`:   {true, false},
+		"NOT docs api":         {true, false},
+		`"NOT" api`:            {false, true},
+		"not api":              {false, true},
+		"NOT docs NOT missing": {true, false},
+	} {
+		p, err := ParseRepos(q)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if got := [2]bool{p.Match(plain), p.Match(both)}; got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
+		}
+	}
+}
+
+func TestTemplatesAndMirrors(t *testing.T) {
+	plain, tmpl := repo(1, "acme", "api", false), repo(2, "acme", "starter", false)
+	tmpl.IsTemplate = true
+	for q, want := range map[string][2]bool{
+		"template:true":  {false, true},
+		"template:false": {true, false},
+		"-template:true": {true, false},
+		"mirror:true":    {false, false},
+		"mirror:false":   {true, true},
+		"-mirror:true":   {true, true},
+	} {
+		p, err := ParseRepos(q)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if got := [2]bool{p.Match(plain), p.Match(tmpl)}; got != want {
 			t.Errorf("%s: %v, want %v", q, got, want)
 		}
 	}

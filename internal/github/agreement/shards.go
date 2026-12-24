@@ -49,7 +49,8 @@ const (
 	// 085), and issue types (card 090).
 	shardTeams shard = "teams"
 	// shardSocial: not yet measured (card 068). Follows, keys and social
-	// accounts.
+	// accounts; and, as the shard was the cheapest but one, the searches of
+	// repositories and users (card 273).
 	shardSocial shard = "social"
 	// shardPulls: 5.5 s full, 3.8 s -short, before the commit entities. The
 	// biggest entity, a repository's pull requests, with a commit's pull

@@ -2,8 +2,8 @@
 // 071): the query (keywords and qualifiers, ranges and dates), what matches
 // it and the order results come in. It works on what the projection reads
 // (orgproj.SearchRepo and SearchAccount), so REST's GET /search/users and
-// GET /search/repositories, and GraphQL's Query.search when a milestone
-// takes it, share one reading of a query.
+// GET /search/repositories, and GraphQL's Query.search (cards 098 and 273),
+// share one reading of a query.
 //
 // The syntax is GitHub's docs' ("Understanding the search syntax",
 // "Searching for repositories", "Searching users"): believed, except what
@@ -15,6 +15,7 @@ package search
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ var (
 const (
 	qualCreated = "created"
 	qualType    = "type"
+	qualSort    = "sort"
 )
 
 // The order parameter's values, and the state a closed issue has.
@@ -51,9 +53,11 @@ const (
 const MaxLength = 256
 
 // A token is one part of a query: a keyword, or a qualifier key:value, and
-// whether it is negated with a leading "-".
+// whether it is negated with a leading "-", or quoted from its start (so
+// "NOT" in quotes is a word to look for).
 type token struct {
 	negated bool
+	quoted  bool
 	key     string // "" for a keyword
 	value   string
 }
@@ -103,13 +107,57 @@ func readToken(s string) token {
 	if i := strings.IndexByte(s, ':'); i > 0 && !strings.Contains(s[:i], `"`) {
 		t.key, s = strings.ToLower(s[:i]), s[i+1:]
 	}
+	t.quoted = t.key == "" && strings.HasPrefix(s, `"`)
 	t.value = strings.Trim(s, `"`)
 	return t
 }
 
-// operators are GitHub's boolean operators, which the twin doesn't model.
+// GitHub's boolean operators. Only NOT is modelled: no document says how AND
+// and OR group with each other and with the qualifiers.
+const (
+	opAnd = "AND"
+	opOr  = "OR"
+	opNot = "NOT"
+)
+
+// maxOperators is how many operators a query may have (GitHub's REST docs,
+// "Limitations on query length"). The words of the refusal past it aren't
+// known, so it isn't implemented.
+const maxOperators = 5
+
 func operator(t token) bool {
-	return t.key == "" && !t.negated && (t.value == "AND" || t.value == "OR" || t.value == "NOT")
+	return t.key == "" && !t.negated && !t.quoted && (t.value == opAnd || t.value == opOr || t.value == opNot)
+}
+
+// foldNot turns each NOT and the keyword after it into the keyword negated,
+// as "-" does (believed: GitHub's docs, "Understanding the search syntax",
+// "Exclude certain results"). They say it works for string keywords alone,
+// not numerals or dates, and don't say what it does before anything else, so
+// that isn't implemented; nor are AND and OR.
+func foldNot(ts []token) ([]token, error) {
+	out := make([]token, 0, len(ts))
+	operators := 0
+	for i := 0; i < len(ts); i++ {
+		t := ts[i]
+		if !operator(t) {
+			out = append(out, t)
+			continue
+		}
+		if t.value != opNot {
+			return nil, fmt.Errorf("%w: the %s operator", ErrNotImplemented, t.value)
+		}
+		if operators++; operators > maxOperators {
+			return nil, fmt.Errorf("%w: more than five operators", ErrNotImplemented)
+		}
+		i++
+		if i == len(ts) || ts[i].key != "" || ts[i].negated || operator(ts[i]) || !strings.ContainsFunc(ts[i].value, unicode.IsLetter) {
+			return nil, fmt.Errorf("%w: the NOT operator before anything but a word", ErrNotImplemented)
+		}
+		word := ts[i]
+		word.negated = true
+		out = append(out, word)
+	}
+	return out, nil
 }
 
 // parsed is what every query has: its keywords, each as its words, and
@@ -131,22 +179,41 @@ func parse(q string) (parsed, error) {
 	if err != nil {
 		return parsed{}, err
 	}
+	if ts, err = foldNot(ts); err != nil {
+		return parsed{}, err
+	}
 	var p parsed
 	for _, t := range ts {
-		switch {
-		case operator(t):
-			return parsed{}, fmt.Errorf("%w: the %s operator", ErrNotImplemented, t.value)
-		case t.key != "":
+		if t.key != "" {
 			p.qualifiers = append(p.qualifiers, t)
-		default:
-			w := words(t.value)
-			if len(w) == 0 {
-				continue
-			}
-			p.terms, p.negated = append(p.terms, w), append(p.negated, t.negated)
+			continue
 		}
+		w := words(t.value)
+		if len(w) == 0 {
+			continue
+		}
+		p.terms, p.negated = append(p.terms, w), append(p.negated, t.negated)
 	}
 	return p, nil
+}
+
+// sorting is what a query's sort: qualifier asks, "" for none.
+type sorting struct{ sort, order string }
+
+// Sort is the sort: qualifier's sort and order, "" for none. The qualifier's
+// form is one of the sort parameter's values, with -asc or -desc after it
+// (descending without one: believed, as the sort parameter's default).
+func (s *sorting) Sort() (sort, order string) { return s.sort, s.order }
+
+// read reads a sort: qualifier: one of known, then -asc or -desc. A second
+// one isn't implemented, nor a negated one.
+func (s *sorting) read(t token, known ...string) error {
+	key, order, _ := strings.Cut(strings.ToLower(t.value), "-")
+	if t.negated || s.sort != "" || !slices.Contains(known, key) || order != "" && order != orderAsc && order != orderDesc {
+		return badValue(t)
+	}
+	s.sort, s.order = key, order
+	return nil
 }
 
 // words are a text's words as search compares them: its runs of letters

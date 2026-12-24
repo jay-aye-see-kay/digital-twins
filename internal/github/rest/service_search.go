@@ -165,7 +165,11 @@ func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams)
 			found = append(found, a)
 		}
 	}
-	search.SortUsers(found, params.Sort.Value, params.Order.Value)
+	sort, order := params.Sort.Value, params.Order.Value
+	if sort == "" {
+		sort, order = q.Sort() // as the issue search's
+	}
+	search.SortUsers(found, sort, order)
 	page := searchPage(found, p)
 	items := make([]*obj, len(page))
 	for i, a := range page {
@@ -227,7 +231,11 @@ func (s *service) SearchRepos(ctx context.Context, params oas.SearchReposParams)
 			found = append(found, r)
 		}
 	}
-	if err := search.SortRepos(found, params.Sort.Value, params.Order.Value); err != nil {
+	sort, order := params.Sort.Value, params.Order.Value
+	if sort == "" {
+		sort, order = q.Sort() // as the issue search's
+	}
+	if err := search.SortRepos(found, sort, order); err != nil {
 		return nil, x.queryError(err)
 	}
 	page := searchPage(found, p)
