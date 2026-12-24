@@ -7,10 +7,16 @@
 #   <redacted token>, in case a response or header echoes a credential;
 #   installation tokens since 2026-12 are ghs_<app id>_<JWT>, so the token
 #   body may hold _ . and -;
+# - with CAPTURE_REDACT_EMAILS=1, as the plans set it, for accounts that may be
+#   somebody's own: every email address but GitHub's noreply ones and those at
+#   example.com becomes <email>;
 # - x-github-edge-region (the edge nearest the caller) becomes <redacted>.
 walk(if type == "string" then
     gsub("\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b"; "<client ip>")
     | gsub("\\b(?:gh[pousr]_[A-Za-z0-9_.-]{20,}|github_pat_[A-Za-z0-9_]{20,}|eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)"; "<redacted token>")
+    | if env.CAPTURE_REDACT_EMAILS == "1" then
+        gsub("(?<a>[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})"; if .a | test("@(users\\.noreply\\.github\\.com|github\\.com|example\\.com)$") then .a else "<email>" end)
+      else . end
   else . end)
 | if .kind == "exchange" then
     .response.headers |= map(if .[0] == "x-github-edge-region" then [.[0], "<redacted>"] else . end)

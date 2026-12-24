@@ -14,6 +14,8 @@ scripts/capture/lib.sh          the capture library
 scripts/capture/pr.sh           pull request helpers (the probe)
 scripts/capture/redact.jq       redactions applied to every file
 scripts/capture/<scenario>.sh   one script per scenario
+scripts/capture/plans/          plans by role, for any account (capture-plans.md)
+scripts/capture/config/         which organisation, accounts and Apps to use
 ```
 
 `<run>` is the UTC start time (`20261129T034738Z`). Files are numbered in the order things happened. Each is one of:
@@ -64,7 +66,7 @@ The **probe** (`probe` in `pr.sh`) reads one PR the ways a sync does: REST `pull
 
 ## Running
 
-Capturing needs the test org: the persona gh logins in `~/.config/gh-ghtwin/<persona>` ([test-org.md](test-org.md#credentials)), `jq`, `curl` and bash 4 or later. Without them, read and build from the captures already committed.
+Which accounts a script uses is [configuration](capture-plans.md#configuration), by default the test org's. Capturing with that needs the persona gh logins in `~/.config/gh-ghtwin/<persona>` ([test-org.md](test-org.md#credentials)), `jq`, `curl` and bash 4 or later. Without them, read and build from the captures already committed.
 
 ```sh
 scripts/capture/reads.sh             # read-only, about 30 s
@@ -83,6 +85,7 @@ Each run writes a new `captures/<run>-<scenario>/` and refuses to overwrite one.
 
 `redact.jq` runs on every exchange before it is saved. It removes what identifies the capturing machine, and nothing GitHub-shaped:
 
+- With `CAPTURE_REDACT_EMAILS=1`, which the [capture plans](capture-plans.md) set, an email address becomes `<email>`, unless it is a noreply one or at `github.com` or `example.com`.
 - IPv4 addresses in any string become `<client ip>` (the anonymous rate-limit message names the caller's address).
 - `x-github-edge-region` becomes `<redacted>`.
 - Anything shaped like a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`) or a JWT (`eyJ….eyJ….…`) becomes `<redacted token>`, in case a response echoes a credential. The library never writes the ones it uses.

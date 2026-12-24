@@ -18,8 +18,8 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-org-apps"
-O=ghtwin-lab
-APP=ghtwin-app-reader
+O=$CAPTURE_ORG
+APP=$CAPTURE_APP_reader
 
 # expect is soft (a probe is saved whatever it answers, and the run goes on);
 # must stops the run, for the steps the rest depends on.
@@ -51,7 +51,7 @@ app_pass() { # <reader|writer>
   inst=$(last -r --arg o "$O" '.[] | select(.account.login == $o) | .id')
   rest "$j" GET "/app/installations/$inst"; expect 200
   rest "$j" GET /app/installations/1; expect 404
-  rest "$j" GET "/apps/ghtwin-app-$1"; expect 200
+  rest "$j" GET "/apps/$(_config APP "$1")"; expect 200
 
   note "REST $API_VERSION: $a makes an installation token narrowed to sandbox-a and two permissions, uses it, revokes it"
   rest "$j" POST "/app/installations/$inst/access_tokens" '{"repositories":["sandbox-a"],"permissions":{"metadata":"read","contents":"read"}}'; must 201
@@ -74,7 +74,7 @@ app_pass() { # <reader|writer>
   rest "$a" GET /installation/repositories; expect 200
   rest "$a" GET "/installation/repositories?per_page=1&page=2"; expect 200
   rest "$a" GET /app; expect 401 403
-  rest "$a" GET "/apps/ghtwin-app-$1"; expect 200 404
+  rest "$a" GET "/apps/$(_config APP "$1")"; expect 200 404
 }
 
 for N in 1 2; do

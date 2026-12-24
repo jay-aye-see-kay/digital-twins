@@ -26,8 +26,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
-O=ghtwin-lab
-gh_as() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/$1" gh "${@:2}"; }
+O=$CAPTURE_ORG
 CHARLIE_ID=$(lab_id charlie 362330955)
 BRAVO_ID=$(lab_id bravo 362329097)
 MADE=0 # invitations this run made (saved or not)

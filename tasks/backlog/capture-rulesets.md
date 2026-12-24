@@ -1,5 +1,7 @@
 # Capture rulesets
 
+**Planned**: [capture plans](../../docs/capture-plans.md) 10, 12 and 20 to 27, for any account and not only the test org's; `scripts/capture/plans/list.sh questions` says which step settles which question. What is left is to run them, and then to make recordings of what they save.
+
 Needs test org: yes, all of it, with an **admin** (flagged since 2026-12-13, [test org](../../docs/test-org.md)), but for step 1. The questions are [R1 to R19](../../docs/rulesets.md#open-questions). As [capture-branch-protection](capture-branch-protection.md): throwaway branches of `sandbox-a`, never `main`, both REST versions, small sittings, everything deleted after. Conditions name one throwaway branch, never `~ALL`.
 
 In the order that matters to an App reviewer:

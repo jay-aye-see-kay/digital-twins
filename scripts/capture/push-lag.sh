@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
 
-REPO=ghtwin-lab/sandbox-a
+REPO=$CAPTURE_ORG/$CAPTURE_REPO
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 BRANCH=capture/lag-$RUN
 FILE=capture/lag-$RUN.txt

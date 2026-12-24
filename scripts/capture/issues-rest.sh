@@ -34,7 +34,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-issues-rest"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 NAME=cap-iss-$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 R=$O/$NAME
 BAD=0
@@ -52,7 +52,7 @@ esac
 undo() {
   set +e
   if [ "$CREATED" = 1 ]; then
-    GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh api -X DELETE "/repos/$R" >/dev/null 2>&1
+    gh_as admin api -X DELETE "/repos/$R" >/dev/null 2>&1
   fi
   _capture_cleanup
 }

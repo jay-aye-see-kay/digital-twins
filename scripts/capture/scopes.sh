@@ -15,7 +15,7 @@ set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
 
-ORG=ghtwin-lab
+ORG=$CAPTURE_ORG
 REPO=$ORG/sandbox-a
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-scopes"

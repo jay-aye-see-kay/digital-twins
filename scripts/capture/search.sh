@@ -14,7 +14,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-search"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 trap 'rest alpha DELETE "/user/starred/$O/sandbox-a" || true; _capture_cleanup' EXIT
 
 repos() { rest "$1" GET "/search/repositories?q=$2"; }

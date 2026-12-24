@@ -1,5 +1,5 @@
 # Shared fixture and read helpers for card 147. Source after lib.sh.
-O=ghtwin-lab
+O=$CAPTURE_ORG
 REPO=sandbox-a
 R=/repos/$O/$REPO
 RUN=$(date -u +%Y%m%dT%H%M%SZ)

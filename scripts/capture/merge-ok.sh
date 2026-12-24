@@ -10,7 +10,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 . "$here/pr.sh"
 
-REPO=ghtwin-lab/sandbox-b
+REPO=$CAPTURE_ORG/$CAPTURE_REPO_B
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-merge-ok"
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }

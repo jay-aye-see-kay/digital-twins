@@ -32,7 +32,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-issues-graphql"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 LOW=$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 NAME=cap-gqli-$LOW
 NAME2=cap-gqli2-$LOW
@@ -43,7 +43,7 @@ WRITES=0
 WRITE_GAP=${WRITE_GAP:-6}
 READER_APP=${READER_APP:-1}
 
-gh_admin() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh "$@"; }
+gh_admin() { gh_as admin "$@"; }
 undo() {
   set +e
   local r

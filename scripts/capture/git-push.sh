@@ -34,7 +34,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-git-push"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 LOW=$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 NAME=cap-push-$LOW
 R=$O/$NAME
@@ -45,7 +45,7 @@ ANON_LEFT=6
 undo() {
   set +e
   if [ "$CREATED" = 1 ]; then
-    GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh api -X DELETE "/repos/$R" >/dev/null 2>&1
+    gh_as admin api -X DELETE "/repos/$R" >/dev/null 2>&1
   fi
   _capture_cleanup
 }

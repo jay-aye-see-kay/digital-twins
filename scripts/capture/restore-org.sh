@@ -12,8 +12,7 @@
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/lib.sh"
-O=ghtwin-lab
-gh_as() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/$1" gh "${@:2}"; }
+O=$CAPTURE_ORG
 trap 'rm -rf "${_CAPTURE_GH_HOME:-}"' EXIT
 
 CHARLIE_ID=$(lab_id charlie 362330955)

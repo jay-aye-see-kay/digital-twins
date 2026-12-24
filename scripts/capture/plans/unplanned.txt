@@ -1,0 +1,12 @@
+# Open questions that no plan here settles, each with why. list.sh questions
+# checks that every open question is here or in a plan's step.
+Q40 | a new default branch would touch main, and needs a repository of its own
+Q41 | needs a queue that rebases, and commits it can't replay: a variant of 31-queue-failures, once that has run
+Q45 | needs a fork made while a queue has groups, so another repository made: after 60-new-repository
+W14 | a run left alone for 14 days: read the deliveries again two weeks after 50-app-checks
+W41 | nothing causes it: look for a repeated GUID, or a gap, in what every other plan reads
+W116 | needs a private repository whose forks are allowed, and an App that can't read the fork: after 60-new-repository
+W133 | needs an OAuth app that makes a webhook, beside one that an App made
+W182 | needs an App on one of two private repositories: 45-hook-links again with such an App
+W183 | needs issues in a repository that belongs to a person, not the organisation: 45-hook-links again in one
+W204 | needs an image and a package pushed: with the packages' own captures (docs/packages.md)

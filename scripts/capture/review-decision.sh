@@ -11,7 +11,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 . "$here/pr.sh"
 
-REPO=ghtwin-lab/sandbox-b
+REPO=$CAPTURE_ORG/$CAPTURE_REPO_B
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 BRANCH=capture/review-$RUN
 FILE=capture/review-$RUN.txt

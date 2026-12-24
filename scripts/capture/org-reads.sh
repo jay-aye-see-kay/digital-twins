@@ -10,7 +10,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-org-reads"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 
 note "owner-only organisation values and settings"
 rest admin GET "/orgs/$O"

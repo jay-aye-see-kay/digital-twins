@@ -8,3 +8,8 @@
 # The mutation harness's runs (mise run mutants, docs/mutation.md)
 .mutants/
 dist/
+
+# A machine's own capture configuration, and the undo lists of capture plans
+# that were stopped (docs/capture-plans.md)
+scripts/capture/config/local.env
+.capture-undo/
