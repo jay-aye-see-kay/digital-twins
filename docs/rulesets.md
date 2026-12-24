@@ -265,7 +265,7 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 
 ## Reading and writing
 
-Built: all four rows over REST, and the first two [over GraphQL](#graphql).
+Built: all four rows over REST, and the first three [over GraphQL](#graphql).
 
 | Operation | Who | Notes |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ Built: all four rows over REST, and the first two [over GraphQL](#graphql).
 
 ### REST
 
-`service_ruleset.go` reads and `service_ruleset_write.go` writes, over `rulewrite`'s `RulesetChange`, `Rules` and `RuleList`, which GraphQL is to share. All believed; each line here is inferred unless it says otherwise.
+`service_ruleset.go` reads and `service_ruleset_write.go` writes, over `rulewrite`'s `RulesetChange`, `Rules` and `RuleList`, which GraphQL shares. All believed; each line here is inferred unless it says otherwise.
 
 - **Order.** A read: the repository's 404, the plan's 403, the ruleset's 404, then R14. A write: 401 or the App's grant, the repository's 404, `Must have admin rights`, archived, the plan, the ruleset's 404, then the body.
 - **Who may write**, and so sees `bypass_actors` and disabled rulesets, is an admin whose token has the repository's scope, or an App with `administration:write` on a repository its installation covers. The answers to a `POST` and a `PUT` have `bypass_actors` and no `current_user_can_bypass`.
@@ -314,7 +314,7 @@ Built: all four rows over REST, and the first two [over GraphQL](#graphql).
 
 ### GraphQL
 
-Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and `node(id:)` for a ruleset, a rule and a bypass actor (`resolver_ruleset*.go`), to the viewers REST serves. All believed; each line here is inferred unless it says otherwise. The three mutations will come with a card of their own, and `createRepositoryRuleset` with an organisation or enterprise as `sourceId` will be refused by name.
+Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`, and `node(id:)` for a ruleset, a rule and a bypass actor (`resolver_ruleset*.go`), to the viewers REST serves. All believed; each line here is inferred unless it says otherwise. The writes are [the mutations](#the-mutations).
 
 - **Who reads.** As REST: `NOT_FOUND`, then the plan's `FORBIDDEN` in REST's words (R90), then R14. An App without `administration:read` is refused by name (R13), but for `Ref.rules`, which needs what every App has; `RepositoryRule.repositoryRuleset` is refused to it.
 - **`bypassActors`** is null for whoever can't write the ruleset (R14), and one asked for as a node is not found. `actor` is the team, the App or the user, and null for a role or the owners, which have fields of their own. A team the viewer can't see is refused by name.
@@ -323,6 +323,19 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 - **`rules(type:)`** filters. `parameters` is null for a type without any, and for an `update` written without its one. `dismissalRestriction` is null where nobody is named, and `allowedActors` are node IDs, users then teams; an App there is refused by name (R42). `requiredReviewers` isn't served.
 - **`Ref.rules`** is `GET …/rules/branches/{branch}` in another order: the schema's default is the latest updated first (D schema), which goes by the ruleset's times, ties and one ruleset's rules in REST's order. `TYPE` is refused by name (R93). A tag has none, since no ruleset can be about one yet.
 - **Node IDs.** A rule's (`RRU_`) and a bypass actor's (`RRBA_`) are over the ruleset's and the rule's type, or who is let past, so an edit that keeps them keeps the ID (R92).
+
+#### The mutations
+
+`createRepositoryRuleset`, `updateRepositoryRuleset` and `deleteRepositoryRuleset` (`mutation_ruleset.go`) append REST's events, through the same `RulesetChange`. What REST refuses they refuse: its 422s are `UNPROCESSABLE` in the same words, its 403s `FORBIDDEN`, its 404s `NOT_FOUND`, and what it refuses by name `NOT_IMPLEMENTED`. All believed; each line here is inferred unless it says otherwise.
+
+- **Order.** The App's grant, the repository, who, archived (by name, as branch protection's mutations), the plan, the ruleset, then the input. So a writer is told of a missing permission for a disabled ruleset too, and R14 doesn't come up.
+- **A creation's `sourceId`** is a repository. An organisation or an enterprise is refused by name.
+- **An update** replaces each part it is sent and keeps the rest (R15). An explicit null is a part left out (R110). One that changes nothing records nothing.
+- **The payload** has the ruleset as it now reads; a deletion's has `clientMutationId` alone.
+- **A bypass actor** is exactly one of `actorId`, `repositoryRoleDatabaseId`, `organizationAdmin` and `deployKey`, where a false gives nobody; none, or several, is refused by name (R112), and so is an enterprise's. `actorId` is the node ID of a user, a team or an App. One the viewer can't see is `NOT_FOUND`, unless it is on the list already; REST, which has no such answer, refuses it by name (R5), but takes any App.
+- **A rule's `parameters`** are under its own type. Another type's are refused by name, and so is a rule's `id`, unless it is that of the ruleset's own rule of that type, as a client that sends back what it read has it (R111).
+- **A type REST's description lacks**, as `LOCK_BRANCH`, is refused by name, as any without a model.
+- **`dismissalRestriction.allowedActors`** are node IDs, read as `actorId`. An App is refused by name (R42), and so are people on one that is off (R45).
 
 **Fields that say what protection does**, on a branch that a ruleset matches:
 
@@ -408,6 +421,9 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R92 | The node IDs of a rule and a bypass actor: their prefixes and parts, and whether an edit keeps them | the twin's own |
 | R93 | `Ref.rules`: whether `CREATED_AT` and `UPDATED_AT` are a rule's own times, and whether `TYPE` goes by name or by the enum's order | the ruleset's; refused by name |
 | R94 | How `repositoryRoleName` is spelled: `admin`, `maintain` and `write`, or as the website has them | in lower case |
+| R110 | An explicit null in a mutation: a part left out, a list emptied, or refused? | left out |
+| R111 | A rule's `id` that isn't of the ruleset's own rule of that type, on a creation too; and parameters of another type than the rule's | refused by name |
+| R112 | A bypass actor input that names nobody, or is several at once | refused by name |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

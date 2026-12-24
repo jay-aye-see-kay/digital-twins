@@ -348,6 +348,12 @@ repos/create-repo-ruleset | "" | - | administration=write | allowed | repository
 repos/update-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_edited
 repos/delete-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_deleted
 
+# Card 233: the ruleset mutations, on the events REST's writes append. No
+# recording sends one.
+Mutation.createRepositoryRuleset | repository_ruleset_created
+Mutation.updateRepositoryRuleset | repository_ruleset_edited
+Mutation.deleteRepositoryRuleset | repository_ruleset_deleted
+
 # A branch's rules, and a ruleset's history (card 229, docs/rulesets.md#rest)
 # Scopes: believed, as the other ruleset operations'.
 # Permissions: documented ("Permissions required for GitHub Apps"): the rules of
