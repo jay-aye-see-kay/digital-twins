@@ -127,7 +127,7 @@ func TestEveryOperationRoutes(t *testing.T) {
 
 func TestMalformedQueryValuesAreAccepted(t *testing.T) {
 	// GitHub ignores these (observed 2026-11-29), so ogen mustn't reject them.
-	f := newBase(t)
+	f := readBase(t)
 	got := f.get("owen", "/orgs/acme/repos?per_page=abc&page=abc&type=bogus&sort=nope")
 	if got.Status != http.StatusOK {
 		t.Fatalf("status %d, body %s", got.Status, got.Raw)

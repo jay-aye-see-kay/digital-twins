@@ -41,7 +41,7 @@ func searchIssues(t *testing.T, f *fixture, viewer, q string, extra ...string) [
 
 func TestSearchIssuesQualifiers(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, c := range []struct{ q, want string }{
 		{"repo:acme/api is:issue", "[acme/api#14 acme/api#13]"},
 		{"repo:acme/api is:issue is:open", "[acme/api#14]"},
@@ -173,7 +173,7 @@ func TestSearchStatusRESTInstallationPermissions(t *testing.T) {
 // pull_request and draft.
 func TestSearchIssuesBody(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(world.Alice, "/search/issues?q=repo:acme/api+is:issue")
 	if r.Status != http.StatusOK {
 		t.Fatalf("%d: %s", r.Status, r.Raw)
@@ -227,7 +227,7 @@ func TestSearchIssuesVisibility(t *testing.T) {
 // tie-break, best match newest first, the page and the Link header.
 func TestSearchIssuesSortsAndPages(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	q := "repo:acme/api is:pr"
 	best := searchIssues(t, f, world.Alice, q)
 	created := searchIssues(t, f, world.Alice, q, "sort=created")
@@ -305,7 +305,7 @@ func TestSearchIssuesRefusals(t *testing.T) {
 // repository_id.
 func TestSearchLabels(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	repo := f.get(world.Alice, "/repos/acme/api").object(t)
 	id := num(t, repo, "id")
 	path := func(q string, extra ...string) string {

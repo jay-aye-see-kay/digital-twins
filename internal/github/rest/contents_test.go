@@ -16,7 +16,7 @@ import (
 // TestContentsReads: a file, the root directory by both of its paths, the
 // raw media type, the readme, and an archive's 302.
 func TestContentsReads(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	file := f.get(world.Dana, "/repos/acme/api/contents/README.md")
 	wantStatus(t, file, http.StatusOK, "")
 	o := file.object(t)
@@ -74,7 +74,7 @@ func TestContentsCanonicalReplayURLs(t *testing.T) {
 
 func TestArchiveSpendsOneCoreRequest(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	first := f.get(world.Bob, "/repos/acme/ops/tarball/main")
 	loc := first.Header.Get("Location")
 	if first.Status != http.StatusFound || loc == "" {

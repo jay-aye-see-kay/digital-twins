@@ -13,7 +13,7 @@ import (
 // dana follows acme; tom followed alice and stopped; mia follows frank.
 
 func TestFollowLists(t *testing.T) { // GET /users/{u}/followers, /following and /user/...
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{anon, erin, appBot} {
 		if got := logins(t, f.get(v, "/users/alice/followers"), "login"); !slices.Equal(got, []string{"bob", "erin", "frank"}) {
 			t.Errorf("%q: alice's followers, in the order they followed: %v", v, got)
@@ -63,7 +63,7 @@ func TestFollowLists(t *testing.T) { // GET /users/{u}/followers, /following and
 }
 
 func TestFollowChecks(t *testing.T) { // GET /user/following/{u} and /users/{u}/following/{t}
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/users/bob/following/alice", map[string]int{anon: 204, erin: 204, appBot: 204})
 	statuses(t, f, "/users/tom/following/alice", map[string]int{anon: 404})
 	statuses(t, f, "/users/alice/following/erin", map[string]int{anon: 404})

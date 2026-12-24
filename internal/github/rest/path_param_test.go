@@ -13,7 +13,7 @@ import (
 // number past 64 bits), never the generated server's decoding error.
 func TestMalformedPathParameter(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, path := range []string{
 		"/repos/acme/api/pulls/abc",
 		"/repos/acme/api/pulls/99999999999999999999",

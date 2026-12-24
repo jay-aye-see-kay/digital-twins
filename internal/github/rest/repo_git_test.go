@@ -59,7 +59,7 @@ func TestVersionCompare(t *testing.T) {
 
 // TestHashAlgorithm: sha1 to a reader, 404 to one who can't see it.
 func TestHashAlgorithm(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(world.Dana, "/repos/acme/api/hash-algorithm")
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["hash_algorithm"] != "sha1" {

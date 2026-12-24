@@ -17,7 +17,7 @@ import (
 
 func TestTeamsList(t *testing.T) { // GET /orgs/{org}/teams
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/orgs/acme/teams", map[string]int{owen: 200, alice: 200, dana: 200, mia: 200, carol: 403, dave: 403, erin: 403, anon: 401})
 	// A member sees the closed teams, and the secret ones they are in; an
 	// owner sees every team (believed, from GitHub's docs on visibility).
@@ -49,7 +49,7 @@ func TestTeamsList(t *testing.T) { // GET /orgs/{org}/teams
 
 func TestTeamByName(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	path := "/orgs/acme/teams/" + world.TeamSecurity
 	statuses(t, f, path, map[string]int{owen: 200, mia: 200, alice: 404, dana: 404, erin: 404, anon: 401})
 	statuses(t, f, "/orgs/acme/teams/no-such-team", map[string]int{owen: 404, erin: 404})
@@ -80,7 +80,7 @@ func TestTeamByName(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}
 
 func TestTeamMembers(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/members
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	base := "/orgs/acme/teams/" + world.TeamEng + "/members"
 	// Its child teams' members are in it: mia, through platform.
 	for q, want := range map[string][]string{
@@ -112,7 +112,7 @@ func TestTeamMembers(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/member
 
 func TestTeamMembership(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/memberships/{username}
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for path, want := range map[string]string{
 		world.TeamEng + "/memberships/alice":     "maintainer",
 		world.TeamEng + "/memberships/mia":       "member", // through platform
@@ -129,7 +129,7 @@ func TestTeamMembership(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/mem
 
 func TestTeamRepos(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/repos
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// The team's own repositories, with its permission: platform has
 	// engineering's access to acme/api, but doesn't list it (believed).
 	for team, want := range map[string]string{world.TeamEng: world.RepoAPI + " write", world.TeamPlatform: world.RepoBilling + " triage"} {
@@ -149,7 +149,7 @@ func TestTeamRepos(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/repos
 
 func TestTeamRepoPermission(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for path, want := range map[string]int{
 		world.TeamEng + "/repos/acme/api":          204,
 		world.TeamPlatform + "/repos/acme/api":     204, // its parent's grant
@@ -172,7 +172,7 @@ func TestTeamRepoPermission(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}
 
 func TestChildTeams(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/teams
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	if got := logins(t, f.get(dana, "/orgs/acme/teams/"+world.TeamEng+"/teams"), "slug"); !slices.Equal(got, []string{world.TeamPlatform}) {
 		t.Errorf("engineering's children: %v", got)
 	}
@@ -183,7 +183,7 @@ func TestChildTeams(t *testing.T) { // GET /orgs/{org}/teams/{team_slug}/teams
 
 func TestViewerTeams(t *testing.T) { // GET /user/teams
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/user/teams", map[string]int{mia: 200, tom: 200, anon: 401, appBot: 403})
 	if got := logins(t, f.get(mia, "/user/teams"), "slug"); !slices.Equal(got, []string{world.TeamPlatform, world.TeamSecurity}) {
 		t.Errorf("mia's teams: %v", got)
@@ -198,7 +198,7 @@ func TestViewerTeams(t *testing.T) { // GET /user/teams
 
 func TestRepoTeams(t *testing.T) { // GET /repos/{owner}/{repo}/teams
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// For the repository's admins only (captured: org-users 486 to 561, 404
 	// to members with read).
 	statuses(t, f, "/repos/acme/api/teams", map[string]int{owen: 200, alice: 404, mia: 404, erin: 404, anon: 401})

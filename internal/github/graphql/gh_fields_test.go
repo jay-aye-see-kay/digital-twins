@@ -16,7 +16,7 @@ const api7 = `repository(owner: "acme", name: "api") { pullRequest(number: 7) `
 // counted (card 069): acme/api's four, for every viewer.
 func TestRepositoryConstants(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, login := range []string{"owen", "alice", "erin", "acme-reader[bot]"} {
 		f.ask(login, `{ repository(owner: "acme", name: "api") { stargazerCount mergeCommitAllowed rebaseMergeAllowed squashMergeAllowed } }`).
 			want(t, `{"repository":{"stargazerCount":4,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"squashMergeAllowed":true}}`)
@@ -27,7 +27,7 @@ func TestRepositoryConstants(t *testing.T) {
 // and shown while nothing has minimised it.
 func TestCommentFieldsForGh(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	q := `{ repository(owner: "acme", name: "api") { pullRequest(number: 9) { comments(first: 5) { nodes { author { login } includesCreatedEdit isMinimized minimizedReason viewerDidAuthor } } } } }`
 	f.ask("erin", q).want(t, `{"repository":{"pullRequest":{"comments":{"nodes":[{"author":{"login":"erin"},"includesCreatedEdit":true,"isMinimized":false,"minimizedReason":null,"viewerDidAuthor":true}]}}}}`)
 	f.ask("alice", q).want(t, `{"repository":{"pullRequest":{"comments":{"nodes":[{"author":{"login":"erin"},"includesCreatedEdit":true,"isMinimized":false,"minimizedReason":null,"viewerDidAuthor":false}]}}}}`)

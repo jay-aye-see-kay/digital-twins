@@ -45,7 +45,7 @@ func searchUsers(t *testing.T, f *fixture, v, q string, extra ...string) []strin
 }
 
 func TestSearchReposVisibility(t *testing.T) { // GET /search/repositories
-	f := newBase(t)
+	f := readBase(t)
 	// A private repository only to whoever can read it (captured:
 	// org-users, anonymous found the lab's two public repositories, every
 	// member all four), by ID in best match.
@@ -84,7 +84,7 @@ func TestSearchReposVisibility(t *testing.T) { // GET /search/repositories
 }
 
 func TestSearchReposBody(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/search/repositories?q=org:acme")
 	// total_count, incomplete_results and items in GitHub's order, and the
 	// score as GitHub writes it (captured: org-users).
@@ -120,7 +120,7 @@ func TestSearchReposBody(t *testing.T) {
 }
 
 func TestSearchReposQualifiers(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for q, want := range map[string][]string{
 		// Keywords are looked for in the name, description and topics.
 		"api":                            {"acme/api"},
@@ -158,7 +158,7 @@ func TestSearchReposQualifiers(t *testing.T) {
 }
 
 func TestSearchReposSorts(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	// stars: api 4, dotfiles 2, ops and billing 1, notes 0; ties by ID in
 	// the sort's direction.
 	if got := searchRepos(t, f, alice, "stars:>=0", "sort=stars"); !slices.Equal(got, []string{"acme/api", "frank/dotfiles", "acme/billing", "acme/ops", "frank/notes"}) {
@@ -177,7 +177,7 @@ func TestSearchReposSorts(t *testing.T) {
 }
 
 func TestSearchQueryErrors(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	// No q (captured: org-users 182): a 422 with code missing, naming repo
 	// in X-Accepted-OAuth-Scopes.
 	for _, path := range []string{"/search/repositories", "/search/repositories?q=", "/search/users?q=+"} {
@@ -223,7 +223,7 @@ func TestSearchQueryErrors(t *testing.T) {
 }
 
 func TestSearchPages(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/search/repositories?q=stars:>=0&per_page=2&page=2")
 	if got := searchNames(t, r, "full_name"); !slices.Equal(got, []string{"acme/api", "acme/ops"}) {
 		t.Errorf("page 2: %v", got)
@@ -249,7 +249,7 @@ func TestSearchPages(t *testing.T) {
 }
 
 func TestSearchUsers(t *testing.T) { // GET /search/users
-	f := newBase(t)
+	f := readBase(t)
 	// Users and organisations, never bots, to anyone, in best match: public
 	// repositories, then ID, descending (card 086), sort=repositories' order.
 	all := searchUsers(t, f, anon, "created:>2000-01-01")

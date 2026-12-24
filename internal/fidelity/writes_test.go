@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -107,6 +108,29 @@ func replayScenarioWith(name string, claims map[string][]eventlog.Type, wrap fun
 	return Replay(context.Background(), rec, world, Area)
 }
 
+// replays holds one replay a scenario for replayed.
+var replays = struct { //nolint:gochecknoglobals // a cache of a pure function's results, filled once a scenario
+	sync.Mutex
+	of map[string]func() ([]StepResult, error)
+}{of: map[string]func() ([]StepResult, error){}}
+
+// replayed is the named scenario replayed against the twin as it is: the
+// operations table's effects and no wrapper. The replay is the same every
+// time (seed and replay), so the tests that read it share one, made by the
+// first to ask. Its results are shared: read them, never change them.
+func replayed(name string) ([]StepResult, error) {
+	replays.Lock()
+	once, ok := replays.of[name]
+	if !ok {
+		once = sync.OnceValues(func() ([]StepResult, error) {
+			return replayScenarioWith(name, optable.Must().Effects(), nil)
+		})
+		replays.of[name] = once
+	}
+	replays.Unlock()
+	return once()
+}
+
 func mustReplay(t *testing.T, claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) []StepResult {
 	t.Helper()
 	out, err := replayWith(claims, wrap)
@@ -169,7 +193,10 @@ func TestWriteMovesToReplay(t *testing.T) {
 
 	// Implemented: the lab leaves the review requests out, the replay sends them, and
 	// the twin answers as GitHub did, so the reads see the same world.
-	moved := mustReplay(t, optable.Must().Effects(), nil)
+	moved, err := replayed(scPRBumps)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range reviewerSteps {
 		for _, d := range step(moved, n).Divergences {
 			if d.Where == "status" || d.NotImplemented != "" {

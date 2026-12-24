@@ -42,7 +42,7 @@ func TestConstantsNameTheirLimit(t *testing.T) {
 
 // The constants in a body, as the base world has them.
 func TestConstantsInBodies(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	u := f.get(anon, "/users/alice").object(t)
 	for k, want := range map[string]any{
 		"gravatar_id": "", "site_admin": false, "user_view_type": "public", "public_gists": 0.0,
@@ -75,7 +75,7 @@ func TestConstantsInBodies(t *testing.T) {
 // #3, #4, #7 and #11, and plain issue #14), acme/ops two (its plain issue #4
 // is closed), and so on, each read by someone who can see it.
 func TestOpenIssuesCountOpenPullRequests(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, c := range []struct {
 		viewer, repo string
 		want         float64
@@ -101,7 +101,7 @@ func keysOf(m map[string]any) []string {
 // keys (2026-11-29, ghtwin-lab) less the ones the twin doesn't model, which
 // docs/rest-organisation.md lists. A new field must be a decision.
 func TestRepresentationFields(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	words := strings.Fields
 	simpleUser := words("login id node_id avatar_url gravatar_id url html_url followers_url following_url gists_url starred_url subscriptions_url organizations_url repos_url events_url received_events_url type user_view_type site_admin")
 	publicUser := slices.Concat(simpleUser, words("name company blog location email hireable bio twitter_username public_repos public_gists followers following created_at updated_at"))
@@ -217,7 +217,7 @@ func pinnedSchemas(t *testing.T, version string) map[string]map[string]bool {
 // in 2022-11-28 and gone from 2026-03-10, and the twin leaves it out there),
 // and the version header chooses.
 func TestFieldsFollowTheVersion(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		schemas := pinnedSchemas(t, version)
 		for _, c := range []struct{ schema, path string }{
@@ -263,7 +263,7 @@ func TestFieldsFollowTheVersion(t *testing.T) {
 // URLs: API URLs are rooted where the twin was reached (so a Link or a url
 // can be followed), web and avatar URLs are GitHub's.
 func TestURLs(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(owen, "/repos/acme/api").object(t)
 	for k, want := range map[string]string{
 		"url": "http://twin.test/repos/acme/api", "html_url": "https://github.com/acme/api", "git_url": "git://github.com/acme/api.git",
@@ -291,7 +291,7 @@ func TestURLs(t *testing.T) {
 // IDs agree with GraphQL's: the same database ID and node ID for the same
 // repository and account.
 func TestIDsAreDerivedFromTheProjection(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(owen, "/repos/acme/api").object(t)
 	if r["id"] != 29.0 || r["node_id"] != "R_kgAd" {
 		t.Errorf("repository ids: %v %v", r["id"], r["node_id"])
@@ -305,7 +305,7 @@ func TestIDsAreDerivedFromTheProjection(t *testing.T) {
 // X-Twin-Omitted-Fields names the representation's top-level fields the twin
 // doesn't serve, from fields.txt and the pinned description.
 func TestOmittedFieldsHeader(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	fields := func(r reply) []string {
 		t.Helper()
 		if r.Status != 200 {

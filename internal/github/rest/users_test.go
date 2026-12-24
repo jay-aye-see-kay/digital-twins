@@ -8,7 +8,7 @@ import (
 )
 
 func TestUsersGetByID(t *testing.T) { // GET /user/{account_id}
-	f := newBase(t)
+	f := readBase(t)
 	alice := f.get(anon, "/users/alice").object(t)
 	id := jsonNumber(alice["id"])
 	// The account by ID is GET /users/{username}'s, to anyone (captured:
@@ -33,7 +33,7 @@ func TestUsersGetByID(t *testing.T) { // GET /user/{account_id}
 }
 
 func TestUsersList(t *testing.T) { // GET /users
-	f := newBase(t)
+	f := readBase(t)
 	// Every account, users and organisations, in ID order, to anyone
 	// (captured: org-users 134 and 601; the docs say it includes
 	// organisations).

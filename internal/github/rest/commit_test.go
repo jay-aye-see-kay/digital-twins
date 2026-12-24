@@ -15,7 +15,7 @@ import (
 // TestCommitReads: the history and its filters, one commit, the branches a
 // commit heads, and comparisons with their 404s.
 func TestCommitReads(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	all := f.get(world.Dana, "/repos/acme/api/commits?per_page=100")
 	wantStatus(t, all, http.StatusOK, "")
 	commits := all.list(t)

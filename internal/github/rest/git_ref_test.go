@@ -35,7 +35,7 @@ const refsPath = "/repos/acme/api/git/refs"
 
 // TestGitRefReads: a ref, the 404s, and the lists of every ref.
 func TestGitRefReads(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	main := f.get(world.Dana, "/repos/acme/api/git/ref/heads/main")
 	wantStatus(t, main, http.StatusOK, "")
 	m := main.object(t)

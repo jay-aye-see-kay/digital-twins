@@ -69,7 +69,7 @@ func idsOf(t *testing.T, r reply) []int {
 
 func TestPullRequestShape(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/repos/acme/api/pulls/3")
 	if r.Status != http.StatusOK {
 		t.Fatalf("%d: %s", r.Status, r.Raw)
@@ -134,7 +134,7 @@ func TestPullRequestShape(t *testing.T) {
 // 2026-12-02 in merge-gate and merge-ok).
 func TestCheckIfMerged(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for path, want := range map[string]int{
 		"/repos/acme/api/pulls/1/merge":  http.StatusNoContent, // merged
 		"/repos/acme/api/pulls/3/merge":  http.StatusNotFound,  // open
@@ -156,7 +156,7 @@ func TestCheckIfMerged(t *testing.T) {
 
 func TestPullRequestVersions(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	merged := f.get(alice, "/repos/acme/api/pulls/1").object(t)
 	v2026 := f.get(alice, "/repos/acme/api/pulls/1", "X-GitHub-Api-Version", "2026-03-10").object(t)
 	for _, k := range []string{"merge_commit_sha", "assignee"} {
@@ -171,7 +171,7 @@ func TestPullRequestVersions(t *testing.T) {
 
 func TestPullListItemIsSimple(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	items := f.get(alice, "/repos/acme/api/pulls").list(t)
 	if len(items) == 0 {
 		t.Fatal("no open pull requests")
@@ -185,7 +185,7 @@ func TestPullListItemIsSimple(t *testing.T) {
 
 func TestPullsListParameters(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		query string
 		want  []int
@@ -219,7 +219,7 @@ func TestPullsListParameters(t *testing.T) {
 
 func TestPullsLinkFollowsTheRepositoryID(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/repos/acme/api/pulls?state=all&head=acme%3Arework-config&per_page=1")
 	if r.Header.Get("Link") != "" {
 		t.Errorf("one row, no Link: %q", r.Header.Get("Link"))
@@ -238,7 +238,7 @@ func TestPullsLinkFollowsTheRepositoryID(t *testing.T) {
 
 func TestPullVisibility(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	paths := []string{
 		"/repos/acme/ops/pulls", "/repos/acme/ops/pulls/2", "/repos/acme/ops/pulls/2/files", "/repos/acme/ops/pulls/2/commits",
 		"/repos/acme/ops/pulls/2/reviews", "/repos/acme/ops/pulls/2/comments", "/repos/acme/ops/pulls/2/requested_reviewers",
@@ -347,7 +347,7 @@ func TestPullFilesRenamedAndBinary(t *testing.T) {
 
 func TestPullCommits(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	commits := f.get(alice, "/repos/acme/api/pulls/9/commits").list(t)
 	if len(commits) != 5 {
 		t.Fatalf("acme/api#9 has five commits: %d", len(commits))
@@ -387,7 +387,7 @@ func TestPullCommits(t *testing.T) {
 
 func TestCommentListOrders(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	reversed := func(xs []int) []int { ys := slices.Clone(xs); slices.Reverse(ys); return ys }
 
 	// issues/comments: by ID; a direction alone reverses (observed).
@@ -429,7 +429,7 @@ func TestCommentListOrders(t *testing.T) {
 
 func TestCommentsSince(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	all := f.get(alice, "/repos/acme/api/issues/comments").list(t)
 	pick := all[len(all)/2]
 	at := str(t, pick, "updated_at")
@@ -466,7 +466,7 @@ func TestCommentsSince(t *testing.T) {
 
 func TestByIDBelongsToThePath(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	review := f.get(alice, "/repos/acme/api/pulls/3/reviews").list(t)[0]
 	id := num(t, review, "id")
 	if r := f.get(alice, fmt.Sprintf("/repos/acme/api/pulls/3/reviews/%d", id)); r.Status != http.StatusOK || r.object(t)["id"] != review["id"] {
@@ -498,7 +498,7 @@ func TestByIDBelongsToThePath(t *testing.T) {
 
 func TestReactionsAndBots(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	all := f.get(alice, "/repos/acme/api/issues/3/reactions").list(t)
 	if len(all) == 0 {
 		t.Fatal("acme/api#3 has reactions")

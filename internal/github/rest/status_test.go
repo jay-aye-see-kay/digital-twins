@@ -24,7 +24,7 @@ func statusHead(t *testing.T, f *fixture) string {
 // from ci/lint, by a ref as well as by SHA.
 func TestCommitStatusReads(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	head := statusHead(t, f)
 	for _, ref := range []string{head, "rework-config"} {
 		list := f.get(dana, "/repos/acme/api/commits/"+ref+"/statuses")

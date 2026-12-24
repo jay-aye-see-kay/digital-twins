@@ -11,7 +11,7 @@ import (
 // none.
 func TestCommitStatus(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("dana", `{ repository(owner: "acme", name: "api") {
 		pullRequest(number: 3) { headRef { target { ... on Commit { oid status {
 			id state commit { oid }

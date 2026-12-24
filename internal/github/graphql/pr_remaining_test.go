@@ -93,7 +93,7 @@ func TestPullEditHistory(t *testing.T) {
 // requests it heads.
 func TestPullBranchRefs(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") {
 		pr3: pullRequest(number: 3) { baseRef { name prefix } headRef { name associatedPullRequests(first: 5) { totalCount nodes { number } } } }
 		main: ref(qualifiedName: "refs/heads/main") { associatedPullRequests(first: 5) { totalCount } }
@@ -108,7 +108,7 @@ func TestPullBranchRefs(t *testing.T) {
 // milestone and a commit.
 func TestPullReverseConnections(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") {
 		label(name: "release") { pullRequests(first: 5) { totalCount nodes { number } } }
 		milestone(number: 2) { title pullRequests(first: 5, states: OPEN) { totalCount } }

@@ -134,7 +134,7 @@ func TestReviewDismissOwnershipReplay(t *testing.T) {
 // with the twin's own pulls/dismiss-review, and told by the lab as well.
 func dismissalReplays(t *testing.T, scenario string, n int) {
 	t.Helper()
-	results, err := replayScenarioWith(scenario, optable.Must().Effects(), nil)
+	results, err := replayed(scenario)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestReviewDeleteOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
-	results, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), nil)
+	results, err := replayed(scReviewExtras)
 	if err != nil {
 		t.Fatal(err)
 	}

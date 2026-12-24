@@ -38,7 +38,7 @@ func numbers(f *fixture, viewer, args string) []string {
 
 func TestPullRequestsListing(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		name, args string
 		want       []string
@@ -80,7 +80,7 @@ func TestPullRequestsListing(t *testing.T) {
 
 func TestPullRequestByNumber(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("erin", `{ `+api3+`{ number title } } }`).want(t, `{"repository":{"pullRequest":{"number":3,"title":"Rework configuration loading"}}}`)
 	// A number nobody has (observed 2026-11-29: NOT_FOUND with this text).
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 999) { title } } }`)
@@ -93,7 +93,7 @@ func TestPullRequestByNumber(t *testing.T) {
 // $number: Int!).
 func TestIntVariable(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.askVars("erin", `query($number: Int!) { repository(owner: "acme", name: "api") { pullRequest(number: $number) { number } } }`,
 		map[string]any{"number": 3})
 	if len(r.Errors) != 0 {
@@ -104,7 +104,7 @@ func TestIntVariable(t *testing.T) {
 
 func TestPullRequestScalars(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ ` + api3 + `{
 		__typename id databaseId fullDatabaseId number title body state closed merged isDraft locked activeLockReason
 		author { __typename login } authorAssociation createdAt updatedAt closedAt mergedAt
@@ -161,7 +161,7 @@ func TestPullRequestScalars(t *testing.T) {
 // A merged pull request, a closed one and a draft.
 func TestMergedClosedAndDraftPullRequests(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// A merged one: merge commit, merger, closedAt equal to mergedAt (observed), UNKNOWN.
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 1) {
 		state closed merged closedAt mergedAt mergedBy { login } mergeable mergeCommit { oid parents(first: 5) { totalCount } } headRefOid baseRefOid
@@ -204,7 +204,7 @@ func TestLockedPullRequest(t *testing.T) {
 // it is a Bot, not a User.
 func TestABotReviews(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ `+api3+`{ reviews(first: 10, author: "acme-reader[bot]") { nodes { author { __typename login url } authorAssociation } } } } }`)
 	if len(r.Errors) != 0 {
 		t.Fatal(r.Raw)
@@ -223,7 +223,7 @@ func TestABotReviews(t *testing.T) {
 // asked to review #3 and then reviewed it, which ended the request.
 func TestPullRequestConnections(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ `+api3+`{
 		labels(first: 10) { totalCount nodes { name color description isDefault createdAt url resourcePath } }
 		assignees(first: 10) { totalCount }
@@ -357,7 +357,7 @@ func checkPullThreads(t *testing.T, pr map[string]any) {
 
 func TestReviewCommentFields(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ `+api3+`{ reviewThreads(first: 10) { nodes { comments(first: 10) { nodes {
 		id databaseId body path line originalLine startLine originalStartLine position originalPosition outdated diffHunk
 		replyTo { databaseId } pullRequestReview { databaseId state } commit { oid } originalCommit { oid } pullRequest { number }
@@ -404,7 +404,7 @@ func TestReviewCommentFields(t *testing.T) {
 // wrong, with the text GitHub gave on `files` (observed 2026-11-29).
 func TestPullRequestConnectionArgumentErrors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	files := func(args string) string {
 		return `{ ` + api3 + `{ number files(` + args + `) { totalCount nodes { path } } } } }`
 	}
@@ -445,7 +445,7 @@ func TestPullRequestConnectionArgumentErrors(t *testing.T) {
 // answers, and edges is null with the error at its own path.
 func TestCursorsAreDecodedLazily(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ `+api3+`{ files(first: 1, after: "garbage!") { totalCount edges { cursor } } reviews(first: 1, after: "garbage") { totalCount edges { cursor } } } } }`)
 	r.wantData(t, `{"repository":{"pullRequest":{"files":{"totalCount":2,"edges":null},"reviews":{"totalCount":6,"edges":null}}}}`)
 	if len(r.Errors) != 2 {
@@ -489,7 +489,7 @@ func TestCursorsAreDecodedLazily(t *testing.T) {
 // keys and the ID, three elements for a review.
 func TestPullRequestCursorShapes(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	decode := func(c string) string {
 		raw, err := base64.URLEncoding.DecodeString(c)
 		if err != nil {
@@ -742,7 +742,7 @@ func TestIncrementalSyncQuery(t *testing.T) {
 // for a missing one (docs/domain-pull-requests.md "Visibility").
 func TestPullRequestVisibilityFollowsTheRepository(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	repos := []struct{ owner, name string }{{"acme", "api"}, {"acme", "ops"}, {"acme", "billing"}, {"frank", "dotfiles"}, {"frank", "notes"}}
 	// The node ID of the first pull request of each repository, as its owner sees it.
 	nodeIDs := map[string]string{}
@@ -791,7 +791,7 @@ func TestPullRequestVisibilityFollowsTheRepository(t *testing.T) {
 // answer from their own IDs with the same visibility.
 func TestPullRequestNodes(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ `+api3+`{ id number
 		comments(first: 1) { nodes { id } } reviews(first: 1) { nodes { id } } reviewThreads(first: 1) { nodes { id comments(first: 1) { nodes { id } } } }
 		labels(first: 1) { nodes { id } } } } }`)
@@ -848,7 +848,7 @@ func TestPullRequestNodes(t *testing.T) {
 // comments leave it null. mergeable is the twin's test merge's (card 031).
 func TestReviewDecisionAndMergeability(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("alice", `{ repository(owner: "acme", name: "ops") { pullRequest(number: 2) { reviewDecision mergeable } } }`).
 		want(t, `{"repository":{"pullRequest":{"reviewDecision":"APPROVED","mergeable":"MERGEABLE"}}}`)
 	f.ask("alice", `{ repository(owner: "acme", name: "billing") { pullRequest(number: 1) { reviewDecision } } }`).
@@ -863,7 +863,7 @@ func TestReviewDecisionAndMergeability(t *testing.T) {
 // (prproj.Pull.MergeState).
 func TestMergeStateStatus(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ repo, number, want string }{
 		{"ops", "2", "CLEAN"},   // approved under a rule
 		{"api", "3", "BLOCKED"}, // review required
@@ -879,7 +879,7 @@ func TestMergeStateStatus(t *testing.T) {
 // tip and the head, and null for a merged pull request.
 func TestPotentialMergeCommit(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "ops") { pullRequest(number: 2) {
 		mergeable headRefOid potentialMergeCommit { oid message parents(first: 2) { nodes { oid } } } } } }`)
 	type commit struct {
@@ -968,7 +968,7 @@ func TestLatestReviewsAndEdits(t *testing.T) {
 // Fields and arguments the twin doesn't serve say so, by name.
 func TestPullRequestNotImplemented(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ name, query, path, message string }{
 		{"the timeline's updatedAt", `{ ` + api3 + `{ timelineItems(first: 1) { updatedAt } } } }`, `["repository","pullRequest","timelineItems","updatedAt"]`, "not implemented: PullRequestTimelineItemsConnection.updatedAt"},
 		{"suggestedReviewers", `{ ` + api3 + `{ suggestedReviewers { isAuthor } } } }`, `["repository","pullRequest","suggestedReviewers"]`, "not implemented: PullRequest.suggestedReviewers"},
@@ -1005,7 +1005,7 @@ func TestPullRequestConstants(t *testing.T) {
 		}
 	}
 	// And the constants are what the base world shows.
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("alice", `{ `+api3+`{ labels(first: 5) { nodes { isDefault } } reviewThreads(first: 10) { nodes { subjectType } } } } }`).
 		want(t, `{"repository":{"pullRequest":{"labels":{"nodes":[{"isDefault":false}]},"reviewThreads":{"nodes":[{"subjectType":"LINE"},{"subjectType":"LINE"},{"subjectType":"LINE"},{"subjectType":"LINE"}]}}}}`)
 }

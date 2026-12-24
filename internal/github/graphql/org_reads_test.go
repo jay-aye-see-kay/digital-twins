@@ -11,7 +11,7 @@ import (
 
 func TestOrganizationProfileConstants(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// The same for every viewer: no event sets a website, a Twitter name,
 	// verification or web commit sign-off; the paths are the organisation's.
 	const q = `{ organization(login: "acme") { websiteUrl twitterUsername isVerified webCommitSignoffRequired
@@ -66,7 +66,7 @@ func TestOrganizationViewerCanCreate(t *testing.T) {
 
 func TestOrganizationEnterpriseSettingsAreForTheOwner(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("owen", `{ organization(login: "acme") { ipAllowListEnabledSetting ipAllowListForInstalledAppsEnabledSetting notificationDeliveryRestrictionEnabledSetting } }`).
 		want(t, `{"organization":{"ipAllowListEnabledSetting":"DISABLED","ipAllowListForInstalledAppsEnabledSetting":"DISABLED","notificationDeliveryRestrictionEnabledSetting":"DISABLED"}}`)
 	r := f.ask("alice", `{ organization(login: "acme") { login ipAllowListEnabledSetting } }`)
@@ -77,7 +77,7 @@ func TestOrganizationEnterpriseSettingsAreForTheOwner(t *testing.T) {
 
 func TestOrganizationRepository(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("alice", `{ organization(login: "acme") { repository(name: "ops") { nameWithOwner } } }`).
 		want(t, `{"organization":{"repository":{"nameWithOwner":"acme/ops"}}}`)
 	// One the viewer can't read, or that doesn't exist, is NOT_FOUND, as

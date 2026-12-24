@@ -75,7 +75,7 @@ func accept(media string) []string { return []string{"Accept", media} }
 
 func TestMediaTypeNotImplemented(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ path, media, op string }{
 		{"/repos/acme/api/pulls/1", "application/vnd.github.raw+json", opPullsGet},
 		{"/repos/acme/api/issues/3", "application/vnd.github.full+json", "issues/get"}, // an issue has no body params (an issue comment does: card 094)
@@ -104,7 +104,7 @@ func TestMediaTypeNotImplemented(t *testing.T) {
 // Accept on errors too.
 func TestMediaTypeOnOtherOperations(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/repos/acme/api", accept("application/vnd.github.v3.diff")...)
 	if r.Status != http.StatusOK || r.object(t)["full_name"] != "acme/api" || r.Header.Get("X-Github-Media-Type") != "github.v3; param=diff" {
 		t.Errorf("diff of repos/get: %d %v %s", r.Status, r.Header, r.Raw)
@@ -126,7 +126,7 @@ func TestMediaTypeOnOtherOperations(t *testing.T) {
 
 func TestPullDiff(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, n := range []string{"1", "3", "9"} {
 		path := "/repos/acme/api/pulls/" + n
 		js := f.get(alice, path)

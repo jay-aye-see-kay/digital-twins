@@ -99,7 +99,7 @@ func TestLinkHeader(t *testing.T) {
 // The path of a Link is not the request's: it names the organisation, the
 // repository or the user by ID (observed 2026-11-29).
 func TestLinkPaths(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ viewer, path, want string }{
 		{owen, "/orgs/acme/members?per_page=1", `<http://twin.test/organizations/14/members?per_page=1&page=2>; rel="next", <http://twin.test/organizations/14/members?per_page=1&page=6>; rel="last"`},
 		{owen, "/orgs/ACME/repos?per_page=1", `<http://twin.test/organizations/14/repos?per_page=1&page=2>; rel="next", <http://twin.test/organizations/14/repos?per_page=1&page=3>; rel="last"`},
@@ -126,7 +126,7 @@ func TestLinkPaths(t *testing.T) {
 }
 
 func TestPagesWalkTheListing(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	var got []string
 	for page := 1; page <= 6; page++ {
 		r := f.get(owen, "/orgs/acme/members?per_page=1&page="+string(rune('0'+page)))
@@ -148,7 +148,7 @@ func TestPagesWalkTheListing(t *testing.T) {
 // a viewer who could ask for the named route. Found by the agreement tests
 // (card 012): the twin wrote GitHub's by-ID URLs and then 404ed them.
 func TestLinkTargetsAnswer(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ viewer, named, byID string }{
 		{owen, "/orgs/acme/members?per_page=1&page=2", "/organizations/14/members?per_page=1&page=2"},
 		{owen, "/orgs/acme/repos?per_page=1&page=2", "/organizations/14/repos?per_page=1&page=2"},

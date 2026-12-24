@@ -8,7 +8,7 @@ import (
 // Card 066: an organisation's settings, in GitHub's three tiers, and what is
 // derived for the owner alone.
 func TestOrgSettingsTiers(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	owner := f.get(owen, "/orgs/acme").object(t)
 	for k, want := range map[string]any{
 		"billing_email": "billing@acme.test", "default_repository_branch": "main",

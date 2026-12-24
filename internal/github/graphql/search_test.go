@@ -35,7 +35,7 @@ func searched(t *testing.T, r reply) string {
 
 func TestSearchIssues(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, c := range []struct{ q, want string }{
 		{"repo:acme/api is:issue", "[Issue#14 Issue#13]"},
 		{"repo:acme/api is:issue is:open", "[Issue#14]"},
@@ -101,7 +101,7 @@ func TestSearchReviewRequested(t *testing.T) {
 // TestSearchIssuesPages: cursors are positions, "cursor:N" in base64.
 func TestSearchIssuesPages(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.search(world.Alice, "repo:acme/api is:pr sort:created-asc", ", first: 2")
 	edges := items(obj(obj(r.Data)["search"])["edges"])
 	if len(edges) != 2 {

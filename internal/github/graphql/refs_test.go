@@ -30,7 +30,7 @@ func twoCommits(t *testing.T, f *fixture) (first, last string) {
 // implemented.
 func TestRefReads(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 
 	// The default branch, by name and as defaultBranchRef: the same ref.
 	byName := f.ask("dana", `{ repository(owner: "acme", name: "api") {

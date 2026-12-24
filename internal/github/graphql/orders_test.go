@@ -43,7 +43,7 @@ func byCommentCount(t *testing.T, f *fixture) []string {
 // direction.
 func TestPullRequestsByComments(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	asc := byCommentCount(t, f)
 	desc := slices.Clone(asc)
 	slices.Reverse(desc)
@@ -62,7 +62,7 @@ func TestPullRequestsByComments(t *testing.T) {
 // nothing, as GitHub's.
 func TestPullRequestsByCommentsCursors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	asc := byCommentCount(t, f)
 	const page = `query($o: IssueOrder!, $after: String, $before: String, $last: Int, $first: Int) { repository(owner: "acme", name: "api") {
 		pullRequests(first: $first, last: $last, orderBy: $o, after: $after, before: $before) { totalCount
@@ -130,7 +130,7 @@ func commentPage(t *testing.T, f *fixture, n, size int, args string) (out []issu
 // [updatedAt, id] cursors. Ties are internal/world's TestOrdersOnTies.
 func TestCommentsByUpdated(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	checked := false
 	for n := 1; n <= 12; n++ {
 		byID, _, _ := commentPage(t, f, n, 100, "")

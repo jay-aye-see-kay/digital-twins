@@ -56,7 +56,7 @@ func TestReviewCommentOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays review-extras")
 	}
-	results, err := replayScenarioWith(scReviewExtras, optable.Must().Effects(), nil)
+	results, err := replayed(scReviewExtras)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestReviewReplyOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	results, err := replayWith(optable.Must().Effects(), nil)
+	results, err := replayed(scPRBumps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestReviewEditOwnershipReplay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays pr-bumps")
 	}
-	results, err := replayWith(optable.Must().Effects(), nil)
+	results, err := replayed(scPRBumps)
 	if err != nil {
 		t.Fatal(err)
 	}

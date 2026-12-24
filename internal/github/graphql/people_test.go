@@ -61,7 +61,7 @@ func TestAssigneeMutations(t *testing.T) {
 
 func TestIssueAssigneeReads(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// #13 is assigned to bob in the base world. assignedActors is the same
 	// people as the union; suggestedActors the repository's assignable
 	// users, narrowed by query.
@@ -177,7 +177,7 @@ func firstID(v any) string {
 // the values in its own order (captured: issues-graphql 95).
 func TestReactionContentValidation(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	issue := issueID(t, f, "api", 14)
 	r := f.askVars("alice", `mutation AddReaction($i: AddReactionInput!) { addReaction(input: $i) { clientMutationId } }`,
 		map[string]any{"i": map[string]any{"content": "BOGUS", "subjectId": issue}})

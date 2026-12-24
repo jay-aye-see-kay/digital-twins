@@ -67,7 +67,7 @@ func idCursor(id int64) string { return projection.Cursor{ID: id}.Encode() }
 
 func TestOrganizationProfileIsTheSameForEveryViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ organization(login: "acme") { __typename id databaseId login name description email location url resourcePath avatarUrl createdAt updatedAt archivedAt } }`
 	var first any
 	for i, v := range []string{"owen", "alice", "dana", "dave", "erin", "carol", "frank", world.AppBot} {
@@ -97,7 +97,7 @@ func TestOrganizationProfileIsTheSameForEveryViewer(t *testing.T) {
 
 func TestOrganizationViewerFields(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		viewer         string
 		member, canAdm bool
@@ -120,7 +120,7 @@ func TestOrganizationViewerFields(t *testing.T) {
 // FORBIDDEN (believed), nullable, so the organisation survives.
 func TestOrganizationSettingsAreForTheOwner(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("owen", `{ organization(login: "acme") { membersCanForkPrivateRepositories requiresTwoFactorAuthentication } }`).
 		want(t, `{"organization":{"membersCanForkPrivateRepositories":false,"requiresTwoFactorAuthentication":true}}`)
 	for _, v := range []string{"alice", "dana", "dave", "erin", world.AppBot} {
@@ -146,7 +146,7 @@ func TestOrganizationSettingsAreForTheOwner(t *testing.T) {
 
 func TestUnknownOrganizationAndUser(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{"owen", "alice", "dave", "erin", world.AppBot} {
 		r := f.ask(v, `{ organization(login: "nope") { login } }`)
 		r.wantData(t, `{"organization":null}`)
@@ -169,7 +169,7 @@ func TestUnknownOrganizationAndUser(t *testing.T) {
 
 func TestMembersWithRole(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ organization(login: "acme") { membersWithRole(first: 100) { totalCount edges { role node { login } } } } }`
 	all := `{"organization":{"membersWithRole":{"totalCount":6,"edges":[` +
 		`{"role":"ADMIN","node":{"login":"owen"}},{"role":"MEMBER","node":{"login":"alice"}},` +
@@ -212,7 +212,7 @@ func TestAnAppWithoutPermissionSeesWhatAnOutsiderDoes(t *testing.T) {
 // organisation goes null.
 func TestPendingMembersAreTheOwners(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	carol := f.ask("owen", `{ user(login: "carol") { databaseId } }`)
 	id := num(lookup(carol.Data, "user", "databaseId"))
 	f.ask("owen", `{ organization(login: "acme") { pendingMembers(first: 10) { totalCount nodes { login } edges { cursor } } } }`).
@@ -233,7 +233,7 @@ func TestPendingMembersAreTheOwners(t *testing.T) {
 
 func TestRepositoryLookupByViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	type result struct{ api, ops, billing bool }
 	for v, want := range map[string]result{
 		"owen": {true, true, true}, "alice": {true, true, true}, "bob": {true, true, true}, "dana": {true, true, true},
@@ -259,7 +259,7 @@ func TestRepositoryLookupByViewer(t *testing.T) {
 // that really doesn't: the same error, down to the message.
 func TestHiddenRepositoryIsIndistinguishableFromMissing(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	hidden := f.ask("erin", `{ repository(owner: "acme", name: "ops") { name } }`)
 	missing := f.ask("erin", `{ repository(owner: "acme", name: "ops2") { name } }`)
 	if len(hidden.Errors) != 1 || len(missing.Errors) != 1 {
@@ -276,7 +276,7 @@ func TestHiddenRepositoryIsIndistinguishableFromMissing(t *testing.T) {
 
 func TestOrganizationRepositoriesByViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ organization(login: "acme") { repositories(first: 100) { totalCount nodes { name } } } }`
 	for v, want := range map[string][]string{
 		"owen": {"api", "ops", "billing"}, "alice": {"api", "ops", "billing"}, "dana": {"api", "ops", "billing"},
@@ -298,7 +298,7 @@ func TestOrganizationRepositoriesByViewer(t *testing.T) {
 
 func TestViewerPermission(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// null for an App, whatever it can do (the schema says so).
 	for v, want := range map[string][3]string{ // api, ops, billing
 		"owen":  {"ADMIN", "ADMIN", "ADMIN"},
@@ -331,7 +331,7 @@ func TestViewerPermission(t *testing.T) {
 
 func TestCollaboratorsNeedWriteAccess(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ repository(owner: "acme", name: %q) { name collaborators(first: 100) { totalCount edges { permission node { login } } } } }`
 	api := `{"repository":{"name":"api","collaborators":{"totalCount":6,"edges":[` +
 		`{"permission":"ADMIN","node":{"login":"owen"}},{"permission":"WRITE","node":{"login":"alice"}},` +
@@ -365,7 +365,7 @@ func TestCollaboratorsNeedWriteAccess(t *testing.T) {
 
 func TestCollaboratorAffiliationAndFilters(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		repo, args string
 		want       []string
@@ -395,7 +395,7 @@ func TestCollaboratorAffiliationAndFilters(t *testing.T) {
 
 func TestViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{"owen", "alice", "dave", "erin", "carol", "frank"} {
 		f.ask(v, `{ viewer { login __typename } }`).want(t, fmt.Sprintf(`{"viewer":{"login":%q,"__typename":"User"}}`, v))
 	}
@@ -407,7 +407,7 @@ func TestViewer(t *testing.T) {
 
 func TestUserProfileIsTheSameForEveryViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ user(login: "bob") { __typename id databaseId login name email url resourcePath avatarUrl createdAt updatedAt isSiteAdmin } }`
 	want := f.ask("owen", q)
 	if len(want.Errors) != 0 {
@@ -426,7 +426,7 @@ func TestUserProfileIsTheSameForEveryViewer(t *testing.T) {
 
 func TestViewerOrganizations(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for v, want := range map[string][]string{
 		"owen": {"acme"}, "alice": {"acme"}, "bob": {"acme"}, "dana": {"acme"},
 		"dave": nil, "erin": nil, "carol": nil, "frank": nil, // an outside collaborator, a non-member and an invitee belong to none
@@ -440,7 +440,7 @@ func TestViewerOrganizations(t *testing.T) {
 
 func TestUserOrganizationsShowOnlyVisibleMemberships(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		viewer, user string
 		want         []string

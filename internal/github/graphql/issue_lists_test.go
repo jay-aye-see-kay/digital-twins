@@ -47,7 +47,7 @@ func numbersIn(nodes any) string {
 
 func TestRepositoryIssues(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	issues := func(args string) string {
 		return f.numbersOf(world.Alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { issues(first: 100%s) { nodes { number } } } }`, args), "repository", "issues")
 	}
@@ -90,7 +90,7 @@ func TestRepositoryIssues(t *testing.T) {
 // TestRepositoryIssuesNotImplemented: what the twin doesn't model is said so.
 func TestRepositoryIssuesNotImplemented(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for arg, what := range map[string]string{
 		`filterBy: {viewerSubscribed: true}`:                                        "viewerSubscribed",
 		`filterBy: {issueFieldValues: [{fieldName: "x", dateValue: "2025-01-01"}]}`: "issueFieldValues",
@@ -118,7 +118,7 @@ func cursorBytes(t *testing.T, cursor string) []byte {
 // and paging forwards and backwards with them.
 func TestRepositoryIssuesCursors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	cursorOf := func(args string) string {
 		r := f.ask(world.Alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { issues(first: 1%s) { edges { cursor } } } }`, args))
 		return str(obj(items(obj(obj(obj(r.Data)["repository"])["issues"])["edges"])[0])["cursor"])
@@ -181,7 +181,7 @@ func TestRepositoryIssuesCursors(t *testing.T) {
 // cursor, on pageInfo.
 func TestRepositoryIssuesErrors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issues(first: 101) { totalCount pageInfo { hasNextPage } } } }`).
 		wantError(t, "EXCESSIVE_PAGINATION", `["repository","issues"]`, "Requesting 101 records on the `issues` connection exceeds the `first` limit of 100 records.")
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issues { totalCount pageInfo { hasNextPage } } } }`).
@@ -195,7 +195,7 @@ func TestRepositoryIssuesErrors(t *testing.T) {
 
 func TestUserIssues(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// The issues the user wrote, in repositories the viewer can read.
 	if got := f.numbersOf(world.Alice, `{ user(login: "dana") { issues(first: 10) { nodes { number } } } }`, "user", "issues"); got != "[14]" {
 		t.Errorf("dana's: %s", got)

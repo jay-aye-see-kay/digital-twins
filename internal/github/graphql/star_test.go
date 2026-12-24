@@ -19,7 +19,7 @@ func TestStargazers(t *testing.T) {
 
 func TestViewerStarAndSubscription(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ repository(owner: "acme", name: "api") { viewerHasStarred viewerSubscription viewerCanSubscribe } }`
 	for login, want := range map[string]string{
 		"alice":            `{"repository":{"viewerHasStarred":true,"viewerSubscription":"SUBSCRIBED","viewerCanSubscribe":true}}`,
@@ -35,7 +35,7 @@ func TestViewerStarAndSubscription(t *testing.T) {
 
 func TestStarredAndWatchedRepositories(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// Oldest star first by default; acme/ops only to those who can read it.
 	const starred = `{ user(login: "alice") { starredRepositories(first: 5) { totalCount isOverLimit nodes { nameWithOwner } } } }`
 	f.ask("dana", starred).want(t, `{"user":{"starredRepositories":{"totalCount":3,"isOverLimit":false,

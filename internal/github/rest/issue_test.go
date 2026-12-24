@@ -16,7 +16,7 @@ import (
 
 func TestIssueIsThePullRequest(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(alice, "/repos/acme/api/issues/3")
 	if r.Status != http.StatusOK {
 		t.Fatalf("%d: %s", r.Status, r.Raw)
@@ -60,7 +60,7 @@ func TestIssueIsThePullRequest(t *testing.T) {
 
 func TestIssueClosedBy(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for number, want := range map[string]any{
 		"5":  "alice", // closed by its author
 		"1":  "bob",   // merged: the merger, not the author
@@ -80,7 +80,7 @@ func TestIssueClosedBy(t *testing.T) {
 
 func TestIssuesListParameters(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		query string
 		want  []int
@@ -121,7 +121,7 @@ func TestIssuesListParameters(t *testing.T) {
 
 func TestIssuesListValidation(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for q, field := range map[string]string{"state=bogus": "state", "milestone=99": "milestone"} {
 		r := f.get(alice, "/repos/acme/api/issues?"+q)
 		if r.Status != http.StatusUnprocessableEntity {
@@ -174,7 +174,7 @@ func linkRels(t *testing.T, h string) map[string]*url.URL {
 
 func TestIssuesCursors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	first := f.get(alice, "/repos/acme/api/issues?state=all&per_page=5")
 	rels := linkRels(t, first.Header.Get("Link"))
 	next, ok := rels["next"]

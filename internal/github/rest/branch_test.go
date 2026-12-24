@@ -17,7 +17,7 @@ import (
 // TestBranchReads: the list with its protected filter, a branch, and the
 // protection only an admin sees.
 func TestBranchReads(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	all := f.get(world.Dana, "/repos/acme/api/branches?per_page=100")
 	wantStatus(t, all, http.StatusOK, "")
 	byName := map[string]map[string]any{}
