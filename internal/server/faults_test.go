@@ -1,17 +1,14 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -323,11 +320,17 @@ func TestSeedCarryingFaultsReplays(t *testing.T) {
 	}
 
 	live := newManual(t)
-	live.script(`{"path":"/repos/{owner}/{repo}/pulls","after":1,"times":2,"effect":"secondary_rate_limit"}`)
-	live.script(`{"operation":"Repo","after":2,"effect":"primary_rate_limit"}`)
-	live.script(`{"method":"GET","path":"/repos/**","times":1,"effect":"service_unavailable"}`)
+	for _, rule := range []string{
+		`{"path":"/repos/{owner}/{repo}/pulls","after":1,"times":2,"effect":"secondary_rate_limit"}`,
+		`{"operation":"Repo","after":2,"effect":"primary_rate_limit"}`,
+		`{"method":"GET","path":"/repos/**","times":1,"effect":"service_unavailable"}`,
+		`{"operation":"Repo","after":1,"times":1,"effect":"graphql_error","error":{"path":"repository.name"}}`,
+		`{"operation":"Repo","effect":"query_timeout","over_nodes":0}`,
+	} {
+		live.script(rule)
+	}
 	saved := live.do(http.MethodGet, "/_twin/events", "", "").body
-	if strings.Count(saved, `"type":"fault_scripted"`) != 3 {
+	if strings.Count(saved, `"type":"fault_scripted"`) != 5 {
 		t.Fatalf("saved events don't carry the rules:\n%s", saved)
 	}
 	want := script(live)
@@ -346,20 +349,7 @@ func TestSeedCarryingFaultsReplays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader([]byte(saved))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		h, err := New(tw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		srv := httptest.NewServer(h)
-		got := script(&fixture{t: t, twin: tw, srv: srv})
-		srv.Close()
-		if err := tw.Close(); err != nil {
-			t.Error(err)
-		}
+		got := script(serveTwin(t, "", []byte(saved), twin.Config{Clock: clk}))
 		for i := range want {
 			if got[i] != want[i] {
 				t.Errorf("run %d, answer %d:\n got %s\nwant %s", run, i, got[i], want[i])

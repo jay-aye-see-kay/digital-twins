@@ -238,6 +238,9 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 	if c.dryRun {
 		resp = rateLimitOnly(resp, oc)
 	}
+	if timedOut(ctx, w, resp, oc) {
+		return
+	}
 	writeResponse(w, params.Query, resp)
 }
 

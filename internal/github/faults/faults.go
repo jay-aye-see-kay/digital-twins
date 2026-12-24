@@ -35,6 +35,14 @@ const (
 	KindBot       = "bot"
 )
 
+// name is how a rate limit's message names a caller with a token.
+func (c Caller) name() string {
+	if c.Kind == KindBot {
+		return fmt.Sprintf("installation ID %d", c.ID)
+	}
+	return fmt.Sprintf("user ID %d", c.ID)
+}
+
 // Request is the call a fault answers.
 type Request struct {
 	GraphQL bool
@@ -73,10 +81,10 @@ const (
 // up front, as every other effect (believed: no GraphQL one is recorded).
 // The repository creation limit is GraphQL's createRepository's own
 // field error (captured: org-writes-graphql 044), so GraphQL defers it to
-// the resolver.
+// the resolver, as it does a scripted error at any other field.
 func InApp(e faultdomain.Effect, graphQL bool) bool {
 	if graphQL {
-		return e == faultdomain.RepositoryCreationLimit
+		return e == faultdomain.RepositoryCreationLimit || e == faultdomain.GraphQLError
 	}
 	return e == faultdomain.ContentCreationLimit
 }
@@ -92,6 +100,72 @@ func WithDeferred(ctx context.Context, rule faultdomain.Rule) context.Context {
 func Deferred(ctx context.Context) (faultdomain.Rule, bool) {
 	rule, ok := ctx.Value(deferredKey{}).(faultdomain.Rule)
 	return rule, ok
+}
+
+type bySizeKey struct{}
+
+// WithBySize returns ctx carrying the size rules that cover a query: match
+// counts an answer of so many nodes against them, and returns the rule that
+// times it out, if any.
+func WithBySize(ctx context.Context, match func(nodes int64) *faultdomain.Rule) context.Context {
+	return context.WithValue(ctx, bySizeKey{}, match)
+}
+
+// BySize is the match WithBySize put in ctx, or nil if no size rule covers the
+// query.
+func BySize(ctx context.Context) func(nodes int64) *faultdomain.Rule {
+	match, _ := ctx.Value(bySizeKey{}).(func(nodes int64) *faultdomain.Rule)
+	return match
+}
+
+type putKey struct{}
+
+// WithPut returns ctx carrying what to call once a graphql_error is in the
+// answer: a field the query didn't reach has none.
+func WithPut(ctx context.Context, put func()) context.Context {
+	return context.WithValue(ctx, putKey{}, put)
+}
+
+// Put reports that the graphql_error in ctx is in the answer.
+func Put(ctx context.Context) {
+	if put, ok := ctx.Value(putKey{}).(func()); ok {
+		put()
+	}
+}
+
+// FieldMessage is the message of a scripted error at a field: its own, or the
+// one its type has.
+//
+// believed: both. The one RATE_LIMITED at a field that is captured is about
+// creating repositories (org-writes-graphql 044), so the words are the primary
+// limit's; without a type they are the timeout's.
+func FieldMessage(e faultdomain.FieldError, c Caller, requestID string) string {
+	switch {
+	case e.Message != "":
+		return e.Message
+	case e.Type == faultdomain.TypeRateLimited:
+		return "API rate limit exceeded for " + c.name() + "."
+	}
+	return queryTimeoutMessage(requestID)
+}
+
+func queryTimeoutMessage(requestID string) string {
+	return "Something went wrong while executing your query. This may be the result of a timeout, or it could be a GitHub bug. Please include `" + requestID + "` when reporting this issue."
+}
+
+// WriteQueryTimeout is GraphQL giving up on a query: data null, and an error
+// with a message alone.
+//
+// believed: the message as public client issues quote it, with a 200 or a 502.
+// GitHub's docs give only the 502 and 504 that Timeout answers.
+func WriteQueryTimeout(w http.ResponseWriter, status int, requestID string) {
+	type gqlError struct {
+		Message string `json:"message"`
+	}
+	writeJSON(w, status, struct {
+		Data   *struct{}  `json:"data"`
+		Errors []gqlError `json:"errors"`
+	}{Errors: []gqlError{{Message: queryTimeoutMessage(requestID)}}})
 }
 
 // Write answers req with the rule's effect.
@@ -113,6 +187,14 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 		// Unreachable: a GraphQL rule (faultdomain's Validate), which
 		// createRepository answers itself (InApp).
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: repository_creation_limit is answered by createRepository"})
+	case faultdomain.GraphQLError:
+		// Unreachable: the field answers it (InApp).
+		writeBody(w, http.StatusInternalServerError, body{Message: "twin: graphql_error is answered by the field"})
+	case faultdomain.QueryTimeout:
+		if req.Budget != nil {
+			ratelimit.SetHeaders(w.Header(), *req.Budget)
+		}
+		WriteQueryTimeout(w, rule.StatusOr(), req.RequestID)
 	case faultdomain.Timeout:
 		// believed: GitHub's docs say a request that runs over 10 seconds is
 		// terminated with a "Server Error" message on REST, and on GraphQL
@@ -157,10 +239,7 @@ func WritePrimary(w http.ResponseWriter, req Request, b ratelimit.Budget, status
 		writeBody(w, status, body{Message: anonymousMessage(req.Caller.IP), DocumentationURL: docsRateLimitAnonymous})
 		return
 	}
-	who := fmt.Sprintf("user ID %d", req.Caller.ID)
-	if req.Caller.Kind == KindBot {
-		who = fmt.Sprintf("installation ID %d", req.Caller.ID)
-	}
+	who := req.Caller.name()
 	if req.GraphQL {
 		// believed: GitHub's GraphQL docs say a primary limit is still a 200,
 		// with an error and X-RateLimit-Remaining 0; the RATE_LIMITED type is
@@ -173,7 +252,7 @@ func WritePrimary(w http.ResponseWriter, req Request, b ratelimit.Budget, status
 		type gqlBody struct {
 			Errors []gqlError `json:"errors"`
 		}
-		writeJSON(w, http.StatusOK, gqlBody{Errors: []gqlError{{Type: "RATE_LIMITED", Message: "API rate limit exceeded for " + who + "."}}})
+		writeJSON(w, http.StatusOK, gqlBody{Errors: []gqlError{{Type: faultdomain.TypeRateLimited, Message: "API rate limit exceeded for " + who + "."}}})
 		return
 	}
 	// believed: REST's authenticated primary limit, as public client issues

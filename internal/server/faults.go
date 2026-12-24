@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -33,16 +34,38 @@ type injector struct {
 // inject counts the request against the rules and, if one fires, writes its
 // fault to w and returns true. A rule GitHub answers from inside the API
 // (faults.InApp) is instead put in the request it returns, for the REST
-// layer to answer in place of the handler, or GraphQL's createRepository in
-// place of creating.
+// layer to answer in place of the handler, or a GraphQL field in place of its
+// resolver. So is what the size rules need, to answer once a query has run.
 func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdomain.Request, requestID string) (*http.Request, bool, error) {
-	rule, err := in.twin.MatchFault(r.Context(), req)
-	if err != nil || rule == nil {
+	graphQL := req.Path == faultdomain.GraphQLPath
+	var rule *faultproj.Rule
+	var bySize func(int64) *faultproj.Rule
+	var err error
+	if graphQL {
+		rule, bySize, err = in.twin.QueryFaults(r.Context(), req)
+	} else {
+		rule, err = in.twin.MatchFault(r.Context(), req)
+	}
+	if err != nil {
 		return r, false, err //nolint:wrapcheck // the twin's error already says it was matching faults
 	}
-	graphQL := req.Path == faultdomain.GraphQLPath
+	if bySize != nil {
+		r = r.WithContext(faults.WithBySize(r.Context(), func(nodes int64) *faultdomain.Rule {
+			if sized := bySize(nodes); sized != nil {
+				return &sized.Rule
+			}
+			return nil
+		}))
+	}
+	if rule == nil {
+		return r, false, nil
+	}
 	if faults.InApp(rule.Effect, graphQL) {
-		return r.WithContext(faults.WithDeferred(r.Context(), rule.Rule)), false, nil
+		ctx := faults.WithDeferred(r.Context(), rule.Rule)
+		if rule.Effect == faultdomain.GraphQLError {
+			ctx = faults.WithPut(ctx, func() { in.twin.FaultFired(rule.ID) })
+		}
+		return r.WithContext(ctx), false, nil
 	}
 	written, err := in.write(w, r, rule.Rule, graphQL, requestID)
 	return r, written, err
