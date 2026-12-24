@@ -31,8 +31,6 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	case "edited":
 		o.set("changes", pullChanges(about.Changes))
 		pullMergeSettings(pull, pr.Repository)
-	case "auto_merge_enabled":
-		// Its schema is one written out in full too.
 	case "auto_merge_disabled":
 		o.set("reason", about.Reason)
 	case "labeled", "unlabeled":
@@ -41,6 +39,20 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 			return nil, fmt.Errorf("payload label: %w", err)
 		}
 		o.set("label", x.labelObj(label))
+	case "assigned", "unassigned":
+		a, err := s.reader.User(ctx, about.Assignee)
+		if err != nil {
+			return nil, fmt.Errorf("payload assignee: %w", err)
+		}
+		o.set("assignee", x.simpleUser(a.Actor))
+	case "milestoned", "demilestoned":
+		m, err := s.pulls.RepoMilestone(ctx, x.viewer, pr.Repo, int64(about.Milestone))
+		if err != nil {
+			return nil, fmt.Errorf("payload milestone: %w", err)
+		}
+		o.set("milestone", x.milestone(m))
+	case "auto_merge_enabled", "locked", "unlocked":
+		// Their schemas are written out in full too.
 	case "review_requested", "review_request_removed":
 		return o, s.payloadReviewer(ctx, x, o, pr.Repository.Owner.Login, about)
 	default:
@@ -51,7 +63,7 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 
 // pullMergeSettings are the settings GitHub's schema has in the pull request
 // itself, for every action but the ones whose schema is written out in full
-// (synchronize, labels, review requests and auto-merge). No published sample has them there
+// (synchronize, labels, assignees, milestones, locks, review requests and auto-merge). No published sample has them there
 // (docs/webhooks.md, open question W26). REST has them on a repository.
 func pullMergeSettings(pull *obj, r orgproj.Repo) {
 	st := r.Settings

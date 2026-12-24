@@ -73,6 +73,12 @@ webhook-pull-request-review-requested.enterprise the twin has no enterprises
 webhook-pull-request-review-request-removed.enterprise the twin has no enterprises
 webhook-pull-request-labeled.enterprise the twin has no enterprises
 webhook-pull-request-unlabeled.enterprise the twin has no enterprises
+webhook-pull-request-assigned.enterprise the twin has no enterprises
+webhook-pull-request-unassigned.enterprise the twin has no enterprises
+webhook-pull-request-milestoned.enterprise the twin has no enterprises
+webhook-pull-request-demilestoned.enterprise the twin has no enterprises
+webhook-pull-request-locked.enterprise the twin has no enterprises
+webhook-pull-request-unlocked.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-enabled.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-disabled.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-enabled.reason what it would say of an enabling isn't documented (docs/webhooks.md, open question W71)
@@ -115,6 +121,36 @@ webhook-pull-request-*.*.requested_reviewer.name not sent for an account inside 
 webhook-pull-request-*.*.requested_reviewer.email not sent for an account inside another object, as over REST
 webhook-pull-request-*.*.requested_reviewers[].name not sent for an account inside another object, as over REST
 webhook-pull-request-*.*.requested_reviewers[].email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.stack stacked pull requests aren't modelled
+webhooks_pull_request_5.*.repo.allow_auto_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_merge_commit not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_rebase_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_squash_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_update_branch not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.delete_branch_on_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.squash_merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.master_branch only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.organization only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.public only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.stargazers only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.role_name only on a repository read by itself, and not in REST's pull request
+webhooks_pull_request_5.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_pull_request_5.*.user.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.user.email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.owner.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.owner.email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.creator.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.creator.email not sent for an account inside another object, as over REST
+webhooks_user.name not sent for an account inside another object, as over REST
+webhooks_user.email not sent for an account inside another object, as over REST
+webhooks_user.deleted REST doesn't serve it: no capture has shown it
+webhooks_user_mannequin.name not sent for an account inside another object, as over REST
+webhooks_user_mannequin.email not sent for an account inside another object, as over REST
+webhooks_user_mannequin.deleted REST doesn't serve it: no capture has shown it
 nullable-simple-user.name not sent for an account inside another object, as over REST
 nullable-simple-user.email not sent for an account inside another object, as over REST
 nullable-simple-user.starred_at only in a list of stargazers
