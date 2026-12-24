@@ -76,6 +76,11 @@ func (w Writer) AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events 
 	if tr := w.t.recording(); tr != nil {
 		tr.Incomplete("the request wrote events")
 	}
+	// The drafts have a time of their own, before which the log releases only what
+	// is earlier; as a live write they come after what is due this second (Append).
+	if err := w.t.healthy(); err != nil {
+		return nil, -1, err
+	}
 	now := w.t.clock.Now()
 	drafts := make([]eventlog.Draft, len(ps))
 	for i, p := range ps {
