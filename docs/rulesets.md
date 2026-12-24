@@ -4,7 +4,7 @@
 
 It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
 
-**Built so far** is said in each section: where one says "does", it is built; where it says "will", it is the design. The rules `creation`, `deletion` and `non_fast_forward` are, and [refuse at every door](#the-words). A ruleset with any other rule, or with bypass actors beside a rule, is refused by name.
+**Built so far** is said in each section: where one says "does", it is built; where it says "will", it is the design. A ruleset with a rule whose effect isn't built is refused whole, by name, from [one list](#the-model).
 
 ## The ruleset
 
