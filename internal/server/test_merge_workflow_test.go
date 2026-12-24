@@ -1,22 +1,16 @@
 package server
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -86,26 +80,8 @@ func TestConsumerChecksOutTestMerge(t *testing.T) {
 // newGitClient is newLifecycleClient's twin, serving clones too.
 func newGitClient(t *testing.T) lifecycleClient {
 	t.Helper()
-	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL())})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := tw.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	h, err := New(tw, WithGitDir(t.TempDir()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice)}
+	c, _ := newLifecycleTwin(t, WithGitDir(t.TempDir()))
+	return c
 }
 
 // runGit runs git in dir, as a consumer's runner would, and is its output.

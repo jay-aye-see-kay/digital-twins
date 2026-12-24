@@ -40,9 +40,9 @@ func (r *Reader) RulesetByID(ctx context.Context, v Viewer, repoID, id int64) (R
 	return out[0], true, nil
 }
 
-// MatchingRulesets are the active rulesets that match a branch, existing or not,
-// of a repository the viewer can see, by ID.
-func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, branch string) ([]Ruleset, error) {
+// MatchingRulesets are the active rulesets that match a branch or a tag, named in
+// full, existing or not, of a repository the viewer can see, by ID.
+func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, ref string) ([]Ruleset, error) {
 	all, err := r.rulesets(ctx, v, repoID, ``)
 	if err != nil || len(all) == 0 {
 		return nil, err
@@ -57,7 +57,7 @@ func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, b
 	}
 	var out []Ruleset
 	for _, x := range all {
-		if x.Says.AppliesTo(repo.DefaultBranch, branch) {
+		if x.Says.AppliesTo(repo.DefaultBranch, ref) {
 			out = append(out, x)
 		}
 	}

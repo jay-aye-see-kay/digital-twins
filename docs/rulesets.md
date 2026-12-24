@@ -24,7 +24,7 @@ A ruleset belongs to a repository and has (D spec):
 | Part | Values | In the twin |
 | --- | --- | --- |
 | `name` | any; two in one repository can't share one (T _duplicate name_) | the same, across targets |
-| `target` | `branch` (default), `tag`, `push`, `repository` | `branch`; `tag` is [a later card](#tags); the others refused |
+| `target` | `branch` (default), `tag`, `push`, `repository` | `branch` and [`tag`](#tags); the others refused |
 | `enforcement` | `active`, `disabled`, `evaluate` (Enterprise only) | `active` and `disabled`; `evaluate` refused |
 | `conditions.ref_name` | `include` and `exclude`: full refs, patterns, `~DEFAULT_BRANCH`, `~ALL` | the same |
 | `rules` | a list, each a type with parameters | [below](#rules) |
@@ -32,14 +32,14 @@ A ruleset belongs to a repository and has (D spec):
 
 Up to 75 a repository (D _about_). Two names that differ only in case are refused by name (R21).
 
-**Which branches.** One `include` must match and no `exclude` may (D spec), against the full ref, `refs/heads/main`. `~DEFAULT_BRANCH` is whatever is the default branch now (I). The branch needn't exist (D spec, `rules/branches`). Patterns are fnmatch with `FNM_PATHNAME` (D _creating_), so `prdomain.MatchesBranch` is the matcher, asked by `prdomain.RulesetMatches`. GitHub lists `\` escapes and `[^a]` sets as unsupported; a pattern with either is refused by name, as is one that doesn't start with `refs/heads/` and isn't one of the two `~` names (R1). An empty `include` matches nothing (I, from "one of these must match").
+**Which refs.** One `include` must match and no `exclude` may (D spec), against the full ref, `refs/heads/main`. `~DEFAULT_BRANCH` is whatever is the default branch now (I). The branch needn't exist (D spec, `rules/branches`). Patterns are fnmatch with `FNM_PATHNAME` (D _creating_), so `prdomain.MatchesBranch` is the matcher, asked by `prdomain.RulesetMatches`, for a [tag](#tags) too. GitHub lists `\` escapes and `[^a]` sets as unsupported; a pattern with either is refused by name, as is one that doesn't start with `refs/heads/`, or `refs/tags/` for tags, and isn't one of the two `~` names (R1). An empty `include` matches nothing (I, from "one of these must match").
 
 A fork doesn't get its parent's rulesets (D _organisation_).
 
 ### The model
 
-- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch.
-- **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches, on both sides.
+- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch or a tag, named in full.
+- **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches and tags, on both sides.
 - **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off.
 - **A ruleset without rules** asks nothing of a branch, whoever it lets past, so it is no layer, and none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).
 
@@ -185,7 +185,7 @@ Which commits count as signed is [protection's rule](domain-branch-protection.md
 - **An update** is held by an unsigned commit it brings in, so by a push or a contents write, but not by `createCommitOnBranch`. One that can't be verified is refused by name.
 - **A creation** is held by an unsigned commit that no other branch reaches (`BranchChange.Starts`). One only a tag or a pull request has counts as new: a tag isn't a branch (I). A branch made at another's tip, renamed, or made by a revert, whose commit is GitHub's, brings none. A protection rule asks nothing of a creation, even beside a ruleset that does.
 - **Several refs in one write**, a push or `updateRefs`: the other branches are as they were before it, in whatever order its refs come ([writing.go](../internal/eventlog/prdomain/writing.go), R130). So a second branch at the same new commit doesn't let the first through, and one made as the branch that had its commits goes does.
-- **A bypass actor's** push is told of the unsigned commits, at a creation too. Where they can't be verified the push is taken, as the outcome is known, and the notice says in the twin's own words that this part of it isn't (R131).
+- **A bypass actor's** push is told of the unsigned commits, at a creation too. Where they can't be verified the push is taken, as the outcome is known, and the notice says in the twin's own words that this part of it isn't (R131). So it does for an annotated tag moved forward (R153).
 
 ### The words
 
@@ -233,7 +233,7 @@ A merge asked for with `merge-async` is refused by name with the violations, as 
 - **Order**: update (T _atrium_), force push, pull request, checks (T _animichi_), then protection's order; by ruleset ID across rulesets (I). T _spike_, with two rulesets, had the update last, which fits. A merge has the approvals and the conversations in the pull request's place.
 - **What is missing of the reviews is named once**: the approvals, else a code owner's, else the last push's, as protection's merge has it (R80).
 - **Protection and a ruleset both violated.** That it is refused is certain, how it reads isn't (R10). The twin answers in the ruleset's shape with every violation (W). With protection's alone, protection's shape, whatever rulesets match.
-- **A push that uses a bypass** goes through and is told so: `remote: Bypassed rule violations for refs/heads/main:`, then what it would have been refused for, parted as in a refusal and with the checks counted for the rulesets bypassed (R120). There is one such block per branch, creations and deletions too, in the order git sends the refs (I). A write over an API isn't told (I). An exempt one isn't told (I, D spec: no bypass entry). Protection's own bypasses print one as well (D _bypass messages_), which the twin doesn't; the words there are R11.
+- **A push that uses a bypass** goes through and is told so: `remote: Bypassed rule violations for refs/heads/main:`, then what it would have been refused for, parted as in a refusal and with the checks counted for the rulesets bypassed (R120). There is one such block per branch and tag, creations and deletions too, in the order git sends the refs (I). A write over an API isn't told (I). An exempt one isn't told (I, D spec: no bypass entry). Protection's own bypasses print one as well (D _bypass messages_), which the twin doesn't; the words there are R11.
 
 ## Causes
 
@@ -336,7 +336,7 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 - **There is no `currentUserCanBypass`.**
 - **No ruleset by that ID** is null (R91). `includeParents` changes nothing. `targets` filters, before R14 is asked; an empty list is refused by name.
 - **`rules(type:)`** filters. `parameters` is null for a type without any, and for an `update` written without its one. `dismissalRestriction` is null where nobody is named, and `allowedActors` are node IDs, users then teams; an App there is refused by name (R42). `requiredReviewers` isn't served.
-- **`Ref.rules`** is `GET …/rules/branches/{branch}` in another order: the schema's default is the latest updated first (D schema), which goes by the ruleset's times, ties and one ruleset's rules in REST's order. `TYPE` is refused by name (R93). A tag has none, since no ruleset can be about one yet.
+- **`Ref.rules`** is `GET …/rules/branches/{branch}` in another order: the schema's default is the latest updated first (D schema), which goes by the ruleset's times, ties and one ruleset's rules in REST's order. `TYPE` is refused by name (R93). A [tag](#tags) has those of the rulesets about it, which REST has no operation for.
 - **Node IDs.** A rule's (`RRU_`) and a bypass actor's (`RRBA_`) are over the ruleset's and the rule's type, or who is let past, so an edit that keeps them keeps the ID (R92).
 
 #### The mutations
@@ -360,7 +360,7 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 | `viewerCanUpdateBranch`, `viewerCanEditFiles`, `viewerCanDeleteHeadRef` | from the layers |
 | `isRequired`, and `required` on REST's combined status | whether any layer requires the check (I). `required` is there on a branch with any layer, false where none requires it, and left out without one (I, [C6](domain-checks.md#open-questions)). Built |
 | `viewerCanMergeAsAdmin` | false for a `pull_request` bypass (T _luna_), for someone a ruleset holds who isn't an admin, for anyone the protection rule holds, or on a conflict. Refused by name for an `always` bypass and for an admin a ruleset holds (R17), where the ruleset can ask something of a merge |
-| REST's `protected` on a branch, `refUpdateRule` | refused by name where only a ruleset with rules matches (R18): `GET …/branches/{branch}`, a page of `GET …/branches` with such a branch on it (any of them, with the `protected` filter) and `…/branches-where-head`; a `status` webhook that lists one is withheld. Where a protection rule matches too, protection's |
+| REST's `protected` on a branch, `refUpdateRule` | refused by name where only a ruleset with rules matches (R18), a tag's `refUpdateRule` too: `GET …/branches/{branch}`, a page of `GET …/branches` with such a branch on it (any of them, with the `protected` filter) and `…/branches-where-head`; a `status` webhook that lists one is withheld. Where a protection rule matches too, protection's |
 
 ## Rule suites
 
@@ -368,7 +368,17 @@ GitHub keeps every evaluation: a push, merge or API write, with `pass`, `fail` o
 
 ## Tags
 
-A `tag` ruleset has the same shape with `refs/tags/`, `creation`, `update`, `deletion`, `non_fast_forward` and signatures, and only `always` and `exempt` bypasses (D spec). The words are the branch's (T _GH013_, a tag's creation). It is a card after the first slice; until then such a ruleset is refused.
+Built ([tag.go](../internal/eventlog/prdomain/tag.go)). A `tag` ruleset is one about `refs/tags/`, and all that ever holds a tag: protection has no rule for one. `Violations`, `WhoPasses`, the [words](#the-words) (T _GH013_, a tag's creation) and each door's answer are the branch's, over `git push`, REST's `git/refs` and GraphQL's `createRef`, `updateRef`, `updateRefs` and `deleteRef`. Each line here is inferred unless it says otherwise.
+
+- **Its conditions** start with `refs/tags/`. `~ALL` is every tag, and `~DEFAULT_BRANCH` is refused by name (R150). A ruleset about branches never holds a tag, nor one about tags a branch of the name.
+- **Its rules** are `creation`, `update`, `deletion`, `non_fast_forward` and `required_signatures`. `pull_request`, `required_status_checks` and `required_linear_history` are refused by name (R151).
+- **Its bypass** is `always`. `pull_request` "is only applicable to branch rulesets" (D spec), and is refused by name (R152).
+- **`creation`, `update` and `deletion`** each hold that change alone, as for a branch.
+- **`non_fast_forward`** holds a tag moved to a commit that doesn't have the old one in its history. An annotated tag stands for the commit it names. One moved back is held; where either end is annotated and the commits go forward, whether GitHub calls it forced isn't known, and it is refused by name (R153), but only for someone the rule holds.
+- **`required_signatures`** asks about commits (D spec: "Commits pushed to matching refs must have verified signatures"), so an annotated tag's own signature is neither asked for nor read (R155). A move is asked about the commits it brings in. A new tag is asked about those that **no branch** reaches, whatever other tags do (R154), since the words are "the commits that aren't accessible from other branches" (D _available_). So a tag on what a branch has is taken, signed or not. One pushed together with the branch that brings its commits is held, for the branches are as they were before the push (R130). A tag of a tree or a blob brings none.
+- **An edit may turn a ruleset** from branches to tags (D spec: a `PUT` has `target`), with conditions to fit. The webhook's `changes` has no place for a target, so an edit of that alone is withheld (R19).
+- **Reads.** `Ref.rules` of a tag has its rules, and `Ref.refUpdateRule` is refused by name where a ruleset holds it (R18). `GET …/rules/branches/{branch}` is about branches only.
+- **A move of an annotated tag** needs `force` over the APIs, wherever the commits are. A `git push` of one is always recorded as forced, since git asks that of the client and doesn't tell the server.
 
 ## Organisation rulesets
 
@@ -445,6 +455,12 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R130 | Several refs in one write: do the "other branches" of a new one include those the same write makes, moves or deletes? | no: as they were before it |
 | R131 | Whether a bypassed push is told of commits whose signatures the twin can't verify | taken; named as not implemented, beside the rest of the notice |
 | R140 | Does `check_suite.app.events`, in a `check_suite` webhook, name `repository_ruleset` for an App subscribed to it? The schemas' lists of its values lack it, where the description's own schema of an App takes any | it does |
+| R150 | What `~DEFAULT_BRANCH` means in a ruleset about tags, which the description gives for branches alone | refused by name |
+| R151 | `pull_request`, `required_status_checks` and `required_linear_history` in a ruleset about tags: taken, and what do they hold? | refused by name |
+| R152 | The answer to a bypass actor with `pull_request` in a ruleset about tags | refused by name |
+| R153 | Is an annotated tag moved to one whose commit is ahead, or to another on the same commit, a force push to `non_fast_forward`? | refused by name where it holds them; named as not implemented to one who bypasses it |
+| R154 | Is a new tag asked for the signatures of the commits that no branch has, or that no ref has? | that no branch has |
+| R155 | Does `required_signatures` ask an annotated tag for a signature of its own? | no, of its commits only |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

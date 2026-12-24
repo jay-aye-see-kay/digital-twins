@@ -73,6 +73,20 @@ func (s *Store) Ref(full string) (string, bool) {
 	return sha, ok
 }
 
+// Peel is the object a SHA names once every annotated tag is followed to what it
+// tags. The second result is false for one the store doesn't have.
+func (s *Store) Peel(sha string) (Object, bool) {
+	o, ok := s.Object(sha)
+	for ok && o.Kind == KindTag {
+		t, err := ParseTag(o.Body)
+		if err != nil {
+			return Object{}, false
+		}
+		o, ok = s.Object(t.Object)
+	}
+	return o, ok
+}
+
 // Refs lists every ref's full name, sorted as git sorts them (by bytes).
 func (s *Store) Refs() []string {
 	out := make([]string, 0, len(s.branches)+len(s.refs))

@@ -18,16 +18,7 @@ func (g GitObjects) Commit(name string) (*gitmodel.Commit, bool) {
 	if !ok {
 		return g.Store.Abbreviated(name)
 	}
-	for o.Kind == gitmodel.KindTag {
-		t, err := gitmodel.ParseTag(o.Body)
-		if err != nil {
-			return nil, false
-		}
-		if o, ok = g.Store.Object(t.Object); !ok {
-			return nil, false
-		}
-	}
-	if o.Kind != gitmodel.KindCommit {
+	if o, ok = g.Store.Peel(o.SHA); !ok || o.Kind != gitmodel.KindCommit {
 		return nil, false
 	}
 	return g.Store.Commit(o.SHA)

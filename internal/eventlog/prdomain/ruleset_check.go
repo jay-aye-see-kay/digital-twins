@@ -48,10 +48,37 @@ func (d *Domain) checkRulesetModel(info orgdomain.RepoInfo, r Ruleset, was *rule
 	if err := r.checkConditions(); err != nil {
 		return err
 	}
+	if err := r.checkForTags(); err != nil {
+		return err
+	}
 	if err := d.checkRulesetRules(info, r.Rules, was); err != nil {
 		return err
 	}
 	return d.checkBypass(info, r.Bypass, was)
+}
+
+// checkForTags refuses by name what a ruleset about tags may not say, or whose
+// effect on a tag no document gives.
+func (r Ruleset) checkForTags() error {
+	if r.Target != TargetTag {
+		return nil
+	}
+	for _, x := range []struct {
+		on   bool
+		what string
+	}{
+		{r.Rules.PullRequest != nil, "pull_request"},
+		{r.Rules.Checks != nil, "required_status_checks"},
+		{r.Rules.LinearHistory, "required_linear_history"},
+	} {
+		if x.on {
+			return unmodelledRuleset("the rule %s in a ruleset about tags (R151)", x.what)
+		}
+	}
+	if slices.ContainsFunc(r.Bypass, func(b BypassActor) bool { return b.Mode == BypassPullRequest }) {
+		return unmodelledRuleset("the bypass mode pull_request in a ruleset about tags (R152)")
+	}
+	return nil
 }
 
 func (d *Domain) checkRulesetRules(info orgdomain.RepoInfo, r RulesetRules, was *ruleset) error {

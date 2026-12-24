@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -11,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Ref.refUpdateRule (card 176,
@@ -21,13 +23,15 @@ import (
 
 // RefUpdateRule is a branch ref's effective rule in short, null for a branch
 // without one, another kind of ref, or a ref that is gone. Not implemented where
-// only a ruleset holds the branch (R18).
+// only a ruleset holds the branch, or the tag (R18).
 func (rr refResolver) RefUpdateRule(ctx context.Context, obj *model.Ref) (*model.RefUpdateRule, error) {
 	repo, branch, b, ok, err := rr.r.ruleOfRef(ctx, obj.ID)
-	if err != nil || branch == "" {
+	switch {
+	case err != nil:
 		return nil, err
-	}
-	if !ok {
+	case branch == "":
+		return nil, rr.r.tagWithoutRuleset(ctx, obj.ID)
+	case !ok:
 		return nil, rr.r.withoutRuleset(ctx, repo, branch)
 	}
 	full := branchRuleModel(b)
@@ -49,6 +53,23 @@ func (r *Resolver) withoutRuleset(ctx context.Context, repo orgproj.Repo, branch
 		return fmt.Errorf("twin: the rule on %s: %w", branch, err)
 	case len(layers) > 0:
 		return notImplementedArg("Ref.refUpdateRule of a branch that only a ruleset holds (R18)")
+	}
+	return nil
+}
+
+// tagWithoutRuleset refuses by name a tag that a ruleset holds. Any other ref that
+// isn't a branch has no ruleset.
+func (r *Resolver) tagWithoutRuleset(ctx context.Context, id string) error {
+	repo, g, ok, err := r.refOfNode(ctx, id)
+	if err != nil || !ok {
+		return err
+	}
+	matching, err := r.pulls.MatchingRulesets(ctx, viewerOf(ctx), repo.ID, g.Name)
+	if err != nil {
+		return fmt.Errorf("twin: the rulesets on %s: %w", g.Name, err)
+	}
+	if slices.ContainsFunc(matching, func(rs prproj.Ruleset) bool { return rs.Says.Holds(repo.DefaultBranch, g.Name) }) {
+		return notImplementedArg("Ref.refUpdateRule of a tag that a ruleset holds (R18)")
 	}
 	return nil
 }

@@ -200,7 +200,6 @@ type refusedPart struct {
 // is checked, by its open question.)
 func refusedParts() []refusedPart {
 	return []refusedPart{
-		{"the target tag", func(r Ruleset) bool { return r.Target == TargetTag }},
 		{"the target push", func(r Ruleset) bool { return r.Target == TargetPush }},
 		{"the target repository", func(r Ruleset) bool { return r.Target == TargetRepository }},
 		{"the enforcement evaluate", func(r Ruleset) bool { return r.Enforcement == EnforcementEvaluate }},

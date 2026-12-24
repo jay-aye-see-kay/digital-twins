@@ -8,9 +8,9 @@ import (
 
 // What holds a branch is a list of layers (card 225,
 // docs/rulesets.md#how-they-combine): its protection rule, if it has one, then
-// every ruleset that matches it. A change has to satisfy each. They are never
-// merged into one rule: a bypass lifts its own layer alone, and a refusal says
-// which it came from. A ruleset without rules asks nothing and is no layer.
+// every ruleset that matches it. A tag has rulesets alone. A change has to satisfy
+// each. They are never merged into one rule: a bypass lifts its own layer alone,
+// and a refusal says which it came from. A ruleset without rules asks nothing and is no layer.
 
 // SourceKind is what kind of thing a layer is.
 type SourceKind string
@@ -30,7 +30,7 @@ type RuleSource struct {
 	Name string
 }
 
-// Layer is one source's requirements of a branch.
+// Layer is one source's requirements of a branch, or of a tag.
 type Layer struct {
 	Source RuleSource
 	// Rule is the requirements, in the settings protection has. It says what is
@@ -82,10 +82,10 @@ func RulesetLayer(id int64, r Ruleset) Layer {
 	return out
 }
 
-// HoldsBranch says whether the ruleset is a layer of a branch, there or not: it
-// is in force there (AppliesTo) and has a rule.
-func (r Ruleset) HoldsBranch(defaultBranch, branch string) bool {
-	return !r.Rules.none() && r.AppliesTo(defaultBranch, branch)
+// Holds says whether the ruleset is a layer of a branch or a tag, named in full,
+// there or not: it is in force there (AppliesTo) and has a rule.
+func (r Ruleset) Holds(defaultBranch, ref string) bool {
+	return !r.Rules.none() && r.AppliesTo(defaultBranch, ref)
 }
 
 // AsksOfMerge says whether the layer can ask anything of a merge. A protection
@@ -105,9 +105,16 @@ func (d *Domain) layers(rs *repoState, branch string) []Layer {
 		info := d.ruleInfo(r)
 		out = append(out, ProtectionLayer(info.ID, info.Pattern, info.Rule))
 	}
+	return append(out, d.rulesetLayers(rs, gitmodel.HeadsPrefix+branch)...)
+}
+
+// rulesetLayers are the layers that rulesets make of a branch or a tag, named in
+// full: all that a tag has.
+func (d *Domain) rulesetLayers(rs *repoState, ref string) []Layer {
+	var out []Layer
 	info, _ := d.org.Repo(rs.fullName)
 	for _, r := range rs.rulesets {
-		if r.set.HoldsBranch(info.DefaultBranch, branch) {
+		if r.set.Holds(info.DefaultBranch, ref) {
 			out = append(out, RulesetLayer(r.id, d.rulesetInfo(r).Ruleset))
 		}
 	}

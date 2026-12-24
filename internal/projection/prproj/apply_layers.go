@@ -6,6 +6,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -121,7 +122,7 @@ func (x layerRuleset) write(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	for _, b := range branches {
-		switch now := x.says.AppliesTo(x.defaultBranch, b.name); {
+		switch now := x.says.AppliesTo(x.defaultBranch, gitmodel.HeadsPrefix+b.name); {
 		case now == b.had:
 		case !now:
 			err = execOne(ctx, tx, `DELETE FROM branch_layers WHERE repo_id = ? AND branch = ? AND ruleset_id = ?`, x.repo, b.name, x.id)

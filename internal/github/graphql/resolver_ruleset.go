@@ -258,10 +258,10 @@ func (rr rulesetResolver) Rules(ctx context.Context, obj *model.RepositoryRulese
 	return serveRules(ctx, prArgs(first, last, after, before, "rules"), rules)
 }
 
-// Rules are every rule of every active ruleset that matches the branch,
-// uncombined, as REST's rules/branches, for anyone who sees the branch.
-// Another kind of ref has none, since every ruleset is about branches, and one
-// that is gone null.
+// Rules are every rule of every active ruleset that matches the branch
+// or the tag, uncombined, as REST's rules/branches, for anyone who sees the ref.
+// Another kind of ref has none, since no ruleset is about one, and one that is gone
+// null.
 func (rr refResolver) Rules(ctx context.Context, obj *model.Ref, after, before *string, first, last *int, orderBy *model.RepositoryRuleOrder) (*model.RepositoryRuleConnection, error) {
 	repo, g, ok, err := rr.r.refOfNode(ctx, obj.ID)
 	if err != nil || !ok {
@@ -270,11 +270,9 @@ func (rr refResolver) Rules(ctx context.Context, obj *model.Ref, after, before *
 	if err := rr.r.planHasRulesets(ctx, repo); err != nil {
 		return nil, err
 	}
-	var matching []prproj.Ruleset
-	if branch, isBranch := strings.CutPrefix(g.Name, headsPrefix); isBranch {
-		if matching, err = rr.r.pulls.MatchingRulesets(ctx, viewerOf(ctx), repo.ID, branch); err != nil {
-			return nil, fail(err, "Could not resolve to a Repository.")
-		}
+	matching, err := rr.r.pulls.MatchingRulesets(ctx, viewerOf(ctx), repo.ID, g.Name)
+	if err != nil {
+		return nil, fail(err, "Could not resolve to a Repository.")
 	}
 	if err := orderRulesets(matching, orderBy); err != nil {
 		return nil, err
