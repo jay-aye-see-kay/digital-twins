@@ -76,7 +76,7 @@ func tellAppReviewerTo(w *story.World, hookURL string) {
 		Slug: Reviewer, Name: "Reviewer", Owner: Org, Description: "A synthetic App for tests",
 		ClientID: WriterClientID(Reviewer), URL: "https://acme.test/" + Reviewer,
 		PublicKey: appkey.PublicPEM(appkey.For(Reviewer)), Permissions: permissions,
-		Webhook: &orgdomain.AppWebhook{URL: hookURL, ContentType: orgdomain.HookJSON, Secret: ReviewerHookSecret},
+		Webhook: &orgdomain.Webhook{URL: hookURL, ContentType: orgdomain.HookJSON, Secret: ReviewerHookSecret},
 		Events:  orgdomain.SubscribableEvents(permissions),
 	})
 	w.Do(Owner, orgdomain.AppInstalled{

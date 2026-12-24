@@ -29,7 +29,7 @@ const theConfiguration = "the webhook configuration"
 
 // appWebhook is the App's webhook, or for an App without one the 501 of what was
 // asked for (open question W15).
-func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App, what string) (orgproj.AppWebhook, error) {
+func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App, what string) (orgproj.Webhook, error) {
 	h, err := s.reader.AppWebhook(ctx, a.Slug)
 	if errors.Is(err, orgproj.ErrNotFound) {
 		return h, x.unrecorded(what + " of an App with no webhook")()
@@ -45,6 +45,10 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App)
 	if err != nil {
 		return nil, err
 	}
+	return webhookConfigBody(h)
+}
+
+func webhookConfigBody(h orgproj.Webhook) (*oas.WebhookConfig, error) {
 	var out oas.WebhookConfig
 	if err := decodeInto(hookConfigObj(h), &out); err != nil {
 		return nil, err
@@ -54,7 +58,7 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App)
 
 // hookConfigObj is a webhook's configuration as GitHub shows it: here, and in a
 // ping's payload.
-func hookConfigObj(h orgproj.AppWebhook) *obj {
+func hookConfigObj(h orgproj.Webhook) *obj {
 	o := newObj().set("url", h.URL).set("content_type", string(h.ContentType))
 	if h.Secret != nil { // optional in the schema: left out when there is none
 		o.set("secret", orgdomain.HookSecretMask)
@@ -109,9 +113,7 @@ func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.Ap
 		}
 		p.InsecureSSL = &insecure
 	}
-	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{
-		cases: []refusalCase{{err: eventlog.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }}},
-	}); err != nil {
+	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{cases: []refusalCase{x.named(eventlog.ErrInvalid)}}); err != nil {
 		return nil, err
 	}
 	return s.webhookConfig(ctx, x, a)

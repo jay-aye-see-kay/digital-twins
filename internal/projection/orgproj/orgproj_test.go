@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -97,7 +98,7 @@ func appSteps() []step {
 		{"alice", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"web"}, Permissions: map[string]string{"contents": "write"}}},
 		{"alice", orgdomain.AppRegistered{
 			Slug: "hooked", Name: "Hooked", Owner: "acme", Permissions: map[string]string{"contents": "read", "pull_requests": "read"},
-			Webhook: &orgdomain.AppWebhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookForm}, Events: []string{"pull_request", "push"},
+			Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookForm}, Events: []string{"pull_request", "push"},
 		}},
 		{"hooked[bot]", orgdomain.AppWebhookConfigured{App: "hooked", ContentType: new(orgdomain.HookJSON), Secret: new("s3cret"), InsecureSSL: new(true)}},
 		{"alice", orgdomain.AppWebhookChanged{App: "hooked", Active: new(false), Events: []string{"push"}}},
@@ -169,7 +170,7 @@ func story() []step {
 		{"alice", orgdomain.UserUnblocked{Blocker: "acme", User: "dave"}},
 	})
 	// The issue type steps' creation's sequence, after base's and head's.
-	return slices.Concat(head, issueTypeSteps(int64(len(baseSteps())+len(head)+1)), membershipSteps(), []step{
+	return slices.Concat(head, issueTypeSteps(int64(len(baseSteps())+len(head)+1)), repoWebhookSteps(int64(len(baseSteps())+len(head)+5)), membershipSteps(), []step{
 		// Tokens: a user's own, one the harness issues for a user, and a bot's.
 		{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
@@ -928,6 +929,21 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		case !errors.Is(err, projection.ErrApply):
 			t.Errorf("%T: %v, want ErrApply", p, err)
 		}
+	}
+}
+
+// repoWebhookSteps are story's repository webhook (card 251): made at sequence
+// seq, edited, pinged, a delivery asked for again, and deleted.
+func repoWebhookSteps(seq int64) []step {
+	const repo = "acme/api"
+	id := orgdomain.RepoWebhookID(seq)
+	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"}
+	return []step{
+		{"alice", orgdomain.RepoWebhookCreated{Repo: repo, Webhook: hook, Events: []string{"push", "pull_request"}}},
+		{"alice", orgdomain.RepoWebhookEdited{Repo: repo, ID: id, Webhook: hook, Events: []string{orgdomain.AnyWebhookEvent}}},
+		{"alice", orgdomain.RepoWebhookPinged{Repo: repo, ID: id}},
+		{"alice", orgdomain.RepoWebhookRedeliveryRequested{Repo: repo, ID: id, Delivery: ids.Child(seq, 1)}},
+		{"alice", orgdomain.RepoWebhookDeleted{Repo: repo, ID: id}},
 	}
 }
 

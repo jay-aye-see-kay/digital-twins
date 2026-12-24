@@ -26,7 +26,7 @@ func TestSignIsGitHubs(t *testing.T) {
 func TestFormRequest(t *testing.T) {
 	t.Parallel()
 	secret, payload := "s", []byte(`{"a":"b & c=d"}`)
-	app := orgproj.HookedApp{AppID: 7, Hook: orgproj.AppWebhook{ID: 7001, ContentType: orgdomain.HookForm, Secret: &secret}}
+	app := Recipient{AppID: 7, Hook: orgproj.Webhook{ID: 7001, ContentType: orgdomain.HookForm, Secret: &secret}}
 	header := func(hs []Header) map[string]string {
 		out := map[string]string{}
 		for _, h := range hs {

@@ -71,6 +71,13 @@ func (c checked) Render(ctx context.Context, w webhook.World, p webhook.Payload)
 	for _, problem := range c.validator.Payload(name, body) {
 		c.tb.Errorf("the webhook payload %q breaks GitHub's schema: %s", name, problem)
 	}
+	// omitted.txt can't say for whom: only a repository's own webhook has none.
+	var envelope struct {
+		Installation json.RawMessage `json:"installation"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil || (envelope.Installation != nil) != (p.Installation != nil) {
+		c.tb.Errorf("the webhook payload %q has the installation %s (%v), sent through one: %v", name, envelope.Installation, err, p.Installation != nil)
+	}
 	return body, "", nil
 }
 

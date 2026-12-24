@@ -3339,6 +3339,14 @@ type Handler interface {
 	//
 	// POST /repos/{template_owner}/{template_repo}/generate
 	ReposCreateUsingTemplate(ctx context.Context, req *ReposCreateUsingTemplateReq, params ReposCreateUsingTemplateParams) (*FullRepositoryHeaders, error)
+	// ReposCreateWebhook implements repos/create-webhook operation.
+	//
+	// Repositories can have multiple webhooks installed. Each webhook should have a unique `config`.
+	// Multiple webhooks can share the same `config` as long as those webhooks do not have any `events`
+	// that overlap.
+	//
+	// POST /repos/{owner}/{repo}/hooks
+	ReposCreateWebhook(ctx context.Context, req OptNilReposCreateWebhookReq, params ReposCreateWebhookParams) (ReposCreateWebhookRes, error)
 	// ReposDeclineInvitationForAuthenticatedUser implements repos/decline-invitation-for-authenticated-user operation.
 	//
 	// Decline a repository invitation.
@@ -3455,6 +3463,15 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}
 	ReposDeleteRepoRuleset(ctx context.Context, params ReposDeleteRepoRulesetParams) (ReposDeleteRepoRulesetRes, error)
+	// ReposDeleteWebhook implements repos/delete-webhook operation.
+	//
+	// Delete a webhook for an organization.
+	//
+	// The authenticated user must be a repository owner, or have admin access in the repository, to delete
+	// the webhook.
+	//
+	// DELETE /repos/{owner}/{repo}/hooks/{hook_id}
+	ReposDeleteWebhook(ctx context.Context, params ReposDeleteWebhookParams) (ReposDeleteWebhookRes, error)
 	// ReposDownloadTarballArchive implements repos/download-tarball-archive operation.
 	//
 	// Gets a redirect URL to download a tar archive for a repository. If you omit `:ref`, the
@@ -3857,6 +3874,33 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
 	ReposGetUsersWithAccessToProtectedBranch(ctx context.Context, params ReposGetUsersWithAccessToProtectedBranchParams) (ReposGetUsersWithAccessToProtectedBranchRes, error)
+	// ReposGetWebhook implements repos/get-webhook operation.
+	//
+	// Returns a webhook configured in a repository. To get only the webhook `config` properties, see
+	// "[Get a webhook configuration for a repository].".
+	//
+	// [Get a webhook configuration for a repository]: /rest/webhooks/repo-config#get-a-webhook-configuration-for-a-repository
+	//
+	// GET /repos/{owner}/{repo}/hooks/{hook_id}
+	ReposGetWebhook(ctx context.Context, params ReposGetWebhookParams) (ReposGetWebhookRes, error)
+	// ReposGetWebhookConfigForRepo implements repos/get-webhook-config-for-repo operation.
+	//
+	// Returns the webhook configuration for a repository. To get more information about the webhook,
+	// including the `active` state and `events`, use "[Get a repository webhook]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `read:repo_hook` or `repo` scope to
+	// use this endpoint.
+	//
+	// [Get a repository webhook]: /rest/webhooks/repos#get-a-repository-webhook
+	//
+	// GET /repos/{owner}/{repo}/hooks/{hook_id}/config
+	ReposGetWebhookConfigForRepo(ctx context.Context, params ReposGetWebhookConfigForRepoParams) (*WebhookConfig, error)
+	// ReposGetWebhookDelivery implements repos/get-webhook-delivery operation.
+	//
+	// Returns a delivery for a webhook configured in a repository.
+	//
+	// GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}
+	ReposGetWebhookDelivery(ctx context.Context, params ReposGetWebhookDeliveryParams) (ReposGetWebhookDeliveryRes, error)
 	// ReposListBranches implements repos/list-branches operation.
 	//
 	// List branches.
@@ -4040,12 +4084,39 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/teams
 	ReposListTeams(ctx context.Context, params ReposListTeamsParams) (ReposListTeamsRes, error)
+	// ReposListWebhookDeliveries implements repos/list-webhook-deliveries operation.
+	//
+	// Returns a list of webhook deliveries for a webhook configured in a repository.
+	//
+	// GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries
+	ReposListWebhookDeliveries(ctx context.Context, params ReposListWebhookDeliveriesParams) (ReposListWebhookDeliveriesRes, error)
+	// ReposListWebhooks implements repos/list-webhooks operation.
+	//
+	// Lists webhooks for a repository. `last response` may return null if there have not been any
+	// deliveries within 30 days.
+	//
+	// GET /repos/{owner}/{repo}/hooks
+	ReposListWebhooks(ctx context.Context, params ReposListWebhooksParams) (ReposListWebhooksRes, error)
 	// ReposMerge implements repos/merge operation.
 	//
 	// Merge a branch.
 	//
 	// POST /repos/{owner}/{repo}/merges
 	ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (ReposMergeRes, error)
+	// ReposPingWebhook implements repos/ping-webhook operation.
+	//
+	// This will trigger a [ping event] to be sent to the hook.
+	//
+	// [ping event]: https://docs.github.com/webhooks/#ping-event
+	//
+	// POST /repos/{owner}/{repo}/hooks/{hook_id}/pings
+	ReposPingWebhook(ctx context.Context, params ReposPingWebhookParams) (ReposPingWebhookRes, error)
+	// ReposRedeliverWebhookDelivery implements repos/redeliver-webhook-delivery operation.
+	//
+	// Redeliver a webhook delivery for a webhook configured in a repository.
+	//
+	// POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+	ReposRedeliverWebhookDelivery(ctx context.Context, params ReposRedeliverWebhookDeliveryParams) (ReposRedeliverWebhookDeliveryRes, error)
 	// ReposRemoveAppAccessRestrictions implements repos/remove-app-access-restrictions operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4315,6 +4386,28 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks
 	ReposUpdateStatusCheckProtection(ctx context.Context, req OptReposUpdateStatusCheckProtectionReq, params ReposUpdateStatusCheckProtectionParams) (ReposUpdateStatusCheckProtectionRes, error)
+	// ReposUpdateWebhook implements repos/update-webhook operation.
+	//
+	// Updates a webhook configured in a repository. If you previously had a `secret` set, you must provide
+	// the same `secret` or set a new `secret` or the secret will be removed. If you are only updating
+	// individual webhook `config` properties, use "[Update a webhook configuration for a repository].".
+	//
+	// [Update a webhook configuration for a repository]: /rest/webhooks/repo-config#update-a-webhook-configuration-for-a-repository
+	//
+	// PATCH /repos/{owner}/{repo}/hooks/{hook_id}
+	ReposUpdateWebhook(ctx context.Context, req *ReposUpdateWebhookReq, params ReposUpdateWebhookParams) (ReposUpdateWebhookRes, error)
+	// ReposUpdateWebhookConfigForRepo implements repos/update-webhook-config-for-repo operation.
+	//
+	// Updates the webhook configuration for a repository. To update more information about the webhook,
+	// including the `active` state and `events`, use "[Update a repository webhook]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `write:repo_hook` or `repo` scope to
+	// use this endpoint.
+	//
+	// [Update a repository webhook]: /rest/webhooks/repos#update-a-repository-webhook
+	//
+	// PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config
+	ReposUpdateWebhookConfigForRepo(ctx context.Context, req OptReposUpdateWebhookConfigForRepoReq, params ReposUpdateWebhookConfigForRepoParams) (*WebhookConfig, error)
 	// SearchCommits implements search/commits operation.
 	//
 	// Find commits via various criteria on the default branch (usually `main`). This method returns up to

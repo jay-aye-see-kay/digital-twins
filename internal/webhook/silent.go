@@ -15,7 +15,7 @@ import (
 // and payloads" (docs/webhooks.md, [S1]). One whose reason names another
 // webhook event moves to that event's family when the twin serves it.
 func silent() map[eventlog.Type]string { //nolint:funlen // a table
-	const outside = "announced by an event Apps can't subscribe to here yet: "
+	const outside = "announced by an event nobody can subscribe to here yet: "
 	out := map[eventlog.Type]string{}
 	for _, g := range []struct {
 		reason string
@@ -67,6 +67,9 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeTeamRepoAdded,
 			orgdomain.TypeTeamRepoRemoved,
 			orgdomain.TypeTeamsRepoGranted,
+		}},
+		{outside + "`meta`", []eventlog.Type{
+			orgdomain.TypeRepoWebhookDeleted,
 		}},
 		{outside + "`org_block`", []eventlog.Type{
 			orgdomain.TypeUserBlocked,
@@ -147,11 +150,12 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeInvitationLimitsSet,
 			pkgdomain.TypePackageDownloadsRecorded,
 		}},
-		{"what an App answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
+		{"what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
 			hookdomain.TypeDeliveryAttempted,
 		}},
 		{"it makes a delivery of its own, of the event it names, and is announced to nobody", []eventlog.Type{
 			hookdomain.TypeRedeliveryRequested,
+			orgdomain.TypeRepoWebhookRedeliveryRequested,
 		}},
 	} {
 		for _, typ := range g.types {

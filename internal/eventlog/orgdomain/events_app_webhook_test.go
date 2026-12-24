@@ -15,12 +15,12 @@ import (
 func hooked(permissions map[string]string, events ...string) orgdomain.AppRegistered {
 	return orgdomain.AppRegistered{
 		Slug: "hooked", Name: "Hooked", Owner: "acme", Permissions: permissions, Events: events,
-		Webhook: &orgdomain.AppWebhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
+		Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
 	}
 }
 
 // changedHook is hooked's webhook with one change.
-func changedHook(change func(*orgdomain.AppWebhook)) orgdomain.AppRegistered {
+func changedHook(change func(*orgdomain.Webhook)) orgdomain.AppRegistered {
 	p := hooked(nil)
 	change(p.Webhook)
 	return p
@@ -51,12 +51,12 @@ func TestAppWebhookRegistrationRefusals(t *testing.T) {
 		says string
 	}{
 		{"events without a webhook", noHook, "no webhook"},
-		{"no URL", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "" }), "http(s) URL"},
-		{"a URL that isn't http", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "ftp://acme.test" }), `"ftp://acme.test"`},
-		{"a URL without a host", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "http://:80/x" }), "http(s) URL"},
-		{"no content type", changedHook(func(h *orgdomain.AppWebhook) { h.ContentType = "" }), "json or form"},
-		{"an unknown content type", changedHook(func(h *orgdomain.AppWebhook) { h.ContentType = "xml" }), `"xml"`},
-		{"the mask as the secret", changedHook(func(h *orgdomain.AppWebhook) { h.Secret = orgdomain.HookSecretMask }), "mask"},
+		{"no URL", changedHook(func(h *orgdomain.Webhook) { h.URL = "" }), "http(s) URL"},
+		{"a URL that isn't http", changedHook(func(h *orgdomain.Webhook) { h.URL = "ftp://acme.test" }), `"ftp://acme.test"`},
+		{"a URL without a host", changedHook(func(h *orgdomain.Webhook) { h.URL = "http://:80/x" }), "http(s) URL"},
+		{"no content type", changedHook(func(h *orgdomain.Webhook) { h.ContentType = "" }), "json or form"},
+		{"an unknown content type", changedHook(func(h *orgdomain.Webhook) { h.ContentType = "xml" }), `"xml"`},
+		{"the mask as the secret", changedHook(func(h *orgdomain.Webhook) { h.Secret = orgdomain.HookSecretMask }), "mask"},
 		{"an event outside the table", hooked(reads, "issues"), `"issues"`},
 		{"an event no App subscribes to", hooked(reads, "installation"), `can't subscribe to the webhook event "installation"`},
 		{"ping", hooked(reads, "ping"), `can't subscribe to the webhook event "ping"`},

@@ -770,7 +770,7 @@ in     write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{rul
 in     read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
 in     read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
 
-## Milestone 7: Webhooks (5 in, 0 out, 32 later)
+## Milestone 7: Webhooks (16 in, 0 out, 21 later)
 
 ### activity/events
 later  read   activity/list-public-events  GET /events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
@@ -804,18 +804,18 @@ later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/
 later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
 
 ### repos/webhooks
-later  read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
-later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # a repository's own hooks: an App needs none; the same outbox, other recipients (tasks/backlog/webhooks.md)
+in     read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks
+in     write  repos/create-webhook  POST /repos/{owner}/{repo}/hooks
+in     write  repos/delete-webhook  DELETE /repos/{owner}/{repo}/hooks/{hook_id}
+in     read   repos/get-webhook  GET /repos/{owner}/{repo}/hooks/{hook_id}
+in     write  repos/update-webhook  PATCH /repos/{owner}/{repo}/hooks/{hook_id}
+in     read   repos/get-webhook-config-for-repo  GET /repos/{owner}/{repo}/hooks/{hook_id}/config
+in     write  repos/update-webhook-config-for-repo  PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config
+in     read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries
+in     read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}
+in     write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+in     write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings
+later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
 
 ## Milestone 8: Packages (24 in, 0 out, 3 later)
 

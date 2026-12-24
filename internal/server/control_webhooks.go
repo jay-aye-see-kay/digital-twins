@@ -37,15 +37,17 @@ type deliveryJSON struct {
 	// Fault what a rule does to it.
 	DuplicateOf int64      `json:"duplicate_of,omitempty"`
 	Fault       *faultJSON `json:"fault,omitempty"`
-	App         string     `json:"app"`
-	AppID       int64      `json:"app_id"`
-	Event       string     `json:"event"`
-	Action      string     `json:"action,omitempty"`
-	State       string     `json:"state"`
-	Reason      string     `json:"reason,omitempty"`
-	Due         string     `json:"due"`
-	Install     *int64     `json:"installation_id"`
-	Repo        *int64     `json:"repository_id"`
+	// App and AppID are left out for a repository's own webhook, whose hook has
+	// the repository.
+	App     string `json:"app,omitempty"`
+	AppID   int64  `json:"app_id,omitempty"`
+	Event   string `json:"event"`
+	Action  string `json:"action,omitempty"`
+	State   string `json:"state"`
+	Reason  string `json:"reason,omitempty"`
+	Due     string `json:"due"`
+	Install *int64 `json:"installation_id"`
+	Repo    *int64 `json:"repository_id"`
 	// Hook is the webhook's configuration as it was, without its secret.
 	Hook hookJSON `json:"hook"`
 	// Headers and Body are the request, Body exactly as it is signed and sent.
@@ -92,6 +94,9 @@ type hookJSON struct {
 	URL         string `json:"url"`
 	ContentType string `json:"content_type"`
 	InsecureSSL bool   `json:"insecure_ssl"`
+	// Repo is the ID of the repository whose own webhook it is, left out for an
+	// App's.
+	Repo int64 `json:"repository_id,omitempty"`
 }
 
 func (c *control) webhooks(w http.ResponseWriter, _ *http.Request) {
@@ -290,7 +295,7 @@ func deliveryBody(d webhook.Delivery) deliveryJSON {
 	out := deliveryJSON{
 		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, DuplicateOf: d.DuplicateOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
 		State: string(d.State), Reason: d.Reason, Due: projection.FormatTime(d.Due), Body: string(d.Body), Attempt: attemptBody(d.Attempt),
-		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL},
+		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL, Repo: d.HookRepo},
 	}
 	if d.Fault != nil {
 		out.Fault = &faultJSON{Rule: d.Fault.ID, Effect: d.Fault.Effect}
