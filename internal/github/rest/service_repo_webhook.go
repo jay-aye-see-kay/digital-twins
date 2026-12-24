@@ -18,7 +18,6 @@ import (
 // A repository's own webhooks (card 251,
 // docs/webhooks.md#a-repositorys-own-webhooks). Believed, from GitHub's
 // description: nothing is captured, and what it doesn't say is a 501 by name.
-// repos/test-push-webhook isn't served (W94).
 
 const (
 	scopeReadHooks  orgdomain.Scope = "read:repo_hook"
@@ -404,6 +403,31 @@ func (s *service) ReposPingWebhook(ctx context.Context, params oas.ReposPingWebh
 		return nil, err
 	}
 	return &oas.ReposPingWebhookNoContent{}, nil
+}
+
+// ReposTestPushWebhook is POST /repos/{owner}/{repo}/hooks/{hook_id}/tests: 204, and
+// the latest push, if the webhook is subscribed to push. If it isn't, 204 and nothing
+// (documented). What the latest push is, and where that isn't known, is
+// webhook.TestPush's.
+func (s *service) ReposTestPushWebhook(ctx context.Context, params oas.ReposTestPushWebhookParams) (oas.ReposTestPushWebhookRes, error) {
+	x := exchangeFrom(ctx)
+	r, h, err := s.writesWebhook(ctx, x, params.Owner, params.Repo, params.HookID)
+	if err != nil {
+		return nil, err
+	}
+	if webhook.Subscribed(h, "push") {
+		n, err := webhook.TestPush(ctx, s.pulls, r.FullName(), h)
+		if err != nil {
+			return nil, fmt.Errorf("webhook: %w", err)
+		}
+		if n.Withheld != "" {
+			return nil, x.notImplemented(n.Withheld)
+		}
+	}
+	if err := s.command(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookTested{Repo: r.FullName(), ID: h.ID}, x.repoWebhookRefusals()); err != nil {
+		return nil, err
+	}
+	return &oas.ReposTestPushWebhookNoContent{}, nil
 }
 
 // repoWebhookDeliveries are the deliveries of a repository's webhook, for a read.

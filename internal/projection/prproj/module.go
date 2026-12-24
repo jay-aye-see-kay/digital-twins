@@ -79,6 +79,7 @@ func features() []feature {
 		issueEventFeature(),
 		closingFeature(),
 		onBehalfFeature(),
+		latestPushFeature(),
 	}
 }
 
@@ -169,6 +170,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     (card 130b, apply_closing.go), and on_behalf_of: the asked teams a
 //     submitted review was made for, whose requests it ends
 //     (apply_on_behalf.go).
+//  14. latest_push: the last event that moved a ref of each repository, and
+//     what was there before it (apply_latest_push.go, card 268). It runs for
+//     every event, a new repository's too.
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
@@ -198,6 +202,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "mentions", Run: ifOwn(own, runMentions)},
 		{Name: "closing_refs", Run: ifOwn(own, runClosingRefs)},
 		{Name: "on_behalf_of", Run: ifOwn(own, runOnBehalf)},
+		{Name: "latest_push", Run: runLatestPush},
 	}
 }
 

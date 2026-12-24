@@ -352,8 +352,7 @@ apps/redeliver-webhook-delivery       | (none)                         | - | jwt
 # Permissions: believed: the permission is the description's repository_hooks;
 # that a read needs read and every write write is inferred (W97).
 # App: an installation that covers the repository, with that permission.
-# Events: the webhook as it stands after. repos/test-push-webhook has no row: what
-# it sends isn't known (W94).
+# Events: the webhook as it stands after, or what was asked of it.
 repos/list-webhooks                   | read:repo_hook, repo           | - | repository_hooks=read
 repos/get-webhook                     | read:repo_hook, repo           | - | repository_hooks=read
 repos/create-webhook                  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_created
@@ -362,6 +361,7 @@ repos/delete-webhook                  | write:repo_hook, repo          | - | rep
 repos/get-webhook-config-for-repo     | read:repo_hook, repo           | - | repository_hooks=read
 repos/update-webhook-config-for-repo  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_edited
 repos/ping-webhook                    | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_pinged
+repos/test-push-webhook               | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_tested
 repos/list-webhook-deliveries         | read:repo_hook, repo           | - | repository_hooks=read
 repos/get-webhook-delivery            | read:repo_hook, repo           | - | repository_hooks=read
 repos/redeliver-webhook-delivery      | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_redelivery_requested

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
@@ -14,13 +13,13 @@ import (
 const npmHost = "https://npm.pkg.github.com"
 
 // npmVersionPayload adds an npm version's own members to it.
-func (s *service) npmVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgproj.Package, v pkgproj.Version) error {
+func (s *service) npmVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgproj.Package, v pkgproj.Version, event string) error {
 	n := pkg.FullName()
 	manifest, err := s.packages.NPMManifest(ctx, x.viewer, n, v.ID)
 	if err != nil {
 		return fmt.Errorf("payload manifest: %w", err)
 	}
-	metadata, err := npmMetadata(manifest, npmHost+n.TarballPath(v.Name, v.NPM.Shasum))
+	metadata, err := npmMetadata(manifest, npmHost+n.TarballPath(v.Name, v.NPM.Shasum), npmMembers(event))
 	if err != nil {
 		return err
 	}
@@ -36,8 +35,10 @@ const (
 	aBool
 	anObject
 	someStrings // an array of strings
+	someObjects // an array of objects
 )
 
+// shapeOf is the shape of a value, both arrays' for an empty one.
 func shapeOf(v any) jsonShape {
 	switch v := v.(type) {
 	case string:
@@ -47,9 +48,18 @@ func shapeOf(v any) jsonShape {
 	case map[string]any:
 		return anObject
 	case []any:
-		if !slices.ContainsFunc(v, func(e any) bool { _, ok := e.(string); return !ok }) {
-			return someStrings
+		shape := someStrings | someObjects
+		for _, e := range v {
+			switch e.(type) {
+			case string:
+				shape &= someStrings
+			case map[string]any:
+				shape &= someObjects
+			default:
+				return 0
+			}
 		}
+		return shape
 	}
 	return 0
 }
@@ -60,16 +70,22 @@ type npmGroup struct {
 }
 
 // npmMembers are the members of npm_metadata that a manifest may have, by the
-// shapes the schema gives them, each with its name in the manifest if that is
-// another. dist is by itself.
-func npmMembers() []npmGroup {
+// shapes the event's schema gives them, each with its name in the manifest if that is
+// another. dist is by itself. package's schema has people as npm sends them, where
+// registry_package's has strings, and some members as objects alone.
+func npmMembers(event string) []npmGroup {
+	either, people := aString|anObject, someStrings
+	if event == "package" {
+		either, people = anObject, someObjects
+	}
 	return []npmGroup{
 		{aString, `name version description license main homepage readme
 			git_head=gitHead id=_id node_version=_nodeVersion npm_version=_npmVersion`},
-		{aString | anObject, `author bugs repository directories`},
+		{either, `author bugs repository directories`},
 		{anObject, `dependencies dev_dependencies=devDependencies peer_dependencies=peerDependencies
 			optional_dependencies=optionalDependencies scripts engines bin man`},
-		{someStrings, `keywords files os cpu maintainers contributors`},
+		{someStrings, `keywords files os cpu`},
+		{people, `maintainers contributors`},
 		{aBool, `has_shrinkwrap=_hasShrinkwrap`},
 	}
 }
@@ -79,13 +95,13 @@ func npmMembers() []npmGroup {
 // makes up: a packument has the registry's too. A member the manifest lacks, or
 // has in a shape the schema doesn't, is left out: a package.json may have
 // anything (believed: K34).
-func npmMetadata(manifest json.RawMessage, tarball string) (*obj, error) {
+func npmMetadata(manifest json.RawMessage, tarball string, members []npmGroup) (*obj, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		return nil, fmt.Errorf("%w: npm manifest: %w", ErrRepresentation, err)
 	}
 	b := newObj()
-	for _, group := range npmMembers() {
+	for _, group := range members {
 		for f := range strings.FieldsSeq(group.members) {
 			member, key, renamed := strings.Cut(f, "=")
 			if !renamed {

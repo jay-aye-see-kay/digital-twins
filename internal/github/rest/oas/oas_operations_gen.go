@@ -328,6 +328,7 @@ const (
 	ReposSetStatusCheckContextsOperation                                     OperationName = "ReposSetStatusCheckContexts"
 	ReposSetTeamAccessRestrictionsOperation                                  OperationName = "ReposSetTeamAccessRestrictions"
 	ReposSetUserAccessRestrictionsOperation                                  OperationName = "ReposSetUserAccessRestrictions"
+	ReposTestPushWebhookOperation                                            OperationName = "ReposTestPushWebhook"
 	ReposUpdateOperation                                                     OperationName = "ReposUpdate"
 	ReposUpdateBranchProtectionOperation                                     OperationName = "ReposUpdateBranchProtection"
 	ReposUpdateInvitationOperation                                           OperationName = "ReposUpdateInvitation"

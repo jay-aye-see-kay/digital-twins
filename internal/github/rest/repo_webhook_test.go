@@ -87,6 +87,9 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 		t.Errorf("configured: %v, want %v", got, want["config"])
 	}
 
+	send(http.MethodPost, one+"/tests", "", orgdomain.RepoWebhookTested{Repo: world.RepoAPI, ID: id})
+	wantStatus(t, r, http.StatusNoContent, "")
+
 	// Without a config the webhook keeps it, its secret too.
 	want["events"], want["active"], set.Active = []any{"push", "status", "pull_request"}, false, new(false)
 	send(http.MethodPatch, one, `{"add_events":["push","status","pull_request"],"active":false}`, edited("push", "status", "pull_request"))
@@ -95,6 +98,9 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 	want["events"] = []any{"status", "pull_request"}
 	send(http.MethodPatch, one, `{"remove_events":["push"]}`, edited("status", "pull_request"))
 	check("events removed", r.object(t))
+	// Not subscribed to push, inactive or not, the answer is the same (documented).
+	send(http.MethodPost, one+"/tests", "", orgdomain.RepoWebhookTested{Repo: world.RepoAPI, ID: id})
+	wantStatus(t, r, http.StatusNoContent, "")
 
 	// A config without the secret takes it away (documented).
 	delete(config, "secret")
@@ -122,7 +128,8 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 	wantStatus(t, f.get(world.Owner, one), http.StatusNotFound, "Not Found")
 }
 
-// TestRepoWebhookAccess: who may, by role, scope and App permission (believed,
+// TestRepoWebhookAccess: who may, by role, scope and App permission; to test one is a
+// write (believed,
 // docs/webhooks.md W97).
 func TestRepoWebhookAccess(t *testing.T) {
 	f := newBase(t)
@@ -141,6 +148,7 @@ func TestRepoWebhookAccess(t *testing.T) {
 {"actor":"owen","type":"app_installed","payload":{"app":"hooks-%[1]s","org":"acme","repository_selection":"all","permissions":%[2]s}}
 {"actor":"twin","type":"token_issued","payload":{"token":"app-%[1]s","login":"hooks-%[1]s[bot]"}}`, app, permissions))
 	}
+	one := fmt.Sprintf("%s/%.0f/tests", repoHooksPath, f.send(http.MethodPost, world.Owner, repoHooksPath, minimalHook).object(t)["id"])
 	for i, c := range []struct {
 		viewer      string
 		read, write int
@@ -161,6 +169,13 @@ func TestRepoWebhookAccess(t *testing.T) {
 		body := fmt.Sprintf(`{"config":{"url":"http://localhost:8182/%d"}}`, i)
 		if r := f.send(http.MethodPost, c.viewer, repoHooksPath, body); r.Status != c.write {
 			t.Errorf("%s creates: %d %s, want %d", c.viewer, r.Status, r.Raw, c.write)
+		}
+		tests := c.write
+		if tests == http.StatusCreated {
+			tests = http.StatusNoContent
+		}
+		if r := f.send(http.MethodPost, c.viewer, one, ""); r.Status != tests {
+			t.Errorf("%s tests: %d %s, want %d", c.viewer, r.Status, r.Raw, tests)
 		}
 	}
 }
@@ -192,7 +207,7 @@ func TestRepoWebhookRefusedByName(t *testing.T) {
 		{"an event added and removed", http.MethodPatch, one, `{"add_events":["status"],"remove_events":["status"]}`, "W93"},
 		{"every event removed", http.MethodPatch, one, `{"remove_events":["push"]}`, "no event (open question W92)"},
 		{"an inactive webhook pinged", http.MethodPost, one + "/pings", "", "W95"},
-		{"a test push", http.MethodPost, one + "/tests", "", "not implemented"},
+		{"an inactive webhook tested", http.MethodPost, one + "/tests", "", "W202"},
 	} {
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, world.Owner, c.path, c.body) })
 		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, c.says) {
@@ -200,6 +215,13 @@ func TestRepoWebhookRefusedByName(t *testing.T) {
 		}
 	}
 	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"` + world.RepoAPI + `"}}`)
+	f.append(`{"actor":"owen","type":"repo_unarchived","payload":{"repo":"` + world.RepoAPI + `"}}`)
+	r = f.send(http.MethodPatch, world.Owner, one, `{"active":true}`)
+	wantStatus(t, r, http.StatusOK, "")
+	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"` + world.RepoAPI + `"}}`)
+	if r := f.send(http.MethodPost, world.Owner, one+"/tests", ""); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "W96") {
+		t.Errorf("tested in an archived repository: %d %s", r.Status, r.Raw)
+	}
 	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
 		if r := f.send(method, world.Owner, one, `{"active":true}`); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "W96") {
 			t.Errorf("%s in an archived repository: %d %s", method, r.Status, r.Raw)

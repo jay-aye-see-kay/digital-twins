@@ -870,13 +870,17 @@ func ownWebhookCases(kind, owner string) []bumpCase {
 		}
 	}
 	created := fmt.Sprintf(`{"actor":"owen","type":"%s_webhook_created","payload":{%s,"webhook":%s,"events":["push"]}}`, kind, owner, hook)
-	return []bumpCase{
+	cases := []bumpCase{
 		{name: kind + " webhook created", typ: eventlog.Type(kind + "_webhook_created"), event: fixed(created), want: nothing},
 		{name: kind + " webhook edited", typ: eventlog.Type(kind + "_webhook_edited"), event: of("edited", `,"webhook":`+hook+`,"events":["*"]`), want: nothing},
 		{name: kind + " webhook pinged", typ: eventlog.Type(kind + "_webhook_pinged"), event: of("pinged", ""), want: nothing},
 		{name: kind + " webhook redelivery requested", typ: eventlog.Type(kind + "_webhook_redelivery_requested"), event: of("redelivery_requested", `,"delivery":ID`), want: nothing},
 		{name: kind + " webhook deleted", typ: eventlog.Type(kind + "_webhook_deleted"), event: of("deleted", ""), want: nothing},
 	}
+	if kind == "repository" { // only one of these can be tested
+		cases = slices.Insert(cases, 3, bumpCase{name: "repository webhook tested", typ: "repository_webhook_tested", event: of("tested", ""), want: nothing})
+	}
+	return cases
 }
 
 // appCases are the App events.

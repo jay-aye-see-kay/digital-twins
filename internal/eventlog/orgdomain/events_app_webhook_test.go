@@ -148,6 +148,7 @@ func TestAppEvents(t *testing.T) {
 		{"checks: read adds none", nil, map[string]string{"checks": "read"}, []string{}},
 		{"either of a milestone's two", []string{"milestone"}, map[string]string{"issues": "read"}, []string{"milestone"}},
 		{"neither of them", []string{"milestone"}, map[string]string{"metadata": "read"}, []string{}},
+		{"an event no App can have", []string{"package"}, map[string]string{"packages": "write"}, []string{}},
 		{"checks: read, subscribed to one", []string{"check_run"}, map[string]string{"checks": "read"}, []string{"check_run"}},
 	} {
 		if got := orgdomain.AppEvents(c.subscribed, c.permissions); got == nil || !slices.Equal(got, c.want) {
@@ -159,7 +160,7 @@ func TestAppEvents(t *testing.T) {
 		t.Error("the table isn't by name, the order events are served in")
 	}
 	for _, e := range table {
-		if e.Unsubscribable != (e.Permission == "") {
+		if (e.Unsubscribable || e.OwnOnly) != (e.Permission == "") {
 			t.Errorf("%s: an event needs a permission or can't be subscribed to", e.Name)
 		}
 	}

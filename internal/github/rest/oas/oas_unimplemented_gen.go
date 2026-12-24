@@ -5522,6 +5522,19 @@ func (UnimplementedHandler) ReposSetUserAccessRestrictions(ctx context.Context, 
 	return r, ht.ErrNotImplemented
 }
 
+// ReposTestPushWebhook implements repos/test-push-webhook operation.
+//
+// This will trigger the hook with the latest push to the current repository if the hook is subscribed
+// to `push` events. If the hook is not subscribed to `push` events, the server will respond with 204
+// but no test POST will be generated.
+//
+//	[!NOTE] Previously `/repos/:owner/:repo/hooks/:hook_id/test`.
+//
+// POST /repos/{owner}/{repo}/hooks/{hook_id}/tests
+func (UnimplementedHandler) ReposTestPushWebhook(ctx context.Context, params ReposTestPushWebhookParams) (r ReposTestPushWebhookRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposUpdate implements repos/update operation.
 //
 // Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.

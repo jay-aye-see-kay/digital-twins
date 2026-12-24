@@ -218,7 +218,6 @@
 7 in    op:apps/suspend-installation viewers=app
 7 in    op:apps/unsuspend-installation viewers=app
 7 in    repos/webhooks
-7 later op:repos/test-push-webhook      | sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
 7 in    orgs/webhooks
 7 in    activity/events
 7 later op:activity/list-received-*      | what a user received by watching and following: which of their own it has, and since when, isn't documented (docs/events-feed.md, E13)

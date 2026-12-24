@@ -4528,6 +4528,16 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users
 	ReposSetUserAccessRestrictions(ctx context.Context, req jx.Raw, params ReposSetUserAccessRestrictionsParams) (ReposSetUserAccessRestrictionsRes, error)
+	// ReposTestPushWebhook implements repos/test-push-webhook operation.
+	//
+	// This will trigger the hook with the latest push to the current repository if the hook is subscribed
+	// to `push` events. If the hook is not subscribed to `push` events, the server will respond with 204
+	// but no test POST will be generated.
+	//
+	// 	[!NOTE] Previously `/repos/:owner/:repo/hooks/:hook_id/test`.
+	//
+	// POST /repos/{owner}/{repo}/hooks/{hook_id}/tests
+	ReposTestPushWebhook(ctx context.Context, params ReposTestPushWebhookParams) (ReposTestPushWebhookRes, error)
 	// ReposUpdate implements repos/update operation.
 	//
 	// Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.

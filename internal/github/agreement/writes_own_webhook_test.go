@@ -13,20 +13,36 @@ import (
 
 // TestOwnWebhookReadsBack: a repository's own webhook (card 251), and an
 // organisation's (card 263), made, changed, pinged, asked to deliver again and
-// deleted. GraphQL has no webhooks, so each is read back over REST alone.
+// deleted, and the repository's tested. GraphQL has no webhooks, so each is read back over REST alone.
 func TestOwnWebhookReadsBack(t *testing.T) {
 	t.Parallel()
 	t.Run("a repository's", func(t *testing.T) {
 		t.Parallel()
-		ownWebhookReadsBack(t, "/repos/acme/api/hooks", `{"add_events":["pull_request"]}`)
+		ownWebhookReadsBack(t, "/repos/acme/api/hooks", `{"add_events":["pull_request"]}`, true)
 	})
 	t.Run("an organisation's", func(t *testing.T) {
 		t.Parallel()
-		ownWebhookReadsBack(t, "/orgs/acme/hooks", `{"events":["push","pull_request"]}`)
+		ownWebhookReadsBack(t, "/orgs/acme/hooks", `{"events":["push","pull_request"]}`, false)
 	})
 }
 
-func ownWebhookReadsBack(t *testing.T, hooks, subscribe string) {
+// listedDelivery is what these tests read of a delivery in a list.
+type listedDelivery struct {
+	ID         int64  `json:"id"`
+	Event      string `json:"event"`
+	Redelivery bool   `json:"redelivery"`
+}
+
+func decodeDeliveries(t *testing.T, body string, want int) []listedDelivery {
+	t.Helper()
+	var out []listedDelivery
+	if err := json.Unmarshal([]byte(body), &out); err != nil || len(out) != want {
+		t.Fatalf("deliveries %+v (%v), want %d", out, err, want)
+	}
+	return out
+}
+
+func ownWebhookReadsBack(t *testing.T, hooks, subscribe string, tests bool) {
 	t.Helper()
 	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	const token = "owen-hooks"
@@ -60,26 +76,23 @@ func ownWebhookReadsBack(t *testing.T, hooks, subscribe string) {
 		t.Errorf("configured %s, read %s", wrote, got)
 	}
 	send(http.MethodPost, one+"/pings", "", http.StatusNoContent)
-	type item struct {
-		ID         int64  `json:"id"`
-		Event      string `json:"event"`
-		Redelivery bool   `json:"redelivery"`
-	}
-	list := func(want int) []item {
+	list := func(want int) []listedDelivery {
 		t.Helper()
 		if _, err := en.tw.Deliver(t.Context(), twin.DeliverOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		var out []item
-		if err := json.Unmarshal([]byte(send(http.MethodGet, one+"/deliveries", "", http.StatusOK)), &out); err != nil || len(out) != want {
-			t.Fatalf("deliveries %+v (%v), want %d", out, err, want)
-		}
-		return out
+		return decodeDeliveries(t, send(http.MethodGet, one+"/deliveries", "", http.StatusOK), want)
 	}
 	newest := list(2)[0]
 	send(http.MethodPost, fmt.Sprintf("%s/deliveries/%d/attempts", one, newest.ID), "", http.StatusAccepted)
 	if again := list(3)[0]; !again.Redelivery || again.Event != "ping" {
 		t.Errorf("sent again: %+v", again)
+	}
+	if tests { // only a repository's has a test push: the world's latest one
+		send(http.MethodPost, one+"/tests", "", http.StatusNoContent)
+		if got := list(4)[0]; got.Redelivery || got.Event != "push" {
+			t.Errorf("tested: %+v", got)
+		}
 	}
 	send(http.MethodDelete, one, "", http.StatusNoContent)
 	send(http.MethodGet, one, "", http.StatusNotFound)

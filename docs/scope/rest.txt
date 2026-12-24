@@ -768,7 +768,7 @@ in     write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{rul
 in     read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
 in     read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
 
-## Milestone 7: Webhooks (34 in, 0 out, 5 later)
+## Milestone 7: Webhooks (35 in, 0 out, 4 later)
 
 ### activity/events
 in     read   activity/list-public-events  GET /events
@@ -817,7 +817,7 @@ in     read   repos/list-webhook-deliveries  GET /repos/{owner}/{repo}/hooks/{ho
 in     read   repos/get-webhook-delivery  GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}
 in     write  repos/redeliver-webhook-delivery  POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
 in     write  repos/ping-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/pings
-later  write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests  # sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
+in     write  repos/test-push-webhook  POST /repos/{owner}/{repo}/hooks/{hook_id}/tests
 
 ## Milestone 8: Packages (24 in, 0 out, 3 later)
 

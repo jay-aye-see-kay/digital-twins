@@ -541,9 +541,9 @@ Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one a
 
 ## Webhooks
 
-Built (`webhook/family_registry_package.go`, `rest/payload_registry_package.go`, and `payload_npm_metadata.go` for npm's part).
+Built (`webhook/family_registry_package.go` and `family_package.go`, `rest/payload_registry_package.go`, and `payload_npm_metadata.go` for npm's part).
 
-GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. `registry_package` goes to those hooks too, and it is what the twin sends to all three; nobody can subscribe to `package` yet ([what is left](../tasks/backlog/webhooks.md)).
+GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. `registry_package` goes to those hooks too. The twin sends both, for the same causes and with the same values ([W204](webhooks.md#open-questions)); a hook subscribed to `*` gets each.
 
 | Cause | Delivery | Evidence |
 | --- | --- | --- |
@@ -554,7 +554,7 @@ GitHub has two events with one meaning, each `published` or `updated`. `package`
 | The same manifest again, under a tag it has or none | `withheld`, with no action | [K6](#open-questions) |
 | A deletion, a restore, a setting | none: there is no action for it | [webhooks] |
 
-**Who is told**: each App [subscribed to it, with the permission](webhooks.md#who-gets-a-delivery), on an installation that covers the package's linked repository (believed: the permission is a repository's [webhooks]). It has to be able to read the package too:
+**Who is told**: each App [subscribed to it, with the permission](webhooks.md#who-gets-a-delivery), on an installation that covers the package's linked repository (believed: the permission is a repository's [webhooks]). It has to be able to read the package too. A repository's or an organisation's own webhook is read for as the owner ([W90](webhooks.md#open-questions)), so it is sent the second row below:
 
 | Package | Told |
 | --- | --- |
@@ -562,7 +562,7 @@ GitHub has two events with one meaning, each `published` or `updated`. `package`
 | Is linked, private or internal, and doesn't inherit | `withheld` ([K5](#open-questions)) |
 | Is linked to nothing | `withheld`, to every such App on the organisation, whichever repositories it covers ([K17](#open-questions)) |
 
-**The payload**, `registry_package`, is the schema's [spec]. Every value is believed. For either kind:
+**The payload**, under `registry_package` or `package`, is the schema's [spec]. Every value is believed. For either kind:
 
 - **As REST has them**: the package's `id`, `name`, `html_url`, `owner` and times; the version's `id`, `html_url`, times and, if it was published with one, `description`. `version` and `name` are both the digest, or npm's version.
 - `namespace` is the owner's login, as [container] and [npm] call it. `author` is who published the version.
@@ -576,7 +576,7 @@ GitHub has two events with one meaning, each `published` or `updated`. `package`
 
 **An npm version's** has:
 
-- `npm_metadata`: what the published manifest says, by the schema's names (`devDependencies` is `dev_dependencies`, `_npmVersion` is `npm_version`). Each member is as it was sent. One that the manifest lacks, or has in a shape the schema doesn't, is left out: npm sends people as objects in `contributors` and `maintainers`, and `man` as an array, where the schema has strings and an object ([K34](#open-questions)). So is one the schema has no name for, such as `type`, `exports` or `publishConfig`. `dist.tarball` is the client's invention, so it is the registry's [address](#installing), at `https://npm.pkg.github.com`.
+- `npm_metadata`: what the published manifest says, by the schema's names (`devDependencies` is `dev_dependencies`, `_npmVersion` is `npm_version`). Each member is as it was sent. One that the manifest lacks, or has in a shape the schema doesn't, is left out: npm sends people as objects in `contributors` and `maintainers`, and `man` as an array, where `registry_package`'s schema has strings and an object ([K34](#open-questions)). `package`'s schema has other shapes for some: people are objects in `contributors` and `maintainers`, and `author`, `bugs`, `repository`, `directories` and `dist` are objects alone, so a `repository` sent as a string is left out there. So is one the schema has no name for, such as `type`, `exports` or `publishConfig`. `dist.tarball` is the client's invention, so it is the registry's [address](#installing), at `https://npm.pkg.github.com`.
 - `installation_command`: `npm install @acme/web@1.0.0` [npm-install].
 
 **Left out, not guessed** ([K34](#open-questions)): `package_type`, `ecosystem`, the package's own `description`, the version's `body` and `body_html`; an index's `labels` and `manifest`; npm's `registry`, `package_url`, `summary`, `manifest`, `metadata` and `package_files`, and in `npm_metadata` what no manifest says. What belongs to a release or to another registry is left out too. [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt) has the reason for each.

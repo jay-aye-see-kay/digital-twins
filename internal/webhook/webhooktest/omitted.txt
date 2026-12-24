@@ -323,6 +323,72 @@ webhook-registry-package-published.registry_package.package_version.npm_metadata
 webhook-registry-package-published.registry_package.package_version.npm_metadata.commit_oid no document says which commit it is: the client's own is git_head (docs/packages.md, open question K34)
 webhook-registry-package-published.registry_package.package_version.npm_metadata.published_via_actions the twin has no Actions, and no document says if it is there for what wasn't (docs/packages.md, open question K34)
 webhook-registry-package-published.registry_package.package_version.npm_metadata.deleted_by_id no document says what it is for a version that was just published (docs/packages.md, open question K34)
+webhook-package-published.enterprise the twin has no enterprises
+webhook-package-published.package.description a package's own, beside its version's: no API sets or shows one, and the published sample is of another package there (docs/packages.md, open question K34)
+webhook-package-published.package.ecosystem no document gives its values, and the published sample has docker beside the package_type npm (docs/packages.md, open question K34)
+webhook-package-published.package.package_type no document says if it is REST's word or another, and the published sample has npm for an image (docs/packages.md, open question K34)
+?webhook-package-published.package.registry a container's is as in the published sample; what npm's says isn't known (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.description left out for a version published without one, as over REST (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.summary a container's is its description in the published sample; nothing says what an npm version's is (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.body in the published sample an object of what GitHub's own code keeps, which nothing describes (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.body_html no document says what fills it (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.metadata empty for a container in the published sample; no document gives its members for npm (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.package_files a container has none in the published sample; no document gives the ID, state, content type and download_url of npm's tarball (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.container_metadata.labels an image's, if it has any: no document says if an index has its annotations there (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.container_metadata.manifest an image's: no document says what an index has there (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.manifest empty for a container in the published sample; no document says what npm has there (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.docker_metadata the legacy Docker registry's, which the twin doesn't have
+?webhook-package-published.package.package_version.npm_metadata an npm version's alone
+webhook-package-published.package.package_version.nuget_metadata a NuGet version's, which the twin doesn't have
+webhook-package-published.package.package_version.rubygems_metadata a RubyGems version's, which the twin doesn't have
+webhook-package-published.package.package_version.release a release's, and the twin has no releases
+webhook-package-published.package.package_version.draft a release's, and the twin has no releases
+webhook-package-published.package.package_version.prerelease a release's, and the twin has no releases
+webhook-package-published.package.package_version.tag_name a release's, and the twin has no releases
+webhook-package-published.package.package_version.target_commitish a release's, and the twin has no releases
+webhook-package-published.package.package_version.target_oid a release's, and the twin has no releases
+?webhook-package-published.package.package_version.package_url a container's is its image; no document says what npm's is (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.container_metadata a container's alone
+?webhook-package-published.package.package_version.npm_metadata.author left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.bugs left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.dependencies left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.dev_dependencies left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.peer_dependencies left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.optional_dependencies left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.description left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.git_head left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.homepage left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.license left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.main left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.repository left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.scripts left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.id left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.node_version left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.npm_version left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.has_shrinkwrap left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.engines left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.keywords left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.files left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.bin left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.man left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.directories left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.os left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.cpu left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.readme left out unless the manifest has it, in a shape the schema has (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.maintainers the schema has strings, and npm's client sends people as objects (docs/packages.md, open question K34)
+?webhook-package-published.package.package_version.npm_metadata.contributors the schema has strings, and npm's client sends people as objects (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.npm_user no document says if it is the publisher's login on GitHub, which is the version's author (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.installation_command no document says how it differs from the version's own (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.release_id a release's, and the twin has no releases (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.commit_oid no document says which commit it is: the client's own is git_head (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.published_via_actions the twin has no Actions, and no document says if it is there for what wasn't (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.npm_metadata.deleted_by_id no document says what it is for a version that was just published (docs/packages.md, open question K34)
+webhook-package-published.package.package_version.source_url no document says what fills it, and registry_package has none (docs/packages.md, open question K34)
+webhook-package-published.*.deleted REST doesn't serve it: no capture has shown it
+webhook-package-published.*.owner.name not sent for an account inside another object, as over REST
+webhook-package-published.*.owner.email not sent for an account inside another object, as over REST
+webhook-package-published.*.author.name not sent for an account inside another object, as over REST
+webhook-package-published.*.author.email not sent for an account inside another object, as over REST
 webhook-repository-ruleset-*.enterprise the twin has no enterprises
 repository-ruleset.current_user_can_bypass a payload has no user who asks, and the description has it only where one ruleset is read
 ?repository-ruleset-bypass-actor.actor_id what the organisation's owners' reads back as isn't known (docs/rulesets.md, open question R41)

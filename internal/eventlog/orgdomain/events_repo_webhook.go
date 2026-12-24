@@ -11,8 +11,8 @@ import (
 
 // A repository's own webhooks (card 251,
 // docs/webhooks.md#a-repositorys-own-webhooks): made, changed and removed by
-// someone who administers the repository, who can also have one pinged or a
-// delivery of it sent again.
+// someone who administers the repository, who can also have one pinged, tested
+// with the latest push or a delivery of it sent again.
 
 // The repository webhook event types.
 const (
@@ -20,11 +20,12 @@ const (
 	TypeRepoWebhookEdited              eventlog.Type = "repository_webhook_edited"
 	TypeRepoWebhookDeleted             eventlog.Type = "repository_webhook_deleted"
 	TypeRepoWebhookPinged              eventlog.Type = "repository_webhook_pinged"
+	TypeRepoWebhookTested              eventlog.Type = "repository_webhook_tested"
 	TypeRepoWebhookRedeliveryRequested eventlog.Type = "repository_webhook_redelivery_requested"
 )
 
 func repoWebhookPayloads() []eventlog.Payload {
-	return []eventlog.Payload{RepoWebhookCreated{}, RepoWebhookEdited{}, RepoWebhookDeleted{}, RepoWebhookPinged{}, RepoWebhookRedeliveryRequested{}}
+	return []eventlog.Payload{RepoWebhookCreated{}, RepoWebhookEdited{}, RepoWebhookDeleted{}, RepoWebhookPinged{}, RepoWebhookTested{}, RepoWebhookRedeliveryRequested{}}
 }
 
 // AnyWebhookEvent subscribes a repository's or an organisation's webhook to every
@@ -74,6 +75,14 @@ type RepoWebhookPinged struct {
 	ID   int64  `json:"id"`
 }
 
+// RepoWebhookTested is an admin asking for a webhook to be sent the repository's
+// latest push. Which that is, and whether the webhook subscribes to pushes at all,
+// is the webhook outbox's to say.
+type RepoWebhookTested struct {
+	Repo string `json:"repo"`
+	ID   int64  `json:"id"`
+}
+
 // RepoWebhookRedeliveryRequested is an admin asking for one of a webhook's
 // deliveries to be sent again, which makes a new one. An App asks for its own
 // with hookdomain.RedeliveryRequested.
@@ -96,6 +105,9 @@ func (RepoWebhookDeleted) EventType() eventlog.Type { return TypeRepoWebhookDele
 
 // EventType implements eventlog.Payload.
 func (RepoWebhookPinged) EventType() eventlog.Type { return TypeRepoWebhookPinged }
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookTested) EventType() eventlog.Type { return TypeRepoWebhookTested }
 
 // EventType implements eventlog.Payload.
 func (RepoWebhookRedeliveryRequested) EventType() eventlog.Type {
@@ -154,6 +166,14 @@ func (p RepoWebhookPinged) check(d *Domain, ev eventlog.Event) error {
 
 // apply records nothing: no rule of the domain reads a ping.
 func (RepoWebhookPinged) apply(*Domain, eventlog.Event) {}
+
+func (p RepoWebhookTested) check(d *Domain, ev eventlog.Event) error {
+	_, err := d.requireWebhook(p.Repo, p.ID, ev)
+	return err
+}
+
+// apply records nothing: no rule of the domain reads a test.
+func (RepoWebhookTested) apply(*Domain, eventlog.Event) {}
 
 func (p RepoWebhookRedeliveryRequested) check(d *Domain, ev eventlog.Event) error {
 	if _, err := d.requireWebhook(p.Repo, p.ID, ev); err != nil {
