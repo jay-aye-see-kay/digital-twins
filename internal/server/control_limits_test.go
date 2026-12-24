@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestLimits (card 076): GET /_twin/limits is GitHub's until the harness
-// sets one; POST appends one invitation_limits_set, keeping what it leaves
+// TestLimits (card 076): GET /_twin/limits is GitHub's, a
+// null rate limit, until the harness sets one; POST appends one invitation_limits_set, keeping what it leaves
 // out, and the domain refuses a bad one.
 func TestLimits(t *testing.T) {
 	t.Parallel()
@@ -19,7 +19,7 @@ func TestLimits(t *testing.T) {
 			t.Errorf("get: %d %s, want %s", r.status, r.body, want)
 		}
 	}
-	get(`{"invitation_rate_limit":50,"invitation_lifetime":604800}`)
+	get(`{"invitation_rate_limit":null,"invitation_lifetime":604800}`)
 	r := f.do(http.MethodPost, "/_twin/limits", "", `{"invitation_rate_limit":3}`)
 	if r.status != http.StatusOK || !strings.Contains(r.body, `"type":"invitation_limits_set"`) {
 		t.Fatalf("set: %d %s", r.status, r.body)

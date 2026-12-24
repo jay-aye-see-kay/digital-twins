@@ -78,3 +78,17 @@ func runIssueTypesCleared(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 	}
 	return exec(ctx, tx, `UPDATE issues SET type_id = NULL WHERE type_id = ?`, p.ID)
 }
+
+// runCollaboratorUnassigned takes a removed collaborator off the assignees of
+// the repository's issues and pull requests ("Unassigns the user from any
+// issues", remove-collaborator's description; believed). Whether that moves
+// updated_at or shows in a timeline isn't said, so it does neither (open:
+// docs/domain-issues.md#assignees-and-reactions).
+func runCollaboratorUnassigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	p, ok := ev.Payload.(orgdomain.CollaboratorRemoved)
+	if !ok {
+		return nil
+	}
+	return exec(ctx, tx, `DELETE FROM issue_assignees WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)
+		AND issue_id IN (SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ?)`, key(p.User), key(p.Repo))
+}

@@ -363,6 +363,7 @@ func TestOrganizationEventWebhooksWithheld(t *testing.T) {
 		{"described", event("team_changed", `{"org":"acme","team":"crew","description":"New"}`), []string{"team edited W85"}},
 		{"moved", event("team_changed", `{"org":"acme","team":"platform","parent":""}`), []string{"team edited W147"}},
 		{"and back", event("team_changed", `{"org":"acme","team":"platform","parent":"engineering"}`), []string{"team edited W147"}},
+		{"given more by default", event("team_changed", `{"org":"acme","team":"platform","default_permission":"write"}`), []string{"team edited W206"}},
 		{"several teams given one", event("teams_repo_granted", `{"org":"acme","teams":["security","crew","platform"],"repo":"acme/ledger","permission":"read"}`), []string{
 			"team added_to_repository", "team added_to_repository", "team_add ", "team_add ",
 		}},

@@ -33,6 +33,8 @@ type PullStateFilter struct {
 	Number    int
 	Label     string
 	Milestone int
+	// Assignee keeps those assigned to the user, by login.
+	Assignee string
 	// Open keeps the open ones.
 	Open bool
 }
@@ -62,6 +64,9 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 	}
 	if f.Milestone != 0 {
 		add(`i.milestone_id = (SELECT m.id FROM milestones m WHERE m.repo_id = p.repo_id AND m.number = ?)`, f.Milestone)
+	}
+	if f.Assignee != "" {
+		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
 	}
 	if f.Open {
 		add(`i.state = ?`, "open")

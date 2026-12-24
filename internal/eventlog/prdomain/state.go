@@ -214,6 +214,7 @@ type reactionKey struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
+// unassigns a removed collaborator (orgdomain.OnCollaboratorRemoved),
 // and tells org which branches exist (orgdomain.KnowBranches) and which
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
@@ -221,6 +222,7 @@ func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
+	org.OnCollaboratorRemoved(d.collaboratorRemoved)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {
 		return len(d.Rules(repo)) > 0 || d.anyRuleset(repo, func(Ruleset) bool { return true })
@@ -254,6 +256,15 @@ func (d *Domain) hasBranch(repo, branch string) bool {
 	}
 	_, ok := d.git(d.state(repo)).Tip(branch)
 	return ok
+}
+
+// collaboratorRemoved takes a removed collaborator off the assignees of the
+// repository's issues and pull requests, open or closed ("Unassigns the user
+// from any issues", remove-collaborator's description; believed, card 272).
+func (d *Domain) collaboratorRemoved(p orgdomain.CollaboratorRemoved) {
+	for _, is := range d.state(p.Repo).issues {
+		delete(is.assignees, fold(p.User))
+	}
 }
 
 // forked gives a new fork its source's branches as they are now (or the

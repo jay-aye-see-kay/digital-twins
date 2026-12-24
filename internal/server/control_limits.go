@@ -13,7 +13,9 @@ import (
 
 // limitsJSON is the limits in force.
 type limitsJSON struct {
-	InvitationRateLimit int `json:"invitation_rate_limit"`
+	// InvitationRateLimit is null until the harness sets one: GitHub's
+	// differs by organisation (docs/rate-limits.md#invitations).
+	InvitationRateLimit *int `json:"invitation_rate_limit"`
 	// InvitationLifetime is in seconds; 0 never expires.
 	InvitationLifetime int `json:"invitation_lifetime"`
 }

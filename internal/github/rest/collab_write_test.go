@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -325,4 +326,84 @@ func TestInvitationExpiry(t *testing.T) {
 		r = f.send(http.MethodDelete, "erin", path, "")
 	}, twintest.Want{Actor: "erin", Payload: orgdomain.CollaboratorInvitationDeclined{Repo: "acme/ops", User: "erin"}})
 	wantStatus(t, r, http.StatusNoContent, "")
+}
+
+// TestMemberBelowBasePermission (card 272): a member can't be given less than
+// the organisation's base permission, whether added or changed; someone from
+// outside, and a member at the base, can.
+func TestMemberBelowBasePermission(t *testing.T) {
+	f := newBase(t)
+	const path = "/repos/acme/ops/collaborators/"
+	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"write"}}`)
+	for user, body := range map[string]string{
+		world.Dana: `{"permission":"pull"}`,   // no grant of her own yet
+		world.Bob:  `{"permission":"triage"}`, // a collaborator
+	} {
+		var r reply
+		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+user, body) })
+		name := map[string]string{world.Dana: "read", world.Bob: "triage"}[user]
+		wantStatus(t, r, http.StatusUnprocessableEntity, "Cannot assign "+user+" permission of "+name)
+	}
+	wantStatus(t, f.send(http.MethodPut, world.Owner, path+world.Dana, `{"permission":"push"}`), http.StatusNoContent, "")
+	wantStatus(t, f.send(http.MethodPut, world.Owner, path+world.Erin, `{"permission":"pull"}`), http.StatusCreated, "")
+}
+
+// TestRepoInvitationLimit (card 272): the 51st invitation to a repository in 24
+// hours is refused, a cancelled one counting; a member added isn't one, and
+// another repository has its own count.
+func TestRepoInvitationLimit(t *testing.T) {
+	f := newBase(t)
+	for range orgdomain.RepoInvitationLimit {
+		id := f.inviteErin("acme/ops", "")
+		wantStatus(t, f.send(http.MethodDelete, world.Owner, fmt.Sprintf("/repos/acme/ops/invitations/%d", id), ""), http.StatusNoContent, "")
+	}
+	var r reply
+	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", "") })
+	wantStatus(t, r, http.StatusUnprocessableEntity, msgValidationFailed)
+	wantStatus(t, f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/dana", ""), http.StatusNoContent, "")
+	f.inviteErin("acme/api", "")
+	// A day on, the first no longer counts.
+	if _, _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	f.inviteErin("acme/ops", "")
+}
+
+// TestRemovedCollaboratorIsUnassigned (card 272): removing a collaborator
+// takes them off the repository's issues and pull requests, a closed one too,
+// and nobody else.
+func TestRemovedCollaboratorIsUnassigned(t *testing.T) {
+	f := newBase(t)
+	open := f.send(http.MethodPost, world.Owner, "/repos/acme/api/issues", `{"title":"Shared","assignees":["alice","bob"]}`).object(t)
+	shut := f.send(http.MethodPost, world.Owner, "/repos/acme/api/issues", `{"title":"Done","assignees":["alice"]}`).object(t)
+	number := func(is map[string]any) string { return "/repos/acme/api/issues/" + jsonNumber(is["number"]) }
+	wantStatus(t, f.send(http.MethodPatch, world.Owner, number(shut), `{"state":"closed"}`), http.StatusOK, "")
+	wantStatus(t, f.send(http.MethodDelete, world.Owner, "/repos/acme/api/collaborators/alice", ""), http.StatusNoContent, "")
+	for path, want := range map[string]string{number(open): "[bob]", number(shut): "[]", "/repos/acme/api/issues/3": "[]", "/repos/acme/api/pulls/3": "[]"} {
+		var got []string
+		list, _ := f.get(world.Owner, path).object(t)["assignees"].([]any)
+		for _, a := range list {
+			u, _ := a.(map[string]any)
+			got = append(got, fmt.Sprint(u["login"]))
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("%s: assigned to %v, want %s", path, got, want)
+		}
+	}
+	// Alice is still a member, so can be assigned again.
+	wantStatus(t, f.send(http.MethodPost, world.Owner, number(open)+"/assignees", `{"assignees":["alice"]}`), http.StatusCreated, "")
+}
+
+// TestRemoveCollaboratorWithFork: GitHub deletes the removed collaborator's fork
+// of a private repository, which isn't modelled; a public one's stays.
+func TestRemoveCollaboratorWithFork(t *testing.T) {
+	f := newBase(t)
+	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_fork_private_repositories":true}}`)
+	f.append(`{"actor":"bob","type":"repo_forked","payload":{"source":"acme/ops","owner":"bob","name":"ops"}}`)
+	f.append(`{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`)
+	var r reply
+	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/ops/collaborators/bob", "") })
+	wantStatus(t, r, http.StatusNotImplemented, "")
+	wantStatus(t, f.send(http.MethodDelete, world.Owner, "/repos/acme/api/collaborators/alice", ""), http.StatusNoContent, "")
+	wantStatus(t, f.get(world.Alice, "/repos/alice/api"), http.StatusOK, "")
 }

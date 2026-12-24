@@ -200,3 +200,44 @@ func TestTeamWritesProject(t *testing.T) {
 		t.Errorf("carol's invitation with core: %t, %v; want none", ok, err)
 	}
 }
+
+// TestInvitationLimitFollowsAgeAndPlan (card 272): an organisation may make 50
+// invitation changes a day, and 500 once it is more than a month old or on a
+// paid plan (set-membership-for-user's description), unless the harness set a
+// limit for all.
+func TestInvitationLimitFollowsAgeAndPlan(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	w := newWorld(t, time.Second).base()
+	rd := orgproj.NewReader(w.proj)
+	org, err := rd.Org(ctx, "alice", "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(when string, limit int) {
+		t.Helper()
+		if _, got, err := rd.InvitationBudget(ctx, org.ID); err != nil || got != limit {
+			t.Errorf("%s: limit %d, %v; want %d", when, got, err, limit)
+		}
+	}
+	plan := func(name string) {
+		w.do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: "acme", Name: name, Space: 1, PrivateRepos: 1, Seats: 5})
+	}
+	want("new, with no plan told", orgdomain.DefaultInvitationLimit)
+	plan("team")
+	want("on a paid plan", orgdomain.RaisedInvitationLimit)
+	plan("free")
+	want("back on the free one", orgdomain.DefaultInvitationLimit)
+	month := org.CreatedAt.AddDate(0, 1, 0)
+	if _, err := w.log.SetClock(month); err != nil {
+		t.Fatal(err)
+	}
+	want("a month old to the second", orgdomain.DefaultInvitationLimit)
+	if _, err := w.log.SetClock(month.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	want("more than a month old", orgdomain.RaisedInvitationLimit)
+	w.do(orgdomain.HarnessActor, orgdomain.InvitationLimitsSet{RateLimit: new(3)})
+	want("with the harness's", 3)
+}

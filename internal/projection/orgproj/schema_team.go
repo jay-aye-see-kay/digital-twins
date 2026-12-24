@@ -16,6 +16,8 @@ func teamTables() []string {
 		description TEXT,
 		privacy TEXT NOT NULL CHECK (privacy IN ('closed', 'secret')),
 		notification_setting TEXT NOT NULL CHECK (notification_setting IN ('notifications_enabled', 'notifications_disabled')),
+		-- What a repository is given at when none is said (card 272).
+		default_permission TEXT NOT NULL CHECK (default_permission IN ('read', 'write', 'admin')),
 		parent_id INTEGER REFERENCES teams (id) ON DELETE CASCADE,
 		-- The review assignment settings (card 077,
 		-- team_review_assignment_changed): off, with the input's defaults,

@@ -1,11 +1,11 @@
 # Collaborator write extras
 
-Card 075 implemented the six collaborator and repository invitation writes and answers "not implemented" (or nothing) where GitHub's behaviour wasn't captured. Each of these needs a capture (`org-writes.sh`, or a new step in it) before it is modelled:
+Card 075 implemented the six collaborator and repository invitation writes and card 272 the base permission floor, the 50 invitations a day and unassigning a removed collaborator ([repository permissions](../../docs/domain.md#repository-permissions)). What is left is "not implemented", or believed, because neither GitHub's pinned descriptions nor its docs settle it. Each needs a capture (`org-writes.sh`, or a new step in it) before it is modelled:
 
-- **The base permission floor.** GitHub's description of `PUT /repos/{o}/{r}/collaborators/{u}`: an organisation member can't be given a role below the organisation's base permission ("Cannot assign {member} permission of {role name}", a 422). The twin grants it. A domain rule in `checkCollaboration` for members, once the message and status are captured (card 066 owns the base permission setting).
+- **The base permission floor's 422**: how GitHub names the member and the role in "Cannot assign {member} permission of {role name}" (the twin: the login, and `role_name`), and whether a grant that is already below the base may be sent again unchanged (the twin refuses it).
 - **Inviting again.** A pending invitee added again at another permission, or after their invitation expired, is 501: does GitHub change the invitation, renew it (a new ID and time), or refuse?
 - **Removing a pending invitee** through `DELETE .../collaborators/{u}` is 501: does GitHub cancel the invitation?
-- **Custom repository roles and `moderate`** (501 on add and update).
-- **The 50 invitations per repository per 24 hours** limit (GitHub's description; the organisation's limit is in `docs/raw-captures.md#card-049-progress`): a domain rule on the clock, with GitHub's 422 or 403 wording.
-- **What removing a collaborator also does** (GitHub's description; card 069 models its unstar): unassigns their issues (milestone 2), removes their access to forks and deletes their private fork.
-- **GraphQL's repository invitation types** once teams make them reachable (card 065's outcome), so the agreement suite can compare the invitation lists too.
+- **Custom repository roles and `moderate`** (501 on add and update): no document says what the five `permissions` flags are for them.
+- **The 50 invitations per repository per 24 hours**: the 422's wording (the twin: "Validation Failed"), and whether a cancelled or declined invitation counts (the twin: yes).
+- **What removing a collaborator also does.** Unassigning is built: does it bump the issues' `updated_at`, show in their timeline or send `unassigned` ([W205](../../docs/webhooks.md#open-questions))? Do removing an outside collaborator from the organisation, and a block, unassign too (the twin: no)? GitHub deletes the user's fork of a private repository, so removing one who has it is 501: it needs the deletion and its cascade that [membership write extras](membership-write-extras.md) describes. Losing access to somebody else's fork, organisation projects and packages aren't modelled.
+- **GraphQL's repository invitation types** are reachable only through `EnterpriseOwnerInfo.pendingCollaboratorInvitations` in the pinned schema, and enterprises aren't modelled, so the agreement suite has nothing to compare the invitation lists with.

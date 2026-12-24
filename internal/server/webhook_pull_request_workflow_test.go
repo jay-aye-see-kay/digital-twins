@@ -614,6 +614,8 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 		{"assigned", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
 		{"an issue assigned", event("issue_assigned", `"number":2,"user":"bob"`), nil},
 		{"unassigned", event("issue_unassigned", `"number":1,"user":"bob"`), []string{"unassigned"}},
+		{"assigned again", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
+		{"its assignee no longer a collaborator", func() { tell(t, h.f, ownerEvent("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`)) }, []string{"unassigned W205"}},
 		{"milestoned", event("issue_milestoned", `"number":1,"milestone":2`), []string{"milestoned"}},
 		{"another milestone", event("issue_milestoned", `"number":1,"milestone":1`), []string{"demilestoned W100", "milestoned"}},
 		{"an issue milestoned", event("issue_milestoned", `"number":2,"milestone":1`), nil},

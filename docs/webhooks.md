@@ -335,7 +335,7 @@ An installation event goes to its App whatever that subscribed to.
   - `star` has `starred_at`, null for one taken back.
 - **An organisation's people.** The event names whom or what it is about, beside `organization`, with a `repository` only where one is given or taken.
   - A **user** (`member`, `blocked_user`, `user`) is as REST has one inside another object.
-  - A **team** is its `GET`'s object, `parent` included, without its counts, times and `organization`. So its `permission` is REST's `pull`, whatever it may do on the repository beside it ([W149](#open-questions)). `edited` has in `changes` the old name, description, privacy or notification setting of what differs; for another permission on a repository, `changes.repository.permissions.from`, the `admin`, `push` and `pull` it had ([W152](#open-questions)).
+  - A **team** is its `GET`'s object, `parent` included, without its counts, times and `organization`. So its `permission` is its default one, whatever it may do on the repository beside it ([W149](#open-questions)). `edited` has in `changes` the old name, description, privacy or notification setting of what differs; for another permission on a repository, `changes.repository.permissions.from`, the `admin`, `push` and `pull` it had ([W152](#open-questions)).
   - `member_invited` has the `invitation` as the owner's list of them has it, and the invited `user`, left out for an address ([W151](#open-questions)). `member_added` has the `membership` as its `GET`, without the organisation that is beside it.
   - `member`'s `added` says what the invitation gave: `permission.to` in the old three words (`write` for maintain, `read` for triage, documented) and `role_name.to` in full. `edited` has the permission before and after ([W141](#open-questions)).
 - **`deleted`**, for the repository, the issue, the label, the milestone and the team, has the thing as it was just before, as a comment's.
@@ -369,7 +369,7 @@ An installation event goes to its App whatever that subscribed to.
 | `issue_comment` (built) | `created`, `edited` (`changes`), `deleted` | Its own event, on issues and pull requests. The same text again is [W31](#open-questions) |
 | `issues` (built) | `opened`, `reopened`, `closed`, `deleted`, `locked`, `unlocked`, `pinned`, `unpinned` | The [`issue_*` event](domain-issues.md#causes) on a plain issue. On a pull request, a facet's is `pull_request`'s alone: GitHub's docs give each event its own actions of the same names. What an issue is opened with is [W80](#open-questions) |
 |  | `edited` (`changes`) | An `issue_edited`: of what really changed. A first body is [W21](#open-questions) |
-|  | `labeled`, `unlabeled`, `assigned`, `unassigned` | One per label or assignee. A label deleted from the repository is [W25](#open-questions) |
+|  | `labeled`, `unlabeled`, `assigned`, `unassigned` | One per label or assignee. A label deleted from the repository is [W25](#open-questions), an assignee removed as its collaborator [W205](#open-questions) |
 |  | `milestoned`, `demilestoned`, `typed`, `untyped` | Put on an issue with none, or taken off, the milestone as it is just after ([W101](#open-questions)). One in place of another is [W81](#open-questions), a milestone deleted [W25](#open-questions), a type deleted [W87](#open-questions) |
 |  | `withheld` | `transferred`, and `opened` where it goes [W82](#open-questions). `status_changed`, for another reason [W83](#open-questions) and for each change of state, first assignee and last one gone [W84](#open-questions). `closed` by a merge [W88](#open-questions) |
 | `sub_issues` (built) | `sub_issue_added`, `parent_issue_added` | `sub_issue_added`: one of each, to the parent's repository and to the sub-issue's. For a sub-issue that had another parent, its leaving that one is [W180](#open-questions) |
@@ -414,7 +414,7 @@ An installation event goes to its App whatever that subscribed to.
 | `organization` (built) | `member_invited`, `member_added` | `member_invited`, a user or an address, and `invitation_accepted` |
 |  | `withheld` | `member_removed`: a member removed, leaving, or made an outside collaborator [W143](#open-questions). An invitation cancelled or declined, and another role, send nothing: GitHub has no action for them ([W144](#open-questions)) |
 | `team` (built) | `created`, `deleted` | `team_created`, `team_deleted`. Its child teams, deleted with it, are [W148](#open-questions) |
-|  | `edited` (`changes`) | `team_changed`: the name, description, privacy or notification setting. A first description is [W85](#open-questions), another parent alone [W147](#open-questions). Also a team given another permission on a repository it has ([W152](#open-questions)) |
+|  | `edited` (`changes`) | `team_changed`: the name, description, privacy or notification setting. A first description is [W85](#open-questions), another parent alone [W147](#open-questions), another default permission alone [W206](#open-questions). Also a team given another permission on a repository it has ([W152](#open-questions)) |
 |  | `added_to_repository`, `removed_from_repository` | `team_repo_added`, `teams_repo_granted` (one per team that is new there) and `team_repo_removed`. One the team is made with is [W146](#open-questions) |
 | `membership` (built) | `added`, `removed` | `team_member_added`, unless it only changes the role, and `team_member_removed`. A place in a team that comes or goes with something else, its creator's included, is [W145](#open-questions) |
 | `team_add` (built) | (no action) | As `team`'s `added_to_repository`, for the repository |
@@ -555,7 +555,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W146 | Do `team` `added_to_repository` and `team_add` come for each repository a team is made with? And `removed_from_repository` as a repository is deleted? | `withheld`, for each. For a deletion nothing is sent, and nothing shows it |
 | W147 | What does giving a team another parent send? The schema's `changes`, which `edited` requires, has no place for it | `withheld`. Beside another change, `edited` is sent and says nothing of the parent but the new one, in `team` |
 | W148 | Is a team deleted with its parent announced too? | `withheld`, for each |
-| W149 | Is `permission` in a `team` beside a repository the team's there, and are the `permissions` and `role_name` of that repository the team's? | `pull`, as the team's own `GET` has it; the other two are left out |
+| W149 | Is `permission` in a `team` beside a repository the team's there, and are the `permissions` and `role_name` of that repository the team's? | The team's default permission, as its own `GET` has it; the other two are left out |
 | W150 | Does an installation that doesn't cover a repository hear `team` name it? | `withheld` |
 | W151 | Is `user` in `member_invited` who is invited? It has no description | It is; left out for an address |
 | W152 | Does another permission on a repository send `team` `edited`? Its description names only the name, description and visibility, and its `changes` have the repository's permissions. They have three flags: what of maintain and triage? | Sent, with the three as they hold for the old permission: from maintain, `push` is true and `admin` false |
@@ -578,6 +578,8 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W202 | Is an inactive webhook that is subscribed to `push` sent a test? | As W200. One that isn't subscribed is a 204 and is sent nothing, active or not (documented) |
 | W203 | Which moment is a test push's `repository` of, and the names of people in it? | Now, as the payload is made when it is tested. The refs and commits are the push's |
 | W204 | Are `package`'s values those of `registry_package`? GitHub's summaries of the two are the same, and their schemas nearly | Yes, and the same are left out ([K34](packages.md#open-questions)). `npm_metadata` keeps to each event's own shapes |
+| W205 | Is `unassigned` sent, in `issues` and `pull_request`, for each issue a collaborator is [unassigned from as they are removed](domain-issues.md#assignees-and-reactions)? | `withheld`, for each, open or not |
+| W206 | What does `team` `edited` say when only the team's default `permission` changes? The schema's `changes`, which it requires, has no place for it | `withheld`. Beside another change, `edited` is sent, with the new one in `team` |
 
 ## Sources
 

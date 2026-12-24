@@ -457,6 +457,9 @@ func (p CollaboratorAdded) check(d *Domain, ev eventlog.Event) error {
 	if err := d.blockedFromRepo(r, p.User, ev.Actor); err != nil { // card 078
 		return err
 	}
+	if err := d.checkBase(r, p.User, p.Permission); err != nil {
+		return err
+	}
 	if _, ok := r.collaborators[fold(p.User)]; ok {
 		return fmt.Errorf("%w: %q is already a collaborator on %s", eventlog.ErrExists, p.User, r.fullName())
 	}
@@ -495,7 +498,7 @@ func (p CollaboratorPermissionChanged) check(d *Domain, ev eventlog.Event) error
 	if _, ok := r.collaborators[fold(p.User)]; !ok {
 		return fmt.Errorf("%w: %q is not a collaborator on %s", eventlog.ErrReference, p.User, r.fullName())
 	}
-	return nil
+	return d.checkBase(r, p.User, p.Permission)
 }
 
 func (p CollaboratorPermissionChanged) apply(d *Domain, _ eventlog.Event) {
@@ -506,10 +509,12 @@ func (p CollaboratorPermissionChanged) apply(d *Domain, _ eventlog.Event) {
 // collaborator removing themselves (GitHub's description of DELETE
 // /repos/{o}/{r}/collaborators/{u}: "an administrator of the repository or
 // target themselves"). It also cancels the pending invitations to the
-// repository that the collaborator sent, and takes back their star on it (the
-// same description: "Unstars the repository"; both believed, not captured).
-// Their subscription stays (the description doesn't say). What else it lists
-// (issue assignments, forks, packages) the twin doesn't model yet.
+// repository that the collaborator sent, takes back their star on it and
+// takes them off the assignees of its issues, which the pull request domain
+// does (OnCollaboratorRemoved; the same description: "Unstars the
+// repository", "Unassigns the user from any issues"; all believed, not
+// captured). Their subscription stays (the description doesn't say). What
+// else it lists (forks, packages) the twin doesn't model.
 type CollaboratorRemoved struct {
 	Repo string `json:"repo"`
 	User string `json:"user"`
@@ -544,6 +549,35 @@ func (p CollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
 		}
 	}
 	delete(d.stars, starKey{r.id, fold(p.User)})
+	for _, f := range d.unassign {
+		f(p)
+	}
+}
+
+// OnCollaboratorRemoved registers f to run when a collaborator is removed:
+// how the pull request domain unassigns them. It is for domains built on this
+// one (prdomain.New), not for observers of the log.
+func (d *Domain) OnCollaboratorRemoved(f func(CollaboratorRemoved)) {
+	d.unassign = append(d.unassign, f)
+}
+
+// BelowBase reports whether a permission is less than an organisation's base
+// one, which its members can't be given: "the role being given must be equal
+// to or higher than the org base permission" (add-collaborator's
+// description, card 272).
+func BelowBase(p, base Permission) bool { return p.Rank() < base.Rank() }
+
+// checkBase refuses an active member a permission BelowBase. An invitation is
+// a non-member's, so it isn't asked.
+func (d *Domain) checkBase(r *repo, login string, perm Permission) error {
+	if !r.ownerIsOrg {
+		return nil
+	}
+	o := d.orgs[fold(r.owner)]
+	if m := o.members[fold(login)]; m == nil || m.pending || !BelowBase(perm, o.BasePermission) {
+		return nil
+	}
+	return fmt.Errorf("%w: %q is a member of %s, whose base permission %s is more than %s", eventlog.ErrInvalid, login, r.owner, o.BasePermission, perm)
 }
 
 // checkCollaboration is the shared rule for granting or changing a grant.

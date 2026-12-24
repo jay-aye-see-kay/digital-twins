@@ -54,14 +54,14 @@ func applyTeamCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 		}
 		parent = id
 	}
-	if err := execOne(ctx, tx, `INSERT INTO teams (id, org_id, name, slug, slug_key, description, privacy, notification_setting, parent_id, created_at, updated_at)
-		VALUES (?, `+orgID+`, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	if err := execOne(ctx, tx, `INSERT INTO teams (id, org_id, name, slug, slug_key, description, privacy, notification_setting, default_permission, parent_id, created_at, updated_at)
+		VALUES (?, `+orgID+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ids.Database(ev.Seq), key(p.Org), p.Name, slug, key(slug), null(p.Description),
-		string(p.Privacy), string(p.NotificationSetting), parent, ts(ev), ts(ev)); err != nil {
+		string(p.Privacy), string(p.NotificationSetting), string(p.DefaultPermission), parent, ts(ev), ts(ev)); err != nil {
 		return err
 	}
 	// The creator is the team's maintainer, and so is each of Maintainers;
-	// Repos are given at read (orgdomain.TeamCreated).
+	// Repos are given at its default permission (orgdomain.TeamCreated).
 	for _, m := range append([]string{ev.Actor}, p.Maintainers...) {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO team_members (team_id, org_id, user_id, role)
 			VALUES (?, `+orgID+`, `+userID+`, 'maintainer') ON CONFLICT (team_id, user_id) DO NOTHING`,
@@ -71,8 +71,8 @@ func applyTeamCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	}
 	for _, r := range p.Repos {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO team_repos (team_id, repo_id, permission)
-			VALUES (?, (SELECT id FROM repos WHERE full_name_key = ?), 'read')
-			ON CONFLICT (team_id, repo_id) DO NOTHING`, ids.Database(ev.Seq), key(r)); err != nil {
+			VALUES (?, (SELECT id FROM repos WHERE full_name_key = ?), ?)
+			ON CONFLICT (team_id, repo_id) DO NOTHING`, ids.Database(ev.Seq), key(r), string(p.DefaultPermission)); err != nil {
 			return fmt.Errorf("%w: team repository %s: %w", projection.ErrDatabase, r, err)
 		}
 	}
@@ -102,6 +102,11 @@ func applyTeamChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdo
 	}
 	if p.NotificationSetting != nil {
 		if err := execOne(ctx, tx, `UPDATE teams SET notification_setting = ? WHERE id = ?`, string(*p.NotificationSetting), id); err != nil {
+			return err
+		}
+	}
+	if p.DefaultPermission != nil {
+		if err := execOne(ctx, tx, `UPDATE teams SET default_permission = ? WHERE id = ?`, string(*p.DefaultPermission), id); err != nil {
 			return err
 		}
 	}

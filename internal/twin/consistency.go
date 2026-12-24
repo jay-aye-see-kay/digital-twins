@@ -34,18 +34,18 @@ func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
 	return s, nil
 }
 
-// InvitationLimits are the invitation rate limit and lifetime (seconds, 0
-// for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
+// InvitationLimits are the invitation rate limit the harness set, nil for
+// none, and the lifetime (seconds, 0 for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
 // card 076).
-func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit, lifetimeSeconds int, err error) {
+func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err := t.healthy(); err != nil {
-		return 0, 0, err
+		return nil, 0, err
 	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)
 	if err != nil {
-		return 0, 0, fmt.Errorf("invitation limits: %w", err)
+		return nil, 0, fmt.Errorf("invitation limits: %w", err)
 	}
 	return rateLimit, lifetimeSeconds, nil
 }

@@ -62,10 +62,10 @@ func TestTeamWritesReadBackAcrossAPIs(t *testing.T) {
 	w := teamWriter{t: t, en: en, cl: en.client(t, "", 100), who: []string{"owen", "alice", "bob", "mia", "erin"}}
 	owen, bob := viewerNamed("owen"), viewerNamed("bob")
 
-	w.send("creating", http.MethodPost, "/orgs/acme/teams", owen, `{"name":"QA","privacy":"closed","maintainers":["bob"],"repo_names":["acme/ops"]}`, http.StatusCreated)
+	w.send("creating", http.MethodPost, "/orgs/acme/teams", owen, `{"name":"QA","privacy":"closed","permission":"push","maintainers":["bob"],"repo_names":["acme/ops"]}`, http.StatusCreated)
 	w.org()
 	w.team("qa")
-	w.send("renaming and nesting", http.MethodPatch, "/orgs/acme/teams/qa", bob, `{"name":"Quality","description":"Tests it.","parent_team_slug":"engineering"}`, http.StatusOK)
+	w.send("renaming and nesting", http.MethodPatch, "/orgs/acme/teams/qa", bob, `{"name":"Quality","description":"Tests it.","parent_team_slug":"engineering"}`, http.StatusCreated)
 	w.team("quality")
 	w.team("engineering")
 	w.send("adding a maintainer", http.MethodPut, "/orgs/acme/teams/quality/memberships/mia", owen, `{"role":"maintainer"}`, http.StatusOK)

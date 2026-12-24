@@ -19,6 +19,7 @@ type TeamState struct {
 	Description   *string
 	Privacy       orgdomain.TeamPrivacy
 	Notifications orgdomain.TeamNotifications
+	Default       orgdomain.Permission // its default permission
 	// Parent is the parent team's ID, 0 for none.
 	Parent int64
 }
@@ -27,8 +28,8 @@ type TeamState struct {
 func (r *Reader) TeamStates(ctx context.Context, org string) ([]TeamState, error) {
 	return stateRows(ctx, r, "teams", func(rows *sql.Rows) (TeamState, error) {
 		var t TeamState
-		return t, scanErr(rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Privacy, &t.Notifications, &t.Parent))
-	}, `SELECT t.id, t.slug, t.name, t.description, t.privacy, t.notification_setting, COALESCE(t.parent_id, 0)
+		return t, scanErr(rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Privacy, &t.Notifications, &t.Default, &t.Parent))
+	}, `SELECT t.id, t.slug, t.name, t.description, t.privacy, t.notification_setting, t.default_permission, COALESCE(t.parent_id, 0)
 		FROM teams t WHERE t.org_id = `+orgByLogin+` ORDER BY t.id`, key(org))
 }
 

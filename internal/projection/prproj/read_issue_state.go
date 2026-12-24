@@ -70,6 +70,8 @@ type IssueStateFilter struct {
 	Label     string
 	Milestone int
 	TypeID    int64
+	// Assignee keeps those assigned to the user, by login.
+	Assignee string
 	// ClosedBy keeps the open ones that the body of the pull request of that
 	// number of ClosedByRepo says it closes, once merged into the default branch.
 	ClosedByRepo string
@@ -104,6 +106,9 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 	}
 	if f.TypeID != 0 {
 		add(`i.type_id = ?`, f.TypeID)
+	}
+	if f.Assignee != "" {
+		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
 	}
 	if f.ClosedBy != 0 {
 		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id JOIN repos pr ON pr.id = p.repo_id
