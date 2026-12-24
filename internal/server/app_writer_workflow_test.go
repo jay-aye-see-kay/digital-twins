@@ -74,7 +74,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	if origin == "" {
 		origin = "http://" + srv.Listener.Addr().String()
 	}
-	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin))
+	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin), webhooktest.At(origin))
 	cfg.Feed = rest.NewFeedItems()
 	// Most stories begin with the base world, and are loaded from there.
 	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), events)
