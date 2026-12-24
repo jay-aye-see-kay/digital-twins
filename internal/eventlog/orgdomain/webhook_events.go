@@ -49,6 +49,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "installation", Unsubscribable: true},
 		{Name: "installation_repositories", Unsubscribable: true},
 		{Name: "issue_comment", Permission: issues}, // on a pull request too
+		{Name: "issue_dependencies", Permission: issues},
 		{Name: issues, Permission: issues},
 		{Name: "label", Permission: metadata},
 		{Name: "member", Permission: members},
@@ -69,6 +70,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "repository_ruleset", Permission: "administration"},
 		{Name: "star", Permission: metadata},
 		{Name: "status", Permission: "statuses"},
+		{Name: "sub_issues", Permission: issues},
 		{Name: "team", Permission: members, Organizations: true},
 		{Name: "team_add", Permission: members},
 		{Name: "watch", Permission: metadata},

@@ -48,6 +48,8 @@ func families() []Family {
 		pullRequestReviewComment(),
 		pullRequestReviewThread(),
 		issues(),
+		subIssues(),
+		issueDependencies(),
 		issueComment(),
 		label(),
 		milestone(),

@@ -502,3 +502,11 @@ webhook-team-removed-from-repository.repository.role_name whose it is, the team'
 webhook-team-removed-from-repository.repository.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
 webhook-team-removed-from-repository.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
 webhook-team-removed-from-repository.repository.owner.deleted REST doesn't serve it: no capture has shown it
+issue.pull_request only a pull request's issue has it (captured: issues-rest), and neither end of a link is one
+issue.draft only a pull request's issue has it (captured: issues-rest), and neither end of a link is one
+issue.body_html only for a media type that asks for it
+issue.body_text only for a media type that asks for it
+issue.repository only in REST's lists across repositories and its answers about links (captured: issues-rest), not in an issue's own GET, which the payload follows
+issue.parent_issue_url captured only in REST's list of sub-issues (issues-rest), and the twin's GET of an issue doesn't have it
+?webhook-sub-issues-*.organization a user's repository is in none
+?repository-webhooks.custom_properties an organisation's repositories have them, and a user's has none

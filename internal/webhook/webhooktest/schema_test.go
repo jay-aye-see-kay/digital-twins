@@ -28,6 +28,7 @@ const testCorrected = `# a comment
 thing-made.deep.more extra captured
 thing-made.*.by.id null captured
 thing-made.tags[] value:new the list is behind
+thing-made.tags[] value:novel the list is behind
 `
 
 // TestValidatorFindsWhatIsWrong: a payload that breaks its schema fails, and so
@@ -38,14 +39,14 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const good = `{"action":"made","tags":["old","new"],"count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"},"may":{"write":"w","in":{"it":"i"}}}`
+	const good = `{"action":"made","tags":["novel","new"],"count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"},"may":{"write":"w","in":{"it":"i"}}}`
 	if got := v.Payload("thing made", []byte(good)); len(got) != 0 {
 		t.Fatalf("a good payload: %q", got)
 	}
 	for _, tc := range []struct{ from, to, want string }{
 		{`"action":"made"`, `"action":"lost"`, "action: is lost, not one of"},
-		{`"old","new"`, `"newer"`, "tags[0]: is newer, not one of"},
-		{`"old","new"`, `"old","old","old"`, "tags: has 3 items, more than the schema's 2"},
+		{`"novel","new"`, `"newer"`, "tags[0]: is newer, not one of"},
+		{`"novel","new"`, `"old","old","old"`, "tags: has 3 items, more than the schema's 2"},
 		{`"count":1,`, ``, "count: is required and missing"},
 		{`"when":1,`, ``, "when: is in GitHub's schema and missing"},
 		{`"when":1`, `"when":true`, "when: is true, not of type"},
@@ -123,6 +124,7 @@ func TestOmittedListIsChecked(t *testing.T) {
 		"thing.url value: why":                           "want extra",
 		"thing-made.count[] value:new why":               "want extra",
 		"thing.more extra why\nthing.more extra why too": "twice",
+		"thing-made.tags[] value:new why\nthing-made.tags[] value:new why too": "twice",
 	} {
 		if _, err := newValidator([]byte(testSchemas), "", line); !errors.Is(err, errSchemas) || !strings.Contains(err.Error(), want) {
 			t.Errorf("corrected, %q: %v, want %q", line, err, want)
