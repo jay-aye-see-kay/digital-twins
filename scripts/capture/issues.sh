@@ -27,12 +27,14 @@ list() { # <persona> <query> [status...]
 # follow <persona> <rel>: GET the last response's Link of that rel.
 follow() {
   local url
-  url=$(jq -r --arg rel "$2" '.response.headers[] | select(.[0] == "link") | .[1] | split(", ")[] | select(endswith("rel=\"" + $rel + "\"")) | capture("<(?<u>[^>]+)>").u' "$CAPTURE_FILE")
+  url=$(jq -r --arg rel "$2" '.response.headers[] | select(.[0] == "link") | .[1] | split(", ")[] | select(endswith("rel=\"" + $rel + "\"")) | capture("^<(?<u>.+)>; rel=").u' "$CAPTURE_FILE")
   [ -n "$url" ] || {
     echo "no $2 link in $CAPTURE_FILE" >&2
     exit 1
   }
-  rest "$1" GET "${url#"$API"}"
+  # The link's path and query: its origin is the API's, which a dry run's
+  # saved exchange has redacted to "<client ip>" (the twin's is an IP address).
+  rest "$1" GET "/${url#*://*/}"
   expect 200
 }
 
