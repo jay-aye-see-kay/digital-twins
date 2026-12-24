@@ -130,9 +130,10 @@ field 6 later Organization.ruleset Organization.rulesets | organisation rulesets
 field 6 later RepositoryRuleConditions.organizationProperty RepositoryRuleConditions.repositoryId RepositoryRuleConditions.repositoryName RepositoryRuleConditions.repositoryProperty | conditions of organisation and enterprise rulesets (docs/rulesets.md#organisation-rulesets)
 field 6 out RepositoryRulesetBypassActor.enterprise* | Enterprise Cloud
 mutation 6 in createRepositoryRuleset updateRepositoryRuleset deleteRepositoryRuleset
-# The merge queue belongs to milestone 6 but isn't carded: later until it is.
-type 6 later MergeQueue MergeQueueConfiguration MergeQueueEntry MergeQueueParameters AddedToMergeQueueEvent RemovedFromMergeQueueEvent | merge queue, after rulesets (tasks/backlog/merge-queue.md)
-mutation 6 later enqueuePullRequest dequeuePullRequest | merge queue, after rulesets (tasks/backlog/merge-queue.md)
+# The merge queue (card 248, docs/merge-queue.md). REST has no operation of its own for it.
+type 6 in MergeQueue MergeQueueConfiguration MergeQueueEntry MergeQueueParameters AddedToMergeQueueEvent RemovedFromMergeQueueEvent
+field 6 later MergeQueue.nextEntryEstimatedTimeToMerge MergeQueueEntry.estimatedTimeToMerge | GitHub's own forecast, whose rule no document gives (docs/merge-queue.md#graphql)
+mutation 6 in enqueuePullRequest dequeuePullRequest
 
 # ---------------------------------------------------------------- milestone 8
 # Packages (card 199, docs/packages.md): REST only. The packages fields of

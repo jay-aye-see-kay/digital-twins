@@ -146,5 +146,5 @@ A consumer's day over both APIs and git: an App that reads what holds its pull r
 - **Organisation rulesets**: a paid plan, which the test org hasn't. More layers by the same function when wanted ([design](../../docs/rulesets.md#organisation-rulesets)).
 - **Rule suites**: the log has no refused attempts, and whether it should is a decision for Jack ([design](../../docs/rulesets.md#rule-suites)).
 - **Required reviewers, name and metadata patterns**: their own matching. No consumer has asked.
-- **The [merge queue](merge-queue.md)**: its own design.
+- **The [merge queue](merge-queue-cards.md)**: its own [design](../../docs/merge-queue.md).
 - **[The capture](capture-rulesets.md)**: when the lab's admin is back.
