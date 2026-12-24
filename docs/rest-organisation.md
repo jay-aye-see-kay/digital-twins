@@ -32,7 +32,7 @@ Every operation in the [operations table](../internal/github/optable/optable.go)
 | `GET /orgs/{org}` | The profile for everyone. A member also gets the plan, private repository counts and `members_can_*` flags, with the two owner-only settings as `null`. An owner gets their values |
 | `GET /orgs/{org}/repos` | Repositories the viewer can see, with `permissions`, an anonymous caller's too (`pull` only, captured: `org-users` 581; no other repository read gives anonymous `permissions`). `type`, `sort`, `direction` |
 | `GET /users/{user}/repos` | The account's public repositories, for every viewer |
-| `GET /repos/{o}/{r}/forks` | The repository's own forks the viewer can see, as `minimal-repository`. `sort`: `newest` (the default) or `oldest`, by `created_at`; `stargazers` and `watchers` answer 501 (the twin doesn't order repositories by their stars yet) (the capture lists one fork) |
+| `GET /repos/{o}/{r}/forks` | The repository's own forks the viewer can see, as `minimal-repository`. `sort`: `newest` (the default) or `oldest`, by `created_at`; `stargazers` and `watchers` answer 501 ([what isn't known](domain.md)) (the capture lists one fork) |
 | `GET /user/repos` | The viewer's own: `visibility`, `affiliation` or `type`, `sort`, `direction` |
 | `GET /repos/{owner}/{repo}` | The repository with the viewer's `permissions`; the same 404 whether hidden or missing |
 | `GET /orgs/{org}/members`, `.../public_members` | Members (a member sees all; anyone else the public ones), and the public ones for everyone. `role` |

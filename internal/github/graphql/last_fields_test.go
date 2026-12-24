@@ -68,7 +68,7 @@ func TestTopicFields(t *testing.T) {
 	// The dotfiles topic is frank's public repository's (the base world).
 	f.ask(world.Erin, `{ topic(name: "dotfiles") { repositories(first: 5, privacy: PUBLIC) { nodes { nameWithOwner } } } }`).
 		want(t, `{"topic":{"repositories":{"nodes":[{"nameWithOwner":"frank/dotfiles"}]}}}`)
-	for _, args := range []string{`isLocked: true`, `sponsorableOnly: true`, `affiliations: [OWNER]`, `ownerAffiliations: [OWNER]`, `orderBy: {field: STARGAZERS, direction: DESC}`} {
+	for _, args := range []string{`isLocked: true`, `sponsorableOnly: true`, `affiliations: [OWNER]`, `ownerAffiliations: [OWNER]`} {
 		r := f.ask(world.Alice, `{ topic(name: "shared") { repositories(first: 5, `+args+`) { totalCount } } }`)
 		if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented {
 			t.Errorf("%s: %s", args, r.Raw)

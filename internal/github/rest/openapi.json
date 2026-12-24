@@ -29828,6 +29828,12 @@
           "closed_by": {
             "$ref": "#/components/schemas/nullable-simple-user"
           },
+          "body_html": {
+            "type": "string"
+          },
+          "body_text": {
+            "type": "string"
+          },
           "timeline_url": {
             "type": "string"
           },
@@ -33507,6 +33513,14 @@
             "example": "Please pull these awesome changes",
             "nullable": true
           },
+          "body_html": {
+            "type": "string",
+            "description": "The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description)."
+          },
+          "body_text": {
+            "type": "string",
+            "description": "The body rendered as text, for the text and full media types (overlay: not in GitHub's description)."
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -34417,6 +34431,14 @@
             "type": "string",
             "example": "Please pull these awesome changes",
             "nullable": true
+          },
+          "body_html": {
+            "type": "string",
+            "description": "The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description)."
+          },
+          "body_text": {
+            "type": "string",
+            "description": "The body rendered as text, for the text and full media types (overlay: not in GitHub's description)."
           },
           "labels": {
             "type": "array",

@@ -124,7 +124,7 @@ In [`mutation_team.go`](../internal/github/graphql/mutation_team.go); believed, 
 - `updateTeamReviewAssignment` stores the settings (the schema's defaults fill what isn't sent) and answers the team. An owner or the team's maintainer; an excluded user who isn't in the team or a child team is `UNPROCESSABLE`. The settings the team has already append nothing. Scopes: `admin:org` or `repo`, as REST's team edit.
 - Both are `NOT_IMPLEMENTED` for an App's installation token.
 
-Not served: `avatarUrl` beyond `size`, `Ref` beyond `name`, `orderBy` on `organizations`, the `STARGAZERS` order, `isLocked`.
+Not served: `avatarUrl` beyond `size`, `Ref` beyond `name`, `orderBy` on `organizations`, `isLocked`.
 
 ## The viewer
 
@@ -157,7 +157,7 @@ An installation token is gated per field before it resolves (`installationGate` 
 - **Orders**: `CREATED_AT`, `UPDATED_AT`, `PUSHED_AT` and `NAME`, each ending in the ID tie-break in the same direction, so same-second repositories keep creation order (believed).
 - **Errors in the response** are in document order (`compareErrors`), though gqlgen resolves fields concurrently ([graphql-codegen.md](graphql-codegen.md#running-one-field-at-a-time)).
 
-`Repository.forks` lists the repository's own forks the viewer can see, oldest first, with the same filters and `orderBy`; `affiliations`, and `ownerAffiliations` other than the default `[OWNER, COLLABORATOR]`, are not implemented (unobserved on a fork list). `forkCount` counts every fork, as REST's `forks_count` (captured: `forks`).
+`Repository.forks` lists the repository's own forks the viewer can see, oldest first, with the same filters and `orderBy`; `affiliations`, and `ownerAffiliations` other than the default `[OWNER, COLLABORATOR]`, are not implemented: the schema describes them, but GitHub ignores them on an organisation's list (observed), so the schema's text doesn't settle what they do on a fork list. `forkCount` counts every fork, as REST's `forks_count` (captured: `forks`).
 
 `Organization.repositories` and `User.repositories` take `privacy` or `visibility` (not both: `ARGUMENT_ERROR`; `INTERNAL` matches nothing, there are no internal repositories), `isFork`, `isArchived`, `hasIssuesEnabled` and `orderBy`.
 

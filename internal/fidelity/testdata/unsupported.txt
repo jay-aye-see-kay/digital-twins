@@ -1,5 +1,5 @@
 issues-graphql: 134
 issues-rest: 309 638
 issues: 27
-media-types: 5 24 36 38 47 48 49 50 51 58
+media-types: 5 24 36 38 58
 search: 68

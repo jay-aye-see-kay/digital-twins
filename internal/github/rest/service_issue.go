@@ -399,6 +399,9 @@ func (s *service) issueObj(ctx context.Context, x *exchange, v auth.Viewer, is p
 		set("events_url", api+"/events").set("html_url", web).set("number", is.Number).
 		set("state", restState(is.State)).set("state_reason", stateReason(is)).set("title", is.Title).
 		set("body", optString(is.Body)).set("user", x.simpleUser(is.Author.Actor)).set("labels", labels)
+	if err := x.renderedBody(o, is.Body); err != nil {
+		return nil, err
+	}
 	if x.version == Version20221128 {
 		var first any
 		if len(users) > 0 {
@@ -455,6 +458,9 @@ func (s *service) pinnedComment(ctx context.Context, x *exchange, v auth.Viewer,
 	}
 	if !ok {
 		return nil, nil //nolint:nilnil // null: nothing is pinned
+	}
+	if _, text, html := x.bodyReps(); text || html {
+		return nil, x.notImplemented("body_text and body_html of an issue with a pinned comment (whether its pinned_comment has them too isn't known)")
 	}
 	return s.issueComment(ctx, x, v, c)
 }
