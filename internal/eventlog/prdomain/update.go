@@ -415,7 +415,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	if err := d.queueHolds(a, branch); err != nil {
 		return err
 	}
-	layers := d.layers(a.rs, branch)
+	layers := syncedLayers(ev, d.layers(a.rs, branch))
 	if len(layers) == 0 {
 		return nil
 	}

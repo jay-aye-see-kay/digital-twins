@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -461,15 +462,11 @@ func (s *service) OrgsGetMembershipForAuthenticatedUser(ctx context.Context, par
 // (believed: the description names the fields, and no capture saw one fail);
 // team_count counts its teams; invitation_source is "member" (no SCIM).
 // created_at and failed_at have milliseconds and a local offset
-// (localTimestamp).
-func (x *exchange) invitation(o orgproj.Org, in orgproj.Invitation) (*obj, error) {
+// (localTimestamp), in zone.
+func (x *exchange) invitation(o orgproj.Org, in orgproj.Invitation, zone *time.Location) *obj {
 	role := "direct_member"
 	if in.Role == orgdomain.RoleAdmin {
 		role = wordAdmin
-	}
-	created, err := localTimestamp(in.CreatedAt)
-	if err != nil {
-		return nil, err
 	}
 	var login, email, failedAt, failedReason any
 	if in.Invitee.ID != 0 {
@@ -478,33 +475,30 @@ func (x *exchange) invitation(o orgproj.Org, in orgproj.Invitation) (*obj, error
 		email = in.Email
 	}
 	if !in.FailedAt.IsZero() {
-		if failedAt, err = localTimestamp(in.FailedAt); err != nil {
-			return nil, err
-		}
-		failedReason = msgInvitationExpired
+		failedAt, failedReason = localTimestamp(in.FailedAt, zone), msgInvitationExpired
 	}
 	return newObj().
 		set("id", in.ID).set("login", login).set("email", email).set("role", role).
-		set("created_at", created).set("failed_at", failedAt).set("failed_reason", failedReason).
+		set("created_at", localTimestamp(in.CreatedAt, zone)).set("failed_at", failedAt).set("failed_reason", failedReason).
 		set("inviter", x.simpleUser(in.Inviter.Actor)).set("team_count", in.Teams).
 		set("node_id", ids.InvitationNode(o.ID, in.ID)).
 		set("invitation_teams_url", fmt.Sprintf("%s/organizations/%d/invitations/%d/teams", x.api, o.ID, in.ID)).
-		set("invitation_source", "member"), nil
+		set("invitation_source", "member")
 }
 
 // msgInvitationExpired is a failed invitation's failed_reason (believed:
 // GitHub's wording isn't captured).
 const msgInvitationExpired = "Invitation expired"
 
-// invitations builds a list of organization-invitation.
-func (x *exchange) invitations(o orgproj.Org, items []orgproj.Invitation) ([]oas.OrganizationInvitation, error) {
+// invitations builds a list of organization-invitation for the viewer.
+func (s *service) invitations(ctx context.Context, x *exchange, o orgproj.Org, items []orgproj.Invitation) ([]oas.OrganizationInvitation, error) {
+	zone, err := s.zoneOf(ctx, x.viewer)
+	if err != nil {
+		return nil, err
+	}
 	objs := make([]*obj, 0, len(items))
 	for _, in := range items {
-		obj, err := x.invitation(o, in)
-		if err != nil {
-			return nil, err
-		}
-		objs = append(objs, obj)
+		objs = append(objs, x.invitation(o, in, zone))
 	}
 	return decodeAll[oas.OrganizationInvitation](objs)
 }
@@ -547,7 +541,7 @@ func (s *service) OrgsListPendingInvitations(ctx context.Context, params oas.Org
 	if none {
 		page.Items, page.Total = nil, 0
 	}
-	items, err := x.invitations(o, page.Items)
+	items, err := s.invitations(ctx, x, o, page.Items)
 	if err != nil {
 		return nil, err
 	}

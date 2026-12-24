@@ -348,6 +348,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		rulesetPayloads(),
 		refPayloads(),
 		branchPayloads(),
+		syncPayloads(),
 		revertPayloads(),
 		contentsPayloads(),
 		gitObjectPayloads(),

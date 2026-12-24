@@ -687,7 +687,7 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 // localTimes are date-time properties GitHub renders with milliseconds and
 // a local offset ("2026-11-28T14:57:57.000+11:00"; captured: org-users 023
 // for an installation, org-writes profile-1 018 for a signing key), which
-// ogen's time.Time would re-render: plain strings here, so the twin sends
+// ogen's time.Time would re-render (the offset is the reader's: zoneOf): plain strings here, so the twin sends
 // what it means to (localTimestamp).
 var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
 	"installation":    {"created_at", "updated_at", "suspended_at"}, // the last believed to be as the others

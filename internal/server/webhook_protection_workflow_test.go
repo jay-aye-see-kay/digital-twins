@@ -184,7 +184,7 @@ func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]
 	updated := rule["updated_at"]
 	if d.Action == "deleted" {
 		updated = was["updated_at"]
-	} else if at, err := time.Parse("2006-01-02T15:04:05.000-07:00", fmt.Sprint(updated)); err != nil || at.UTC().Format(time.RFC3339) != d.Due {
+	} else if at, err := time.Parse("2006-01-02T15:04:05.000Z07:00", fmt.Sprint(updated)); err != nil || at.UTC().Format(time.RFC3339) != d.Due {
 		t.Errorf("%s: updated_at %v, and the event was at %s (%v)", step, updated, d.Due, err)
 	}
 	if d.Action == "created" && rule["created_at"] != updated || rule["created_at"] != was["created_at"] || rule["updated_at"] != updated {

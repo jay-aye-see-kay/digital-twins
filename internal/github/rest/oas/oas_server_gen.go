@@ -4312,6 +4312,12 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/merges
 	ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (ReposMergeRes, error)
+	// ReposMergeUpstream implements repos/merge-upstream operation.
+	//
+	// Sync a branch of a forked repository to keep it up-to-date with the upstream repository.
+	//
+	// POST /repos/{owner}/{repo}/merge-upstream
+	ReposMergeUpstream(ctx context.Context, req *ReposMergeUpstreamReq, params ReposMergeUpstreamParams) (ReposMergeUpstreamRes, error)
 	// ReposPingWebhook implements repos/ping-webhook operation.
 	//
 	// This will trigger a [ping event] to be sent to the hook.

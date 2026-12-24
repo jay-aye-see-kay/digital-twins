@@ -64,6 +64,14 @@ func GitHubOrganization() Actor {
 	return Actor{ID: githubOrgID, Kind: KindOrganization, Login: githubOrgLogin, Legacy: true}
 }
 
+// WebFlow is GitHub's account for the commits it makes (orgdomain.WebFlow),
+// which no world tells and only a commit shows, with a legacy node ID (all
+// captured). Nothing else of its profile is known, its dates included, so an
+// API that shows more of an account refuses it by name.
+func WebFlow() Account {
+	return Account{ID: orgdomain.WebFlowID, Kind: KindUser, Login: orgdomain.WebFlow, Legacy: true}
+}
+
 // NodeID is the App's node ID: the legacy format for an App made before
 // LegacyNodesBefore, as for accounts (believed for Apps: GitHub Actions',
 // of 2018, is "MDM6QXBwMTUzNjg=", "03:App15368"), else ids.Node.

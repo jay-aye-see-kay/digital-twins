@@ -89,26 +89,18 @@ func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
 // installationObj is the installation body (captured: org-users 023). Its
 // times are local to a user, as an invitation's (localTimestamp), and UTC
 // with milliseconds to the App's JWT (captured: org-apps 003 and 004), which
-// fits the zone being the viewer's: an App has no profile to set one.
-func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, error) {
-	stamp := localTimestamp
-	if x.cred.App != "" {
-		stamp = utcMsTimestamp
-	}
-	created, err := stamp(in.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	updated, err := stamp(in.UpdatedAt)
-	if err != nil {
-		return nil, err
+// fits the zone being the viewer's (zoneOf): an App has none.
+func (s *service) installationObj(ctx context.Context, x *exchange, in orgproj.Installation) (*obj, error) {
+	zone := time.UTC
+	if x.cred.App == "" {
+		var err error
+		if zone, err = s.zoneOf(ctx, x.viewer); err != nil {
+			return nil, err
+		}
 	}
 	var suspendedBy, suspendedAt any
 	if sus := in.Suspension; sus != nil {
-		suspendedBy = x.simpleUser(sus.By)
-		if suspendedAt, err = stamp(sus.At); err != nil {
-			return nil, err
-		}
+		suspendedBy, suspendedAt = x.simpleUser(sus.By), localTimestamp(sus.At, zone)
 	}
 	perms := newObj()
 	for _, name := range sortedKeys(in.Permissions) {
@@ -124,7 +116,7 @@ func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, e
 		set("target_id", in.Account.ID).set("target_type", in.Account.Kind).
 		set("permissions", perms).
 		set("events", in.Events).
-		set("created_at", created).set("updated_at", updated).
+		set("created_at", localTimestamp(in.CreatedAt, zone)).set("updated_at", localTimestamp(in.UpdatedAt, zone)).
 		set("single_file_name", nil). // documented constants: no single-file installation,
 		set("has_multiple_single_files", false).
 		set("single_file_paths", []string{}).
@@ -132,8 +124,8 @@ func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, e
 		set("suspended_at", suspendedAt), nil
 }
 
-func (s *service) installation(x *exchange, in orgproj.Installation) (*oas.Installation, error) {
-	o, err := s.installationObj(x, in)
+func (s *service) installation(ctx context.Context, x *exchange, in orgproj.Installation) (*oas.Installation, error) {
+	o, err := s.installationObj(ctx, x, in)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +215,7 @@ func (s *service) AppsListInstallations(ctx context.Context, params oas.AppsList
 	page := window(ins, p)
 	out := make([]oas.Installation, len(page))
 	for i, in := range page {
-		got, err := s.installation(x, in)
+		got, err := s.installation(ctx, x, in)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +252,7 @@ func (s *service) AppsGetInstallation(ctx context.Context, params oas.AppsGetIns
 	if err != nil {
 		return nil, fmt.Errorf("installation: %w", err)
 	}
-	return s.installation(x, in)
+	return s.installation(ctx, x, in)
 }
 
 // AppsSuspendInstallation is PUT /app/installations/{id}/suspended: the App
@@ -327,7 +319,7 @@ func (s *service) installationOn(ctx context.Context, x *exchange, find func(slu
 	if err != nil {
 		return nil, fmt.Errorf("installation: %w", err)
 	}
-	return s.installation(x, in)
+	return s.installation(ctx, x, in)
 }
 
 // AppsGetOrgInstallation is GET /orgs/{org}/installation.
@@ -381,7 +373,7 @@ func (s *service) OrgsListAppInstallations(ctx context.Context, params oas.OrgsL
 	page := window(ins, p)
 	objs := make([]*obj, len(page))
 	for i, in := range page {
-		if objs[i], err = s.installationObj(x, in); err != nil {
+		if objs[i], err = s.installationObj(ctx, x, in); err != nil {
 			return nil, err
 		}
 	}

@@ -120,6 +120,15 @@ func applyRepoSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 		ev.Seq, key(p.Repo), key(ev.Actor), string(p.State), ts(ev))
 }
 
+// eraseStars takes a repository's stars and watchers as it goes private, as
+// the domain does; its ignored subscriptions stay.
+func eraseStars(ctx context.Context, tx *sql.Tx, repo string) error {
+	if err := exec(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf, key(repo)); err != nil {
+		return err
+	}
+	return exec(ctx, tx, `DELETE FROM subscriptions WHERE state = 'subscribed' AND repo_id = `+repoIDOf, key(repo))
+}
+
 // runStarIndex gives every repository whose star count no longer matches the
 // search index's last count a new one, which the index has search_delay
 // seconds after this event (captured: search 082 to 088, a search in the

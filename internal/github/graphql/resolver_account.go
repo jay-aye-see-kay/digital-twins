@@ -81,7 +81,7 @@ func nullIfMissing[T model.UniformResourceLocatable](v T, err error) (model.Unif
 }
 
 func (q queryResolver) ownerResource(ctx context.Context, login string) (model.UniformResourceLocatable, error) {
-	a, err := q.r.reader.Owner(ctx, login)
+	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
 	if errors.Is(err, orgproj.ErrNotFound) {
 		return nil, nil //nolint:nilnil // no such account: null
 	}

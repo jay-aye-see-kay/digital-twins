@@ -149,3 +149,28 @@ func TestBranchRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	}
 	w.agrees("heads/w-renamed")
 }
+
+// TestForkSyncReadsBackAcrossAPIs (card 274): a fork's branch synced over REST,
+// which GraphQL has no mutation for, reads back the same through both APIs, and
+// is its upstream's.
+func TestForkSyncReadsBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newRefWriter(t)
+	const fork = "bob/dotfiles"
+	w.en.appendEvents(`{"actor":"bob","type":"repo_forked","payload":{"source":"frank/dotfiles","owner":"bob","name":"dotfiles"}}
+{"actor":"frank","type":"commits_pushed","payload":{"repo":"frank/dotfiles","branch":"main","commits":[{"message":"Ahead","files":[{"path":"ahead","content":"ahead\n"}]}]}}`)
+	tip := func(repo string) string {
+		return str(obj(obj(w.cl.get(w.owen, "/repos/"+repo+"/git/ref/heads/main").body)["object"])["sha"])
+	}
+	upstream := tip("frank/dotfiles")
+	if behind := tip(fork); behind == upstream || behind == "" {
+		t.Fatalf("the fork is at %q, its upstream at %q", behind, upstream)
+	}
+	if r := w.cl.send(http.MethodPost, "/repos/"+fork+"/merge-upstream", viewerNamed("bob").Token, "", `{"branch":"main"}`); r.status != http.StatusOK {
+		t.Fatalf("merge-upstream: %d %s", r.status, r.raw)
+	}
+	if got := tip(fork); got != upstream {
+		t.Errorf("synced, the fork is at %s, want its upstream's %s", got, upstream)
+	}
+	entityAgrees(w.t, w.en, w.ref, fork+"@heads/main", w.viewers...)
+}

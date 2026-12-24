@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -58,11 +59,11 @@ func organizationPayload(ctx context.Context, s *service, x *exchange, p webhook
 	if err != nil {
 		return nil, fmt.Errorf("payload invitation: %w", err)
 	}
-	invitation, err := x.invitation(org, in)
+	zone, err := s.zoneOf(ctx, auth.Viewer(p.Sender))
 	if err != nil {
 		return nil, err
 	}
-	o := newObj().set("invitation", invitation)
+	o := newObj().set("invitation", x.invitation(org, in, zone))
 	if in.Invitee.ID != 0 { // an address is nobody's yet
 		o.set("user", x.simpleUser(in.Invitee.Actor))
 	}

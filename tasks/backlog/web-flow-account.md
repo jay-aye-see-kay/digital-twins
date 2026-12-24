@@ -1,5 +1,9 @@
 # GitHub's web-flow account
 
-Card 109 found that GitHub's REST commits name the `web-flow` account (`"login": "web-flow"`, user ID 19864447, `type: User`) as the committer of the commits GitHub makes itself: a repository's initial commit, a web merge, a squash or rebase from the button. Their committer is `GitHub <noreply@github.com>`, which the twin now writes (`gitmodel.RootCommit`), but no account owns that address, so the twin's `committer` is null where GitHub's is the account. Declared as `causeWebFlowAccount` in `internal/fidelity/declarations_109_commits.go`, on every commit read.
+Card 274 models `web-flow` as the committer of what GitHub commits itself, over both APIs ([history](../../docs/domain-git.md#history)). Left:
 
-Model `web-flow` as an account the world always has (as `ghost` is for deleted users), owning `noreply@github.com`, with GitHub's database ID, node ID and avatar, and check what GraphQL's `GitActor.user` answers for it (no capture yet: card 051's `git-graphql`). Then drop the declaration and see which steps still diverge. The signature GitHub makes with its web-flow key is a separate cause (`causeWebFlow`, card 111).
+- **Its profile**: its name, dates, counts and what it owns or follows are refused by name, as no capture has them. `GET /users/web-flow` and GraphQL's `user(login: "web-flow")` settle them.
+- **GraphQL's `GitActor.user`** for `noreply@github.com` is believed from the schema: a `git-graphql` recording.
+- **The declaration** `causeWebFlowAccount` in `internal/fidelity/declarations_109_commits.go` no longer describes what it covers. With the account modelled it matches only two values, `git-rest` 630's `body[2].committer` and 636's `body[0].committer`, where GitHub names `helli33` for committer@example.com: `causeOutsideAccount`'s case, which the web-flow declaration had been hiding. Remove it and give steps 630 and 636 to `causeOutsideAccount`. Card 274 left it, as a card doesn't change declarations.
+
+The signature GitHub makes with its web-flow key is a separate cause (`causeWebFlow`, card 111).

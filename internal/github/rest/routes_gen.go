@@ -948,7 +948,7 @@ var operations = []operation{
 	{method: "DELETE", path: "/repos/{owner}/{repo}/labels/{name}", id: "issues/delete-label", docs: "https://docs.github.com/rest/issues/labels#delete-a-label", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/languages", id: "repos/list-languages", docs: "https://docs.github.com/rest/repos/repos#list-repository-languages", generated: false},
 	{method: "GET", path: "/repos/{owner}/{repo}/license", id: "licenses/get-for-repo", docs: "https://docs.github.com/rest/licenses/licenses#get-the-license-for-a-repository", generated: false},
-	{method: "POST", path: "/repos/{owner}/{repo}/merge-upstream", id: "repos/merge-upstream", docs: "https://docs.github.com/rest/branches/branches#sync-a-fork-branch-with-the-upstream-repository", generated: false},
+	{method: "POST", path: "/repos/{owner}/{repo}/merge-upstream", id: "repos/merge-upstream", docs: "https://docs.github.com/rest/branches/branches#sync-a-fork-branch-with-the-upstream-repository", generated: true},
 	{method: "POST", path: "/repos/{owner}/{repo}/merges", id: "repos/merge", docs: "https://docs.github.com/rest/branches/branches#merge-a-branch", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/milestones", id: "issues/list-milestones", docs: "https://docs.github.com/rest/issues/milestones#list-milestones", generated: true},
 	{method: "POST", path: "/repos/{owner}/{repo}/milestones", id: "issues/create-milestone", docs: "https://docs.github.com/rest/issues/milestones#create-a-milestone", generated: true},

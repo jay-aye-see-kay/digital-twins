@@ -110,7 +110,7 @@ func (s *service) OrgsListFailedInvitations(ctx context.Context, params oas.Orgs
 	case err != nil:
 		return nil, fmt.Errorf("failed invitations: %w", err)
 	}
-	items, err := x.invitations(o, page.Items)
+	items, err := s.invitations(ctx, x, o, page.Items)
 	if err != nil {
 		return nil, err
 	}

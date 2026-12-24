@@ -97,6 +97,37 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return recordPush(ctx, tx, repoID, ev)
 }
 
+// applyForkSynced fetches the upstream's branch into the fork and moves the
+// fork's to it, which the domain's check found to be a fast-forward (PlanSync).
+func applyForkSynced(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ForkSynced) error {
+	repoID, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	parentID, err := one[int64](ctx, tx, `SELECT parent_id FROM repos WHERE id = ?`, repoID)
+	if err != nil {
+		return err
+	}
+	upstream, err := loadStore(ctx, tx, parentID)
+	if err != nil {
+		return err
+	}
+	tip, ok := upstream.Tip(p.Branch)
+	if !ok {
+		return fmt.Errorf("%w: upstream branch %q of repository %d has no tip", projection.ErrApply, p.Branch, parentID)
+	}
+	if err := fetchHead(ctx, tx, repoID, parentID, p.Branch); err != nil {
+		return err
+	}
+	if err := moveBranch(ctx, tx, ev, repoID, p.Branch, tip.SHA); err != nil {
+		return err
+	}
+	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {
+		return err
+	}
+	return recordPush(ctx, tx, repoID, ev)
+}
+
 // applyCommitReverted makes the revert commit and puts the new branch at it,
 // as the domain's apply does with the same PlanRevert (card 124). The
 // branch is new, so no pull request's head or base moves.
@@ -136,6 +167,7 @@ func branchFeature() feature {
 			prdomain.TypeBranchRenamed:   handle(applyBranchRenamed),
 			prdomain.TypeCommitReverted:  handle(applyCommitReverted),
 			prdomain.TypeBranchesMerged:  handle(applyBranchesMerged),
+			prdomain.TypeForkSynced:      handle(applyForkSynced),
 			prdomain.TypeFileCommitted:   handle(applyFileWrite[prdomain.FileCommitted]),
 			prdomain.TypeFileDeleted:     handle(applyFileWrite[prdomain.FileDeleted]),
 			prdomain.TypeBranchCommitted: handle(applyFileWrite[prdomain.BranchCommitted]),
@@ -161,6 +193,11 @@ func branchBumpRules() map[eventlog.Type]rule {
 			rows: rowsOf(func(p prdomain.BranchesMerged) []bump {
 				return []bump{pushedPullsBump(p.Repo, p.Base)}
 			}),
+		},
+		prdomain.TypeForkSynced: {
+			Bumps: pushedHeadBumps, Status: projection.Believed,
+			Source: "domain-git.md syncing a fork: a sync moves its branch as a push does",
+			rows:   rowsOf(func(p prdomain.ForkSynced) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 		},
 		// A contents write is the push of its one commit (card 111).
 		prdomain.TypeFileCommitted: {

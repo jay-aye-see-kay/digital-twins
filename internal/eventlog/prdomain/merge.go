@@ -52,7 +52,7 @@ var (
 // its web-flow key, which the twin can't reproduce). A rebase's commits are
 // committed by the merger instead (observed).
 func GitHubIdentity() gitmodel.Identity {
-	return gitmodel.Identity{Name: "GitHub", Email: "noreply@github.com"}
+	return gitmodel.Identity{Name: "GitHub", Email: orgdomain.WebFlowEmail}
 }
 
 // PRMerged is someone with write (an App with contents:write) merging a pull

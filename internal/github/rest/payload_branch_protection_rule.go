@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
@@ -63,19 +65,16 @@ func branchProtectionRulePayload(ctx context.Context, s *service, x *exchange, p
 	case unnamedPushers(rule) || about.Was != nil && unnamedPushers(*about.Was):
 		return nil, x.notImplemented(rulePushers)
 	}
-	is, err := webhookRule(rule)
+	zone, err := s.zoneOf(ctx, auth.Viewer(p.Sender))
 	if err != nil {
 		return nil, err
 	}
+	is := webhookRule(rule, zone)
 	o := newObj().set("rule", is)
 	if about.Was == nil {
 		return o, nil
 	}
-	was, err := webhookRule(*about.Was)
-	if err != nil {
-		return nil, err
-	}
-	changes, seen := ruleChanges(was, is)
+	changes, seen := ruleChanges(webhookRule(*about.Was, zone), is)
 	if !seen {
 		return nil, x.notImplemented(ruleUnseenEdit)
 	}
@@ -90,7 +89,7 @@ func unnamedPushers(r prproj.BranchRule) bool {
 
 // webhookRule is a rule in the webhook's shape. Required deployments are off, as no
 // rule of the twin's can have them, and no setting of either API turns on ignore_approvals_from_contributors.
-func webhookRule(r prproj.BranchRule) (*obj, error) {
+func webhookRule(r prproj.BranchRule, zone *time.Location) *obj {
 	level := func(on bool) string {
 		switch {
 		case !on:
@@ -107,14 +106,6 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 		}
 		return levelOff
 	}
-	created, err := localTimestamp(r.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	updated, err := localTimestamp(r.UpdatedAt)
-	if err != nil {
-		return nil, err
-	}
 	pushers := []string{}
 	if r.Pushers != nil {
 		pushers = append(pushers, r.Pushers.Users...)
@@ -125,7 +116,7 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 	}
 	return newObj().
 		set("id", r.ID).set("repository_id", r.RepoID).set("name", r.Pattern).
-		set("created_at", created).set(ruleUpdated, updated).
+		set("created_at", localTimestamp(r.CreatedAt, zone)).set(ruleUpdated, localTimestamp(r.UpdatedAt, zone)).
 		set("pull_request_reviews_enforcement_level", level(r.Reviews)).
 		set(fieldApprovals, approvals).
 		set("dismiss_stale_reviews_on_push", r.DismissStale).
@@ -148,7 +139,7 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 		set("required_conversation_resolution_level", level(r.Conversations)).
 		set("authorized_actors_only", r.RestrictPushes).
 		set("authorized_actor_names", pushers).
-		set("require_last_push_approval", r.LastPush), nil
+		set("require_last_push_approval", r.LastPush)
 }
 
 // ruleChanges is an edit's changes, in the rule's order: the old value of each

@@ -54,6 +54,8 @@ repos/get-branch     | "" | =    | contents=read
 repos/rename-branch  | "" | repo | contents=write | unmodelled | branch_renamed
 repos/merge          | "" | =    | contents=write | unmodelled | branches_merged
 Mutation.mergeBranch | branches_merged
+# merge-upstream (card 274): GraphQL has none. Scopes believed, as merge's.
+repos/merge-upstream | "" | =    | contents=write | unmodelled | fork_synced
 
 # Contents (card 111): files, directories, the readme, archives and writes
 # Scopes (captured: git-rest, new-repos and the pull request captures' writes):

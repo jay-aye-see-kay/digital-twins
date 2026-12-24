@@ -313,6 +313,7 @@ const (
 	ReposListWebhookDeliveriesOperation                                      OperationName = "ReposListWebhookDeliveries"
 	ReposListWebhooksOperation                                               OperationName = "ReposListWebhooks"
 	ReposMergeOperation                                                      OperationName = "ReposMerge"
+	ReposMergeUpstreamOperation                                              OperationName = "ReposMergeUpstream"
 	ReposPingWebhookOperation                                                OperationName = "ReposPingWebhook"
 	ReposRedeliverWebhookDeliveryOperation                                   OperationName = "ReposRedeliverWebhookDelivery"
 	ReposRemoveAppAccessRestrictionsOperation                                OperationName = "ReposRemoveAppAccessRestrictions"

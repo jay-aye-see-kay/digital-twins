@@ -159,6 +159,11 @@ func applyRepoSettingsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 }
 
 func applyRepoVisibilityChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoVisibilityChanged) error {
+	if p.Visibility == orgdomain.Private {
+		if err := eraseStars(ctx, tx, p.Repo); err != nil {
+			return err
+		}
+	}
 	return execOne(ctx, tx, `UPDATE repos SET visibility = ? WHERE full_name_key = ?`, string(p.Visibility), key(p.Repo))
 }
 

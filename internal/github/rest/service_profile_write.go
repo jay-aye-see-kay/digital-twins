@@ -275,11 +275,7 @@ func (s *service) UsersCreateSSHSigningKeyForAuthenticatedUser(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	out, err := signingKey(k)
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return new(signingKey(k, a.Zone())), nil
 }
 
 // UsersDeleteSSHSigningKeyForAuthenticatedUser is DELETE

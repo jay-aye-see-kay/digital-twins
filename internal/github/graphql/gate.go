@@ -4,11 +4,13 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -97,7 +99,7 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		if err := installationGate(ctx, fc.Object+"."+fc.Field.Name); err != nil {
 			return nil, err
 		}
-		if err := botAsUser(fc); err != nil {
+		if err := userUnknown(fc); err != nil {
 			return nil, err
 		}
 		v, err := next(ctx)
@@ -107,6 +109,14 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		return reachable(ctx, v)
 	}
 	return nil, notImplemented(ctx)
+}
+
+// userUnknown refuses a field of a User the twin only knows part of.
+func userUnknown(fc *gqlgen.FieldContext) error {
+	if err := botAsUser(fc); err != nil {
+		return err
+	}
+	return webFlowUnknown(fc)
 }
 
 // botAsUser refuses a field of a bot shown as the User who resolved a thread
@@ -129,6 +139,36 @@ func botAsUser(fc *gqlgen.FieldContext) error {
 		return nil
 	}
 	return notImplementedArg("User." + fc.Field.Name + " of an App's bot")
+}
+
+// webFlowUnknown refuses a field of GitHub's web-flow account (orgproj.WebFlow)
+// that no capture shows: its profile, its dates and what it owns.
+func webFlowUnknown(fc *gqlgen.FieldContext) error {
+	if fc.Object != "User" || fc.Parent == nil {
+		return nil
+	}
+	if u := userOf(fc.Parent.Result); u == nil || !orgdomain.IsWebFlow(u.Login) {
+		return nil
+	}
+	switch fc.Field.Name {
+	case "id", "databaseId", "login", "url", "resourcePath", "avatarUrl":
+		return nil
+	}
+	return notImplementedArg("User." + fc.Field.Name + " of GitHub's web-flow account")
+}
+
+// userOf is the user a field resolved to, nil if it is none: gqlgen holds a
+// list's item as a pointer to it, which may be of an interface.
+func userOf(result any) *model.User {
+	for v := reflect.ValueOf(result); v.IsValid(); v = v.Elem() {
+		if u, ok := reflect.TypeAssert[*model.User](v); ok {
+			return u
+		}
+		if v.Kind() != reflect.Pointer && v.Kind() != reflect.Interface {
+			return nil
+		}
+	}
+	return nil
 }
 
 // ofThread says a field is of a review thread's own User, its resolvedBy.

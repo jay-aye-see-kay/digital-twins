@@ -437,6 +437,11 @@ func refCases() []bumpCase {
 				return `{"actor":"alice","type":"commit_reverted","payload":{"repo":"acme/api","commit":"` + b.refSHA("heads/bump-revert") + `","onto":"bump-revert","branch":"bump-reverted"}}`
 			}, want: nothing},
 
+		// Card 274: a fork's sync bumps nothing of its upstream's.
+		{name: "a fork synced", typ: "fork_synced", want: nothing, event: fixed(`{"actor":"alice","type":"fork_synced","payload":{"repo":"alice/dotfiles","branch":"main"}}`),
+			setup: `{"actor":"alice","type":"repo_forked","payload":{"source":"frank/dotfiles","owner":"alice","name":"dotfiles"}}
+{"actor":"frank","type":"commits_pushed","payload":{"repo":"frank/dotfiles","branch":"main","commits":[{"message":"Ahead of the fork","files":[{"path":"ahead.txt","content":"ahead\n"}]}]}}`},
+
 		// Contents (card 111): a file written, a file deleted and
 		// createCommitOnBranch on a pull request's head are each a push to it
 		// (a write captured in pr-bumps; the other two believed:

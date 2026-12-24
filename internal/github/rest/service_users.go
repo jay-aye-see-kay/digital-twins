@@ -72,12 +72,31 @@ func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgproj.Acco
 	return u, nil
 }
 
+// webFlowRead is what the twin doesn't know of the account the committer of
+// GitHub's own commits links to (orgproj.WebFlow).
+const webFlowRead = "reading GitHub's web-flow account, of which only a commit's committer is known"
+
+// webFlowGate refuses a path that reads the account, or something of it.
+func webFlowGate(w http.ResponseWriter, x *exchange, path string) bool {
+	rest, ok := strings.CutPrefix(path, "/users/")
+	login, _, _ := strings.Cut(rest, "/")
+	if !ok || !orgdomain.IsWebFlow(login) {
+		return false
+	}
+	_ = x.notImplemented(webFlowRead)
+	x.problem.write(w, x)
+	return true
+}
+
 // UsersGetByID is GET /user/{account_id}: the account with the ID, a user or
 // an organisation, as GET /users/{username} shows it, to anyone (captured
 // 2026-12-03, org-users 136 and 137: alpha and mojombo, as every persona and
 // anonymously). The 404 is believed to be GET /users/{username}'s.
 func (s *service) UsersGetByID(ctx context.Context, params oas.UsersGetByIDParams) (oas.UsersGetByIDRes, error) {
 	x := exchangeFrom(ctx)
+	if int64(params.AccountID) == orgdomain.WebFlowID {
+		return nil, x.notImplemented(webFlowRead)
+	}
 	a, err := s.reader.AccountByID(ctx, int64(params.AccountID), orgproj.KindUser, orgproj.KindOrganization)
 	if errors.Is(err, orgproj.ErrNotFound) {
 		return nil, x.failDocs(http.StatusNotFound, "Not Found", genericDocs)

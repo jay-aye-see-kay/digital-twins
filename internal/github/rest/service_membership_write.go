@@ -297,12 +297,12 @@ func (s *service) orgInvitationBody(ctx context.Context, x *exchange, o orgproj.
 	if err != nil {
 		return nil, fmt.Errorf("invitation: %w", err)
 	}
-	obj, err := x.invitation(o, in)
+	zone, err := s.zoneOf(ctx, x.viewer)
 	if err != nil {
 		return nil, err
 	}
 	var out oas.OrganizationInvitation
-	if err := decodeInto(obj, &out); err != nil {
+	if err := decodeInto(x.invitation(o, in, zone), &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

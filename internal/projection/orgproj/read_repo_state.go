@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // RepoState is what a repository webhook's changes are of (internal/webhook,
@@ -43,6 +45,20 @@ func (r *Reader) RepoState(ctx context.Context, fullName string) (RepoState, err
 		return RepoState{}, fmt.Errorf("%w: repository %q", ErrNotFound, fullName)
 	}
 	return found[0], nil
+}
+
+// Stars is how many have starred a repository, whoever can read it: for the
+// star webhook's rule, as StarredBy.
+func (r *Reader) Stars(ctx context.Context, repo string) (int, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read stars: %w", err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM stars WHERE repo_id = `+repoIDOf, key(repo)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("%w: count stars: %w", projection.ErrDatabase, err)
+	}
+	return n, nil
 }
 
 // StarredBy are the IDs of the repositories a user has starred, in order,

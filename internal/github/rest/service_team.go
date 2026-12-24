@@ -267,7 +267,7 @@ func (s *service) TeamsListPendingInvitationsInOrg(ctx context.Context, params o
 	if err != nil {
 		return nil, err
 	}
-	items, err := x.invitations(o, page.Items)
+	items, err := s.invitations(ctx, x, o, page.Items)
 	if err != nil {
 		return nil, err
 	}

@@ -282,7 +282,7 @@ func TestPendingInvitations(t *testing.T) { // GET /orgs/{org}/invitations
 	}
 	in := list[0]
 	if in["login"] != "carol" || in["role"] != "direct_member" || in["email"] != nil || in["team_count"] != 0.0 ||
-		in["invitation_source"] != "member" || in["created_at"] != "2025-04-07T20:00:11.000+10:00" || in["failed_at"] != nil ||
+		in["invitation_source"] != "member" || in["created_at"] != "2025-04-07T10:00:11.000Z" || in["failed_at"] != nil ||
 		sub(t, in, "inviter")["login"] != "owen" {
 		t.Errorf("invitation: %v", in)
 	}

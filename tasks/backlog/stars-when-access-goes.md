@@ -1,3 +1,9 @@
 # Stars and watches when access goes
 
-The twin keeps a star and a subscription when its user loses read access to the repository or the repository goes private (card 069), except that `collaborator_removed` takes the star back (GitHub's description of remove-collaborator: "Unstars the repository"): the counts count them, and the lists hide the repository from viewers who can't see it. GitHub may drop them instead (its notifications drop a subscription a user can no longer read, believed). Settle it with `org-writes.sh`: star and watch a private repository as a collaborator, remove the collaborator, and read the counts and the lists as an owner; and make a starred public repository private. Then confirm the collaborator unstar, whether it bumps `updated_at` and whether the subscription goes too, and make the projection drop (or keep) the rows on `member_removed` and `repo_visibility_changed` (docs/domain.md open question 41).
+A repository made private loses its stars and watchers since card 274, believed from GitHub's page on visibility, from memory ([stars and watching](../../docs/domain.md#stars-and-watching)); `collaborator_removed` takes back the star, from the description of remove-collaborator. Left:
+
+- **A member removed, or a team's access taken away**: the twin keeps the star and the subscription, and the counts count them. No document says what GitHub does, so nothing changed.
+- **A removed collaborator's subscription**: the description speaks of the star alone.
+- **Read the visibility page again**, for its exact words, and for whether someone who ignores the repository still does.
+
+Settle them with `org-writes.sh`: star and watch a private repository as a collaborator and as a member, remove each, and read the counts and the lists as an owner; and make a starred, watched and ignored public repository private, then public. See whether each bumps `updated_at`, and whether `star` `deleted` is sent (W118, [webhooks](../../docs/webhooks.md#open-questions)).
