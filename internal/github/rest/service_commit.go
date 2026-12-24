@@ -352,6 +352,12 @@ func (x *exchange) comparison(g prproj.GitObjects, basehead string) (prproj.Comp
 	if strings.Contains(baseName, ":") || strings.Contains(headName, ":") {
 		return prproj.Comparison{}, x.notImplemented("a comparison across forks (owner:ref)")
 	}
+	// No branch, tag or SHA holds a ~ or a ^ (git check-ref-format), so such
+	// an end is a revision expression (main~1), which GitHub is believed to
+	// resolve: not the captured 404 of an end that isn't there.
+	if strings.ContainsAny(baseName, "~^") || strings.ContainsAny(headName, "~^") {
+		return prproj.Comparison{}, x.notImplemented("a comparison of a revision expression (~, ^)")
+	}
 	base, okB := g.Commit(baseName)
 	head, okH := g.Commit(headName)
 	if !okB || !okH {

@@ -60,12 +60,14 @@ limited() {
   fi
 }
 # gq <persona> <ok|err> <query> [vars]: one query, warned about if it has
-# errors and ok was meant, or none and err was.
+# errors and ok was meant, or none and err was. An answer that isn't a 200
+# (anon's 403, which has a message and no errors) is an error too.
 gq() {
   gql "$1" "$3" "${4:-}"
   limited
   local has
   has=$(jq -r 'if (.errors // null) then "err" else "ok" end' "$CAPTURE_LAST" 2>/dev/null || echo "?")
+  [ "$CAPTURE_STATUS" = 200 ] || has=err
   if [ "$has" != "$2" ]; then
     echo "WARN $has (wanted $2, status $CAPTURE_STATUS) in $CAPTURE_FILE: $(jq -c '.errors // .message // .' "$CAPTURE_LAST" 2>/dev/null | cut -c1-200)" >&2
     BAD=$((BAD + 1))
@@ -239,7 +241,8 @@ note "assignees"
 gm admin ok addAssigneesToAssignable "assignable { ... on Issue { number updatedAt assignees(first: 10) { nodes { login } } } }" "$(j --arg i "$I4" --arg a "$ADMIN" --arg b "$BRAVO" '{assignableId:$i, assigneeIds:[$a, $b]}')"
 gm admin ok removeAssigneesFromAssignable "assignable { ... on Issue { assignees(first: 10) { nodes { login } } } }" "$(j --arg i "$I4" --arg b "$BRAVO" '{assignableId:$i, assigneeIds:[$b]}')"
 gm admin ok replaceActorsForAssignable "assignable { ... on Issue { assignees(first: 10) { nodes { login } } } }" "$(j --arg i "$I4" --arg b "$BRAVO" '{assignableId:$i, actorIds:[$b]}')"
-gm admin ok addAssigneesToAssignable "$C" "$(j --arg i "$I4" --arg c "$CHARLIE" '{assignableId:$i, assigneeIds:[$c]}')"
+# a user who can't be assigned is NOT_FOUND (20261203T150556Z-issues-graphql 088)
+gm admin err addAssigneesToAssignable "$C" "$(j --arg i "$I4" --arg c "$CHARLIE" '{assignableId:$i, assigneeIds:[$c]}')"
 gm charlie err addAssigneesToAssignable "$C" "$(j --arg i "$I4" --arg c "$CHARLIE" '{assignableId:$i, assigneeIds:[$c]}')"
 
 note "reactions"
@@ -250,7 +253,8 @@ gm charlie ok addReaction "$RX" "$(j --arg i "$I1" '{subjectId:$i, content:"HEAR
 gm admin ok addReaction "$RX" "$(j --arg i "$K1" '{subjectId:$i, content:"ROCKET"}')"
 gm admin err addReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"BOGUS"}')"
 gm bravo ok removeReaction "$C subject { ... on Issue { reactions { totalCount } } }" "$(j --arg i "$I1" '{subjectId:$i, content:"THUMBS_UP"}')"
-gm bravo ok removeReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"THUMBS_UP"}')"
+# a reaction already taken back is FORBIDDEN (097)
+gm bravo err removeReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"THUMBS_UP"}')"
 gm charlie ok removeReaction "$C" "$(j --arg i "$I1" '{subjectId:$i, content:"HEART"}')"
 
 note "sub-issues, blocked-by, pinned issues"
@@ -338,7 +342,8 @@ for p in admin bravo charlie; do
 done
 gq admin err "query Issue { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 9999) { number } } }"
 gq admin ok "query Issue { repository(owner: \"$O\", name: \"$NAME\") { issueOrPullRequest(number: 1) { __typename ... on Issue { number } } } }"
-gq admin ok "query Issue { repository(owner: \"$O\", name: \"sandbox-a\") { issueOrPullRequest(number: 1) { __typename ... on PullRequest { number } } issue(number: 1) { number } } }"
+# issue(number:) of a pull request is NOT_FOUND (147)
+gq admin err "query Issue { repository(owner: \"$O\", name: \"sandbox-a\") { issueOrPullRequest(number: 1) { __typename ... on PullRequest { number } } issue(number: 1) { number } } }"
 gq admin ok "query Comments { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 1) { comments(first: 2) { totalCount pageInfo { hasNextPage endCursor } nodes { id databaseId body createdAt updatedAt author { login } authorAssociation reactions { totalCount } } } } } }"
 gq charlie ok "query Comments { repository(owner: \"$O\", name: \"$NAME\") { issue(number: 1) { comments(last: 1) { nodes { id body } } } } }"
 TL='totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt label { name } } ... on AssignedEvent { createdAt assignee { ... on User { login } } } ... on UnassignedEvent { createdAt } ... on ClosedEvent { createdAt stateReason actor { login } } ... on ReopenedEvent { createdAt stateReason } ... on LockedEvent { createdAt lockReason } ... on UnlockedEvent { createdAt } ... on MilestonedEvent { createdAt milestoneTitle } ... on DemilestonedEvent { milestoneTitle } ... on RenamedTitleEvent { previousTitle currentTitle } ... on IssueComment { id body } ... on IssueTypeAddedEvent { createdAt } ... on SubIssueAddedEvent { createdAt } ... on BlockedByAddedEvent { createdAt } ... on PinnedEvent { createdAt } ... on MarkedAsDuplicateEvent { createdAt } ... on CommentDeletedEvent { createdAt } ... on ReferencedEvent { createdAt } ... on MentionedEvent { createdAt } ... on SubscribedEvent { createdAt } }'

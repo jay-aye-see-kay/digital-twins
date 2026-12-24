@@ -149,7 +149,10 @@ pass() { # <version> <tag> <anon budget>
   n2=$(num)
   wr 201 admin POST "/repos/$R/issues" "$(j --arg t "Admin's bare issue ($tag)" '{title:$t}')"
   n3=$(num)
-  wr 201 bravo POST "/repos/$R/issues" "$(j --arg t "Auto label, bad assignee ($tag)" --argjson m "$m2" --arg l "cap-new-$tag" '{title:$t, body:"A label that does not exist yet and an assignee who cannot be assigned.", labels:[$l], assignees:["ghtwin-charlie"], milestone:$m}')"
+  # an assignee who can't be assigned refuses the whole issue
+  # (20261203T151350Z-issues-rest 015, which so made none and read issue 0 after)
+  wr 422 bravo POST "/repos/$R/issues" "$(j --arg t "Auto label, bad assignee ($tag)" --argjson m "$m2" --arg l "cap-new-$tag" '{title:$t, body:"A label that does not exist yet and an assignee who cannot be assigned.", labels:[$l], assignees:["ghtwin-charlie"], milestone:$m}')"
+  wr 201 bravo POST "/repos/$R/issues" "$(j --arg t "Auto label ($tag)" --argjson m "$m2" --arg l "cap-new-$tag" '{title:$t, body:"A label that does not exist yet.", labels:[$l], milestone:$m}')"
   n4=$(num)
   wr 201 admin POST "/repos/$R/issues" "$(j --arg t "Two assignees ($tag)" '{title:$t, body:"x", assignees:["ghtwin-admin","ghtwin-bravo"], labels:["bug","good first issue"]}')"
   n5=$(num)
@@ -222,7 +225,7 @@ pass() { # <version> <tag> <anon budget>
   wr 200 charlie PATCH "/repos/$R/issues/$n2" '{"title":"Charlie'"'"'s issue, retitled by its author"}'
   wr 200,403,404 charlie PATCH "/repos/$R/issues/$n1" '{"title":"charlie edits bravo'"'"'s issue"}'
   wr 401 anon PATCH "/repos/$R/issues/$n1" '{"title":"anon"}'
-  wr 422 bravo PATCH "/repos/$R/issues/$n1" '{"state":"bogus"}'
+  wr 200 bravo PATCH "/repos/$R/issues/$n1" '{"state":"bogus"}' # taken, and ignored (049)
   wr 422 bravo PATCH "/repos/$R/issues/$n1" '{"title":""}'
   wr 422 bravo PATCH "/repos/$R/issues/$n1" '{"milestone":9999}'
   wr 404 bravo PATCH "/repos/$R/issues/9999" '{"title":"x"}'
@@ -325,7 +328,7 @@ pass() { # <version> <tag> <anon budget>
   wr 404 admin DELETE "/repos/$R/issues/$n3/labels/not-a-label"
   wr 200 admin POST "/repos/$R/issues/$n3/labels" '{"labels":["question","wontfix"]}'
   rd 200 admin GET "/repos/$R/issues/$n3/labels"
-  rd 200 anon GET "/repos/$R/issues/$n3/labels?per_page=1"
+  rd 200,422 anon GET "/repos/$R/issues/$n3/labels?per_page=1" # 144: a 422, "Could not resolve to a node"
   wr 200,204 admin DELETE "/repos/$R/issues/$n3/labels"
   show "$n3"
   wr 200,403,404 charlie POST "/repos/$R/issues/$n3/labels" '{"labels":["bug"]}'
@@ -363,7 +366,7 @@ pass() { # <version> <tag> <anon budget>
   show "$n3"
   wr 200 admin DELETE "/repos/$R/issues/$n3/assignees" '{"assignees":["ghtwin-bravo"]}'
   show "$n3"
-  wr 201 admin POST "/repos/$R/issues/$n3/assignees" '{"assignees":["ghtwin-charlie"]}'
+  wr 404 admin POST "/repos/$R/issues/$n3/assignees" '{"assignees":["ghtwin-charlie"]}' # who can't be assigned (180)
   wr 201,403,404 charlie POST "/repos/$R/issues/$n3/assignees" '{"assignees":["ghtwin-charlie"]}'
   wr 404 admin POST "/repos/$R/issues/9999/assignees" '{"assignees":["ghtwin-bravo"]}'
   wr 200 admin DELETE "/repos/$R/issues/$n3/assignees" '{"assignees":["ghtwin-admin"]}'
@@ -382,7 +385,7 @@ pass() { # <version> <tag> <anon budget>
   rd 200 admin GET "/repos/$R/issues/$n1/reactions"
   rd 200 anon GET "/repos/$R/issues/$n1/reactions?content=heart"
   rd 200 admin GET "/repos/$R/issues/$n1/reactions?per_page=1"
-  rd 422 admin GET "/repos/$R/issues/$n1/reactions?content=bogus"
+  rd 200 admin GET "/repos/$R/issues/$n1/reactions?content=bogus" # every reaction (196)
   wr 404,403 charlie DELETE "/repos/$R/issues/$n1/reactions/$rx"
   wr 204 bravo DELETE "/repos/$R/issues/$n1/reactions/$rx"
   wr 404 bravo DELETE "/repos/$R/issues/$n1/reactions/$rx"
@@ -414,7 +417,7 @@ pass() { # <version> <tag> <anon budget>
   rd 200 admin GET "/repos/$R/issues/events?per_page=5"
   ev=$(last -r '.[0].id // 0')
   rd 200 admin GET "/repos/$R/issues/events/$ev"
-  rd 200 anon GET "/repos/$R/issues/events/$ev"
+  rd 404 anon GET "/repos/$R/issues/events/$ev" # 209
   rd 404 admin GET "/repos/$R/issues/events/99999999999"
   rd 200 bravo GET "/repos/$R/issues/events?per_page=100"
   rd 200 admin GET "/repos/$R/issues/$n1/events"
@@ -451,7 +454,7 @@ pass() { # <version> <tag> <anon budget>
     rd 200 reader-app GET "/repos/$R/issues/$n3/dependencies/blocked_by"
     rd 200 reader-app GET "/repos/$R/issues/$n1/dependencies/blocking"
     rd 200 reader-app GET "/repos/$R/issues/$n1/sub_issues"
-    rd 200 reader-app GET "/repos/$R/issues/$n6/parent"
+    rd 404 reader-app GET "/repos/$R/issues/$n6/parent" # it has none until the next step
     rd 200,404 reader-app GET "/orgs/$O/issue-types"
     rd 200,403,404 reader-app GET "/orgs/$O/issues?filter=all&state=all&per_page=3"
     rd 200,403 reader-app GET "/search/issues?q=repo:$R+is:issue&per_page=3"
@@ -489,17 +492,17 @@ pass() { # <version> <tag> <anon budget>
   wr 422 admin POST "/repos/$R/issues/$n3/dependencies/blocked_by" "$(j --argjson s "$id1" '{issue_id:$s}')"
   wr 403,404 charlie POST "/repos/$R/issues/$n3/dependencies/blocked_by" "$(j --argjson s "$id6" '{issue_id:$s}')"
   wr 200 admin DELETE "/repos/$R/issues/$n3/dependencies/blocked_by/$id1"
-  wr 404 admin DELETE "/repos/$R/issues/$n3/dependencies/blocked_by/$id1"
+  wr 200 admin DELETE "/repos/$R/issues/$n3/dependencies/blocked_by/$id1" # again, the same 200 (244)
 
   note "[$tag] issue types"
   rd 200 admin GET "/orgs/$O/issue-types"
   rd 200,404 bravo GET "/orgs/$O/issue-types"
   rd 200,404 charlie GET "/orgs/$O/issue-types"
-  rd 200,404 anon GET "/orgs/$O/issue-types"
+  rd 401 anon GET "/orgs/$O/issue-types" # 249
   rd 200,404 admin GET "/repos/$R/issue-types"
   rd 200,404 anon GET "/repos/$R/issue-types"
-  rd 200,404 admin GET "/user/issue-types"
-  rd 200,404 bravo GET "/user/issue-types"
+  rd 403 admin GET "/user/issue-types" # "Must have admin rights to Repository." (252, 253)
+  rd 403 bravo GET "/user/issue-types"
   wr 200,201 admin POST "/orgs/$O/issue-types" "$(j --arg n "Cap type $tag" '{name:$n, is_enabled:true, description:"A capture issue type", color:"blue"}')"
   idT=$(idof)
   wr 403,404 bravo POST "/orgs/$O/issue-types" '{"name":"bravo type","is_enabled":true}'
