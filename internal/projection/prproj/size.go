@@ -45,7 +45,7 @@ func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		repo = p.Repo
 	case prdomain.CommitReverted:
 		repo = p.Repo
-	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged:
+	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged, prdomain.MergeGroupMerged:
 		repo, _ = eventRepo(ev)
 	default:
 		return nil

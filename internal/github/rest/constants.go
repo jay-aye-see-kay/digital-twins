@@ -202,7 +202,7 @@ func prSafe() []string {
 		"auto_merge_enabled", "auto_merge_disabled",
 		// Card 255: a merge queue's entries are its own, and its groups' branches
 		// are git rows as any other.
-		"pr_enqueued", "pr_dequeued",
+		"pr_enqueued", "pr_dequeued", "merge_group_merged", "merge_group_refused", "merge_group_timed_out",
 	}
 }
 

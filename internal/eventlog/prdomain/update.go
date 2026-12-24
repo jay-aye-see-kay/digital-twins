@@ -99,6 +99,9 @@ const (
 	msgNoDeletion   = "Cannot delete this branch"
 	msgNoUpdate     = "Cannot update this protected ref."
 	msgNoCreation   = "Cannot create ref due to creations being restricted."
+	// msgMergeQueue is a merge's words, from third parties; a push's are inferred
+	// (docs/merge-queue.md#what-the-rule-holds).
+	msgMergeQueue = "Changes must be made through the merge queue"
 )
 
 // Violations are what a branch's layers refuse the actor's change of it for,
@@ -264,6 +267,9 @@ func (c BranchChange) against(l Layer) []Violation {
 		}
 	}
 	words, blocked := ChecksBlocked(c.Checks[l.Source])
+	if c.Kind != BranchDeletion {
+		add(x.MergeQueue != nil, BlockMergeQueue, msgMergeQueue)
+	}
 	if c.Kind == BranchCreation {
 		add(x.Creation, BlockCreation, msgNoCreation)
 		add(r.Kept().BlockCreations, BlockRestricted, MsgRestricted)

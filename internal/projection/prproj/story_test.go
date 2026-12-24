@@ -59,7 +59,7 @@ func tellRenames(w *story.World) {
 }
 
 func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, step by step
-	w := story.New(start(), story.WithStep(step), story.WithFactory(domains.WithMergeQueue))
+	w := story.New(start(), story.WithStep(step), story.WithFactory(domains.All))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -396,20 +396,30 @@ func autoMerged(w *story.World, acme *story.Org) {
 	three.By("bob").DisableAutoMerge().EnableAutoMerge(gitmodel.MergeCommit).ConvertToDraft().Ready().EnableAutoMerge(gitmodel.Squash).Close()
 }
 
-// queuedUp has pull requests in a merge queue (card 255): #1 taken out of it, #2
-// and #3 left there, one of them with its group's check reported.
+// queuedUp has pull requests in merge queues (cards 255 and 256): #1 taken out of one,
+// #2 and #3 landed by it, #4 out of time, then refused, and then left there with its
+// group's check reported.
 func queuedUp(w *story.World, acme *story.Org) {
 	acme.Repo("queue").AutoInit()
 	w.Wait(orgdomain.SetupTime)
-	r := w.Repo("acme/queue").By("alice").Ruleset("queue", prdomain.Ruleset{
-		Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch},
-		Rules: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{
-			Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60,
-		}},
-	})
-	for _, name := range []string{"one", "two", "three"} {
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/queue", DeleteBranchOnMerge: new(true)})
+	asks := func(rules prdomain.RulesetRules) prdomain.Ruleset {
+		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: rules}
+	}
+	r := w.Repo("acme/queue").By("alice").Ruleset("queue", asks(prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{
+		Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60,
+	}}))
+	for _, name := range []string{"one", "two", "three", "four", "five"} {
 		r.Branch(name).From("main").Push(story.Commit("Add "+name).File(name+".txt", name+"\n"))
 		r.OpenPR("alice", "Add "+name).Head(name)
 	}
-	r.Queue("main").Enqueue(1, 2, 3).Dequeue(1).Report(2, "ci", prdomain.StatusSuccess)
+	queue := r.Queue("main").Enqueue(1).Dequeue(1).Enqueue(2, 3, 4)
+	r.Ruleset("checks", asks(prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}))
+	w.Wait(61 * time.Minute)
+	r.DeleteRuleset("checks")
+	queue.Enqueue(4)
+	r.Ruleset("reviews", asks(prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}}}))
+	w.Wait(6 * time.Minute)
+	r.DeleteRuleset("reviews")
+	queue.Enqueue(4).Report(4, "ci", prdomain.StatusSuccess)
 }

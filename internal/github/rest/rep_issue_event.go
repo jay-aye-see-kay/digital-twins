@@ -46,6 +46,7 @@ const (
 	eventTransferred       = "transferred"
 	eventHeadForcePushed   = "head_ref_force_pushed"
 	eventBaseForcePushed   = "base_ref_force_pushed"
+	eventRemovedFromQueue  = "removed_from_merge_queue"
 )
 
 // eventURL is the URL of an event: /repos/{owner}/{repo}/issues/events/{id}.
@@ -63,9 +64,9 @@ func (s *service) eventObj(ctx context.Context, x *exchange, ev prproj.IssueEven
 	}
 	var commitID, commitURL any
 	// A force push's commits are the event's own in GraphQL (before and
-	// after), and REST's commit_id is believed null for it, as for every
+	// after), as a group's is, and REST's commit_id is believed null for it, as for every
 	// event that isn't about one commit.
-	if ev.CommitSHA != "" && ev.Kind != eventHeadForcePushed && ev.Kind != eventBaseForcePushed && ev.Kind != eventReviewDismissed {
+	if ev.CommitSHA != "" && ev.Kind != eventHeadForcePushed && ev.Kind != eventBaseForcePushed && ev.Kind != eventReviewDismissed && ev.Kind != eventRemovedFromQueue {
 		commitID, commitURL = ev.CommitSHA, x.repoAPI(ev.Issue.Repo)+"/commits/"+ev.CommitSHA
 	}
 	// An assignment's actor is the assignee in an events list and the

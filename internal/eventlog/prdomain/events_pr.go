@@ -243,6 +243,11 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 		// known.
 		return unmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 	}
+	if pr.auto != nil {
+		if err := d.noAutoMergeInto(a.rs, *p.Base); err != nil {
+			return err
+		}
+	}
 	// The head must still have commits the new base doesn't, as opening
 	// needs (believed: GitHub's "There are no new commits between" refusal).
 	head, _, ok := d.span(a.rs, pr)

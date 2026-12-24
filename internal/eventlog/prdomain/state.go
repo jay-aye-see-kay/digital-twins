@@ -19,8 +19,9 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
-	// queueAllowed is AllowMergeQueue's.
-	queueAllowed bool
+	// deletions are the head branches still to be deleted after a landing
+	// (queue_landing.go).
+	deletions landedHeads
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -232,7 +233,11 @@ func New(org *orgdomain.Domain) *Domain {
 		return d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })
 	}, func(repo string) bool {
 		rs := d.current(repo)
-		return rs != nil && len(rs.queue) > 0
+		if rs == nil {
+			return false
+		}
+		return len(rs.queue) > 0 || // or an auto-merge could come to wait beside a queue
+			slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs }) && d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })
 	})
 	return d
 }
@@ -369,6 +374,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		p.apply(d, ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
+		d.trackDeletions(ev)
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)

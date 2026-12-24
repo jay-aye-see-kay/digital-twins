@@ -551,6 +551,12 @@ func (o *bumpOracle) apply(ev eventlog.Event) { //nolint:funlen // one case for 
 		k := pullOf()
 		o.updated[k], o.open[k], o.merged[k] = at, false, true
 		o.pushed(p.Repo, o.base[k], at)
+	case prdomain.MergeGroupMerged: // as each merged by hand, with one push
+		for _, n := range p.Numbers {
+			k := key(p.Repo, n)
+			o.updated[k], o.open[k], o.merged[k] = at, false, true
+		}
+		o.pushed(p.Repo, p.Branch, at)
 	case prdomain.HeadRefDeleted:
 		// A merged pull request's head deleted retargets the open pull
 		// requests based on it onto its base, bumping them (believed).

@@ -17,8 +17,8 @@ import (
 func TestQueueInAClone(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
-	g := serveConfig(t, twin.Config{Seed: bytes.NewReader(world.BaseJSONL()), MergeQueue: true}, t.TempDir(), true)
-	g.ruleset("queue", "~DEFAULT_BRANCH", `{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}`)
+	g := serveConfig(t, twin.Config{Seed: bytes.NewReader(world.BaseJSONL())}, t.TempDir(), true)
+	g.ruleset("queue", "~DEFAULT_BRANCH", `{"checks":{"required":[{"context":"ci"}]},"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}`)
 	alice := world.Token(world.Alice)
 	p := g.pusher()
 	base := p.git("rev-parse", "HEAD")
@@ -38,6 +38,9 @@ func TestQueueInAClone(t *testing.T) {
 	}
 	if status, v := g.do(http.MethodPost, "/repos/acme/api/pulls/"+number+"/reviews", world.Token(world.Bob), []byte(`{"event":"APPROVE"}`)); status != http.StatusOK {
 		t.Fatalf("the approval: %d %v", status, v)
+	}
+	if status, v := g.do(http.MethodPost, "/repos/acme/api/statuses/"+head, alice, []byte(`{"context":"ci","state":"success"}`)); status != http.StatusCreated {
+		t.Fatalf("the check: %d %v", status, v)
 	}
 	event("pr_enqueued")
 

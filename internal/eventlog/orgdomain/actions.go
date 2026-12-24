@@ -24,22 +24,35 @@ const (
 	ActionsBot = ActionsApp + BotSuffix
 )
 
-// ErrBuiltinApp is a write to the built-in App that GitHub doesn't let an
+// The merge queue is another (card 256, docs/merge-queue.md#causes): what lands is
+// pushed by its bot, whose events the twin makes itself. GitHub's changelog has the
+// slug; the ID is the twin's own (Q6).
+const (
+	MergeQueueApp         = "github-merge-queue"
+	MergeQueueAppID int64 = 15369
+	MergeQueueBot         = MergeQueueApp + BotSuffix
+)
+
+// ErrBuiltinApp is a write to a built-in App that GitHub doesn't let an
 // account make: installing it, changing its permissions or issuing its
 // token. It wraps eventlog.ErrNotAllowed.
-var ErrBuiltinApp = fmt.Errorf("%w: GitHub Actions is built in", eventlog.ErrNotAllowed)
+var ErrBuiltinApp = fmt.Errorf("%w: the App is built in", eventlog.ErrNotAllowed)
 
 // builtinApps are the Apps every world has, by slug key.
 func builtinApps() map[string]*app {
 	return map[string]*app{
-		ActionsApp: {slug: ActionsApp, owner: "github", id: ActionsAppID, public: true, builtin: true},
+		ActionsApp:    {slug: ActionsApp, owner: "github", id: ActionsAppID, public: true, builtin: true},
+		MergeQueueApp: {slug: MergeQueueApp, owner: "github", id: MergeQueueAppID, public: true, builtin: true},
 	}
 }
 
 // IsActions reports whether login is GitHub Actions' bot.
 func IsActions(login string) bool { return fold(login) == ActionsBot }
 
-// refuseBuiltin refuses an App write on the built-in App.
+// IsMergeQueue reports whether login is the merge queue's bot.
+func IsMergeQueue(login string) bool { return fold(login) == MergeQueueBot }
+
+// refuseBuiltin refuses an App write on a built-in App.
 func (d *Domain) refuseBuiltin(slug string) error {
 	if a := d.apps[fold(slug)]; a != nil && a.builtin {
 		return fmt.Errorf("%w: %s", ErrBuiltinApp, a.slug)
@@ -49,13 +62,15 @@ func (d *Domain) refuseBuiltin(slug string) error {
 
 // reservedActorID refuses an event that would make an account with a
 // built-in App's ID: users, organisations and Apps take their event's
-// sequence as their ID, which shares the account ID space with the built-in
+// sequence as their ID, which shares the account ID space with a built-in
 // App's bot (ids.Database).
 func reservedActorID(ev eventlog.Event) error {
 	switch ev.Payload.(type) {
 	case UserCreated, OrgCreated, AppRegistered:
-		if ev.Seq == ActionsAppID {
-			return fmt.Errorf("%w: sequence %d is the ID of the built-in %s App; tell another event first", eventlog.ErrInvalid, ev.Seq, ActionsApp)
+		for _, a := range []*app{builtinApps()[ActionsApp], builtinApps()[MergeQueueApp]} {
+			if ev.Seq == a.id {
+				return fmt.Errorf("%w: sequence %d is the ID of the built-in %s App; tell another event first", eventlog.ErrInvalid, ev.Seq, a.slug)
+			}
 		}
 	}
 	return nil

@@ -498,7 +498,8 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `pr_closed`, `pr_reopened`, `pr_merged` | Yes, at once | **Captured** (squash merge); also observed in the sample |
 | `pr_ready_for_review`, `pr_converted_to_draft` | Yes, at once | **Captured** |
 | `auto_merge_enabled`, `auto_merge_disabled` | Yes, at once | Believed, as the timeline's other events |
-| `pr_enqueued`, `pr_dequeued` | No | Believed ([merge queue](merge-queue.md#graphql)) |
+| `pr_enqueued`, `pr_dequeued`, `merge_group_refused`, `merge_group_timed_out` | No | Believed ([merge queue](merge-queue.md#graphql)) |
+| `merge_group_merged` | Yes, at once, each pull request it lands | Believed, as `pr_merged` |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `pr_review_requested`, `pr_review_request_removed`, `issue_locked`, `issue_unlocked` | Yes, at once | **Captured**, each on its own |
 | `issue_assigned`, `issue_unassigned` | Yes, at once, **when the assignment leaves one assignee, or the removal none**: a second assignee, and taking one of two off, bump nothing | **Captured** for one assignee added and taken off (`pr-bumps`); the other two on plain issues in `issues-rest` ([issues](domain-issues.md#updatedat)), believed as a rule about the count |
 | A label on the PR **renamed** in the repository | **No** (14 s) | **Captured** |

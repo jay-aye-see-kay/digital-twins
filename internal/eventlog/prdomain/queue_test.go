@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -28,7 +27,7 @@ func queueing(q prdomain.MergeQueueRule, include ...string) prdomain.Ruleset {
 // queues is the forked world (#1 is bob's, #2 dave's from his fork) with a queue
 // on acme/api's main.
 func queues() *story.World {
-	w := forked(story.WithFactory(domains.WithMergeQueue))
+	w := forked()
 	w.Repo("acme/api").By("alice").Ruleset("queue", queueing(queueRule(), "refs/heads/main"))
 	return w
 }
@@ -95,17 +94,14 @@ func TestQueueRuleChecked(t *testing.T) {
 	}
 }
 
-// TestQueueRefusedYet: a merge queue is refused until it lands what it builds, and
-// one that is let in for a test still is with HEADGREEN.
-func TestQueueRefusedYet(t *testing.T) {
+// TestHeadGreenRefused: a merge queue that lands a group whatever those ahead of it
+// did is refused (card 260).
+func TestHeadGreenRefused(t *testing.T) {
 	t.Parallel()
 	p := prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: queueing(queueRule(), "refs/heads/main")}
 	p.Ruleset.Name = "queue"
-	if err := refusedIn(t, forked(), "alice", p); !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.HasSuffix(prdomain.RulesetCase(err), "the rule merge_queue") {
-		t.Errorf("a merge queue: %v", err)
-	}
 	p.Ruleset.Rules.MergeQueue.Grouping = prdomain.HeadGreen
-	if err := refusedIn(t, forked(story.WithFactory(domains.WithMergeQueue)), "alice", p); !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.Contains(err.Error(), "HEADGREEN") {
+	if err := refusedIn(t, forked(), "alice", p); !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.Contains(err.Error(), "HEADGREEN") {
 		t.Errorf("HEADGREEN: %v", err)
 	}
 }
@@ -131,6 +127,27 @@ func TestQueueNeedsItsPlan(t *testing.T) {
 	w.Do(orgdomain.HarnessActor, plan("enterprise")).Do("alice", secret)
 	if err := refusedIn(t, w, orgdomain.HarnessActor, plan("team")); !errors.Is(err, orgdomain.ErrRulesStranded) {
 		t.Errorf("down to team: %v", err)
+	}
+}
+
+// TestQueueWithoutAutoMerge: auto-merge and a queue on one branch are refused by name,
+// whichever comes last (Q52).
+func TestQueueWithoutAutoMerge(t *testing.T) {
+	t.Parallel()
+	enabled := prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 1, Method: gitmodel.Squash}
+	allow := settings(orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)})
+	if err := refusedIn(t, queues().Do("alice", allow), "bob", enabled); !strings.Contains(err.Error(), "(Q52)") {
+		t.Errorf("auto-merge onto a branch with a queue: %v", err)
+	}
+	w := forked().Do("alice", allow)
+	checks := queueing(queueRule(), "refs/heads/main")
+	checks.Rules.MergeQueue = nil
+	w.Repo("acme/api").By("alice").Ruleset("checks", checks)
+	w.Do("bob", enabled)
+	queue := prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: queueing(queueRule(), "refs/heads/main")}
+	queue.Ruleset.Name = "queue"
+	if err := refusedIn(t, w, "alice", queue); !strings.Contains(err.Error(), "(Q52)") {
+		t.Errorf("a queue on a branch that auto-merge waits for: %v", err)
 	}
 }
 
@@ -208,10 +225,6 @@ func TestEnqueueRefused(t *testing.T) { //nolint:funlen // a table
 		"closed":   {do: func(w *story.World) { ready(w); w.Repo("acme/api").PR(1).By("bob").Close() }, says: "(Q17)"},
 		"no queue": {do: func(w *story.World) { ready(w); w.Repo("acme/api").By("alice").DeleteRuleset("queue") }, says: "(Q17)"},
 		"a jump":   {do: ready, change: func(p *prdomain.PREnqueued) { p.Jump = true }, says: "(Q7)"},
-		"auto-merge": {says: "(Q42)", do: func(w *story.World) {
-			w.Do("alice", settings(orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}))
-			w.Repo("acme/api").PR(1).By("bob").EnableAutoMerge(gitmodel.Squash)
-		}},
 		"a method off": {says: "(Q43)", do: func(w *story.World) {
 			ready(w)
 			w.Do("alice", settings(orgdomain.RepoSettingsChange{AllowSquashMerge: new(false)}))
@@ -258,7 +271,7 @@ func TestWhileQueued(t *testing.T) {
 	push := pushed(story.Commit("More").File("a.txt", "more\n"))
 	fork := prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", Commits: []prdomain.PushedCommit{story.Commit("More").File("fix.txt", "more\n").Pushed()}}
 	draft, closed, side := prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 1}, prdomain.PRClosed{Repo: "acme/api", Number: 1}, "side"
-	group := prDomainOf(t, w, domains.WithMergeQueue).MergeQueue("acme/api", "main")[0]
+	group := prDomain(t, w).MergeQueue("acme/api", "main")[0]
 	for name, c := range map[string]struct {
 		actor string
 		p     eventlog.Payload

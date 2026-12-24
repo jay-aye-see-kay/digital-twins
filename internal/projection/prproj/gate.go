@@ -91,6 +91,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 		return p.Repo, p.Base != nil
 	case prdomain.PRMerged:
 		return p.Repo, true
+	case prdomain.MergeGroupMerged:
+		return p.Repo, true
 	case prdomain.HeadRefDeleted:
 		return p.Repo, true
 	case prdomain.ReviewSubmitted:

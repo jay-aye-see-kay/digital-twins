@@ -23,8 +23,9 @@ func pullRequestReview() Family {
 		prdomain.TypeReviewEdited: resaid(prdomain.OnReview, func(p prdomain.ReviewEdited) (string, int64, string) {
 			return p.Repo, p.Review, p.Body
 		}),
-		prdomain.TypeReviewDismissed: said("dismissed", func(p prdomain.ReviewDismissed) (string, int64) { return p.Repo, p.Review }),
-		prdomain.TypePRMerged:        verdictsLost(), // its base may be another's head
+		prdomain.TypeReviewDismissed:  said("dismissed", func(p prdomain.ReviewDismissed) (string, int64) { return p.Repo, p.Review }),
+		prdomain.TypePRMerged:         verdictsLost(), // its base may be another's head
+		prdomain.TypeMergeGroupMerged: verdictsLost(),
 	}
 	for _, p := range new(prdomain.Domain).Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {

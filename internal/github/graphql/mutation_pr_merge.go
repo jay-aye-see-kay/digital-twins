@@ -108,6 +108,8 @@ func mergeRefusal(field string, out pullwrite.MergeOutcome) error {
 		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		_, message := out.RESTAnswer()
 		return unprocessable("%s", message)
+	case pullwrite.MergeQueued: // REST's words are known, and not whether they are GraphQL's
+		return ni("merging a pull request in a merge queue (docs/merge-queue.md Q54)")
 	case pullwrite.MergeReviewUnmodelled:
 		return notImplementedArg("Mutation." + field + " " + reviewwrite.WhyUnknown(out.Unknown))
 	case pullwrite.MergeHeadGone:

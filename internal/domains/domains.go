@@ -34,20 +34,6 @@ func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 func With(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
-		return with(org, prdomain.New(org), blobs)
+		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(), hookdomain.New(), pkgdomain.New(org, blobs)}
 	}
-}
-
-func with(org *orgdomain.Domain, pulls *prdomain.Domain, blobs blob.Source) []eventlog.Domain {
-	return []eventlog.Domain{org, pulls, faultdomain.New(), consistdomain.New(), hookdomain.New(), pkgdomain.New(org, blobs)}
-}
-
-// WithMergeQueue is All with rulesets that have the merge_queue rule let in, which
-// the twin refuses until its queue lands what it built (card 256): for the tests of
-// what is built.
-func WithMergeQueue() []eventlog.Domain {
-	org := orgdomain.New()
-	pulls := prdomain.New(org)
-	pulls.AllowMergeQueue()
-	return with(org, pulls, blob.InlineOnly{})
 }

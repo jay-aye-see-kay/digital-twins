@@ -143,6 +143,9 @@ func endedAutoMerges(ctx context.Context, tx *sql.Tx, ev eventlog.Event, named b
 		}
 		return ends(`p.id = ?`, id)
 	}
+	if orgdomain.IsMergeQueue(ev.Actor) {
+		return nil, nil // the queue landed on the head
+	}
 	pushed, err := ends(`i.state = 'open' AND EXISTS (SELECT 1 FROM pull_moves m JOIN pull_moves was ON was.pull_id = m.pull_id AND was.pos = m.pos - 1
 		WHERE m.pull_id = p.id AND m.seq = ? AND m.head_sha <> was.head_sha AND m.pos = (SELECT MAX(pos) FROM pull_moves WHERE pull_id = p.id))`, ev.Seq)
 	if err != nil {
