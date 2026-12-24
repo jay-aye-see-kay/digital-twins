@@ -367,3 +367,54 @@ func emailPage(all []orgproj.Email, p pagination) []oas.Email {
 	}
 	return out
 }
+
+// UsersGetAuthenticated is GET /user. A token without the user scope gets
+// the public shape plus notification_email (observed 2026-11-29), and the
+// twin models no scopes.
+func (s *service) UsersGetAuthenticated(ctx context.Context) (oas.UsersGetAuthenticatedRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	a, err := s.user(ctx, x, v, genericDocs)
+	if err != nil {
+		return nil, err
+	}
+	if x.privateView() {
+		u, err := s.privateUserOf(ctx, x, a, true)
+		if err != nil {
+			return nil, err
+		}
+		out := oas.NewPrivateUserUsersGetAuthenticatedOK(u)
+		return &out, nil
+	}
+	u, err := s.publicUserOf(ctx, x, a, true)
+	if err != nil {
+		return nil, err
+	}
+	out := oas.NewPublicUserUsersGetAuthenticatedOK(u)
+	return &out, nil
+}
+
+// UsersGetByUsername is GET /users/{username}, for a user or an organisation
+// (observed: an organisation's login is a user here, with type
+// "Organization"). The 404 carries the generic documentation_url (observed;
+// the operation's own is what every other 404 sends).
+func (s *service) UsersGetByUsername(ctx context.Context, params oas.UsersGetByUsernameParams) (oas.UsersGetByUsernameRes, error) {
+	x := exchangeFrom(ctx)
+	a, err := s.reader.Owner(ctx, params.Username)
+	if errors.Is(err, orgproj.ErrNotFound) && strings.HasSuffix(params.Username, orgdomain.BotSuffix) {
+		// An App's bot, type Bot (card 081; believed: GitHub serves one
+		// at its login, as /users/dependabot[bot]).
+		a, err = s.reader.Bot(ctx, params.Username)
+	}
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return nil, x.failDocs(http.StatusNotFound, "Not Found", genericDocs)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("user: %w", err)
+	}
+	u, err := s.publicUserOf(ctx, x, a, false)
+	if err != nil {
+		return nil, err
+	}
+	out := oas.NewPublicUserUsersGetByUsernameOK(u)
+	return &out, nil
+}
