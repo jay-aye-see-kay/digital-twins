@@ -216,7 +216,7 @@ func TestRepoTeams(t *testing.T) { // GET /repos/{owner}/{repo}/teams
 	}
 }
 
-func TestTeamInvitations(t *testing.T) { // the team invitation reads: none until card 076
+func TestTeamInvitations(t *testing.T) { // the team invitation reads, where the base world has none
 	t.Parallel()
 	f := newBase(t)
 	if got := f.get(alice, "/orgs/acme/teams/"+world.TeamEng+"/invitations").list(t); len(got) != 0 {

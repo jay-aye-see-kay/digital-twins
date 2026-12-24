@@ -11,9 +11,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// Until card 142 adds GraphQL reads, check that the REST writes read back
-// through the same entities as the matrix, with fixture expectations to
-// catch two routes agreeing on an empty or otherwise wrong answer.
+// TestCheckRunWritesReadBackOverREST: the REST writes read back through the
+// same entities as the matrix, with fixture expectations to catch two routes
+// agreeing on an empty or otherwise wrong answer.
 func TestCheckRunWritesReadBackOverREST(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)

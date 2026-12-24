@@ -10,9 +10,8 @@ import (
 
 // throwawayRepoOf is throwawayRepo with the visibility chosen: the git
 // captures (card 051) also use a private repository. What the captures did
-// inside it (blobs, trees, commits, refs, tags, pushes) is not told: the twin
-// has no git database writes yet, so reads of it are declared
-// (declarations_051_milestone3.go) until milestone 3 is implemented.
+// inside it (blobs, trees, commits, refs, tags, pushes) is not told, so
+// reads of it are declared (declarations_051_milestone3.go).
 func throwawayRepoOf(name, description string, vis orgdomain.Visibility, created, collaborator, deleted time.Time) []act {
 	full := Org + "/" + name
 	return []act{
