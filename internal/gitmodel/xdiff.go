@@ -49,15 +49,20 @@ const (
 )
 
 // xdiff is git's edit script from a to b, in order, as `git diff` makes it
-// (with the indent heuristic, on by default).
-func xdiff(a, b []string) []change { return xdiffWith(a, b, true) }
-
-// xdiffWith is xdiff with the indent heuristic on or off. Off is what git's
-// merges diff with (xdl_merge's callers set no XDF_INDENT_HEURISTIC), which
-// leaves each ambiguous group of changed lines slid as far down as it goes.
-func xdiffWith(a, b []string, indentHeuristic bool) []change {
+// (with the indent heuristic, on by default). A merge diffs another way
+// (mergeDiff).
+func xdiff(a, b []string) []change {
 	x1, x2 := newXfile(a), newXfile(b)
 	classify(x1, x2)
+	markMyers(x1, x2)
+	changeCompact(x1, x2, defaultCompaction)
+	changeCompact(x2, x1, defaultCompaction)
+	return buildScript(x1, x2)
+}
+
+// markMyers marks the lines the Myers algorithm finds changed between two
+// classified files, before any group is slid.
+func markMyers(x1, x2 *xfile) {
 	trimEnds(x1, x2)
 	cleanupRecords(x1, x2)
 	n1, n2 := len(x1.ha), len(x2.ha)
@@ -66,13 +71,11 @@ func xdiffWith(a, b []string, indentHeuristic bool) []change {
 	mxcost := bogosqrt(ndiags)
 	m.mxcost = max(mxcost, maxCostMin)
 	m.compare(0, n1, 0, n2, false)
-	changeCompact(x1, x2, indentHeuristic)
-	changeCompact(x2, x1, indentHeuristic)
-	return buildScript(x1, x2)
 }
 
-// classify gives each distinct line a class, the same on both sides.
-func classify(x1, x2 *xfile) {
+// classify gives each distinct line a class, the same on both sides, and
+// returns how many there are.
+func classify(x1, x2 *xfile) int {
 	ids := map[string]int{}
 	for _, x := range []*xfile{x1, x2} {
 		x.class = make([]int, len(x.recs))
@@ -85,6 +88,7 @@ func classify(x1, x2 *xfile) {
 			x.class[i] = id
 		}
 	}
+	return len(ids)
 }
 
 // trimEnds sets aside the common prefix and suffix.
@@ -465,13 +469,26 @@ func (g *group) slideUp(x *xfile) bool {
 	return false
 }
 
+// compaction is how changeCompact places the groups of a diff.
+type compaction int
+
+const (
+	// defaultCompaction uses the indent heuristic.
+	defaultCompaction compaction = iota
+	// mergeCompaction is a merge's: no indent heuristic, and two groups slid
+	// into line with each other are diffed again. The histogram diff may
+	// leave lines changed on both sides that match once a group has slid;
+	// Myers finds those itself.
+	mergeCompaction
+)
+
 // changeCompact slides each group of changed lines in x (with o the other
 // side, kept in step): to line up with a change on the other side if it can,
-// else to where the indent heuristic scores best (when it is on; else as far
-// down as it goes).
+// else to where the indent heuristic scores best, or without it as far down
+// as it goes.
 //
 //nolint:gocognit,cyclop // git's compaction, kept in one piece
-func changeCompact(x, o *xfile, indentHeuristic bool) {
+func changeCompact(x, o *xfile, how compaction) {
 	g, gO := groupInit(x), groupInit(o)
 	for {
 		if g.end != g.start {
@@ -503,13 +520,16 @@ func changeCompact(x, o *xfile, indentHeuristic bool) {
 					g.slideUp(x)
 					gO.previous(o)
 				}
-			case !indentHeuristic:
+			case how == mergeCompaction:
 			default:
 				bestShift := indentShift(x, g.end, earliestEnd, groupsize)
 				for g.end > bestShift {
 					g.slideUp(x)
 					gO.previous(o)
 				}
+			}
+			if how == mergeCompaction && gO.end > gO.start {
+				rediff(x, o, g.start, g.end, gO.start, gO.end)
 			}
 		}
 		if !g.next(x) {
