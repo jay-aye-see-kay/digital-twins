@@ -130,7 +130,10 @@ func (d *Domain) checkRuleset(a access, r Ruleset, was *ruleset) error {
 			return unmodelledRuleset("the names %q and %q, which differ only in case (R21)", other.set.Name, r.Name)
 		}
 	}
-	return r.Kept().refused()
+	if err := d.refused(r.Kept()); err != nil {
+		return err
+	}
+	return a.rs.checkQueues(a.info, r.Kept(), was)
 }
 
 // ruleset is one of a repository's rulesets.

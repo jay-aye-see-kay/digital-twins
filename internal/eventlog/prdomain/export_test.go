@@ -26,3 +26,8 @@ func (d *Domain) GatesUnder(ev eventlog.Event, layers []Layer) error {
 	}
 	return d.mergeRules(ev, a, pr, layers, p)
 }
+
+// CheckQueueRule checks what a merge queue's rule in a ruleset for main says.
+func (d *Domain) CheckQueueRule(repo string, q MergeQueueRule) error {
+	return d.CheckRulesetModel(repo, Ruleset{Name: "queue", Enforcement: EnforcementActive, Include: []string{"refs/heads/main"}, Rules: RulesetRules{MergeQueue: &q}})
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -82,7 +83,7 @@ func subjects(s ...string) func(*bumpRun) []string { return func(*bumpRun) []str
 // request), as a story does.
 func TestBumpRulesThroughTheAPIs(t *testing.T) {
 	t.Parallel()
-	en := newEnv(t)
+	en := newEnvFor(t, t, func(cfg *twin.Config) { cfg.MergeQueue = true })
 	b := &bumpRun{
 		t: t, en: en, cl: en.client(t, "", 100), owner: viewerNamed("owen"), now: epoch(),
 		watch: []string{"acme/api#3", "acme/api#11", "org acme", "repo acme/api", "user alice"},
@@ -323,7 +324,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases())
+	return slices.Concat(checkBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -917,6 +918,31 @@ func issueTypeBumpCases() []bumpCase {
 		{name: "issue type deleted", typ: "issue_type_deleted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"owen","type":"issue_type_deleted","payload":{"org":"acme","id":%d}}`, b.issueType("Saga"))
 		}, want: nothing},
+	}
+}
+
+// queueBumpCases are the merge queue's (card 255, believed): a pull request of its
+// own into a branch with a queue.
+func queueBumpCases() []bumpCase {
+	const setup = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"line","from":"main","commits":[{"message":"Line","files":[{"path":"line.txt","content":"a\n"}]}]}}
+{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"in-line","from":"line","commits":[{"message":"In line","files":[{"path":"in-line.txt","content":"b\n"}]}]}}
+{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"line","enforcement":"active","include":["refs/heads/line"],"rules":{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}}}
+{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","base":"line","head":"in-line","title":"In line"}}`
+	event := func(typ string) func(*bumpRun) string {
+		return func(b *bumpRun) string {
+			number := ""
+			for _, pr := range b.restList("/repos/acme/api/pulls?base=line") {
+				number = fmt.Sprintf("%.0f", pr["number"])
+			}
+			if s := "acme/api#" + number; !slices.Contains(b.watch, s) {
+				b.watch = append(b.watch, s)
+			}
+			return `{"actor":"alice","type":"` + typ + `","payload":{"repo":"acme/api","number":` + number + `}}`
+		}
+	}
+	return []bumpCase{
+		{name: "enqueued", typ: "pr_enqueued", setup: setup, event: event("pr_enqueued"), want: nothing},
+		{name: "dequeued", typ: "pr_dequeued", event: event("pr_dequeued"), want: nothing},
 	}
 }
 

@@ -120,8 +120,25 @@ func (r *Resolver) ruleParameters(ctx context.Context, repo orgproj.Repo, rule r
 		if allows := rule.Update.FetchAndMerge; allows != nil {
 			return &model.UpdateParameters{UpdateAllowsFetchAndMerge: *allows}, nil
 		}
+	case rulewrite.RuleMergeQueue:
+		return queueParameters(*rule.MergeQueue)
 	}
 	return nil, nil //nolint:nilnil // no parameters is null
+}
+
+func queueParameters(q prdomain.MergeQueueRule) (*model.MergeQueueParameters, error) {
+	method, err := enumOf[model.MergeQueueMergeMethod](q.Method)
+	if err != nil {
+		return nil, err
+	}
+	grouping, err := enumOf[model.MergeQueueGroupingStrategy](q.Grouping)
+	if err != nil {
+		return nil, err
+	}
+	return &model.MergeQueueParameters{
+		CheckResponseTimeoutMinutes: q.CheckTimeout, GroupingStrategy: grouping, MaxEntriesToBuild: q.MaxBuild, MaxEntriesToMerge: q.MaxMerge,
+		MergeMethod: method, MinEntriesToMerge: q.MinMerge, MinEntriesToMergeWaitMinutes: q.MinMergeWait,
+	}, nil
 }
 
 // dismisserIDs are the node IDs of who may dismiss reviews, in REST's order. An

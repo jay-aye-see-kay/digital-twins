@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/go-faster/jx"
 
@@ -156,6 +157,8 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 		{err: prdomain.ErrRulesetUnmodelled, detail: x.unmodelledRuleset},
 		{err: eventlog.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
 		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
+		{err: prdomain.ErrQueueWildcard, answer: func() error { return invalid(rulewrite.MsgQueueWildcard) }},
+		{err: prdomain.ErrQueueUnavailable, answer: func() error { return invalid(rulewrite.MsgQueueUnavailable) }},
 		{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
 			slug, ok := rulewrite.BypassAppOf(err, set)
 			if !ok {
@@ -505,6 +508,14 @@ func (s *service) ruleParameters(ctx context.Context, x *exchange, v auth.Viewer
 				err = x.missingParameter(b.Type, "update_allows_fetch_and_merge")
 			}
 		}
+	case rulewrite.RuleMergeQueue:
+		if b.Parameters == nil {
+			return out, x.missingParameter(b.Type, "parameters")
+		}
+		var q *mergeQueueBody
+		if q, err = strictly[mergeQueueBody](x, b.Parameters, what); err == nil {
+			out.MergeQueue, err = x.mergeQueueRule(*q)
+		}
 	case rulewrite.RuleDeletion, rulewrite.RuleNonFastForward, rulewrite.RuleLinearHistory, rulewrite.RuleSignatures, rulewrite.RuleCreation:
 		if b.Parameters != nil {
 			_, err = strictly[struct{}](x, b.Parameters, what)
@@ -541,6 +552,44 @@ func (s *service) pullRequestRule(ctx context.Context, x *exchange, v auth.Viewe
 	var err error
 	out.Reviews.Dismissers, err = s.dismissersFrom(ctx, x, v, repo, *b.Dismissal)
 	return out, err
+}
+
+// mergeQueueBody is merge_queue's parameters, all of them required.
+type mergeQueueBody struct {
+	CheckTimeout *int                      `json:"check_response_timeout_minutes"`
+	Grouping     prdomain.GroupingStrategy `json:"grouping_strategy"`
+	MaxBuild     *int                      `json:"max_entries_to_build"`
+	MaxMerge     *int                      `json:"max_entries_to_merge"`
+	Method       string                    `json:"merge_method"`
+	MinMerge     *int                      `json:"min_entries_to_merge"`
+	MinMergeWait *int                      `json:"min_entries_to_merge_wait_minutes"`
+}
+
+func (x *exchange) mergeQueueRule(b mergeQueueBody) (*prdomain.MergeQueueRule, error) {
+	for _, p := range []struct {
+		name string
+		sent bool
+	}{
+		{"check_response_timeout_minutes", b.CheckTimeout != nil},
+		{"grouping_strategy", b.Grouping != ""},
+		{"max_entries_to_build", b.MaxBuild != nil},
+		{"max_entries_to_merge", b.MaxMerge != nil},
+		{fieldMergeMethod, b.Method != ""},
+		{"min_entries_to_merge", b.MinMerge != nil},
+		{"min_entries_to_merge_wait_minutes", b.MinMergeWait != nil},
+	} {
+		if !p.sent {
+			return nil, x.missingParameter(rulewrite.RuleMergeQueue, p.name)
+		}
+	}
+	method := gitmodel.MergeMethod(strings.ToLower(b.Method))
+	if strings.ToUpper(b.Method) != b.Method { // the domain refuses any other word
+		return nil, x.notImplemented(fmt.Sprintf("GitHub's answer to the merge_method %q of the rule merge_queue", b.Method))
+	}
+	return &prdomain.MergeQueueRule{
+		Method: method, Grouping: b.Grouping, MaxBuild: *b.MaxBuild, MinMerge: *b.MinMerge,
+		MinMergeWait: *b.MinMergeWait, MaxMerge: *b.MaxMerge, CheckTimeout: *b.CheckTimeout,
+	}, nil
 }
 
 // dismissersFrom reads dismissal_restriction: nil when it is off, which is the

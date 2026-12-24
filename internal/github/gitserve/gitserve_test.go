@@ -52,11 +52,17 @@ func newGitTwin(t *testing.T) *gitTwin {
 
 func serveSeed(t *testing.T, seed []byte, gitDir string, withGit bool) *gitTwin {
 	t.Helper()
+	return serveConfig(t, twin.Config{Seed: bytes.NewReader(seed)}, gitDir, withGit)
+}
+
+func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gitTwin {
+	t.Helper()
 	clk, err := clock.NewManual(afterBase())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	cfg.Clock, cfg.Rand = clk, rng.New(1)
+	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

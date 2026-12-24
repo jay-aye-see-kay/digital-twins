@@ -35,13 +35,13 @@ func newTwin(t *testing.T) *twin {
 	var org *orgdomain.Domain
 	var pr *prdomain.Domain
 	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if org == nil { // the log's own; later calls are dry runs
+		ds := domains.WithMergeQueue() // the rest is domains.All's
+		if org == nil {                // the log's own; later calls are dry runs
 			var ok1, ok2 bool
 			org, ok1 = ds[0].(*orgdomain.Domain)
 			pr, ok2 = ds[1].(*prdomain.Domain)
 			if !ok1 || !ok2 {
-				t.Fatal("domains.All is not the organisation domain and the pull request domain")
+				t.Fatal("domains.WithMergeQueue is not the organisation domain and the pull request domain")
 			}
 		}
 		return ds

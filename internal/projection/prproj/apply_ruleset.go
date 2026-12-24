@@ -49,6 +49,14 @@ func rulesetTables() []string {
 		creation INTEGER NOT NULL,
 		updates INTEGER NOT NULL,
 		fetch_and_merge INTEGER,
+		-- the merge_queue rule, NULL for none, and its other parameters
+		queue_method TEXT,
+		queue_grouping TEXT NOT NULL,
+		queue_max_build INTEGER NOT NULL,
+		queue_min_merge INTEGER NOT NULL,
+		queue_min_merge_wait INTEGER NOT NULL,
+		queue_max_merge INTEGER NOT NULL,
+		queue_check_timeout INTEGER NOT NULL,
 		UNIQUE (repo_id, name)
 	) STRICT`,
 		// Its condition on a ref's name, in the order given.
@@ -158,20 +166,7 @@ func writeRuleset(ctx context.Context, tx *sql.Tx, id int64, repo, created, upda
 		return fmt.Errorf("%w: %w", projection.ErrApply, err)
 	}
 	r = r.Kept()
-	var (
-		pull   prdomain.PullRequestRule
-		checks prdomain.RulesetChecks
-		update prdomain.UpdateRule
-	)
-	if r.Rules.PullRequest != nil {
-		pull = *r.Rules.PullRequest
-	}
-	if r.Rules.Checks != nil {
-		checks = *r.Rules.Checks
-	}
-	if r.Rules.Update != nil {
-		update = *r.Rules.Update
-	}
+	pull, checks, update, queue := orZero(r.Rules.PullRequest), orZero(r.Rules.Checks), orZero(r.Rules.Update), orZero(r.Rules.MergeQueue)
 	methods := make([]string, len(pull.Methods))
 	for i, m := range pull.Methods {
 		methods[i] = string(m)
@@ -179,14 +174,16 @@ func writeRuleset(ctx context.Context, tx *sql.Tx, id int64, repo, created, upda
 	rv := pull.Reviews
 	if err := execOne(ctx, tx, `INSERT INTO rulesets (id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
-			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge,
+			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, repoID, r.Name, string(r.Target), string(r.Enforcement), created, updated,
 		b2i(r.Rules.PullRequest != nil), rv.Approvals, b2i(rv.DismissStale), b2i(rv.CodeOwners), b2i(rv.LastPush), b2i(rv.Dismissers != nil),
 		b2i(pull.Conversations), null(strings.Join(methods, ",")), sent(pull.ExtraApproval),
 		b2i(r.Rules.Checks != nil), b2i(checks.Strict), sent(checks.NotOnCreate),
 		b2i(r.Rules.Deletion), b2i(r.Rules.NonFastForward), b2i(r.Rules.LinearHistory), b2i(r.Rules.Signatures), b2i(r.Rules.Creation),
-		b2i(r.Rules.Update != nil), sent(update.FetchAndMerge)); err != nil {
+		b2i(r.Rules.Update != nil), sent(update.FetchAndMerge),
+		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout); err != nil {
 		return err
 	}
 	for exclude, patterns := range [][]string{r.Include, r.Exclude} {
@@ -205,6 +202,15 @@ func writeRuleset(ctx context.Context, tx *sql.Tx, id int64, repo, created, upda
 		return err
 	}
 	return writeRulesetBypass(ctx, tx, id, owner, r.Bypass)
+}
+
+// orZero is what a pointer has, the zero value for nil.
+func orZero[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
+	}
+	return *p
 }
 
 // writeRulesetDismissers writes who may dismiss a review: users, then Apps,

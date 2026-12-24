@@ -38,6 +38,7 @@ const (
 	pushOtherRef  = "whether a ref that is neither a branch nor a tag is announced isn't documented (open question W53)"
 	pushRenamed   = "what renaming a branch sends isn't documented (open question W54)"
 	pushNewRepo   = "whether a new repository's first branches are announced isn't documented, but for one made from a template, and there not for each branch (open question W55)"
+	pushQueue     = "the push of a branch that a merge queue makes or deletes for a group isn't built (docs/merge-queue.md#webhooks)"
 	pushTogether  = "whether GitHub's caps on refs pushed at once count those GraphQL's updateRefs writes isn't documented (open question W58)"
 )
 
@@ -123,6 +124,8 @@ func pushes(p eventlog.Payload, was, now prproj.PushState) []Notice {
 			n.Withheld = pushOtherRef
 		case was.Refs[ref].Tag || now.Refs[ref].Tag:
 			n.Withheld = pushAnnotated
+		case !tag && prdomain.IsQueueBranch(strings.TrimPrefix(ref, gitmodel.HeadsPrefix)):
+			n.Withheld = pushQueue
 		}
 		out = append(out, n)
 	}

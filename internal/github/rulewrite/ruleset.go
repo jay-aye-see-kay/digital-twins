@@ -29,6 +29,7 @@ const (
 	RuleSignatures     = "required_signatures"
 	RuleCreation       = "creation"
 	RuleUpdate         = "update"
+	RuleMergeQueue     = "merge_queue"
 )
 
 // Rule is one of a ruleset's rules: its type, and the parameters of a type that
@@ -38,6 +39,7 @@ type Rule struct {
 	PullRequest *prdomain.PullRequestRule // RulePullRequest's
 	Checks      *prdomain.RulesetChecks   // RuleChecks'
 	Update      *prdomain.UpdateRule      // RuleUpdate's
+	MergeQueue  *prdomain.MergeQueueRule  // RuleMergeQueue's
 }
 
 // ErrRuleTwice is a ruleset with two rules of one type. No document says what
@@ -61,6 +63,8 @@ func Rules(list []Rule) (prdomain.RulesetRules, error) {
 			out.Checks = r.Checks
 		case RuleUpdate:
 			out.Update = r.Update
+		case RuleMergeQueue:
+			out.MergeQueue = r.MergeQueue
 		case RuleDeletion:
 			out.Deletion = true
 		case RuleNonFastForward:
@@ -95,6 +99,7 @@ func RuleList(r prdomain.RulesetRules) []Rule {
 	add(r.Signatures, Rule{Type: RuleSignatures})
 	add(r.Creation, Rule{Type: RuleCreation})
 	add(r.Update != nil, Rule{Type: RuleUpdate, Update: r.Update})
+	add(r.MergeQueue != nil, Rule{Type: RuleMergeQueue, MergeQueue: r.MergeQueue})
 	return out
 }
 
@@ -160,6 +165,12 @@ func EditRuleset(repo string, was prproj.Ruleset, c RulesetChange) (eventlog.Pay
 const (
 	MsgRulesetName     = "Name must be unique"                        // T duplicate name, over REST; over GraphQL believed the same
 	MsgTooManyRulesets = "A repository can have at most 75 rulesets." // W
+	// MsgQueueWildcard is for a merge queue on a pattern (T,
+	// docs/merge-queue.md#turning-it-on).
+	MsgQueueWildcard = "Invalid rule 'merge_queue': Wildcard ref names are not supported when merge queue is enabled"
+	// MsgQueueUnavailable is for one in a repository that can't have it: nothing
+	// follows the colon (T).
+	MsgQueueUnavailable = "Invalid rule 'merge_queue': "
 )
 
 // MsgBypassApp refuses a bypass actor that is an App nobody installed on the

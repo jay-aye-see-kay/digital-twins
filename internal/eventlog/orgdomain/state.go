@@ -28,6 +28,8 @@ type Domain struct {
 	hasBranch     func(repo, branch string) bool        // KnowBranches
 	hasRules      func(repo string) bool                // KnowRules
 	linear        func(repo string) bool                // KnowRules
+	hasQueue      func(repo string) bool                // KnowQueues
+	queueWaiting  func(repo string) bool                // KnowQueues
 	// strandsAutoMerge is KnowAutoMerges'.
 	strandsAutoMerge func(repo string, s RepoSettings) bool
 

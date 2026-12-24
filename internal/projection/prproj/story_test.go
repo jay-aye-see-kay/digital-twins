@@ -3,6 +3,7 @@ package prproj_test
 import (
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -58,7 +59,7 @@ func tellRenames(w *story.World) {
 }
 
 func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, step by step
-	w := story.New(start(), story.WithStep(step))
+	w := story.New(start(), story.WithStep(step), story.WithFactory(domains.WithMergeQueue))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -82,6 +83,7 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	mergedOtherWays(api)
 	plainIssues(api)
 	autoMerged(w, acme)
+	queuedUp(w, acme)
 
 	// A pull request in the private repository, so the viewers differ.
 	ops := w.Repo("acme/ops").By("bob")
@@ -392,4 +394,22 @@ func autoMerged(w *story.World, acme *story.Org) {
 	three := auto.OpenPR("bob", "Five").Head("three")
 	three.By("alice").EnableAutoMerge(gitmodel.Rebase)
 	three.By("bob").DisableAutoMerge().EnableAutoMerge(gitmodel.MergeCommit).ConvertToDraft().Ready().EnableAutoMerge(gitmodel.Squash).Close()
+}
+
+// queuedUp has pull requests in a merge queue (card 255): #1 taken out of it, #2
+// and #3 left there, one of them with its group's check reported.
+func queuedUp(w *story.World, acme *story.Org) {
+	acme.Repo("queue").AutoInit()
+	w.Wait(orgdomain.SetupTime)
+	r := w.Repo("acme/queue").By("alice").Ruleset("queue", prdomain.Ruleset{
+		Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch},
+		Rules: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{
+			Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60,
+		}},
+	})
+	for _, name := range []string{"one", "two", "three"} {
+		r.Branch(name).From("main").Push(story.Commit("Add "+name).File(name+".txt", name+"\n"))
+		r.OpenPR("alice", "Add "+name).Head(name)
+	}
+	r.Queue("main").Enqueue(1, 2, 3).Dequeue(1).Report(2, "ci", prdomain.StatusSuccess)
 }

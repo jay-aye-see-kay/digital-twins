@@ -403,6 +403,9 @@ func (d *Domain) refuseChange(ev eventlog.Event, a access, ref string, layers []
 // event's actor make. store has the commit, or planned does: those the event
 // would make. A branch that isn't there yet is created.
 func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
+	if err := d.queueHolds(a, branch); err != nil {
+		return err
+	}
 	layers := d.layers(a.rs, branch)
 	if len(layers) == 0 {
 		return nil
@@ -430,6 +433,9 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 // ref, a revert's branch or a branch renamed to it. store and planned are
 // checkUpdate's. A commit the event itself makes has no reports.
 func (d *Domain) checkCreation(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
+	if err := queueBranchRefused(branch); err != nil {
+		return err
+	}
 	layers := d.layers(a.rs, branch)
 	c := BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))}
 	if AsksOf(layers).Signatures {
@@ -452,5 +458,8 @@ func withPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.St
 
 // checkDeletion refuses the deletion of a branch whose layers don't allow it.
 func (d *Domain) checkDeletion(ev eventlog.Event, a access, branch string) error {
+	if err := d.queueHoldsDeletion(a, branch, "deleting"); err != nil {
+		return err
+	}
 	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchDeletion})
 }

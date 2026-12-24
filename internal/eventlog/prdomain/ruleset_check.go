@@ -54,6 +54,9 @@ func (d *Domain) checkRulesetModel(info orgdomain.RepoInfo, r Ruleset, was *rule
 	if err := d.checkRulesetRules(info, r.Rules, was); err != nil {
 		return err
 	}
+	if err := r.checkMergeQueue(info); err != nil {
+		return err
+	}
 	return d.checkBypass(info, r.Bypass, was)
 }
 
@@ -70,6 +73,7 @@ func (r Ruleset) checkForTags() error {
 		{r.Rules.PullRequest != nil, "pull_request"},
 		{r.Rules.Checks != nil, "required_status_checks"},
 		{r.Rules.LinearHistory, "required_linear_history"},
+		{r.Rules.MergeQueue != nil, "merge_queue"},
 	} {
 		if x.on {
 			return unmodelledRuleset("the rule %s in a ruleset about tags (R151)", x.what)

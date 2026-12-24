@@ -94,7 +94,8 @@ func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where str
 func (e *env) rulesets(ctx context.Context, where string, args ...any) ([]Ruleset, error) {
 	out, err := queryAll(ctx, e.db, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
-			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge
+			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge,
+			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
 		FROM rulesets WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
@@ -117,13 +118,15 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 		pull                             prdomain.PullRequestRule
 		checks                           prdomain.RulesetChecks
 		update                           prdomain.UpdateRule
-		methods                          sql.NullString
+		methods, queueMethod             sql.NullString
+		queue                            prdomain.MergeQueueRule
 	)
 	s, rv := &x.Says, &pull.Reviews
 	if err := scanErr(rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, &created, &updated,
 		&isPull, &rv.Approvals, &rv.DismissStale, &rv.CodeOwners, &rv.LastPush, &only, &pull.Conversations, &methods, &pull.ExtraApproval,
 		&isChecks, &checks.Strict, &checks.NotOnCreate, &s.Rules.Deletion, &s.Rules.NonFastForward, &s.Rules.LinearHistory, &s.Rules.Signatures, &s.Rules.Creation,
-		&isUpdate, &update.FetchAndMerge)); err != nil {
+		&isUpdate, &update.FetchAndMerge,
+		&queueMethod, &queue.Grouping, &queue.MaxBuild, &queue.MinMerge, &queue.MinMergeWait, &queue.MaxMerge, &queue.CheckTimeout)); err != nil {
 		return x, err
 	}
 	if methods.Valid {
@@ -142,6 +145,10 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 	}
 	if isUpdate {
 		s.Rules.Update = &update
+	}
+	if queueMethod.Valid {
+		queue.Method = gitmodel.MergeMethod(queueMethod.String)
+		s.Rules.MergeQueue = &queue
 	}
 	var err error
 	if x.CreatedAt, err = parseTime(created, "ruleset created_at", x.ID); err != nil {

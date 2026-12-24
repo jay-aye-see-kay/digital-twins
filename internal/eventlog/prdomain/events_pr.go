@@ -80,6 +80,9 @@ func (p PROpened) check(d *Domain, ev eventlog.Event) error {
 	if err := validBranch(p.Head); err != nil {
 		return err
 	}
+	if err := errors.Join(queueBranchRefused(p.Base), queueBranchRefused(p.Head)); err != nil {
+		return err
+	}
 	if p.Base == p.Head && !p.Cross() {
 		return fmt.Errorf("%w: the head and the base are both %q", eventlog.ErrInvalid, p.Base)
 	}
@@ -209,6 +212,9 @@ func (p PREdited) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: a pull request needs a title", eventlog.ErrInvalid)
 	}
 	if p.Base != nil {
+		if err := pr.whileQueued("a new base"); err != nil {
+			return err
+		}
 		return d.checkNewBase(a, pr, p)
 	}
 	return nil
@@ -219,7 +225,7 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if pr.state == Merged {
 		return fmt.Errorf("%w: #%d is merged, so its base can't change", eventlog.ErrNotAllowed, p.Number)
 	}
-	if err := validBranch(*p.Base); err != nil {
+	if err := errors.Join(validBranch(*p.Base), queueBranchRefused(*p.Base)); err != nil {
 		return err
 	}
 	if *p.Base == pr.head && !pr.cross() {
@@ -305,7 +311,7 @@ func (p PRClosed) check(d *Domain, ev eventlog.Event) error {
 	if pr.state != Open {
 		return fmt.Errorf("%w: #%d is already %s", eventlog.ErrInvalid, p.Number, pr.state)
 	}
-	return nil
+	return pr.whileQueued("closing it")
 }
 
 func (p PRClosed) apply(d *Domain, _ eventlog.Event) {

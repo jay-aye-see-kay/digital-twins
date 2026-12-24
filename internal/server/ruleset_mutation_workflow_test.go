@@ -172,6 +172,8 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 	var node string
 
 	const cond, gqlCond = `"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":["refs/heads/old/*"]}}`, `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: ["refs/heads/old/*"]}}`
+	const queue = `{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"ALLGREEN","max_entries_to_build":5,"max_entries_to_merge":4,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":3}}`
+	const queueQL = `{type: MERGE_QUEUE, parameters: {mergeQueue: {checkResponseTimeoutMinutes: 60, groupingStrategy: ALLGREEN, maxEntriesToBuild: 5, maxEntriesToMerge: 4, mergeMethod: SQUASH, minEntriesToMerge: 1, minEntriesToMergeWaitMinutes: 3}}}`
 	const five, gqlFive = `"dismiss_stale_reviews_on_push":true,"require_code_owner_review":false,"require_last_push_approval":true,"required_approving_review_count":2,"required_review_thread_resolution":true`,
 		`dismissStaleReviewsOnPush: true, requireCodeOwnerReview: false, requireLastPushApproval: true, requiredApprovingReviewCount: 2, requiredReviewThreadResolution: true`
 	made := func(name, more string) string {
@@ -222,7 +224,10 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		{name: "about tags, with branches' names", method: http.MethodPut, body: `{"target":"tag"}`, input: `target: TAG`, typ: refusedNI, says: "(R1)"},
 		{name: "about pushes", method: http.MethodPut, body: `{"target":"push"}`, input: `target: PUSH`, typ: refusedNI, says: "the target push"},
 		{name: "evaluated", method: http.MethodPut, body: `{"enforcement":"evaluate"}`, input: `enforcement: EVALUATE`, typ: refusedNI, says: "the enforcement evaluate"},
-		{name: "a rule without a model", method: http.MethodPut, body: `{"rules":[{"type":"merge_queue"}]}`, input: `rules: [{type: MERGE_QUEUE}]`, typ: refusedNI, says: "the rule merge_queue"},
+		{name: "a rule without a model", method: http.MethodPut, body: `{"rules":[{"type":"lock_branch"}]}`, input: `rules: [{type: LOCK_BRANCH}]`, typ: refusedNI, says: "the rule lock_branch"},
+		{name: "a merge queue on a pattern", method: http.MethodPut, body: `{"rules":[` + queue + `]}`, input: `rules: [` + queueQL + `]`, typ: refusedState, says: "Invalid rule 'merge_queue': Wildcard ref names are not supported when merge queue is enabled"},
+		{name: "a merge queue", method: http.MethodPut, body: `{"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[` + queue + `]}`,
+			input: `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}, rules: [` + queueQL + `]`, typ: refusedNI, says: "the rule merge_queue"},
 		{name: "two of one type", method: http.MethodPut, body: `{"rules":[{"type":"deletion"},{"type":"deletion"}]}`, input: `rules: [{type: DELETION}, {type: DELETION}]`, typ: refusedNI, says: "(R12)"},
 		{name: "too many approvals", method: http.MethodPut,
 			body:  `{"rules":[{"type":"pull_request","parameters":{` + strings.Replace(five, `count":2`, `count":11`, 1) + `}}]}`,

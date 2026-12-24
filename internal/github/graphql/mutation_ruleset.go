@@ -290,6 +290,8 @@ func (w rulesetWrite) rule(ctx context.Context, typ string, sent *model.RulePara
 		own.RequiredStatusChecks = p.RequiredStatusChecks
 	case rulewrite.RuleUpdate:
 		own.Update = p.Update
+	case rulewrite.RuleMergeQueue:
+		own.MergeQueue = p.MergeQueue
 	case rulewrite.RuleDeletion, rulewrite.RuleNonFastForward, rulewrite.RuleLinearHistory, rulewrite.RuleSignatures, rulewrite.RuleCreation:
 	default:
 		return out, nil
@@ -317,8 +319,21 @@ func (w rulesetWrite) rule(ctx context.Context, typ string, sent *model.RulePara
 		case sent != nil: // left out whole, they may be, as over REST
 			err = w.missingParameter(typ, "parameters.update")
 		}
+	case rulewrite.RuleMergeQueue:
+		out.MergeQueue, err = w.mergeQueueRule(p.MergeQueue)
 	}
 	return out, err
+}
+
+func (w rulesetWrite) mergeQueueRule(in *model.MergeQueueParametersInput) (*prdomain.MergeQueueRule, error) {
+	if in == nil {
+		return nil, w.missingParameter(rulewrite.RuleMergeQueue, "parameters.mergeQueue")
+	}
+	return &prdomain.MergeQueueRule{
+		Method: gitmodel.MergeMethod(strings.ToLower(string(in.MergeMethod))), Grouping: prdomain.GroupingStrategy(in.GroupingStrategy),
+		MaxBuild: in.MaxEntriesToBuild, MinMerge: in.MinEntriesToMerge, MinMergeWait: in.MinEntriesToMergeWaitMinutes,
+		MaxMerge: in.MaxEntriesToMerge, CheckTimeout: in.CheckResponseTimeoutMinutes,
+	}, nil
 }
 
 func (w rulesetWrite) pullRequestRule(ctx context.Context, in model.PullRequestParametersInput) (*prdomain.PullRequestRule, error) {
@@ -406,6 +421,8 @@ func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdoma
 			{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
 			{err: eventlog.ErrExists, answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
 			{err: prdomain.ErrTooManyRulesets, answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
+			{err: prdomain.ErrQueueWildcard, answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
+			{err: prdomain.ErrQueueUnavailable, answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
 			{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
 				slug, ok := rulewrite.BypassAppOf(err, says)
 				if !ok {

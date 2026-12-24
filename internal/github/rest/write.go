@@ -183,6 +183,9 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
 		return eventlog.Event{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
 	}
+	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
+		return eventlog.Event{}, x.notImplemented(prdomain.QueueCase(err))
+	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("write: %w", err)
@@ -249,6 +252,8 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 			return nil, -1, x.bot()
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandEvent
+		case errors.Is(err, prdomain.ErrQueueUnmodelled):
+			return nil, -1, x.notImplemented(prdomain.QueueCase(err))
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}
@@ -341,11 +346,11 @@ func enumMembers(op, field string) []string {
 		opOrgsUpdate: {"default_repository_permission": members(oas.OrgsUpdateReqDefaultRepositoryPermission("").AllValues())},
 		// captured: org-writes-profile-1 010, {"visibility":"bogus"}
 		// captured: merge-gate 043 and 152, {"merge_method":"nope"}
-		opPullsMerge: {"merge_method": members(oas.PullsMergeReqMergeMethod("").AllValues())},
+		opPullsMerge: {fieldMergeMethod: members(oas.PullsMergeReqMergeMethod("").AllValues())},
 		// believed: merge-async's enums as merge's (card 121, not captured)
 		opPullsMergeAsync: {
-			"merge_method": members(oas.PullsMergeAsyncReqMergeMethod("").AllValues()),
-			"merge_action": members(oas.PullsMergeAsyncReqMergeAction("").AllValues()),
+			fieldMergeMethod: members(oas.PullsMergeAsyncReqMergeMethod("").AllValues()),
+			"merge_action":   members(oas.PullsMergeAsyncReqMergeAction("").AllValues()),
 		},
 		opSetEmailVisibility: {
 			"visibility": members(oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserReqVisibility("").AllValues()),

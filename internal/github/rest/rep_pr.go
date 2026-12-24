@@ -77,7 +77,7 @@ func (x *exchange) autoMerge(p prproj.Pull) any {
 	if am == nil {
 		return nil
 	}
-	return newObj().set("enabled_by", x.simpleUser(am.EnabledBy.Actor)).set("merge_method", string(am.Method)).
+	return newObj().set("enabled_by", x.simpleUser(am.EnabledBy.Actor)).set(fieldMergeMethod, string(am.Method)).
 		set("commit_title", optString(am.Title)).set("commit_message", optString(am.Message))
 }
 

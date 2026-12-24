@@ -114,6 +114,9 @@ type Config struct {
 	// is none: an event can then name only inline blobs. The command always
 	// gives one.
 	Blobs *blob.Store
+	// MergeQueue lets in rulesets with the merge_queue rule, for the tests of what
+	// is built of it (domains.WithMergeQueue, which has no blob store).
+	MergeQueue bool
 	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
 	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
@@ -184,6 +187,9 @@ func New(cfg Config) (*Twin, error) {
 		blobs = cfg.Blobs
 	}
 	build := domains.With(blobs)
+	if cfg.MergeQueue {
+		build = domains.WithMergeQueue
+	}
 	var (
 		l   *eventlog.Log
 		err error

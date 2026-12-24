@@ -129,6 +129,7 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 			},
 			Checks:   &prdomain.RulesetChecks{Strict: true, Required: []prdomain.RequiredCheck{{Context: "b"}, {Context: "a"}}, NotOnCreate: &yes},
 			Deletion: true, NonFastForward: true, LinearHistory: true, Signatures: true, Creation: true, Update: &prdomain.UpdateRule{FetchAndMerge: &no},
+			MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Rebase, Grouping: prdomain.HeadGreen, MaxBuild: 1, MinMerge: 2, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 5},
 		},
 		Bypass: []prdomain.BypassActor{{App: "mender", Mode: prdomain.BypassAlways}, {Role: orgdomain.Write, Mode: prdomain.BypassPullRequest}},
 	}

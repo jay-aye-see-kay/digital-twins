@@ -99,6 +99,9 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if p.Branch == a.info.DefaultBranch && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrDefaultBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}
+	if err := d.queueHoldsDeletion(a, p.Branch, "renaming"); err != nil {
+		return err
+	}
 	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrProtectedBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
 	}

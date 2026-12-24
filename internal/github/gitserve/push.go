@@ -256,8 +256,10 @@ type refusedRef struct {
 	err error
 }
 
-// protected says a branch's layers refused it.
-func (r refusedRef) protected() bool { return errors.Is(r.err, prdomain.ErrBranchProtected) }
+// protected says a branch's layers refused it, or a merge queue its head is in.
+func (r refusedRef) protected() bool {
+	return errors.Is(r.err, prdomain.ErrBranchProtected) || errors.Is(r.err, prdomain.ErrHeadQueued)
+}
 
 // reason is what git reports beside a ref that is protected.
 func (r refusedRef) reason() string {
@@ -297,7 +299,8 @@ func (h *Handler) record(c auth.Credential, cmds []command, events func([]comman
 // rule protects, GitHub's GH006 and a line per violation (GitHub's docs,
 // "Troubleshooting required status checks"); for one a ruleset holds, alone or
 // with such a rule, GH013, where the rules are read, and the violations with an
-// empty line before each (docs/rulesets.md#the-words, believed); and the twin's
+// empty line before each (docs/rulesets.md#the-words, believed); for the head of a
+// queued pull request, GH006 too (docs/merge-queue.md#refusals, believed); and the twin's
 // own words for any other refusal.
 func refusedMessage(repo string, refused []refusedRef) string {
 	var b strings.Builder
@@ -317,6 +320,9 @@ func refusedMessage(repo string, refused []refusedRef) string {
 		b.WriteString("error: GH006: Protected branch update failed for " + r.ref + ".\n")
 		for _, v := range prdomain.ProtectionViolations(r.err) {
 			b.WriteString("error: " + v.Words + "\n")
+		}
+		if errors.Is(r.err, prdomain.ErrHeadQueued) {
+			b.WriteString("error: " + prdomain.MsgHeadQueued + "\n")
 		}
 	}
 	return b.String()

@@ -17,6 +17,7 @@ import (
 func (w *twin) refsByRepo() map[string]map[string]string {
 	w.t.Helper()
 	rows, err := w.db().QueryContext(w.t.Context(), `SELECT r.full_name_key, 'refs/heads/' || b.name, b.tip_sha FROM git_branches b JOIN repos r ON r.id = b.repo_id
+			WHERE b.name NOT LIKE 'gh-readonly-queue/%' -- a merge queue's own, which MovesRefs leaves out
 		UNION ALL SELECT r.full_name_key, g.name, g.sha FROM git_refs g JOIN repos r ON r.id = g.repo_id`)
 	if err != nil {
 		w.t.Fatal(err)

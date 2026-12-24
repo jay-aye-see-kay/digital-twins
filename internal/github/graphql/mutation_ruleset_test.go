@@ -114,7 +114,14 @@ func TestRulesetRulesRead(t *testing.T) { //nolint:funlen // a table
 			}},
 		},
 		// What the twin has no model of reaches the domain by REST's name for it.
-		{sent: []*model.RepositoryRuleInput{plain(model.RepositoryRuleTypeMergeQueue), plain(model.RepositoryRuleTypeLockBranch)}, want: prdomain.RulesetRules{Unmodelled: []string{"merge_queue", "lock_branch"}}},
+		{sent: []*model.RepositoryRuleInput{plain(model.RepositoryRuleTypeWorkflows), plain(model.RepositoryRuleTypeLockBranch)}, want: prdomain.RulesetRules{Unmodelled: []string{"workflows", "lock_branch"}}},
+		{
+			sent: []*model.RepositoryRuleInput{{Type: model.RepositoryRuleTypeMergeQueue, Parameters: &model.RuleParametersInput{MergeQueue: &model.MergeQueueParametersInput{
+				CheckResponseTimeoutMinutes: 1, GroupingStrategy: model.MergeQueueGroupingStrategyHeadgreen, MaxEntriesToBuild: 2, MaxEntriesToMerge: 3,
+				MergeMethod: model.MergeQueueMergeMethodRebase, MinEntriesToMerge: 4, MinEntriesToMergeWaitMinutes: 5,
+			}}}},
+			want: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Rebase, Grouping: prdomain.HeadGreen, MaxBuild: 2, MinMerge: 4, MinMergeWait: 5, MaxMerge: 3, CheckTimeout: 1}},
+		},
 	} {
 		got, err := read(ctx, c.sent...)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
@@ -126,6 +133,7 @@ func TestRulesetRulesRead(t *testing.T) { //nolint:funlen // a table
 		return pull(model.PullRequestParametersInput{DismissalRestriction: &model.DismissalRestrictionInput{Enabled: on, AllowedActors: who}})
 	}
 	for named, sent := range map[string]*model.RepositoryRuleInput{
+		"MERGE_QUEUE without parameters.mergeQueue (R43)":                      plain(model.RepositoryRuleTypeMergeQueue),
 		"PULL_REQUEST without parameters.pullRequest (R43)":                    plain(model.RepositoryRuleTypePullRequest),
 		"REQUIRED_STATUS_CHECKS without parameters.requiredStatusChecks (R43)": {Type: model.RepositoryRuleTypeRequiredStatusChecks, Parameters: &model.RuleParametersInput{}},
 		"UPDATE without parameters.update (R43)":                               {Type: model.RepositoryRuleTypeUpdate, Parameters: &model.RuleParametersInput{}},

@@ -156,6 +156,9 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 	case pr.draft:
 		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, p.Number)
 	}
+	if err := d.queueHolds(a, pr.base); err != nil {
+		return err // a merge would move it
+	}
 	head, _, ok := d.span(a.rs, pr)
 	if !ok {
 		return fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, p.Repo)
@@ -441,20 +444,27 @@ func (d *Domain) planMerge(rs *repoState, pr *pull, p PRMerged, ev eventlog.Even
 	if !ok {
 		return nil, fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, rs.fullName)
 	}
-	merger, ok := d.org.AccountID(ev.Actor)
+	in, err := d.mergeInput(rs, pr, p, ev.Actor, ev.At)
+	if err != nil {
+		return nil, err
+	}
+	in.Base, in.Head = base.SHA, head
+	return PlanMerge(g, in)
+}
+
+// mergeInput is what a merge of the pull request by merger needs, but for the two
+// commits it merges.
+func (d *Domain) mergeInput(rs *repoState, pr *pull, p PRMerged, merger string, at time.Time) (MergeInput, error) {
+	id, ok := d.org.AccountID(merger)
 	if !ok {
-		return nil, fmt.Errorf("%w: %q has no account to merge as", eventlog.ErrNotAllowed, ev.Actor)
+		return MergeInput{}, fmt.Errorf("%w: %q has no account to merge as", eventlog.ErrNotAllowed, merger)
 	}
 	author, _ := d.org.AccountID(pr.author)
-	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
-	if pr.cross() {
-		owner = pr.headOwner
-	}
-	return PlanMerge(g, MergeInput{
-		Method: p.Method, Base: base.SHA, Head: head, Number: pr.number, Title: pr.title, Body: pr.body,
-		HeadLabel: owner + "/" + pr.head, Settings: d.settings(rs), CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
-		Author: ActorIdentity(pr.author, author), Merger: ActorIdentity(ev.Actor, merger), At: ev.At,
-	})
+	return MergeInput{
+		Method: p.Method, Number: pr.number, Title: pr.title, Body: pr.body,
+		HeadLabel: headOwnerOf(rs, pr) + "/" + pr.head, Settings: d.settings(rs), CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
+		Author: ActorIdentity(pr.author, author), Merger: ActorIdentity(merger, id), At: at,
+	}, nil
 }
 
 // settings are the repository's settings as set.

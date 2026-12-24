@@ -224,14 +224,19 @@ type mergingPull struct {
 }
 
 func findMergingPull(ctx context.Context, tx *sql.Tx, p prdomain.PRMerged) (mergingPull, error) {
+	return mergingPullBy(ctx, tx, `r.full_name_key = ? AND p.number = ?`, key(p.Repo), p.Number)
+}
+
+// mergingPullBy is the one pull request, p of the repository r, that meets a
+// condition.
+func mergingPullBy(ctx context.Context, tx *sql.Tx, where string, args ...any) (mergingPull, error) {
 	var (
 		pr       mergingPull
 		settings string
 	)
 	err := tx.QueryRowContext(ctx, `SELECT p.id, p.repo_id, i.author_id, p.number, i.title, i.body, p.base_branch, p.head_branch, a.login, p.head_sha, h.login, r.settings
 		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id
-		WHERE r.full_name_key = ? AND p.number = ?`,
-		key(p.Repo), p.Number).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &pr.headOwner, &settings)
+		WHERE `+where, args...).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &pr.headOwner, &settings)
 	if err != nil {
 		return pr, fmt.Errorf("%w: find the pull request: %w", projection.ErrApply, err)
 	}
@@ -239,6 +244,16 @@ func findMergingPull(ctx context.Context, tx *sql.Tx, p prdomain.PRMerged) (merg
 		return pr, fmt.Errorf("%w: the repository's settings: %w", projection.ErrApply, err)
 	}
 	return pr, nil
+}
+
+// input is what a merge of the pull request needs but for its base (as the domain's
+// mergeInput).
+func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, ev eventlog.Event) prdomain.MergeInput {
+	return prdomain.MergeInput{
+		Method: p.Method, Head: pr.headSHA, Number: pr.number, Title: pr.title, Body: pr.body.String,
+		HeadLabel: pr.headOwner + "/" + pr.head, Settings: pr.settings, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
+		Author: prdomain.ActorIdentity(pr.authorLog, pr.author), Merger: merger, At: ev.At,
+	}
 }
 
 // applyPRMerged makes the merge in git, with the function the domain's index
@@ -261,11 +276,9 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 	if !ok {
 		return fmt.Errorf("%w: base branch %q has no tip", projection.ErrApply, pr.base)
 	}
-	commits, err := prdomain.PlanMerge(store, prdomain.MergeInput{
-		Method: p.Method, Base: base.SHA, Head: pr.headSHA, Number: pr.number, Title: pr.title, Body: pr.body.String,
-		HeadLabel: pr.headOwner + "/" + pr.head, Settings: pr.settings, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
-		Author: prdomain.ActorIdentity(pr.authorLog, pr.author), Merger: prdomain.ActorIdentity(ev.Actor, merger), At: ev.At,
-	})
+	in := pr.input(p, prdomain.ActorIdentity(ev.Actor, merger), ev)
+	in.Base = base.SHA
+	commits, err := prdomain.PlanMerge(store, in)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrApply, err)
 	}

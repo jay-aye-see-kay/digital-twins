@@ -14,8 +14,8 @@ import (
 // forked is the base world with acme/api forked to dave/api (dave can only
 // read acme/api), a branch "fix" pushed to the fork, and pull request 2 on
 // acme/api from dave:fix, which lets maintainers push.
-func forked() *story.World {
-	w := base()
+func forked(opts ...story.Option) *story.World {
+	w := base(opts...)
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
 	w.Repo("acme/api").OpenPR("dave", "Fix").Head("fix").HeadIn("dave/api").MaintainerCanModify().Number()
@@ -25,13 +25,19 @@ func forked() *story.World {
 // prDomain replays the world's log and returns its pull request domain.
 func prDomain(t *testing.T, w *story.World) *prdomain.Domain {
 	t.Helper()
+	return prDomainOf(t, w, domains.All)
+}
+
+// prDomainOf is prDomain with the domains a factory makes.
+func prDomainOf(t *testing.T, w *story.World, factory eventlog.Factory) *prdomain.Domain {
+	t.Helper()
 	events, err := w.Events()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var dom *prdomain.Domain
 	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
+		ds := factory()
 		if dom == nil {
 			var ok bool
 			if dom, ok = ds[1].(*prdomain.Domain); !ok {
