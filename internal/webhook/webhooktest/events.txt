@@ -28,6 +28,10 @@ pull_request locked
 pull_request unlocked
 pull_request auto_merge_enabled
 pull_request auto_merge_disabled
+pull_request enqueued
+pull_request dequeued
+merge_group checks_requested
+merge_group destroyed
 pull_request_review submitted
 pull_request_review edited
 pull_request_review dismissed

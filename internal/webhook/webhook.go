@@ -86,7 +86,8 @@ type Payload struct {
 	// Seq and At are the sequence and time of the event that caused it.
 	Seq int64
 	At  time.Time
-	// Sender is the login of the event's actor.
+	// Sender is the login of who did it: the event's actor, or for what a merge
+	// queue makes of the event, its bot.
 	Sender string
 	// To is the webhook it goes to, and Installation the installation it goes
 	// through, nil for a payload about the App's hook itself and for a

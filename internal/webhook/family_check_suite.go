@@ -58,6 +58,16 @@ func checkSuite() Family {
 				return t.oweSuitesMade(ctx, "")
 			})
 		}
+		if prdomain.MovesQueues(p) {
+			also(causes, p.EventType(), groupsMoved(func(ctx context.Context, t *Tick, g groupMoves) error {
+				for _, made := range g.made {
+					if err := t.oweNoSuites(ctx, g.repo, strings.TrimPrefix(made.HeadRef, gitmodel.HeadsPrefix), orgdomain.MergeQueueBot); err != nil {
+						return err
+					}
+				}
+				return nil
+			}))
+		}
 	}
 	return Family{Event: "check_suite", Causes: causes}
 }
@@ -127,15 +137,21 @@ func suiteless[P eventlog.Payload](of func(P) (repo, ref string)) Rule {
 		if err != nil {
 			return fmt.Errorf("%s: %w", t.event, err)
 		}
-		apps, err := t.Pulls.AppsWithoutSuite(ctx, id, branch)
-		if err != nil {
-			return fmt.Errorf("%s: %w", t.event, err)
-		}
-		for _, app := range apps {
-			if err := t.Owe(ctx, Notice{Action: "requested", To: Repository(id).Only(app).Writing(), Withheld: checkNoSuite}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return t.oweNoSuites(ctx, id, branch, "")
 	})
+}
+
+// oweNoSuites withholds requested from each App that a push to the branch would have
+// made a suite for. sender is who moved it, "" for the event's actor.
+func (t *Tick) oweNoSuites(ctx context.Context, repo int64, branch, sender string) error {
+	apps, err := t.Pulls.AppsWithoutSuite(ctx, repo, branch)
+	if err != nil {
+		return fmt.Errorf("%s: %w", t.event, err)
+	}
+	for _, app := range apps {
+		if err := t.Owe(ctx, Notice{Action: "requested", To: Repository(repo).Only(app).Writing(), Sender: sender, Withheld: checkNoSuite}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

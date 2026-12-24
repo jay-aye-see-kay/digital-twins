@@ -112,12 +112,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeInvitationLimitsSet,
 			pkgdomain.TypePackageDownloadsRecorded,
 		}},
-		{"what a merge queue announces of its entries and groups isn't built (docs/merge-queue.md#webhooks)", []eventlog.Type{
-			prdomain.TypePREnqueued,
-			prdomain.TypePRDequeued,
-			prdomain.TypeMergeGroupRefused,
-			prdomain.TypeMergeGroupTimedOut,
-		}},
 		{"what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
 			hookdomain.TypeDeliveryAttempted,
 		}},

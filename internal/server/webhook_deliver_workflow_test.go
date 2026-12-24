@@ -72,6 +72,11 @@ type hookPayload struct {
 	CheckSuite struct {
 		HeadSHA string `json:"head_sha"`
 	} `json:"check_suite"`
+	MergeGroup struct {
+		HeadSHA string `json:"head_sha"`
+		HeadRef string `json:"head_ref"`
+	} `json:"merge_group"`
+	Reason          string `json:"reason"`
 	RequestedAction struct {
 		Identifier string `json:"identifier"`
 	} `json:"requested_action"`

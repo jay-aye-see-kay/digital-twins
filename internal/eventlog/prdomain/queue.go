@@ -277,6 +277,22 @@ func (d *Domain) runQueues(ev eventlog.Event) {
 	}
 }
 
+// MovesQueues reports whether an event of the payload's type can bring a pull request
+// into a merge queue or out of it, or have a group built or destroyed: one that says
+// so, moves a branch, reports a check, or changes a rule. What it did is in the queues
+// before it and after, of the repository it names. No event of another domain can
+// (runQueues).
+func MovesQueues(p eventlog.Payload) bool {
+	switch p.(type) {
+	case PREnqueued, PRDequeued, MergeGroupRefused, MergeGroupTimedOut,
+		StatusPosted, CheckRunCreated, CheckRunUpdated,
+		BranchProtectionRuleCreated, BranchProtectionRuleEdited, BranchProtectionRuleDeleted,
+		RepositoryRulesetCreated, RepositoryRulesetEdited, RepositoryRulesetDeleted:
+		return true
+	}
+	return MovesRefs(p)
+}
+
 func (rs *repoState) queueBases() []string {
 	var out []string
 	for _, pr := range rs.queue {

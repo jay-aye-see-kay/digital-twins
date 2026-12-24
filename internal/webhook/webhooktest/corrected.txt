@@ -45,6 +45,7 @@ webhook-status.commit.committer.user_view_type extra every recorded account has 
 pull-request.requested_teams[].parent extra every recorded requested team has it
 auto-merge.commit_title null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it
 auto-merge.commit_message null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it
+webhook-check-suite-*.check_suite.app.permissions.merge_queues extra an App can hold it, and the description's own app-permissions has it; the list of permissions here is another length in each schema
 webhook-check-suite-*.check_suite.app.events[] value:repository_ruleset an App can subscribe to it, and the description's own schema of an App has any name; its lists of values here are samples, each another length (docs/rulesets.md, open question R140)
 webhook-issues-*.issue.closed_by extra every recorded GET of an issue has it (docs/webhooks.md, open question W26)
 webhook-issues-*.issue.labels[].archived_at extra every recorded issue's labels have it

@@ -26,11 +26,13 @@ type AboutRef struct {
 const (
 	refRenamed  = "whether renaming a branch is announced as one deleted and one created isn't documented (open question W110)"
 	refNewRepo  = "whether a new repository's first branches are announced as created isn't documented (open question W111)"
+	refOfGroup  = "whether the branch a merge queue makes or deletes for a group is announced beside its push isn't documented (open question Q70)"
 	refTogether = "GitHub's docs cap the tags created or deleted at once, and don't say whether those GraphQL's updateRefs writes count, nor whether push's cap on branches holds (open question W112)"
 )
 
 // create is the create event: every branch and tag that an event makes,
-// whatever the event, by push's comparison of the refs before it and after.
+// whatever the event, by push's comparison of the refs before it and after. Those of
+// a merge queue's groups are withheld.
 func create() Family {
 	return Family{Event: "create", Causes: refCauses(func(p eventlog.Payload, was, now prproj.PushState) []Notice {
 		made := refsIn(p, now, was)
@@ -41,7 +43,12 @@ func create() Family {
 			}
 		}
 		return made
-	})}
+	}, func(g groupMoves, _, _ prproj.PushState) []Notice { return groupRefs(len(g.made)) })}
+}
+
+// groupRefs withholds the create or delete of so many groups' branches.
+func groupRefs(n int) []Notice {
+	return slices.Repeat([]Notice{{Withheld: refOfGroup, Sender: orgdomain.MergeQueueBot}}, n)
 }
 
 // refsIn are what an event owes for the branches and tags that are in one of
@@ -51,7 +58,7 @@ func create() Family {
 func refsIn(p eventlog.Payload, in, out prproj.PushState) []Notice {
 	refs := slices.DeleteFunc(slices.Sorted(maps.Keys(in.Refs)), func(ref string) bool {
 		_, both := out.Refs[ref]
-		return both || !strings.HasPrefix(ref, gitmodel.HeadsPrefix) && !strings.HasPrefix(ref, gitmodel.TagsPrefix)
+		return both || isGroupRef(ref) || !strings.HasPrefix(ref, gitmodel.HeadsPrefix) && !strings.HasPrefix(ref, gitmodel.TagsPrefix)
 	})
 	if len(refs) == 0 {
 		return nil

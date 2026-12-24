@@ -48,6 +48,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"ping": pingPayload,
 		// pull_request: the pull request as its own GET has it.
 		"pull_request": pullRequestPayload,
+		// merge_group: a merge queue's group, by its commit and its branch.
+		"merge_group": mergeGroupPayload,
 		// pull_request_review: the review, and the pull request as a list has it.
 		"pull_request_review": pullRequestReviewPayload,
 		// pull_request_review_comment: likewise.

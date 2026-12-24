@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -26,7 +27,8 @@ type AboutPull struct {
 	// the number of the milestone entered or left.
 	Assignee  string
 	Milestone int
-	// Reason is why auto-merge was disabled.
+	// Reason is why auto-merge was disabled, or why the pull request left its merge
+	// queue (prdomain.QueueExit).
 	Reason string
 }
 
@@ -54,12 +56,12 @@ const (
 	pullLosesFacet     = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
 	pullRetargeted     = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
 	pullAutoMergeOff   = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
-	pullLanded         = "what a merge queue announces isn't built (docs/merge-queue.md#webhooks)"
 	pullOtherMilestone = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
 )
 
 // pullRequest is the pull_request event: what an event does to the pull request
-// it names, and what it does to others by moving a branch (pullsMoved).
+// it names, and what it does to others by moving a branch (pullsMoved) or by having
+// a merge queue remove them (dequeued).
 func pullRequest() Family {
 	causes := map[eventlog.Type]Rule{
 		prdomain.TypePROpened: onPull(func(_ prdomain.PROpened, _, now prproj.PullState) []Notice {
@@ -103,6 +105,7 @@ func pullRequest() Family {
 		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
+		prdomain.TypePREnqueued:       after(pullEnqueued),
 		prdomain.TypeMergeGroupMerged: pullsLanded(),
 		prdomain.TypeHeadRefDeleted:   pullsMoved(),
 		prdomain.TypeBranchRenamed:    pullsMoved(),
@@ -111,6 +114,11 @@ func pullRequest() Family {
 	for _, p := range new(prdomain.Domain).Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.EventType()] = pullsMoved()
+		}
+		if _, ok := causes[p.EventType()]; !ok && prdomain.MovesQueues(p) {
+			causes[p.EventType()] = after(func(ctx context.Context, t *Tick, _ eventlog.Payload) error {
+				return t.oweInOrder(ctx, nil)
+			})
 		}
 	}
 	return Family{Event: "pull_request", Causes: causes}
@@ -241,26 +249,41 @@ func pullsMoved() Rule {
 	})
 }
 
-// pullsLanded is pullsMoved for a merge queue's landing, which closes pull requests:
-// that is withheld until the queue's own deliveries are built (card 258).
+// pullEnqueued announces a pull request added to a merge queue.
+func pullEnqueued(ctx context.Context, t *Tick, p prdomain.PREnqueued) error {
+	now, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: p.Repo, Number: p.Number})
+	if err != nil {
+		return fmt.Errorf("pull request enqueued: %w", err)
+	}
+	notices := make([]pullOwed, 0, len(now))
+	for _, pr := range now {
+		notices = append(notices, pullOwed{pull: pr, notice: pullNotice("enqueued", AboutPull{Pull: pr.ID})})
+	}
+	return t.oweInOrder(ctx, notices)
+}
+
+// pullsLanded is pullsMoved for a merge queue's landing, which closes each pull
+// request it lands.
 func pullsLanded() Rule {
-	moved, lands := pullsMoved(), withheld("closed", pullLanded)
-	return func(ctx context.Context, t *Tick) (After, error) {
-		move, err := moved(ctx, t)
+	return before(func(ctx context.Context, t *Tick, p prdomain.MergeGroupMerged) (After, error) {
+		open, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
 		if err != nil {
-			return nil, err
-		}
-		land, err := lands(ctx, t)
-		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pull requests landed: %w", err)
 		}
 		return func(ctx context.Context) error {
-			if err := move(ctx); err != nil {
-				return err
+			var notices []pullOwed
+			for _, number := range p.Numbers {
+				landed, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: p.Repo, Number: number})
+				if err != nil {
+					return fmt.Errorf("pull requests landed: %w", err)
+				}
+				for _, pr := range landed {
+					notices = append(notices, pullOwed{pull: pr, notice: pullNotice("closed", AboutPull{Pull: pr.ID})})
+				}
 			}
-			return land(ctx)
+			return t.owePulls(ctx, open, notices)
 		}, nil
-	}
+	})
 }
 
 // pullsLosing withholds the action for every pull request that has what the
@@ -290,8 +313,7 @@ type pullOwed struct {
 
 // owePulls owes the notices given, for each pull request open both before the
 // event and after those of its branches the event moved, and one for each code
-// owner the event asked (W70): by repository and number, with a pull request's
-// in that order.
+// owner the event asked (W70).
 func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []pullOwed) error {
 	still, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
 	if err != nil {
@@ -320,6 +342,24 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 			}
 			notices = append(notices, pullOwed{pull: pr, notice: pullNotice("review_requested", about)})
 		}
+	}
+	return t.oweInOrder(ctx, notices)
+}
+
+// oweInOrder owes the notices, and after them one for each pull request that the
+// event had leave a merge queue: by repository and number, with a pull request's in
+// that order. A queue's bot removes them, but for one that someone dequeued.
+func (t *Tick) oweInOrder(ctx context.Context, notices []pullOwed) error {
+	left, err := t.Pulls.QueueRemovals(ctx, t.Event.Seq)
+	if err != nil {
+		return fmt.Errorf("pull requests dequeued: %w", err)
+	}
+	for _, r := range left {
+		n := pullNotice("dequeued", AboutPull{Pull: r.PullID, Reason: string(r.Reason)})
+		if r.Reason != prdomain.ExitManual {
+			n.Sender = orgdomain.MergeQueueBot
+		}
+		notices = append(notices, pullOwed{pull: prproj.PullState{ID: r.PullID, RepoID: r.RepoID, Number: r.Number}, notice: n})
 	}
 	slices.SortStableFunc(notices, func(a, b pullOwed) int {
 		return cmp.Or(cmp.Compare(a.pull.RepoID, b.pull.RepoID), cmp.Compare(a.pull.Number, b.pull.Number))
