@@ -65,4 +65,14 @@ A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z &
 
 The workflow uses its own token with `packages: write`. After first publication, check package settings and make the package public for anonymous pulls. Verify with a clean Docker config and `docker buildx imagetools inspect ghcr.io/jay-aye-see-kay/github-twin:edge`.
 
-The container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish port 8080 on loopback only. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes port 8080; override it if changing the internal port.
+The container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only:
+
+| Port | What                                                | Served                              |
+| ---- | --------------------------------------------------- | ----------------------------------- |
+| 8080 | The API, git and the control plane                  | Always                              |
+| 8082 | The [container registry](packages.md#a-real-docker) | With `-container-addr 0.0.0.0:8082` |
+| 8083 | The [npm registry](packages.md#reaching-it)         | With `-npm-addr 0.0.0.0:8083`       |
+
+    docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge -container-addr 0.0.0.0:8082
+
+The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes port 8080; override it if changing the internal port.

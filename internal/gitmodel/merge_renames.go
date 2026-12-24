@@ -56,6 +56,9 @@ type mergePath struct {
 	gone bool
 	// conflict is a conflict in the path itself, whatever its contents.
 	conflict bool
+	// marked is the conflict markers a rename's own merge left in a side's
+	// file here, empty for none.
+	marked string
 }
 
 // files is the trees with a file at the path.
@@ -173,10 +176,9 @@ func (m *merger) renamedOnce(side int, from, to *mergePath) {
 		three[side] = to.entries[side]
 		merged, marked := mergeNested(three)
 		to.entries[side] = merged
-		// Two sides that added the same file take ours as it now is. With
-		// markers in it git calls that clean; the twin does not (declared,
-		// docs/git.md "Decisions").
-		to.conflict = to.conflict || marked && to.match != 0 && side == inOurs
+		if marked {
+			to.marked = merged.content
+		}
 	case collides && !retyped:
 		to.conflict = true
 	default:
@@ -244,6 +246,10 @@ func (m *merger) finish() (map[string]string, map[string]Mode, []string) {
 			continue
 		}
 		e, ok := mp.merge()
+		// Where the two files at a rename's new name merge to the one with
+		// markers in it, git calls that clean; the twin does not (declared,
+		// docs/git.md "Decisions").
+		ok = ok && (mp.marked == "" || e.content != mp.marked)
 		out.put(p, e)
 		if !ok || mp.conflict && e.mode != "" {
 			out.conflicts = append(out.conflicts, p)

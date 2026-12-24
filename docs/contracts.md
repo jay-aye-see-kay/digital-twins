@@ -14,6 +14,8 @@ The App writers' example, [a review gate](app-writers.md#a-review-gate), is one 
 
 The [reviewer App](webhooks.md#a-worked-example) is another, registered the same way (`TestReviewerApp/...`): `examples/reviewer`, a program of its own that hears of everything by its webhook. The test plays the people, and scripts what goes wrong.
 
+[Rulesets](rulesets.md) have two, registered the same way: an App that reviews and merges under two of them (`TestAppUnderRulesets/...`), and a branch moved from its protection rule to one (`TestMoveFromProtectionToARuleset/...`). Each row says what the twin refused by name on the way.
+
 ## Adding an example
 
 Add an offline test with meaningful assertions, then one line to `cmd/contracts/contracts.txt`, at the end of its group (a comment heads each group, and the report is in the order of the rows):

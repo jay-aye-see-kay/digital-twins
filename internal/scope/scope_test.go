@@ -159,7 +159,7 @@ func TestGraphQLScopeIsCountedPerMilestone(t *testing.T) {
 		"Repository.pullRequest":      {4, In},
 		"Mutation.createIssue":        {2, In},
 		"Mutation.mergePullRequest":   {4, In},
-		"Mutation.enqueuePullRequest": {6, Later},
+		"Mutation.enqueuePullRequest": {6, In},
 		"Repository.packages":         {8, Later}, // returns milestone 8's Package, which is later
 		"Query.viewer":                {1, In},
 		"Query.search":                {2, In},

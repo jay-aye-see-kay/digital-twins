@@ -404,6 +404,18 @@ func TestTokenRequests(t *testing.T) {
 			t.Errorf("nobody asking for %v: %s", scopes, a)
 		}
 	}
+	// docker's push asks for one package twice at once, which is to ask for both
+	// together: the pull alone is refused of a package that isn't there yet.
+	twice := []string{scope(missing, "pull"), scope(missing, "pull,push")}
+	if a := f.ask("alice-packages", twice[0]); a.status != http.StatusForbidden {
+		t.Errorf("a pull of what isn't there: %s", a)
+	}
+	if a := f.with(f.signIn("alice-packages", twice...), http.MethodGet, manifest(missing)); !a.read() {
+		t.Errorf("signed in with %v: %s", twice, a)
+	}
+	if a := f.ask("alice-packages", scope(world.PackageCLI, "pull"), scope(world.PackageCLI, "pull,push")); a.status != http.StatusForbidden || a.body != saysDenied {
+		t.Errorf("a push by who may only pull: %s", a)
+	}
 	// An owner's name is any case, and the bearer is for the one package.
 	if a := f.with(f.signIn("", scope("ACME/cli", "pull")), http.MethodGet, manifest(world.PackageCLI)); a.status != http.StatusOK {
 		t.Errorf("ACME's token on acme: %s", a)

@@ -57,7 +57,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `required_signatures` | first slice, its own card | `Signatures`, and creations too |
 | `pull_request` with `required_reviewers` | refused; later | its own team and file pattern matching, beside CODEOWNERS |
 | `branch_name_pattern`, `tag_name_pattern`, `commit_message_pattern`, `commit_author_email_pattern`, `committer_email_pattern` | refused; later | their own matching on names, messages and emails, regular expressions included |
-| `merge_queue` | refused | the [merge queue](../tasks/backlog/merge-queue.md) |
+| `merge_queue` | refused | the [merge queue](merge-queue.md) |
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
@@ -444,6 +444,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R120 | How the lines of a bypassed push's notice are parted, whether several checks are counted there, and whether a creation or a deletion prints one | as in a refusal; counted; it does |
 | R130 | Several refs in one write: do the "other branches" of a new one include those the same write makes, moves or deletes? | no: as they were before it |
 | R131 | Whether a bypassed push is told of commits whose signatures the twin can't verify | taken; named as not implemented, beside the rest of the notice |
+| R140 | Does `check_suite.app.events`, in a `check_suite` webhook, name `repository_ruleset` for an App subscribed to it? The schemas' lists of its values lack it, where the description's own schema of an App takes any | it does |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

@@ -201,13 +201,11 @@ type verdict struct {
 	renamed    bool      // git's merge with rename detection off is another
 }
 
-// Classes of difference. A criss-cross is told from the history; histogram is
-// a merge where the twin agrees with git told to diff as the twin does; and
-// markers is a clean merge of git's whose tree has git's own conflict markers
-// in a file. Anything else is named from the conflicts git reports.
+// Classes of difference. A criss-cross is told from the history, and markers
+// is a clean merge of git's whose tree has git's own conflict markers in a
+// file. Anything else is named from the conflicts git reports.
 const (
 	classCrissCross = "criss-cross"
-	classHistogram  = "histogram"
 	classMarkers    = "markers in a clean merge"
 )
 
@@ -248,7 +246,6 @@ func (g gitMerger) judgeIn(t *testing.T, dir string, cases []mergeCase) []verdic
 		t.Fatal(err)
 	}
 	withRenames, without := g.mergeTrees(t, dir, pairs), g.mergeTrees(t, dir, pairs, "-c", "merge.renames=false")
-	var differ []int
 	for i := range out {
 		v := &out[i]
 		v.git, v.renamed = withRenames[i], !withRenames[i].equal(without[i].mergeAnswer)
@@ -260,19 +257,6 @@ func (g gitMerger) judgeIn(t *testing.T, dir string, cases []mergeCase) []verdic
 			v.class = classMarkers
 		default:
 			v.class = ruleClass(v.twin, v.git)
-			differ = append(differ, i)
-		}
-	}
-	if len(differ) == 0 {
-		return out
-	}
-	again := make([][2]string, len(differ))
-	for k, i := range differ {
-		again[k] = pairs[i]
-	}
-	for k, a := range g.mergeTrees(t, dir, again, "merge-tree", "-Xdiff-algorithm=myers") {
-		if v := &out[differ[k]]; v.twin.equal(a.mergeAnswer) {
-			v.class = classHistogram
 		}
 	}
 	return out
@@ -315,17 +299,13 @@ func gitEnv(home string) []string {
 }
 
 // mergeTrees is `git merge-tree --write-tree` of each pair, theirs into
-// ours, in the bare repository at dir. options go before those the oracle
-// needs: git's, or "merge-tree" and its own.
+// ours, in the bare repository at dir. options are git's own.
 func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, options ...string) []gitAnswer {
 	t.Helper()
 	args := append([]string{"--git-dir=" + dir}, options...)
-	if !slices.Contains(options, "merge-tree") {
-		args = append(args, "merge-tree")
-	}
 	// Histories that share nothing merge against an empty tree, as the
 	// twin's do (TestMerge).
-	args = append(args, "--write-tree", "--name-only", "--allow-unrelated-histories")
+	args = append(args, "merge-tree", "--write-tree", "--name-only", "--allow-unrelated-histories")
 	run := func(stdin string, extra ...string) ([]byte, int) {
 		cmd := exec.CommandContext(t.Context(), "git", append(slices.Clone(args), extra...)...) //nolint:gosec // G204: a test running git with arguments it chose
 		cmd.Env = gitEnv(dir)
@@ -892,8 +872,7 @@ func dropCommits(n *mergeCase, keep []bool) bool {
 func declaredClasses() map[string]string {
 	return map[string]string{
 		classCrissCross: "the twin merges against one of several best common ancestors, git against a merge of them all",
-		classHistogram:  "git's ort finds the changed lines of a merge with its histogram diff, the twin with git's default one",
-		classMarkers:    "one side renamed a file, both added the same file at its new name, and the rename's own merge conflicts: git leaves the markers and calls it clean, the twin a conflict",
+		classMarkers:    "one side renamed a file, the two files then at its new name merge cleanly, and the rename's own merge conflicts: git leaves the markers and calls it clean, the twin a conflict",
 	}
 }
 
@@ -945,9 +924,14 @@ func fixedMergeCases() []fixedMergeCase {
 			{Parents: []int{0}, At: 1, Files: map[string]string{"f": "a"}},
 			{Parents: []int{0}, At: 2, Files: map[string]string{"f": "}\n"}},
 		}}},
-		// The two diffs of theirs split it another way, and only histogram's
-		// touches the line ours removed.
-		{name: "a line removed from a file the other side rewrote", class: classHistogram, c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
+		{name: "a file made a symbolic link with the same bytes on one side, and another link on the other", c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
+			{At: 0, Files: map[string]string{"f": "a"}},
+			{Parents: []int{0}, At: 1, Files: map[string]string{"f": "a"}, Modes: map[string]gitmodel.Mode{"f": gitmodel.ModeSymlink}},
+			{Parents: []int{0}, At: 2, Files: map[string]string{"f": "b"}, Modes: map[string]gitmodel.Mode{"f": gitmodel.ModeSymlink}},
+		}}},
+		// The default diff of theirs splits it another way from histogram's,
+		// and doesn't touch the line ours removed.
+		{name: "a line removed from a file the other side rewrote", c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
 			{At: 0, Files: map[string]string{"f": lines("a//one/a/b/{/b/end")}},
 			{Parents: []int{0}, At: 1, Files: map[string]string{"f": lines("a//a/b/{/b/end")}},
 			{Parents: []int{0}, At: 2, Files: map[string]string{"f": lines("b//{////a/a/{//{/")}},
@@ -987,23 +971,32 @@ func (v verdict) String() string {
 // oracleHistories is how many random histories, and as many cases of files
 // moved about, the normal checks run: about two seconds of CPU, most of it
 // writing loose objects. TWIN_MERGE_ORACLE sets another number for a longer
-// hunt (8000 take over ten minutes).
+// hunt (8000 take over ten minutes), and TWIN_MERGE_ORACLE_SEED another seed.
 const oracleHistories = 22
+
+// envNumber is the number, at least 1, in an environment variable that makes a
+// test's run longer or another one, or fallback where it isn't set.
+func envNumber(t *testing.T, name string, fallback int) int {
+	t.Helper()
+	v := os.Getenv(name)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		t.Fatalf("%s=%q: want a number, 1 or more", name, v)
+	}
+	return n
+}
 
 func TestMergesMatchGit(t *testing.T) {
 	t.Parallel()
 	g := requireMergeTree(t)
-	histories := oracleHistories
-	if v := os.Getenv("TWIN_MERGE_ORACLE"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			t.Fatalf("TWIN_MERGE_ORACLE=%q: want a number of histories", v)
-		}
-		histories = n
-	}
-	cases := randomMergeCases(rng.New(20261224), histories)
+	histories := envNumber(t, "TWIN_MERGE_ORACLE", oracleHistories)
+	seed := uint64(envNumber(t, "TWIN_MERGE_ORACLE_SEED", 20261224)) //nolint:gosec // G115: envNumber is never negative
+	cases := randomMergeCases(rng.New(seed), histories)
 	// A stream of its own, so that one kind of case doesn't change the other.
-	moves := rng.New(20261224)
+	moves := rng.New(seed)
 	for range histories {
 		cases = append(cases, randomMoveCase(moves))
 	}

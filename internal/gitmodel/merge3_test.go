@@ -2,7 +2,6 @@ package gitmodel_test
 
 import (
 	"errors"
-	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,8 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-// gitMergeFile is `git merge-file -p ours base theirs`: the merged content,
-// and whether it merged without conflicts (exit 0; the exit code is the
+// gitMergeFile is `git merge-file -p ours base theirs` with the histogram
+// diff, which ort merges with: the merged content, and whether it merged without conflicts (exit 0; the exit code is the
 // number of conflicts).
 func gitMergeFile(t *testing.T, dir, base, ours, theirs string) (string, bool) {
 	t.Helper()
@@ -22,7 +21,7 @@ func gitMergeFile(t *testing.T, dir, base, ours, theirs string) (string, bool) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.CommandContext(t.Context(), "git", "merge-file", "-p", "ours", "base", "theirs")
+	cmd := exec.CommandContext(t.Context(), "git", "merge-file", "--diff-algorithm=histogram", "-p", "ours", "base", "theirs")
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	out, err := cmd.Output()
@@ -39,15 +38,21 @@ func gitMergeFile(t *testing.T, dir, base, ours, theirs string) (string, bool) {
 
 // The line merge of random edits to one file, against `git merge-file`
 // (xdiff's merge, which git's merges use): whether it conflicts, and the
-// result when it doesn't. A quarter of the cases add the file on both sides
-// (an empty base), which conflicts unless the sides agree.
+// result when it doesn't. Half of the files are full of repeated lines. Of the
+// rest a quarter are added on both sides (an empty base), which conflicts
+// unless the sides agree.
 func TestLineMergeMatchesGit(t *testing.T) { //nolint:tparallel // inChunks runs the cases in parallel subtests under one group, which must finish before what they covered is counted
 	t.Parallel()
-	gittest.Require(t)
+	requireHistogram(t)
 	r := rng.New(20261202)
 	type mergeCase struct{ base, ours, theirs string }
 	cases := make([]mergeCase, 600)
 	for i := range cases {
+		if i%2 == 1 {
+			base := repetitive(r, 100)
+			cases[i] = mergeCase{base, editFile(r, base), rework(r, base)}
+			continue
+		}
 		base := randomFile(r)
 		ours, theirs := editFile(r, base), editFile(r, base)
 		if r.IntN(4) == 0 {
