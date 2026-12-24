@@ -52,7 +52,7 @@ var gqlChecked = []string{
 	"CheckStep", "CheckStepConnection", "CheckStepEdge",
 	"Status", "StatusContext", "StatusContextStateCount", "StatusCheckRollup", "StatusCheckRollupContextConnection", "StatusCheckRollupContextEdge",
 	"RepositoryRuleset", "RepositoryRule",
-	"PullRequestParameters", "DismissalRestriction", "RequiredStatusChecksParameters", "StatusCheckConfiguration", "UpdateParameters",
+	"PullRequestParameters", "DismissalRestriction", "RequiredStatusChecksParameters", "StatusCheckConfiguration", "MergeQueueParameters", "UpdateParameters",
 }
 
 func checkedGraphQLField(coord string) bool {

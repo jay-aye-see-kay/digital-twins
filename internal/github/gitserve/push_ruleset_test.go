@@ -44,18 +44,21 @@ func TestPushUnderRulesets(t *testing.T) {
 	p := g.pusher()
 	old := p.git("rev-parse", "HEAD")
 	next := p.commit("one.txt")
-	p.git("push", "--quiet", p.remote("acme/api", alice), "main:refs/heads/kept", "main:refs/heads/stable")
+	p.git("push", "--quiet", p.remote("acme/api", alice), "main:refs/heads/kept", "main:refs/heads/stable", "main:refs/heads/lined")
 	g.protect("stable", aRule(true, ""))
 	g.ruleset("still", "~ALL", `{"non_fast_forward":true}`)
 	g.ruleset("cut/*", "refs/heads/cut/*", `{"creation":true}`)
 	g.ruleset("kept", "refs/heads/kept", `{"deletion":true}`)
 	g.ruleset("checked", "refs/heads/checked/*", `{"checks":{"required":[{"context":"ci"},{"context":"lint"}]}}`)
+	g.ruleset("lined", "refs/heads/lined", `{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}`)
 	const cannotForce, cannotCreate, cannotDelete = "Cannot force-push to this branch", "Cannot create ref due to creations being restricted.", "Cannot delete this branch"
 
 	back := old + ":refs/heads/"
 	for _, token := range []string{alice, owen} { // an admin too
 		p.refused(token, append(ruled("kept", "kept", cannotForce), rejected(old+" -> kept", byRuleset)), "--force", back+"kept")
 	}
+	const queueOnly = "Changes must be made through the merge queue"
+	p.refused(alice, append(ruled("lined", "lined", cannotForce, queueOnly), rejected(old+" -> lined", byRuleset)), "--force", back+"lined")
 	p.refused(alice, append(ruled("stable", "stable", "Changes must be made through a pull request.", cannotForce), rejected(old+" -> stable", byRuleset)), "--force", back+"stable")
 	p.refused(alice, []string{gh006 + "stable.", noDelete, rejected("stable", declined)}, ":stable")
 
@@ -66,6 +69,8 @@ func TestPushUnderRulesets(t *testing.T) {
 	p.refused(alice, want, ":kept", ":stable", "main:cut/a", "main:free")
 	p.refused(owen, append(ruled("checked/a", "checked%2Fa", "2 of 2 required status checks are expected."), rejected("main -> checked/a", byRuleset)), "main:checked/a")
 	p.taken(alice, "free", next, "main:free")
+	p.commit("two.txt")
+	p.refused(owen, append(ruled("lined", "lined", queueOnly), rejected("main -> lined", byRuleset)), "main:lined")
 }
 
 // TestPushPastRulesets: a real push that rulesets' bypass actors make is taken and

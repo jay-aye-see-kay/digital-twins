@@ -180,6 +180,8 @@ type Pull struct {
 	// viewer who is exempt, or may be, from one of them, "" for anyone else
 	// (read_exempt.go).
 	viewerState string
+	// HasMergeQueue says its base has a merge queue, and Queued that it is in it.
+	HasMergeQueue, Queued bool
 	// AutoMerge is nil unless enabled: a merged one keeps it.
 	AutoMerge *AutoMerge
 }
@@ -386,7 +388,7 @@ const pullColumns = `p.id, p.repo_id, o.login || '/' || r.name, p.number, i.auth
 	p.head_repo_id, p.head_owner_id, p.head_repo_id IS NOT p.repo_id, p.maintainer_can_modify, i.editor_id,
 	COALESCE(p.merge_method, ''), p.head_deleted,
 	COALESCE(` + shownChecksGate + `, ''), ` + shownChecksBehind + `, ` + shownConversationsOpen + `,
-	` + shownBaseLocked + `, ` + shownSignatures + `, ` + autoMergeColumn
+	` + shownBaseLocked + `, ` + shownSignatures + `, ` + autoMergeColumn + `, ` + queueColumns
 
 // pullUpdatedAt is an issue's (i) updatedAt, a pull request's included, as
 // read at the clock's now: a pending (delayed) bump once the clock has
@@ -435,7 +437,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
-		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures, &x.autoMerge); err != nil {
+		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures, &x.autoMerge, &x.HasMergeQueue, &x.Queued); err != nil {
 		return pullRow{}, scanErr(err)
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0

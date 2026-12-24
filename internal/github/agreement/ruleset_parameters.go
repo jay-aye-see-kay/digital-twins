@@ -16,6 +16,7 @@ const parametersSel = `parameters {
 	... on PullRequestParameters { allowedMergeMethods dismissStaleReviewsOnPush dismissalRestriction { enabled allowedActors } requireCodeOwnerReview
 		requireExtraApprovalForUnattributedChanges requireLastPushApproval requiredApprovingReviewCount requiredReviewThreadResolution }
 	... on RequiredStatusChecksParameters { doNotEnforceOnCreate requiredStatusChecks { context integrationId } strictRequiredStatusChecksPolicy }
+	... on MergeQueueParameters { checkResponseTimeoutMinutes groupingStrategy maxEntriesToBuild maxEntriesToMerge mergeMethod minEntriesToMerge minEntriesToMergeWaitMinutes }
 	... on UpdateParameters { updateAllowsFetchAndMerge } }`
 
 // parameterFields are what parametersSel selects.
@@ -26,6 +27,8 @@ var parameterFields = []string{
 	"PullRequestParameters.requiredApprovingReviewCount", "PullRequestParameters.requiredReviewThreadResolution",
 	"RequiredStatusChecksParameters.doNotEnforceOnCreate", "RequiredStatusChecksParameters.requiredStatusChecks", "RequiredStatusChecksParameters.strictRequiredStatusChecksPolicy",
 	"StatusCheckConfiguration.context", "StatusCheckConfiguration.integrationId",
+	"MergeQueueParameters.checkResponseTimeoutMinutes", "MergeQueueParameters.groupingStrategy", "MergeQueueParameters.maxEntriesToBuild", "MergeQueueParameters.maxEntriesToMerge",
+	"MergeQueueParameters.mergeMethod", "MergeQueueParameters.minEntriesToMerge", "MergeQueueParameters.minEntriesToMergeWaitMinutes",
 	"UpdateParameters.updateAllowsFetchAndMerge",
 }
 

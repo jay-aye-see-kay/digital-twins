@@ -1,6 +1,7 @@
 package prproj_test
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,18 +21,19 @@ import (
 const queueRepo = "acme/line"
 
 // queueRuleset is a ruleset that gives main a queue and requires the check ci. alice,
-// who owns acme, gets past it.
+// who owns acme, gets past it. The queue waits longer than any story here to land
+// fewer than five.
 func queueRuleset(method gitmodel.MergeMethod, build int) prdomain.Ruleset {
 	return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: prdomain.RulesetRules{
 		Checks:     &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}},
-		MergeQueue: &prdomain.MergeQueueRule{Method: method, Grouping: prdomain.AllGreen, MaxBuild: build, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60},
+		MergeQueue: &prdomain.MergeQueueRule{Method: method, Grouping: prdomain.AllGreen, MaxBuild: build, MinMerge: 5, MinMergeWait: 360, MaxMerge: 5, CheckTimeout: 360},
 	}, Bypass: []prdomain.BypassActor{{OrgAdmins: true, Mode: prdomain.BypassAlways}}}
 }
 
 // queueWorld is acme/line with six pull requests whose own checks pass, #6 in
 // conflict with #5, and no queue yet.
 func queueWorld() (*story.World, *story.RepoRef) {
-	w := story.New(start(), story.WithFactory(domains.WithMergeQueue))
+	w := story.New(start())
 	for _, u := range []string{"alice", "bob"} {
 		w.User(u)
 	}
@@ -82,8 +84,8 @@ func (w *twin) checkQueue(what string) string {
 	for i, e := range want {
 		p := got[i]
 		by, _ := w.org.AccountID(e.By)
-		same := p.Seq == e.Seq && p.Number == e.Number && p.Position == e.Position && p.State == e.State && p.EnqueuerID == by && (p.Group == nil) == (e.Group == nil)
-		if !same || e.Group != nil && (*p.Group != *e.Group || p.BuiltAt.IsZero()) {
+		same := p.Seq == e.Seq && p.At.Equal(e.At) && p.Number == e.Number && p.Position == e.Position && p.State == e.State && p.EnqueuerID == by && (p.Group == nil) == (e.Group == nil)
+		if !same || e.Group != nil && (*p.Group != *e.Group || p.Group.Built.IsZero()) {
 			w.t.Fatalf("%s: #%d: projection %+v\ndomain %+v", what, e.Number, p, e)
 		}
 		if e.Group != nil {
@@ -200,6 +202,205 @@ func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by 
 			t.Fatalf("event %d (%s): a rebuild differs", i+1, ev.Type())
 		}
 	})
+}
+
+// land gives main a queue whose rule set changes: it lands what is ready at once, and
+// gives checks an hour.
+func land(r *story.RepoRef, set func(*prdomain.Ruleset)) *story.QueueRef {
+	rs := queueRuleset(gitmodel.Squash, 5)
+	q := rs.Rules.MergeQueue
+	q.MinMerge, q.MinMergeWait, q.CheckTimeout = 1, 5, 60
+	if set != nil {
+		set(&rs)
+	}
+	r.By("alice").Ruleset("queue", rs)
+	return r.By("bob").Queue("main")
+}
+
+// TestMergeQueueLands: what a queue does by itself, and when. The domain and the
+// projection agree after every event, a rebuild makes the same tables, and the saved
+// log loads to the same bytes.
+func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, each row replayed and compared in one place
+	t.Parallel()
+	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
+	aside := func(r *story.RepoRef) { // something that has nothing to do with the queue
+		r.Branch("aside").From("main").Push(story.Commit("Aside").File("aside.txt", "a\n"))
+	}
+	for _, c := range []struct {
+		name string
+		tell func(w *story.World, r *story.RepoRef)
+		made string // what the twin did, and how long after the first was enqueued
+		main string // the commits main has gained
+		out  string // who was removed from the queue, and why
+		left string // the queue at the end
+	}{
+		{
+			name: "two with one move", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, nil).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", pass)
+			},
+			made: "merged [1 2] 3s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "one behind a failure", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, nil).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", fail).Report(2, "ci", pass)
+			},
+			made: "merged [2] 4s", main: "Change b2 (#2)", out: "#1 CI_FAILURE, #2 MERGE",
+		},
+		{
+			name: "nobody reports", tell: func(w *story.World, r *story.RepoRef) {
+				land(r, nil).Enqueue(1, 2)
+				w.Wait(90 * time.Minute)
+				aside(r)
+			},
+			made: "timed out 1 1h0m0s", out: "#1 CI_TIMEOUT", left: "#2 on main AWAITING_CHECKS",
+		},
+		{
+			name: "nobody reports on two", tell: func(w *story.World, r *story.RepoRef) {
+				land(r, nil).Enqueue(1, 2)
+				w.Wait(3 * time.Hour)
+				aside(r)
+			},
+			made: "timed out 1 1h0m0s, timed out 2 2h0m0s", out: "#1 CI_TIMEOUT, #2 CI_TIMEOUT",
+		},
+		{
+			name: "a report in the last second", tell: func(w *story.World, r *story.RepoRef) {
+				queue := land(r, nil).Enqueue(1)
+				w.Wait(time.Hour - time.Second)
+				queue.Report(1, "ci", pass)
+			},
+			made: "merged [1] 1h0m0s", main: "Change b1 (#1)", out: "#1 MERGE",
+		},
+		{
+			name: "no required checks", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, func(rs *prdomain.Ruleset) { rs.Rules.Checks = nil }).Enqueue(1).Enqueue(2)
+			},
+			made: "merged [1] 0s, merged [2] 1s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "the minimum", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, func(rs *prdomain.Ruleset) { rs.Rules.MergeQueue.MinMerge = 2 }).Enqueue(1).Report(1, "ci", pass).Enqueue(2).Report(2, "ci", pass)
+			},
+			made: "merged [1 2] 3s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "the wait for the minimum", tell: func(w *story.World, r *story.RepoRef) {
+				land(r, func(rs *prdomain.Ruleset) { rs.Rules.MergeQueue.MinMerge = 3 }).Enqueue(1, 2).Report(1, "ci", pass)
+				w.Wait(10 * time.Minute)
+				aside(r)
+			},
+			made: "merged [1] 5m0s", main: "Change b1 (#1)", out: "#1 MERGE", left: "#2 on main AWAITING_CHECKS",
+		},
+		{
+			name: "the maximum", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, func(rs *prdomain.Ruleset) { rs.Rules.MergeQueue.MaxMerge = 2 }).Enqueue(1, 2, 3).Report(3, "ci", pass).Report(2, "ci", pass).Report(1, "ci", pass)
+			},
+			made: "merged [1 2] 5s, merged [3] 5s", main: "Change b1 (#1), Change b2 (#2), Change b3 (#3)", out: "#1 MERGE, #2 MERGE, #3 MERGE",
+		},
+		{
+			name: "a requirement that isn't met any more", tell: func(_ *story.World, r *story.RepoRef) {
+				queue := land(r, nil).Enqueue(1)
+				r.By("alice").Ruleset("reviews", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: prdomain.RulesetRules{
+					PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}},
+				}})
+				r.PR(2).By("alice").Review(prdomain.Approved, "")
+				queue.Enqueue(2).Report(2, "ci", pass).Report(1, "ci", pass).Report(2, "ci", pass)
+			},
+			made: "refused 1 5s, merged [2] 6s", main: "Change b2 (#2)", out: "#1 BRANCH_PROTECTIONS, #2 MERGE",
+		},
+		{
+			name: "merged by hand past the queue", tell: func(_ *story.World, r *story.RepoRef) {
+				queue := land(r, nil).Enqueue(1, 2)
+				r.PR(1).By("alice").Merge(gitmodel.Squash)
+				r.PR(3).By("alice").Merge(gitmodel.Squash)
+				queue.Report(2, "ci", pass)
+			},
+			made: "merged [2] 4s", main: "Change b1 (#1), Change b3 (#3), Change b2 (#2)", out: "#1 ALREADY_MERGED, #2 MERGE",
+		},
+		{
+			name: "the head branches deleted", tell: func(w *story.World, r *story.RepoRef) {
+				w.Do("alice", orgdomain.RepoSettingsChanged{Repo: queueRepo, DeleteBranchOnMerge: new(true)})
+				land(r, nil).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", pass)
+			},
+			made: "merged [1 2] 3s, bob deleted 1 3s, bob deleted 2 3s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "rebased", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, func(rs *prdomain.Ruleset) { rs.Rules.MergeQueue.Method = gitmodel.Rebase }).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", pass)
+			},
+			made: "merged [1 2] 3s", main: "Change b1, Change b2", out: "#1 MERGE, #2 MERGE",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w, r := queueWorld()
+			c.tell(w, r)
+			w.Check(t)
+			events, err := w.Events()
+			if err != nil {
+				t.Fatal(err)
+			}
+			tw, left := newTwin(t), ""
+			var (
+				made  []string
+				since time.Time
+				from  string
+			)
+			tw.replay(events, func(i int, ev eventlog.Event) {
+				after := func(p any) string { return fmt.Sprintf("%v %s", p, ev.At.Sub(since)) }
+				switch p := ev.Payload.(type) {
+				case prdomain.PREnqueued:
+					if since.IsZero() {
+						since = ev.At
+						tip, _ := tw.pr.Git(queueRepo).Tip("main")
+						from = tip.SHA
+					}
+				case prdomain.MergeGroupMerged:
+					made = append(made, "merged "+after(p.Numbers))
+				case prdomain.MergeGroupRefused:
+					made = append(made, "refused "+after(p.Number))
+				case prdomain.MergeGroupTimedOut:
+					made = append(made, "timed out "+after(p.Number))
+				case prdomain.HeadRefDeleted:
+					made = append(made, ev.Actor+" deleted "+after(p.Number))
+				}
+				if since.IsZero() {
+					return
+				}
+				left = tw.checkQueue(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
+				if (ev.Actor == orgdomain.MergeQueueBot || i == len(events)-1) && tw.dump() != tw.rebuilt() {
+					t.Fatalf("event %d (%s): a rebuild differs", i+1, ev.Type())
+				}
+			})
+			git := tw.pr.Git(queueRepo)
+			var gained []string
+			for tip, _ := git.Tip("main"); tip != nil && tip.SHA != from; tip, _ = git.Commit(tip.Parents[0]) {
+				gained = append(gained, strings.SplitN(tip.Message, "\n", 2)[0])
+			}
+			slices.Reverse(gained)
+			out := tw.strings(`SELECT '#' || i.number || ' ' || e.state_reason FROM issue_events e JOIN issues i ON i.id = e.issue_id WHERE e.kind = 'removed_from_merge_queue' ORDER BY e.id`)
+			for what, x := range map[string][2]string{
+				"made": {strings.Join(made, ", "), c.made}, "main": {strings.Join(gained, ", "), c.main},
+				"out": {strings.Join(out, ", "), c.out}, "left": {left, c.left},
+			} {
+				if x[0] != x[1] {
+					t.Errorf("%s:\n got %s\nwant %s", what, x[0], x[1])
+				}
+			}
+
+			saved, err := w.JSONL()
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := eventlog.Load(bytes.NewReader(saved), nil, domains.All)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var resaved bytes.Buffer
+			if err := again.Save(&resaved); err != nil || !bytes.Equal(resaved.Bytes(), saved) {
+				t.Errorf("the saved log loads as another (%v)", err)
+			}
+		})
+	}
 }
 
 // TestQueueGroupCommits: a group's commit is the one a merge by hand would make,

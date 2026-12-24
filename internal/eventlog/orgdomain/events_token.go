@@ -86,7 +86,7 @@ func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
 		if p.Installation != 0 || p.Repositories != nil || p.Permissions != nil || p.ExpiresAt != nil {
 			return fmt.Errorf("%w: a user's token has no installation, repositories, permissions or expiry", eventlog.ErrInvalid)
 		}
-	case IsActions(p.Login):
+	case IsActions(p.Login), IsMergeQueue(p.Login):
 		return fmt.Errorf("%w: no token acts as %s", ErrBuiltinApp, p.Login)
 	case d.isBot(p.Login):
 		if err := p.checkInstallationToken(d, ev); err != nil {

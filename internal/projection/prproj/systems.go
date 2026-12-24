@@ -338,6 +338,8 @@ func gitScope(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (scope, bool, 
 		repo, number = p.Repo, p.Number
 	case prdomain.PRMerged:
 		repo, number = p.Repo, p.Number
+	case prdomain.MergeGroupMerged:
+		repo, branch = p.Repo, p.Branch
 	case prdomain.HeadRefDeleted:
 		repo, number = p.Repo, p.Number
 	default:
@@ -372,6 +374,8 @@ func eventRepo(ev eventlog.Event) (string, bool) {
 	case prdomain.PROpened:
 		return p.Repo, true
 	case prdomain.IssueOpened:
+		return p.Repo, true
+	case prdomain.MergeGroupMerged:
 		return p.Repo, true
 	case prdomain.IssueEvent:
 		repo, _ := p.Issue()

@@ -25,7 +25,7 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.editor", "GraphQL only: REST has no last editor"},
 	{"PullRequest.includesCreatedEdit", "GraphQL only: REST has no edit history"},
 	{"PullRequest.createdViaEmail", "GraphQL only: REST has no creation channel"},
-	{"PullRequest.isInMergeQueue", "GraphQL only: REST has no queue membership field"},
+	{"PullRequest.isInMergeQueue", "GraphQL only: REST has no queue membership field; tested by TestConsumerLandsThroughAMergeQueue in internal/server"},
 	{"PullRequest.totalCommentsCount", "GraphQL only: REST's counts are per kind (comments, review_comments); it orders the issue list (sort=comments), tested in internal/github/rest"},
 	{"PullRequest.reactionGroups", "REST's counterpart is the reactions rollup of GET /issues/{n}, which the twin doesn't serve yet (card 136); the comments' rollups are compared with GraphQL's reactions(content:) counts by the comment entities"},
 	// Card 129: what the viewer can do on a pull request.
@@ -66,7 +66,7 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.checksResourcePath", "GraphQL only: a web path built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
 	{"PullRequest.revertUrl", "GraphQL only: a web URL built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
 	{"PullRequest.revertResourcePath", "GraphQL only: a web path built from the pull request's (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
-	{"PullRequest.isMergeQueueEnabled", "GraphQL only: false, as the twin has no merge queue (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
+	{"PullRequest.isMergeQueueEnabled", "GraphQL only: REST has the queue in the branch's rules; tested by TestConsumerLandsThroughAMergeQueue in internal/server"},
 	// Card 130b: the last of milestone 4's fields.
 	{"PullRequest.closingIssuesReferences", "GraphQL only: REST has no closing references; the issues a body's closing keywords name, each a row the issue entity compares (card 130b); tested by TestClosingReferences in internal/github/graphql"},
 	{"User.pullRequests", "the pull requests a user opened across repositories; REST's nearest is search (out of milestone 4), and each row is the pull request the repository pull requests entity compares (card 130); tested by TestPullReverseConnections in internal/github/graphql"},

@@ -372,6 +372,8 @@ func PushOf(p eventlog.Payload) (repo, branch string, number int, ok bool) {
 		return p.Repo, p.Base, 0, true
 	case PRMerged:
 		return p.Repo, "", p.Number, true
+	case MergeGroupMerged:
+		return p.Repo, p.Branch, 0, true
 	}
 	return "", "", 0, false
 }

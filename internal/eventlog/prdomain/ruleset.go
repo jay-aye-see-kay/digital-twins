@@ -211,7 +211,6 @@ func refusedParts() []refusedPart {
 		{"required_reviewers", func(r Ruleset) bool {
 			return r.Rules.PullRequest != nil && r.Rules.PullRequest.RequiredReviewers != nil
 		}},
-		{refusedMergeQueue, func(r Ruleset) bool { return r.Rules.MergeQueue != nil }},
 		{"the grouping strategy HEADGREEN of the rule merge_queue", func(r Ruleset) bool {
 			return r.Rules.MergeQueue != nil && r.Rules.MergeQueue.Grouping == HeadGreen
 		}},
@@ -224,18 +223,14 @@ func (r RulesetRules) none() bool {
 		!r.Deletion && !r.NonFastForward && !r.LinearHistory && !r.Signatures && !r.Creation
 }
 
-// refusedMergeQueue is the merge queue's line of refusedParts, which
-// Domain.AllowMergeQueue lifts.
-const refusedMergeQueue = "the rule merge_queue"
-
 // refused is ErrRulesetUnmodelled for the first thing a ruleset says that the
 // twin refuses, active or disabled: a disabled one could be switched on.
-func (d *Domain) refused(r Ruleset) error {
+func (r Ruleset) refused() error {
 	if len(r.Rules.Unmodelled) > 0 {
 		return unmodelledRuleset("the rule %s", r.Rules.Unmodelled[0])
 	}
 	for _, p := range refusedParts() {
-		if p.in(r) && (p.what != refusedMergeQueue || !d.queueAllowed) {
+		if p.in(r) {
 			return unmodelledRuleset("%s", p.what)
 		}
 	}

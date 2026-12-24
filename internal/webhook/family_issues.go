@@ -109,6 +109,7 @@ func issues() Family {
 		prdomain.TypePRMerged: issuesWithheld(closed, issueClosedByPR, func(p prdomain.PRMerged) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{ClosedByRepo: p.Repo, ClosedBy: p.Number}
 		}),
+		prdomain.TypeMergeGroupMerged: issuesLanded(),
 	}}
 }
 
@@ -218,6 +219,23 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []
 				}
 			}
 			return nil
+		}, nil
+	})
+}
+
+// issuesLanded withholds what a merge queue's landing closes, as a merge by hand's.
+func issuesLanded() Rule {
+	return before(func(ctx context.Context, t *Tick, p prdomain.MergeGroupMerged) (After, error) {
+		var found []prproj.IssueState
+		for _, n := range p.Numbers {
+			closes, err := t.issuesThat(ctx, prproj.IssueStateFilter{ClosedByRepo: p.Repo, ClosedBy: n})
+			if err != nil {
+				return nil, err
+			}
+			found = append(found, closes...)
+		}
+		return func(ctx context.Context) error {
+			return t.oweIssues(ctx, found, func(prproj.IssueState) Notice { return Notice{Action: closed, Withheld: issueClosedByPR} })
 		}, nil
 	})
 }

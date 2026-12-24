@@ -247,6 +247,25 @@ func (a *AsyncMerge) check(method gitmodel.MergeMethod) error {
 	return nil
 }
 
+// mergeWords are the 405s whose words don't depend on the merge, for MergeRefusal.
+var mergeWords = []struct { //nolint:gochecknoglobals // a constant table
+	err   error
+	words string
+}{
+	{ErrMergeConflicts, "Pull Request has merge conflicts"},
+	{ErrNotRebaseable, MsgNotRebaseable}, // believed: the words GitHub's merge endpoint is reported to give
+	{ErrInMergeQueue, MsgInMergeQueue},   // third parties', as the next
+	{errMergeQueue, msgMergeQueue},
+	{ErrBaseLocked, MsgLocked},          // believed (card 174)
+	{errMergeUpdate, msgNoUpdate},       // believed (card 228)
+	{ErrMergeRestricted, MsgRestricted}, // believed (card 175)
+	{ErrUnsignedCommits, MsgUnsigned},   // believed (card 174)
+	{ErrMergeCommitRefused, MsgNoMergeCommits},
+	{ErrLastPushApproval, MsgLastPush},           // believed (card 179)
+	{ErrConversationsOpen, MsgConversationsOpen}, // believed
+	{ErrBehind, MsgBehind},                       // believed (card 145, C7)
+}
+
 // MergeRefusal is GitHub's answer to PUT /repos/{o}/{r}/pulls/{n}/merge for a
 // merge the domain refused with err: the status and message (captured
 // 2026-12-02 in merge-gate, except where marked believed). ok is false for
@@ -259,39 +278,24 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, MethodNotAllowed(method), true
 	case errors.Is(err, ErrHeadModified):
 		return http.StatusConflict, "Head branch was modified. Review and try the merge again.", true
-	case errors.Is(err, ErrMergeConflicts):
-		return http.StatusMethodNotAllowed, "Pull Request has merge conflicts", true
-	case errors.Is(err, ErrNotRebaseable): // believed: the words GitHub's merge endpoint is reported to give
-		return http.StatusMethodNotAllowed, MsgNotRebaseable, true
 	case errors.Is(err, ErrBranchProtected): // a ruleset is among what holds it (mergeRules), believed
 		return http.StatusMethodNotAllowed, RulesetWords(err), true
-	case errors.Is(err, ErrBaseLocked): // believed (card 174), as the next two
-		return http.StatusMethodNotAllowed, MsgLocked, true
-	case errors.Is(err, errMergeUpdate): // believed (card 228)
-		return http.StatusMethodNotAllowed, msgNoUpdate, true
-	case errors.Is(err, ErrMergeRestricted): // believed (card 175)
-		return http.StatusMethodNotAllowed, MsgRestricted, true
-	case errors.Is(err, ErrUnsignedCommits):
-		return http.StatusMethodNotAllowed, MsgUnsigned, true
-	case errors.Is(err, ErrMergeCommitRefused):
-		return http.StatusMethodNotAllowed, MsgNoMergeCommits, true
 	case errors.Is(err, ErrReviewRequired) && required > 1: // believed: the plural
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
 	case errors.Is(err, ErrReviewRequired):
 		return http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.", true
-	case errors.Is(err, ErrOwnerReview): // believed (card 179), as the next
+	case errors.Is(err, ErrOwnerReview): // believed (card 179)
 		return http.StatusMethodNotAllowed, fmt.Sprintf(msgOwnerReview, caseOf(err, ErrOwnerReview)), true
-	case errors.Is(err, ErrLastPushApproval):
-		return http.StatusMethodNotAllowed, MsgLastPush, true
-	case errors.Is(err, ErrConversationsOpen): // believed
-		return http.StatusMethodNotAllowed, MsgConversationsOpen, true
 	case errors.Is(err, ErrChecksRequired): // believed (card 145, C7)
 		if refusal, ok := errors.AsType[*requiredCheckError](err); ok {
 			return http.StatusMethodNotAllowed, refusal.message, true
 		}
 		return http.StatusMethodNotAllowed, ErrChecksRequired.Error(), true
-	case errors.Is(err, ErrBehind): // believed (card 145, C7)
-		return http.StatusMethodNotAllowed, MsgBehind, true
+	}
+	for _, r := range mergeWords {
+		if errors.Is(err, r.err) {
+			return http.StatusMethodNotAllowed, r.words, true
+		}
 	}
 	return 0, "", false
 }

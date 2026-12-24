@@ -41,8 +41,8 @@ func actionsPermissions() map[string]string {
 	}
 }
 
-// builtinEvents are the webhook events a built-in App subscribes to
-// (believed: GitHub Actions' published events, the events a workflow can be
+// builtinEvents are the webhook events GitHub Actions subscribes to
+// (believed: its published events, the events a workflow can be
 // triggered by), nil for any other App.
 func builtinEvents(appID int64) []string {
 	if appID != orgdomain.ActionsAppID {
@@ -74,31 +74,45 @@ func (a App) NodeID() string {
 	return ids.Node(ids.App, a.ID)
 }
 
-// builtinAppFeature is the App every projection starts with.
+// builtinAppFeature is the Apps every projection starts with.
 func builtinAppFeature() feature {
-	return feature{Name: "built-in App", Tables: builtinAppRows()}
+	return feature{Name: "built-in Apps", Tables: builtinAppRows()}
 }
 
+// The merge queue's App (card 256; orgdomain.MergeQueueApp). Its name is believed,
+// and its dates are the day GitHub's changelog announced it. What it asks of a
+// repository isn't known, so it isn't told.
+const (
+	mergeQueueName      = "GitHub Merge Queue"
+	mergeQueueCreatedAt = "2023-06-21T00:00:00Z"
+)
+
 // builtinAppRows are the statements that put the built-in Apps in a new
-// projection: the App, its bot (sharing its ID, as a registered App's) and
+// projection: each App, its bot (sharing its ID, as a registered App's) and
 // its settings. Literal SQL, as the meta row is, since the schema runs
 // without arguments.
 func builtinAppRows() []string {
 	id := strconv.FormatInt(orgdomain.ActionsAppID, 10)
-	bot := orgdomain.ActionsBot
 	perms := actionsPermissions()
 	values := make([]string, 0, len(perms))
 	for _, name := range slices.Sorted(maps.Keys(perms)) {
 		values = append(values, "("+id+", '"+name+"', '"+perms[name]+"')")
 	}
+	return slices.Concat(
+		builtinApp(id, orgdomain.ActionsApp, actionsName, "'"+actionsDescription+"'", "'"+actionsURL+"'", actionsCreatedAt, actionsUpdatedAt, "1"),
+		[]string{`INSERT INTO app_permissions (app_id, name, level) VALUES ` + strings.Join(values, ", ")},
+		builtinApp(strconv.FormatInt(orgdomain.MergeQueueAppID, 10), orgdomain.MergeQueueApp, mergeQueueName, "NULL", "NULL", mergeQueueCreatedAt, mergeQueueCreatedAt, "0"),
+	)
+}
+
+// builtinApp are the rows of one. description, url and told, whether its
+// permissions are, are SQL.
+func builtinApp(id, slug, name, description, url, created, updated, told string) []string {
+	bot := slug + orgdomain.BotSuffix
 	return []string{
-		`INSERT INTO actors (id, kind, login, login_key, created_at, updated_at) VALUES (` + id + `, 'Bot', '` + bot + `', '` +
-			strings.ToLower(bot) + `', '` + actionsCreatedAt + `', '` + actionsCreatedAt + `')`,
-		`INSERT INTO apps (id, slug, slug_key, name, description, owner_id, created_at, updated_at) VALUES (` + id + `, '` +
-			orgdomain.ActionsApp + `', '` + orgdomain.ActionsApp + `', '` + actionsName + `', '` + actionsDescription + `', NULL, '` +
-			actionsCreatedAt + `', '` + actionsUpdatedAt + `')`,
-		`INSERT INTO app_details (app_id, client_id, url, public_key, permissions_told, public) VALUES (` + id + `, NULL, '` +
-			actionsURL + `', NULL, 1, 1)`,
-		`INSERT INTO app_permissions (app_id, name, level) VALUES ` + strings.Join(values, ", "),
+		`INSERT INTO actors (id, kind, login, login_key, created_at, updated_at) VALUES (` + id + `, 'Bot', '` + bot + `', '` + bot + `', '` + created + `', '` + created + `')`,
+		`INSERT INTO apps (id, slug, slug_key, name, description, owner_id, created_at, updated_at) VALUES (` + id + `, '` + slug + `', '` + slug + `', '` + name + `', ` +
+			description + `, NULL, '` + created + `', '` + updated + `')`,
+		`INSERT INTO app_details (app_id, client_id, url, public_key, permissions_told, public) VALUES (` + id + `, NULL, ` + url + `, NULL, ` + told + `, 1)`,
 	}
 }

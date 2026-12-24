@@ -40,6 +40,9 @@ const (
 	// branch, or makes it.
 	BlockUpdate   Block = "update"
 	BlockCreation Block = "creation"
+	// BlockMergeQueue is a ruleset's too, before all the others: nobody moves the
+	// branch, or makes it, but its merge queue.
+	BlockMergeQueue Block = "merge queue"
 )
 
 // Passage is what a block that holds does to someone.
@@ -141,7 +144,7 @@ func WhoPasses(a RuleActor, l Layer, b Block, atMerge bool) Passage {
 			}
 			return Skipped
 		}
-	case BlockLock, BlockConversations, BlockChecks, BlockSignatures, BlockBehind, BlockLinearHistory, BlockUpdate, BlockCreation:
+	case BlockLock, BlockConversations, BlockChecks, BlockSignatures, BlockBehind, BlockLinearHistory, BlockUpdate, BlockCreation, BlockMergeQueue:
 	}
 	switch {
 	case !admin || r.EnforceAdmins:

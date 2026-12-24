@@ -21,7 +21,9 @@ const (
 	TypePRDequeued eventlog.Type = "pr_dequeued"
 )
 
-func queuePayloads() []eventlog.Payload { return []eventlog.Payload{PREnqueued{}, PRDequeued{}} }
+func queuePayloads() []eventlog.Payload {
+	return []eventlog.Payload{PREnqueued{}, PRDequeued{}, MergeGroupMerged{}, MergeGroupRefused{}, MergeGroupTimedOut{}}
+}
 
 // Why a pull request can't be enqueued, or something done to one that is, each
 // wrapped with an eventlog kind. A conflict is ErrMergeConflicts, and what the
@@ -35,6 +37,9 @@ var (
 	// ErrQueueUnmodelled, for the APIs, whose words aren't known (Q13): git's are
 	// MsgHeadQueued.
 	ErrHeadQueued = errors.New("the head of a queued pull request")
+	// ErrInMergeQueue is a merge by hand of a queued pull request, by someone the
+	// queue's rule holds (MsgInMergeQueue).
+	ErrInMergeQueue = errors.New("the pull request is in the merge queue")
 	// ErrQueueUnmodelled is a case no source settles: the twin's refusal, not
 	// GitHub's.
 	ErrQueueUnmodelled = errors.New("merge queue not modelled")
@@ -44,6 +49,10 @@ var (
 // after GH006 (three third parties quote it).
 const MsgHeadQueued = "A pull request for this branch has been added to a merge queue. " +
 	"Branches that are queued for merging cannot be updated. To modify this branch, dequeue the associated pull request."
+
+// MsgInMergeQueue is what PUT /merge of a queued pull request is told (two third
+// parties quote it).
+const MsgInMergeQueue = "Pull Request is in the merge queue."
 
 func unmodelledQueue(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrQueueUnmodelled, fmt.Sprintf(format, args...))
@@ -109,6 +118,9 @@ func (p PREnqueued) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.liveHead(a.rs, pr); !ok {
 		return unmodelledQueue("enqueuing a pull request whose head branch is gone (Q17)")
 	}
+	if err := d.landable(ev, a, pr); err != nil {
+		return err
+	}
 	head, _, _ := d.span(a.rs, pr)
 	if p.SHA != "" && p.SHA != head {
 		return fmt.Errorf("%w: %w: #%d's is %s, not %s", eventlog.ErrInvalid, ErrQueueHead, p.Number, head, p.SHA)
@@ -117,6 +129,26 @@ func (p PREnqueued) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	return d.readyToQueue(ev, a, pr, layers, rule.Method)
+}
+
+// landable refuses by name a pull request whose landing would do what the twin can't
+// say the effect of: move a branch that is itself held by a queue, or delete a head
+// that can't be (undeletableHead).
+func (d *Domain) landable(ev eventlog.Event, a access, pr *pull) error {
+	if _, other := d.queuedHead(a.rs.fullName, pr.base); other != nil {
+		return unmodelledQueue("enqueuing into %q, the head of a pull request in a merge queue (Q50)", pr.base)
+	}
+	heads := a.rs
+	if pr.cross() {
+		heads, _ = d.headState(pr) // there is one: its branch is live
+	}
+	if slices.ContainsFunc(heads.queue, func(other *pull) bool { return other.base == pr.head }) {
+		return unmodelledQueue("enqueuing a pull request whose head %q has pull requests in its own merge queue (Q50)", pr.head)
+	}
+	if why := d.undeletableHead(ev, a, pr); why != "" {
+		return unmodelledQueue("%s (Q51)", why)
+	}
+	return nil
 }
 
 // queueable refuses a pull request the queue's method couldn't merge into its base
@@ -149,7 +181,7 @@ func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []La
 			if g.block == BlockRestricted {
 				return d.held(ev, a, l, g.block, g.refusal) == nil
 			}
-			return g.refusal == nil || g.block == BlockBehind
+			return g.refusal == nil || g.block == BlockBehind || g.block == BlockMergeQueue
 		})
 		if len(gates) > 0 {
 			held = append(held, heldLayer{l, gates})
@@ -189,7 +221,7 @@ func (p PREnqueued) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
 	pr.queued = &queued{by: ev.Actor}
-	pr.queued.QueueEntry = QueueEntry{Seq: ev.Seq, Jumped: p.Jump, Number: p.Number}
+	pr.queued.QueueEntry = QueueEntry{Seq: ev.Seq, Jumped: p.Jump, Number: p.Number, At: ev.At}
 	rs.queue = append(rs.queue, pr) // runQueues, in this tick, gives it a group
 }
 
@@ -212,9 +244,7 @@ func (p PRDequeued) check(d *Domain, ev eventlog.Event) error {
 func (p PRDequeued) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
-	if g := pr.queued.Group; g != nil {
-		d.git(rs).DeleteBranch(QueueBranch(pr.base, pr.number, g.Parent))
-	}
+	pr.queued.deleteBranch(d.git(rs), pr.base)
 	rs.leaveQueue(pr)
 }
 

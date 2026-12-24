@@ -45,6 +45,9 @@ func TestRulesetWritesReadBack(t *testing.T) { //nolint:funlen // one ruleset ov
 		{"type":"pull_request","parameters":{"required_approving_review_count":3,"dismiss_stale_reviews_on_push":false,"require_code_owner_review":true,"require_last_push_approval":false,
 			"required_review_thread_resolution":true,"require_extra_approval_for_unattributed_changes":false,"allowed_merge_methods":["rebase","merge"]}}]}`, http.StatusOK)
 	agree(id)
+	send(http.MethodPut, one, `{"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"merge_queue","parameters":{"check_response_timeout_minutes":61,"grouping_strategy":"ALLGREEN",
+		"max_entries_to_build":7,"max_entries_to_merge":6,"merge_method":"REBASE","min_entries_to_merge":2,"min_entries_to_merge_wait_minutes":4}}]}`, http.StatusOK)
+	agree(id)
 	send(http.MethodPut, one, `{"rules":[],"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"},{"actor_id":null,"actor_type":"OrganizationAdmin"}],"enforcement":"active"}`, http.StatusOK)
 	agree(id)
 	// About tags, it is none of main's.

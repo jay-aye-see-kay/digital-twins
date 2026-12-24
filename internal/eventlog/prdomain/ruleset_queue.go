@@ -58,11 +58,6 @@ var (
 	ErrQueueUnavailable = errors.New("a merge queue where the repository can't have one")
 )
 
-// AllowMergeQueue lets in rulesets with the merge_queue rule, which every other
-// domain refuses by name until the queue lands what it has built (card 256). It is
-// for the tests of what is built.
-func (d *Domain) AllowMergeQueue() { d.queueAllowed = true }
-
 // checkMergeQueue checks the merge_queue rule: its parameters, the repository and
 // the condition.
 func (r Ruleset) checkMergeQueue(info orgdomain.RepoInfo) error {
@@ -130,11 +125,12 @@ func QueueOf(layers []Layer) (*MergeQueueRule, error) {
 	return out, nil
 }
 
-// checkQueues refuses by name a ruleset that would give a branch a second queue,
-// or change the parameters of one with entries. was is the ruleset it changes, nil
+// checkQueues refuses by name a ruleset that would give a branch a second queue, or
+// one to a branch that auto-merge waits to merge into (card 259), or change the
+// parameters of one with entries. was is the ruleset it changes, nil
 // for a new one. A queue's condition names each of its branches, for a wildcard is
 // refused.
-func (rs *repoState) checkQueues(info orgdomain.RepoInfo, r Ruleset, was *ruleset) error {
+func (d *Domain) checkQueues(rs *repoState, info orgdomain.RepoInfo, r Ruleset, was *ruleset) error {
 	queue := func(set Ruleset, branch string) *MergeQueueRule {
 		if !set.Holds(info.DefaultBranch, gitmodel.HeadsPrefix+branch) {
 			return nil
@@ -152,12 +148,29 @@ func (rs *repoState) checkQueues(info orgdomain.RepoInfo, r Ruleset, was *rulese
 				return unmodelledRuleset("the rule merge_queue on %q, which the ruleset %q gives a queue with other parameters (Q3)", branch, other.set.Name)
 			}
 		}
+		if now != nil && d.awaitsAutoMerge(rs, branch) {
+			return unmodelledRuleset("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
+		}
 		if was == nil || now == nil {
 			continue
 		}
 		if q := queue(was.set, branch); q != nil && *q != *now && slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch }) {
 			return unmodelledRuleset("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
 		}
+	}
+	return nil
+}
+
+// awaitsAutoMerge says a pull request into the branch has auto-merge enabled.
+func (d *Domain) awaitsAutoMerge(rs *repoState, branch string) bool {
+	return slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs && w.pr.base == branch })
+}
+
+// noAutoMergeInto refuses by name auto-merge on a branch with a merge queue, which
+// it adds the pull request to: a later card's (259).
+func (d *Domain) noAutoMergeInto(rs *repoState, branch string) error {
+	if q, err := QueueOf(d.layers(rs, branch)); err != nil || q != nil {
+		return unmodelledAutoMerge("on a branch with a merge queue (Q52)")
 	}
 	return nil
 }

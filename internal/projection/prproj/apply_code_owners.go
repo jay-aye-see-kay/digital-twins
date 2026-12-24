@@ -62,6 +62,8 @@ func pullsAskingOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]in
 			return nil, nil
 		}
 		return named(p.Repo, p.Number)
+	case prdomain.MergeGroupMerged:
+		repo, branch = p.Repo, p.Branch
 	case prdomain.PRMerged: // its base may be another's head
 		var err error
 		repo = p.Repo

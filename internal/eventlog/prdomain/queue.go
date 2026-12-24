@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -37,6 +38,8 @@ type QueueEntry struct {
 	Seq    int64
 	Jumped bool
 	Number int
+	// At is when it was added.
+	At time.Time
 	// Merged says the pull request was merged while queued.
 	Merged bool
 	// Group is the one it has, nil for none. The head can't move while queued, so
@@ -46,7 +49,12 @@ type QueueEntry struct {
 
 // QueueGroup is an entry's group: the commit its branch points at, on Parent, the
 // commit of the group ahead or the base's tip.
-type QueueGroup struct{ Parent, Commit string }
+type QueueGroup struct {
+	Parent, Commit string
+	Built          time.Time
+	// TimedOut says its checks didn't report in time (MergeGroupTimedOut).
+	TimedOut bool
+}
 
 // QueueState is an entry's state, as GraphQL names it. LOCKED is none's: a landing
 // takes no time here.
@@ -63,12 +71,17 @@ const (
 // QueueExit is why the queue removed an entry, as GitHub's webhook names it.
 type QueueExit string
 
-// The reasons an entry goes with no event of its own.
+// The reasons. The first five go with no event of their own; the last three are
+// MergeGroupMerged's, PRDequeued's and MergeGroupRefused's.
 const (
 	ExitCheckFailed   QueueExit = "CI_FAILURE"
+	ExitCheckTimeout  QueueExit = "CI_TIMEOUT"
 	ExitConflict      QueueExit = "MERGE_CONFLICT"
 	ExitQueueCleared  QueueExit = "QUEUE_CLEARED"
 	ExitAlreadyMerged QueueExit = "ALREADY_MERGED"
+	ExitMerged        QueueExit = "MERGE"
+	ExitManual        QueueExit = "MANUAL"
+	ExitProtections   QueueExit = "BRANCH_PROTECTIONS"
 )
 
 // PlannedEntry is an entry as it stands, with its group. Positions are from 1.
@@ -94,6 +107,8 @@ type QueuePlan struct {
 
 // QueueWork is what a plan asks of the repository.
 type QueueWork struct {
+	// At is when the plan is made: a new group's building.
+	At time.Time
 	// Build makes the entry's commit on a parent, "" where it can't be made
 	// there.
 	Build func(e QueueEntry, parent string) (commit string, err error)
@@ -146,8 +161,11 @@ func PlanQueue(rule *MergeQueueRule, base string, entries []QueueEntry, w QueueW
 		}
 		if front.State == QueueUnmergeable {
 			why := ExitCheckFailed
-			if front.Group == nil {
+			switch {
+			case front.Group == nil:
 				why = ExitConflict
+			case front.Group.TimedOut:
+				why = ExitCheckTimeout
 			}
 			remove(front.QueueEntry, why)
 			left = left[1:]
@@ -183,7 +201,10 @@ func planEntry(e QueueEntry, parent string, w QueueWork) (PlannedEntry, error) {
 			e.Group = nil
 			return PlannedEntry{QueueEntry: e, Position: 1, State: QueueUnmergeable}, nil
 		}
-		e.Group = &QueueGroup{Parent: parent, Commit: commit}
+		e.Group = &QueueGroup{Parent: parent, Commit: commit, Built: w.At}
+	}
+	if e.Group.TimedOut {
+		return PlannedEntry{QueueEntry: e, Position: 1, State: QueueUnmergeable}, nil // whatever is reported after
 	}
 	verdict, err := w.Judge(e.Group.Commit)
 	state := map[GateState]QueueState{GatePassing: QueueMergeable, GateFailing: QueueUnmergeable, GatePending: QueueAwaiting}[verdict]
@@ -244,7 +265,7 @@ type queued struct {
 // runQueues brings every merge queue to where the event leaves it, by PlanQueue. An
 // event of the organisation domain changes none: what of it could is refused
 // (orgdomain.KnowQueues). One queue does nothing to another, so their order doesn't
-// matter.
+// matter. What is ready then lands as an event of its own (queue_landing.go).
 func (d *Domain) runQueues(ev eventlog.Event) {
 	for _, rs := range d.repos {
 		if len(rs.queue) == 0 || d.current(rs.fullName) != rs {
@@ -283,6 +304,7 @@ func (d *Domain) runQueue(ev eventlog.Event, rs *repoState, base string) {
 	}
 	required := d.gateRequirements(layers)
 	plan, err := PlanQueue(rule, tip.SHA, entries, QueueWork{
+		At: ev.At,
 		Build: func(e QueueEntry, parent string) (string, error) {
 			commits, err := d.buildGroup(ev, rs, rs.prs[e.Number], rule.Method, parent)
 			if err != nil || len(commits) == 0 {
@@ -303,9 +325,7 @@ func (d *Domain) runQueue(ev eventlog.Event, rs *repoState, base string) {
 		return // Check passed, so this does not happen
 	}
 	for _, e := range entries {
-		if e.Group != nil {
-			g.DeleteBranch(QueueBranch(base, e.Number, e.Group.Parent))
-		}
+		e.deleteBranch(g, base)
 	}
 	for _, e := range plan.Removed {
 		rs.leaveQueue(rs.prs[e.Number])
@@ -330,6 +350,13 @@ func (d *Domain) buildGroup(ev eventlog.Event, rs *repoState, pr *pull, method g
 	}
 	in.Base, in.Head = parent, head
 	return BuildGroup(d.git(rs), in)
+}
+
+// deleteBranch deletes the branch of the entry's group, if it has one.
+func (e QueueEntry) deleteBranch(g *gitmodel.Store, base string) {
+	if e.Group != nil {
+		g.DeleteBranch(QueueBranch(base, e.Number, e.Group.Parent))
+	}
 }
 
 // leaveQueue takes a pull request out of the queue. Its group's branch is the

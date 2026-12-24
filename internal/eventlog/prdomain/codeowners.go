@@ -340,6 +340,8 @@ func (d *Domain) askMovedOwners(ev eventlog.Event) {
 		return
 	case PRMerged:
 		repo, branch = p.Repo, d.state(p.Repo).prs[p.Number].base
+	case MergeGroupMerged:
+		repo, branch = p.Repo, p.Branch
 	default:
 		var ok bool
 		if repo, branch, ok = MovedBranchOf(p); !ok {

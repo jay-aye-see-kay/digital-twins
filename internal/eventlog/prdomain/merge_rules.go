@@ -18,6 +18,10 @@ import (
 // is only ever one of mergeRules' violations.
 var errMergeUpdate = errors.New("the base branch takes no updates")
 
+// errMergeQueue is a merge by hand into a branch that has a merge queue. It too is
+// only ever one of mergeRules' violations.
+var errMergeQueue = errors.New("the base branch has a merge queue")
+
 // mergeGate is one block of a layer, asked about a merge: refusal is why it holds
 // the merge, whoever makes it, nil where it doesn't.
 type mergeGate struct {
@@ -30,6 +34,7 @@ type mergeGate struct {
 func (d *Domain) mergeGates(ev eventlog.Event, a access, pr *pull, l Layer, p PRMerged) []mergeGate {
 	block, reviews := d.reviewRefusal(a.rs, pr, l, p.Repo)
 	return []mergeGate{
+		{BlockMergeQueue, queueRefusal(pr, l)},
 		{BlockLock, lockRefusal(pr, l)},
 		{BlockUpdate, updateRefusal(pr, l)},
 		{BlockRestricted, restrictedRefusal(pr, l)},
@@ -40,6 +45,15 @@ func (d *Domain) mergeGates(ev eventlog.Event, a access, pr *pull, l Layer, p PR
 		{BlockBehind, d.behindRefusal(a.rs, pr, l)},
 		{BlockLinearHistory, linearRefusal(pr, l, p.Method)},
 	}
+}
+
+// queueRefusal refuses any merge by hand into a branch the layer gives a merge queue
+// (docs/merge-queue.md#what-the-rule-holds).
+func queueRefusal(pr *pull, l Layer) error {
+	if l.Ruleset == nil || l.Ruleset.MergeQueue == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, errMergeQueue, pr.number, pr.base)
 }
 
 // updateRefusal refuses any merge into a branch the layer lets nobody update.
@@ -102,6 +116,9 @@ func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Laye
 	out, err := mergeViolations(held, p.Method, func() (string, error) { return d.mergeChecksWords(ev, a, pr, layers) })
 	if err != nil {
 		return err
+	}
+	if pr.queued != nil && slices.ContainsFunc(out, func(v Violation) bool { return v.Block == BlockMergeQueue }) {
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrInMergeQueue, pr.number)
 	}
 	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: out})
 }

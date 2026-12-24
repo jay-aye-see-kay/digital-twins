@@ -44,6 +44,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `pr_ready_for_review`, `pr_converted_to_draft` | author or write |  |
 | `auto_merge_enabled` (method, commit title and message), `auto_merge_disabled` | write; author or write | [auto-merge](domain-pull-requests.md#auto-merge). Enabling needs something of the base's rule to wait for. The merge that follows is a `pr_merged` with `auto`, which the log appends [itself](event-log.md#an-event-the-twin-makes) |
 | `pr_enqueued` (`sha`, `jump`), `pr_dequeued` | write | [the merge queue](merge-queue.md#causes): ready, whoever asks. Groups, positions and who is thrown out are derived |
+| `merge_group_merged` (`branch`, `numbers`), `merge_group_refused`, `merge_group_timed_out` | the merge queue's bot | made [by the log itself](merge-queue.md#causes): one that isn't what the queue calls for, or is early, is refused |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `issue_assigned`, `issue_unassigned` (on a pull request or a plain issue: [issues](domain-issues.md)) | triage | the label, milestone and assignee must exist and be readable |
 | `pr_review_requested`, `pr_review_request_removed` | write | a user (`reviewer`), not the author, or a team (`team`, by slug) the actor sees with access to the repository |
 | `issue_locked`, `issue_unlocked` | write | a locked pull request takes comments and reviews only from write |

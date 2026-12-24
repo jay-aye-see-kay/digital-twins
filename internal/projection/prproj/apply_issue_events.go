@@ -703,6 +703,8 @@ func (r *eventRecorder) pair(first, second int64, firstKind, secondKind string) 
 // captured.
 func (r *eventRecorder) pullEvents() (bool, error) {
 	switch p := r.ev.Payload.(type) {
+	case prdomain.MergeGroupMerged:
+		return true, r.landed(p)
 	case prdomain.PRMerged:
 		sha, err := one[string](r.ctx, r.tx, `SELECT merge_commit_sha FROM pulls WHERE id = (SELECT pull_id FROM issues WHERE id = ?)`, r.pre.issueID)
 		if err != nil {
@@ -734,6 +736,30 @@ func (r *eventRecorder) pullEvents() (bool, error) {
 		return true, r.add(row)
 	}
 	return false, nil
+}
+
+// landed writes the events of each pull request a merge queue landed, after those of
+// its leaving the queue: a merge's, by who enqueued it, whom that subscribes as a merge
+// by hand does.
+func (r *eventRecorder) landed(p prdomain.MergeGroupMerged) error {
+	var err error
+	if r.n, err = one[int](r.ctx, r.tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, r.ev.Seq); err != nil {
+		return err
+	}
+	for _, number := range p.Numbers {
+		row := issueEventRow{kind: evMerged}
+		if err := r.tx.QueryRowContext(r.ctx, `SELECT i.id, p.merged_by_id, p.merge_commit_sha FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id
+			WHERE r.full_name_key = ? AND p.number = ?`, key(p.Repo), number).Scan(&row.issueID, &row.actor, &row.sha); err != nil {
+			return fmt.Errorf("%w: a pull request landed: %w", projection.ErrDatabase, err)
+		}
+		if err := r.addAll([]issueEventRow{row, {issueID: row.issueID, actor: row.actor, kind: evClosed}}); err != nil {
+			return err
+		}
+		if err := subscribeIssue(r.ctx, r.tx, row.issueID, row.actor, r.ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // repoWide writes the events a label or a milestone deleted makes on each
