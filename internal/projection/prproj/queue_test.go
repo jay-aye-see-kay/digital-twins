@@ -269,6 +269,11 @@ func land(r *story.RepoRef, set func(*prdomain.Ruleset)) *story.QueueRef {
 	return r.By("bob").Queue("main")
 }
 
+// headGreen has the queue land two at once, if the last has passed.
+func headGreen(rs *prdomain.Ruleset) {
+	rs.Rules.MergeQueue.Grouping, rs.Rules.MergeQueue.MaxMerge = prdomain.HeadGreen, 2
+}
+
 // TestMergeQueueLands: what a queue does by itself, and when. The domain and the
 // projection agree after every event, a rebuild makes the same tables, and the saved
 // log loads to the same bytes.
@@ -358,6 +363,48 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				queue.Enqueue(2).Report(2, "ci", pass).Report(1, "ci", pass).Report(2, "ci", pass)
 			},
 			made: "refused 1 5s, merged [2] 6s", main: "Change b2 (#2)", out: "#1 BRANCH_PROTECTIONS, #2 MERGE",
+		},
+		{
+			name: "two that jump", tell: func(_ *story.World, r *story.RepoRef) {
+				queue := land(r, nil).Enqueue(1, 2).By("alice").Jump(3).Jump(4)
+				queue.Report(3, "ci", pass).Report(4, "ci", pass)
+			},
+			made: "merged [4 3] 5s", main: "Change b4 (#4), Change b3 (#3)", out: "#4 MERGE, #3 MERGE",
+			left: "#1 on main AWAITING_CHECKS, #2 on #1 AWAITING_CHECKS",
+		},
+		{
+			name: "HEADGREEN lands a failure, by the maximum", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, headGreen).Enqueue(1, 2, 3).Report(3, "ci", pass).Report(1, "ci", fail).Report(2, "ci", pass)
+			},
+			made: "merged [1 2] 5s, merged [3] 5s", main: "Change b1 (#1), Change b2 (#2), Change b3 (#3)", out: "#1 MERGE, #2 MERGE, #3 MERGE",
+		},
+		{
+			name: "HEADGREEN gives up on a failure", tell: func(_ *story.World, r *story.RepoRef) {
+				land(r, headGreen).Enqueue(1, 2, 3).Report(3, "ci", pass).Report(1, "ci", fail).Report(2, "ci", fail)
+			},
+			out: "#1 CI_FAILURE", left: "#2 on main AWAITING_CHECKS, #3 on #2 AWAITING_CHECKS",
+		},
+		{
+			name: "HEADGREEN lands one out of time", tell: func(w *story.World, r *story.RepoRef) {
+				queue := land(r, headGreen).Enqueue(1)
+				w.Wait(30 * time.Minute)
+				queue.Enqueue(2)
+				w.Wait(45 * time.Minute)
+				queue.Report(2, "ci", pass)
+			},
+			made: "timed out 1 1h0m0s, merged [1 2] 1h15m2s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "HEADGREEN refuses one that a failure can't land without", tell: func(_ *story.World, r *story.RepoRef) {
+				queue := land(r, headGreen).Enqueue(1, 2, 3)
+				r.By("alice").Ruleset("reviews", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: prdomain.RulesetRules{
+					PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}},
+				}})
+				r.PR(1).By("alice").Review(prdomain.Approved, "")
+				r.PR(3).By("alice").Review(prdomain.Approved, "")
+				queue.Report(1, "ci", fail).Report(2, "ci", pass).Report(3, "ci", pass)
+			},
+			made: "refused 2 7s, merged [1 3] 8s", main: "Change b1 (#1), Change b3 (#3)", out: "#2 BRANCH_PROTECTIONS, #1 MERGE, #3 MERGE",
 		},
 		{
 			name: "merged by hand past the queue", tell: func(_ *story.World, r *story.RepoRef) {

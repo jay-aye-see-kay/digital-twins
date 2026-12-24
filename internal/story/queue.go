@@ -34,6 +34,13 @@ func (q *QueueRef) Enqueue(numbers ...int) *QueueRef {
 	return q
 }
 
+// Jump adds a pull request in front of all that are in the queue.
+func (q *QueueRef) Jump(number int) *QueueRef {
+	q.repo.w.settle()
+	q.repo.w.emit(q.actor, prdomain.PREnqueued{Repo: q.repo.name, Number: number, Jump: true})
+	return q
+}
+
 // Dequeue takes a pull request out of the queue.
 func (q *QueueRef) Dequeue(number int) *QueueRef {
 	q.repo.w.settle()

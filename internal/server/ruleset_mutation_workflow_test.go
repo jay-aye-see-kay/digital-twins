@@ -216,6 +216,8 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 			input: `target: BRANCH, conditions: {refName: {include: ["refs/heads/ma*"], exclude: []}}, rules: []`},
 		{name: "a merge queue", method: http.MethodPut, body: `{"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[` + queue + `]}`,
 			input: `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}, rules: [` + queueQL + `]`},
+		{name: "a merge queue that needs only its head green", method: http.MethodPut, body: `{"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[` + strings.Replace(queue, "ALLGREEN", "HEADGREEN", 1) + `]}`,
+			input: `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}, rules: [` + strings.Replace(queueQL, "ALLGREEN", "HEADGREEN", 1) + `]`},
 		{name: "no merge queue", method: http.MethodPut, body: `{"conditions":{"ref_name":{"include":["refs/heads/ma*"],"exclude":[]}},"rules":[]}`,
 			input: `conditions: {refName: {include: ["refs/heads/ma*"], exclude: []}}, rules: []`},
 
@@ -231,8 +233,6 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		{name: "evaluated", method: http.MethodPut, body: `{"enforcement":"evaluate"}`, input: `enforcement: EVALUATE`, typ: refusedNI, says: "the enforcement evaluate"},
 		{name: "a rule without a model", method: http.MethodPut, body: `{"rules":[{"type":"lock_branch"}]}`, input: `rules: [{type: LOCK_BRANCH}]`, typ: refusedNI, says: "the rule lock_branch"},
 		{name: "a merge queue on a pattern", method: http.MethodPut, body: `{"rules":[` + queue + `]}`, input: `rules: [` + queueQL + `]`, typ: refusedState, says: "Invalid rule 'merge_queue': Wildcard ref names are not supported when merge queue is enabled"},
-		{name: "a merge queue that needs only its head green", method: http.MethodPut, body: `{"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[` + strings.Replace(queue, "ALLGREEN", "HEADGREEN", 1) + `]}`,
-			input: `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}, rules: [` + strings.Replace(queueQL, "ALLGREEN", "HEADGREEN", 1) + `]`, typ: refusedNI, says: "HEADGREEN"},
 		{name: "two of one type", method: http.MethodPut, body: `{"rules":[{"type":"deletion"},{"type":"deletion"}]}`, input: `rules: [{type: DELETION}, {type: DELETION}]`, typ: refusedNI, says: "(R12)"},
 		{name: "too many approvals", method: http.MethodPut,
 			body:  `{"rules":[{"type":"pull_request","parameters":{` + strings.Replace(five, `count":2`, `count":11`, 1) + `}}]}`,

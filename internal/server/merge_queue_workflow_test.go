@@ -179,6 +179,121 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	}
 }
 
+// TestConsumerJumpsAMergeQueue is an ordinary client workflow over the real HTTP server
+// (not a fidelity recording). Main's queue needs only the last of a group to pass, and
+// lands two at once at most. The front one of two fails, and waits for the one behind. A
+// writer can't put a fix in front; the owner does, so every group is built again. The
+// fix fails too, and lands all the same with the one behind it, which passes. The last
+// had passed before that, and lands right after, on the commit that was tested. The
+// saved log loads as the same queue.
+//
+// Source: "Managing a merge queue", the merge_queue rule's grouping_strategy,
+// docs/merge-queue.md. Nothing is captured.
+func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflow, step by step
+	t.Parallel()
+	bob := newGitClient(t)
+	owen, alice := bob, bob
+	alice.token, bob.token, owen.token = world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
+	tip := func() string {
+		t.Helper()
+		return fmt.Sprint(asObject(bob.object(bob.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)["object"])["sha"])
+	}
+	report := func(sha, state string) {
+		t.Helper()
+		bob.object(bob.do(http.MethodPost, "/repos/acme/api/statuses/"+sha, `{"context":"ci/build","state":"`+state+`"}`), http.StatusCreated)
+	}
+	main := tip()
+	type pull struct{ id, path string }
+	open := func(branch string) pull {
+		t.Helper()
+		alice.object(alice.do(http.MethodPost, "/repos/acme/api/git/refs", `{"ref":"refs/heads/`+branch+`","sha":"`+main+`"}`), http.StatusCreated)
+		alice.object(alice.do(http.MethodPut, "/repos/acme/api/contents/"+branch+".txt", `{"message":"Add `+branch+`","content":"eAo=","branch":"`+branch+`"}`), http.StatusCreated)
+		p := alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"Add `+branch+`","base":"main","head":"`+branch+`"}`), http.StatusCreated)
+		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/%v/reviews", p["number"]), `{"event":"APPROVE"}`), http.StatusOK)
+		report(fmt.Sprint(asObject(p["head"])["sha"]), "success")
+		return pull{fmt.Sprint(p["node_id"]), fmt.Sprintf("/repos/acme/api/pulls/%v", p["number"])}
+	}
+	first, second, fix := open("first"), open("second"), open("fix")
+	owen.object(owen.do(http.MethodPost, "/repos/acme/api/rulesets", `{"name":"queue","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[
+		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"ci/build"}]}},
+		{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"HEADGREEN","max_entries_to_build":5,"max_entries_to_merge":2,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":5}}]}`), http.StatusCreated)
+
+	const enqueue = `mutation($id: ID!, $jump: Boolean) { enqueuePullRequest(input: {pullRequestId: $id, jump: $jump}) { mergeQueueEntry { position jump } } }`
+	for _, p := range []pull{first, second} {
+		if _, errs := bob.graphqlVars(enqueue, map[string]any{"id": p.id, "jump": false}); len(errs) > 0 {
+			t.Fatalf("queued: %v", errs)
+		}
+	}
+	type entry struct {
+		State                  string
+		Jump                   bool
+		PullRequest            struct{ ID string }
+		HeadCommit, BaseCommit struct{ Oid string }
+	}
+	const reads = `{ repository(owner: "acme", name: "api") { mergeQueue { entries(first: 9) { nodes { state jump pullRequest { id } headCommit { oid } baseCommit { oid } } } } } }`
+	line := func() []entry {
+		t.Helper()
+		var data struct {
+			Repository struct {
+				MergeQueue struct{ Entries struct{ Nodes []entry } }
+			}
+		}
+		bob.graphql(reads, &data)
+		return data.Repository.MergeQueue.Entries.Nodes
+	}
+	was := line()
+	report(was[0].HeadCommit.Oid, "failure")
+	if now := line(); len(now) != 2 || now[0].State != "UNMERGEABLE" || now[0].HeadCommit != was[0].HeadCommit || now[1].State != "AWAITING_CHECKS" {
+		t.Fatalf("the front one failed, with one behind that may pass: %+v", now)
+	}
+
+	if _, errs := bob.graphqlVars(enqueue, map[string]any{"id": fix.id, "jump": true}); len(errs) != 1 || !strings.Contains(errs[0], "NOT_IMPLEMENTED") {
+		t.Errorf("a writer jumps: %v", errs)
+	}
+	if data, errs := owen.graphqlVars(enqueue, map[string]any{"id": fix.id, "jump": true}); len(errs) > 0 || !strings.Contains(data.String(), `"position":1,"jump":true`) {
+		t.Fatalf("the owner jumps: %v, %v", data, errs)
+	}
+	now := line()
+	if len(now) != 3 || !now[0].Jump || now[0].PullRequest.ID != fix.id || now[1].PullRequest.ID != first.id || now[2].PullRequest.ID != second.id {
+		t.Fatalf("the queue after it: %+v", now)
+	}
+	parent := main
+	for i, e := range now {
+		if e.State != "AWAITING_CHECKS" || e.BaseCommit.Oid != parent {
+			t.Errorf("entry %d isn't built again: %+v, want it on %s", i+1, e, parent)
+		}
+		parent = e.HeadCommit.Oid
+	}
+
+	report(now[2].HeadCommit.Oid, "success")
+	report(now[0].HeadCommit.Oid, "failure")
+	if tip() != main || len(line()) != 3 {
+		t.Errorf("only the third has passed, and two land at most: main moved to %s", tip())
+	}
+	report(now[1].HeadCommit.Oid, "success")
+	if tip() != now[2].HeadCommit.Oid || len(line()) != 0 {
+		t.Errorf("main is at %s, want %s; left %+v", tip(), now[2].HeadCommit.Oid, line())
+	}
+	for i, by := range []string{world.Owner, world.Bob, world.Bob} {
+		p := bob.object(bob.do(http.MethodGet, []pull{fix, first, second}[i].path, ""), http.StatusOK)
+		if p["merged"] != true || p["merge_commit_sha"] != now[i].HeadCommit.Oid || asObject(p["merged_by"])["login"] != by {
+			t.Errorf("entry %d: merged %v at %v by %v, want it at %s by %s", i+1, p["merged"], p["merge_commit_sha"], p["merged_by"], now[i].HeadCommit.Oid, by)
+		}
+	}
+
+	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	if n := strings.Count(saved, `"type":"merge_group_merged"`); n != 2 {
+		t.Errorf("%d landings, want two", n)
+	}
+	at, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := serveEventsAs(t, alice.srv.URL, []byte(saved), at); again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
+		t.Error("the saved log loads as another")
+	}
+}
+
 // TestConsumerQueuesOverGraphQL is an ordinary client workflow over the real HTTP server
 // (not a fidelity recording). A bot finds that main has a merge queue, enqueues two
 // pull requests at the heads it knows, and follows their entries; the front one's CI

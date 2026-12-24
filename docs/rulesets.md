@@ -57,7 +57,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `required_signatures` | first slice, its own card | `Signatures`, and creations too |
 | `pull_request` with `required_reviewers` | refused; later | its own team and file pattern matching, beside CODEOWNERS |
 | `branch_name_pattern`, `tag_name_pattern`, `commit_message_pattern`, `commit_author_email_pattern`, `committer_email_pattern` | refused; later | their own matching on names, messages and emails, regular expressions included |
-| `merge_queue` | a merge by hand and a push, [in its words](merge-queue.md#what-the-rule-holds); `HEADGREEN` is refused by name | the [merge queue](merge-queue.md) |
+| `merge_queue` | a merge by hand and a push, [in its words](merge-queue.md#what-the-rule-holds) | the [merge queue](merge-queue.md) |
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 

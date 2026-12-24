@@ -137,8 +137,9 @@ func QueueVerdict(g ChecksGate) GateState {
 // later first (Q7). From the front, as many as the rule builds have a group, each on
 // the one ahead; one on the same parent as before is kept. An entry that can't be
 // built on what is ahead has none, and those behind are built without it (Q9).
-// ALLGREEN: a group that fails behind the front stays, as an entry ahead of it may be
-// why (Q11). In front, either is removed, and those behind are built again.
+// A group that fails behind the front stays, as an entry ahead of it may be why (Q11).
+// In front, either is removed, and those behind are built again; but with HEADGREEN one
+// that fails stays there too, for as long as one behind may still land it.
 func PlanQueue(rule *MergeQueueRule, base string, entries []QueueEntry, w QueueWork) (QueuePlan, error) {
 	var out QueuePlan
 	remove := func(e QueueEntry, why QueueExit) { out.Removed = append(out.Removed, RemovedEntry{e, why}) }
@@ -159,22 +160,50 @@ func PlanQueue(rule *MergeQueueRule, base string, entries []QueueEntry, w QueueW
 		if err != nil {
 			return QueuePlan{}, err
 		}
-		if front.State == QueueUnmergeable {
-			why := ExitCheckFailed
-			switch {
-			case front.Group == nil:
-				why = ExitConflict
-			case front.Group.TimedOut:
-				why = ExitCheckTimeout
+		stays := front.State != QueueUnmergeable
+		if stays || rule.Grouping == HeadGreen && front.Group != nil {
+			entries, err := planBehind(*rule, front, left[1:], w)
+			if err != nil {
+				return QueuePlan{}, err
 			}
-			remove(front.QueueEntry, why)
-			left = left[1:]
-			continue
+			if stays || rule.mayLand(entries) {
+				out.Entries = entries
+				return out, nil
+			}
 		}
-		out.Entries, err = planBehind(*rule, front, left[1:], w)
-		return out, err
+		why := ExitCheckFailed
+		switch {
+		case front.Group == nil:
+			why = ExitConflict
+		case front.Group.TimedOut:
+			why = ExitCheckTimeout
+		}
+		remove(front.QueueEntry, why)
+		left = left[1:]
 	}
 	return out, nil
+}
+
+// landsOnce are the entries that could land with the one in front: as many as may land
+// together, and none from the first without a group on, as nothing behind that has it
+// (Q90).
+func (q MergeQueueRule) landsOnce(entries []PlannedEntry) []PlannedEntry {
+	entries = groupedFront(entries)
+	return entries[:min(len(entries), q.MaxMerge)]
+}
+
+// groupedFront are the entries in front of the first without a group.
+func groupedFront(entries []PlannedEntry) []PlannedEntry {
+	if i := slices.IndexFunc(entries, func(e PlannedEntry) bool { return e.Group == nil }); i >= 0 {
+		return entries[:i]
+	}
+	return entries
+}
+
+// mayLand says that one of the entries that could land with the one in front has passed
+// or may yet, so HEADGREEN keeps a front that failed.
+func (q MergeQueueRule) mayLand(entries []PlannedEntry) bool {
+	return slices.ContainsFunc(q.landsOnce(entries), func(e PlannedEntry) bool { return e.State != QueueUnmergeable })
 }
 
 func queueOrder(a, b QueueEntry) int {

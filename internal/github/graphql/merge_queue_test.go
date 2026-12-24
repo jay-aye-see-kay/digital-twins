@@ -169,6 +169,78 @@ func TestMergeQueueGraphQL(t *testing.T) { //nolint:funlen // one queue, step by
 	}
 }
 
+// TestMergeQueueJumpGraphQL: an admin's jump is answered in front, the later first, and
+// the entries are paged in that order, from a cursor made before another jumped too.
+func TestMergeQueueJumpGraphQL(t *testing.T) {
+	t.Parallel()
+	f := lineWorld(t)
+	f.enqueued(bobTok, 1)
+	f.enqueued(bobTok, 2)
+	page := func(args string) (entries string, cursors []string) {
+		t.Helper()
+		r := f.ask(ritaTok, `{ repository(owner: "acme", name: "api") { mergeQueue { entries(`+args+`) { edges { cursor node { jump pullRequest { number } } } } } } }`)
+		if len(r.Errors) > 0 {
+			t.Fatalf("entries(%s): %s", args, r.Raw)
+		}
+		edges := arr(lookup(r.Data, "repository", "mergeQueue", "entries", "edges"))
+		shown := make([]string, 0, len(edges))
+		for _, e := range edges {
+			shown = append(shown, fmt.Sprintf("#%v %v", lookup(obj(e), "node", "pullRequest", "number"), lookup(obj(e), "node", "jump")))
+			cursors = append(cursors, str(obj(e)["cursor"]))
+		}
+		return strings.Join(shown, " "), cursors
+	}
+	_, before := page("first: 1") // #1's
+	for _, number := range []int{3, 8} {
+		var r reply
+		twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, number), ", jump: true")) },
+			twintest.Want{Actor: "alice", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: number, Jump: true}})
+		if e := obj(lookup(r.Data, enqueueOp, "mergeQueueEntry")); len(r.Errors) > 0 || e["position"] != 1.0 || e["jump"] != true || e["state"] != "QUEUED" {
+			t.Errorf("#%d jumps: %s", number, r.Raw)
+		}
+	}
+	all, cursors := page("first: 9")
+	if all != "#8 true #3 true #1 false #2 false" {
+		t.Fatalf("the queue: %s", all)
+	}
+	for args, want := range map[string]string{
+		`first: 2`:                              "#8 true #3 true",
+		`last: 3`:                               "#3 true #1 false #2 false",
+		`first: 1, after: "` + cursors[0] + `"`: "#3 true",
+		`first: 2, after: "` + cursors[1] + `"`: "#1 false #2 false",
+		`first: 9, after: "` + before[0] + `"`:  "#2 false",
+		`last: 9, before: "` + before[0] + `"`:  "#8 true #3 true",
+		`last: 9, before: "` + cursors[0] + `"`: "",
+	} {
+		if got, _ := page(args); got != want {
+			t.Errorf("entries(%s): %s, want %s", args, got, want)
+		}
+	}
+	if one := f.entryOf(1); one["position"] != 3.0 || one["headCommit"] != nil {
+		t.Errorf("#1, behind the two that have a group: %v", one)
+	}
+}
+
+// TestMergeQueueJumpLandsGraphQL: one that jumps is answered in front of who waited,
+// even where both have landed already.
+func TestMergeQueueJumpLandsGraphQL(t *testing.T) {
+	t.Parallel()
+	f := lineWorld(t)
+	set := str(lookup(f.ask(aliTok, `{ repository(owner: "acme", name: "api") { rulesets(first: 1) { nodes { id } } } }`).Data, "repository", "rulesets", "nodes", 0, "id"))
+	if r := f.ask(aliTok, `mutation { updateRepositoryRuleset(input: {repositoryRulesetId: "`+set+`", rules: [{type: MERGE_QUEUE, parameters: {mergeQueue: {checkResponseTimeoutMinutes: 60, groupingStrategy: HEADGREEN,
+		maxEntriesToBuild: 2, maxEntriesToMerge: 4, mergeMethod: MERGE, minEntriesToMerge: 2, minEntriesToMergeWaitMinutes: 5}}}]}) { clientMutationId } }`); len(r.Errors) > 0 {
+		t.Fatalf("the ruleset: %s", r.Raw)
+	}
+	f.ask(ritaTok, `{ repository(owner: "acme", name: "api") { mergeQueue { configuration { mergingStrategy } } } }`).
+		want(t, `{"repository":{"mergeQueue":{"configuration":{"mergingStrategy":"HEADGREEN"}}}}`)
+	f.enqueued(bobTok, 1)
+	r := f.ask(aliTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, 2), ", jump: true"))
+	entry := obj(lookup(r.Data, enqueueOp, "mergeQueueEntry"))
+	if len(r.Errors) > 0 || entry["position"] != 1.0 || entry["jump"] != true || obj(entry["pullRequest"])["state"] != "MERGED" || f.entryOf(1) != nil {
+		t.Errorf("jumped: %s", r.Raw)
+	}
+}
+
 // TestMergeQueueWithoutChecksGraphQL: with nothing to wait for, the entry answered has
 // landed already.
 func TestMergeQueueWithoutChecksGraphQL(t *testing.T) {
@@ -217,7 +289,6 @@ func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusa
 	named(bobTok, enqueue(6, ""), enqueueOp, "Q17")
 	named(bobTok, enqueue(7, ""), enqueueOp, "Q17")
 	named(bobTok, enqueue(2, ", jump: true"), enqueueOp, "Q7")
-	named(aliTok, enqueue(2, ", jump: true"), enqueueOp, "Q7")
 	named(ritaTok, enqueue(2, ""), enqueueOp, "Q62")
 	named(ritaTok, enqueue(8, ""), enqueueOp, "Q62") // her own
 	named(bobTok, dequeue(2), dequeueOp, "Q15")
@@ -234,6 +305,7 @@ func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusa
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:looker-token", query) })
 		r.wantError(t, typeForbidden, `["`+field+`"]`, noGrantMessage)
 	}
+	named("token:lander-token", enqueue(2, ", jump: true"), enqueueOp, "Q92")
 	var r reply
 	twintest.WantAppended(t, f.tw, func() { r = f.ask("token:lander-token", enqueue(2, "")) },
 		twintest.Want{Actor: "lander[bot]", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 2}})

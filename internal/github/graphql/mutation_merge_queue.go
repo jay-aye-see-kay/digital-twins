@@ -29,13 +29,17 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
+	jump := input.Jump != nil && *input.Jump
 	ev, err := m.r.commandEvent(ctx, "Mutation."+field, prdomain.PREnqueued{
-		Repo: p.Repository.FullName(), Number: p.Number, SHA: deref(input.ExpectedHeadOid), Jump: input.Jump != nil && *input.Jump,
+		Repo: p.Repository.FullName(), Number: p.Number, SHA: deref(input.ExpectedHeadOid), Jump: jump,
 	}, queueRefusals(ctx, mutation, input.PullRequestID))
 	if err != nil {
 		return nil, err
 	}
 	position := len(ahead) + 1
+	if jump {
+		position = 1
+	}
 	entry, err := m.r.pulls.PullQueueEntry(ctx, v, p.ID)
 	switch {
 	case err != nil:
@@ -49,7 +53,7 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 	}
 	return &model.EnqueuePullRequestPayload{ClientMutationID: input.ClientMutationID, MergeQueueEntry: &model.MergeQueueEntry{
 		ID: ids.NodeInRepo(ids.MergeQueueEntry, p.RepoID, ev.Seq), Enqueuer: enqueuer, EnqueuedAt: timestamp(ev.At),
-		Position: position, State: model.MergeQueueEntryStateQueued, PullID: p.ID, Branch: p.BaseBranch,
+		Jump: jump, Position: position, State: model.MergeQueueEntryStateQueued, PullID: p.ID, Branch: p.BaseBranch,
 	}}, nil
 }
 

@@ -6,11 +6,11 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 
 ## What is built
 
-- A ruleset's queue with `ALLGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing and dequeuing are GraphQL's two mutations, a seed's or `/_twin/events`'.
+- A ruleset's queue, `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing, with `jump` too, and dequeuing are GraphQL's two mutations, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
 - Its [webhooks](#webhooks): an App that tests what `merge_group` asks for sees its pull request land.
-- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; protection's own setting; `jump` and `HEADGREEN`.
+- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; protection's own setting.
 
 ## The queue
 
@@ -72,7 +72,7 @@ Beside protection's own queue one report has a writer's `PUT /merge` go through 
 | `pr_dequeued{repo, number}` | Who asked | Taken out by hand |
 | `merge_group_merged{repo, branch, numbers}` | `github-merge-queue[bot]`, made by the twin | The queue landed these entries |
 | `merge_group_timed_out{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry's checks didn't report in time |
-| `merge_group_refused{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry in front was ready, but [its requirements](#which-entries-land) aren't met any more |
+| `merge_group_refused{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry was to land, but [its requirements](#which-entries-land) aren't met any more |
 
 Everything else is **derived**, in the tick, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`). The domain (`runQueues`) and the projection (its `merge_queue` system) both call it, as they do `Decide`: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the event that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no event of its own.
 
@@ -89,12 +89,12 @@ After each event, in this order, until nothing changes:
 1. **Leave.** Entries that can't be in the queue any more go: merged by a bypass, or the queue itself turned off.
 2. **Build.** From the front, up to `max_entries_to_build` entries have a group: this entry's commit on the group ahead's, or on the base's tip for the first. A group whose parent and head haven't changed is kept, with its checks. Any other is destroyed and built again, on a new commit, and needs new checks.
 3. **Judge.** The required checks of [all the branch's layers](rulesets.md#how-they-combine) are asked of each group's commit.
-4. **Remove** the entry in front if its group failed or it conflicts with the base, and go back to 2.
+4. **Remove** the entry in front if it conflicts with the base or its group failed, unless [`HEADGREEN`](#which-entries-land) keeps it, and go back to 2.
 5. **Land** what is ready.
 
-So entries land first in, first out (D _managing_), and only the front entry is ever landed or thrown out. When it lands, the group behind already has the base's new tip as its parent, and is kept.
+So entries land first in, first out (D _managing_), and only the front entries are ever landed or thrown out. When it lands, the group behind already has the base's new tip as its parent, and is kept.
 
-`jump` puts an entry in front of all, and every group is then built again (D _managing_). Two that jumped: the later in front (I, Q7).
+`jump` puts an entry in front of all, and every group is then built again (D _managing_). Two that jumped: the later in front (I, Q7). It is an ordinary entry from then on: once in front, its own enqueuing is what the wait for a minimum counts from (Q93).
 
 ### The group
 
@@ -119,14 +119,14 @@ So entries land first in, first out (D _managing_), and only the front entry is 
 | Strategy | Ready to land |
 | --- | --- |
 | `ALLGREEN` | The entries from the front whose groups have all passed |
-| `HEADGREEN` | The entries from the front up to the last whose group passed: one that failed lands with a passing one behind it (D spec, schema) |
+| `HEADGREEN` | The entries from the front up to the last whose group passed: one that failed, or hasn't reported, lands with a passing one behind it (D spec, schema) |
 
-- At most `max_entries_to_merge` of them, and the rest right after, as a landing of their own (I).
+- At most `max_entries_to_merge` of them, and the rest right after, as a landing of their own (I). With `HEADGREEN` the last of each landing has to have passed, so one that passed beyond the maximum doesn't land those in front (I).
 - Fewer than `min_entries_to_merge` wait until `min_entries_to_merge_wait_minutes` after the front entry was enqueued, then land all the same (D spec: "after the first PR is added to the queue"; whose moment after the first landing, I, Q10). What is ready in that very second still counts.
-- An entry that couldn't land is where it stops: those before it land, and it is refused once it is in front.
+- An entry that couldn't land, for its requirements, is where it stops: those before it land, and it is refused once it is in front. With `HEADGREEN` it is refused at once where none before it has passed, as they can't land without it (Q91).
 - Limits are of landings and change nothing of what is built (D _managing_).
 - **`ALLGREEN`, a failure behind the front**: the group may have failed for an entry ahead of it. So it is `UNMERGEABLE` and stays (T _intent_) until it is in front. If one ahead is removed first, it is built again without it and has another chance (I, Q11).
-- **`HEADGREEN`, a failure in front** waits for the groups behind, as many as may land with it, and is removed when none passes (T _buildkite_; how many, I, Q11).
+- **`HEADGREEN`, a failure in front** waits for the groups behind, as many as may land with it, and is removed when all of those have failed too (T _buildkite_; how many, I, Q11). An entry without a group, for a conflict or as no more are built, ends those: the groups behind a conflict don't have it, so nothing lands past it (Q90).
 
 At the landing the pull request's own requirements are asked once more, of nobody in particular: an approval that has gone since, or a push restriction that keeps the queue out, removes it with `branch_protection_failure` (T _ejects_, which saw it at that moment; D _merging_). The head's own checks and `BEHIND` aren't among them, as the group stands for both (Q53).
 
@@ -169,7 +169,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 - The queue's own rule, and an up-to-date branch (`strict`), hold nothing: the group is up to date by making (T _avoozl_, _cfagent_: one that read `BEHIND` was queued).
 - An `update` rule does hold it, for everyone (T _bypass ignored_).
 
-**Who.** Write on the repository (D _managing_), or an App with `contents:write` (T _chuggy_). `jump` is an admin's (D _generally available_, of Enterprise); a writer's is refused by name (Q7). Taking one out needs write (I); the author without it is refused by name (Q15).
+**Who.** Write on the repository (D _managing_), or an App with `contents:write` (T _chuggy_). `jump` is an admin's (D _generally available_, of Enterprise); a writer's is refused by name (Q7), as is an App's, whatever it may administer (Q92). Taking one out needs write (I); the author without it is refused by name (Q15).
 
 **Auto-merge** on a branch with a queue adds the pull request to the queue where it would have merged it (D _merging_): the follow-up is a `pr_enqueued` with `auto`, by the enabler. `autoMergeRequest` is null from then on (T _joust_), and one thrown out of the queue isn't enabled again (I). The method asked for is kept in the request until then and ignored by the queue (D schema; T _avoozl_). Enabling needs Allow auto-merge, as elsewhere (T _avoozl_, _cli_), though the web page's button doesn't (D _merging_). Enabling it on one that is ready is refused by name (Q16).
 
@@ -218,7 +218,7 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 | `configuration` | The rule's parameters |
 | `entries` | By position |
 | `url`, `resourcePath` | `/acme/api/queue/main` (W) |
-| `position` | From 1 (T _avoozl_), of the entries there now. A cursor of `entries` is of the entry instead, so the next page skips nothing when one ahead has left (I) |
+| `position` | From 1 (T _avoozl_), of the entries there now. A cursor of `entries` is of the entry instead, so the next page skips nothing when one ahead has left, and repeats nothing when another jumps in front (I) |
 | `state` | `QUEUED` without a group, `AWAITING_CHECKS`, `MERGEABLE` when passed and waiting (D schema), `UNMERGEABLE` [as above](#how-it-runs). `LOCKED` never: a landing takes no time here |
 | `headCommit`, `baseCommit` | The group's commit and its parent (T _avoozl_); null without a group |
 | `solo` | False: nothing in either API asks for it (D schema) |
@@ -227,7 +227,7 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 | Both events' `mergeQueue` | The queue of the branch it was then, whatever base the pull request has now; refused by name where that branch has none any more (Q60) |
 | `RemovedFromMergeQueueEvent` | [`reason`](#what-takes-an-entry-out); there for **every** exit, a merge too (T _axiom_, _aether_). `actor` is who dequeued it, else the bot (T _avoozl_). `beforeCommit` is the group's commit, null where there was none (T _chuggy_ for the null; I). `enqueuer` is who took it out, by the schema's description (D), and not who enqueued it: refused by name but for a `manual` one by a user (Q19) |
 
-- **The mutations' answers.** `enqueuePullRequest` has the entry [as it was asked for](#the-group): `QUEUED`, no commits, even where nothing had to be waited for and `pullRequest` in the same answer reads merged. `dequeuePullRequest` has it as it last stood, with its position, state and commits (Q61).
+- **The mutations' answers.** `enqueuePullRequest` has the entry [as it was asked for](#the-group): `QUEUED`, no commits, even where nothing had to be waited for and `pullRequest` in the same answer reads merged. One that jumps is at position 1. `dequeuePullRequest` has it as it last stood, with its position, state and commits (Q61).
 - **`mergeStateStatus`** says nothing of the queue: one that is ready reads `CLEAN` (T _pitboss_, _fabrikant_), a queued one what it would otherwise, `BEHIND` included (T _cfagent_). Two reports expect `BLOCKED` (Q20).
 - **`updatedAt`** isn't moved by entering or leaving (T _kenn_), but is by the merge.
 - **Node IDs** are the twin's own: `MQ_` of the repository and the branch, `MQE_` of the repository and the event that added it. `node(id:)` finds a queue while the branch has one, an entry while it is queued, and the two events always; else `NOT_FOUND`.
@@ -301,6 +301,10 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q70 | Is `create`, or `delete`, sent beside the push of a group's branch? | withheld, one for each |
 | Q71 | `destroyed`'s `reason` when the base has moved under the queue, or a bypass or the queue's end took the pull request out. The schema has only an entry ahead being dequeued for `invalidated` | `invalidated` for a group whose pull request stays, `dequeued` for one whose leaves |
 | Q72 | Are the commits of a landing's push `distinct`? | they aren't |
+| Q90 | `HEADGREEN`, and an entry between that conflicts with those ahead: do those around it land together? | nothing lands past it; a failure in front of it is removed |
+| Q91 | `HEADGREEN`, and the one that passed, or one between, can't land for its requirements: is it thrown out, or the failure in front of it? | it is, at once |
+| Q92 | May an App `jump`, and with which permission? | refused by name |
+| Q93 | With one that jumped in front, from when does the wait for a minimum count: its enqueuing, or the oldest entry's? | its enqueuing |
 
 **Which matter most to a consumer**: Q21, for a CI that compares with the base; Q9 and Q11, for a bot that re-queues or repairs what is thrown out; Q13, since a queued pull request can be closed by anyone; Q16 and Q20, for one that decides between merging, enabling and enqueuing.
 
