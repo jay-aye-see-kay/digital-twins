@@ -146,6 +146,7 @@ run = "go run ./cmd/contracts"
 [tasks.verify]
 env = { TWIN_GH_REQUIRED = "1" }
 run = [
+  "go run ./cmd/contracts merged", # drops the merge base's row where a union merge kept it beside its newer version (docs/contracts.md)
   "mise run gen",
   "golangci-lint fmt",
   "go mod tidy",

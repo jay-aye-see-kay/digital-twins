@@ -14,8 +14,9 @@
 # are: add a row at the end of its group. The file merges as the union of both
 # sides' lines (.gitattributes), so a row two branches both added is there
 # twice, which the loader refuses, by name: remove one. A row one branch edited
-# beside the other's change is there in both versions: remove the older, the
-# one the merge base has.
+# beside the other's change is there in both versions: `mise run verify` drops
+# the older, the one the merge base has, while the merge is HEAD or in
+# progress. Two edits of one row are a person's to make one of.
 
 # Consumer workflows over REST, GraphQL, gh and git.
 Ingestion as a user | TestReadOnlyIngestionWorkflow/user | https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api | Offline seeded world; pagination under change is believed, not captured.
